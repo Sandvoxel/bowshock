@@ -201,10 +201,10 @@ impl Rocket {
                         i_rot: m * inside * inside,
                     }
                 });
-                // The fillet: two concave strips of cross-section r^2 (1 - pi/4) along the root, each a
+                // The fillet: two strips of cross-section `FilletShape::area` (r^2 (1 - pi/4) curved, r^2 / 2 straight) along the root, each a
                 // point-like mass at the root with the fin's centroid station and the surface radius.
                 let strip = (r.fillet_radius > 0.0).then(|| {
-                    let m = n * 2.0 * r.fillet_radius * r.fillet_radius * (1.0 - PI / 4.0) * chord * bulk(r.fillet_material);
+                    let m = n * 2.0 * r.fillet_shape.area(r.fillet_radius) * chord * bulk(r.fillet_material);
                     MassProps { mass: m, cg: chord / 2.0, i_long: m * (base * base / 2.0 + chord * chord / 12.0), i_rot: m * base * base }
                 });
                 if tab.is_none() && strip.is_none() {
@@ -564,6 +564,28 @@ mod shoulder_tests {
         assert!(r.set_fillet_radius(fin, 0.0));
         assert_eq!(r.component_mass(fin).unwrap(), before);
         assert!(!r.set_fillet_radius(tube, 0.01));
+    }
+
+    #[test]
+    fn a_straight_fillet_is_a_triangle_in_section() {
+        let mut r = Rocket::default();
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let fin =
+            r.attach_radial(tube, 0.45, 0.0, 4, RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.07, sweep: 0.06, thickness: 0.003 }).unwrap();
+        let before = r.component_mass(fin).unwrap();
+        r.set_dim(fin, Dim::FilletRadius, 0.005).unwrap();
+        let curved = r.component_mass(fin).unwrap().mass - before.mass;
+        assert!(r.set_fillet_shape(fin, crate::FilletShape::Straight));
+        let straight = r.component_mass(fin).unwrap().mass - before.mass;
+        let hand = 4.0 * 2.0 * 0.005_f64.powi(2) / 2.0 * 0.12 * 1100.0;
+        assert!(close(straight, hand, 1e-9), "{straight} vs {hand}");
+        assert!(straight > curved);
+        assert!(!r.set_fillet_shape(tube, crate::FilletShape::Curved));
+        let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
+        assert_eq!(back.radial(fin).unwrap().fillet_shape, crate::FilletShape::Straight);
+        // The default is not written.
+        r.set_fillet_shape(fin, crate::FilletShape::Curved);
+        assert!(!crate::format::cbor_text(&r).contains("fillet_shape"));
     }
 
     #[test]

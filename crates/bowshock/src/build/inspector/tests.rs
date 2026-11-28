@@ -491,6 +491,19 @@ fn a_fillet_stays_closed_until_it_is_opened_and_follows_the_user_after() {
 }
 
 #[test]
+fn the_fillet_shape_is_one_undo_step() {
+    use bowshock_model::FilletShape;
+    let mut fx = Fx::new();
+    let fin = fx.fins();
+    fx.select(fin);
+    assert_eq!(fx.rocket().radial(fin).unwrap().fillet_shape, FilletShape::Curved);
+    fx.send(Message::FilletShape(FilletShape::Straight));
+    assert_eq!(fx.rocket().radial(fin).unwrap().fillet_shape, FilletShape::Straight);
+    fx.undo();
+    assert_eq!(fx.rocket().radial(fin).unwrap().fillet_shape, FilletShape::Curved);
+}
+
+#[test]
 fn a_fin_tab_is_toggled_reached_to_the_motor_mount_and_edited_with_undo() {
     let mut fx = Fx::new();
     let fin = fx.fins();

@@ -226,6 +226,8 @@ fn fillet_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
     if open {
         let options: Vec<(bowshock_model::MaterialId, String)> = materials_of_kind(MaterialKind::Bulk).map(|m| (m.id, material_label(m))).collect();
         rows.push(p.form.num("Fillet radius", radial.fillet_radius, Quantity::Length, dim(Dim::FilletRadius)));
+        let shapes = [(bowshock_model::FilletShape::Curved, "Curved"), (bowshock_model::FilletShape::Straight, "Straight")];
+        rows.push(labeled("Fillet shape", segmented_fill(&shapes, radial.fillet_shape, Message::FilletShape)));
         rows.push(labeled("Fillet material", choose(options, &radial.fillet_material, Message::FilletMaterial)));
     }
     rows

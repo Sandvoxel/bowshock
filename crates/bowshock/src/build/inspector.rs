@@ -107,6 +107,8 @@ pub enum Message {
     Role(MassRole),
     /// The part's material.
     Material(MaterialId),
+    /// The profile of a fin group's fillet.
+    FilletShape(bowshock_model::FilletShape),
     /// The material of a fin group's fillet.
     FilletMaterial(MaterialId),
     /// Whether a fin group is laminated tip to tip (the flutter estimate doubles its shear modulus).
@@ -549,6 +551,9 @@ impl State {
             }
             Message::Material(material) => {
                 ctx.doc.edit("Set material", |r| r.set_material(id, material));
+            }
+            Message::FilletShape(shape) => {
+                ctx.doc.edit("Set fillet shape", |r| r.set_fillet_shape(id, shape));
             }
             Message::FilletMaterial(material) => {
                 ctx.doc.edit("Set fillet material", |r| r.set_fillet_material(id, material));
