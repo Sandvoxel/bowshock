@@ -386,9 +386,9 @@ fn the_bin_shows_what_letting_go_there_does() {
     // Nothing in hand: no cue.
     over_bin(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
-    // From the bin: put back (a neutral ground). Picked up off the rocket: delete (the err soft ground).
+    // From the bin: delete too (letting go anywhere in the bin discards it). Picked up off the rocket: delete.
     tube_row(&mut app);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_PUT_BACK, false)));
+    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
     over_bin(&mut app, false);
     assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "only over the bin");
     app.update(Message::Cancel);
@@ -396,7 +396,6 @@ fn the_bin_shows_what_letting_go_there_does() {
     over_bin(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
     assert_eq!(parts_bin::DROP_TO_DELETE, "Drop to delete");
-    assert_eq!(parts_bin::DROP_TO_PUT_BACK, "Drop to put back");
 }
 
 #[test]

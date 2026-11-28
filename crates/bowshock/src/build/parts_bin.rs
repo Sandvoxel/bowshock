@@ -55,10 +55,9 @@ pub const SYMMETRY: [(u8, &str); 6] = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (
 /// Angle snap choices for radial parts, in degrees.
 pub const ANGLE_SNAP: [(u8, &str); 3] = [(0, "off"), (15, "15°"), (45, "45°")];
 
-/// The cue over the bin for a part picked up off the rocket (letting go deletes it), and for one that came from the bin (letting go
-/// puts it back).
+/// The cue over the bin: letting go deletes a part picked up off the rocket, or discards one from the catalogue.
 pub const DROP_TO_DELETE: &str = "Drop to delete";
-pub const DROP_TO_PUT_BACK: &str = "Drop to put back";
+
 /// The cue over the saved shelf: a carried part or instance is saved there.
 pub const DROP_TO_SAVE: &str = "Drop to save";
 
@@ -637,17 +636,19 @@ impl State {
 
         let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
         let zones = self.zones(ctx);
-        let (list, shelf): (Element<'_, Message>, Element<'_, Message>) = match zones {
-            Some((delete, save)) => (
-                stack![list, delete].boxed(),
-                match save {
+        // A part from the catalogue in hand: the list and the shelf are one zone (letting go anywhere on them deletes it).
+        let lower: Element<'_, Message> = match zones {
+            Some(Zones::Whole(zone)) => stack![column![list, rule(), self.shelf.view(ctx)], zone].boxed(),
+            Some(Zones::Split(delete, save)) => {
+                let shelf = match save {
                     Some(save) => stack![self.shelf.view(ctx), save].boxed(),
                     None => self.shelf.view(ctx),
-                },
-            ),
-            None => (list.boxed(), self.shelf.view(ctx)),
+                };
+                column![stack![list, delete], rule(), shelf].boxed()
+            }
+            None => column![list, rule(), self.shelf.view(ctx)].boxed(),
         };
-        let body = column![header, rule(), controls, rule(), list, rule(), shelf, rule(), symmetry_footer(ctx)].width(Fill).height(Fill);
+        let body = column![header, rule(), controls, rule(), lower, rule(), symmetry_footer(ctx)].width(Fill).height(Fill);
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
         let mut area = mouse_area(content).on_enter(Message::Hover(true)).on_exit(Message::Hover(false));
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
@@ -658,8 +659,8 @@ impl State {
         stack![area, shelf::probe(&ctx.bin_bounds)].boxed()
     }
 
-    /// What a carried part over the bin is told: `Drop to delete` for one picked up off the rocket (letting go deletes it) and
-    /// `Drop to put back` for one that came from the bin, with whether it is the deleting one. `None` while nothing is carried or the
+    /// What a carried part over the bin is told: `Drop to save` over the shelf for one picked up off the rocket, else `Drop to delete`
+    /// (letting go deletes it, or discards one from the catalogue), with whether it is the deleting one. `None` while nothing is carried or the
     /// cursor is elsewhere.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn cue_words(&self, ctx: &Ctx) -> Option<(&'static str, bool)> {
@@ -667,11 +668,12 @@ impl State {
             return None;
         }
         let picked = Self::picked(ctx);
-        // Over the shelf (inside the bin) a carried part from the rocket or an instance is saved; one from the bin is put back.
-        if ctx.over_shelf {
-            return Some(if picked { (DROP_TO_SAVE, false) } else { (DROP_TO_PUT_BACK, false) });
+        // A part from the catalogue is deleted wherever it is let go in the bin; over the shelf (inside the bin) a carried part from
+        // the rocket or an instance is saved.
+        if picked && ctx.over_shelf && ctx.assembly_doc.is_none() {
+            return Some((DROP_TO_SAVE, false));
         }
-        Some((if picked { DROP_TO_DELETE } else { DROP_TO_PUT_BACK }, picked))
+        Some((DROP_TO_DELETE, true))
     }
 
     /// Whether what is in hand was picked up off the rocket (or is an instance), rather than pulled from the bin.
@@ -683,30 +685,38 @@ impl State {
             || ctx.drag.lifted.is_some()
     }
 
-    /// While anything is in hand: the drop zones laid over the part list (delete, or put back) and, outside an assembly document,
-    /// over the saved shelf (save, or put back). Muted (dashed outline, centred words) until the cursor is over one, then
-    /// highlighted: `err` for delete, `accent` for save, neutral for put back. Stacked layers, so no size changes.
-    fn zones<'a>(&self, ctx: &Ctx) -> Option<(Element<'a, Message>, Option<Element<'a, Message>>)> {
+    /// While anything is in hand, the drop zones. A part from the catalogue gets one zone over the list and the shelf together,
+    /// `Drop to delete` (it is discarded wherever it is let go in the bin). Something picked up off the rocket gets the list as
+    /// `Drop to delete` and, outside an assembly document, the shelf as `Drop to save`. Muted (dashed outline, centred words) until
+    /// the cursor is over one, then highlighted: `err` for delete, `accent` for save. Stacked layers, so no size changes.
+    fn zones<'a>(&self, ctx: &Ctx) -> Option<Zones<'a>> {
         if !ctx.drag.in_hand() {
             return None;
         }
-        let picked = Self::picked(ctx);
+        if !Self::picked(ctx) {
+            return Some(Zones::Whole(drop_zone(DROP_TO_DELETE, ZoneTone::Delete, ctx.over_bin)));
+        }
         let save_zone = ctx.assembly_doc.is_none();
         let on_shelf = save_zone && ctx.over_shelf;
         let on_list = ctx.over_bin && !on_shelf;
-        let list_words = if picked { DROP_TO_DELETE } else { DROP_TO_PUT_BACK };
-        let list = drop_zone(list_words, if picked { ZoneTone::Delete } else { ZoneTone::Neutral }, on_list);
-        let shelf = save_zone
-            .then(|| drop_zone(if picked { DROP_TO_SAVE } else { DROP_TO_PUT_BACK }, if picked { ZoneTone::Save } else { ZoneTone::Neutral }, on_shelf));
-        Some((list, shelf))
+        let list = drop_zone(DROP_TO_DELETE, ZoneTone::Delete, on_list);
+        let shelf = save_zone.then(|| drop_zone(DROP_TO_SAVE, ZoneTone::Save, on_shelf));
+        Some(Zones::Split(list, shelf))
     }
+}
+
+/// The drop zones over the bin while something is in hand (see `State::zones`).
+enum Zones<'a> {
+    /// One zone over the list and the shelf.
+    Whole(Element<'a, Message>),
+    /// The list's zone, and the shelf's when there is one.
+    Split(Element<'a, Message>, Option<Element<'a, Message>>),
 }
 
 #[derive(Clone, Copy)]
 enum ZoneTone {
     Delete,
     Save,
-    Neutral,
 }
 
 impl ZoneTone {
@@ -714,7 +724,6 @@ impl ZoneTone {
         match self {
             Self::Delete => t.err,
             Self::Save => t.accent,
-            Self::Neutral => t.ink,
         }
     }
 }
