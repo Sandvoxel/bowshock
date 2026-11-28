@@ -3,10 +3,10 @@
 //! (GroundTrack).
 
 use bowshock_model::{PlotLayout, PlotX};
-use bowshock_sim::{Branch, EventKind, FlightResult, Sample};
+use bowshock_sim::{Branch, BranchKind, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
-use super::flight::{Run, Spec};
+use super::flight::{Dispersed, Run, Spec};
 use crate::units::UnitSystem;
 use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
 use crate::widgets::plot::{
@@ -25,8 +25,9 @@ pub struct Entry<'a> {
     pub color: SeriesColor,
     /// Its run.
     pub run: &'a Run,
-    /// Landings of a dispersion study to draw as dots with their 95 % ellipse, if the flight has a current one.
-    pub scatter: Option<&'a [(f64, f64)]>,
+    /// The flight's dispersion study, to draw its landings (and those of the bodies released under recovery) as dots with their
+    /// 95 % ellipses, if it has a current one.
+    pub scatter: Option<&'a Dispersed>,
 }
 
 /// The event marks of `result`, named as the kit's timeline: `Rail exit`, `Burnout`, `Apogee` (accent), the deployments by
@@ -444,14 +445,20 @@ pub fn ground(entries: &[Entry], reference: usize, units: UnitSystem) -> GroundT
         .map(|e| {
             let track = Track::new(e.color, points(&e.run.result.trajectory.samples));
             match e.scatter {
-                Some(landings) => track.with_scatter(landings.to_vec()),
+                Some(study) => track.with_scatter(study.landings.clone()),
                 None => track,
             }
         })
         .collect();
     for (i, e) in entries.iter().enumerate() {
         for b in &e.run.result.branches {
-            tracks.push(Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i));
+            let track = Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i);
+            // A released body's landings in the dispersion study, with their own ellipse.
+            let own = e.scatter.and_then(|d| d.bodies.iter().find(|(n, _)| *n == b.name)).filter(|_| b.kind == BranchKind::Body);
+            tracks.push(match own {
+                Some((_, landings)) => track.with_scatter(landings.clone()),
+                None => track,
+            });
         }
     }
     GroundTrack { tracks, wind: Some(wind(&reference.run.spec)), field_radius: Some(reference.run.spec.field_radius), units }
@@ -747,6 +754,8 @@ mod tests {
         let event = |t, kind| Event { t, kind, altitude: 0.0, stage: None };
         let booster = Branch {
             name: "Booster".into(),
+            kind: Default::default(),
+            canopies: Vec::new(),
             stage: 0,
             start: 1.6,
             trajectory: Trajectory {
@@ -782,6 +791,39 @@ mod tests {
         let off = group_with(&e, 0, UnitSystem::MM_G_S, &panels, 1.0, false).unwrap();
         assert_eq!(off.panels[0].series.len(), 1);
         assert!(off.rows.is_empty());
+    }
+
+    #[test]
+    fn a_released_body_has_its_own_scatter_and_ellipse_on_the_ground_track() {
+        let mut r = staged_run();
+        let mut result = (*r.result).clone();
+        result.branches[0].kind = bowshock_sim::BranchKind::Body;
+        result.branches[0].name = "Nose cone".into();
+        r.result = Arc::new(result);
+        let ring = |c: (f64, f64), n: usize| -> Vec<(f64, f64)> {
+            (0..n).map(|i| (c.0 + (i as f64 * 0.7).cos() * (1.0 + i as f64 % 5.0), c.1 + (i as f64 * 1.3).sin() * (1.0 + i as f64 % 3.0))).collect()
+        };
+        let study = Dispersed {
+            spec: Spec::default(),
+            revision: 0,
+            landings: ring((0.0, -100.0), 40),
+            bodies: vec![("Nose cone".to_string(), ring((30.0, 20.0), 40)), ("Other".to_string(), ring((1.0, 1.0), 40))],
+        };
+        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: Some(&study) }];
+        let g = ground(&e, 0, UnitSystem::MM_G_S);
+        assert_eq!(g.tracks.len(), 2);
+        assert_eq!(g.tracks[0].scatter.len(), 40);
+        assert!(g.tracks[0].ellipse.is_some());
+        // The body's landings are the ones keyed by its name, with an ellipse around them.
+        assert_eq!(g.tracks[1].scatter, study.bodies[0].1);
+        assert!(g.tracks[1].ellipse.is_some_and(|e| (e.centre.0 - 30.0).abs() < 3.0));
+        // A dropped stage (not a released body) takes no scatter.
+        let mut staged = staged_run();
+        let mut result = (*staged.result).clone();
+        result.branches[0].name = "Nose cone".into();
+        staged.result = Arc::new(result);
+        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &staged, scatter: Some(&study) }];
+        assert!(ground(&e, 0, UnitSystem::MM_G_S).tracks[1].scatter.is_empty());
     }
 
     #[test]

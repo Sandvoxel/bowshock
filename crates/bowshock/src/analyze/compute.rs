@@ -184,9 +184,18 @@ impl Default for Conditions {
 }
 
 /// The one-sigma dispersions of the Monte Carlo: wind speed 1 m/s, wind direction 10°, rail tilt 1°, thrust 3 %, drag
-/// coefficient 5 %, dry mass 2 %.
+/// coefficient 5 %, dry mass 2 %, each canopy's drag area 10 % and the altitude of an altitude deployment 10 m.
 pub fn dispersion() -> Dispersion {
-    Dispersion { wind_speed: 1.0, wind_dir: 10f64.to_radians(), launch_angle: 1f64.to_radians(), thrust_scale: 0.03, cd_scale: 0.05, mass: 0.02 }
+    Dispersion {
+        wind_speed: 1.0,
+        wind_dir: 10f64.to_radians(),
+        launch_angle: 1f64.to_radians(),
+        thrust_scale: 0.03,
+        cd_scale: 0.05,
+        mass: 0.02,
+        canopy_cda: 0.10,
+        deploy_altitude: 10.0,
+    }
 }
 
 /// A configuration of the document made ready for the worker thread.

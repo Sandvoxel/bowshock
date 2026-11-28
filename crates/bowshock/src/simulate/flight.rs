@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorMount, MotorRef, Rocket, WindLevel};
 use bowshock_sim::from_model::{self, Phase};
-use bowshock_sim::{DragTable, EventKind, FlightResult, Launch, SimInput, Turbulence, WindPoint};
+use bowshock_sim::{BranchKind, DragTable, EventKind, FlightResult, Launch, SimInput, Turbulence, WindPoint};
 
 use crate::app::Ctx;
 use crate::widgets::chip::Severity;
@@ -24,6 +24,9 @@ pub type FlightId = u64;
 pub const MIN_RAIL_EXIT: f64 = 15.0;
 /// Ground-hit speed (m/s) a landing must stay under (20 ft/s, the kit's "< 6.1").
 pub const MAX_GROUND_HIT: f64 = 6.1;
+/// Kinetic energy (J) a body may land with: 75 ft-lbf, the limit the NASA Student Launch handbook puts on every section of a
+/// recovered rocket.
+pub const MAX_LANDING_ENERGY: f64 = 101.69;
 /// Static margin (calibers) off the rail that counts as stable.
 pub const MIN_OFF_RAIL_CAL: f64 = 1.0;
 /// How far the ejection delay may be from the optimum before the screen warns (s).
@@ -252,7 +255,11 @@ impl Run {
         let s = &self.result.summary;
         if s.stability_off_rail_cal < MIN_OFF_RAIL_CAL {
             Severity::Err
-        } else if s.rail_exit_velocity < MIN_RAIL_EXIT || s.ground_hit_velocity > MAX_GROUND_HIT || !self.in_field() {
+        } else if s.rail_exit_velocity < MIN_RAIL_EXIT
+            || s.ground_hit_velocity > MAX_GROUND_HIT
+            || !self.in_field()
+            || self.result.branches.iter().any(|b| b.kind == BranchKind::Body && lands_hard(b.summary.ground_hit_velocity, b.summary.landing_mass))
+        {
             Severity::Warn
         } else {
             Severity::Ok
@@ -263,6 +270,12 @@ impl Run {
     pub fn in_field(&self) -> bool {
         self.result.summary.landing.0 <= self.spec.field_radius
     }
+}
+
+/// Whether a body of `mass` kg landing at `speed` m/s lands hard: faster than [`MAX_GROUND_HIT`] or with more than
+/// [`MAX_LANDING_ENERGY`] of kinetic energy.
+pub fn lands_hard(speed: f64, mass: f64) -> bool {
+    speed > MAX_GROUND_HIT || 0.5 * mass * speed * speed > MAX_LANDING_ENERGY
 }
 
 /// One flight of the list.
@@ -302,6 +315,8 @@ pub struct Dispersed {
     pub revision: u64,
     /// Where each run landed, `(east, north)` metres from the pad.
     pub landings: Vec<(f64, f64)>,
+    /// Where each body released under recovery landed in the runs that released it, by the body's name.
+    pub bodies: Vec<(String, Vec<(f64, f64)>)>,
 }
 
 impl Dispersed {
@@ -315,7 +330,9 @@ impl Dispersed {
 pub const DISPERSION_RUNS: usize = 100;
 
 /// The tolerances a dispersion study varies `spec` within (1σ): wind speed a quarter of the mean plus 0.3 m/s of gustiness, wind
-/// direction 10°, rail angle 1°, motor impulse 3 %, drag 5 % and dry mass 2 %.
+/// direction 10°, rail angle 1°, motor impulse 3 %, drag 5 % and dry mass 2 %; and for the descent each canopy's drag area 10 %
+/// (Box, Bishop & Hunt 2011 use 0.1 on the parachute Cd; vendors quote up to 20 %) and an altitude deployment 10 m (a barometric
+/// altimeter is good to about 10-15 m).
 pub fn tolerances(spec: &Spec) -> bowshock_sim::Dispersion {
     bowshock_sim::Dispersion {
         wind_speed: 0.25 * spec.wind_speed + 0.3,
@@ -324,6 +341,8 @@ pub fn tolerances(spec: &Spec) -> bowshock_sim::Dispersion {
         thrust_scale: 0.03,
         cd_scale: 0.05,
         mass: 0.02,
+        canopy_cda: 0.10,
+        deploy_altitude: 10.0,
     }
 }
 

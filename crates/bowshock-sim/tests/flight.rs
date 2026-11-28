@@ -350,7 +350,16 @@ fn deployment_after_launch_fires_that_many_seconds_in() {
 #[test]
 fn monte_carlo_is_reproducible_and_spreads() {
     let inp = input();
-    let sigma = Dispersion { wind_speed: 1.0, wind_dir: 0.3, launch_angle: 0.02, thrust_scale: 0.03, cd_scale: 0.05, mass: 0.02 };
+    let sigma = Dispersion {
+        wind_speed: 1.0,
+        wind_dir: 0.3,
+        launch_angle: 0.02,
+        thrust_scale: 0.03,
+        cd_scale: 0.05,
+        mass: 0.02,
+        canopy_cda: 0.1,
+        deploy_altitude: 10.0,
+    };
     let a = monte_carlo(&inp, 24, &sigma);
     let b = monte_carlo(&inp, 24, &sigma);
     assert_eq!(a, b);

@@ -467,3 +467,39 @@ Represent glide and oscillation as extra scatter in P1 and as the loading-depend
 46. NASA, 2022 Student Launch Handbook. https://www.nasa.gov/sites/default/files/atoms/files/2022_nasa_students_launch_handbook.pdf
 47. Open-Meteo, GFS & HRRR forecast API documentation. https://open-meteo.com/en/docs/gfs-api
 48. E. G. Ewing, H. W. Bixby, T. W. Knacke, *Recovery Systems Design Guide*, AFFDL-TR-78-151, 1978 (DTIC ADA070251). Not read at source.
+
+---
+
+## 7. Implementation status (2026-11-28, phase 2)
+
+P1 (descent in the dispersion study) and P2 (airframe drag under a canopy, separated descent) are implemented; the rest of
+section 5 is not. What the code does now (`crates/bowshock-sim/src/flight/descent.rs`, `from_model.rs`, `analysis.rs`):
+
+* **Bodies.** `Rocket::recovery_plan()` (phase 1) is handed to the simulation as a `Descent`: the sections, the joints each
+  device opens, and the section each device hangs from. After every deployment the sections still tied (a closed or tethered
+  joint ties its two sides) form the bodies. The body holding the motor mount is the primary track; every other body is flown
+  from the state at the split to the ground as a `Branch` of kind `Body` with its own drift (a body that splits again hands
+  the pieces on, the heaviest continuing). A joint opens at its device's trigger, or at its stored separation event; if the
+  event never fires it stays closed. Multi-stage rockets keep the old single-body descent (gap below).
+* **Mass.** A body is the dry mass of its sections; the one holding the mount adds the motor as it is then (the casing after
+  burnout, the propellant left when a split comes early). Until a joint opens the whole-stack mass is used; the sections add
+  up to the stage's dry mass (tested).
+* **Drag.** Point mass, `D = 1/2 rho v^2 (sum CdA_canopy + CdA_airframe)`, with the canopies' inflation as before:
+  * no canopy open on the body, the airframe tumbles: `CdA = 0.56 A_profile + 1.42 A_fin` summed over its sections
+    (OpenRocket's `BasicTumbleStepper`, drop-tested values, 3-14 % on terminal velocity [1]); `A_profile` is the integral of
+    the diameter along the section, `A_fin` the planform of every copy of every fin set on it;
+  * a canopy open: `CdA_airframe = 0.5 x` the end-on cross-section of each section (own estimate; the build-up gives the whole
+    example 0.55), the tumble value or the whole-rocket build-up fading into it as the canopy fills, replacing the fade to
+    zero of gap 1;
+  * steady fall: `v = sqrt(2 m g / (rho CdA))` (tested within 2-3 %, and the drogue phase of the dual-deploy fixture lies
+    between its tumble-only and canopy-only bounds).
+* **Change on the bundled example** (HPR L1 example, 36 in chute, 5 deg rail, ground wind 3 m/s from 250 deg): descent rate
+  5.662 -> 5.644 m/s (-0.3 %), flight time 109.2 -> 109.6 s, landing distance 146.3 -> 147.5 m (+0.8 %); in calm air
+  4.802 -> 4.781 m/s (-0.4 %). The airframe hangs under a 0.525 m^2 canopy with 0.0046 m^2 of its own.
+* **Dispersion (P1).** Each canopy's `CdA` varies independently (1 sigma 10 %, Box, Bishop & Hunt use 0.1 on the parachute Cd
+  [22]) and each altitude deployment's altitude (1 sigma 10 m, barometric altimeter [P1]). Check: with only the canopy varying,
+  the along-wind 1 sigma of the landing equals `drift_of_descent x sigma_CdA / 2` to within 15 % (400 runs). Every body's
+  landing is recorded per run and shown with its own 95 % ellipse; the primary's is as before. Failure cases (a main that does
+  not open) are still not modelled.
+* **Gaps.** Multi-stage rockets; a hanging airframe's real drag (no data); the snatch and swing when a body is let go; the
+  wind-profile items of P3 and P4; separation springs.

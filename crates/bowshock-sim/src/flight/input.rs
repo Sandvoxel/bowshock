@@ -158,6 +158,54 @@ pub struct RecoveryDevice {
     pub delay: f64,
 }
 
+/// A run of airframe that stays in one piece through the whole descent (see [`Descent`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DescentSection {
+    /// Display name (the part's, or "first to last").
+    pub name: String,
+    /// Dry mass of everything on it and in it, no motors (kg).
+    pub mass: f64,
+    /// Drag area of the section tumbling on its own, `Cd A` summed over its body profile and fins (m^2): OpenRocket's
+    /// `0.56 A_profile + 1.42 A_fin` (`bowshock_model::TUMBLE_CD_BODY`).
+    pub tumble_cda: f64,
+    /// The largest cross-section of the section, seen end-on (m^2): what it presents hanging in line under a canopy.
+    pub frontal_area: f64,
+}
+
+/// A junction of two consecutive sections `fore` and `fore + 1` that opens during the descent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DescentJoint {
+    /// Index of the section fore of the joint.
+    pub fore: usize,
+    /// The recovery devices (indices into [`SimInput::recovery`]) whose deployment opens it: a canopy, or a separation with
+    /// no canopy (a device of zero drag area).
+    pub opened_by: Vec<usize>,
+    /// The sections either side stay tied by a shock cord once it is open.
+    pub tethered: bool,
+}
+
+/// How the airframe comes apart under recovery, from `bowshock_model::Rocket::recovery_plan`: the sections, the joints that
+/// open when a device deploys and which section each device hangs from. A body of the descent is a set of sections tied
+/// together (a joint that has not opened, or that is tethered, ties its two sides), flown as a point mass of their dry mass
+/// whose airframe drag is OpenRocket's tumble drag (0.56 / 1.42) (no canopy) or a modest end-on drag (hanging under one).
+/// Without one ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Descent {
+    /// The sections, fore to aft.
+    pub sections: Vec<DescentSection>,
+    /// The joints that open, fore to aft.
+    pub joints: Vec<DescentJoint>,
+    /// By recovery device: the section it hangs from; `None` for the section holding the motor.
+    pub hangs: Vec<Option<usize>>,
+    /// The section holding the motor mount: its body is the primary track, and it carries the burnt-out motor.
+    pub motor_section: usize,
+}
+
+/// Axial drag coefficient, on its cross-section, of a section hanging in line under a canopy. An own estimate: the zero-lift
+/// build-up gives the whole bundled example 0.55 at 10-40 m/s, and a section in the canopy's wake sees a little less (see the
+/// module docs of [`crate::flight`]).
+pub const HANGING_CD: f64 = 0.5;
+
 /// Which equations of motion fly the rocket.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FlightModel {
@@ -191,11 +239,13 @@ pub struct SimInput {
     pub model: FlightModel,
     /// CFD drag tables, index `k` for the stack with the lowest `k` stages dropped; missing or `None` flies the build-up.
     pub drag_tables: Vec<Option<DragTable>>,
+    /// How the airframe comes apart under recovery; `None` keeps the rocket one body (see [`Descent`]).
+    pub descent: Option<Descent>,
 }
 
 impl SimInput {
     /// Input with default step (1 ms), `max_time` (600 s) and the rigid-body model.
     pub fn new(vehicle: Vehicle, launch: Launch, recovery: Vec<RecoveryDevice>) -> Self {
-        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), drag_tables: Vec::new() }
+        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), drag_tables: Vec::new(), descent: None }
     }
 }

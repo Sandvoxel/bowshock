@@ -259,8 +259,7 @@ fn a_dispersion_study_scatters_landings_around_the_run_and_hides_when_the_run_ch
     let (ticket, spec) = (flight.dispersion_ticket, flight.spec.clone());
     let (input, _) = flight::prepare(app.ctx(), &spec).unwrap();
     let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
-    let landings: Vec<(f64, f64)> = study.runs.iter().map(|r| (r.landing[0], r.landing[1])).collect();
-    state.dispersed(DispersionDone { flight: id, ticket, spec, revision: state.revision(app.ctx()), outcome: Ok(landings) });
+    state.dispersed(DispersionDone { flight: id, ticket, spec, revision: state.revision(app.ctx()), outcome: Ok(scatter_of(&study)) });
 
     let flight = state.flight(id).unwrap();
     assert!(!flight.dispersing);
@@ -274,7 +273,7 @@ fn a_dispersion_study_scatters_landings_around_the_run_and_hides_when_the_run_ch
     assert!(ellipse.semi_major >= ellipse.semi_minor && ellipse.semi_minor > 0.0);
 
     // A superseded study is ignored; a re-run with other conditions hides the old one.
-    let late = DispersionDone { flight: id, ticket: ticket - 1, spec: Spec::default(), revision: 0, outcome: Ok(Vec::new()) };
+    let late = DispersionDone { flight: id, ticket: ticket - 1, spec: Spec::default(), revision: 0, outcome: Ok(Scatter::default()) };
     state.dispersed(late);
     assert_eq!(state.flight(id).unwrap().dispersion.as_ref().unwrap().landings.len(), flight::DISPERSION_RUNS);
     state.update(Message::Edit(Edit::Wind(6.0)), app.ctx_mut());
@@ -1109,6 +1108,8 @@ fn booster() -> bowshock_sim::Branch {
     let event = |t, kind| Event { t, kind, altitude: 0.0, stage: None };
     Branch {
         name: "Booster".into(),
+        kind: Default::default(),
+        canopies: Vec::new(),
         stage: 0,
         start: 1.6,
         trajectory: Trajectory {

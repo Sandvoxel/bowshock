@@ -521,6 +521,11 @@ mod tests {
         r.remove_internal(cord);
         let mut loose = std::path::PathBuf::from(path);
         loose.set_file_name("dual_loose.bowshock");
+        std::fs::write(&loose, r.to_bytes()).unwrap();
+        // The split variant: the nose comes down on its own under the main (it hangs from the nose), the rest on the drogue.
+        let nose = r.parts()[0].id;
+        assert!(r.set_device_hangs_from(main, Some(nose)));
+        loose.set_file_name("dual_split.bowshock");
         std::fs::write(loose, r.to_bytes()).unwrap();
     }
 

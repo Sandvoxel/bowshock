@@ -7,7 +7,7 @@ use bowshock_sim::EventKind;
 use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
 use iced::{font, mouse, Element, Fill, Theme, Widget};
 
-use super::flight::{Flight, Run, DELAY_TOLERANCE, MAX_GROUND_HIT, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
+use super::flight::{lands_hard, Flight, Run, DELAY_TOLERANCE, MAX_GROUND_HIT, MAX_LANDING_ENERGY, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
 use super::{format, Message, State};
 use crate::app::Ctx;
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
@@ -82,11 +82,20 @@ fn dispersion_caption<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) ->
     let (n, outside) = (study.landings.len(), study.outside(study.spec.field_radius));
     let verdict =
         if outside == 0 { badge(Severity::Ok, "all in field") } else { badge(Severity::Warn, format!("{:.0} % outside", 100.0 * outside as f64 / n as f64)) };
-    let lines = column![
+    let mut lines = column![
         text(format!("{} · {n} runs", flight.name)).size(TEXT_BODY).style(theme::muted),
         text(format!("95 % land in {} × {} {unit}", size(ellipse.semi_major), size(ellipse.semi_minor))).font(MONO).size(TEXT_LABEL).style(theme::faint),
     ]
     .spacing(2);
+    // The bodies released under recovery have their own ellipses.
+    let at = state.shown.ids.iter().position(|id| *id == flight.id)?;
+    for body in state.shown.ground.tracks.iter().filter(|t| t.dropped.as_ref().is_some_and(|d| d.of == at)) {
+        if let (Some(e), Some(d)) = (body.ellipse, &body.dropped) {
+            let line: Element<'a, Message> =
+                text(format!("{}: {} × {} {unit}", d.name, size(e.semi_major), size(e.semi_minor))).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed();
+            lines = lines.push(line);
+        }
+    }
     Some(row![lines, Space::new().width(Fill), verdict].align_y(iced::Center).boxed())
 }
 
@@ -109,7 +118,8 @@ fn line<'a>(
     stale: bool,
     seek: Option<f64>,
 ) -> Element<'a, Message> {
-    let mut cells: Vec<Element<'a, Message>> = vec![text(label).size(TEXT_BODY).style(theme::muted).width(Fill).wrapping(text::Wrapping::None).boxed()];
+    let mut cells: Vec<Element<'a, Message>> =
+        vec![text(label).size(TEXT_BODY).style(theme::muted).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()];
     if let Some(chip) = chip {
         cells.push(chip);
     }
@@ -261,9 +271,79 @@ fn sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Mess
         let (lat, lon) = landing_coordinates(at, s.landing_position);
         rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
     }
+    if run.result.summary.descent_rates.len() > 1 || !run.result.branches.is_empty() {
+        rows.extend(bodies_table(run, ctx, stale));
+    }
     let recovery = section(3, "Recovery", true, rows);
 
     vec![apogee, ascent, recovery]
+}
+
+/// One body's row of the recovery table: what it is, how it came down and where it landed.
+struct BodyRow<'a> {
+    name: &'a str,
+    canopies: &'a [String],
+    /// `(phase, descent rate m/s)`.
+    phases: Vec<(&'a str, f64)>,
+    speed: f64,
+    mass: f64,
+    landing: (f64, f64),
+    time: f64,
+}
+
+/// The recovery table: a row per body of the run (the flight's own first, then every dropped stage and body released under
+/// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`], and the kinetic energy limit
+/// [`MAX_LANDING_ENERGY`]), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
+/// plots' crosshair to its landing.
+fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
+    let sys = ctx.units;
+    let s = &run.result.summary;
+    let mut bodies = vec![BodyRow {
+        name: &s.body,
+        canopies: &s.canopies,
+        phases: s.descent_rates.iter().map(|(n, r)| (n.as_str(), *r)).collect(),
+        speed: s.ground_hit_velocity,
+        mass: s.landing_mass,
+        landing: s.landing,
+        time: s.flight_time,
+    }];
+    for b in &run.result.branches {
+        let mut phases: Vec<(&str, f64)> = b.summary.descent_rates.iter().map(|(n, r)| (n.as_str(), *r)).collect();
+        if phases.is_empty() {
+            phases.push(("Tumble", b.summary.descent_rate));
+        }
+        bodies.push(BodyRow {
+            name: &b.name,
+            canopies: &b.canopies,
+            phases,
+            speed: b.summary.ground_hit_velocity,
+            mass: b.summary.landing_mass,
+            landing: b.summary.landing,
+            time: b.summary.flight_time,
+        });
+    }
+    let mut out: Vec<Element<'a, Message>> = vec![text("Landing by body").size(TEXT_LABEL).style(theme::faint).boxed()];
+    for b in bodies {
+        let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
+        let hard = lands_hard(b.speed, b.mass);
+        let limit = units::num_scaled(MAX_GROUND_HIT, Quantity::Velocity, sys, 1).0;
+        let chip = badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > MAX_GROUND_HIT { ">" } else { "<" }));
+        let name = if b.name.is_empty() { "Rocket" } else { b.name };
+        out.push(line(name, Some(chip), hit, unit, stale, Some(b.time)));
+        let rates: Vec<String> = b
+            .phases
+            .iter()
+            .map(|(n, r)| format!("{} {}", n.split_whitespace().next().unwrap_or(n), units::num_scaled(*r, Quantity::Velocity, sys, 1).0))
+            .collect();
+        let canopy = if b.canopies.is_empty() { "no canopy".to_string() } else { b.canopies.join(", ") };
+        let energy = 0.5 * b.mass * b.speed * b.speed;
+        let mut detail = format!("{canopy} · {} {unit} · {} · {:.0} s", rates.join(" → "), format::landing(b.landing.0, b.landing.1, sys), b.time);
+        if energy > MAX_LANDING_ENERGY {
+            detail.push_str(&format!(" · {energy:.0} J"));
+        }
+        out.push(pointer(text(detail).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).boxed(), Some(b.time)));
+    }
+    out
 }
 
 /// One section per dropped stage of the run, numbered from `first`, after the sustainer's recovery: the separation, the fastest
@@ -546,5 +626,39 @@ mod tests {
         assert_eq!(branch_sections(&run_with(1), app.ctx(), false, 4).len(), 1);
         // One section per separation, numbered on from the recovery.
         assert_eq!(branch_sections(&run_with(2), app.ctx(), true, 4).len(), 2);
+    }
+
+    #[test]
+    fn the_recovery_table_has_a_row_and_a_detail_line_per_body_and_flags_hard_landings() {
+        use bowshock_sim::{Branch, BranchKind, BranchSummary, FlightResult, Summary};
+        let app = crate::app::App::with_example();
+        let mut run = run_with(0);
+        let nose = Branch {
+            kind: BranchKind::Body,
+            name: "Nose cone".into(),
+            summary: BranchSummary {
+                ground_hit_velocity: 13.8,
+                landing_mass: 0.07,
+                flight_time: 51.0,
+                landing: (16.0, 249.0),
+                descent_rate: 13.8,
+                ..BranchSummary::default()
+            },
+            ..Branch::default()
+        };
+        let summary = Summary {
+            body: "Booster + Drogue".into(),
+            canopies: vec!["Drogue".into()],
+            descent_rates: vec![("Drogue".into(), 5.0)],
+            ground_hit_velocity: 5.0,
+            landing_mass: 0.7,
+            ..Summary::default()
+        };
+        run.result = std::sync::Arc::new(FlightResult { summary, branches: vec![nose], ..FlightResult::default() });
+        // A caption, then two elements (the row and its detail) for each of the two bodies.
+        assert_eq!(bodies_table(&run, app.ctx(), false).len(), 1 + 2 * 2);
+        // Slow with a canopy lands softly; fast, or heavy enough that the energy is over 75 ft-lbf, lands hard.
+        assert!(!lands_hard(5.0, 0.7) && lands_hard(13.8, 0.07) && lands_hard(6.0, 6.0));
+        assert!(lands_hard(6.2, 0.1) && !lands_hard(6.0, 5.0));
     }
 }
