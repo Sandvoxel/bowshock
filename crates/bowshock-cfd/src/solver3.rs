@@ -7,21 +7,37 @@
 //! 3. flux per i / j / k face (`face_flux_lm3`; the lateral velocity is limited in the face's cylindrical frame, [`face_rot`]);
 //! 4. cell residual `R = -(1/V) sum_f S_f F_f`.
 //!
-//! Boundaries (see [`Solver3::new`] for the grid conventions): `i = 0`, `i = ni`, `j = nj` characteristic far field;
-//! `j = 0, i < axis_cells` the symmetry axis (ghost = the cell across the axis, found through the pitch-plane symmetry
-//! `theta -> pi - theta` and a sign flip of `v`); `j = 0, i >= axis_cells` slip wall; `k = 0`, `k = nk` symmetry planes.
-//! Cells inside a [`crate::grid3::SolidBox`] (fins) are never updated and act as slip walls on their fluid neighbours.
+//! Boundaries (see [`Solver3::new`] for the grid conventions): `i = 0`, `i = ni`, `j = nj` characteristic far field; the rows of the grid's axis
+//! runs ([`crate::grid3::AxisRun`]) the symmetry axis (ghost = the state across the axis, [`crate::axis3::AxisMap`]); the rest of `j = 0` a slip wall;
+//! `k = 0`, `k = nk` symmetry planes. Cells with a part ([`Grid3::part`]: the body, the sting, fins) are never updated and act as slip walls on
+//! their fluid neighbours; dead cells are never updated either but do not reflect (the axis ghost shows through them).
 
-use crate::bc3::characteristic_ghost3;
-use crate::flux::Limiter;
+use crate::axis3::AxisMap;
+use crate::bc3::{characteristic_ghost3, pressure_outflow_ghost3};
 use crate::flux3::{face_flux_lm3, face_rot};
 use crate::gas3::{cons_to_prim3, prim_to_cons3, reflect3, sound_speed3, Cons3, Prim3};
-use crate::grid3::{Face3, Grid3};
-use crate::implicit::{DtMode, ImplicitParams};
+use crate::grid3::{Face3, Grid3, Symmetry, PART_DEAD, PART_FLUID};
+use crate::implicit_params::{DtMode, ImplicitParams};
+use crate::limiter::Limiter;
+use crate::lowmach5::{spectral_pc3, LowMach};
+use crate::viscous3::{diffusion_rates, wall_ghost3};
 use rayon::prelude::*;
+
+pub(crate) mod jet;
+pub(crate) mod rans;
+pub use jet::JetState3;
+pub use rans::{grid_wall_distance, RansOpts3};
 
 /// Ghost layers per side.
 pub(crate) const NG: usize = 2;
+
+/// The stability limit of a wedge's axis cells: their time step is at most `WEDGE_AXIS_DT r_c / c` (`r_c` the radius of the centroid, `c` the sound speed). The
+/// pressure source of a wedge (`p / r` in the radial momentum, `(E + p) v / r` in the energy) is explicit in the energy row and stiff as `c / r_c`; the first row
+/// off the axis ahead of the nose of a wall-resolved grid has `r_c` of a few `1e-6` against cells `1e-2` to `10` long, and the CFL time step is `10^2` to `10^3` times
+/// `r_c / c` there. The cell then swings with a period of two iterations (its density by 1 %, its swirl momentum by 40 % of the free-stream speed, the pressure by 1.6 %).
+/// Measured on the ogive-cylinder wedge of the RANS table at Mach 0.1 on the grid sized for Mach 3 (`y+` 0.04, `cfl_max` 50, low-Mach preconditioning): the limit
+/// is stable for 4 and unstable for 12 (and 40), 2 is used.
+pub(crate) const WEDGE_AXIS_DT: f64 = 2.0;
 
 /// Index of cell `(i, j, k)` (ghost cells have negative / out-of-range indices) in the padded primitive array.
 #[inline]
@@ -51,6 +67,15 @@ pub struct Config3 {
     pub scheme: Scheme3,
 }
 
+/// The evolving state of a [`Solver3`] ([`Solver3::snapshot`]).
+#[derive(Clone, Debug)]
+pub struct Snapshot3 {
+    u: Vec<Cons3>,
+    turb: Option<Vec<[f64; 2]>>,
+    ramp_k: usize,
+    iter: usize,
+}
+
 pub struct Solver3 {
     pub grid: Grid3,
     pub cfg: Config3,
@@ -66,54 +91,44 @@ pub struct Solver3 {
     pub(crate) fj: Vec<Cons3>,
     pub(crate) fk: Vec<Cons3>,
     u0: Vec<Cons3>,
-    /// Per cell: inside a solid box.
+    /// Per cell: not fluid (a wall or a dead cell): never updated.
     pub(crate) solid: Vec<bool>,
-    pub(crate) n_active: usize,
+    /// Per cell: a wall for its fluid neighbours (solid and not dead).
+    pub(crate) wall: Vec<bool>,
+    /// Per cell: counts in [`Solver3::density_residual`] (fluid and not on an axis run).
+    in_norm: Vec<bool>,
+    n_norm: usize,
     /// Iterations since the start of the implicit CFL ramp.
     pub(crate) ramp_k: usize,
-    /// Axis cells: `axis_k[i * nk + k]` is the cell index `k'` across the axis of cell `(i, 0, k)`.
-    axis_k: Vec<usize>,
+    /// Ghost states across the axis runs of the grid.
+    axis: AxisMap,
     /// `face_rot` of every face of the three families.
     rot_i: Vec<[f64; 2]>,
     rot_j: Vec<[f64; 2]>,
     rot_k: Vec<[f64; 2]>,
+    /// Viscous / turbulence state ([`Solver3::set_viscous`], `solver3/rans.rs`); `None`: the Euler equations.
+    pub(crate) rans: Option<Box<rans::Rans3>>,
+    /// Low-Mach preconditioning of the current implicit step (set by `implicit3::step` from `ImplicitParams::low_mach_precond`).
+    pub(crate) precond: Option<LowMach>,
+    /// The motor-jet patch ([`Solver3::set_jet`], `solver3/jet.rs`); `None`: no jet (the `Part::Jet` cells, if any, are walls).
+    pub(crate) jet: Option<Box<jet::JetPatch>>,
 }
 
 impl Solver3 {
     /// Solver on `grid` with the free stream everywhere.
     pub fn new(grid: Grid3, cfg: Config3) -> Solver3 {
+        let axis = AxisMap::new(&grid);
+        Solver3::with_axis(grid, axis, cfg)
+    }
+
+    /// [`Solver3::new`] with the axis map of `grid` already built (`AxisMap::new(&grid)`; the engine's grid cache shares it between the solvers of one grid).
+    pub fn with_axis(grid: Grid3, axis: AxisMap, cfg: Config3) -> Solver3 {
         let (ni, nj, nk) = (grid.ni, grid.nj, grid.nk);
         let nc = ni * nj * nk;
-        let mut solid = vec![false; nc];
-        for b in &grid.solid {
-            for k in b.k.clone() {
-                for j in b.j.clone() {
-                    for i in b.i.clone() {
-                        solid[(k * nj + j) * ni + i] = true;
-                    }
-                }
-            }
-        }
-        let n_active = solid.iter().filter(|s| !**s).count();
-        // cell across the axis: the one whose centroid azimuth is closest to pi - theta
-        let theta = |i: usize, k: usize| {
-            let c = grid.xc[(k * nj) * ni + i];
-            c[1].atan2(c[2])
-        };
-        let mut axis_k = vec![0; grid.axis_cells.min(ni) * nk];
-        for i in 0..grid.axis_cells.min(ni) {
-            for k in 0..nk {
-                let target = std::f64::consts::PI - theta(i, k);
-                let mut best = (f64::INFINITY, 0);
-                for kk in 0..nk {
-                    let d = (theta(i, kk) - target).abs();
-                    if d < best.0 {
-                        best = (d, kk);
-                    }
-                }
-                axis_k[i * nk + k] = best.1;
-            }
-        }
+        let solid: Vec<bool> = grid.part.iter().map(|&p| p != PART_FLUID).collect();
+        let wall: Vec<bool> = grid.part.iter().map(|&p| !matches!(p, PART_FLUID | PART_DEAD)).collect();
+        let in_norm: Vec<bool> = (0..nc).map(|c| !solid[c] && !grid.is_axis(c % ni, (c / ni) % nj)).collect();
+        let n_norm = in_norm.iter().filter(|&&m| m).count();
         let rot = |f: &[Face3]| f.iter().map(|f| face_rot(f.c)).collect::<Vec<_>>();
         let q = prim_to_cons3(&cfg.freestream);
         Solver3 {
@@ -127,15 +142,25 @@ impl Solver3 {
             fk: vec![[0.0; 5]; grid.kface.len()],
             u0: vec![[0.0; 5]; nc],
             solid,
-            n_active,
+            wall,
+            in_norm,
+            n_norm,
             ramp_k: 0,
-            axis_k,
+            axis,
             rot_i: rot(&grid.iface),
             rot_j: rot(&grid.jface),
             rot_k: rot(&grid.kface),
+            rans: None,
+            precond: None,
+            jet: None,
             grid,
             cfg,
         }
+    }
+
+    /// Whether the grid is a single-cell wedge about an axisymmetric flow: no `k` line solve and no `k` term in the time step.
+    pub(crate) fn is_wedge(&self) -> bool {
+        self.grid.sym == Symmetry::Wedge
     }
 
     /// Restart the CFL ramp of the implicit scheme (call at the start of a run / after a change of the free stream).
@@ -143,15 +168,55 @@ impl Solver3 {
         self.ramp_k = 0;
     }
 
+    /// The CFL of the next implicit step: the ramp's `cfl0 growth^k` capped at `cfl_max` (as [`crate::implicit3`]'s step takes it); `NaN` for the explicit scheme.
+    pub fn current_cfl(&self) -> f64 {
+        match &self.cfg.scheme {
+            Scheme3::Implicit(p) => (p.cfl0 * p.growth.powi(self.ramp_k.min(10_000) as i32)).min(p.cfl_max),
+            Scheme3::Explicit => f64::NAN,
+        }
+    }
+
+    /// The `cfl_max` of the implicit scheme (the CFL of the explicit one).
+    pub fn cfl_cap(&self) -> f64 {
+        match &self.cfg.scheme {
+            Scheme3::Implicit(p) => p.cfl_max,
+            Scheme3::Explicit => self.cfg.cfl,
+        }
+    }
+
+    /// Sets the `cfl_max` of the implicit scheme (the CFL controller lowers it after a failure); nothing for the explicit scheme.
+    pub fn set_cfl_cap(&mut self, cap: f64) {
+        if let Scheme3::Implicit(p) = &mut self.cfg.scheme {
+            p.cfl_max = cap;
+        }
+    }
+
+    /// A copy of the state that evolves (the conserved variables, the turbulence variables, the CFL ramp and the iteration count) to come back to with [`Solver3::restore`].
+    pub fn snapshot(&self) -> Snapshot3 {
+        Snapshot3 { u: self.u.clone(), turb: self.rans.as_ref().map(|r| r.turb.clone()), ramp_k: self.ramp_k, iter: self.iter }
+    }
+
+    /// Return to a [`Solver3::snapshot`] of this solver.
+    pub fn restore(&mut self, s: &Snapshot3) {
+        self.u.clone_from(&s.u);
+        if let (Some(r), Some(t)) = (self.rans.as_mut(), s.turb.as_ref()) {
+            r.turb.clone_from(t);
+        }
+        (self.ramp_k, self.iter) = (s.ramp_k, s.iter);
+    }
+
     /// Primitive state of interior cell `(i, j, k)` as of the last residual evaluation.
     pub fn prim(&self, i: usize, j: usize, k: usize) -> Prim3 {
         self.w[pidx3(self.grid.ni, self.grid.nj, self.grid.nk, i as isize, j as isize, k as isize)]
     }
 
-    /// L2 norm of `d rho / dt` normalised by sqrt(N) (N = number of fluid cells).
+    /// L2 norm of `d rho / dt` normalised by sqrt(N), N the number of fluid cells **off the axis runs**. The cells of an axis run are left out: the volume of the first
+    /// row off the axis ahead of a nose is `r^2` (`1e-14` of a nose diameter cubed on a wall-resolved grid), the residual is a flux imbalance over that volume, and
+    /// noise of `1e-3` in the face states gives `1e4` there while the cell follows its neighbours (the forces do not see it). They dominated the norm of the finned sectors
+    /// (`1e2`, not falling) and of the wedge at Mach 0.1 on the Mach 3 grid (`6e2`; `0.7` at iteration 2000 with the cells left out and [`WEDGE_AXIS_DT`]).
     pub fn density_residual(&self) -> f64 {
-        let s: f64 = self.res.par_iter().map(|r| r[0] * r[0]).sum();
-        (s / self.n_active as f64).sqrt()
+        let s: f64 = self.res.par_iter().zip(self.in_norm.par_iter()).map(|(r, &m)| if m { r[0] * r[0] } else { 0.0 }).sum();
+        (s / self.n_norm as f64).sqrt()
     }
 
     /// One iteration with the configured [`Scheme3`]; returns the density residual at the start of the iteration.
@@ -160,6 +225,9 @@ impl Solver3 {
             Scheme3::Explicit => self.rk3_step(),
             Scheme3::Implicit(p) => crate::implicit3::step(self, &p),
         };
+        if self.sst() {
+            self.turbulence_update();
+        }
         self.iter += 1;
         rn
     }
@@ -171,7 +239,9 @@ impl Solver3 {
     fn fill_ghosts(&mut self) {
         let (ni, nj, nk) = (self.grid.ni, self.grid.nj, self.grid.nk);
         let fs = self.cfg.freestream;
-        let (w, g, axis_k) = (&mut self.w, &self.grid, &self.axis_k);
+        let p_out = self.rans.as_ref().and_then(|r| r.p_outflow);
+        let noslip = self.rans.is_some();
+        let (w, g, axis) = (&mut self.w, &self.grid, &self.axis);
         let id = |i: isize, j: isize, k: isize| pidx3(ni, nj, nk, i, j, k);
         let (nii, njj, nkk) = (ni as isize, nj as isize, nk as isize);
         for k in 0..nkk {
@@ -179,7 +249,11 @@ impl Solver3 {
                 let base = (k as usize * nj + j as usize) * (ni + 1);
                 let (fl, fr) = (&g.iface[base], &g.iface[base + ni]);
                 let gl = Self::ghost_char(&fs, &w[id(0, j, k)], fl.n, -1.0);
-                let gr = Self::ghost_char(&fs, &w[id(nii - 1, j, k)], fr.n, 1.0);
+                // viscous run: static-pressure outflow at `i = ni` (the characteristic ghost would impose the free-stream normal velocity on the boundary layer)
+                let gr = match p_out {
+                    Some(p) => pressure_outflow_ghost3(p, &w[id(nii - 1, j, k)], fr.n),
+                    None => Self::ghost_char(&fs, &w[id(nii - 1, j, k)], fr.n, 1.0),
+                };
                 for m in 1..=NG as isize {
                     w[id(-m, j, k)] = gl;
                     w[id(nii + m - 1, j, k)] = gr;
@@ -187,23 +261,31 @@ impl Solver3 {
             }
             for i in 0..nii {
                 let iu = i as usize;
-                if iu < g.axis_cells {
-                    let kp = axis_k[iu * nk + k as usize] as isize;
-                    for m in 1..=NG as isize {
-                        let mut s = w[id(i, m - 1, kp)];
-                        s[2] = -s[2];
-                        w[id(i, -m, k)] = s;
-                    }
-                } else {
+                if !g.is_axis(iu, 0) {
                     let f = &g.jface[(k as usize * (nj + 1)) * ni + iu];
+                    // a body-surface boundary face of a viscous run (`Grid3::wall_j0`) is the no-slip wall, any other one a slip wall
+                    let wall = noslip && g.wall_j0.iter().any(|(r, _)| r.contains(&iu));
                     for m in 1..=NG as isize {
-                        w[id(i, -m, k)] = reflect3(&w[id(i, m - 1, k)], f.n);
+                        let inner = w[id(i, m - 1, k)];
+                        w[id(i, -m, k)] = if wall { crate::viscous3::wall_ghost3(&inner) } else { reflect3(&inner, f.n) };
                     }
                 }
                 let f = &g.jface[(k as usize * (nj + 1) + nj) * ni + iu];
                 let gh = Self::ghost_char(&fs, &w[id(i, njj - 1, k)], f.n, 1.0);
                 for m in 1..=NG as isize {
                     w[id(i, njj + m - 1, k)] = gh;
+                }
+            }
+        }
+        // the axis: the state across it (rows below the run's row)
+        for (run, map) in g.axis.iter().zip(&axis.runs) {
+            for k in 0..nk {
+                for i in run.i.clone() {
+                    let ghost = &map.ghost[(i - map.i0) * nk + k];
+                    for m in 1..=NG {
+                        let s = ghost.state(|kk| w[id(i as isize, (run.j + m - 1) as isize, kk as isize)]);
+                        w[id(i as isize, run.j as isize - m as isize, k as isize)] = s;
+                    }
                 }
             }
         }
@@ -236,9 +318,13 @@ impl Solver3 {
             });
         }
         self.fill_ghosts();
-        let Solver3 { grid, w, fi, fj, fk, res, solid, rot_i, rot_j, rot_k, .. } = self;
+        self.viscous_pass();
+        let noslip = self.rans.is_some();
+        let Solver3 { grid, w, fi, fj, fk, res, solid, wall, rot_i, rot_j, rot_k, jet, .. } = self;
         let has_solid = !grid.solid.is_empty();
-        let fam = Family { ni, nj, nk, w, solid, has_solid, lim, low_mach };
+        let wedge = grid.sym == Symmetry::Wedge;
+        let jet = jet.as_deref().map(|j| (&j.mask[..], j.state.state));
+        let fam = Family { ni, nj, nk, w, solid, wall, has_solid, lim, low_mach, wedge, noslip, jet };
         fam.fluxes(0, &grid.iface, rot_i, fi);
         fam.fluxes(1, &grid.jface, rot_j, fj);
         fam.fluxes(2, &grid.kface, rot_k, fk);
@@ -266,14 +352,17 @@ impl Solver3 {
                 }
             }
         });
+        self.add_viscous_residual();
     }
 
     /// Local pseudo-time step into `self.dt` from the primitives of the last residual evaluation:
-    /// `CFL V / (L_i + L_j + L_k)` (`DtMode::Sum`) or `CFL V / (3 min L_d)`; `L_d = (lam(lo) + lam(hi)) / 2`,
-    /// `lam(f) = (|u.n| + c) area`. Zero in solid cells.
-    pub(crate) fn compute_dt(&mut self, cfl: f64, mode: DtMode) {
+    /// `CFL V / (L_i + L_j + L_k)` (`DtMode::Sum`; with `k_cap` finite `L_k` is replaced by `min(L_k, k_cap (L_i + L_j))`, [`ImplicitParams::dt_k_cap`]) or `CFL V / (3 min L_d)`; `L_d = (lam(lo) + lam(hi)) / 2`,
+    /// `lam(f) = (|u.n| + c) area`. Zero in solid cells. In the axis cells of a wedge at most [`WEDGE_AXIS_DT`]` r_c / c`.
+    pub(crate) fn compute_dt(&mut self, cfl: f64, mode: DtMode, k_cap: f64) {
         let (ni, nj, nk) = (self.grid.ni, self.grid.nj, self.grid.nk);
+        let wedge = self.is_wedge();
         let (grid, w, solid) = (&self.grid, &self.w, &self.solid);
+        let (rans, lm) = (self.rans.as_deref(), self.precond);
         self.dt.par_chunks_mut(ni * nj).enumerate().for_each(|(k, pl)| {
             for j in 0..nj {
                 for i in 0..ni {
@@ -284,15 +373,32 @@ impl Solver3 {
                     }
                     let wc = &w[pidx3(ni, nj, nk, i as isize, j as isize, k as isize)];
                     let cs = sound_speed3(wc);
-                    let lam = |f: &Face3| ((wc[1] * f.n[0] + wc[2] * f.n[1] + wc[3] * f.n[2]).abs() + cs) * f.area;
+                    let lam = |f: &Face3| match &lm {
+                        Some(l) => spectral_pc3(wc, f.n, l),
+                        None => (wc[1] * f.n[0] + wc[2] * f.n[1] + wc[3] * f.n[2]).abs() + cs,
+                    } * f.area;
                     let il = (k * nj + j) * (ni + 1) + i;
                     let jl = (k * (nj + 1) + j) * ni + i;
-                    let li = 0.5 * (lam(&grid.iface[il]) + lam(&grid.iface[il + 1]));
-                    let lj = 0.5 * (lam(&grid.jface[jl]) + lam(&grid.jface[jl + ni]));
-                    let lk = 0.5 * (lam(&grid.kface[c]) + lam(&grid.kface[c + ni * nj]));
-                    pl[j * ni + i] = match mode {
-                        DtMode::Sum => cfl * grid.vol[c] / (li + lj + lk),
+                    let mut li = 0.5 * (lam(&grid.iface[il]) + lam(&grid.iface[il + 1]));
+                    let mut lj = 0.5 * (lam(&grid.jface[jl]) + lam(&grid.jface[jl + ni]));
+                    let mut lk = if wedge { 0.0 } else { 0.5 * (lam(&grid.kface[c]) + lam(&grid.kface[c + ni * nj])) };
+                    if let Some(r) = rans {
+                        let d = diffusion_rates(grid, i, j, k, r.mu[c], r.mu_t[c], wc[0]);
+                        (li, lj) = (li + d[0], lj + d[1]);
+                        if !wedge {
+                            lk += d[2];
+                        }
+                    }
+                    let dtc = match mode {
+                        DtMode::Sum => cfl * grid.vol[c] / (li + lj + lk.min(k_cap * (li + lj))),
+                        DtMode::MinDirection if wedge => cfl * grid.vol[c] / (2.0 * li.min(lj)),
                         DtMode::MinDirection => cfl * grid.vol[c] / (3.0 * li.min(lj).min(lk)),
+                    };
+                    pl[j * ni + i] = if wedge && grid.is_axis(i, j) {
+                        let x = grid.xc[c];
+                        dtc.min(WEDGE_AXIS_DT * x[1].hypot(x[2]) / cs)
+                    } else {
+                        dtc
                     };
                 }
             }
@@ -303,7 +409,7 @@ impl Solver3 {
     fn rk3_step(&mut self) -> f64 {
         self.eval_residual();
         let rn = self.density_residual();
-        self.compute_dt(self.cfg.cfl, DtMode::Sum);
+        self.compute_dt(self.cfg.cfl, DtMode::Sum, f64::INFINITY);
         self.u0.copy_from_slice(&self.u);
         self.stage(1.0, 0.0);
         self.eval_residual();
@@ -334,9 +440,16 @@ struct Family<'a> {
     nk: usize,
     w: &'a [Prim3],
     solid: &'a [bool],
+    wall: &'a [bool],
     has_solid: bool,
     lim: Limiter,
     low_mach: bool,
+    /// Viscous run: the solid side of a wall is the no-slip ghost `(rho, -u, -v, -w, p)` instead of the mirror image.
+    noslip: bool,
+    /// Single-cell wedge: the `k` faces carry the pressure flux only.
+    wedge: bool,
+    /// Motor jet: the per-cell mask of the `Part::Jet` cells and the jet state they hold; a solid jet cell is no wall.
+    jet: Option<(&'a [bool], Prim3)>,
 }
 
 impl Family<'_> {
@@ -352,9 +465,41 @@ impl Family<'_> {
             && self.solid[(c[2] as usize * self.nj + c[1] as usize) * self.ni + c[0] as usize]
     }
 
+    /// The jet state if the cell is a `Part::Jet` cell of the motor-jet patch (inside the grid), else `None`.
+    #[inline]
+    fn jet_at(&self, c: [isize; 3]) -> Option<Prim3> {
+        let (mask, state) = self.jet?;
+        let inside = c.iter().all(|&x| x >= 0) && (c[0] as usize) < self.ni && (c[1] as usize) < self.nj && (c[2] as usize) < self.nk;
+        (inside && mask[(c[2] as usize * self.nj + c[1] as usize) * self.ni + c[0] as usize]).then_some(state)
+    }
+
+    /// Whether the cell is a wall for its fluid neighbours (a solid cell that is not dead: the stencil beyond a dead cell reads the padded state, which
+    /// holds the axis ghost).
+    #[inline]
+    fn is_wall(&self, c: [isize; 3]) -> bool {
+        self.has_solid
+            && c[0] >= 0
+            && c[1] >= 0
+            && c[2] >= 0
+            && (c[0] as usize) < self.ni
+            && (c[1] as usize) < self.nj
+            && (c[2] as usize) < self.nk
+            && self.wall[(c[2] as usize * self.nj + c[1] as usize) * self.ni + c[0] as usize]
+    }
+
     #[inline]
     fn at(&self, c: [isize; 3]) -> Prim3 {
         self.w[pidx3(self.ni, self.nj, self.nk, c[0], c[1], c[2])]
+    }
+
+    /// State of the solid side of a wall with outward normal `n` seen from the fluid state `w`: the no-slip ghost (viscous run) or the mirror image (slip wall).
+    #[inline]
+    fn wall_ghost(&self, w: &Prim3, n: [f64; 3]) -> Prim3 {
+        if self.noslip {
+            wall_ghost3(w)
+        } else {
+            reflect3(w, n)
+        }
     }
 
     /// Fluxes of the faces of direction `dir` (`faces` / `rots` / `out` share the layout of `Grid3::{iface, jface, kface}`).
@@ -385,6 +530,13 @@ impl Family<'_> {
                     let off = |s: isize| [p0[0] + s * e[0], p0[1] + s * e[1], p0[2] + s * e[2]];
                     let (cm2, cm1, cp1) = (off(-2), off(-1), off(1));
                     let (mut wm2, mut wm1, mut wp0, mut wp1) = (self.at(cm2), self.at(cm1), self.at(p0), self.at(cp1));
+                    if self.wedge && dir == 2 {
+                        // a wedge's `k` faces are the symmetry planes of an axisymmetric flow: the flux is the pressure of the cell (the 2D radial
+                        // momentum source), not a Riemann problem against the mirror image (which would carry acoustic waves across the wedge)
+                        let w = if k == 0 { wp0 } else { wm1 };
+                        po[j * nfi + i] = [0.0, w[4] * f.n[0], w[4] * f.n[1], w[4] * f.n[2], 0.0];
+                        continue;
+                    }
                     if self.has_solid {
                         let (sm1, sp0) = (self.is_solid(cm1), self.is_solid(p0));
                         if sm1 && sp0 {
@@ -392,17 +544,26 @@ impl Family<'_> {
                             continue;
                         }
                         if sm1 {
-                            wm1 = reflect3(&wp0, f.n);
-                            wm2 = if self.is_solid(cp1) { wm1 } else { reflect3(&wp1, f.n) };
-                        } else if sp0 {
-                            wp0 = reflect3(&wm1, f.n);
-                            wp1 = if self.is_solid(cm2) { wp0 } else { reflect3(&wm2, f.n) };
-                        } else {
-                            if self.is_solid(cm2) {
-                                wm2 = reflect3(&wm1, faces[fidx - fstride].n);
+                            if let Some(j) = self.jet_at(cm1) {
+                                // the exit face of a motor jet: the stencil behind it is the jet state (the 2D `(jet, jet, p0, p1)`)
+                                (wm1, wm2) = (j, j);
+                            } else {
+                                wm1 = self.wall_ghost(&wp0, f.n);
+                                wm2 = if self.is_solid(cp1) { wm1 } else { self.wall_ghost(&wp1, f.n) };
                             }
-                            if self.is_solid(cp1) {
-                                wp1 = reflect3(&wp0, faces[fidx + fstride].n);
+                        } else if sp0 {
+                            if let Some(j) = self.jet_at(p0) {
+                                (wp0, wp1) = (j, j);
+                            } else {
+                                wp0 = self.wall_ghost(&wm1, f.n);
+                                wp1 = if self.is_solid(cm2) { wp0 } else { self.wall_ghost(&wm2, f.n) };
+                            }
+                        } else {
+                            if self.is_wall(cm2) {
+                                wm2 = self.wall_ghost(&wm1, faces[fidx - fstride].n);
+                            }
+                            if self.is_wall(cp1) {
+                                wp1 = self.wall_ghost(&wp0, faces[fidx + fstride].n);
                             }
                         }
                     }
@@ -419,7 +580,7 @@ mod tests {
     use crate::flux3::tests::Rng;
     use crate::gas3::freestream3;
     use crate::grid::{cone_grid, ConeGridParams, Grid};
-    use crate::grid3::{revolve, SolidBox};
+    use crate::grid3::{revolve, AxisRun, Part, SolidBox};
 
     fn cfg(fs: Prim3, scheme: Scheme3, limiter: Limiter) -> Config3 {
         Config3 { freestream: fs, cfl: 0.5, limiter, first_order_iters: 0, low_mach: false, scheme }
@@ -454,7 +615,7 @@ mod tests {
             })
             .collect();
         let mut g3 = revolve(&g2, nk, &theta).unwrap();
-        g3.axis_cells = ni;
+        g3.axis = vec![AxisRun { j: 0, i: 0..ni }];
         let fs = freestream3(0.8, 6f64.to_radians());
         let q0 = prim_to_cons3(&fs);
         for (name, scheme) in
@@ -479,7 +640,7 @@ mod tests {
     fn cone3(g2: &Grid, nk: usize) -> Grid3 {
         let theta: Vec<f64> = (0..=nk).map(|k| std::f64::consts::PI * k as f64 / nk as f64).collect();
         let mut g = revolve(g2, nk, &theta).unwrap();
-        g.axis_cells = n_up(g2);
+        g.axis = vec![AxisRun { j: 0, i: 0..n_up(g2) }];
         g
     }
 
@@ -568,7 +729,7 @@ mod tests {
         let us = t0.elapsed().as_secs_f64() * 1e6 / (s3.iter as f64 * s3.u.len() as f64);
         println!("3D nk={nk}: {us:.2} us per cell per implicit iteration ({} cells, {} threads)", s3.u.len(), rayon::current_num_threads());
         println!("3D nk={nk} residual {r:e} (r0 {r0:e}) after {} iterations", s3.iter);
-        let (pinf, q) = (1.0 / crate::gas::GAMMA, 0.5 * mach * mach);
+        let (pinf, q) = (1.0 / crate::gas3::GAMMA, 0.5 * mach * mach);
         let mut e = 0.0f64;
         for i in n_up(&g2)..g2.ni {
             let cp2 = (cons_to_prim(&s2.u[i])[3] - pinf) / q;
@@ -599,8 +760,8 @@ mod tests {
         let g2 = Grid::try_from_nodes(ni, nj, x, r).unwrap();
         let theta: Vec<f64> = (0..=nk).map(|k| std::f64::consts::PI * k as f64 / nk as f64).collect();
         let mut g = revolve(&g2, nk, &theta).unwrap();
-        g.axis_cells = ni;
-        g.solid = vec![SolidBox { i: 3..5, j: 0..3, k: 3..4 }];
+        g.axis = vec![AxisRun { j: 0, i: 0..ni }];
+        g.mark_solid(SolidBox { i: 3..5, j: 0..3, k: 3..4 }, Some(Part::Fin(0)));
         g
     }
 
@@ -667,5 +828,113 @@ mod tests {
         }
         println!("fin wall: {nwall} wall faces, max |F[0]| = {worst:e} (rho u = {scale})");
         assert!(nwall > 0 && worst <= 1e-14 * scale, "{worst:e}");
+    }
+
+    /// A grid whose first row off the axis is a sliver (`r` of a few `1e-5` against cells `0.2` long, as ahead of the nose of a wall-resolved grid), `nk` cells over `span`.
+    fn sliver_grid(nk: usize, span: f64, sym: Symmetry) -> Grid3 {
+        let (ni, nj) = (5, 6);
+        let rr = [0.0, 1e-4, 1e-2, 0.1, 0.3, 0.6, 1.0];
+        let (mut x, mut r) = (vec![0.0; (ni + 1) * (nj + 1)], vec![0.0; (ni + 1) * (nj + 1)]);
+        for j in 0..=nj {
+            for i in 0..=ni {
+                x[j * (ni + 1) + i] = i as f64 / ni as f64;
+                r[j * (ni + 1) + i] = rr[j];
+            }
+        }
+        let g2 = Grid::try_from_nodes(ni, nj, x, r).unwrap();
+        let theta: Vec<f64> = (0..=nk).map(|k| (k as f64 / nk as f64 - 0.5) * span).collect();
+        let mut g3 = revolve(&g2, nk, &theta).unwrap();
+        g3.axis = vec![AxisRun { j: 0, i: 0..ni }];
+        g3.sym = sym;
+        g3
+    }
+
+    /// The cells of an axis run do not count in the density residual: a residual of `1e6` in them leaves the norm of the cells off the axis (`1`) as it is.
+    #[test]
+    fn axis_cells_are_left_out_of_the_residual_norm() {
+        let g3 = sliver_grid(4, std::f64::consts::PI, Symmetry::Half);
+        let (ni, nj) = (g3.ni, g3.nj);
+        let mut s = Solver3::new(g3, cfg(freestream3(0.5, 0.0), Scheme3::Explicit, Limiter::VanAlbada));
+        for (c, r) in s.res.iter_mut().enumerate() {
+            r[0] = if (c / ni) % nj == 0 { 1e6 } else { 1.0 };
+        }
+        let n = s.density_residual();
+        assert!((n - 1.0).abs() < 1e-12, "{n:e}");
+    }
+
+    /// The time step of a wedge's axis cells is `WEDGE_AXIS_DT r_c / c` where the CFL step is larger; the rows above and the axis cells of a grid that is not a wedge
+    /// (their `k` faces are in the step) are not limited.
+    #[test]
+    fn wedge_axis_time_step_is_limited_by_the_radial_source() {
+        let fs = freestream3(0.1, 0.0);
+        let c_inf = sound_speed3(&fs);
+        let implicit = Scheme3::Implicit(ImplicitParams { cfl_max: 50.0, ..ImplicitParams::DEFAULT });
+        let mut wedge = Solver3::new(sliver_grid(1, 0.0873, Symmetry::Wedge), cfg(fs, implicit, Limiter::VanAlbada));
+        wedge.eval_residual();
+        wedge.compute_dt(50.0, DtMode::Sum, f64::INFINITY);
+        let ni = wedge.grid.ni;
+        for i in 0..ni {
+            let x = wedge.grid.xc[i];
+            let cap = WEDGE_AXIS_DT * x[1].hypot(x[2]) / c_inf;
+            assert!((wedge.dt[i] - cap).abs() <= 1e-9 * cap, "axis cell {i}: dt {:e} vs {cap:e}", wedge.dt[i]);
+            let above = wedge.grid.xc[ni + i];
+            let cap_above = WEDGE_AXIS_DT * above[1].hypot(above[2]) / c_inf;
+            assert!(wedge.dt[ni + i] > 2.0 * cap_above, "the row above is limited: dt {:e} vs {cap_above:e}", wedge.dt[ni + i]);
+        }
+        let mut half = Solver3::new(sliver_grid(2, std::f64::consts::PI, Symmetry::Half), cfg(fs, implicit, Limiter::VanAlbada));
+        half.eval_residual();
+        half.compute_dt(50.0, DtMode::Sum, f64::INFINITY);
+        let x = half.grid.xc[0];
+        let cap = WEDGE_AXIS_DT * x[1].hypot(x[2]) / c_inf;
+        assert!(half.dt[0] > 1.5 * cap, "the axis cell of a half domain is limited: dt {:e} vs {cap:e}", half.dt[0]);
+    }
+
+    /// `ImplicitParams::dt_k_cap`: `CFL V / (L_i + L_j + min(L_k, cap (L_i + L_j)))` is never below the sum's step, equals it where `L_k <= cap (L_i + L_j)`, grows with a falling cap
+    /// where the narrow azimuthal cells make `L_k` the largest rate, and an infinite cap is the sum.
+    #[test]
+    fn capped_k_time_step_is_bounded_by_the_sum() {
+        let fs = freestream3(0.5, 0.0);
+        let implicit = Scheme3::Implicit(ImplicitParams { cfl_max: 50.0, ..ImplicitParams::DEFAULT });
+        let mut s = Solver3::new(sliver_grid(4, 1.0, Symmetry::Half), cfg(fs, implicit, Limiter::VanAlbada));
+        s.eval_residual();
+        s.compute_dt(50.0, DtMode::Sum, f64::INFINITY);
+        let sum = s.dt.clone();
+        s.compute_dt(50.0, DtMode::Sum, 4.0);
+        let cap4 = s.dt.clone();
+        s.compute_dt(50.0, DtMode::Sum, 1.0);
+        let cap1 = s.dt.clone();
+        let (mut larger, mut equal) = (0, 0);
+        for c in 0..sum.len() {
+            assert!(cap4[c] >= sum[c] * (1.0 - 1e-12) && cap1[c] >= cap4[c] * (1.0 - 1e-12), "cell {c}: {:e} {:e} {:e}", sum[c], cap4[c], cap1[c]);
+            if cap1[c] > sum[c] * (1.0 + 1e-9) {
+                larger += 1;
+            } else {
+                equal += 1;
+            }
+        }
+        assert!(larger > 0 && equal > 0, "the cap acts in {larger} cells and not in {equal}");
+    }
+
+    /// `restore` of a `snapshot` taken mid-run gives back the run: the same steps afterwards reach the same state, the conserved variables bit for bit (the residual norms
+    /// to the order of the parallel sum).
+    #[test]
+    fn a_snapshot_restores_the_run_exactly() {
+        let g3 = cone3(&cone2d(24, 12), 6);
+        let fs = freestream3(2.0, 3f64.to_radians());
+        let ip = ImplicitParams { cfl_max: 10.0, ..ImplicitParams::DEFAULT };
+        let mut s = Solver3::new(g3, cfg(fs, Scheme3::Implicit(ip), Limiter::Minmod));
+        for _ in 0..4 {
+            s.step();
+        }
+        let snap = s.snapshot();
+        let first: Vec<f64> = (0..6).map(|_| s.step()).collect();
+        let u_first = s.u.clone();
+        s.restore(&snap);
+        assert_eq!((s.iter, s.ramp_k), (4, 4));
+        let again: Vec<f64> = (0..6).map(|_| s.step()).collect();
+        for (a, b) in first.iter().zip(&again) {
+            assert!((a - b).abs() <= 1e-12 * a.abs(), "the residuals of the repeated steps: {a} vs {b}");
+        }
+        assert_eq!(u_first, s.u, "the state after the repeated steps");
     }
 }

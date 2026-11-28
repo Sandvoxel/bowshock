@@ -132,6 +132,22 @@ pub struct Rocket {
     /// Solved CFD drag tables of the Analyze screen (a cache: not part of the rocket's equality, see [`crate::cfd`]).
     #[serde(default, skip_serializing_if = "crate::cfd::CfdStore::is_empty")]
     pub(crate) cfd: crate::cfd::CfdStore,
+    /// The separation joints the user chose: the first airframe part of the lower stage (the part just aft of the joint), keyed
+    /// by the id of the fore-most motor mount of the stage above (see [`Rocket::stages`]). An entry that no longer fits is
+    /// ignored, not removed. Empty (and not written) while every separation is automatic.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) separation_joints: std::collections::BTreeMap<PartId, PartId>,
+    /// The assembly definitions this document carries (see [`crate::assembly`]): every definition an instance uses, and shelf
+    /// definitions nothing uses yet. Not written while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) assemblies: Vec<crate::assembly::AssemblyDef>,
+    /// The uses of the definitions: which ordinary parts of this document are the members of which definition.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) instances: Vec<crate::assembly::AssemblyInstance>,
+    /// The stand-in host tube of an assembly opened as a document ([`AssemblyDef::to_rocket`](crate::AssemblyDef::to_rocket)): not
+    /// part of the assembly, stripped again by [`AssemblyDef::from_rocket`](crate::AssemblyDef::from_rocket).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stand_in: Option<PartId>,
 }
 
 impl Default for Rocket {
@@ -152,6 +168,10 @@ impl Default for Rocket {
             bands: crate::bands::StabilityBands::default(),
             plots: crate::flights::PlotLayout::default(),
             cfd: crate::cfd::CfdStore::default(),
+            separation_joints: std::collections::BTreeMap::new(),
+            assemblies: Vec::new(),
+            instances: Vec::new(),
+            stand_in: None,
         }
     }
 }
@@ -210,7 +230,7 @@ impl Rocket {
     /// face of part `i`; node `parts.len()` is the aft face of the last part.
     pub fn nodes_for(&self, kind: &PartKind) -> Vec<(usize, f64)> {
         let stations = self.stations();
-        (0..=self.parts.len()).filter(|&i| self.check(i, kind).is_ok()).map(|i| (i, stations[i])).collect()
+        (0..=self.parts.len()).filter(|&i| self.check(i, kind).is_ok() && !self.inside_instance(i)).map(|i| (i, stations[i])).collect()
     }
 
     /// The kind as it would be inserted at `index`, with diameters matched to its neighbours.
@@ -241,10 +261,10 @@ impl Rocket {
                 }
             }
         }
-        out
+        out.sanitized_tip()
     }
 
-    fn fresh_id(&mut self) -> PartId {
+    pub(crate) fn fresh_id(&mut self) -> PartId {
         let id = self.next_id;
         self.next_id += 1;
         id
@@ -401,8 +421,10 @@ impl Rocket {
         true
     }
 
-    /// Removes radial part `id`, returning it.
+    /// Removes radial part `id`, returning it. An instance of an assembly it is a member of is detached first.
     pub fn remove_radial(&mut self, id: PartId) -> Option<RadialPart> {
+        let doomed = self.carried_ids(id);
+        self.release_touching(&doomed);
         if self.pod_index(id).is_some() {
             return self.in_pod(id, |s| s.remove_radial(id)).flatten();
         }
@@ -495,13 +517,37 @@ impl Rocket {
         Some(offset.clamp(0.0, (length - extent).max(0.0)))
     }
 
-    /// Places an internal part in axial part `parent` with its fore edge `offset` behind the parent's fore face (limited so
-    /// the part lies within the parent). It gets the default material of its kind ([`InternalPart::new`]).
+    /// Where an internal part of `kind` sits in `parent` when asked for `offset`: [`clamp_internal_offset`](Self::clamp_internal_offset),
+    /// except a coupler, which joins two sections and so may hang out past either end of `parent` as long as a tenth of it (or all
+    /// of `parent`, if that is shorter) stays inside.
+    pub fn internal_offset(&self, parent: PartId, offset: f64, kind: &InternalKind) -> Option<f64> {
+        let extent = kind.extent();
+        if !matches!(kind, InternalKind::Coupler { .. }) {
+            return self.clamp_internal_offset(parent, offset, extent);
+        }
+        let length = self.part(parent)?.kind.length();
+        let keep = (0.1 * extent).min(length);
+        Some(offset.clamp(keep - extent, length - keep))
+    }
+
+    /// Where a *new* internal part of `kind` goes in `parent` when dropped at `offset`: [`internal_offset`](Self::internal_offset),
+    /// except a new coupler, which starts straddling the end of `parent` nearer to it, half in and half out (it joins that section to
+    /// the next).
+    pub fn new_internal_offset(&self, parent: PartId, offset: f64, kind: &InternalKind) -> Option<f64> {
+        if !matches!(kind, InternalKind::Coupler { .. }) {
+            return self.internal_offset(parent, offset, kind);
+        }
+        let (extent, length) = (kind.extent(), self.part(parent)?.kind.length());
+        Some(if offset + extent / 2.0 < length / 2.0 { -extent / 2.0 } else { length - extent / 2.0 })
+    }
+
+    /// Places a new internal part in axial part `parent` with its fore edge `offset` behind the parent's fore face (limited so
+    /// the part lies within the parent; a coupler straddles the nearer end, see [`new_internal_offset`](Self::new_internal_offset)). It gets the default material of its kind ([`InternalPart::new`]).
     pub fn attach_internal(&mut self, parent: PartId, offset: f64, kind: InternalKind) -> Result<PartId, InternalError> {
         if self.pod_index(parent).is_some() {
             return self.in_pod(parent, |s| s.attach_internal(parent, offset, kind)).ok_or(InternalError::NoSuchParent)?;
         }
-        let offset = self.clamp_internal_offset(parent, offset, kind.extent()).ok_or(InternalError::NoSuchParent)?;
+        let offset = self.new_internal_offset(parent, offset, &kind).ok_or(InternalError::NoSuchParent)?;
         let id = self.fresh_id();
         self.internals.push(InternalPart::new(id, kind, parent, offset));
         Ok(id)
@@ -518,8 +564,8 @@ impl Rocket {
         if self.pod_index(parent).is_some() {
             return Err(InternalError::NoSuchParent);
         }
-        let extent = self.internal(id).ok_or(InternalError::NoSuchInternal)?.kind.extent();
-        let offset = self.clamp_internal_offset(parent, offset, extent).ok_or(InternalError::NoSuchParent)?;
+        let kind = self.internal(id).ok_or(InternalError::NoSuchInternal)?.kind.clone();
+        let offset = self.internal_offset(parent, offset, &kind).ok_or(InternalError::NoSuchParent)?;
         let part = self.internals.iter_mut().find(|p| p.id == id).ok_or(InternalError::NoSuchInternal)?;
         (part.parent, part.offset) = (parent, offset);
         Ok(())
@@ -538,7 +584,7 @@ impl Rocket {
         if std::mem::discriminant(&part.kind) != std::mem::discriminant(&kind) {
             return false;
         }
-        let offset = self.clamp_internal_offset(part.parent, part.offset, kind.extent()).unwrap_or(0.0);
+        let offset = self.internal_offset(part.parent, part.offset, &kind).unwrap_or(0.0);
         if let Some(part) = self.internals.iter_mut().find(|p| p.id == id) {
             (part.kind, part.offset) = (kind, offset);
         }
@@ -546,8 +592,10 @@ impl Rocket {
         true
     }
 
-    /// Removes internal part `id`, returning it. Motors configured for it are dropped from every configuration.
+    /// Removes internal part `id`, returning it. Motors configured for it are dropped from every configuration. An instance of an
+    /// assembly it is a member of is detached first.
     pub fn remove_internal(&mut self, id: PartId) -> Option<InternalPart> {
+        self.release_touching(&[id]);
         if self.pod_index(id).is_some() {
             return self.in_pod(id, |s| s.remove_internal(id)).flatten();
         }
@@ -566,7 +614,7 @@ impl Rocket {
         if self.internal(part.id).is_some() {
             return Err(InternalError::NoSuchInternal);
         }
-        part.offset = self.clamp_internal_offset(part.parent, part.offset, part.kind.extent()).ok_or(InternalError::NoSuchParent)?;
+        part.offset = self.internal_offset(part.parent, part.offset, &part.kind).ok_or(InternalError::NoSuchParent)?;
         self.next_id = self.next_id.max(part.id + 1);
         self.internals.push(part);
         Ok(())
@@ -594,7 +642,7 @@ impl Rocket {
     pub(crate) fn clamp_internals(&mut self, parent: PartId) {
         for i in 0..self.internals.len() {
             if self.internals[i].parent == parent {
-                if let Some(offset) = self.clamp_internal_offset(parent, self.internals[i].offset, self.internals[i].kind.extent()) {
+                if let Some(offset) = self.internal_offset(parent, self.internals[i].offset, &self.internals[i].kind) {
                     self.internals[i].offset = offset;
                 }
             }
@@ -648,7 +696,8 @@ impl Rocket {
     }
 
     /// Whether an internal part of `kind` fits in axial part `parent` with its fore edge `offset` behind the parent's fore face
-    /// (limited to keep it within the parent): the parent is at least as long as the part, and the shell's bore is at least
+    /// (limited to keep it within the parent): the parent is at least as long as the part (a coupler may be longer: it sticks out
+    /// aft to join the next section), and the shell's bore is at least
     /// as wide as the part's outer diameter along its whole length. Parts whose diameter is automatic always fit the bore they
     /// follow. Used to decide whether an internal part dragged from one body part into another may land there.
     pub fn internal_fits(&self, kind: &InternalKind, parent: PartId, offset: f64) -> bool {
@@ -657,14 +706,18 @@ impl Rocket {
             return false;
         };
         let extent = kind.extent();
-        if extent > part.kind.length() + SLACK {
+        let length = part.kind.length();
+        // A coupler joins two sections: it may be longer than the tube it is put in and stick out of it (into the next one).
+        let coupler = matches!(kind, InternalKind::Coupler { .. });
+        if extent > length + SLACK && !coupler {
             return false;
         }
         let need = kind.given_outer_diameter().unwrap_or(0.0);
-        let Some(offset) = self.clamp_internal_offset(parent, offset, extent) else {
+        let Some(offset) = self.internal_offset(parent, offset, kind) else {
             return false;
         };
-        [0.0, 0.5, 1.0].into_iter().all(|f| part.inner_diameter_at(offset + extent * f) + SLACK >= need)
+        // Only the length inside this part meets its bore.
+        [0.0, 0.5, 1.0].into_iter().all(|f| part.inner_diameter_at((offset + extent * f).clamp(0.0, length)) + SLACK >= need)
     }
 
     // ---- axial parts ----------------------------------------------------------------------------------------------
@@ -706,7 +759,7 @@ impl Rocket {
         }
         match self.parts.iter_mut().find(|p| p.id == id) {
             Some(part) if std::mem::discriminant(&part.kind) == std::mem::discriminant(&kind) => {
-                part.kind = kind;
+                part.kind = kind.sanitized_tip();
                 self.clamp_radials(id);
                 self.clamp_internals(id);
                 true
@@ -716,8 +769,11 @@ impl Rocket {
     }
 
     /// Removes the axial part with `id` (and the radial and internal parts on it), returning it. Motors configured for
-    /// removed motor mounts are dropped from every configuration.
+    /// removed motor mounts are dropped from every configuration. Instances of assemblies that have any of the removed parts
+    /// as members are detached first (their other members stay as ordinary parts).
     pub fn remove(&mut self, id: PartId) -> Option<Part> {
+        let doomed = self.carried_ids(id);
+        self.release_touching(&doomed);
         if let Some(i) = self.pod_index(id) {
             let pod = self.radials[i].id;
             let part = self.in_pod(id, |s| s.remove(id)).flatten();
@@ -899,29 +955,6 @@ impl Rocket {
         true
     }
 
-    /// Sets (or with `None` removes) the active roll control of fin group `id` (see [`crate::RollControl`]), its values brought
-    /// into range. Refuses parts that are not fins and controllers with a value that is not a number. Returns whether it was
-    /// applied.
-    pub fn set_roll_control(&mut self, id: PartId, control: Option<crate::RollControl>) -> bool {
-        if self.pod_index(id).is_some() {
-            return self.in_pod(id, |s| s.set_roll_control(id, control)).unwrap_or(false);
-        }
-        let control = match control {
-            Some(c) => match c.sanitized() {
-                Some(c) => Some(c),
-                None => return false,
-            },
-            None => None,
-        };
-        match self.radials.iter_mut().find(|r| r.id == id && r.kind.is_fin()) {
-            Some(r) => {
-                r.roll_control = control;
-                true
-            }
-            None => false,
-        }
-    }
-
     /// Sets the CG that replaces the computed one for any part, metres behind the part's fore edge (`None` to compute it).
     pub fn set_cg_override(&mut self, id: PartId, cg: Option<f64>) -> bool {
         if self.pod_index(id).is_some() {
@@ -980,7 +1013,7 @@ mod tests {
     const SHAPES: [NoseShape; 5] = [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Elliptical, NoseShape::Parabolic];
 
     fn nose(d: f64) -> PartKind {
-        PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: d }
+        PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: d, tip_radius: 0.0 }
     }
     fn tube(l: f64, d: f64) -> PartKind {
         PartKind::BodyTube { length: l, diameter: d }
@@ -992,7 +1025,7 @@ mod tests {
     #[test]
     fn nose_profiles() {
         for shape in SHAPES {
-            let k = PartKind::NoseCone { shape, length: 0.4, diameter: 0.1 };
+            let k = PartKind::NoseCone { shape, length: 0.4, diameter: 0.1, tip_radius: 0.0 };
             let p = k.profile();
             assert_eq!(p.len(), 33);
             assert_eq!(p[0], (0.0, 0.0));
@@ -1294,7 +1327,7 @@ mod tests {
 
     #[test]
     fn parametric_nose_shapes() {
-        let profile = |shape| PartKind::NoseCone { shape, length: 0.4, diameter: 0.1 }.profile();
+        let profile = |shape| PartKind::NoseCone { shape, length: 0.4, diameter: 0.1, tip_radius: 0.0 }.profile();
         // A power series with n = 1 is the cone; n = 0.5 is fuller than the cone but monotonic; Haack C = 0 is the Von Karman.
         for (a, b) in profile(NoseShape::PowerSeries(1.0)).iter().zip(profile(NoseShape::Conical)) {
             assert!((a.1 - b.1).abs() < 1e-12);
@@ -1313,7 +1346,7 @@ mod tests {
         assert_eq!(NoseShape::Haack(0.25).parameter(), Some(0.25));
         assert_eq!(NoseShape::Conical.parameter(), None);
         // radius_at agrees with the sampled profile at its vertices.
-        let k = PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.4, diameter: 0.1 };
+        let k = PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.4, diameter: 0.1, tip_radius: 0.0 };
         let p = k.profile();
         assert!((k.radius_at(p[10].0) - p[10].1).abs() < 1e-12);
         assert!((k.radius_at(9.0) - 0.05).abs() < 1e-12);
@@ -1457,6 +1490,18 @@ mod tests {
         // Too long for the parent; unknown parent; a part with an automatic diameter follows the bore, so it fits.
         let long = InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 2.0, motor_mount: false, overhang: 0.0 };
         assert!(!r.internal_fits(&long, wide, 0.0) && !r.internal_fits(&mount, 99, 0.0));
+        // A coupler longer than the tube still goes in: it sticks out aft to join the next section.
+        let coupler = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 5.0 };
+        assert!(r.internal_fits(&coupler, wide, 0.0));
+        // A coupler straddles the nearer end of its tube, half in and half out.
+        let short = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 };
+        let length = r.part(wide).unwrap().kind.length();
+        assert_eq!(r.new_internal_offset(wide, 0.01, &short), Some(-0.05));
+        assert_eq!(r.new_internal_offset(wide, length, &short), Some(length - 0.05));
+        // Moved, it slides past either end as long as a tenth of it stays inside.
+        assert!((r.internal_offset(wide, length, &short).unwrap() - (length - 0.01)).abs() < 1e-12);
+        assert!((r.internal_offset(wide, -1.0, &short).unwrap() + 0.09).abs() < 1e-12);
+        assert_eq!(r.internal_offset(wide, 0.05, &short), Some(0.05));
         assert!(r.internal_fits(&InternalKind::Bulkhead { diameter: None, thickness: 0.006 }, narrow, 0.0));
         // The nose cone's bore narrows to nothing at the tip: a Ø0.07 tube does not fit there.
         let nose_id = r.parts()[0].id;

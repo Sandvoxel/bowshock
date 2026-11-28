@@ -14,7 +14,7 @@ use super::readout::{self, Row, Tag};
 use super::{Comparison, MachField, Message, State};
 use crate::app::{ui, Ctx};
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{BIN_W, CONTROL_H, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2, SPACE_3, SPACE_4, TEXT_BODY, TEXT_LABEL};
+use crate::tokens::{BIN_W, CONTROL_H, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::Quantity;
 use crate::widgets::button::{button as push, Weight};
 use crate::widgets::chip::{chip, Severity};
@@ -69,7 +69,7 @@ fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     } else {
         vec![
             head("METHOD", false),
-            container(method(state)).padding([0.0, SPACE_3]).boxed(),
+            container(method(state, ctx)).padding([0.0, SPACE_3]).boxed(),
             head("CONDITIONS", true),
             container(conditions(state, ctx)).padding([0.0, SPACE_3]).boxed(),
             Space::new().height(SPACE_3).boxed(),
@@ -113,7 +113,7 @@ fn bubble<'a>(tip: &'a str) -> Element<'a, Message> {
     container(text(tip).size(TEXT_BODY)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t)).boxed()
 }
 
-fn method(state: &State) -> Element<'_, Message> {
+fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let mut cells: Vec<Element<'_, Message>> = Vec::new();
     for (i, m) in [Method::Barrowman, Method::Extended, Method::CfdTable].into_iter().enumerate() {
         if i > 0 {
@@ -149,9 +149,9 @@ fn method(state: &State) -> Element<'_, Message> {
     if let Some(note) = &state.skipped_note {
         lines.push(muted(note.clone(), 12.0));
     }
-    let solving = cfd_line && (state.cfd.solving.is_some() || state.cfd.lift_solving.is_some());
-    let stale = cfd_line && state.cfd.status == cfd::Status::Stale;
-    let cancelling = state.cfd.solving.as_ref().or(state.cfd.lift_solving.as_ref()).is_some_and(|s| s.cancelling);
+    let solving = cfd_line && state.cfd.solving.is_some();
+    let stale = cfd_line && state.solve_status() == cfd::Status::Stale;
+    let cancelling = state.cfd.solving.as_ref().is_some_and(|s| s.cancelling);
     let resolve: Element<'_, Message> = if solving && cancelling {
         push("Cancelling…", Weight::Secondary).disabled("The solver is ending the run in flight").into()
     } else if solving {
@@ -162,7 +162,12 @@ fn method(state: &State) -> Element<'_, Message> {
     let compare: Element<'_, Message> = push("Compare ▾", Weight::Ghost).on_press(Message::CompareMenu).into();
     let mut buttons: Vec<Element<'_, Message>> = vec![resolve];
     let shown = matches!(state.cfd.status, cfd::Status::Fresh | cfd::Status::Stale);
-    if cfd_line && !solving && shown && state.cfd.table.as_ref().is_some_and(|t| t.grid == CfdGrid::Coarse) {
+    let solved_grid = state.cfd.table.as_ref().map(|t| t.grid);
+    if cfd_line && !solving && shown && solved_grid.is_some_and(|g| g != CfdGrid::Draft) && cfd::solves_3d() {
+        let quick: Element<'_, Message> = push("Quick", Weight::Secondary).on_press(Message::Quick).into();
+        buttons.push(tooltip(quick, bubble(cfd::DRAFT_TOOLTIP)).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());
+    }
+    if cfd_line && !solving && shown && matches!(solved_grid, Some(CfdGrid::Coarse | CfdGrid::Draft)) {
         let refine: Element<'_, Message> = push("Refine", Weight::Secondary).on_press(Message::Refine).into();
         buttons.push(
             tooltip(refine, bubble("Re-solve on the medium grid: about 3.5x slower, Cd about 1 % different"))
@@ -171,30 +176,21 @@ fn method(state: &State) -> Element<'_, Message> {
                 .boxed(),
         );
     }
-    let mut lift_row: Option<Element<'_, Message>> = None;
-    if cfd_line && shown && state.cfd.table.is_some() && cfd::lift_nodes(state.cond.mach).is_some() {
-        let lift: Element<'_, Message> = if solving {
-            push("Solve stability (3D)", Weight::Secondary).width(Fill).disabled("A solve is running").into()
-        } else {
-            push("Solve stability (3D)", Weight::Secondary).width(Fill).on_press(Message::SolveLift).into()
-        };
-        lift_row = Some(
-            tooltip(lift, bubble("Normal force and CP from a 3D Euler solve at up to 8 Mach numbers, α 2° and 6°: minutes on a fast GPU"))
-                .position(tooltip::Position::Bottom)
-                .gap(SPACE_1)
-                .boxed(),
-        );
-    }
     buttons.push(compare);
     let actions = row(buttons).spacing(SPACE_2);
     let mut col = column![strip, column(lines).spacing(SPACE_1), actions].spacing(SPACE_2).padding([0.0, 0.0]);
-    if let Some(lift) = lift_row {
-        col = col.push(lift);
+    if cfd_line {
+        col = col.push(runs_on(ctx));
     }
     if let Some(stopped) = state.cfd.stopped.as_ref().filter(|s| cfd_line && !solving && s.table.is_some()) {
         let keep: Element<'_, Message> = push(&stopped.keep_label, Weight::Primary).on_press(Message::CfdKeep).into();
         let discard: Element<'_, Message> = push("Discard", Weight::Secondary).on_press(Message::CfdDiscard).into();
-        col = col.push(row![keep, discard].spacing(SPACE_2).boxed());
+        // the label with the 3D angles in it is too long to leave room for Discard beside it in the narrow panel
+        col = col.push(if stopped.keep_label.chars().count() > 22 {
+            column![keep, discard].spacing(SPACE_2).boxed()
+        } else {
+            row![keep, discard].spacing(SPACE_2).boxed()
+        });
     }
     if state.compare_open {
         let item = |label: &'static str, message: Message| -> Element<'_, Message> { push(label, Weight::Secondary).on_press(message).small().into() };
@@ -231,14 +227,21 @@ fn method(state: &State) -> Element<'_, Message> {
     col.boxed()
 }
 
+/// `Runs on: This computer`, `Runs on: <gpu> on <host>` or `Runs on: Shared: 3 machines`, and the button that opens Preferences at Compute.
+fn runs_on<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+    let place = ctx.compute.runs_on(&ctx.compute_devices);
+    let change: Element<'_, Message> = push("Change…", Weight::Ghost).on_press(Message::OpenPrefs).small().into();
+    row![muted(format!("Runs on: {place}"), 12.0), change].spacing(SPACE_2).align_y(iced::Center).boxed()
+}
+
 /// The provenance of the CFD table method, line by line: the solve in progress, or what the table is and was not (the kit's
-/// `42 Mach × 9 AoA points · solved on GPU (Luma) · 6 min ago`, here Mach points only: the solver has no angle of attack), then why
-/// the plots show another method if they do.
-fn cfd_lines(state: &State) -> Vec<String> {
+/// `42 Mach × 9 AoA points · solved on GPU (Luma) · 6 min ago`: here the drag at zero incidence and, when the solve took them, the 3D
+/// angles), then why the plots show another method if they do. What each part comes from is worded in [`cfd`] (`wording.rs`).
+pub(super) fn cfd_lines(state: &State) -> Vec<String> {
     let cfd = &state.cfd;
     let base = state.base_method.name();
     let mut lines = Vec::new();
-    if cfd.solving.is_some() || cfd.lift_solving.is_some() {
+    if cfd.solving.is_some() {
         // the solve's own block (solve_view::compact) says where it is
     } else {
         match &cfd.status {
@@ -253,58 +256,53 @@ fn cfd_lines(state: &State) -> Vec<String> {
                 });
                 lines.push(format!("Showing {base} until one is solved; Re-solve starts a solve."));
             }
-            cfd::Status::Fresh | cfd::Status::Stale => {}
+            cfd::Status::Fresh | cfd::Status::Stale => {
+                lines.extend(cfd.failed.iter().filter(|(_, why)| why != "solve cancelled").map(|(_, why)| format!("Solve stopped: {why}")));
+            }
         }
     }
     if let Some((out, info)) = state.output().and_then(|o| o.cfd.as_ref().map(|i| (o, i))) {
         if let Some((_, summary)) = cfd.summary.as_ref().filter(|(key, _)| cfd.table.as_ref().is_some_and(|t| t.key == *key)) {
             lines.push(summary.clone());
         }
-        let partial = cfd.table.as_ref().and_then(|t| cfd::partial_of(&cfd.plan, t, state.cond.altitude, state.cond.mach));
-        let stale = if partial.is_some() {
+        let table = cfd.table.as_deref();
+        let partial = table.and_then(|t| cfd::partial_of(&cfd.plan, t, state.cond.altitude, state.cond.mach));
+        let angles_partial = table.and_then(|t| t.lift.as_ref()).and_then(|l| cfd::lift_partial_of(&cfd.plan, l, state.cond.mach));
+        let verdict = state.solve_status();
+        let stale = if partial.is_some() || angles_partial.is_some() {
             "partial · "
-        } else if cfd.status == cfd::Status::Stale {
+        } else if verdict == cfd::Status::Stale {
             "stale · "
         } else {
             ""
         };
+        let lift = cfd::lift_status(&cfd.plan, table.and_then(|t| t.lift.as_ref()), state.cond.mach);
+        let fresh_lift = lift == cfd::Status::Fresh;
+        let shown_lift = table.and_then(|t| t.lift.as_ref()).filter(|_| fresh_lift || angles_partial.is_some());
         let points = match out.analysis {
-            super::Analysis::Stability => format!("{} Mach points · zero-lift, at Mach {:.2}", info.nodes, out.conditions.mach_fixed),
-            _ => format!("{} Mach points · zero-lift", info.nodes),
+            super::Analysis::Stability => format!("{} · at Mach {:.2}", cfd::table_points(info.nodes, shown_lift), out.conditions.mach_fixed),
+            _ => cfd::table_points(info.nodes, shown_lift),
         };
         let grid = match info.grid {
             CfdGrid::Coarse => "coarse",
+            CfdGrid::Draft => "draft",
             CfdGrid::Medium => "medium",
         };
         let below = info.scaled_below.map_or_else(String::new, |m| format!(" · M<{m:.1} scaled from Extended"));
         lines.push(format!("{stale}{points} · solved on {} · {grid} grid · {}{below}", info.backend, cfd::ago(info.solved_at)));
-        if let Some((solved, of)) = partial {
-            lines.push(format!("Stopped early: {solved} of {of} Mach points solved; Re-solve for the rest."));
-        } else if !stale.is_empty() {
-            lines.push("The geometry or the conditions changed since; Re-solve for a table that matches.".to_string());
+        if info.grid == CfdGrid::Draft && cfd.solving.is_some() {
+            lines.push(cfd::REFINING_NOTE.to_string());
         }
-        let lift = cfd::lift_status(&cfd.plan, cfd.table.as_ref().and_then(|t| t.lift.as_ref()), state.cond.mach);
-        let lift_key = cfd.table.as_ref().and_then(|t| t.lift.as_ref()).map(|l| l.key);
-        if let Some((_, summary)) = cfd.lift_summary.as_ref().filter(|(key, _)| Some(*key) == lift_key && lift == cfd::Status::Fresh) {
-            lines.push(summary.clone());
+        if partial.is_some() || angles_partial.is_some() {
+            lines.push(cfd::PARTIAL_ACTION.to_string());
+        } else if verdict == cfd::Status::Stale {
+            lines.push(cfd::stale_reason(cfd.status == cfd::Status::Stale, table.is_some_and(|t| t.lift.is_none()), lift == cfd::Status::Stale));
         }
-        match (&info.lift, &lift) {
-            (Some(l), cfd::Status::Fresh) => lines.push(format!(
-                "Drag from the 2D solver; margin, CP and CNα from the 3D Euler solve ({} points · solved on {} · {}).",
-                l.points,
-                l.backend,
-                cfd::ago(l.solved_at)
-            )),
-            (_, cfd::Status::Stale) => {
-                lines.push("Drag from the solver; margin, CP and CNα from Extended.".to_string());
-                lines.push("stale 3D stability · Solve stability (3D) to update".to_string());
-            }
-            _ => lines.push("Drag from the solver; margin, CP and CNα from Extended.".to_string()),
-        }
+        lines.push(if fresh_lift { cfd::stability_from_3d() } else { cfd::stability_from_extended() });
         lines.extend(info.fallback.iter().map(|why| format!("The GPU was not used: {why}.")));
         lines.extend(info.notes.iter().cloned());
-        if lift == cfd::Status::Fresh {
-            lines.extend(cfd.table.as_ref().and_then(|t| t.lift.as_ref()).into_iter().flat_map(|l| l.notes.iter().cloned()));
+        if fresh_lift {
+            lines.extend(table.and_then(|t| t.lift.as_ref()).into_iter().flat_map(|l| l.notes.iter().cloned()));
         }
     } else if matches!(cfd.status, cfd::Status::Fresh | cfd::Status::Stale) && cfd.solving.is_none() {
         lines.push(format!("The stored table does not cover this Mach range. Showing {base} instead; Re-solve for this range."));
@@ -330,6 +328,16 @@ fn mach_input<'a>(state: &'a State, field: MachField) -> Element<'a, Message> {
         .boxed()
 }
 
+/// The option to leave the 3D angles out of the CFD solve: a drag-only table is much quicker. Only with the CFD table method.
+fn angles_row(state: &State) -> Option<Element<'_, Message>> {
+    if state.method != Method::CfdTable {
+        return None;
+    }
+    let strip = crate::widgets::segmented::segmented(&[(true, "On"), (false, "Off")], state.cfd.angles, Message::Angles);
+    let tip: Element<'_, Message> = tooltip(strip, bubble(cfd::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
+    Some(row_of(cfd::ANGLES_LABEL, tip))
+}
+
 fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let c = &state.cond;
     let units = &ctx.units;
@@ -351,15 +359,17 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             let alpha = unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha);
             rows.push(match state.method {
                 Method::Barrowman => alpha.hint("Barrowman ignores the angle (α = 0)").into(),
-                Method::CfdTable => alpha.hint("Solved at α = 0; Extended adds the change with angle").into(),
+                Method::CfdTable => alpha.hint(cfd::alpha_hint(state.cfd.angles)).into(),
                 Method::Extended => alpha.into(),
             });
             rows.push(input("Altitude", c.altitude, Quantity::Altitude, Message::Altitude));
+            rows.extend(angles_row(state));
             rows.push(burnout);
             rows.push(finish);
         }
         Analysis::Stability => {
             rows.push(row_of("Mach", mach_input(state, MachField::Fixed)));
+            rows.extend(angles_row(state));
             rows.push(input("Largest angle", c.alpha_max, Quantity::Angle, Message::AlphaMax));
             rows.push(burnout);
             rows.push(finish);
@@ -378,15 +388,6 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.push(muted("One-sigma spreads: wind 1 m/s and 10°, rail tilt 1°, thrust 3 %, drag 5 %, dry mass 2 %.", 12.0));
         }
         Analysis::Optimize => {}
-        Analysis::Components => {
-            rows.push(row_of("Mach", mach_input(state, MachField::Fixed)));
-            let alpha = unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha);
-            rows.push(if state.method == Method::Barrowman { alpha.hint("Barrowman ignores the angle (α = 0)").into() } else { alpha.into() });
-            rows.push(input("Altitude", c.altitude, Quantity::Altitude, Message::Altitude));
-            rows.push(burnout);
-            rows.push(finish);
-            rows.push(muted("Each part's share of the build-up at this condition. A part's Cd override replaces its computed drag.", 12.0));
-        }
     }
     column(rows).spacing(SPACE_2).boxed()
 }
@@ -420,6 +421,9 @@ fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     if let Some(solving) = super::solve_view::centre(state, ctx) {
         return solving;
     }
+    if let Some(flow) = super::flow_view::centre(state, ctx) {
+        return flow;
+    }
     let (Some(out), Some(built)) = (state.output(), state.built.as_ref()) else {
         return centred(state.error.as_ref().map_or_else(|| "Solving…".to_string(), |e| format!("Nothing to analyse: {e}")));
     };
@@ -432,19 +436,16 @@ fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     }
     let bar = |e: Element<'a, Message>| container(e).padding([SPACE_2, SPACE_3]).boxed();
 
-    let body: Element<'a, Message> = if state.show_table || out.analysis == Analysis::Components {
+    let body: Element<'a, Message> = if state.show_table {
         container(framed(table(state))).padding([0.0, SPACE_3]).height(Fill).boxed()
     } else if out.analysis == Analysis::Dispersion {
         dispersion(state, built)
     } else {
         // The kit's centre column: the zoom breadcrumb and hover hint on one row at the top, then the plots down to the strip.
-        let mut plots: Vec<Element<'a, Message>> = vec![
+        let plots: Vec<Element<'a, Message>> = vec![
             bar(plot::header(&built.group, &state.plot).map(Message::Plot).boxed()),
             container(PlotView::new(&built.group, &state.plot).element().map(Message::Plot).boxed()).width(Fill).height(Fill).boxed(),
         ];
-        if out.analysis == Analysis::Drag {
-            plots.extend(drag_key(built));
-        }
         column(plots).height(Fill).boxed()
     };
     if notes.is_empty() {
@@ -551,9 +552,9 @@ fn swatch<'a>(color: SeriesColor) -> Element<'a, Message> {
         .boxed()
 }
 
-/// A tooltip in the kit's style: a raised surface, 1 px border, 11 px text, at most about 260 px wide.
+/// A tooltip in the kit's style: a raised surface, 1 px border, 11 px text wrapped at about 320 px.
 fn help_bubble<'a>(tip: &'static str) -> Element<'a, Message> {
-    container(text(tip).size(TEXT_LABEL)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t)).boxed()
+    container(text(tip).size(TEXT_LABEL)).width(320).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t)).boxed()
 }
 
 fn row_view<'a>(r: Row) -> Element<'a, Message> {
@@ -583,44 +584,43 @@ fn row_view<'a>(r: Row) -> Element<'a, Message> {
     }
 }
 
-/// The Drag breakdown's key under the plot: each stacked source with a one-sentence explanation (kit muted 11 px).
-fn drag_key<'a>(built: &'a Built) -> Option<Element<'a, Message>> {
-    let entries: Vec<(SeriesColor, &str)> =
-        built.group.panels.first()?.series.iter().filter(|s| s.fill.is_some()).map(|s| (s.color, s.name.as_str())).collect();
-    if entries.is_empty() {
-        return None;
-    }
-    let entry = |(color, name): (SeriesColor, &'a str)| -> Element<'a, Message> {
-        let body =
-            column![text(name).size(TEXT_LABEL).style(theme::ink), text(readout::help(name).unwrap_or("")).size(TEXT_LABEL).style(theme::muted)].spacing(2);
-        row![container(swatch(color)).padding([3.0, 0.0]), body.width(Fill)].spacing(SPACE_2).width(Length::FillPortion(1)).boxed()
-    };
-    let mut grid: Vec<Element<'a, Message>> = Vec::new();
-    for pair in entries.chunks(2) {
-        let mut cells: Vec<Element<'a, Message>> = pair.iter().map(|e| entry(*e)).collect();
-        if cells.len() == 1 {
-            cells.push(Space::new().width(Length::FillPortion(1)).boxed());
-        }
-        grid.push(row(cells).spacing(SPACE_4).boxed());
-    }
-    Some(container(column(grid).spacing(SPACE_2)).padding([SPACE_2, SPACE_3]).width(Fill).style(theme::panel).boxed())
-}
-
 fn export<'a>(state: &'a State, ready: bool, index: usize) -> Element<'a, Message> {
     let mut table = push(if state.show_table { "Plots" } else { "Table view" }, Weight::Secondary);
     let mut csv = push("CSV", Weight::Secondary);
-    let tabular = state.analysis == Analysis::Components;
-    table = if ready && !tabular {
-        table.on_press(Message::Table(!state.show_table))
-    } else if tabular {
-        table.disabled("This analysis is a table")
-    } else {
-        table.disabled("Nothing computed yet")
-    };
+    table = if ready { table.on_press(Message::Table(!state.show_table)) } else { table.disabled("Nothing computed yet") };
     csv = if ready { csv.on_press(Message::ExportCsv) } else { csv.disabled("Nothing computed yet") };
     let cdx = push("RASAero .CDX1", Weight::Secondary).disabled(RASAERO_REASON);
-    let (table, csv, cdx): (Element<'a, Message>, Element<'a, Message>, Element<'a, Message>) = (table.into(), csv.into(), cdx.into());
-    section(index, "Export", true, vec![row![table, csv, cdx].spacing(SPACE_2).boxed()])
+    let mut ork = push("OpenRocket CFD", Weight::Secondary);
+    ork = if state.cfd.table.is_some() { ork.on_press(Message::ExportOpenRocket) } else { ork.disabled("Solve a CFD table first") };
+    let (table, csv, cdx, ork): (Element<'a, Message>, Element<'a, Message>, Element<'a, Message>, Element<'a, Message>) =
+        (table.into(), csv.into(), cdx.into(), ork.into());
+    let flow: Element<'a, Message> = flow_button(state).into();
+    section(
+        index,
+        "Export",
+        true,
+        vec![row![table, flow].spacing(SPACE_2).boxed(), row![csv, cdx].spacing(SPACE_2).boxed(), row![ork].spacing(SPACE_2).boxed()],
+    )
+}
+
+/// The `Flow field` button beside `Table view`: the flow fields of the CFD table solved in this session, or why there are none.
+fn flow_button(state: &State) -> crate::widgets::button::Button<'_, Message> {
+    let open = state.flow.open;
+    let b = push(if open { "Plots" } else { "Flow field" }, Weight::Secondary);
+    if open {
+        return b.on_press(Message::Flow(super::flow_view::Msg::Open(false)));
+    }
+    let cfd = state.method == Method::CfdTable && super::uses_cfd(state.analysis);
+    let table = state.cfd.table.as_ref().filter(|_| state.cfd_ready());
+    match table {
+        _ if !cfd => b.disabled("Choose the CFD table method: the flow fields are what the solver left of each point"),
+        _ if state.cfd.solving.is_some() => b.disabled("A solve is running: its flow is on show"),
+        None => b.disabled("Solve the CFD table first"),
+        Some(t) if !state.cfd.fields.has_any(t) => {
+            b.disabled("No flow fields for this table: it was loaded from a file or its geometry changed. Re-solve to see them")
+        }
+        Some(_) => b.on_press(Message::Flow(super::flow_view::Msg::Open(true))).tooltip("The flow of each solved Mach number"),
+    }
 }
 
 /// A numbered section of the right panel: tighter than the inspector's so the whole readout fits in 800 px.

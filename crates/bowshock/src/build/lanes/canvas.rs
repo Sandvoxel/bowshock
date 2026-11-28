@@ -12,7 +12,7 @@ use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer
 use super::edit::{self, End, SNAP_PX};
 use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, FOOTER_H, LABEL_W, RULER_H};
 use super::pods::{self, PodLayout};
-use super::scene::{describe, Bar, BarKey, Scene, MASS_BIN};
+use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
 use super::Message;
 use crate::app::{ui, Selection};
 use crate::theme::{self, MONO, SANS};
@@ -65,6 +65,10 @@ enum Mode {
     Moving { id: PartId, grab: f64 },
     /// Dragging one end of a part.
     Resizing { id: PartId, end: End },
+    /// Button down on a separation line, not moved far enough to be a drag.
+    SepPressed { stage: usize, at: Point },
+    /// Dragging a separation line along the joints it can take; `last` is the joint (the part just aft of it) it was last put at.
+    Separating { stage: usize, last: Option<PartId> },
     /// Middle button: panning.
     Panning { last: f32 },
 }
@@ -83,7 +87,7 @@ pub struct Interaction {
 impl Interaction {
     /// A drag of the lanes' own is in progress.
     fn dragging(&self) -> bool {
-        matches!(self.mode, Mode::Moving { .. } | Mode::Resizing { .. })
+        matches!(self.mode, Mode::Moving { .. } | Mode::Resizing { .. } | Mode::Separating { .. })
     }
 }
 
@@ -381,7 +385,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                             Zone::Body if bar.edit.movable => {
                                 state.mode = Mode::Moving { id, grab };
                                 if bar.class == Some(PartClass::Axial) && bar.pod.is_none() {
-                                    return Some(Action::publish(Message::GrabAxial(id)));
+                                    return Some(Action::publish(Message::GrabAxial(id, grab)));
                                 }
                                 let start = self.start_for(Some(hit.key), axis.station(p.x), grab, &axis, shift);
                                 Some(Action::publish(Message::MoveTo { id, start }).and_capture())
@@ -408,6 +412,14 @@ impl canvas::Program<Message> for Lanes<'_> {
                         let station = self.edge_station(BarKey::Part(id), axis.station(p.x), &axis, shift);
                         Some(Action::publish(Message::ResizeTo { id, end, station }).and_capture())
                     }
+                    Mode::SepPressed { stage, at } => {
+                        if p.distance(at) < DRAG_SLOP {
+                            return None;
+                        }
+                        state.mode = Mode::Separating { stage, last: None };
+                        self.slide_separation(state, &axis, p)
+                    }
+                    Mode::Separating { .. } => self.slide_separation(state, &axis, p),
                     Mode::Panning { last } => {
                         state.mode = Mode::Panning { last: p.x };
                         let next = axis.panned(p.x - last);
@@ -418,7 +430,8 @@ impl canvas::Program<Message> for Lanes<'_> {
             Event::Mouse(mouse::Event::ButtonPressed(button)) => {
                 let p = local.filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= bounds.width && p.y <= bounds.height)?;
                 if self.carry.is_some() {
-                    return None;
+                    // A part held with no button down (click to place) is put down by a left press over the lanes.
+                    return (*button == mouse::Button::Left).then(|| Action::publish(Message::Place).and_capture());
                 }
                 match button {
                     mouse::Button::Left => self.press(state, &axis, &rows, p, bounds.width, bounds.height),
@@ -440,7 +453,22 @@ impl canvas::Program<Message> for Lanes<'_> {
                     _ => None,
                 }
             }
+            Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. })
+                if matches!(state.mode, Mode::SepPressed { .. } | Mode::Separating { .. }) =>
+            {
+                let live = matches!(state.mode, Mode::Separating { .. });
+                state.mode = Mode::Idle;
+                live.then(|| Action::publish(Message::SeparationEnd(false)).and_capture())
+            }
             Event::Mouse(mouse::Event::ButtonReleased(button)) => match (button, state.mode) {
+                (mouse::Button::Left, Mode::Separating { .. }) => {
+                    state.mode = Mode::Idle;
+                    Some(Action::publish(Message::SeparationEnd(true)).and_capture())
+                }
+                (mouse::Button::Left, Mode::SepPressed { .. }) => {
+                    state.mode = Mode::Idle;
+                    Some(Action::capture())
+                }
                 (mouse::Button::Left, Mode::Moving { id, .. }) => {
                     state.mode = Mode::Idle;
                     // A free fin released on a group's bar asks to rejoin it; anywhere else the move just ends.
@@ -553,19 +581,33 @@ impl canvas::Program<Message> for Lanes<'_> {
 
     fn mouse_interaction(&self, state: &Interaction, _bounds: Rectangle, _cursor: mouse::Cursor) -> mouse::Interaction {
         match (state.mode, state.over) {
-            (Mode::Moving { .. }, _) => mouse::Interaction::Grabbing,
+            (Mode::Moving { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
             (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingHorizontally,
             (Mode::Panning { .. }, _) => mouse::Interaction::Grabbing,
             _ if self.carry.is_some() => mouse::Interaction::Grabbing,
             (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingHorizontally,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
-            (_, Some(Over::Separation(_) | Over::CgLabel)) => mouse::Interaction::Pointer,
+            (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
+            (_, Some(Over::CgLabel)) => mouse::Interaction::Pointer,
             _ => mouse::Interaction::default(),
         }
     }
 }
 
 impl Lanes<'_> {
+    /// A separation line being dragged with the cursor at `p`: the nearest eligible joint, published when it changes.
+    fn slide_separation(&self, state: &mut Interaction, axis: &Axis, p: Point) -> Option<Action<Message>> {
+        let Mode::Separating { stage, last } = state.mode else { return None };
+        let nearest =
+            self.rocket.separation_joints(stage).into_iter().min_by(|a, b| (axis.px(a.station) - p.x).abs().total_cmp(&(axis.px(b.station) - p.x).abs()))?;
+        let aft = nearest.between.1;
+        if last == Some(aft) {
+            return Some(Action::capture());
+        }
+        state.mode = Mode::Separating { stage, last: Some(aft) };
+        Some(Action::publish(Message::SeparationTo(stage, Some(aft))).and_capture())
+    }
+
     /// The station an end being dragged lands on: the cursor, snapped to faces with Shift.
     fn edge_station(&self, key: BarKey, station: f64, axis: &Axis, shift: bool) -> f64 {
         if !shift {
@@ -601,6 +643,14 @@ impl Lanes<'_> {
         if p.y < RULER_H && p.x >= bounds_width - CARET_W {
             return Some(Action::publish(Message::ToggleCollapsed).and_capture());
         }
+        // The separation line is also taken in the ruler, where no bar is in the way.
+        if p.y < RULER_H {
+            if let Some(stage) = self.separation_at(axis, p, height) {
+                state.last_click = None;
+                state.mode = Mode::SepPressed { stage, at: p };
+                return Some(Action::publish(Message::SelectSeparation(stage)).and_capture());
+            }
+        }
         if p.y < RULER_H {
             let was = double(None);
             state.last_click = Some((now, None));
@@ -632,6 +682,7 @@ impl Lanes<'_> {
             }
             Some(Over::Separation(stage)) => {
                 state.last_click = None;
+                state.mode = Mode::SepPressed { stage, at: p };
                 Some(Action::publish(Message::SelectSeparation(stage)).and_capture())
             }
             _ => {
@@ -733,6 +784,7 @@ impl Lanes<'_> {
                 f.stroke(&Path::line(Point::new(a, y), Point::new(b, y)), dotted(t.sys_recovery));
             }
         }
+        self.draw_groups(f, t, rows, axis, state, false);
         self.draw_pod_lines(f, t, rows, pods);
         let ghost = self.carry.as_ref().and_then(|c| self.ghost_rect(c, axis, rows, state));
         let paint = Paint { t, axis, rows, ghost, moving: if let Mode::Moving { id, .. } | Mode::Resizing { id, .. } = state.mode { Some(id) } else { None } };
@@ -747,6 +799,7 @@ impl Lanes<'_> {
         // Drag feedback.
         let f = over;
         self.draw_pod_labels(f, t, rows, pods);
+        self.draw_groups(f, t, rows, axis, state, true);
         let moving = match state.mode {
             Mode::Moving { id, .. } | Mode::Resizing { id, .. } => self.scene.part_bar(id),
             _ => None,
@@ -843,6 +896,27 @@ impl Lanes<'_> {
         }
         for other in &self.scene.other_cgs {
             vline(f, axis.px(other.cg), size.height - 18.0, size.height - 9.0, Stroke::default().with_color(t.cg.scale_alpha(0.6)).with_width(1.0));
+        }
+
+        // Dragging a separation: every joint it can move to, and the live station.
+        if let Mode::Separating { stage, .. } = state.mode {
+            for joint in self.rocket.separation_joints(stage) {
+                let x = axis.px(joint.station);
+                vline(f, x, RULER_H, foot, dotted(t.accent.scale_alpha(0.6)));
+                let d = Path::new(|b| {
+                    b.move_to(Point::new(x, RULER_H - 11.0));
+                    b.line_to(Point::new(x + 4.5, RULER_H - 6.5));
+                    b.line_to(Point::new(x, RULER_H - 2.0));
+                    b.line_to(Point::new(x - 4.5, RULER_H - 6.5));
+                    b.close();
+                });
+                f.fill(&d, t.bg_100);
+                f.stroke(&d, Stroke::default().with_color(t.accent).with_width(1.0));
+            }
+            if let Some(sep) = self.scene.seps.iter().find(|s| s.stage == stage) {
+                let words = format!("SEPARATION · {}", ui::bare(sep.station, Quantity::Length, self.units));
+                tag(f, axis.px(sep.station) + 8.0, RULER_H + 12.0, &words, t.ink, t.bg_300, Some(t.accent), false);
+            }
         }
 
         // Hover: short parts are named (with their station) because their label cannot fit.
@@ -1228,6 +1302,62 @@ impl Lanes<'_> {
             }
         }
         boxes
+    }
+
+    /// The pixel box of a group: its members' bars across the lanes they stand in, a little outside them.
+    fn group_rect(&self, group: &Group, rows: &[LaneBox], axis: &Axis) -> Option<Rectangle> {
+        let rects: Vec<Rectangle> = self
+            .scene
+            .bars
+            .iter()
+            .filter(|b| !b.alt && !b.shoulder && matches!(b.key, BarKey::Part(id) if group.members.contains(&id)))
+            .filter_map(|b| geometry::bar_rect(b, rows, axis))
+            .collect();
+        let first = *rects.first()?;
+        let (x0, y0, x1, y1) = rects.iter().fold((first.x, first.y, first.x + first.width, first.y + first.height), |a, r| {
+            (a.0.min(r.x), a.1.min(r.y), a.2.max(r.x + r.width), a.3.max(r.y + r.height))
+        });
+        let x0 = (x0 - 3.0).max(LABEL_W);
+        Some(Rectangle { x: x0, y: y0 - 3.0, width: (x1 + 3.0 - x0).max(1.0), height: y1 - y0 + 6.0 })
+    }
+
+    /// Whether the cursor is on a member of `group`.
+    fn group_hovered(&self, group: &Group, state: &Interaction) -> bool {
+        matches!(state.over, Some(Over::Bar(hit)) if group.members.contains(&hit.key.part()))
+    }
+
+    /// The assembly instances: a soft rounded band behind the members' bars (the `label` pass draws its name tag on top, centred on
+    /// the band's top edge). The band is accent at a low alpha, stronger while the instance is selected or hovered.
+    fn draw_groups(&self, f: &mut Frame, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction, label: bool) {
+        for group in &self.scene.groups {
+            let Some(rect) = self.group_rect(group, rows, axis) else { continue };
+            let selected = group.members.iter().any(|m| self.parts.contains(m));
+            let hot = selected || self.group_hovered(group, state);
+            let dropped = self.scene.dropped_from.is_some_and(|from| group.start >= from - 1e-6);
+            if !label {
+                let path =
+                    Path::rounded_rectangle(Point::new(rect.x + 0.5, rect.y + 0.5), Size::new((rect.width - 1.0).max(1.0), rect.height - 1.0), 4.0.into());
+                f.fill(&path, faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped));
+                let edge = if selected {
+                    t.accent
+                } else if hot {
+                    t.accent.scale_alpha(0.6)
+                } else {
+                    t.accent.scale_alpha(0.3)
+                };
+                f.stroke(&path, Stroke::default().with_color(faded(edge, dropped)).with_width(1.0));
+            } else {
+                let text = group.label();
+                let w = mono_w(text.chars().count(), TEXT_SMALL) + 10.0;
+                if w > rect.width - 8.0 {
+                    continue;
+                }
+                let tag = Rectangle { x: rect.x + 6.0, y: rect.y - 6.0, width: w, height: 12.0 };
+                let ink = if hot { t.accent } else { t.ink_muted };
+                f.fill_rectangle(tag.position(), tag.size(), t.bg_200);
+                put(f, &text, Point::new(tag.x + 5.0, tag.y + 6.0), faded(ink, dropped), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+            }
+        }
     }
 
     /// The bracket that ties a pod's parts in one lane together: a thin line over the top of their bars with a tick down at each

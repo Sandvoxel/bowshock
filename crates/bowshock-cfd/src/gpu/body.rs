@@ -6,15 +6,10 @@
 // Every function mirrors the CPU routine of the same name in the CPU modules of this crate expression by expression; the array code is
 // the equation, the doc comment states it.
 
-use crate::flux::{Limiter, LOW_MACH_FLOOR, SHOCK_SENSOR_HI, SHOCK_SENSOR_LO};
-use crate::gas::GAMMA;
 use crate::grid::Grid;
-use crate::solver::{Bc, Block, Config, Nozzle};
-use crate::gpu::Staging;
-use luma::{concat, select, Array, Context, Fields, PadMode, Result};
+use crate::solver::{Bc, Config, Nozzle};
+use crate::grid::{Block};
 
-/// Array of one field (`rho`, `u`, ...) over a block of cells or faces.
-pub type A = Array<S>;
 /// Four fields: primitive `[rho, u, v, p]`, conservative `[rho, rho u, rho v, E]` or a flux. A record of arrays
 /// (`luma::Fields`): `slice`, `pad`, `assign` and `cache` apply to the four fields at once.
 pub type Rec = [A; 4];
@@ -46,32 +41,10 @@ fn upload_state(ctx: &Context, u: &[[f64; 4]], shape: [usize; 2], cfl: f64) -> R
     Ok([comp(0)?, comp(1)?, comp(2)?, comp(3)?, up(ctx, &[0.0], 1)?, up(ctx, &[cfl], 1)?, dummy()?, dummy()?, dummy()?, dummy()?])
 }
 
-/// The four conserved components stacked `[4, ..]` (component fastest) and read back with one sync.
-fn read_stacked(s: &State, ri: std::ops::Range<usize>, rj: std::ops::Range<usize>) -> Result<Vec<f64>> {
-    let part = |k: usize| s[k].slice(0, ri.clone()).slice(1, rj.clone());
-    to_f64(&luma::stack(0, [&part(0), &part(1), &part(2), &part(3)]))
-}
-
 fn download_state(s: &State) -> Result<Vec<[f64; 4]>> {
-    let (ni, nj) = (s[0].shape().dims()[0], s[0].shape().dims()[1]);
-    let v = read_stacked(s, 0..ni, 0..nj)?;
-    Ok(v.as_chunks::<4>().0.to_vec())
+    let v: Vec<Vec<f64>> = (0..4).map(|k| to_f64(&s[k])).collect::<Result<_>>()?;
+    Ok((0..v[0].len()).map(|c| [v[0][c], v[1][c], v[2][c], v[3][c]]).collect())
 }
-
-/// Reads the cells `ri x rj` of the state into `u` (`j * ni + i`) with one sync.
-fn read_rect_into(s: &State, ni: usize, ri: std::ops::Range<usize>, rj: std::ops::Range<usize>, u: &mut [[f64; 4]]) -> Result<()> {
-    if ri.is_empty() || rj.is_empty() {
-        return Ok(());
-    }
-    let v = read_stacked(s, ri.clone(), rj.clone())?;
-    let w = ri.len();
-    for (n, &q) in v.as_chunks::<4>().0.iter().enumerate() {
-        u[(rj.start + n / w) * ni + ri.start + n % w] = q;
-    }
-    Ok(())
-}
-
-const G1: f64 = GAMMA - 1.0;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // gas.rs
@@ -129,26 +102,6 @@ fn reflect(w: &Rec, nx: &A, nr: &A) -> Rec {
 // ---------------------------------------------------------------------------------------------------------------------
 // flux.rs
 // ---------------------------------------------------------------------------------------------------------------------
-
-/// Limited slope `phi(a, b)`, `a = q_i - q_{i-1}`, `b = q_{i+1} - q_i`; zero unless `a b > 0`.
-/// minmod: the smaller of `a`, `b` in modulus. van Albada: `(a (b^2 + e) + b (a^2 + e)) / (a^2 + b^2 + 2 e)`, `e = 1e-14`.
-fn limited_slope(a: &A, b: &A, lim: Limiter) -> A {
-    let same_sign = (a * b).gt(c(0.0));
-    match lim {
-        Limiter::FirstOrder => unreachable!("first order reconstruction has no slopes"),
-        Limiter::Minmod => select(&same_sign, select(&a.abs().lt(b.abs()), a, b), c(0.0)),
-        Limiter::VanAlbada => {
-            let eps = 1e-14;
-            let slope = (a * (b * b + c(eps)) + b * (a * a + c(eps))) / (a * a + b * b + c(2.0 * eps));
-            select(&same_sign, slope, c(0.0))
-        }
-        Limiter::Venkatakrishnan => {
-            let eps = 1e-14;
-            let slope = c(2.0) * b * (a * a + a * b + c(eps)) / (c(2.0) * a * a + a * b + b * b + c(2.0 * eps));
-            select(&same_sign, slope, c(0.0))
-        }
-    }
-}
 
 /// MUSCL reconstruction at the face between the cells `m1 | p0` (`m2`, `p1` the outer neighbours):
 /// `l = m1 + phi(m1 - m2, p0 - m1) / 2`, `r = p0 - phi(p0 - m1, p1 - p0) / 2`;
@@ -228,13 +181,6 @@ fn rusanov(l: &Side, r: &Side) -> Rec {
     let smax = (l.un.abs() + &l.c).maximum(r.un.abs() + &r.c);
     let dq = [rr - rl, rr * ur - rl * ul, rr * vr - rl * vl, &r.e - &l.e];
     rec(|k| c(0.5) * (&l.f[k] + &r.f[k]) - c(0.5) * &smax * &dq[k])
-}
-
-/// Weight of the Rusanov flux: `s = |p_R - p_L| / min(p_L, p_R)`, `t = clamp((s - lo) / (hi - lo), 0, 1)`, `theta = t^2 (3 - 2 t)`.
-fn shock_weight(pl: &A, pr: &A) -> A {
-    let s = (pr - pl).abs() / pl.minimum(pr);
-    let t = ((s - c(SHOCK_SENSOR_LO)) / c(SHOCK_SENSOR_HI - SHOCK_SENSOR_LO)).maximum(c(0.0)).minimum(c(1.0));
-    &t * &t * (c(3.0) - c(2.0) * &t)
 }
 
 /// Low-Mach scaling of the face-normal velocity jump (Thornber et al. 2008): `z = clamp(max(M_L, M_R), 0.05, 1)`,
@@ -374,9 +320,6 @@ pub struct LazySolver {
     lb: Option<LBlockGeo>,
     /// The viscous terms (`set_viscous`; `None`: the Euler equations).
     visc: Option<VGeo>,
-    /// The traced loop per limiter phase (`[first order, configured limiter]`) with the staging, the step count and the sync interval it was
-    /// compiled for; cleared by every setter that changes what `step` captures.
-    compiled: [Option<(Staging, usize, usize, luma::CompiledUntil<State>)>; 2],
 }
 
 impl LazySolver {
@@ -416,7 +359,7 @@ impl LazySolver {
             area: up(ctx, &grid.area, [ni, nj])?,
             bnd: [boundary(0)?, boundary(1)?, boundary(2)?, boundary(3)?],
         };
-        let mut s = LazySolver { ctx: ctx.clone(), ni, nj, cfg: cfg.clone(), low_mach: false, staging: DEFAULT_STAGING, geo, state: None, iter: 0, block: None, nozzle: None, n_active: ni * nj, scheme: Scheme::Explicit, lg: LGeo::new(ctx, grid)?, lb: None, visc: None, compiled: [None, None] };
+        let mut s = LazySolver { ctx: ctx.clone(), ni, nj, cfg: cfg.clone(), low_mach: false, staging: DEFAULT_STAGING, geo, state: None, iter: 0, block: None, nozzle: None, n_active: ni * nj, scheme: Scheme::Explicit, lg: LGeo::new(ctx, grid)?, lb: None, visc: None };
         let q = crate::gas::prim_to_cons(&cfg.freestream);
         s.set_state(&vec![q; ni * nj])?;
         Ok(s)
@@ -432,7 +375,7 @@ impl LazySolver {
         l.iter = s.iter;
         l.set_scheme(s.scheme())?;
         l.set_viscous(s.viscous(), &s.grid)?;
-        if s.viscous().is_some_and(|v| v.turbulence == crate::solver::Turbulence::Sst) {
+        if s.viscous().is_some_and(|v| v.turbulence == crate::sst::Turbulence::Sst) {
             l.set_turb(&s.turb, &s.mu_t)?;
         }
         Ok(l)
@@ -453,7 +396,6 @@ impl LazySolver {
             );
         }
         assert!(self.visc.is_none(), "declare the block before the viscous terms (`set_viscous`)");
-        self.compiled = [None, None];
         self.block = block;
         self.nozzle = None;
         self.lb = block.map(|b| LBlockGeo::new(&self.ctx, self.ni, self.nj, b, None)).transpose()?;
@@ -472,7 +414,6 @@ impl LazySolver {
             let b = self.block.expect("a nozzle needs a block");
             assert!(b.j_sting == 0 && n.j_end >= 2 && n.j_end + 2 <= b.j_end && n.j_end % 2 == 0, "nozzle out of range");
         }
-        self.compiled = [None, None];
         self.nozzle = nozzle;
         self.lb = self.block.map(|b| LBlockGeo::new(&self.ctx, self.ni, self.nj, b, nozzle)).transpose()?;
         Ok(())
@@ -557,7 +498,6 @@ impl LazySolver {
 
     pub fn set_low_mach(&mut self, on: bool) {
         self.low_mach = on;
-        self.compiled = [None, None];
     }
 
     /// Overwrites the conserved state and restarts the iteration counter and the CFL ramp.
@@ -766,45 +706,16 @@ impl LazySolver {
         while left > 0 {
             let seg = self.phase_len(left);
             let lim = self.limiter(self.iter);
-            let slot = usize::from(lim != Limiter::FirstOrder);
             let init = self.state.take().ok_or_else(no_state)?;
-            let hit = matches!(&self.compiled[slot], Some((st, m, ce, _)) if *st == self.staging && seg <= *m && *ce == sync);
-            if !hit {
-                let max_s = sync.max(seg);
-                self.compiled[slot] = match luma::compile_until_all(&init, records(luma::Until::new(max_s).check_every(sync)), |s, _| self.step(s, lim)) {
-                    Ok(cu) => Some((self.staging, max_s, sync, cu)),
-                    Err(e) if matches!(e.root(), luma::LumaError::Unsupported(_) | luma::LumaError::Chunked(_)) => None,
-                    Err(e) => return Err(e),
-                };
-            }
-            let run = match &mut self.compiled[slot] {
-                Some((.., cu)) => cu.run_steps(init, seg)?,
-                None => luma::iterate_until_all(init, records(luma::Until::new(seg).check_every(sync)), |s, _| self.step(s, lim))?,
-            };
+            let run = luma::iterate_until_all(init, records(luma::Until::new(seg).check_every(sync)), |s, _| {
+                self.step(s, lim)
+            })?;
             history.extend(read_history(&run)?);
             self.state = Some(run.state);
             self.iter += seg;
             left -= seg;
         }
         Ok(history)
-    }
-
-    /// Reads only the boundary stencil cells of `wall_distribution`, `friction` and `base_state` into `u` (`j * ni + i`): the first two rows
-    /// of the body wall (and the two columns behind the base face with a block).
-    pub fn read_boundary_into(&self, u: &mut [[f64; 4]]) -> Result<()> {
-        let s = self.state.as_ref().ok_or_else(no_state)?;
-        let (ni, nj) = (self.ni, self.nj);
-        match self.block {
-            None => read_rect_into(s, ni, 0..ni, 0..2.min(nj), u),
-            Some(b) => {
-                read_rect_into(s, ni, 0..b.i_end, b.j_end..(b.j_end + 2).min(nj), u)?;
-                read_rect_into(s, ni, b.i_end..(b.i_end + 2).min(ni), b.j_sting..b.j_end, u)?;
-                if b.j_sting > 0 {
-                    read_rect_into(s, ni, b.i_end..ni, b.j_sting..(b.j_sting + 1).min(nj), u)?;
-                }
-                Ok(())
-            }
-        }
     }
 
     /// `n` iterations as one `iterate_all` replay per limiter phase (no residual history).
@@ -869,16 +780,6 @@ impl LazySolver {
     }
 }
 
-/// The density residual scalars of an `eval` loop, one per iteration, as evaluated GPU arrays.
-pub struct Residuals(Vec<A>);
-
-impl Residuals {
-    /// Reads the residual history (waits for the GPU).
-    pub fn read(&self) -> Result<Vec<f64>> {
-        self.0.iter().map(|a| Ok(to_f64(a)?[0])).collect()
-    }
-}
-
 impl LazySolver {
     /// GPU time per kernel of one full SSP-RK3 step (three residual evaluations and the stage updates) as the `eval` loop
     /// launches it, and where fusion cut the expressions.
@@ -919,9 +820,4 @@ impl LazySolver {
         }
         t0.elapsed().as_secs_f64()
     }
-}
-
-/// Error of an operation that needs the loop state before one was set.
-fn no_state() -> luma::LumaError {
-    luma::LumaError::Unsupported("the solver has no state: it is set by from_host or set_state".into())
 }

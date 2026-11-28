@@ -95,7 +95,7 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
         }
         Entry::Internal(name, kind) => {
             let extent = kind.extent();
-            let Some((mut parent, mut offset)) = edit::internal_landing(rocket, extent, station - extent / 2.0) else {
+            let Some((mut parent, mut offset)) = edit::internal_landing(rocket, &kind, station - extent / 2.0) else {
                 ctx.notify("Nothing to put it in");
                 return;
             };

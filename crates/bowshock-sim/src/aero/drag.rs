@@ -1,5 +1,5 @@
 use super::fin::{roll_factor, SUBSONIC_CP_POS};
-use super::tables::pressure_table;
+use super::tables::{hemisphere_table, pressure_table};
 use super::{BodyCalc, FinCalc, Pressure};
 use crate::vehicle::{BodyKind, BodySegment, FinPlanform, FinSet, NoseShape};
 use std::f64::consts::PI;
@@ -38,35 +38,42 @@ pub(crate) fn lug_drag(re_per_m: f64, d_in: f64, inner_area: f64, frontal: f64, 
     (tube_cd * inner_area + 0.7 * (stag + base) * frontal) / a_ref
 }
 
-/// Rail button drag: cylinder drag (Gowen & Perkins, NACA TN 2960 fig. 7) at the
-/// mean Mach number inside the boundary layer at the button's station.
+/// Rail button drag: cylinder drag (Gowen & Perkins, NACA TN 2960 fig. 7) at the Mach number of the air inside the boundary layer at the button's station.
+///
+/// The layer is the turbulent one of the rest of the build-up: thickness `delta = 0.37 x / Re_x^0.2` (Schlichting) and its 1/7 power-law velocity profile `u/U = (y/delta)^(1/7)`.
+/// The button stands in it from the wall to its height `h`, so it sees the mean dynamic pressure `q/q_inf = (1/h) integral (u/U)^2 dy` (`7/9 (h/delta)^(2/7)` for a button inside the
+/// layer) and the Mach number `M sqrt(q/q_inf)`. (The formula had a linear profile, a laminar-like shape inside the turbulent thickness: a button half the layer thick then saw 6 % of
+/// the free-stream dynamic pressure instead of 64 %, and the transonic rise of the cylinder drag came at Mach 3-4. RASAero II models its rail guides as cylinders in the flow: its drag plot rises from Mach 0.8.)
 pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, stag: f64, a_ref: f64) -> f64 {
     const DOMAIN: [f64; 12] = [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.6, 2.0, 2.8, 100.0];
     const RANGE: [f64; 12] = [1.2, 1.22, 1.25, 1.3, 1.4, 1.5, 1.6, 2.1, 1.5, 1.45, 1.33, 1.33];
     let ref_area = height * diameter;
-    let mul = if mach > 1e-9 && re_per_m > 0.0 && station > 0.0 {
+    let mul = if mach > 1e-9 && re_per_m > 0.0 && station > 0.0 && height > 0.0 {
         let rex = re_per_m * station;
         let del = 0.37 * station / rex.powf(0.2);
-        let m_eff = if height > del { (height - 0.5 * del) * mach / height } else { height / 2.0 / del * mach };
+        let q_ratio = if height > del { (7.0 / 9.0 * del + (height - del)) / height } else { 7.0 / 9.0 * (height / del).powf(2.0 / 7.0) };
+        let m_eff = mach * q_ratio.sqrt();
         let i = DOMAIN.partition_point(|&d| d <= m_eff).clamp(1, DOMAIN.len() - 1);
         let t = ((m_eff - DOMAIN[i - 1]) / (DOMAIN[i] - DOMAIN[i - 1])).clamp(0.0, 1.0);
-        let cd = RANGE[i - 1] + (RANGE[i] - RANGE[i - 1]) * t;
-        cd * m_eff * m_eff / (mach * mach)
+        (RANGE[i - 1] + (RANGE[i] - RANGE[i - 1]) * t) * q_ratio
     } else {
-        8.786_395_072_609_939E-4
+        // no flow to measure the layer by: the cylinder in still air
+        RANGE[0]
     };
     mul * stag * ref_area / a_ref
 }
 
 /// Numerically integrates a body segment's geometry and selects its pressure-drag model.
 pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, a_ref: f64) -> BodyCalc {
-    const N: usize = 64;
+    // The cap of a blunted tip is a few strips of a 64-strip nose: it gets 256.
+    let blunt = s.blunt_nose();
+    let n: usize = if blunt.is_some() { 256 } else { 64 };
     let l = s.length.max(1e-12);
-    let dx = l / N as f64;
+    let dx = l / n as f64;
     let (mut vol, mut plan, mut plan_m, mut wet) = (0.0, 0.0, 0.0, 0.0);
-    let mut strips: Vec<(f64, f64)> = Vec::with_capacity(N);
+    let mut strips: Vec<(f64, f64)> = Vec::with_capacity(n);
     let mut r_prev = s.radius_at(0.0);
-    for i in 0..N {
+    for i in 0..n {
         let x_mid = (i as f64 + 0.5) * dx;
         let r_next = s.radius_at((i + 1) as f64 * dx);
         let r = 0.5 * (r_prev + r_next);
@@ -112,10 +119,17 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
             Pressure::Base { area: frontal, scale: if fineness <= 1.0 { 1.0 } else { (3.0 - fineness) / 2.0 } }
         }
     } else {
-        let r = s.radius_at(0.99 * s.length);
+        // A blunted nose's pressure drag is that of the sharp profile its tip sits on, so its fineness and the slope near its base
+        // are those of the sharp nose (`sharp_length`); the tip itself is `Pressure::BluntTable`'s cap (own estimate).
+        let ls = s.sharp_length();
+        let r = if blunt.is_some() { s.radius_at(s.length - 0.01 * ls) } else { s.radius_at(0.99 * s.length) };
         let tangent_ogive = matches!(shape, Some(NoseShape::TangentOgive));
-        let sinphi = if tangent_ogive { 0.0 } else { (r1 - r) / ((r1 - r).hypot(0.01 * s.length)) };
-        Pressure::Table { table: pressure_table(shape, fineness, sinphi), area: frontal }
+        let sinphi = if tangent_ogive { 0.0 } else { (r1 - r) / ((r1 - r).hypot(0.01 * ls)) };
+        let table = pressure_table(shape, ls / (2.0 * (r1 - r0).abs()).max(1e-12), sinphi);
+        match blunt {
+            Some(b) => Pressure::BluntTable { table, hemisphere: hemisphere_table(), tip_ratio: b.tip_radius / r1, area: frontal },
+            None => Pressure::Table { table, area: frontal },
+        }
     };
 
     let next_r = next_fore.unwrap_or(0.0);

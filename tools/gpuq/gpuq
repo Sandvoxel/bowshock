@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # gpuq: tiny GPU job queue over this machine and sandvoxel@192.168.1.88.
 #
-#   gpuq submit [--host local|remote|any] [--name NAME] [--timeout SECS] -- CMD...
+#   gpuq submit [--host local|remote|any] [--name NAME] [--timeout SECS] [--prio 0-9] -- CMD...
 #       Snapshots the repo containing $PWD and queues CMD (run from the repo root
-#       of the snapshot). Prints the job id.
+#       of the snapshot). Prints the job id. --prio: lower runs first among the queued jobs (0-2 before the jobs without --prio, 3-9 after them;
+#       a running job is never preempted): put a short timing job ahead of a long validation run.
 #   gpuq worker local|remote     Run forever, executing queued jobs for that host.
 #   gpuq status                  One line per job (queued, running, last 20 done).
 #   gpuq wait ID                 Block until done; print status + log tail; exit 0 on 0/ok-hung.
@@ -13,6 +14,9 @@
 # Results: done/<id>/{log,status,meta,out/}. Lines of the log starting with "PERF "
 # are appended (as JSON plus run metadata) to <repo>/perf/ledger.jsonl.
 # Status "timeout" with a passing log becomes "ok-hung" (NVIDIA driver exit hang).
+# Build cache: each worktree builds in its own subdirectory of the worker's CARGO_TARGET_DIR (wt-<hash of the repo path>); a target dir shared between worktrees
+# lets cargo reuse another worktree's workspace-crate artifacts (mtime freshness against rsync -a snapshots). The job log prints the target dir it used, and
+# cargo's "Compiling bowshock-* (.../snap/<id>/...)" lines show which crates were built from the snapshot.
 
 set -u
 
@@ -24,11 +28,12 @@ mkdir -p "$GPUQ_DIR"/{queue,running,done,snap}
 die() { echo "gpuq: $*" >&2; exit 2; }
 
 cmd_submit() {
-  local host=any name="" timeout=3600
+  local host=any name="" timeout=3600 prio=""
   while [ $# -gt 0 ]; do
     case $1 in
       --host) host=${2:?}; shift 2 ;;
       --name) name=${2:?}; shift 2 ;;
+      --prio) prio=${2:?}; shift 2 ;;
       --timeout) timeout=${2:?}; shift 2 ;;
       --) shift; break ;;
       *) die "unknown option $1" ;;
@@ -36,16 +41,32 @@ cmd_submit() {
   done
   [ $# -gt 0 ] || die "no command given"
   case $host in local|remote|any) ;; *) die "bad --host $host" ;; esac
+  case $prio in "" | [0-9]) ;; *) die "bad --prio $prio (0-9, lower runs first)" ;; esac
   [ -n "$name" ] || name=$(basename -- "$1" | tr -c 'A-Za-z0-9._\n-' '_')
   local repo
   repo=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repo"
+  # `--prio N` (0-9): the workers claim the queue in the order of the sorted job ids, so a priority is a prefix of the id (`N-<timestamp>-<random>`, no change to the
+  # workers): `0-` .. `2-` sort before the unprefixed ids (every job without `--prio`, in submission order), `3-` .. `9-` after them; among equal priorities the timestamp decides
   local id; id="$(date +%Y%m%d-%H%M%S)-$RANDOM"
+  [ -z "$prio" ] || id="$prio-$id"
   mkdir -p "$GPUQ_DIR/snap/$id"
   rsync -a --exclude target --exclude out --exclude .git "$repo"/ "$GPUQ_DIR/snap/$id"/ || die "snapshot failed"
   local sha dirty
   sha=$(git -C "$repo" rev-parse HEAD)
   if git -C "$repo" status --porcelain | grep -q .; then dirty=1; else dirty=0; fi
+  # Cargo decides whether a workspace crate is fresh by the mtimes of its sources against the build in the target dir, and the artifacts of a workspace member
+  # do not depend on where the snapshot lives. The snapshot keeps the mtimes (rsync -a), so a target dir shared by several worktrees hands a job the artifacts of
+  # another worktree's sources whenever those were built after this worktree's files were last touched. Every worktree therefore gets a target dir of its own,
+  # a subdirectory (keyed by the repo path) of whatever CARGO_TARGET_DIR the worker sets, local or remote: set inside the job's command, so the submit side is
+  # enough and the worker script needs no change. Inside one worktree the mtimes are the real ones, as in an ordinary cargo build there.
+  local key; key=$(printf '%s' "$repo" | sha1sum | cut -c1-10)
   local cmd; cmd=$(printf '%q ' "$@"); cmd=${cmd% }
+  # A reused artifact also keeps the paths baked into it (env!("CARGO_MANIFEST_DIR"): the fixture of the wedge gates, the out dirs of the cone binaries), which
+  # point into the snapshot of the job that built it, deleted long ago. The job therefore runs in a run dir that is stable per worktree and copies out/ back to the
+  # snapshot for the worker to collect (the worker runs one job at a time per host). The copy compares contents (--checksum) and does not keep mtimes (-rlpgoD, no -t):
+  # a file whose content changed gets the time of the copy, later than the end of every earlier build in that dir. With mtimes kept, a file edited after a job was queued
+  # but before an earlier job's build finished looked older than that build and cargo reused its artifacts (seen: a method added to mod.rs was missing from the build).
+  cmd="if [ -n \"\${CARGO_TARGET_DIR:-}\" ]; then export CARGO_TARGET_DIR=\"\$CARGO_TARGET_DIR/wt-$key\"; fi; GQ_SNAP=\$PWD; GQ_RUN=\"\${GPUQ_RUN_ROOT:-\$HOME/.cache/bowshock-gpuq/run}/wt-$key\"; { mkdir -p \"\$GQ_RUN\" && rsync -rlpgoD --checksum --delete \"\$GQ_SNAP\"/ \"\$GQ_RUN\"/ && cd \"\$GQ_RUN\" && rm -rf out; } || { echo 'gpuq: run dir setup failed'; exit 97; }; echo \"gpuq: target dir \${CARGO_TARGET_DIR:-default}, run dir \$GQ_RUN (worktree $repo)\"; $cmd; GQ_RC=\$?; if [ -d out ]; then rsync -a out/ \"\$GQ_SNAP\"/out/; fi; exit \$GQ_RC"
   {
     echo "host=$host"
     echo "name=$name"
@@ -62,17 +83,31 @@ cmd_submit() {
 # jobval FILE KEY
 jobval() { sed -n "s/^$2=//p" "$1" | head -n 1; }
 
-claim() { # claim WHO -> prints id or nothing
-  local who=$1 f id h
+# The priority class of a queue entry: the digit of a `N-` prefix, `u` for an entry without one. The sorted ids group the classes (`0-` .. `2-` < unprefixed < `3-` .. `9-`).
+prio_class() { case $1 in [0-9]-*) echo "${1%%-*}" ;; *) echo u ;; esac; }
+
+# claim WHO -> prints id or nothing. The first eligible entry (for WHO or `any`) in id order fixes the priority class; among the eligible entries of that class the
+# one of the worktree (the job's `repo`) that was served longest ago goes first (ties: id order), so one session's stream of equal-priority jobs cannot starve another's:
+# the sessions alternate. `$GPUQ_DIR/served` holds `repo epoch` lines, updated at every claim.
+claim() {
+  local who=$1 f h cls="" c repo t best="" best_t=0 served="$GPUQ_DIR/served"
   for f in $(ls "$GPUQ_DIR/queue" 2>/dev/null | sort); do
     case $f in .*) continue ;; esac
     h=$(jobval "$GPUQ_DIR/queue/$f" host)
-    if [ "$h" = "$who" ] || [ "$h" = any ]; then
-      if mv "$GPUQ_DIR/queue/$f" "$GPUQ_DIR/running/$f" 2>/dev/null; then
-        echo "$f"; return 0
-      fi
-    fi
+    [ "$h" = "$who" ] || [ "$h" = any ] || continue
+    c=$(prio_class "$f")
+    if [ -z "$cls" ]; then cls=$c; elif [ "$c" != "$cls" ]; then break; fi
+    repo=$(jobval "$GPUQ_DIR/queue/$f" repo)
+    t=$(awk -v r="$repo" '$1 == r { print $2 }' "$served" 2>/dev/null | head -n 1)
+    t=${t:-0}
+    if [ -z "$best" ] || [ "$t" -lt "$best_t" ]; then best=$f; best_t=$t; fi
   done
+  [ -n "$best" ] || return 1
+  repo=$(jobval "$GPUQ_DIR/queue/$best" repo)
+  if mv "$GPUQ_DIR/queue/$best" "$GPUQ_DIR/running/$best" 2>/dev/null; then
+    { awk -v r="$repo" '$1 != r' "$served" 2>/dev/null; echo "$repo $(date +%s)"; } > "$served.tmp" && mv "$served.tmp" "$served"
+    echo "$best"; return 0
+  fi
   return 1
 }
 

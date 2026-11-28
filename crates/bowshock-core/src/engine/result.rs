@@ -15,12 +15,17 @@ pub enum StopReason {
     /// The monitored total drag oscillates in a bounded limit cycle whose mean is stationary; the run stopped where the drag
     /// crosses that mean.
     MeanStationary,
+    /// The monitored forces converge geometrically and the extrapolated remaining change is below the tolerance (the 3D runners' drift rule,
+    /// [`crate::engine::case3::Numerics3::drift_block`]).
+    Settled,
     /// The residual stopped decreasing.
     ResidualPlateau,
     /// The iteration cap was reached.
     MaxIterations,
     /// The state became non-finite or non-physical.
     NonFinite,
+    /// The 3D runners' fail-fast rule ended a run that shows the signs of one that will not settle ([`crate::engine::run3::StopRule3`], DESIGN3D item 71); the state is not a solution.
+    GaveUp,
     /// The progress callback asked the run to stop ([`crate::progress::ProgressSink`]); the state is not a solution.
     Cancelled,
 }
@@ -32,9 +37,11 @@ impl fmt::Display for StopReason {
             StopReason::CdStationary => "CD stationary",
             StopReason::BasePressureStationary => "base pressure stationary",
             StopReason::MeanStationary => "mean stationary",
+            StopReason::Settled => "settled",
             StopReason::ResidualPlateau => "residual plateau",
             StopReason::MaxIterations => "max iterations",
             StopReason::NonFinite => "non-finite residual",
+            StopReason::GaveUp => "gave up",
             StopReason::Cancelled => "cancelled",
         })
     }
@@ -129,4 +136,6 @@ pub struct PointResult {
     pub min_p: f64,
     /// Largest wall distance `y+` of the first cell over the body surface (NaN for the Euler equations).
     pub y_plus_max: f64,
+    /// The final flow field, when the case keeps it (`Case::fields`).
+    pub field: Option<crate::field::Field>,
 }

@@ -358,6 +358,12 @@ impl Document {
         Ok(())
     }
 
+    /// Marks the document as saved (no unsaved changes) without writing it: what a save that went elsewhere (an assembly written to
+    /// its library file) does.
+    pub fn mark_saved(&mut self) {
+        self.dirty = false;
+    }
+
     /// Writes the document to its path.
     pub fn save(&mut self) -> Result<(), DocError> {
         let path = self.path.clone().ok_or(DocError::NoPath)?;
@@ -380,7 +386,7 @@ mod tests {
     use bowshock_model::{NoseShape, PartKind};
 
     fn nose() -> PartKind {
-        PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1 }
+        PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }
     }
 
     fn tube(length: f64) -> PartKind {
@@ -415,13 +421,25 @@ mod tests {
         let mut doc = Document::default();
         doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
         doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
-        let point = |mach: f64| CfdPoint { mach, cd: 0.4, friction: 0.1, pressure: 0.1, base: 0.1, fins: 0.1, other: 0.0, quality: CfdQuality::Converged };
+        let point = |mach: f64| CfdPoint {
+            mach,
+            cd: 0.4,
+            friction: 0.1,
+            pressure: 0.1,
+            base: 0.1,
+            fins: 0.1,
+            other: 0.0,
+            interference: 0.0,
+            quality: CfdQuality::Converged,
+            restart: None,
+        };
         let table = CfdTable {
             key: 1,
             geometry: 2,
             stage: 1,
             solved_at: 1_700_000_000,
             solve_seconds: 30.0,
+            bands: false,
             backend: "GPU (Luma)".into(),
             fallback: None,
             altitude: 120.0,
@@ -429,6 +447,8 @@ mod tests {
             points: vec![point(0.5), point(1.0)],
             grid: Default::default(),
             lift: None,
+            boattail: false,
+            power_on: None,
         };
         let (revision, steps) = (doc.revision(), doc.undo.len());
         assert!(doc.store_cfd_table(table.clone()));
@@ -456,7 +476,7 @@ mod tests {
         let id = doc.rocket().parts()[0].id;
         let revision = doc.revision();
         for length in [0.21, 0.22, 0.25, 0.3] {
-            let kind = PartKind::NoseCone { shape: NoseShape::TangentOgive, length, diameter: 0.1 };
+            let kind = PartKind::NoseCone { shape: NoseShape::TangentOgive, length, diameter: 0.1, tip_radius: 0.0 };
             doc.edit_merging("Resize", "resize", |r| r.set_kind(id, kind));
         }
         assert!(doc.revision() > revision);
@@ -468,7 +488,7 @@ mod tests {
         // A drag that ends where it started leaves no step.
         let steps = doc.undo.len();
         for length in [0.3, 0.2] {
-            let kind = PartKind::NoseCone { shape: NoseShape::TangentOgive, length, diameter: 0.1 };
+            let kind = PartKind::NoseCone { shape: NoseShape::TangentOgive, length, diameter: 0.1, tip_radius: 0.0 };
             doc.edit_merging("Resize", "resize", |r| r.set_kind(id, kind));
         }
         doc.seal();

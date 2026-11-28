@@ -6,11 +6,10 @@ use std::time::Instant;
 use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
-use super::{part_menu, scale, Mode};
+use super::{import, part_menu, scale, Mode};
 use crate::build::{inspector, lanes, parts_bin};
-use crate::units::UnitSystem;
 use crate::viewport;
-use crate::{analyze, chrome, export, print, simulate};
+use crate::{analyze, chrome, export, prefs, print, simulate};
 
 /// A key press, as the subscription reports it.
 #[derive(Debug, Clone)]
@@ -30,10 +29,6 @@ pub enum Message {
     Resized(iced::widget::pane_grid::ResizeEvent),
     /// The top bar's Build / Simulate / Analyze switch.
     Mode(Mode),
-    /// Light / dark.
-    ToggleTheme,
-    /// The unit system select.
-    Units(UnitSystem),
     /// Animation / notice clock tick.
     Frame(Instant),
     /// The cursor moved (window coordinates).
@@ -54,6 +49,14 @@ pub enum Message {
     Key(KeyPress),
     /// Delete / Backspace: remove the selected part.
     Delete,
+    /// Cmd/Ctrl+G, Edit > Group: the selected parts become one assembly.
+    Group,
+    /// Shift+Cmd/Ctrl+G, Edit > Ungroup: the selected assembly instance goes back to ordinary parts.
+    Ungroup,
+    /// File > Import assemblies… and its window.
+    Import(import::Message),
+    /// The window gained focus: the assemblies library is looked at again (another window may have saved to it).
+    Focused,
     /// Undo the last document step.
     Undo,
     /// Redo the last undone step.
@@ -72,11 +75,11 @@ pub enum Message {
     SavePath(Option<PathBuf>),
     /// Load the built-in example rocket.
     Example,
-    /// The top bar's file name: open or close the File menu.
-    ToggleFileMenu,
-    /// File menu > Import OpenRocket (.ork)…: shows the import dialog.
+    /// The menu bar: open this menu (`None` closes the open one).
+    Menu(Option<chrome::TopMenu>),
+    /// File > Import OpenRocket (.ork)…: shows the import dialog.
     ImportOrk,
-    /// File menu > a recent file.
+    /// File > a recent file.
     OpenRecent(PathBuf),
     /// The "Save changes?" modal's *Save* (Enter): save, then run the held command.
     UnsavedSave,
@@ -84,10 +87,14 @@ pub enum Message {
     UnsavedDiscard,
     /// The modal's *Cancel* (Escape): keep the document.
     UnsavedCancel,
-    /// The Simulate button (F5): switch to Simulate and run the current configuration's flight.
+    /// The Simulate button (F5): fly every flight in the list. The screen stays where it is.
     Run,
-    /// The Simulate button's menu: switch to Simulate and fly every configuration (one flight each).
-    RunAll,
+    /// The Simulate button's menu, *Run selected flights*: fly the flights selected on the Simulate screen.
+    RunSelected,
+    /// The Simulate button's menu, *One flight per configuration*: add and fly one flight per configuration.
+    RunPerConfiguration,
+    /// The run toast's close button: forget the last run's report.
+    DismissRun,
     /// The parts bin.
     PartsBin(parts_bin::Message),
     /// The viewport.
@@ -108,6 +115,26 @@ pub enum Message {
     Export(export::Message),
     /// The print / PDF dialog.
     Print(print::Message),
+    /// The Preferences window.
+    Prefs(prefs::Message),
+    /// The lookup of the motors a loaded document was missing finished (the load it was started for, what each reference got).
+    MotorsFetched(u64, Vec<super::motor_fetch::Outcome>),
+}
+
+impl Message {
+    /// Whether the message is news from work running off the UI thread (a solver's progress, a finished flight, a lookup's
+    /// answer) or a report of the keys held, as opposed to something the person did. Such a message must not close an open
+    /// menu: a solve reports about ten times a second.
+    pub(super) fn background(&self) -> bool {
+        use analyze::Message as Analyze;
+        use simulate::Message as Simulate;
+        matches!(
+            self,
+            Message::MotorsFetched(..)
+                | Message::Analyze(Analyze::Cfd(..) | Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
+                | Message::Simulate(Simulate::Done(_) | Simulate::Dispersed(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
+        )
+    }
 }
 
 /// What a click means while a field is in pick mode (the viewport and the lanes are pickable): `Some(Some(part))` opens the part's
@@ -124,7 +151,7 @@ pub(super) fn pick_intercept(message: &Message) -> Option<Option<PartId>> {
         Message::Lanes(Lanes::Select(Some(key)) | Lanes::Toggle(key)) => Some(Some(key.part())),
         Message::Viewport(Viewport::PartMenu(_)) | Message::Lanes(Lanes::PartMenu(_)) => Some(None),
         Message::Lanes(
-            Lanes::Select(None) | Lanes::SelectSeparation(_) | Lanes::Focus(_) | Lanes::GrabAxial(_) | Lanes::MoveTo { .. } | Lanes::ResizeTo { .. },
+            Lanes::Select(None) | Lanes::SelectSeparation(_) | Lanes::Focus(_) | Lanes::GrabAxial(..) | Lanes::MoveTo { .. } | Lanes::ResizeTo { .. },
         ) => Some(None),
         _ => None,
     }
@@ -149,8 +176,11 @@ pub(super) fn shortcut(press: &KeyPress) -> Option<Message> {
                 ("s", false) => Some(Message::Save),
                 ("s", true) => Some(Message::SaveAs),
                 ("e", false) => Some(Message::Example),
+                ("g", false) => Some(Message::Group),
+                ("g", true) => Some(Message::Ungroup),
                 ("l", false) => Some(Message::Chrome(chrome::Message::NewConfiguration)),
                 ("p", false) => Some(Message::Print(print::Message::Open)),
+                (",", false) => Some(Message::Prefs(prefs::Message::Show)),
                 _ => None,
             }
         }

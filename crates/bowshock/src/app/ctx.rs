@@ -9,7 +9,7 @@ use iced::Point;
 use super::document::Document;
 use super::drag::Drags;
 use super::physics::Physics;
-use super::{env, files, live, multi, part_menu, refs, scale, selection_set, symmetry};
+use super::{assembly, env, files, import, library, live, multi, part_menu, refs, scale, selection_set, symmetry};
 use crate::tokens::{self, Tokens};
 use crate::units::UnitSystem;
 
@@ -79,6 +79,12 @@ pub struct Ctx {
     pub physics: Physics,
     /// The display unit system (top bar).
     pub units: UnitSystem,
+    /// Where the CFD solves run (Analyze, CFD table); kept in the user's settings.
+    pub compute: super::settings::Compute,
+    /// What the last successful connection test of each machine found (`NVIDIA GeForce RTX 3090 on omarchy`), by `Machine::key`.
+    pub compute_devices: std::collections::BTreeMap<String, String>,
+    /// The device the solves on this computer use (Preferences > Compute); kept in the user's settings.
+    pub local_solver: super::settings::LocalSolver,
     /// Where the user's settings (the unit set) are written; `None` keeps them for the session only.
     pub settings_file: Option<PathBuf>,
     /// The process environment as read at start-up (see [`env`]).
@@ -99,14 +105,19 @@ pub struct Ctx {
     pub notice: Option<(String, Instant)>,
     /// What an OpenRocket import could not carry over exactly, one line each (the warnings chip lists them); cleared on every load.
     pub import_notes: Vec<String>,
-    /// The File menu is open (the top bar's file name toggles it).
-    pub file_menu: bool,
+    /// The menu-bar menu that is open (File / Edit / View), if any.
+    pub menu: Option<crate::chrome::TopMenu>,
     /// The recently opened or saved documents (File menu).
     pub recent: files::Recent,
     /// Ask the viewport to frame the rocket once its mesh is current (set after adding a part or loading a document).
     pub camera_fit: bool,
     /// The document was just replaced: select nothing and let the gauge jump rather than animate.
     pub(super) reloaded: bool,
+    /// Counts the documents loaded so far; a motor fetch answers with the count it started for, so a document that has been
+    /// replaced since is told apart (see [`super::motor_fetch`]).
+    pub(super) load_ticket: u64,
+    /// A document was just opened or imported: the next update looks for the motors it is missing.
+    pub(super) fetch_wanted: bool,
     /// A file command that would discard unsaved changes, waiting on the "Save changes?" modal (which is open while this is set).
     pub(super) unsaved: Option<Pending>,
     /// The same command while the Save As dialog the modal's Save opened is up; cancelling the dialog abandons it.
@@ -130,21 +141,47 @@ pub struct Ctx {
     pub scale: Option<scale::Dialog>,
     /// The flight selected on the Simulate screen (the Optimize analysis starts from it).
     pub selected_flight: Option<bowshock_model::FlightId>,
+    /// The report of the last background run, shown as a toast away from Simulate (see [`super::run_report`]).
+    pub run: Option<super::run_report::RunReport>,
+    /// Parts are placed by clicking (Preferences > Editor > Placing parts): a carried part stays in hand when the button is
+    /// released and is put down by the next click. Kept in the user's settings.
+    pub click_to_place: bool,
+    /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
+    pub over_bin: bool,
+    /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
+    pub over_shelf: bool,
+    /// Where the parts bin was last laid out (window coordinates), recorded by the bin's view as it draws.
+    pub bin_bounds: std::cell::Cell<Option<iced::Rectangle>>,
+    /// Where the saved shelf was last laid out (window coordinates), recorded by the shelf's view.
+    pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
+    /// The assemblies library on this computer (see [`library`]).
+    pub library: library::Library,
+    /// The File > Import assemblies… window, while it is open (see [`import`]).
+    pub import: Option<import::Dialog>,
+    /// The document is an assembly opened for editing (see [`assembly::AssemblyDoc`]).
+    pub assembly_doc: Option<assembly::AssemblyDoc>,
+    /// One member of an assembly instance opened on its own (a double click, a row of the assembly panel): selected alone, shown
+    /// read-only.
+    pub(super) peek: Option<PartId>,
 }
 
 impl Ctx {
     #[cfg(test)]
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Ctx::with_env(env::Env::for_tests())
     }
 
     pub(super) fn with_env(env: env::Env) -> Self {
+        let library = library::Library::at(env.assemblies_dir.clone());
         Ctx {
             doc: Document::default(),
             selection: Selection::None,
             drag: Drags::default(),
             physics: Physics::from_env(&env),
             units: UnitSystem::default(),
+            compute: super::settings::Compute::default(),
+            compute_devices: std::collections::BTreeMap::new(),
+            local_solver: super::settings::LocalSolver::default(),
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,
@@ -156,9 +193,11 @@ impl Ctx {
             notice: None,
             import_notes: Vec::new(),
             recent: files::Recent::default(),
-            file_menu: false,
+            menu: None,
             camera_fit: false,
             reloaded: false,
+            load_ticket: 0,
+            fetch_wanted: false,
             unsaved: None,
             saving_for: None,
             symmetry: symmetry::SymmetryUi::default(),
@@ -170,6 +209,16 @@ impl Ctx {
             part_menu: None,
             scale: None,
             selected_flight: None,
+            run: None,
+            click_to_place: false,
+            over_bin: false,
+            over_shelf: false,
+            bin_bounds: std::cell::Cell::new(None),
+            shelf_bounds: std::cell::Cell::new(None),
+            library,
+            import: None,
+            assembly_doc: None,
+            peek: None,
         }
     }
 
@@ -189,7 +238,7 @@ impl Ctx {
 
     /// Whether anything needs frame ticks because of the context itself.
     pub(super) fn animating(&self) -> bool {
-        self.notice.is_some() || self.physics.animating() || (self.flash.is_some() && self.env.animate && !self.env.freeze_flash)
+        self.notice.is_some() || self.run_animating() || self.physics.animating() || (self.flash.is_some() && self.env.animate && !self.env.freeze_flash)
     }
 
     /// Starts the one-time flash and settle of part `id` (it was just dropped or its edit was committed).
@@ -212,6 +261,8 @@ impl Ctx {
         self.selection = Selection::None;
         self.flash = None;
         self.multi.clear();
+        self.peek = None;
+        self.assembly_doc = None;
         self.import_notes.clear();
         self.symmetry = symmetry::SymmetryUi::default();
         self.part_menu = None;
@@ -220,6 +271,8 @@ impl Ctx {
         self.drag = Drags { symmetry: self.drag.symmetry, angle_snap: self.drag.angle_snap, ..Drags::default() };
         self.camera_fit = true;
         self.reloaded = true;
+        self.load_ticket += 1;
+        self.fetch_wanted = false;
     }
 
     /// Drops a selection that no longer exists (after a delete, an undo, a load).
@@ -231,13 +284,17 @@ impl Ctx {
         let rocket = self.doc.rocket();
         let exists = match self.selection {
             Selection::None => true,
-            Selection::Part(id) => rocket.kind_of(id).is_some(),
+            // The stand-in host tube of an assembly document only shows where the assembly goes: it is never selected.
+            Selection::Part(id) => rocket.kind_of(id).is_some() && rocket.stand_in() != Some(id),
             Selection::Separation(stage) => self.physics.stages().iter().any(|s| s.index == stage && s.separation.is_some()),
         };
         if !exists {
             self.selection = Selection::None;
         }
         multi::validate(&mut self.multi, self.selection, self.doc.rocket());
+        if self.peek.is_some_and(|id| self.selection != Selection::Part(id) || self.is_multi()) {
+            self.peek = None;
+        }
         self.symmetry.validate(self.doc.rocket());
         if self.symmetry.instance.is_some_and(|(id, _)| self.doc.rocket().radial(id).is_none()) {
             self.symmetry.instance = None;

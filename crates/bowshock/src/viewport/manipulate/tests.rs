@@ -2,7 +2,7 @@ use super::super::handles::{self, Context};
 use super::super::markers::{self, BalanceMarks};
 use super::super::pick::{self, Pick};
 use super::super::{Camera, InsideView, Message};
-use super::{visible, Drag, Edit, Hover, Live, Overlay, State, Visible};
+use super::{visible, Drag, Edit, Hand, Hover, Live, Overlay, State, Visible};
 use crate::units::UnitSystem;
 use bowshock_model::{Dim, PartId, Rocket};
 use glam::Vec3;
@@ -23,7 +23,7 @@ mod edit_tests {
 
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
         let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::Haack(1.0 / 3.0), length: 0.2, diameter: 0.1 }).unwrap();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::Haack(1.0 / 3.0), length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let tube = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let fin =
             r.attach_radial(tube, 0.4, 0.0, 3, RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.04, thickness: 0.003 }).unwrap();
@@ -101,6 +101,7 @@ mod edit_tests {
             drive_modifiers: keyboard::Modifiers::empty(),
             pod: None,
             balance: None,
+            hand: Hand::default(),
         };
         let v = o.parse(Dim::Length, "50").unwrap();
         assert!((v - 0.05).abs() < 1e-12);
@@ -128,6 +129,7 @@ mod edit_tests {
             drive_modifiers: keyboard::Modifiers::empty(),
             pod: None,
             balance: None,
+            hand: Hand::default(),
         };
         let v = vis(&r, tube, false, InsideView::Solid);
         let h = v.placed.iter().find(|p| p.spec.dim == Dim::Length).copied().unwrap();
@@ -170,7 +172,7 @@ mod label_tests {
     /// The example rocket's airframe (76.2 mm, nose + two tubes) with its three-fin set and a rail button.
     fn example() -> (Rocket, PartId) {
         let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762 }).unwrap();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
         r.insert(1, PartKind::BodyTube { length: 0.52, diameter: 0.0762 }).unwrap();
         let booster = r.insert(2, PartKind::BodyTube { length: 0.3934, diameter: 0.0762 }).unwrap();
         let fins = r
@@ -195,6 +197,7 @@ mod label_tests {
             drive_modifiers: keyboard::Modifiers::empty(),
             pod: None,
             balance: Some(BalanceMarks { cg: 0.7035, cp: 0.8517, margin: 1.94, show: (true, true), staged: false }),
+            hand: Hand::default(),
         }
     }
 
@@ -320,7 +323,7 @@ mod carry_tests {
     /// Nose (0 to 0.2), a recovery bay (to 0.7), a booster (to 1.1) with a Ø40 mount in it at stations 0.8 to 1.0.
     fn rocket() -> (Rocket, [PartId; 3], PartId) {
         let mut r = Rocket::default();
-        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1 }).unwrap();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let bay = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let booster = r.insert(2, PartKind::BodyTube { length: 0.4, diameter: 0.1 }).unwrap();
         let mount = r
@@ -345,6 +348,7 @@ mod carry_tests {
             drive_modifiers: keyboard::Modifiers::empty(),
             pod: None,
             balance: None,
+            hand: Hand::default(),
         }
     }
 
@@ -426,5 +430,48 @@ mod carry_tests {
         send(&o, &mut state, right(mouse::Event::ButtonPressed), at(0.9, 0.01));
         moved(&o, &mut state, at(0.8, 0.01));
         assert!(send(&o, &mut state, right(mouse::Event::ButtonReleased), at(0.8, 0.01)).is_none());
+    }
+
+    #[test]
+    fn clicking_to_place_a_carried_internal_part_survives_the_release_and_ends_with_a_press() {
+        let (r, [_, bay, _], mount) = rocket();
+        let mut o = overlay(&r, InsideView::Cutaway);
+        o.hand = Hand { click: true, lifted: None };
+        let mut state = State::default();
+        press(&o, &mut state, at(0.9, 0.01));
+        assert!(matches!(moved(&o, &mut state, at(0.88, 0.01)), Some(Message::Edit(Edit::Carry(id))) if id == mount));
+        // The app has the part in hand (the overlay is rebuilt with it). Released: nothing is sent and the part stays in hand,
+        // following the cursor with no button down.
+        o.hand.lifted = Some(mount);
+        let release = send(&o, &mut state, Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)), at(0.88, 0.01));
+        assert!(release.is_none() && state.carry.is_some());
+        let place = moved(&o, &mut state, at(0.5, 0.01));
+        assert!(matches!(place, Some(Message::Edit(Edit::Place(m, p, _))) if m == mount && p == bay), "{place:?}");
+        // A press puts it down: one edit ends; the release after it is nothing.
+        let end = send(&o, &mut state, Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), at(0.5, 0.01));
+        assert!(matches!(end, Some(Message::Edit(Edit::End))) && state.carry.is_none());
+        assert!(send(&o, &mut state, Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)), at(0.5, 0.01)).is_none());
+
+        // A carry the app has put back (Esc, the parts bin) is forgotten by the overlay, so it never draws or places a stale one.
+        press(&o, &mut state, at(0.9, 0.01));
+        moved(&o, &mut state, at(0.88, 0.01));
+        assert!(state.carry.is_some());
+        o.hand.lifted = None;
+        moved(&o, &mut state, at(0.8, 0.01));
+        assert!(state.carry.is_some(), "not seen in hand yet: kept (the app has not caught up)");
+        o.hand.lifted = Some(mount);
+        moved(&o, &mut state, at(0.7, 0.01));
+        o.hand.lifted = None;
+        moved(&o, &mut state, at(0.6, 0.01));
+        assert!(state.carry.is_none());
+    }
+
+    #[test]
+    fn pressing_an_airframe_part_reports_where_it_was_pressed() {
+        let (r, [_, bay, _], _) = rocket();
+        let (o, mut state) = (overlay(&r, InsideView::Solid), State::default());
+        // The bay runs 0.2 to 0.7: pressed at 0.35 it is 0.15 behind the fore face.
+        let held = send(&o, &mut state, Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), at(0.35, 0.01));
+        assert!(matches!(held, Some(Message::Held(id, hold)) if id == bay && (hold - 0.15).abs() < 1e-4), "{held:?}");
     }
 }
