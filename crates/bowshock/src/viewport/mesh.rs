@@ -10,7 +10,7 @@ use std::f32::consts::PI;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bowshock_model::{InternalKind, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System};
+use bowshock_model::{AssemblyDef, InternalKind, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System};
 use bowshock_motors::MotorDb;
 use glam::{Vec2, Vec3};
 
@@ -132,6 +132,8 @@ pub enum FreeKind<'a> {
     Radial { kind: &'a RadialKind, count: u8, angle: f64, radius: f64 },
     /// An internal part inside a body whose bore is `bore` wide.
     Internal { kind: &'a InternalKind, bore: f64 },
+    /// A whole assembly: every member, on its stand-in host for a surface or internal one.
+    Instance(&'a AssemblyDef),
 }
 
 /// A radial part being dragged onto the rocket: every copy is drawn as a ghost.
@@ -421,6 +423,7 @@ impl Mesh {
                 let (sub, id) = assembly::stand_in_internal(kind, bore)?;
                 (sub, vec![id], None)
             }
+            FreeKind::Instance(def) => (def.to_rocket(), assembly::instance_ids(def), None),
         };
         Some(Mesh::build(&sub, Marks { ghosted: &ids, ghost_radial: radial, motors, cut, ..Marks::default() }))
     }
@@ -448,6 +451,13 @@ impl Mesh {
     }
 
     fn build(rocket: &Rocket, marks: Marks) -> Mesh {
+        let hovered: Vec<PartId> = match marks.hovered {
+            Some(h) => match rocket.instance_of(h) {
+                Some(instance) => rocket.members(instance.id),
+                None => vec![h],
+            },
+            None => Vec::new(),
+        };
         let state_of = |id: PartId| {
             if marks.ghosted.contains(&id) {
                 return GHOST;
@@ -457,7 +467,7 @@ impl Mesh {
                 // The flash: 4 + strength, or 6 + strength on a selected part (which keeps its full outline).
                 Some((flashed, level, _)) if flashed == id => (if selected { 6.0 } else { 4.0 }) + level,
                 _ if selected => SELECTED,
-                _ if marks.hovered == Some(id) => HOVERED,
+                _ if hovered.contains(&id) => HOVERED,
                 _ => NORMAL,
             }
         };
@@ -1222,6 +1232,21 @@ mod tests {
         let widest =
             held.vertices.iter().filter(|v| v.state == GHOST).map(|v| (v.position[0] - at.x).abs().max((v.position[1] - at.y).abs())).fold(0.0f32, f32::max);
         assert!((widest - 0.03).abs() < 0.002, "{widest}");
+    }
+
+    #[test]
+    fn a_free_stack_instance_draws_every_member_end_to_end() {
+        let mut parts = Rocket::default();
+        for length in [0.2, 0.3, 0.1] {
+            parts.insert(parts.parts().len(), PartKind::BodyTube { length, diameter: 0.06 }).unwrap();
+        }
+        let def = bowshock_model::AssemblyDef::from_rocket(bowshock_model::AssemblyId::random(), 1, "three tubes", &parts).unwrap();
+        let at = Vec3::new(0.0, 0.0, 1.0);
+        let free = Mesh::from_rocket(&Rocket::default(), Marks { free: Some(Free { what: FreeKind::Instance(&def), at }), ..Marks::default() });
+        let (lo, hi) =
+            free.vertices.iter().filter(|v| v.state == GHOST).map(|v| v.position[2]).fold((f32::MAX, f32::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+        assert!((lo - 1.0).abs() < 1e-3 && (hi - 1.6).abs() < 1e-3, "all three tubes (0.6 m) are drawn from the hold point: {lo}..{hi}");
+        assert!(free.vertices.iter().all(|v| v.state == GHOST));
     }
 
     /// The cost of building the mesh once per cursor move while a part is held in the air, on the example rocket. Run with

@@ -59,7 +59,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bowshock_model::{Dim, InternalKind, PartId, PartKind, PartRef, RadialKind};
+use bowshock_model::{AssemblyId, Dim, FragmentKind, InternalKind, PartId, PartKind, PartRef, RadialKind};
 use glam::{IVec3, Vec3};
 use iced::widget::{canvas, column, container, row, shader, stack, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Size, Task, Vector, Widget};
@@ -252,6 +252,7 @@ struct MeshKey {
     selected: Option<PartId>,
     also: Vec<PartId>,
     axial: Option<(Option<usize>, Option<(PartId, usize)>, Option<SurfaceTarget>, u8)>,
+    internal: Option<crate::app::drag::InternalTarget>,
     /// The carried part held in the air (what, the cursor in viewport px and the camera it was placed through).
     free: Option<FreeKey>,
     radial: Option<(Option<SurfaceTarget>, u8)>,
@@ -273,6 +274,8 @@ struct FreeKey {
 enum FreeWhat {
     /// An axial part, where it is held (metres behind its fore face) and whether it was picked up off the rocket.
     Axial(PartKind, f64, bool),
+    /// An assembly instance (a new one or a picked-up one) and, for a stack, where it is held (metres behind its first part's fore face).
+    Instance(AssemblyId, f64),
     /// A radial group and its copies.
     Radial(RadialKind, u8),
     /// An internal part.
@@ -422,6 +425,7 @@ impl View {
             snap_step: self.snap_step,
             margin: None,
             units: ctx.units,
+            instance: ctx.drag.instance.as_ref(),
         };
         let (snap, pod_snap, surface) = overlay.resolve(at, self.size);
         if let Some(drag) = ctx.drag.axial.as_mut() {
@@ -489,6 +493,7 @@ impl View {
             selected,
             also: also.clone(),
             axial: ctx.drag.axial.as_ref().map(|d| (d.snap, d.pod_snap, d.surface, d.count)),
+            internal: ctx.drag.internal.as_ref().and_then(|d| d.target),
             free: free.clone(),
             radial: ctx.drag.radial.as_ref().map(|d| (d.target, d.count)),
             cut: self.cut,
@@ -499,17 +504,29 @@ impl View {
         }
         let rocket = ctx.doc.rocket();
         // What a part picked up from the rocket brings with it: its ghost shows that too, wherever the ghost is.
-        let carried = ctx.drag.axial.as_ref().and_then(|d| Some(Carried { origin: d.origin.as_ref()?, base: ctx.doc.drag_base() }));
-        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none()).map(|d| assembly::bin_origin(&d.kind));
+        let instance = ctx.drag.instance.is_some();
+        let carried = ctx.drag.axial.as_ref().filter(|_| !instance).and_then(|d| Some(Carried { origin: d.origin.as_ref()?, base: ctx.doc.drag_base() }));
+        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| assembly::bin_origin(&d.kind));
         let free = free.as_ref().and_then(|key| self.free_marks(ctx, key, bin_origin.as_ref()));
-        let ghost = ctx.drag.axial.as_ref().and_then(|d| d.snap.map(|node| (node, rocket.matched(node, &d.kind))));
-        let ghost_pod = ctx.drag.axial.as_ref().and_then(|d| d.pod_snap.map(|(pod, node)| (pod, node, rocket.matched_in_pod(pod, node, &d.kind))));
+        // An assembly instance over a target is the rocket as it would be once dropped, its members (what the drop adds) in the ghost
+        // state; the single-part ghosts below are for a single part.
+        let landed = if instance { drag::landed(ctx) } else { None };
+        let members: Vec<PartId> = landed.as_ref().map_or_else(Vec::new, |l| {
+            let ids = rocket.ids();
+            let new = |id: &PartId| !ids.contains(id);
+            let parts = l.parts().iter().map(|p| p.id);
+            parts.chain(l.radials().iter().map(|r| r.id)).chain(l.internals().iter().map(|i| i.id)).filter(new).collect()
+        });
+        let axial = ctx.drag.axial.as_ref().filter(|_| !instance);
+        let ghost = axial.and_then(|d| d.snap.map(|node| (node, rocket.matched(node, &d.kind))));
+        let ghost_pod = axial.and_then(|d| d.pod_snap.map(|(pod, node)| (pod, node, rocket.matched_in_pod(pod, node, &d.kind))));
         // A part dragged over a tube's side stands there as a pod of its own: the ghost is that pod.
-        let axial_pod = ctx.drag.axial.as_ref().and_then(|d| Some((RadialKind::Pod { gap: 0.0, body: assembly::body_of(d) }, d.surface?, d.count)));
+        let axial_pod = axial.and_then(|d| Some((RadialKind::Pod { gap: 0.0, body: assembly::body_of(d) }, d.surface?, d.count)));
         let ghost_radial = ctx
             .drag
             .radial
             .as_ref()
+            .filter(|_| !instance)
             .and_then(|d| {
                 let t = d.target?;
                 Some(GhostRadial { kind: &d.kind, parent: t.parent, offset: t.offset, angle: t.angle, count: d.count })
@@ -520,7 +537,7 @@ impl View {
             ghost_radial,
             ghost_pod: ghost_pod.as_ref().map(|(pod, node, kind)| (*pod, Ghost { index: *node, kind, carried: carried.map(|c| Carried { base: None, ..c }) })),
             free,
-            ghosted: &[],
+            ghosted: &members,
             hovered: self.hover.part(),
             selected,
             also_selected: &also,
@@ -528,7 +545,7 @@ impl View {
             cut: self.cut,
             flash,
         };
-        self.mesh = Arc::new(Mesh::from_rocket(rocket, marks));
+        self.mesh = Arc::new(Mesh::from_rocket(landed.as_ref().unwrap_or(rocket), marks));
         self.mesh_key = Some(key);
     }
 
@@ -549,7 +566,19 @@ impl View {
     /// cursor is over the viewport.
     fn free_key(&self, ctx: &Ctx) -> Option<FreeKey> {
         let cursor = self.local_cursor(ctx)?;
-        let what = if let Some(d) = ctx.drag.axial.as_ref().filter(|d| d.snap.is_none() && d.pod_snap.is_none() && d.surface.is_none()) {
+        let what = if let Some(carry) = &ctx.drag.instance {
+            let (axial, radial, internal) = (ctx.drag.axial.as_ref(), ctx.drag.radial.as_ref(), ctx.drag.internal.as_ref());
+            let open = match (axial, radial, internal) {
+                (Some(d), ..) => d.snap.is_none() && d.pod_snap.is_none() && d.surface.is_none(),
+                (None, Some(d), _) => d.target.is_none(),
+                (None, None, Some(d)) => d.target.is_none(),
+                _ => false,
+            };
+            if !open {
+                return None;
+            }
+            FreeWhat::Instance(carry.assembly.clone(), axial.map_or(0.0, |d| d.hold))
+        } else if let Some(d) = ctx.drag.axial.as_ref().filter(|d| d.snap.is_none() && d.pod_snap.is_none() && d.surface.is_none()) {
             FreeWhat::Axial(d.kind.clone(), d.hold, d.origin.is_some())
         } else if let Some(d) = ctx.drag.radial.as_ref().filter(|d| d.target.is_none()) {
             FreeWhat::Radial(d.kind.clone(), d.count)
@@ -574,6 +603,13 @@ impl View {
                 let origin = d.origin.as_ref().or(bin)?;
                 let pose = assembly::free_pose(&self.camera, self.size, cursor, d.kind.length(), d.hold)?;
                 Some(Free { what: FreeKind::Axial(Carried { origin, base: ctx.doc.drag_base() }), at: pose.fore })
+            }
+            FreeWhat::Instance(identity, hold) => {
+                let def = rocket.assembly(identity)?;
+                let length = assembly::instance_length(def);
+                let hold = if def.kind() == FragmentKind::Stack { *hold } else { length / 2.0 };
+                let pose = assembly::free_pose(&self.camera, self.size, cursor, length, hold)?;
+                Some(Free { what: FreeKind::Instance(def), at: pose.fore })
             }
             FreeWhat::Radial(..) => {
                 let d = ctx.drag.radial.as_ref()?;
@@ -614,8 +650,13 @@ impl View {
                 let window = if ctx.env.animate { DOUBLE_CLICK } else { HEADLESS_DOUBLE_CLICK };
                 let double = self.last_select.is_some_and(|(at, last)| now.duration_since(at) <= window && last == id);
                 self.last_select = if double { None } else { Some((now, id)) };
-                ctx.select_one(id);
-                if double {
+                let member = id.filter(|&id| ctx.doc.rocket().is_member(id));
+                if let (true, Some(member)) = (double, member) {
+                    ctx.peek_one(member);
+                } else {
+                    ctx.select_one(id);
+                }
+                if double && member.is_none() {
                     match id {
                         Some(id) => self.focus_part(id, ctx),
                         None => self.fit(ctx.env.animate),
@@ -1021,6 +1062,7 @@ impl View {
                     snap_step,
                     margin: ctx.shown().now.map(|b| b.margin_cal).filter(|_| ctx.drag.landing().is_some()),
                     units: ctx.units,
+                    instance: ctx.drag.instance.as_ref(),
                 })
                 .width(Fill)
                 .height(Fill)

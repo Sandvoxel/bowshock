@@ -608,7 +608,7 @@ impl Rocket {
             let Some(p) = self.internals.iter().find(|p| p.id == pid) else {
                 continue;
             };
-            let offset = self.clamp_internal_offset(id, offset, p.kind.extent()).unwrap_or(0.0);
+            let offset = self.internal_offset(id, offset, &p.kind).unwrap_or(0.0);
             if let Some(p) = self.internals.iter_mut().find(|p| p.id == pid) {
                 p.offset = offset;
             }

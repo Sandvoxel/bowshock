@@ -1,0 +1,72 @@
+# Assemblies: group the body tube (with the fins and parts it carries), the instance selected as one thing with its Inspector panel,
+# the shelf at the foot of the parts bin, a tile carried off the shelf (ghost), two instances placed, the tile's right-click menu,
+# and the same in the light theme. A drive script cannot press Cmd+G, so Group is the Edit menu's (the keys are in the unit tests).
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/assemblies.drive /tmp/assemblies
+# 2D profile so the coordinates are the same every run (1280x800, the example rocket; see placing.drive).
+viewport 1280x800
+scale 1
+click "2D"
+move (640, 300)
+screenshot 0-before.png
+
+# ---- 1. Select the body tube and group it: Edit > Group. The shelf gains a tile, the Inspector shows the assembly panel.
+click (600, 314)
+screenshot 1-tube-selected.png
+click "Edit"
+screenshot 1b-edit-menu.png
+click "Group"
+screenshot 2-grouped.png
+
+# ---- 2. A double click on one of its parts opens that part alone, read-only, with the note.
+click (600, 314)
+screenshot 3-part-alone.png
+click (600, 400)
+
+# ---- 3. A tile carried off the shelf: first in the air (the fragment as a small rocket at the cursor), then snapped by its fore end
+# to the node behind the nose cone. Letting go places an instance (one undo step, `Place Assembly 1`).
+press (160, 637)
+move (200, 600)
+move (700, 250)
+screenshot 4-tile-carried-free.png
+move (712, 316)
+screenshot 5-tile-snapped.png
+release (712, 316)
+screenshot 6-two-instances.png
+
+# ---- 4. Right-click a tile: Rename, Duplicate as new assembly, Delete (disabled while it is used, with the hint).
+move (160, 637)
+click right (160, 637)
+screenshot 7-tile-menu.png
+click "Rename"
+screenshot 8-tile-rename.png
+type "Booster"
+type enter
+screenshot 9-renamed.png
+
+# ---- 5. An instance picked up and carried over the shelf reads `Drop to save` (it goes back: already saved); over the rest of the bin
+# `Drop to delete`.
+move (640, 314)
+press (640, 314)
+move (630, 314)
+move (400, 450)
+move (150, 637)
+screenshot 10-drop-to-save.png
+move (150, 250)
+move (152, 252)
+screenshot 11-drop-to-delete.png
+move (150, 637)
+release (150, 637)
+screenshot 12-put-back.png
+
+# ---- 6. The light theme.
+click "Edit"
+click "Preferences…"
+click "Appearance"
+click "Light"
+click "Done"
+move (160, 637)
+click right (160, 637)
+screenshot 13-light-tile-menu.png
+click (1000, 100)
+click (640, 314)
+screenshot 14-light-instance.png

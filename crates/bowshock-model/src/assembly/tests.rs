@@ -932,3 +932,19 @@ fn a_fragment_check_names_what_is_wrong() {
     f.formulas.push(crate::Formula { target: FieldRef::new(0, Dim::Length), expr: Expr::Ref(FieldRef::new(500, Dim::Length)), names: Default::default() });
     assert!(invalid(&f));
 }
+
+#[test]
+fn renaming_a_definition_bumps_its_version_and_its_instances() {
+    let (mut rig, id, _) = bay_thrice();
+    let r = &mut rig.r;
+    let before = r.assembly(&id).unwrap().version;
+    r.rename_assembly(&id, "Payload bay").unwrap();
+    assert_eq!(r.assembly(&id).unwrap().name, "Payload bay");
+    assert_eq!(r.assembly(&id).unwrap().version, before + 1);
+    assert!(r.instances_of(&id).all(|i| i.version == before + 1));
+    // The same name again is no change.
+    r.rename_assembly(&id, "Payload bay").unwrap();
+    assert_eq!(r.assembly(&id).unwrap().version, before + 1);
+    let unknown = AssemblyId::random();
+    assert_eq!(r.rename_assembly(&unknown, "x"), Err(AssemblyError::NoSuchAssembly(unknown.clone())));
+}

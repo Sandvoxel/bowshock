@@ -10,7 +10,9 @@
 //! To add another kind of drag (an internal part in the lanes, say) add a field to [`Drags`], a start/finish pair here that
 //! wraps `ctx.doc.begin_drag` / `end_drag`, and include it in [`Drags::active`] and [`cancel`].
 
-use bowshock_model::{Anchor, InternalKind, InternalPart, Part, PartId, PartKind, RadialKind, Rocket};
+use bowshock_model::{
+    Anchor, AssemblyDef, AssemblyId, Fit, FragmentKind, InstanceId, InternalKind, InternalPart, Part, PartId, PartKind, Placement, RadialKind, Rocket,
+};
 
 use super::{Ctx, Selection};
 use crate::app::ui;
@@ -31,6 +33,10 @@ pub struct Drags {
     /// An internal part of the rocket being carried along it (the manipulation overlay's `Edit::Carry`): it stays in the rocket and
     /// moves as a live edit, so it is not one of the carries above, but it is in hand all the same.
     pub lifted: Option<PartId>,
+    /// An assembly instance in hand: it rides the carry above that matches its kind (a stack the axial one, a surface assembly the
+    /// radial one, an internal assembly the internal one), which the surfaces show and snap as usual; landing it places or moves the
+    /// whole instance (see [`InstanceCarry`]).
+    pub instance: Option<InstanceCarry>,
     /// Copies a new radial part gets (the parts bin's symmetry footer).
     pub symmetry: u8,
     /// Angle snap for radial parts, degrees (0 for none).
@@ -39,7 +45,7 @@ pub struct Drags {
 
 impl Default for Drags {
     fn default() -> Self {
-        Drags { axial: None, radial: None, internal: None, lifted: None, symmetry: 3, angle_snap: 0 }
+        Drags { axial: None, radial: None, internal: None, lifted: None, instance: None, symmetry: 3, angle_snap: 0 }
     }
 }
 
@@ -54,6 +60,176 @@ impl Drags {
     pub fn in_hand(&self) -> bool {
         self.active() || self.lifted.is_some()
     }
+}
+
+/// An assembly instance being carried: a new one off the shelf, or one of the rocket picked up by any of its members (whose members
+/// are out of the rocket while it is carried, as a picked-up part is).
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstanceCarry {
+    /// The definition it is an instance of.
+    pub assembly: AssemblyId,
+    /// The instance being moved; `None` for a new one.
+    pub moving: Option<InstanceId>,
+    /// The library's definition, when the rocket did not hold the assembly: it is added to the rocket for the length of the drag
+    /// (so the overlays read it there) and stays only if the instance lands, in the same undo step.
+    pub library: Option<AssemblyDef>,
+}
+
+/// What the status strip says when an internal assembly's members do not fit the tube they were put in.
+pub fn unfit_notice(name: &str, unfit: usize) -> String {
+    if unfit == 1 {
+        format!("1 part of {name} does not fit this tube")
+    } else {
+        format!("{unfit} parts of {name} do not fit this tube")
+    }
+}
+
+/// Starts carrying a new instance of assembly `identity` off the shelf: this rocket's definition, else the library's (which the
+/// rocket gets for the drag). Returns whether a carry started: not while something is in hand, not in an assembly document (an
+/// assembly holds no assemblies), not for an assembly neither has.
+pub fn start_assembly(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
+    if ctx.drag.in_hand() || ctx.doc.dragging() || ctx.assembly_doc.is_some() {
+        return false;
+    }
+    let (def, library) = match ctx.doc.rocket().assembly(identity) {
+        Some(def) => (def.clone(), None),
+        None => match ctx.library.def(identity) {
+            Some(def) => (def.clone(), Some(def.clone())),
+            None => return false,
+        },
+    };
+    ctx.doc.begin_drag(&format!("Place {}", def.name));
+    if let Some(def) = &library {
+        if ctx.doc.drag_update(|r| r.add_assembly(def.clone())).is_err() {
+            ctx.doc.end_drag(false);
+            return false;
+        }
+    }
+    let frag = &def.fragment;
+    let started = match def.kind() {
+        FragmentKind::Stack => frag.parts().first().map(|p| {
+            let kind = p.kind.clone();
+            // Held by the middle of the whole fragment.
+            let hold = frag.parts().iter().map(|p| p.kind.length()).sum::<f64>() / 2.0;
+            ctx.drag.axial =
+                Some(Drag { row: None, origin: None, name: kind.name(), kind, snap: None, pod_snap: None, surface: None, count: ctx.drag.symmetry, hold });
+        }),
+        FragmentKind::Surface => frag.radials().first().map(|r| {
+            ctx.drag.radial = Some(RadialDrag { row: None, kind: r.kind.clone(), count: r.count, origin: None, target: None, detached: false });
+        }),
+        FragmentKind::Internal => frag.internals().first().map(|i| {
+            ctx.drag.internal = Some(InternalDrag { row: None, name: i.kind.name(), kind: i.kind.clone(), origin: None, target: None });
+        }),
+    };
+    if started.is_none() {
+        ctx.doc.end_drag(false);
+        return false;
+    }
+    ctx.drag.instance = Some(InstanceCarry { assembly: def.identity.clone(), moving: None, library });
+    true
+}
+
+/// Picks up assembly instance `instance` by its member `primary`: the whole instance is selected, its members come out of the rocket
+/// (one undo step, `Move <name>`, opens) and it is carried by the carry of its kind, `primary` (or the first member of that class)
+/// standing for it under the cursor.
+pub fn grab_instance(ctx: &mut Ctx, instance: InstanceId, primary: PartId, hold: Option<f64>) {
+    if ctx.drag.in_hand() {
+        return;
+    }
+    let rocket = ctx.doc.rocket();
+    let Some(def) = rocket.instance(instance).and_then(|i| rocket.assembly(&i.assembly)).cloned() else { return };
+    let members = rocket.members(instance);
+    let pick = |ok: &dyn Fn(PartId) -> bool| if ok(primary) { Some(primary) } else { members.iter().copied().find(|&m| ok(m)) };
+    let base = rocket.clone();
+    ctx.select_one(Some(primary));
+    let carried = match def.kind() {
+        FragmentKind::Stack => pick(&|id| base.part(id).is_some()).and_then(|id| {
+            let part = base.part(id)?.clone();
+            let radials = base.radials().iter().filter(|r| r.parent == id).cloned().collect();
+            let internals = base.internals().iter().filter(|i| i.parent == id).cloned().collect();
+            let kind = part.kind.clone();
+            // Held where it was grabbed: that part's offset from the instance's first part is added.
+            let before: f64 = base.parts().iter().take_while(|p| p.id != id).filter(|p| members.contains(&p.id)).map(|p| p.kind.length()).sum();
+            Some(Drag {
+                row: None,
+                name: kind.name(),
+                hold: before + Drag::held(&kind, hold),
+                kind,
+                snap: None,
+                pod_snap: None,
+                surface: None,
+                count: ctx.drag.symmetry,
+                origin: Some(Origin { part, radials, internals }),
+            })
+        }),
+        _ => None,
+    };
+    let radial = (def.kind() == FragmentKind::Surface).then(|| pick(&|id| base.radial(id).is_some()).and_then(|id| base.radial(id).cloned())).flatten();
+    let internal = (def.kind() == FragmentKind::Internal).then(|| pick(&|id| base.internal(id).is_some()).and_then(|id| base.internal(id).cloned())).flatten();
+    if carried.is_none() && radial.is_none() && internal.is_none() {
+        return;
+    }
+    ctx.doc.begin_drag(&format!("Move {}", def.name));
+    if ctx.doc.drag_update(|r| r.delete_instance(instance)).is_err() {
+        ctx.doc.end_drag(false);
+        return;
+    }
+    ctx.drag.axial = carried;
+    ctx.drag.radial = radial.map(|r| RadialDrag { row: None, kind: r.kind.clone(), count: r.count, origin: Some(r), target: None, detached: false });
+    ctx.drag.internal = internal.map(|i| InternalDrag { row: None, name: i.kind.name(), kind: i.kind.clone(), origin: Some(i), target: None });
+    ctx.drag.instance = Some(InstanceCarry { assembly: def.identity, moving: Some(instance), library: None });
+}
+
+/// Where the instance in hand would go, from the target its carry has now.
+fn instance_placement(drags: &Drags) -> Option<Placement> {
+    if let Some(d) = &drags.axial {
+        return match (d.snap, d.pod_snap) {
+            (Some(index), _) => Some(Placement::Stack { pod: None, index }),
+            (None, Some((pod, index))) => Some(Placement::Stack { pod: Some(pod), index }),
+            _ => None,
+        };
+    }
+    if let Some(t) = drags.radial.as_ref().and_then(|d| d.target) {
+        return Some(Placement::Surface { host: t.parent, offset: t.offset, angle: t.angle });
+    }
+    drags.internal.as_ref().and_then(|d| d.target).map(|t| Placement::Internal { host: t.parent, offset: t.offset })
+}
+
+/// Lands the instance in hand at `at`: a new one is placed into `r` (the rocket as it is during the drag); one being moved is moved
+/// in `base`, the rocket as it was before it was picked up, which then becomes `r`. How its members fit; `None` when refused.
+fn land_instance(r: &mut Rocket, carry: &InstanceCarry, base: Option<&Rocket>, at: Placement) -> Option<Fit> {
+    match carry.moving {
+        Some(instance) => {
+            let mut work = base?.clone();
+            let fit = work.move_instance(instance, at).ok()?;
+            *r = work;
+            Some(fit)
+        }
+        None => r.place(&carry.assembly, at).ok().map(|p| p.fit),
+    }
+}
+
+/// Ends the carry of an instance: lands it on its carry's target if `drop`, else the rocket goes back exactly as it was (a new
+/// instance's library definition goes with it).
+fn finish_instance(ctx: &mut Ctx, drop: bool) {
+    let Some(carry) = ctx.drag.instance.take() else { return };
+    let at = if drop { instance_placement(&ctx.drag) } else { None };
+    (ctx.drag.axial, ctx.drag.radial, ctx.drag.internal) = (None, None, None);
+    let base = ctx.doc.drag_base().cloned();
+    let name = ctx.doc.rocket().assembly(&carry.assembly).map(|d| d.name.clone()).unwrap_or_default();
+    let primary = ctx.selection.part();
+    let fit = at.and_then(|at| ctx.doc.drag_update(|r| land_instance(r, &carry, base.as_ref(), at)));
+    ctx.doc.end_drag(fit.is_some());
+    let Some(fit) = fit else { return };
+    if !fit.unfit.is_empty() {
+        ctx.notify(unfit_notice(&name, fit.unfit.len()));
+    }
+    let rocket = ctx.doc.rocket();
+    let select = match carry.moving {
+        Some(instance) => primary.filter(|&p| rocket.instance_of(p).is_some_and(|i| i.id == instance)).or_else(|| rocket.members(instance).first().copied()),
+        None => rocket.instances().last().and_then(|i| rocket.members(i.id).first().copied()),
+    };
+    ctx.select_one(select);
 }
 
 /// Puts `kind` into `rocket` at attach node `index` (matched to its neighbours). With `origin` the part comes back exactly as
@@ -138,6 +314,17 @@ pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
     if ctx.drag.active() {
         return;
     }
+    // The stand-in host of an assembly document stays where it is; a member of an instance picks the whole instance up.
+    if ctx.doc.rocket().stand_in() == Some(pick.id()) {
+        super::assembly::refuse_member(ctx, pick.id());
+        return;
+    }
+    if let Some(instance) = ctx.doc.rocket().instance_of(pick.id()).map(|i| i.id) {
+        grab_instance(ctx, instance, pick.id(), hold);
+        return;
+    }
+    // A part picked out of a multi-selection keeps the selection (released over the shelf, the selection is what is grouped).
+    let keep = ctx.selected_parts().contains(&pick.id());
     // A single-part pod is that part with copies: picking its part up moves the part (it leaves the pod, which goes with it).
     let single = match pick {
         Pick::Axial(id) => ctx.doc.rocket().pod_of(id).filter(|p| p.kind.pod_body().is_some_and(|b| b.parts().len() == 1)).map(|p| (id, p.id, p.count)),
@@ -183,7 +370,9 @@ pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
             });
             match taken {
                 Some(origin) => {
-                    ctx.selection = Selection::Part(id);
+                    if !keep {
+                        ctx.selection = Selection::Part(id);
+                    }
                     let kind = origin.part.kind.clone();
                     ctx.drag.axial = Some(Drag {
                         row: None,
@@ -208,7 +397,9 @@ pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
             ctx.doc.begin_drag("Move part");
             match ctx.doc.drag_update(|r| r.remove_radial(id)) {
                 Some(radial) => {
-                    ctx.selection = Selection::Part(id);
+                    if !keep {
+                        ctx.selection = Selection::Part(id);
+                    }
                     ctx.drag.radial =
                         Some(RadialDrag { row: None, kind: radial.kind.clone(), count: radial.count, origin: Some(radial), target: None, detached: false });
                 }
@@ -223,6 +414,10 @@ pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
 /// Ends the axial drag: lands it on its snap node if `drop`, else abandons it. A part picked up from the rocket that is not
 /// landed goes back where it was, as it was.
 pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
+    if ctx.drag.instance.is_some() && ctx.drag.axial.is_some() {
+        finish_instance(ctx, drop);
+        return;
+    }
     let Some(drag) = ctx.drag.axial.take() else {
         return;
     };
@@ -257,6 +452,10 @@ pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
 /// not landed goes back as it was, except one pulled free of the rocket (`detached`) and released over empty space: that is
 /// removed (one undo step, with a notice).
 pub fn finish_radial(ctx: &mut Ctx, drop: bool) {
+    if ctx.drag.instance.is_some() && ctx.drag.radial.is_some() {
+        finish_instance(ctx, drop);
+        return;
+    }
     let Some(drag) = ctx.drag.radial.take() else {
         return;
     };
@@ -310,6 +509,10 @@ pub fn start_internal(ctx: &mut Ctx, row: Option<usize>, name: &'static str, kin
 /// Ends the internal drag: lands it on its target if `drop`, else abandons it (a part picked up from the rocket goes back as it
 /// was, motors included).
 pub fn finish_internal(ctx: &mut Ctx, drop: bool) {
+    if ctx.drag.instance.is_some() && ctx.drag.internal.is_some() {
+        finish_instance(ctx, drop);
+        return;
+    }
     let Some(drag) = ctx.drag.internal.take() else {
         return;
     };
@@ -432,7 +635,9 @@ impl Drags {
 pub fn landed(ctx: &Ctx) -> Option<Rocket> {
     let mut rocket = ctx.doc.rocket().clone();
     let base = ctx.doc.drag_base();
-    let ok = if let Some(drag) = &ctx.drag.axial {
+    let ok = if let Some(carry) = &ctx.drag.instance {
+        instance_placement(&ctx.drag).is_some_and(|at| land_instance(&mut rocket, carry, base, at).is_some())
+    } else if let Some(drag) = &ctx.drag.axial {
         match (drag.snap, drag.pod_snap, drag.surface) {
             (Some(node), _, _) => land_on_node(&mut rocket, drag, node, base).is_some(),
             (None, Some((pod, node)), _) => land_in_pod(&mut rocket, drag, pod, node).is_some(),
@@ -477,8 +682,10 @@ pub enum Gesture {
 pub enum Over {
     /// Over a surface that shows targets and set the part's target (the viewport, Station Lanes).
     Surface,
-    /// Over the parts bin.
+    /// Over the parts bin (the part list, not its shelf).
     Bin,
+    /// Over the saved shelf at the foot of the parts bin.
+    Shelf,
     /// Anywhere else.
     Elsewhere,
 }
@@ -499,6 +706,7 @@ pub fn end_carry(ctx: &mut Ctx, gesture: Gesture, over: Over) {
     match (ctx.click_to_place, gesture, over) {
         (false, Gesture::Press, _) | (true, Gesture::Release, _) => {}
         (_, _, Over::Bin) => drop_on_bin(ctx),
+        (_, _, Over::Shelf) => drop_on_shelf(ctx),
         (false, _, Over::Surface) => finish(ctx, true),
         (false, _, Over::Elsewhere) => cancel(ctx),
         (true, _, Over::Surface) => {
@@ -512,6 +720,54 @@ pub fn end_carry(ctx: &mut Ctx, gesture: Gesture, over: Over) {
     }
 }
 
+/// Where the cursor is as far as the bin is concerned: over its shelf, over the rest of it, or neither (`None`).
+pub fn over_bin_or_shelf(ctx: &Ctx) -> Option<Over> {
+    if ctx.over_shelf {
+        Some(Over::Shelf)
+    } else if ctx.over_bin {
+        Some(Over::Bin)
+    } else {
+        None
+    }
+}
+
+/// The part picked up off the rocket that is in hand (the carried part's id), if the thing in hand came from the rocket.
+fn picked(ctx: &Ctx) -> Option<PartId> {
+    ctx.drag
+        .axial
+        .as_ref()
+        .and_then(|d| d.origin.as_ref().map(|o| o.part.id))
+        .or_else(|| ctx.drag.radial.as_ref().and_then(|d| d.origin.as_ref().map(|o| o.id)))
+        .or_else(|| ctx.drag.internal.as_ref().and_then(|d| d.origin.as_ref().map(|o| o.id)))
+        .or(ctx.drag.lifted)
+}
+
+/// Something in hand is released over (or, clicking to place, clicked on) the saved shelf: it is *saved*. An instance is already
+/// saved, so it goes back where it was (or, new off the shelf, back to the shelf); parts picked up off the rocket go back and are
+/// grouped in place as Cmd/Ctrl+G groups them (the selection, when the carried part is in it, else that part), one undo step; a part
+/// from the bin is put back.
+fn drop_on_shelf(ctx: &mut Ctx) {
+    if let Some(carry) = ctx.drag.instance.clone() {
+        cancel(ctx);
+        if carry.moving.is_some() {
+            let name = ctx.doc.rocket().assembly(&carry.assembly).map(|d| d.name.clone()).unwrap_or_default();
+            ctx.notify(format!("{name} is already saved"));
+        }
+        return;
+    }
+    let picked = picked(ctx);
+    cancel(ctx);
+    let Some(id) = picked else { return };
+    if ctx.assembly_doc.is_some() {
+        ctx.notify("An assembly cannot hold another assembly");
+        return;
+    }
+    let selected = ctx.selected_parts();
+    let ids = if selected.contains(&id) { selected } else { vec![id] };
+    let name = super::assembly::default_name(ctx.doc.rocket());
+    super::assembly::group(ctx, &ids, &name);
+}
+
 /// Ends whichever drag is in progress, landing it on its target if `drop`.
 fn finish(ctx: &mut Ctx, drop: bool) {
     finish_axial(ctx, drop);
@@ -523,14 +779,15 @@ fn finish(ctx: &mut Ctx, drop: bool) {
 /// with everything it carries, exactly as Delete would delete it ([`delete_parts`]: one undo step, `Delete part`, which brings the
 /// rocket back as it was); a part from the bin is discarded, with no change to the document and no undo step.
 fn drop_on_bin(ctx: &mut Ctx) {
-    let picked = ctx
-        .drag
-        .axial
-        .as_ref()
-        .and_then(|d| d.origin.as_ref().map(|o| o.part.id))
-        .or_else(|| ctx.drag.radial.as_ref().and_then(|d| d.origin.as_ref().map(|o| o.id)))
-        .or_else(|| ctx.drag.internal.as_ref().and_then(|d| d.origin.as_ref().map(|o| o.id)))
-        .or(ctx.drag.lifted);
+    // An instance picked up off the rocket is deleted whole (its definition stays on the shelf); a new one is put back.
+    if let Some(carry) = ctx.drag.instance.clone() {
+        cancel(ctx);
+        if let Some(instance) = carry.moving {
+            super::assembly::delete_instance(ctx, instance);
+        }
+        return;
+    }
+    let picked = picked(ctx);
     // The drag's own step is abandoned: the rocket is exactly as it was before the part was lifted, and the deletion is a step of
     // its own on top of that.
     cancel(ctx);
@@ -558,6 +815,11 @@ pub fn delete_selection(ctx: &mut Ctx) {
     }
     let ids = ctx.selected_parts();
     if ids.is_empty() {
+        return;
+    }
+    // Members go only with their whole instance (Delete on a selected instance, see `assembly::delete_instance`).
+    if let Some(&member) = ids.iter().find(|&&id| ctx.is_member(id)) {
+        super::assembly::refuse_member(ctx, member);
         return;
     }
     delete_parts(ctx, &ids);

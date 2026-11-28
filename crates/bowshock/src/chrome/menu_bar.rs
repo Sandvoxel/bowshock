@@ -126,6 +126,7 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         item("Save as…", format!("{SHIFT}{MOD}S"), Message::SaveAs),
         Row::Separator,
         item("Import OpenRocket (.ork)…", "", Message::ImportOrk),
+        item("Import assemblies…", "", Message::Import(crate::app::import::Message::Pick)),
         item("Export 3D model…", "", Message::Export(export::Message::Open(Kind::Model))),
         item("Export image…", "", Message::Export(export::Message::Open(Kind::Image))),
         item("Print / export PDF…", format!("{MOD}P"), Message::Print(crate::print::Message::Open)),
@@ -152,6 +153,9 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
         Row::Separator,
         item("Rename", "F2", Message::Rename),
         item_if(deletable, "Delete", "", Message::Delete),
+        Row::Separator,
+        item_if(crate::app::assembly::can_group(ctx), "Group", format!("{MOD}G"), Message::Group),
+        item_if(crate::app::assembly::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Ungroup),
         Row::Separator,
         item("Preferences…", format!("{MOD},"), Message::Prefs(crate::prefs::Message::Show)),
     ]
@@ -301,6 +305,7 @@ mod tests {
                 "Save as…",
                 "|",
                 "Import OpenRocket (.ork)…",
+                "Import assemblies…",
                 "Export 3D model…",
                 "Export image…",
                 "Print / export PDF…",
@@ -315,6 +320,7 @@ mod tests {
         assert!(matches!(message(&rows, "Save"), Some(Message::Save)));
         assert!(matches!(message(&rows, "Save as…"), Some(Message::SaveAs)));
         assert!(matches!(message(&rows, "Import OpenRocket (.ork)…"), Some(Message::ImportOrk)));
+        assert!(matches!(message(&rows, "Import assemblies…"), Some(Message::Import(crate::app::import::Message::Pick))));
         assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Export(crate::export::Message::Open(crate::export::Kind::Model)))));
         assert!(matches!(message(&rows, "Export image…"), Some(Message::Export(crate::export::Message::Open(crate::export::Kind::Image)))));
         assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Print(crate::print::Message::Open))));
@@ -346,8 +352,9 @@ mod tests {
         let mut ctx = Ctx::new();
         let rows_now = |ctx: &Ctx| rows(TopMenu::Edit, ctx, view());
         let r = rows_now(&ctx);
-        assert_eq!(labels_of(&r).iter().filter(|l| *l != "|").count(), 5);
+        assert_eq!(labels_of(&r).iter().filter(|l| *l != "|").count(), 7);
         assert!(message(&r, "Delete").is_none());
+        assert!(message(&r, "Group").is_none() && message(&r, "Ungroup").is_none(), "nothing selected to group or ungroup");
         assert!(message(&r, "Rename").is_some());
         assert!(matches!(message(&r, "Preferences…"), Some(Message::Prefs(crate::prefs::Message::Show))));
         ctx.doc.edit("Rename rocket", |rk| rk.name = "x".to_string());

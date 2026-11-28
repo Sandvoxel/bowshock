@@ -4,7 +4,7 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use super::{drag, files, motor_fetch, part_menu, scale, App, KeyPress, Message, Mode, Pending, Selection};
+use super::{assembly, drag, files, import, motor_fetch, part_menu, scale, App, KeyPress, Message, Mode, Pending, Selection};
 use crate::build::{inspector, parts_bin};
 use crate::viewport;
 use crate::{chrome, export, prefs, print, simulate};
@@ -68,6 +68,21 @@ impl App {
                 _ => return true,
             }
         }
+        if self.ctx.import.is_some() {
+            match message {
+                Message::Cancel => *message = Message::Import(import::Message::Close),
+                Message::Frame(_)
+                | Message::Cursor(_)
+                | Message::Resized(_)
+                | Message::Released
+                | Message::Key(_)
+                | Message::Import(_)
+                | Message::Focused
+                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
+                | Message::Chrome(chrome::Message::Nothing) => {}
+                _ => return true,
+            }
+        }
         if self.ctx.scale.is_some() {
             match message {
                 Message::Cancel => *message = Message::Scale(scale::Message::Close),
@@ -104,7 +119,19 @@ impl App {
         let passive = message.background()
             || matches!(
                 message,
-                Message::Frame(_) | Message::Cursor(_) | Message::Released | Message::PartsBin(parts_bin::Message::Hover(_) | parts_bin::Message::RowHover(_))
+                Message::Frame(_)
+                    | Message::Cursor(_)
+                    | Message::Released
+                    | Message::Focused
+                    | Message::PartsBin(
+                        parts_bin::Message::Hover(_)
+                            | parts_bin::Message::RowHover(_)
+                            | parts_bin::Message::ShelfHover(_)
+                            | parts_bin::Message::TileEnter(_)
+                            | parts_bin::Message::TileLeave(_)
+                            | parts_bin::Message::LibraryTileEnter(_)
+                            | parts_bin::Message::LibraryTileLeave(_)
+                    )
             );
         if !passive && !matches!(message, Message::OpenPartMenu(_) | Message::PartMenu(_) | Message::Chrome(chrome::Message::Nothing)) {
             self.ctx.part_menu = None;
@@ -132,12 +159,15 @@ impl App {
         let ctx = &mut self.ctx;
         match message {
             Message::Resized(e) => self.layout.resize(e),
+            // An assembly opened as a document has no flights: it stays in Build.
+            Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(assembly::NO_FLIGHTS),
             Message::Mode(mode) => {
                 ctx.mode = mode;
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
                 if mode != Mode::Build {
                     drag::cancel(ctx);
                     ctx.over_bin = false;
+                    ctx.over_shelf = false;
                 }
                 // Simulate shows the results itself.
                 if mode == Mode::Simulate {
@@ -164,13 +194,15 @@ impl App {
             }
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
+                ctx.refresh_over();
                 return self.parts_bin.update(parts_bin::Message::CursorMoved, ctx);
             }
             Message::Released => {
                 let task = self.parts_bin.update(parts_bin::Message::Released, ctx);
-                // A release no overlay took: over the bin it is the bin drop, anywhere else it ends the carry (drag and drop); a part
-                // held by click to place stays in hand.
-                drag::end_carry(ctx, drag::Gesture::Release, if ctx.over_bin { drag::Over::Bin } else { drag::Over::Elsewhere });
+                // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
+                // ends the carry (drag and drop); a part held by click to place stays in hand.
+                ctx.refresh_over();
+                drag::end_carry(ctx, drag::Gesture::Release, drag::over_bin_or_shelf(ctx).unwrap_or(drag::Over::Elsewhere));
                 ctx.doc.seal();
                 return task;
             }
@@ -188,8 +220,20 @@ impl App {
             }
             Message::Key(press) => return self.key(press),
             // Parts are only deleted where they are shown and selected for editing: the Build screen.
-            Message::Delete if ctx.mode == Mode::Build => drag::delete_selection(ctx),
+            Message::Delete if ctx.mode == Mode::Build => match ctx.selected_instance() {
+                Some(instance) if !ctx.drag.active() => {
+                    assembly::delete_instance(ctx, instance);
+                }
+                _ => drag::delete_selection(ctx),
+            },
             Message::Delete => {}
+            Message::Group if ctx.mode == Mode::Build => assembly::group_selection(ctx),
+            Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(ctx),
+            Message::Group | Message::Ungroup => {}
+            Message::Import(m) => return import::update(ctx, m),
+            Message::Focused => {
+                ctx.library.refresh();
+            }
             Message::Undo => {
                 let shift = ctx.doc.undo_shift();
                 if let Some(label) = ctx.doc.undo() {
@@ -220,6 +264,7 @@ impl App {
                 }
             }
             Message::Save => return files::save(ctx),
+            Message::SaveAs if ctx.assembly_doc.is_some() => files::save_assembly_as(ctx),
             Message::SaveAs => return files::pick_save(ctx),
             Message::SavePath(path) => return files::saved_as(ctx, path),
             Message::Example => {
@@ -258,7 +303,8 @@ impl App {
                 }
             }
             Message::OpenPartMenu(part) => {
-                if ctx.mode == Mode::Build {
+                // The stand-in host of an assembly document has no menu: nothing can be done to it.
+                if ctx.mode == Mode::Build && ctx.doc.rocket().stand_in() != Some(part) {
                     ctx.part_menu = ctx.cursor.map(|at| part_menu::Open { part, at });
                 }
             }
@@ -273,6 +319,7 @@ impl App {
                 let message = if part_selected { Message::Inspector(inspector::Message::StartRename) } else { Message::Chrome(chrome::Message::BeginRename) };
                 return self.update(message);
             }
+            Message::Run | Message::RunSelected | Message::RunPerConfiguration if ctx.assembly_doc.is_some() => ctx.notify(assembly::NO_FLIGHTS),
             // Running never changes the screen: the flights fly in the background and Simulate shows them when it is opened.
             Message::Run => {
                 self.chrome.dismiss();

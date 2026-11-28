@@ -125,6 +125,21 @@ impl Edit {
 /// Applies an [`Edit`] to the document. Handle drags use the document's drag support: every change goes live without an
 /// undo step, and `End` records one (`Cancel` restores the whole rocket).
 pub fn apply(edit: Edit, ctx: &mut Ctx) -> Task<app::Message> {
+    // A member is never edited through a handle: the status strip says why, and no drag opens.
+    if let Edit::Begin(id, _) | Edit::Dim(id, ..) | Edit::Commit(id, ..) | Edit::Vertex(id, ..) | Edit::AddVertex(id, ..) | Edit::RemoveVertex(id, _) = &edit {
+        if app::assembly::refuse_member(ctx, *id) {
+            return Task::none();
+        }
+    }
+    if let Edit::Carry(id) = &edit {
+        if let Some(instance) = ctx.doc.rocket().instance_of(*id).map(|i| i.id) {
+            app::drag::grab_instance(ctx, instance, *id, None);
+            return Task::none();
+        }
+        if app::assembly::refuse_member(ctx, *id) {
+            return Task::none();
+        }
+    }
     match edit {
         Edit::Begin(id, _) => {
             let name = ctx.doc.rocket().kind_of(id).map(|p| p.name()).unwrap_or_default();

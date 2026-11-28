@@ -10,7 +10,7 @@ use iced::Task;
 
 use super::dialogs;
 use super::document::EXTENSION;
-use super::{Ctx, Message, Pending};
+use super::{assembly, library, Ctx, Message, Mode, Pending};
 
 /// The built-in example, a 38 mm high-power rocket (the kit's `hpr_l1_cert`). `tests::example_is_current` keeps it loadable and
 /// in step with the model.
@@ -45,7 +45,7 @@ pub(super) fn proceed(ctx: &mut Ctx, what: Pending) -> Task<Message> {
 /// The modal's *Save*: saves to the document's path (or opens Save As) and then runs the held command. A failed save, or a
 /// Save As that is cancelled, abandons the command and keeps the document.
 pub(super) fn save_then(ctx: &mut Ctx, what: Pending) -> Task<Message> {
-    if ctx.doc.path().is_none() {
+    if ctx.doc.path().is_none() && ctx.assembly_doc.is_none() {
         ctx.saving_for = Some(what);
         return pick_save(ctx);
     }
@@ -89,6 +89,10 @@ pub(super) fn example(ctx: &mut Ctx) {
 /// Opens the file at `path`, reporting failure in the status strip. An OpenRocket `.ork` is imported as a new untitled document
 /// (see `bowshock_model::ork`); the status strip says how many things could not be carried over.
 pub(super) fn open(ctx: &mut Ctx, path: &Path) {
+    if path.extension().is_some_and(|x| x.eq_ignore_ascii_case(library::EXTENSION)) {
+        open_assembly(ctx, path);
+        return;
+    }
     if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("ork")) {
         match bowshock_model::ork::import_file(path) {
             Ok(imp) => {
@@ -201,8 +205,86 @@ fn carry_ids(rocket: &mut Rocket, motors: &[MotorRef]) {
     rocket.set_flights(flights);
 }
 
+/// Opens the assembly file at `path` as a document of its own (`AssemblyDef::to_rocket`): Save writes the next version back to it.
+fn open_assembly(ctx: &mut Ctx, path: &Path) {
+    let def = std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| bowshock_model::AssemblyDef::from_bytes(&bytes).map_err(|e| e.to_string()));
+    match def {
+        Ok(def) => {
+            ctx.doc.replace(def.to_rocket(), None);
+            ctx.loaded();
+            ctx.mode = Mode::Build;
+            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version: def.version, path: path.to_path_buf() });
+        }
+        Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
+    }
+}
+
+/// Save in an assembly document: the edited document becomes the next version of the assembly, written over its file (renamed to
+/// follow the name when the file is in the library). A document that no longer forms an assembly is refused in the error's words and
+/// nothing is written.
+pub(super) fn save_assembly(ctx: &mut Ctx) {
+    let Some(open) = ctx.assembly_doc.clone() else { return };
+    if !ctx.doc.is_dirty() {
+        ctx.notify("No changes to save");
+        return;
+    }
+    let name = ctx.doc.rocket().name.clone();
+    let version = open.version + 1;
+    let def = match bowshock_model::AssemblyDef::from_rocket(open.identity.clone(), version, &name, ctx.doc.rocket()) {
+        Ok(def) => def,
+        Err(e) => {
+            ctx.notify(format!("Not saved: {e}"));
+            return;
+        }
+    };
+    let in_library = ctx.library.dir().is_some_and(|dir| open.path.parent() == Some(dir));
+    let written = if in_library {
+        ctx.library.save(&def)
+    } else {
+        library::write_atomic(&open.path, &def.to_bytes()).map(|()| open.path.clone()).map_err(|e| e.to_string())
+    };
+    match written {
+        Ok(path) => {
+            ctx.library.refresh();
+            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version, path });
+            ctx.doc.mark_saved();
+            ctx.notify(format!("Saved {name} · version {version}"));
+        }
+        Err(e) => ctx.notify(format!("Could not save {name}: {e}")),
+    }
+}
+
+/// Save As in an assembly document: the document becomes a new assembly (a new identity, version 1, `<name> copy`) in the library;
+/// the original is left as it was.
+pub(super) fn save_assembly_as(ctx: &mut Ctx) {
+    if ctx.assembly_doc.is_none() {
+        return;
+    }
+    let name = format!("{} copy", ctx.doc.rocket().name);
+    let def = match bowshock_model::AssemblyDef::from_rocket(bowshock_model::AssemblyId::random(), 1, &name, ctx.doc.rocket()) {
+        Ok(def) => def,
+        Err(e) => {
+            ctx.notify(format!("Not saved: {e}"));
+            return;
+        }
+    };
+    match ctx.library.save(&def) {
+        Ok(path) => {
+            ctx.doc.edit("Rename", |r| r.name = name.clone());
+            ctx.doc.mark_saved();
+            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version: 1, path });
+            ctx.notify(format!("Saved as {name} in your library"));
+        }
+        Err(e) => ctx.notify(format!("Could not save {name}: {e}")),
+    }
+}
+
 /// Saves to the document's path, or asks for one.
 pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
+    if ctx.assembly_doc.is_some() {
+        save_assembly(ctx);
+        return Task::none();
+    }
     if ctx.doc.path().is_none() {
         return pick_save(ctx);
     }

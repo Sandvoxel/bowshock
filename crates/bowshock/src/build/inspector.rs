@@ -11,6 +11,7 @@
 //! **Focusing a field:** [`Message::Focus`] with a `bowshock_model::Dim` puts keyboard focus in the selected part's field for
 //! that dimension (a handle's double click uses it). `Dim::Span` and `Dim::Height` are the one *Height* field.
 
+mod assembly;
 mod edit;
 mod form;
 mod formulas;
@@ -207,6 +208,12 @@ pub enum Message {
     SplitTube(PartId, f64),
     /// Select this part (a link of the parts list of a pod).
     SelectPart(PartId),
+    /// The assembly panel's *Ungroup*.
+    Ungroup,
+    /// A row of the assembly panel's parts: open that member on its own.
+    Peek(PartId),
+    /// A member's *Select the assembly*: back to the whole instance.
+    SelectAssembly(PartId),
 }
 
 /// The inspector's state: what is being typed or open, not the rocket.
@@ -252,6 +259,14 @@ impl State {
 
     /// Handles one of the inspector's messages. Edits go through `ctx.doc`.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+        // A member of an assembly is never edited through the inspector: only navigation and the rocket's own fields go through.
+        if !assembly::allowed_on_member(&message) {
+            let member = ctx.peeked().into_iter().chain(ctx.selected_parts()).find(|&id| ctx.is_member(id));
+            if let Some(id) = member {
+                app::assembly::refuse_member(ctx, id);
+                return Task::none();
+            }
+        }
         if formulas::handles(&message) {
             return formulas::update(message, ctx);
         }
@@ -289,8 +304,13 @@ impl State {
                 };
                 return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]);
             }
+            Message::Ungroup => return Task::done(app::Message::Ungroup),
+            Message::Peek(id) => ctx.peek_one(id),
+            Message::SelectAssembly(id) => ctx.select_one(Some(id)),
             Message::StartRename => {
+                let instance_name = ctx.selected_instance().and_then(|i| instance_name(ctx, i));
                 let name = match ctx.selection {
+                    Selection::Part(_) if instance_name.is_some() => instance_name,
                     Selection::Part(id) => ctx.doc.rocket().kind_of(id).map(|p| p.name()),
                     Selection::None => Some(ctx.doc.rocket().name.clone()),
                     Selection::Separation(_) => None,
@@ -309,7 +329,17 @@ impl State {
             Message::RenameCommit => {
                 if let Some((selection, name)) = self.renaming.take() {
                     let name = name.trim().to_string();
+                    let identity = ctx.selected_instance().and_then(|i| ctx.doc.rocket().instance(i)).map(|i| i.assembly.clone());
                     match selection {
+                        Selection::Part(id) if identity.is_some() && editing => {
+                            if let Some(identity) = identity {
+                                app::assembly::rename(ctx, &identity, &name);
+                            }
+                            let _ = id;
+                        }
+                        Selection::Part(id) if ctx.is_member(id) => {
+                            app::assembly::refuse_member(ctx, id);
+                        }
                         Selection::Part(id) if editing => {
                             let kind_name = ctx.doc.rocket().kind_of(id).map(|p| p.kind_name().to_string());
                             let name = (!name.is_empty() && Some(&name) != kind_name.as_ref()).then_some(name);
@@ -677,6 +707,17 @@ impl State {
             other => other,
         };
         let (header, sections, bar) = match selection {
+            Selection::Part(id) if ctx.selected_instance().is_some() => {
+                let instance = ctx.selected_instance().unwrap_or_default();
+                (self.instance_header(ctx, id, instance), assembly::instance_sections(ctx, instance), None)
+            }
+            Selection::Part(id) if ctx.peeked().is_some() || (!ctx.is_multi() && ctx.is_member(id)) => {
+                (self.part_header(ctx, id), assembly::member_sections(ctx, id), None)
+            }
+            Selection::Part(_) if ctx.is_multi() && ctx.selection_has_member() => {
+                let ids = ctx.selected_parts();
+                (self.simple_header(format!("{} parts", ids.len()), None), assembly::mixed_sections(ctx), None)
+            }
             Selection::Part(_) if ctx.is_multi() => {
                 let (header, sections) = multi::view(ctx, self.menu == Some(selection));
                 (header, sections, None)
@@ -768,6 +809,26 @@ impl State {
         .center_y(HEADER_H)
         .boxed();
         (header, sections, None)
+    }
+
+    /// The header of an assembly instance: its silhouettes, the definition's name (inline rename) and `ASSEMBLY`.
+    fn instance_header<'a>(&'a self, ctx: &'a Ctx, id: PartId, instance: bowshock_model::InstanceId) -> Element<'a, Message> {
+        let rocket = ctx.doc.rocket();
+        let name: Element<'a, Message> = match &self.renaming {
+            Some((Selection::Part(p), buffer)) if *p == id => self.rename_field(buffer),
+            _ => {
+                let title = instance_name(ctx, instance).unwrap_or_else(|| "Assembly".to_string());
+                let name = rename_title(text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed());
+                row![name, pencil()].spacing(2).align_y(iced::Center).boxed()
+            }
+        };
+        let renaming = matches!(&self.renaming, Some((Selection::Part(p), _)) if *p == id);
+        let mut cells: Vec<Element<'a, Message>> = vec![assembly::silhouettes(rocket, &rocket.members(instance)), name];
+        if !renaming {
+            cells.push(Space::new().width(Fill).boxed());
+            cells.push(text("ASSEMBLY").font(MONO).size(10.5).style(theme::faint).boxed());
+        }
+        container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_2 + 2.0]).height(HEADER_H).center_y(HEADER_H).boxed()
     }
 
     fn rename_field<'a>(&'a self, buffer: &'a str) -> Element<'a, Message> {
@@ -879,6 +940,12 @@ fn subtype<'a>(rocket: &Rocket, id: PartId) -> Option<Element<'a, Message>> {
             _ => None,
         },
     }
+}
+
+/// The name of the definition `instance` is a use of.
+fn instance_name(ctx: &Ctx, instance: bowshock_model::InstanceId) -> Option<String> {
+    let rocket = ctx.doc.rocket();
+    rocket.assembly(&rocket.instance(instance)?.assembly).map(|d| d.name.clone())
 }
 
 /// The title text as a click target: one click starts the inline rename (the text cursor says it is editable).

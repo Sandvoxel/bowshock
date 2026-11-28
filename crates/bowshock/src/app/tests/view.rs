@@ -70,3 +70,23 @@ fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_n
     assert!(moves.iter().any(|m| matches!(m, Message::Viewport(Vp::Orbit(_)))), "{moves:?}");
     assert!(!moves.iter().any(|m| matches!(m, Message::Viewport(Vp::Zoom { .. }))));
 }
+
+/// A part put on the front moves every station aft (they run from the tip): the camera follows, so the rest of the rocket stays
+/// where it was on screen and the new part appears in front, as one added at the back does.
+#[test]
+fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
+    let mut app = App::new();
+    drag::place(&mut app.ctx, 0, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
+    app.after_update();
+    land(&mut app, Vp::Fit(iced::Size::new(900.0, 560.0)));
+    let before = app.viewport.camera().target.z;
+    drag::start_axial(&mut app.ctx, 0, "Nose cone", PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    app.after_update();
+    vp(&mut app, Vp::SnapNode(Some(0)));
+    vp(&mut app, Vp::DropAxial);
+    assert!(matches!(app.ctx.doc.rocket().parts()[0].kind, PartKind::NoseCone { .. }));
+    assert!((app.viewport.camera().target.z - before - 0.2).abs() < 1e-5, "{} -> {}", before, app.viewport.camera().target.z);
+    // Undo takes it off the front again and the camera comes back with the tube.
+    app.update(Message::Undo);
+    assert!((app.viewport.camera().target.z - before).abs() < 1e-5);
+}

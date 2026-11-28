@@ -49,7 +49,7 @@ impl Carry {
         if let Some(step) = step.filter(|s| *s > 0.0) {
             fore = (fore / step).round() * step;
         }
-        let offset = rocket.clamp_internal_offset(parent, fore - stations[index], self.kind.extent())?;
+        let offset = rocket.internal_offset(parent, fore - stations[index], &self.kind)?;
         Some(Landing { parent, offset, fits: rocket.internal_fits(&self.kind, parent, offset) })
     }
 }
@@ -64,7 +64,7 @@ pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Optio
     if let Some(step) = step.filter(|s| *s > 0.0) {
         fore = (fore / step).round() * step;
     }
-    let offset = rocket.clamp_internal_offset(parent, fore - stations[index], kind.extent())?;
+    let offset = rocket.new_internal_offset(parent, fore - stations[index], kind)?;
     Some(Landing { parent, offset, fits: rocket.internal_fits(kind, parent, offset) })
 }
 

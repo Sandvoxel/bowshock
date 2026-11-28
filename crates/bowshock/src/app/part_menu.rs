@@ -61,6 +61,8 @@ pub enum Action {
     SelectParent,
     /// Open the Scale overlay for the selected parts.
     Scale,
+    /// Turn the assembly instance the part is a member of back into ordinary parts.
+    Ungroup,
 }
 
 /// One row of the menu.
@@ -89,6 +91,13 @@ impl Row {
 fn rows(rocket: &Rocket, id: PartId, many: usize) -> Vec<Row> {
     let Some(part) = rocket.kind_of(id) else { return Vec::new() };
     let mut out = Vec::new();
+    if rocket.is_member(id) {
+        out.push(Row::item("Ungroup", Some("⇧⌘G"), Action::Ungroup));
+        out.push(Row::item("Focus", None, Action::Focus));
+        out.push(Row::Rule);
+        out.push(Row::Item { label: "Delete assembly".into(), key: Some("Del"), action: Action::Delete, check: None, danger: true });
+        return out;
+    }
     if many > 1 {
         out.push(Row::Item { label: format!("Delete {many} parts"), key: Some("Del"), action: Action::Delete, check: None, danger: true });
         out.insert(0, Row::item("Scale…", None, Action::Scale));
@@ -198,8 +207,22 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, app::Message>> {
 /// The messages that carry out `action` for part `id`, in the order they run.
 pub fn messages(ctx: &Ctx, id: PartId, action: Action) -> Vec<app::Message> {
     use crate::build::inspector::Message as Inspector;
+    let select = || app::Message::Viewport(crate::viewport::Message::SelectPart(Some(id)));
+    if ctx.is_member(id) {
+        // A member's menu is its assembly's: everything that would edit the part is refused.
+        return match action {
+            Action::Close => Vec::new(),
+            Action::Focus => vec![app::Message::Viewport(crate::viewport::Message::Focus(id))],
+            Action::Ungroup if ctx.doc.rocket().is_member(id) => vec![select(), app::Message::Ungroup],
+            Action::Delete if ctx.doc.rocket().is_member(id) => vec![select(), app::Message::Delete],
+            // Scale answers for itself (the overlay refuses a selection with a member); the menu offers nothing else.
+            Action::Scale => vec![app::Message::Scale(app::scale::Message::OpenParts)],
+            _ => Vec::new(),
+        };
+    }
     match action {
         Action::Close => Vec::new(),
+        Action::Ungroup => Vec::new(),
         Action::Rename => vec![app::Message::Rename],
         Action::Duplicate => vec![app::Message::Inspector(Inspector::Duplicate)],
         Action::Delete => vec![app::Message::Delete],
