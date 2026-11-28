@@ -916,7 +916,8 @@ fn thrust_to_weight(rocket: &Rocket, motors: &MotorDb) -> Option<f64> {
 }
 
 /// A coupler holds two sections together only if it goes at least one body diameter into each tube it joins: its own tube, and the
-/// section next to it that it sticks out into. One warning per short side.
+/// section next to it that it sticks out into. One warning per short side. A tube it runs through end to end (a switch band) is not
+/// judged: the coupler is glued to it as a spacer.
 fn coupler_warnings(rocket: &Rocket) -> Vec<Warning> {
     let mut out = Vec::new();
     let parts = rocket.parts();
@@ -938,6 +939,11 @@ fn coupler_warnings(rocket: &Rocket) -> Vec<Warning> {
             }
         }
         for (depth, part) in sides {
+            // A tube the coupler runs right through, end to end, is glued to it (a switch band on an av-bay coupler): the coupler is
+            // its spacer, not a joint, so how far it goes in is not a question there.
+            if depth + FIT_TOL >= part.kind.length() {
+                continue;
+            }
             let diameter = part.kind.fore_diameter().max(part.kind.aft_diameter());
             if diameter > 0.0 && depth + FIT_TOL < diameter {
                 let name = part.name.clone().unwrap_or_else(|| part.kind.name().to_lowercase());
@@ -1119,5 +1125,23 @@ mod coupler_tests {
         let w = couplers(0.2, 0.46);
         assert_eq!(w.len(), 1, "{w:?}");
         assert!(w[0].starts_with("Coupler short · 40.0 mm into body tube"), "{w:?}");
+    }
+
+    #[test]
+    fn a_switch_band_the_coupler_runs_through_is_not_judged() {
+        // Upper tube, a 25 mm switch band, lower tube (all Ø100); a 0.325 m coupler centred on the band: 150 mm into each tube.
+        let mut r = Rocket::default();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+        r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let band = r.insert(2, PartKind::BodyTube { length: 0.025, diameter: 0.1 }).unwrap();
+        r.insert(3, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let id = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325 }).unwrap();
+        r.move_internal(id, band, -0.15).unwrap();
+        assert!(coupler_warnings(&r).is_empty(), "{:?}", coupler_warnings(&r).iter().map(|w| &w.message).collect::<Vec<_>>());
+        // Only 50 mm into the upper tube: that side is still short.
+        r.move_internal(id, band, -0.05).unwrap();
+        let w: Vec<String> = coupler_warnings(&r).into_iter().map(|w| w.message).collect();
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].contains("50.0 mm"), "{w:?}");
     }
 }
