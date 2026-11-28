@@ -1,12 +1,15 @@
 //! The application: one [`App`] holding the shared context ([`Ctx`]) and one state per area, one top-level [`Message`] that wraps
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
+pub mod assembly;
 mod ctx;
 pub mod dialogs;
 pub mod document;
 pub mod drag;
 pub mod env;
 mod files;
+pub mod import;
+pub mod library;
 pub mod live;
 mod message;
 mod motor_fetch;
@@ -68,6 +71,12 @@ impl App {
     #[cfg(test)]
     pub fn new() -> Self {
         App::with_env(env::Env::for_tests())
+    }
+
+    /// An empty document over the assemblies library in `dir` (tests: the library lives in a scratch folder).
+    #[cfg(test)]
+    pub fn with_library(dir: std::path::PathBuf) -> Self {
+        App::with_env(env::Env { assemblies_dir: Some(dir), ..env::Env::for_tests() })
     }
 
     /// The app over `env`, with nothing loaded.
@@ -165,7 +174,9 @@ impl App {
     /// Handles `message`, then brings everything derived from the document up to date.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let before = self.ctx.physics.balance().copied();
+        let pinned = self.pin();
         let task = self.route(message);
+        self.hold_still(pinned);
         let task = Task::batch([task, motor_fetch::start(&mut self.ctx)]);
         self.track_drop();
         self.after_update();
@@ -176,6 +187,29 @@ impl App {
             return Task::batch([task, self.analyze.refresh(&self.ctx)]);
         }
         task
+    }
+
+    /// Where each axial part of the core is along the axis now, for [`hold_still`](Self::hold_still), and which document it is.
+    fn pin(&self) -> (u64, Vec<(PartId, f64)>) {
+        let rocket = self.ctx.doc.rocket();
+        let stations = rocket.stations();
+        (self.ctx.load_ticket, rocket.parts().iter().zip(stations).map(|(p, z)| (p.id, z)).collect())
+    }
+
+    /// Stations are measured from the tip, so a part added at (or taken from) the front moves every other part along the axis. The
+    /// camera follows the first part of `pinned` that is still there, so the rest of the rocket stays where it is on screen and the
+    /// change shows at the front, as it does at the back. Not across a new document.
+    fn hold_still(&mut self, (ticket, pinned): (u64, Vec<(PartId, f64)>)) {
+        if ticket != self.ctx.load_ticket {
+            return;
+        }
+        let rocket = self.ctx.doc.rocket();
+        let stations = rocket.stations();
+        let now = |id: PartId| rocket.parts().iter().position(|p| p.id == id).map(|i| stations[i]);
+        let Some(dz) = pinned.iter().find_map(|&(id, z)| now(id).map(|z2| z2 - z)) else { return };
+        if dz.abs() > 1e-9 {
+            self.viewport.shift_axis(dz as f32);
+        }
     }
 
     /// Notices a drag ending in a drop: the part that is in the rocket now but was not while it was carried (a new part from
@@ -208,6 +242,7 @@ impl App {
             ctx.physics.snap_gauge();
         }
         ctx.sanitize_selection();
+        self.parts_bin.sync_shelf(&self.ctx);
         self.simulate.sync(&self.ctx, reloaded);
         self.ctx.selected_flight = Some(self.simulate.selected_id());
         self.viewport.resnap(&mut self.ctx);
@@ -238,6 +273,8 @@ impl App {
                 iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if ignored => Some(Message::Released),
                 // A right-click on a unit chip changes the units of every field; any message makes the view rebuild.
                 iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => Some(Message::Chrome(chrome::Message::Nothing)),
+                // Another window may have saved to the assemblies library meanwhile: it is looked at again.
+                iced::Event::Window(iced::window::Event::Focused) => Some(Message::Focused),
                 _ => None,
             }
         });
@@ -267,6 +304,8 @@ impl App {
         layers.extend(self.chrome.overlay(ctx));
         layers.extend(chrome::menu_overlay(ctx, chrome::ViewChecks { projection: self.viewport.projection(), inside: self.viewport.inside() }));
         layers.extend(chrome::run_toast(ctx));
+        layers.extend(self.parts_bin.shelf().menu_layer(ctx).map(|e| e.map(Message::PartsBin).boxed()));
+        layers.extend(import::view(ctx));
         layers.extend(files::unsaved_modal(ctx));
         layers.extend(self.export.view());
         layers.extend(self.print.view());

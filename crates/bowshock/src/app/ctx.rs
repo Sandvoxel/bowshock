@@ -9,7 +9,7 @@ use iced::Point;
 use super::document::Document;
 use super::drag::Drags;
 use super::physics::Physics;
-use super::{env, files, live, multi, part_menu, refs, scale, selection_set, symmetry};
+use super::{assembly, env, files, import, library, live, multi, part_menu, refs, scale, selection_set, symmetry};
 use crate::tokens::{self, Tokens};
 use crate::units::UnitSystem;
 
@@ -148,6 +148,21 @@ pub struct Ctx {
     pub click_to_place: bool,
     /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
     pub over_bin: bool,
+    /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
+    pub over_shelf: bool,
+    /// Where the parts bin was last laid out (window coordinates), recorded by the bin's view as it draws.
+    pub bin_bounds: std::cell::Cell<Option<iced::Rectangle>>,
+    /// Where the saved shelf was last laid out (window coordinates), recorded by the shelf's view.
+    pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
+    /// The assemblies library on this computer (see [`library`]).
+    pub library: library::Library,
+    /// The File > Import assemblies… window, while it is open (see [`import`]).
+    pub import: Option<import::Dialog>,
+    /// The document is an assembly opened for editing (see [`assembly::AssemblyDoc`]).
+    pub assembly_doc: Option<assembly::AssemblyDoc>,
+    /// One member of an assembly instance opened on its own (a double click, a row of the assembly panel): selected alone, shown
+    /// read-only.
+    pub(super) peek: Option<PartId>,
 }
 
 impl Ctx {
@@ -157,6 +172,7 @@ impl Ctx {
     }
 
     pub(super) fn with_env(env: env::Env) -> Self {
+        let library = library::Library::at(env.assemblies_dir.clone());
         Ctx {
             doc: Document::default(),
             selection: Selection::None,
@@ -196,6 +212,13 @@ impl Ctx {
             run: None,
             click_to_place: false,
             over_bin: false,
+            over_shelf: false,
+            bin_bounds: std::cell::Cell::new(None),
+            shelf_bounds: std::cell::Cell::new(None),
+            library,
+            import: None,
+            assembly_doc: None,
+            peek: None,
         }
     }
 
@@ -238,6 +261,8 @@ impl Ctx {
         self.selection = Selection::None;
         self.flash = None;
         self.multi.clear();
+        self.peek = None;
+        self.assembly_doc = None;
         self.import_notes.clear();
         self.symmetry = symmetry::SymmetryUi::default();
         self.part_menu = None;
@@ -259,13 +284,17 @@ impl Ctx {
         let rocket = self.doc.rocket();
         let exists = match self.selection {
             Selection::None => true,
-            Selection::Part(id) => rocket.kind_of(id).is_some(),
+            // The stand-in host tube of an assembly document only shows where the assembly goes: it is never selected.
+            Selection::Part(id) => rocket.kind_of(id).is_some() && rocket.stand_in() != Some(id),
             Selection::Separation(stage) => self.physics.stages().iter().any(|s| s.index == stage && s.separation.is_some()),
         };
         if !exists {
             self.selection = Selection::None;
         }
         multi::validate(&mut self.multi, self.selection, self.doc.rocket());
+        if self.peek.is_some_and(|id| self.selection != Selection::Part(id) || self.is_multi()) {
+            self.peek = None;
+        }
         self.symmetry.validate(self.doc.rocket());
         if self.symmetry.instance.is_some_and(|(id, _)| self.doc.rocket().radial(id).is_none()) {
             self.symmetry.instance = None;

@@ -1,5 +1,7 @@
 #![allow(unused_must_use)] // The tests drive `update` directly and have no runtime to hand its tasks to.
 
+mod assemblies;
+mod assembly_library;
 mod carry;
 mod commands;
 mod edit;

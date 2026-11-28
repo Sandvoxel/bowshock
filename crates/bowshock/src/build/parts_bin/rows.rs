@@ -1,6 +1,6 @@
 //! One ruled row of the bin: silhouette, name, size line in mono (design/components/PartsBin), and the silhouettes themselves.
 
-use bowshock_model::{InternalKind, MassRole, PartKind, RadialKind};
+use bowshock_model::{AssemblyDef, FragmentKind, InternalKind, MassRole, PartKind, RadialKind};
 use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke};
 use iced::widget::{canvas as canvas_widget, column, container, mouse_area, row, text, tooltip, Space};
 use iced::{mouse, Background, Center, Element, Fill, Point, Rectangle, Renderer, Theme, Widget};
@@ -88,7 +88,11 @@ fn fit(points: &[(f64, f64)], width: f64, height: f64, baseline: f32) -> Vec<Poi
 /// The silhouette of an axial part: its profile mirrored about the axis. Length fills the width and the largest diameter the
 /// height, so a long tube reads as a bar rather than a hairline.
 pub fn axial_outline(kind: &PartKind) -> Vec<Point> {
-    let profile = kind.profile();
+    profile_outline(&kind.profile())
+}
+
+/// The silhouette of a `(z, radius)` profile mirrored about the axis.
+fn profile_outline(profile: &[(f64, f64)]) -> Vec<Point> {
     let length = profile.last().map_or(0.0, |p| p.0);
     let radius = profile.iter().fold(0.0f64, |m, p| m.max(p.1));
     if length <= 0.0 || radius <= 0.0 {
@@ -182,10 +186,62 @@ pub fn preset_outline(preset: &Preset) -> Sil {
     }
 }
 
+/// The silhouette of an assembly on the shelf: a stack is its airframe parts end to end, an internal or surface assembly its first
+/// internal or radial part.
+pub fn assembly_outline(def: &AssemblyDef) -> Sil {
+    let fragment = &def.fragment;
+    match fragment.kind() {
+        FragmentKind::Stack if !fragment.parts().is_empty() => {
+            let mut profile: Vec<(f64, f64)> = Vec::new();
+            let mut z0 = 0.0;
+            for part in fragment.parts() {
+                let p = part.kind.profile();
+                profile.extend(p.iter().map(|&(z, r)| (z0 + z, r)));
+                z0 += p.last().map_or(0.0, |p| p.0);
+            }
+            Sil::fill(profile_outline(&profile))
+        }
+        FragmentKind::Internal if !fragment.internals().is_empty() => internal_outline(&fragment.internals()[0].kind),
+        FragmentKind::Surface if !fragment.radials().is_empty() => Sil::fill(radial_outline(&fragment.radials()[0].kind)),
+        _ => Sil { fills: vec![unit(&rect(0.1, 0.55, 0.9, 0.85)), unit(&rect(0.1, 0.15, 0.9, 0.45))], ..Sil::default() },
+    }
+}
+
 /// A silhouette, filled `part-body`.
 struct Silhouette {
     sil: Sil,
     alpha: f32,
+    scale: f32,
+}
+
+/// A silhouette as a widget, `scale` times its natural size.
+pub fn silhouette<'a, M: 'a>(sil: Sil, scale: f32) -> Element<'a, M> {
+    canvas_widget(Silhouette { sil, alpha: 1.0, scale }).width(SILHOUETTE.0 * scale).height(SILHOUETTE.1 * scale).boxed()
+}
+
+/// `content` as a ruled row of the bin: the row's height, the edge mark and ground of `state` and the hairline under it.
+pub fn ruled<'a>(content: Element<'a, Message>, state: RowState) -> Element<'a, Message> {
+    let marked = matches!(state, RowState::Dragging | RowState::Current);
+    let edge = container(Space::new()).width(2).height(Fill).style(move |theme: &Theme| container::Style {
+        background: Some(Background::Color(if marked { theme::tokens(theme).accent } else { iced::Color::TRANSPARENT })),
+        ..container::Style::default()
+    });
+    let body =
+        container(row![edge, container(content).padding([0.0, SPACE_2]).center_y(Fill)]).width(Fill).height(PART_ROW_H - 1.0).style(move |theme: &Theme| {
+            let t = theme::tokens(theme);
+            let bg = match state {
+                RowState::Dragging => Some(t.accent_soft),
+                RowState::Current => Some(t.bg_300),
+                RowState::Hovered => Some(t.bg_400),
+                RowState::Idle | RowState::Unavailable => None,
+            };
+            container::Style { background: bg.map(Background::Color), ..container::Style::default() }
+        });
+    let rule = container(Space::new())
+        .width(Fill)
+        .height(1)
+        .style(|theme: &Theme| container::Style { background: Some(Background::Color(theme::tokens(theme).line_100)), ..container::Style::default() });
+    column![body, rule].boxed()
 }
 
 fn polygon(points: &[Point], close: bool) -> Option<Path> {
@@ -205,6 +261,7 @@ impl<Message> canvas::Program<Message> for Silhouette {
     fn draw(&self, _: &(), renderer: &Renderer, theme: &Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
         let t = theme::tokens(theme);
         let mut frame = Frame::new(renderer, bounds.size());
+        frame.scale(self.scale);
         for fill in &self.sil.fills {
             if let Some(path) = polygon(fill, true) {
                 frame.fill(&path, t.part_body.scale_alpha(self.alpha));
@@ -266,30 +323,9 @@ pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
         .size(TEXT_LABEL)
         .wrapping(iced::widget::text::Wrapping::None)
         .style(move |theme: &Theme| text::Style { color: Some(theme::tokens(theme).ink_muted.scale_alpha(alpha)), selection: None });
-    let silhouette = canvas_widget(Silhouette { sil, alpha }).width(SILHOUETTE.0).height(SILHOUETTE.1);
+    let silhouette = canvas_widget(Silhouette { sil, alpha, scale: 1.0 }).width(SILHOUETTE.0).height(SILHOUETTE.1);
     let content = row![silhouette, column![name, size].spacing(2)].spacing(SPACE_2).align_y(Center);
-
-    let marked = matches!(state, RowState::Dragging | RowState::Current);
-    let edge = container(Space::new()).width(2).height(Fill).style(move |theme: &Theme| container::Style {
-        background: Some(Background::Color(if marked { theme::tokens(theme).accent } else { iced::Color::TRANSPARENT })),
-        ..container::Style::default()
-    });
-    let body =
-        container(row![edge, container(content).padding([0.0, SPACE_2]).center_y(Fill)]).width(Fill).height(PART_ROW_H - 1.0).style(move |theme: &Theme| {
-            let t = theme::tokens(theme);
-            let bg = match state {
-                RowState::Dragging => Some(t.accent_soft),
-                RowState::Current => Some(t.bg_300),
-                RowState::Hovered => Some(t.bg_400),
-                RowState::Idle | RowState::Unavailable => None,
-            };
-            container::Style { background: bg.map(Background::Color), ..container::Style::default() }
-        });
-    let rule = container(Space::new())
-        .width(Fill)
-        .height(1)
-        .style(|theme: &Theme| container::Style { background: Some(Background::Color(theme::tokens(theme).line_100)), ..container::Style::default() });
-    let ruled = column![body, rule];
+    let ruled = ruled(content.boxed(), state);
 
     if state == RowState::Unavailable {
         let reason = container(text(reason).size(TEXT_LABEL)).padding(SPACE_1).style(theme::overlay);

@@ -16,10 +16,11 @@
 pub mod items;
 pub mod presets;
 mod rows;
+pub mod shelf;
 
 use std::time::{Duration, Instant};
 
-use bowshock_model::{InternalKind, PartKind};
+use bowshock_model::{AssemblyId, InternalKind, PartKind};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, canvas as canvas_widget, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Space};
 use iced::{keyboard, mouse, Background, Element, Fill, Point, Rectangle, Renderer, Task, Theme, Widget};
@@ -32,7 +33,7 @@ use presets::PresetEntry;
 use rows::{RowState, RowView};
 
 use crate::app::ui::{label, len, len_unit, radial_size_label, size_label};
-use crate::app::{self, drag, Ctx};
+use crate::app::{self, assembly, drag, Ctx};
 use crate::theme::{self, MONO};
 use crate::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::units::{num_scaled, with_unit_scaled, Quantity, UnitSystem};
@@ -58,6 +59,8 @@ pub const ANGLE_SNAP: [(u8, &str); 3] = [(0, "off"), (15, "15°"), (45, "45°")]
 /// puts it back).
 pub const DROP_TO_DELETE: &str = "Drop to delete";
 pub const DROP_TO_PUT_BACK: &str = "Drop to put back";
+/// The cue over the saved shelf: a carried part or instance is saved there.
+pub const DROP_TO_SAVE: &str = "Drop to save";
 
 /// The rail's categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +147,30 @@ pub enum Message {
     SavePreset,
     /// Delete user preset `n` (index into the bin's presets).
     DeletePreset(usize),
+    /// A press on a `This rocket` shelf tile.
+    TilePress(AssemblyId),
+    /// A right click on a `This rocket` tile.
+    TileMenu(AssemblyId),
+    /// The cursor entered a `This rocket` tile.
+    TileEnter(AssemblyId),
+    /// The cursor left a `This rocket` tile.
+    TileLeave(AssemblyId),
+    /// A right click on a `Library` tile.
+    LibraryTileMenu(AssemblyId),
+    /// The cursor entered a `Library` tile.
+    LibraryTileEnter(AssemblyId),
+    /// The cursor left a `Library` tile.
+    LibraryTileLeave(AssemblyId),
+    /// An entry of the tile menu.
+    MenuAction(shelf::MenuAction),
+    /// The tile's name being typed.
+    RenameInput(String),
+    /// Enter in the rename field.
+    RenameCommit,
+    /// `Update all` on the shelf.
+    UpdateAll,
+    /// The cursor entered or left the shelf.
+    ShelfHover(bool),
 }
 
 /// A pressed row that has not yet become a click or a drag.
@@ -167,9 +194,20 @@ pub struct State {
     hovered: bool,
     last_click: Option<(RowId, Instant)>,
     presets: Vec<PresetEntry>,
+    shelf: shelf::State,
 }
 
 impl State {
+    /// The saved shelf.
+    pub fn shelf(&self) -> &shelf::State {
+        &self.shelf
+    }
+
+    /// Drops what the shelf holds of assemblies that are gone (called after every update).
+    pub fn sync_shelf(&mut self, ctx: &Ctx) {
+        self.shelf.sync(ctx);
+    }
+
     /// The bin on the airframe list, with the built-in presets and the user's from `env.presets_dir` loaded.
     pub fn from_env(env: &crate::app::env::Env) -> Self {
         let presets_dir = env.presets_dir.as_deref();
@@ -183,6 +221,7 @@ impl State {
             hovered: false,
             last_click: None,
             presets: presets::load_all(presets_dir),
+            shelf: shelf::State::new(),
         }
     }
 
@@ -296,19 +335,39 @@ impl State {
 
     /// Handles one of the bin's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+        // Anything but the rename field's own messages (and the pointer plumbing) ends a rename in progress.
+        if !matches!(
+            message,
+            Message::RenameInput(_)
+                | Message::RenameCommit
+                | Message::CursorMoved
+                | Message::Released
+                | Message::Hover(_)
+                | Message::ShelfHover(_)
+                | Message::RowHover(_)
+                | Message::TileEnter(_)
+                | Message::TileLeave(_)
+                | Message::LibraryTileEnter(_)
+                | Message::LibraryTileLeave(_)
+                | Message::MenuAction(_)
+                | Message::TileMenu(_)
+                | Message::LibraryTileMenu(_)
+        ) {
+            self.shelf.stop_rename();
+        }
         match message {
             Message::Category(c) => self.category = c,
             Message::Symmetry(n) => {
                 ctx.drag.symmetry = n;
                 if let Some(drag) = ctx.drag.radial.as_mut().filter(|d| d.detached) {
                     drag.count = n;
-                } else if !ctx.drag.active() {
+                } else if !ctx.drag.active() && !refuse_selected_member(ctx) {
                     recount_selection(ctx, n);
                 }
             }
             Message::AngleSnap(degrees) => {
                 ctx.drag.angle_snap = degrees;
-                if degrees != 0 && !ctx.drag.active() {
+                if degrees != 0 && !ctx.drag.active() && !refuse_selected_member(ctx) {
                     snap_selection(ctx, degrees);
                 }
             }
@@ -324,10 +383,40 @@ impl State {
             Message::RowHover(row) => self.row_hover = row,
             Message::Hover(on) => {
                 self.hovered = on;
-                ctx.over_bin = on;
+                // The laid-out bounds win over hover messages, which can arrive in any order; they decide once recorded.
+                if ctx.bin_bounds.get().is_none() {
+                    ctx.over_bin = on;
+                    if !on {
+                        ctx.over_shelf = false;
+                    }
+                } else {
+                    ctx.refresh_over();
+                }
             }
+            Message::ShelfHover(on) => {
+                if ctx.bin_bounds.get().is_none() {
+                    ctx.over_shelf = on;
+                    if on {
+                        ctx.over_bin = true;
+                    }
+                } else {
+                    ctx.refresh_over();
+                }
+            }
+            Message::TilePress(id) => self.shelf.press(ctx, id),
+            Message::TileMenu(id) => self.shelf.open_menu(ctx, shelf::Side::Rocket, id),
+            Message::TileEnter(id) => self.shelf.enter(shelf::Side::Rocket, id),
+            Message::TileLeave(id) => self.shelf.leave(shelf::Side::Rocket, &id),
+            Message::LibraryTileMenu(id) => self.shelf.open_menu(ctx, shelf::Side::Library, id),
+            Message::LibraryTileEnter(id) => self.shelf.enter(shelf::Side::Library, id),
+            Message::LibraryTileLeave(id) => self.shelf.leave(shelf::Side::Library, &id),
+            Message::MenuAction(action) => return self.shelf.menu_action(ctx, action),
+            Message::RenameInput(text) => self.shelf.rename_input(text),
+            Message::RenameCommit => self.shelf.rename_commit(ctx),
+            Message::UpdateAll => assembly::update_all(ctx),
             Message::BinPress => {}
             Message::CursorMoved => {
+                self.shelf.cursor_moved(ctx, DRAG_SLOP);
                 let at = ctx.cursor;
                 let started = self.press.as_ref().filter(|p| matches!((p.origin, at), (Some(o), Some(at)) if o.distance(at) > DRAG_SLOP)).map(|p| p.row);
                 if let (Some(row), false) = (started, ctx.drag.active()) {
@@ -336,6 +425,7 @@ impl State {
                 }
             }
             Message::Released => {
+                self.shelf.released(ctx);
                 // A part in hand (click to place) keeps its row marked while it is carried.
                 if !(ctx.click_to_place && ctx.drag.active()) {
                     self.dragging = None;
@@ -363,6 +453,7 @@ impl State {
                 }
             }
             Message::Cancel => {
+                self.shelf.cancel();
                 self.press = None;
                 self.dragging = None;
             }
@@ -548,7 +639,18 @@ impl State {
             .style(theme::scroll);
 
         let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
-        let body = column![header, rule(), controls, rule(), list, rule(), symmetry_footer(ctx)].width(Fill).height(Fill);
+        let zones = self.zones(ctx);
+        let (list, shelf): (Element<'_, Message>, Element<'_, Message>) = match zones {
+            Some((delete, save)) => (
+                stack![list, delete].boxed(),
+                match save {
+                    Some(save) => stack![self.shelf.view(ctx), save].boxed(),
+                    None => self.shelf.view(ctx),
+                },
+            ),
+            None => (list.boxed(), self.shelf.view(ctx)),
+        };
+        let body = column![header, rule(), controls, rule(), list, rule(), shelf, rule(), symmetry_footer(ctx)].width(Fill).height(Fill);
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
         let mut area = mouse_area(content).on_enter(Message::Hover(true)).on_exit(Message::Hover(false));
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
@@ -556,54 +658,94 @@ impl State {
             area = area.on_press(Message::BinPress);
         }
         // Always a stack, the cue or nothing over the bin, so the bin's hover state survives the cue coming and going.
-        stack![area, self.drop_cue(ctx).unwrap_or_else(|| Space::new().boxed())].boxed()
+        stack![area, shelf::probe(&ctx.bin_bounds)].boxed()
     }
 
     /// What a carried part over the bin is told: `Drop to delete` for one picked up off the rocket (letting go deletes it) and
     /// `Drop to put back` for one that came from the bin, with whether it is the deleting one. `None` while nothing is carried or the
     /// cursor is elsewhere.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn cue_words(&self, ctx: &Ctx) -> Option<(&'static str, bool)> {
-        if !self.hovered || !ctx.drag.in_hand() {
+        if !ctx.over_bin || !ctx.drag.in_hand() {
             return None;
         }
-        let picked = ctx.drag.axial.as_ref().is_some_and(|d| d.origin.is_some())
-            || ctx.drag.radial.as_ref().is_some_and(|d| d.origin.is_some())
-            || ctx.drag.internal.as_ref().is_some_and(|d| d.origin.is_some())
-            || ctx.drag.lifted.is_some();
+        let picked = Self::picked(ctx);
+        // Over the shelf (inside the bin) a carried part from the rocket or an instance is saved; one from the bin is put back.
+        if ctx.over_shelf {
+            return Some(if picked { (DROP_TO_SAVE, false) } else { (DROP_TO_PUT_BACK, false) });
+        }
         Some((if picked { DROP_TO_DELETE } else { DROP_TO_PUT_BACK }, picked))
     }
 
-    /// While a carried part is over the bin: what letting go (or clicking) there does. The bin's rows are dimmed to about a third so
-    /// they read as inactive, a part picked up off the rocket (deleted) also washes the bin in the `err` soft ground, and the words
-    /// sit on their own opaque plate centred in the bin: `err` on a surface ground with an `err` frame for the delete, neutral
-    /// colours for a part from the bin (put back).
-    fn drop_cue<'a>(&self, ctx: &Ctx) -> Option<Element<'a, Message>> {
-        let (words, delete) = self.cue_words(ctx)?;
-        let fill = |alpha: f32, err: bool| {
-            container(Space::new()).width(Fill).height(Fill).style(move |theme: &Theme| {
-                let t = theme::tokens(theme);
-                let ground = if err { t.err.scale_alpha(alpha) } else { t.bg_200.scale_alpha(alpha) };
-                container::Style { background: Some(Background::Color(ground)), ..container::Style::default() }
-            })
-        };
-        let words_style = move |theme: &Theme| {
-            let t = theme::tokens(theme);
-            text::Style { color: Some(if delete { t.err } else { t.ink }), ..text::Style::default() }
-        };
-        let plate = container(text(words).font(MONO).size(TEXT_BODY).style(words_style)).padding([SPACE_2, theme::PAD_PANEL]).style(move |theme: &Theme| {
-            let t = theme::tokens(theme);
-            container::Style {
-                background: Some(Background::Color(t.bg_300)),
-                border: theme::frame(if delete { t.err } else { t.line_200 }),
-                ..container::Style::default()
-            }
-        });
-        let mut layers = stack![fill(0.65, false).boxed()];
-        if delete {
-            layers = layers.push(fill(0.22, true).boxed());
-        }
-        Some(layers.push(container(plate).center(Fill).boxed()).boxed())
+    /// Whether what is in hand was picked up off the rocket (or is an instance), rather than pulled from the bin.
+    fn picked(ctx: &Ctx) -> bool {
+        ctx.drag.instance.as_ref().is_some_and(|c| c.moving.is_some())
+            || ctx.drag.axial.as_ref().is_some_and(|d| d.origin.is_some())
+            || ctx.drag.radial.as_ref().is_some_and(|d| d.origin.is_some())
+            || ctx.drag.internal.as_ref().is_some_and(|d| d.origin.is_some())
+            || ctx.drag.lifted.is_some()
     }
+
+    /// While anything is in hand: the drop zones laid over the part list (delete, or put back) and, outside an assembly document,
+    /// over the saved shelf (save, or put back). Muted (dashed outline, centred words) until the cursor is over one, then
+    /// highlighted: `err` for delete, `accent` for save, neutral for put back. Stacked layers, so no size changes.
+    fn zones<'a>(&self, ctx: &Ctx) -> Option<(Element<'a, Message>, Option<Element<'a, Message>>)> {
+        if !ctx.drag.in_hand() {
+            return None;
+        }
+        let picked = Self::picked(ctx);
+        let save_zone = ctx.assembly_doc.is_none();
+        let on_shelf = save_zone && ctx.over_shelf;
+        let on_list = ctx.over_bin && !on_shelf;
+        let list_words = if picked { DROP_TO_DELETE } else { DROP_TO_PUT_BACK };
+        let list = drop_zone(list_words, if picked { ZoneTone::Delete } else { ZoneTone::Neutral }, on_list);
+        let shelf = save_zone
+            .then(|| drop_zone(if picked { DROP_TO_SAVE } else { DROP_TO_PUT_BACK }, if picked { ZoneTone::Save } else { ZoneTone::Neutral }, on_shelf));
+        Some((list, shelf))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ZoneTone {
+    Delete,
+    Save,
+    Neutral,
+}
+
+impl ZoneTone {
+    fn color(self, t: &crate::tokens::Tokens) -> iced::Color {
+        match self {
+            Self::Delete => t.err,
+            Self::Save => t.accent,
+            Self::Neutral => t.ink,
+        }
+    }
+}
+
+/// One drop zone: a dashed outline (solid and tinted when `active`) with its words centred, as a layer over what it covers.
+fn drop_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'a, Message> {
+    let ground = container(Space::new()).width(Fill).height(Fill).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        let color = if active { tone.color(t).scale_alpha(0.16) } else { t.bg_100.scale_alpha(0.55) };
+        let border = if active { theme::frame(tone.color(t)) } else { iced::Border::default() };
+        container::Style { background: Some(Background::Color(color)), border, ..container::Style::default() }
+    });
+    let inset = container(if active { Space::new().boxed() } else { crate::widgets::dashed::frame(|t| t.line_200) }).padding(3).width(Fill).height(Fill);
+    let words = container(text(words).font(MONO).size(TEXT_BODY).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        text::Style { color: Some(if active { tone.color(t) } else { t.ink_muted }), ..text::Style::default() }
+    }))
+    .padding([SPACE_1, theme::PAD_PANEL])
+    .style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        container::Style {
+            background: Some(Background::Color(t.bg_300)),
+            border: theme::frame(if active { tone.color(t) } else { t.line_200 }),
+            ..container::Style::default()
+        }
+    });
+    let words = container(words).center(Fill);
+    stack![ground, inset, words].boxed()
 }
 
 /// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) symmetry count. A radial group in the air takes it as its
@@ -638,6 +780,14 @@ pub fn cycle_symmetry(ctx: &mut Ctx, forward: bool) {
                 recount_selection(ctx, ctx.drag.symmetry);
             }
         }
+    }
+}
+
+/// Whether a selected part is a member of an assembly instance: the status strip says why its edit does not happen.
+fn refuse_selected_member(ctx: &mut Ctx) -> bool {
+    match ctx.selected_parts().into_iter().find(|&id| ctx.is_member(id)) {
+        Some(id) => assembly::refuse_member(ctx, id),
+        None => false,
     }
 }
 

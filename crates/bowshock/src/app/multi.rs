@@ -52,21 +52,82 @@ impl Ctx {
         self.live_multi().is_some_and(MultiSet::is_multi)
     }
 
-    /// Shift-click / Cmd/Ctrl-click on part `id`: adds it to the selection, or removes it if it is already selected.
+    /// Shift-click / Cmd/Ctrl-click on part `id`: adds it to the selection, or removes it if it is already selected. A member of an
+    /// assembly instance stands for the whole instance: all its members go in or out together.
     pub fn toggle_part(&mut self, id: PartId) {
-        self.selection = toggle(self.selection, &mut self.multi, id);
+        self.peek = None;
+        let group = self.unit_of(id);
+        let selected = self.selected_parts();
+        let on = group.iter().any(|g| selected.contains(g));
+        for g in group {
+            if self.selected_parts().contains(&g) == on {
+                self.selection = toggle(self.selection, &mut self.multi, g);
+            }
+        }
         self.symmetry.instance = None;
     }
 
-    /// A plain click: selects exactly `id` (nothing for `None`), dropping every other selected part.
+    /// A plain click: selects exactly `id` (nothing for `None`), dropping every other selected part. A member of an assembly
+    /// instance selects the whole instance (`id` the primary); the stand-in host of an assembly document is never selected.
     pub fn select_one(&mut self, id: Option<PartId>) {
+        self.peek = None;
+        let id = id.filter(|&id| self.doc.rocket().stand_in() != Some(id));
+        match id {
+            Some(id) if self.doc.rocket().is_member(id) => {
+                let group = self.unit_of(id);
+                self.multi.set_exact(&group);
+                self.selection = Selection::Part(id);
+            }
+            _ => {
+                self.multi.clear();
+                self.selection = id.map_or(Selection::None, Selection::Part);
+            }
+        }
+    }
+
+    /// What a click on `id` selects: the members of its instance with `id` first, or `id` alone.
+    fn unit_of(&self, id: PartId) -> Vec<PartId> {
+        let rocket = self.doc.rocket();
+        match rocket.instance_of(id) {
+            Some(instance) => {
+                let mut members = rocket.members(instance.id);
+                members.retain(|&m| m != id);
+                members.insert(0, id);
+                members
+            }
+            None => vec![id],
+        }
+    }
+
+    /// The instance the selection is exactly (all its members and nothing else), if it is one. A member opened on its own
+    /// ([`Ctx::peeked`]) is a part, not the instance.
+    pub fn selected_instance(&self) -> Option<bowshock_model::InstanceId> {
+        if self.peeked().is_some() {
+            return None;
+        }
+        let parts = self.selected_parts();
+        let rocket = self.doc.rocket();
+        let instance = rocket.instance_of(*parts.first()?)?.id;
+        let members = rocket.members(instance);
+        (members.len() == parts.len() && parts.iter().all(|p| members.contains(p))).then_some(instance)
+    }
+
+    /// Opens member `id` on its own: it alone is selected and the inspector shows it read-only.
+    pub fn peek_one(&mut self, id: PartId) {
         self.multi.clear();
-        self.selection = id.map_or(Selection::None, Selection::Part);
+        self.selection = Selection::Part(id);
+        self.peek = Some(id);
+    }
+
+    /// The member opened on its own, while it is the whole selection.
+    pub fn peeked(&self) -> Option<PartId> {
+        self.peek.filter(|&p| self.selection == Selection::Part(p) && !self.is_multi())
     }
 
     /// Selects exactly `parts` (the first is the primary); an empty list selects nothing.
     #[cfg(test)]
     pub fn select_parts(&mut self, parts: &[PartId]) {
+        self.peek = None;
         self.multi.set_exact(parts);
         self.selection = parts.first().map_or(Selection::None, |p| Selection::Part(*p));
     }

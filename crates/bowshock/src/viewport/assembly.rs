@@ -5,11 +5,11 @@
 //! cursor. [`free_pose`] is where its fore and aft faces then are in the air, and that is what both the ghost and the snapping
 //! work from: a node catches the part when one of the part's *ends* (see [`End`]) projects within the node's catch disc, the
 //! nearer end of the part for a joint between parts, the aft end for the node ahead of the first part, the fore end for the node
-//! behind the last. The cursor itself is no snap point for a node. Failing a node, the tube under the cursor wins: the part becomes
+//! behind the last, or when the part's *centre* does (any node). Failing a node, the tube under the cursor wins: the part becomes
 //! a pod, `count` copies standing on the tube's surface (KSP-style radial attachment of an ordinary part); else the node beside the
 //! rocket along its axis that an end is nearest. The ghost part itself is drawn in 3D by the model mesh.
 
-use bowshock_model::{InternalKind, InternalPart, Part, PartId, PartKind, PodBody, RadialKind, RadialPart, Rocket};
+use bowshock_model::{AssemblyDef, FragmentKind, InternalKind, InternalPart, Part, PartId, PartKind, PodBody, RadialKind, RadialPart, Rocket};
 use glam::Vec3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::{alignment, mouse, Color, Point, Rectangle, Renderer, Size, Theme, Vector};
@@ -18,6 +18,7 @@ use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
 use super::radial;
 use super::{Camera, Message};
+use crate::app::drag::InstanceCarry;
 use crate::app::ui::{len, len_unit};
 use crate::theme::{self, MONO};
 use crate::tokens::TEXT_LABEL;
@@ -198,6 +199,8 @@ pub struct Overlay<'a> {
     pub margin: Option<f64>,
     /// The display unit set the tag's stations are written in.
     pub units: UnitSystem,
+    /// The assembly instance in hand, when the carry is one: its nodes are the assembly's, not the single part's.
+    pub instance: Option<&'a InstanceCarry>,
 }
 
 /// The pod body the dragged part would be on a tube's side: that one part with what stands on and in it, ids kept for a part
@@ -207,6 +210,29 @@ pub fn body_of(drag: &Drag) -> PodBody {
         Some(o) => PodBody::single(Part { kind: drag.kind.clone(), ..o.part.clone() }, o.radials.clone(), o.internals.clone()),
         None => PodBody::single(Part::new(0, drag.kind.clone()), Vec::new(), Vec::new()),
     }
+}
+
+/// Every id of an assembly's members (parts, radial parts, internal parts, as the definition numbers them): what the in-air ghost of
+/// an instance draws in the ghost state.
+pub fn instance_ids(def: &AssemblyDef) -> Vec<PartId> {
+    let frag = &def.fragment;
+    frag.parts().iter().map(|p| p.id).chain(frag.radials().iter().map(|r| r.id)).chain(frag.internals().iter().map(|i| i.id)).collect()
+}
+
+/// How long an assembly in hand is along its axis: a stack's parts end to end, else the host it was made in (what its ghost is held
+/// by).
+pub fn instance_length(def: &AssemblyDef) -> f64 {
+    let frag = &def.fragment;
+    if frag.kind() == FragmentKind::Stack {
+        frag.parts().iter().map(|p| p.kind.length()).sum()
+    } else {
+        frag.host().map_or(0.1, |h| h.length).max(0.01)
+    }
+}
+
+/// How long what `drag` holds is: the whole fragment for a stack assembly in hand (`instance`), else the one part.
+pub fn carried_length(rocket: &Rocket, drag: &Drag, instance: Option<&InstanceCarry>) -> f64 {
+    instance.and_then(|c| rocket.assembly(&c.assembly)).filter(|d| d.kind() == FragmentKind::Stack).map_or_else(|| drag.kind.length(), instance_length)
 }
 
 /// Every id of the part picked up and of what it carries (its radial and internal parts): what the ghost draws in the ghost state.
@@ -283,7 +309,14 @@ impl Overlay<'_> {
 
     /// Valid nodes of the core and of every pod's stack, with their screen positions (a pod's on each of its copies).
     fn nodes(&self, size: Size) -> Vec<Node> {
-        let core = self.rocket.nodes_for(&self.drag.kind).into_iter().map(|(index, station)| {
+        let own = |pod: Option<PartId>| match self.instance {
+            Some(carry) => self.rocket.assembly_nodes(&carry.assembly, pod, None),
+            None => match pod {
+                Some(pod) => self.rocket.nodes_for_pod(pod, &self.drag.kind),
+                None => self.rocket.nodes_for(&self.drag.kind),
+            },
+        };
+        let core = own(None).into_iter().map(|(index, station)| {
             let at = self.camera.project(Vec3::new(0.0, 0.0, station as f32), size);
             Node { snap: Snap::Core(index), station, at, catch: self.catch_px(index, at, size) }
         });
@@ -291,7 +324,7 @@ impl Overlay<'_> {
         if !self.carries_pod() {
             for pod in self.rocket.pods() {
                 let Some(view) = PodView::of_pod(self.rocket, pod, &self.camera) else { continue };
-                for (index, station) in self.rocket.nodes_for_pod(pod.id, &self.drag.kind) {
+                for (index, station) in own(Some(pod.id)) {
                     for (pose, camera) in view.poses.iter().zip(&view.cameras) {
                         let at = camera.project(Vec3::Z * (station as f32 - pose.z0), size);
                         nodes.push(Node { snap: Snap::Pod(pod.id, index), station, at, catch: NODE_PX });
@@ -319,7 +352,7 @@ impl Overlay<'_> {
     /// The held part's fore and aft faces on screen for the cursor at `at`: the [`free_pose`] projected. `None` when the part cannot
     /// be placed in the air (the cursor's ray runs parallel to the plane it is held in).
     fn ends(&self, at: Point, size: Size) -> Option<[(End, Point); 2]> {
-        let pose = free_pose(&self.camera, size, at, self.drag.kind.length(), self.drag.hold)?;
+        let pose = free_pose(&self.camera, size, at, carried_length(self.rocket, self.drag, self.instance), self.drag.hold)?;
         Some([End::Fore, End::Aft].map(|end| (end, self.camera.project(pose.end(end), size))))
     }
 
@@ -364,17 +397,27 @@ impl Overlay<'_> {
             return Some((Choice::Node(snap), None));
         }
         let ends = self.ends(at, size);
-        let mut caught: Option<(Snap, End, f32)> = None;
+        let mut caught: Option<(Snap, Option<End>, f32)> = None;
         for &(end, point) in ends.iter().flatten() {
             for node in nodes.iter().filter(|n| self.meets(n.snap).contains(&end)) {
                 let distance = node.at.distance(point);
                 if distance <= node.catch && caught.is_none_or(|(_, _, best)| distance < best) {
-                    caught = Some((node.snap, end, distance));
+                    caught = Some((node.snap, Some(end), distance));
+                }
+            }
+        }
+        // Failing an end, the part's centre catches a node too: holding the part over a joint puts it there, whichever way it is held.
+        if let (None, Some([(_, fore), (_, aft)])) = (caught, ends) {
+            let centre = Point::new((fore.x + aft.x) / 2.0, (fore.y + aft.y) / 2.0);
+            for node in &nodes {
+                let distance = node.at.distance(centre);
+                if distance <= node.catch && caught.is_none_or(|(_, _, best)| distance < best) {
+                    caught = Some((node.snap, None, distance));
                 }
             }
         }
         if let Some((snap, end, _)) = caught {
-            return Some((Choice::Node(snap), Some(end)));
+            return Some((Choice::Node(snap), end));
         }
         if !self.carries_pod() {
             if let Some(target) = self.surface_under(at, size) {
@@ -728,7 +771,8 @@ mod tests {
     }
 
     fn choose(rocket: &Rocket, drag: &Drag, camera: Camera, at: Point) -> Option<Choice> {
-        let overlay = Overlay { rocket, drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default() };
+        let overlay =
+            Overlay { rocket, drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default(), instance: None };
         overlay.choice(at, SIZE)
     }
 
@@ -788,7 +832,8 @@ mod tests {
 
     /// What the overlay decides for the cursor at `at`.
     fn decide(rocket: &Rocket, drag: &Drag, at: Point) -> Option<(Choice, Option<End>)> {
-        let overlay = Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default() };
+        let overlay =
+            Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default(), instance: None };
         overlay.decide(at, SIZE)
     }
 
@@ -849,20 +894,30 @@ mod tests {
     }
 
     #[test]
-    fn the_cursor_on_a_node_with_both_ends_far_away_does_not_snap() {
+    fn the_centre_on_a_node_with_both_ends_far_away_snaps_there() {
         let (rocket, tube) = rocket();
         let drag = drag(PartKind::BodyTube { length: 0.3, diameter: 0.1 });
         // Zoomed in (1500 px/m) the Ø0.1 body is 75 px in radius and the joint's catch disc 86 px. The cursor 60 px above the joint is
-        // well inside it (the old rule snapped there), but the tube's ends are 225 px either side of the cursor: no node catches
-        // either end, and the cursor is not a snap point. It is over the body's side, which makes a pod.
+        // well inside it. The tube's ends are 225 px either side of the cursor, so no node catches an end, but the part's centre (the
+        // cursor: it is held by its middle) is in the joint's disc: it stacks there rather than becoming a pod on the body's side.
         let camera = Camera { scale: 1500.0, ..side() };
-        let overlay =
-            Overlay { rocket: &rocket, drag: &drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default() };
+        let overlay = Overlay {
+            rocket: &rocket,
+            drag: &drag,
+            camera,
+            cursor: None,
+            snap_angle: 0,
+            snap_step: 0.001,
+            margin: None,
+            units: UnitSystem::default(),
+            instance: None,
+        };
         let joint = camera.project(Vec3::new(0.0, 0.0, 0.2), SIZE);
         let cursor = Point::new(joint.x, joint.y - 60.0);
         assert!(cursor.distance(joint) < 86.0);
         let got = overlay.decide(cursor, SIZE);
-        assert!(matches!(got, Some((Choice::Surface(t), None)) if t.parent == tube || t.parent == rocket.parts()[0].id), "{got:?}");
+        assert_eq!(got, Some((Choice::Node(Snap::Core(1)), None)));
+        let _ = tube;
     }
 
     #[test]

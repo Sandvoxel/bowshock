@@ -6,7 +6,7 @@ use std::time::Instant;
 use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
-use super::{part_menu, scale, Mode};
+use super::{import, part_menu, scale, Mode};
 use crate::build::{inspector, lanes, parts_bin};
 use crate::viewport;
 use crate::{analyze, chrome, export, prefs, print, simulate};
@@ -49,6 +49,14 @@ pub enum Message {
     Key(KeyPress),
     /// Delete / Backspace: remove the selected part.
     Delete,
+    /// Cmd/Ctrl+G, Edit > Group: the selected parts become one assembly.
+    Group,
+    /// Shift+Cmd/Ctrl+G, Edit > Ungroup: the selected assembly instance goes back to ordinary parts.
+    Ungroup,
+    /// File > Import assemblies… and its window.
+    Import(import::Message),
+    /// The window gained focus: the assemblies library is looked at again (another window may have saved to it).
+    Focused,
     /// Undo the last document step.
     Undo,
     /// Redo the last undone step.
@@ -168,6 +176,8 @@ pub(super) fn shortcut(press: &KeyPress) -> Option<Message> {
                 ("s", false) => Some(Message::Save),
                 ("s", true) => Some(Message::SaveAs),
                 ("e", false) => Some(Message::Example),
+                ("g", false) => Some(Message::Group),
+                ("g", true) => Some(Message::Ungroup),
                 ("l", false) => Some(Message::Chrome(chrome::Message::NewConfiguration)),
                 ("p", false) => Some(Message::Print(print::Message::Open)),
                 (",", false) => Some(Message::Prefs(prefs::Message::Show)),

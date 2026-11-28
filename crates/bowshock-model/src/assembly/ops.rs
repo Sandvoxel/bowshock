@@ -173,6 +173,12 @@ impl Rocket {
         self.instance(instance).map_or_else(Vec::new, |i| i.members.values().copied().filter(|&id| self.kind_of(id).is_some()).collect())
     }
 
+    /// Whether node `index` of the core stack lies between two members of one instance: nothing is inserted inside an instance.
+    pub fn inside_instance(&self, index: usize) -> bool {
+        let (Some(before), Some(after)) = (index.checked_sub(1).and_then(|i| self.parts.get(i)), self.parts.get(index)) else { return false };
+        self.instance_of(before.id).is_some_and(|a| self.instance_of(after.id).is_some_and(|b| a.id == b.id))
+    }
+
     /// The stand-in host tube of a document made by [`AssemblyDef::to_rocket`] for an internal or surface assembly.
     pub fn stand_in(&self) -> Option<PartId> {
         self.stand_in
@@ -288,6 +294,23 @@ impl Rocket {
         let fresh = def.identity.clone();
         self.assemblies.push(def);
         Ok(fresh)
+    }
+
+    /// Renames a definition. The name is part of the definition, so its version goes up by one (and with it the version every
+    /// instance records: their members are unchanged, so they are of the new version). The same name again changes nothing.
+    ///
+    /// # Errors
+    /// [`NoSuchAssembly`](AssemblyError::NoSuchAssembly).
+    pub fn rename_assembly(&mut self, identity: &AssemblyId, name: &str) -> Result<(), AssemblyError> {
+        let def = self.assemblies.iter_mut().find(|d| &d.identity == identity).ok_or_else(|| AssemblyError::NoSuchAssembly(identity.clone()))?;
+        if def.name == name {
+            return Ok(());
+        }
+        def.name = name.to_string();
+        def.version += 1;
+        let version = def.version;
+        self.instances.iter_mut().filter(|i| &i.assembly == identity).for_each(|i| i.version = version);
+        Ok(())
     }
 
     /// Removes a definition that has no instance.

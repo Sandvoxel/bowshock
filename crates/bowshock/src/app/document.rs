@@ -358,6 +358,12 @@ impl Document {
         Ok(())
     }
 
+    /// Marks the document as saved (no unsaved changes) without writing it: what a save that went elsewhere (an assembly written to
+    /// its library file) does.
+    pub fn mark_saved(&mut self) {
+        self.dirty = false;
+    }
+
     /// Writes the document to its path.
     pub fn save(&mut self) -> Result<(), DocError> {
         let path = self.path.clone().ok_or(DocError::NoPath)?;

@@ -1,7 +1,7 @@
 //! The lanes' data: the rocket turned into bars in stations (metres from the tip), sub-rows, stage marks and the mass profile.
 //! Pure: no widgets and no pixels (those are `geometry` and `canvas`), so the packing and the numbers are unit-tested.
 
-use bowshock_model::{ConfigId, InternalKind, PartClass, PartId, PartKind, PartRef, RadialKind, RadialPart, Rocket, Stage, System};
+use bowshock_model::{ConfigId, FragmentKind, InstanceId, InternalKind, PartClass, PartId, PartKind, PartRef, RadialKind, RadialPart, Rocket, Stage, System};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{find_motor, Phase};
 
@@ -71,6 +71,36 @@ pub fn pod_label(pod: &RadialPart) -> String {
         format!("{base} ×{}", pod.count)
     } else {
         base
+    }
+}
+
+/// One use of an assembly: the stretch of the axis its members span, drawn as a band behind them (see `canvas::draw_groups`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    /// The instance.
+    pub instance: InstanceId,
+    /// The definition's name (`Assembly 1`).
+    pub name: String,
+    /// How many instances of that definition the document holds (the tag says `×2` from two).
+    pub copies: usize,
+    /// Stack, surface or internal.
+    pub kind: FragmentKind,
+    /// The members, ids of the document's parts.
+    pub members: Vec<PartId>,
+    /// Station of the fore edge of the first member.
+    pub start: f64,
+    /// Station of the aft edge of the last member.
+    pub end: f64,
+}
+
+impl Group {
+    /// The tag of the band: the name, and `×N` when the definition is placed more than once.
+    pub fn label(&self) -> String {
+        if self.copies > 1 {
+            format!("{} ×{}", self.name, self.copies)
+        } else {
+            self.name.clone()
+        }
     }
 }
 
@@ -229,6 +259,8 @@ pub struct Scene {
     pub lanes: Vec<Lane>,
     /// Every bar.
     pub bars: Vec<Bar>,
+    /// One group per assembly instance with bars.
+    pub groups: Vec<Group>,
     /// Harness lines.
     pub harness: Vec<Harness>,
     /// Separations (one per stage joint).
@@ -262,6 +294,34 @@ fn is_disc(kind: &InternalKind) -> bool {
 /// Whether an internal kind has a length to drag.
 fn internal_resizable(kind: &InternalKind) -> bool {
     !is_disc(kind)
+}
+
+/// The group of each assembly instance: its members' bars, from the first station to the last.
+fn groups(rocket: &Rocket, bars: &[Bar]) -> Vec<Group> {
+    rocket
+        .instances()
+        .iter()
+        .filter_map(|inst| {
+            let members = rocket.members(inst.id);
+            let spans: Vec<(f64, f64)> =
+                bars.iter().filter(|b| !b.alt && !b.shoulder && matches!(b.key, BarKey::Part(id) if members.contains(&id))).map(|b| (b.start, b.end)).collect();
+            if spans.is_empty() {
+                return None;
+            }
+            let start = spans.iter().map(|s| s.0).fold(f64::INFINITY, f64::min);
+            let end = spans.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
+            let def = rocket.assembly(&inst.assembly)?;
+            Some(Group {
+                instance: inst.id,
+                name: def.name.clone(),
+                copies: rocket.instances_of(&inst.assembly).count(),
+                kind: def.kind(),
+                members,
+                start,
+                end,
+            })
+        })
+        .collect()
 }
 
 impl Scene {
@@ -516,7 +576,8 @@ impl Scene {
         let mass = mass_profile(rocket, &bars, length);
         // The lanes reach as far aft as anything does: a pod (or its motor) may stand past the core's tail.
         let reach = bars.iter().filter(|b| !b.alt).map(|b| b.end).fold(length, f64::max);
-        Scene { length: reach, lanes, bars, harness, seps, dropped_from, marks: None, was: None, mass, other_cgs: Vec::new() }
+        let groups = groups(rocket, &bars);
+        Scene { length: reach, lanes, bars, groups, harness, seps, dropped_from, marks: None, was: None, mass, other_cgs: Vec::new() }
     }
 
     /// The bar `key` stands for.
@@ -853,6 +914,22 @@ mod pod_tests {
         let db = MotorDb::bundled();
         let stages = rocket.stages();
         Scene::build(&Inputs { rocket, stages: &stages, phase: Phase::Full, motors: &db, units: UnitSystem::MM_G_S, compare: false })
+    }
+
+    #[test]
+    fn an_assembly_instance_is_one_group_spanning_its_members_bars() {
+        let (mut rocket, _, tube, ..) = with_pods();
+        assert!(build(&rocket).groups.is_empty());
+        let instance = rocket.group(&[tube], "Booster").expect("groups");
+        let scene = build(&rocket);
+        assert_eq!(scene.groups.len(), 1);
+        let group = &scene.groups[0];
+        assert_eq!((group.instance, group.name.as_str(), group.copies, group.label().as_str()), (instance, "Booster", 1, "Booster"));
+        assert_eq!(group.members, rocket.members(instance));
+        let spans: Vec<(f64, f64)> = group.members.iter().filter_map(|&id| scene.part_bar(id)).map(|b| (b.start, b.end)).collect();
+        assert!(!spans.is_empty());
+        assert!((group.start - spans.iter().map(|s| s.0).fold(f64::INFINITY, f64::min)).abs() < 1e-9);
+        assert!((group.end - spans.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max)).abs() < 1e-9);
     }
 
     #[test]

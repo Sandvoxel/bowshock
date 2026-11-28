@@ -39,9 +39,10 @@ use crate::tokens::LANE_H;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use canvas::{Carry, Lanes};
-use edit::End;
+pub use edit::End;
 use geometry::{Zoom, RULER_H};
-use scene::{BarKey, Inputs, Marks, OtherCg, Scene};
+pub use scene::BarKey;
+use scene::{Inputs, Marks, OtherCg, Scene};
 
 /// Height of the lanes pane: fixed, whatever is in it ([`LANES_H`](crate::tokens::LANES_H)), or just the ruler when collapsed.
 pub fn height(collapsed: bool) -> f32 {
@@ -162,6 +163,7 @@ impl State {
             Message::OpenConfigMenu => return Task::done(app::Message::Chrome(chrome::Message::ToggleConfigMenu)),
             // A double click selects the part and turns the viewport square-on to it.
             Message::Focus(id) => return Task::done(app::Message::Viewport(viewport::Message::Focus(id))),
+            Message::MoveTo { id, .. } | Message::ResizeTo { id, .. } | Message::GrabAxial(id, _) if app::assembly::refuse_member(ctx, id) => {}
             Message::MoveTo { id, start } => match edit::refusal(ctx.doc.rocket(), id, start) {
                 Some(reason) => ctx.notify(reason),
                 None => {
@@ -335,7 +337,7 @@ fn carry_at(ctx: &mut Ctx, start: f64) {
             d.target = target;
         }
     } else if let Some(d) = &ctx.drag.internal {
-        let target = edit::internal_landing(rocket, d.kind.extent(), start).map(|(parent, offset)| drag::InternalTarget { parent, offset });
+        let target = edit::internal_landing(rocket, &d.kind, start).map(|(parent, offset)| drag::InternalTarget { parent, offset });
         if let Some(d) = ctx.drag.internal.as_mut() {
             d.target = target;
         }

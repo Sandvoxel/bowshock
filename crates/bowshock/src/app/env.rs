@@ -35,9 +35,25 @@ pub struct Env {
     /// Fetch the motors a loaded document needs from ThrustCurve.org: in the windowed app, and in a headless run or a test only
     /// when `BOWSHOCK_THRUSTCURVE_API` names an endpoint explicitly.
     pub fetch_motors: bool,
+    /// `BOWSHOCK_ASSEMBLIES_DIR`, else `~/.config/bowshock/assemblies/` in the windowed app: the assemblies library (`None`: no
+    /// library at all, as in a headless drive run).
+    pub assemblies_dir: Option<PathBuf>,
+    /// `BOWSHOCK_IMPORT_FILE`: answers the file dialog of File > Import assemblies… (a drive script cannot pick a file).
+    pub import_file: Option<PathBuf>,
+    /// Editing an assembly starts a second Bowshock on its file (the windowed app); headless runs and tests open it in this window.
+    pub spawn_windows: bool,
     /// `BOWSHOCK_CAPTURE_PNG`: where the 4K capture is written.
     #[cfg(test)]
     pub capture_png: Option<PathBuf>,
+}
+
+/// A document named on the command line (`bowshock <file>`; how a second window is started on an assembly to edit). It wins over
+/// `BOWSHOCK_OPEN`.
+static CLI_OPEN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Records the document named on the command line; call once, before the app starts.
+pub fn set_cli_open(path: PathBuf) {
+    let _ = CLI_OPEN.set(path);
 }
 
 /// `shift`, `alt`, `ctrl` joined by `+`; anything else is ignored.
@@ -72,7 +88,7 @@ impl Env {
         Env {
             animate,
             freeze_flash: std::env::var_os("BOWSHOCK_FREEZE_FLASH").is_some(),
-            open_path: var("BOWSHOCK_OPEN").map(PathBuf::from),
+            open_path: CLI_OPEN.get().cloned().or_else(|| var("BOWSHOCK_OPEN").map(PathBuf::from)),
             drive_tab: std::env::var_os("BOWSHOCK_DRIVE_TAB").is_some(),
             drive_modifiers: parse_drive_modifiers(&std::env::var("BOWSHOCK_DRIVE_MODIFIERS").unwrap_or_default()),
             export_file: var("BOWSHOCK_EXPORT_FILE").map(PathBuf::from),
@@ -89,6 +105,11 @@ impl Env {
             presets_dir: var("BOWSHOCK_PRESETS_DIR").map(PathBuf::from).or_else(|| config_file("presets")),
             thrustcurve_api: std::env::var("BOWSHOCK_THRUSTCURVE_API").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             fetch_motors: animate || std::env::var("BOWSHOCK_THRUSTCURVE_API").is_ok_and(|v| !v.trim().is_empty()),
+            // Like the settings: a headless `bowshock drive` keeps no library (a script must not write into the user's), unless
+            // `BOWSHOCK_ASSEMBLIES_DIR` names one.
+            assemblies_dir: var("BOWSHOCK_ASSEMBLIES_DIR").map(PathBuf::from).or_else(|| if animate { config_file("assemblies") } else { None }),
+            import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
+            spawn_windows: animate,
             #[cfg(test)]
             capture_png: var("BOWSHOCK_CAPTURE_PNG").map(PathBuf::from),
         }
@@ -112,6 +133,9 @@ impl Env {
             presets_dir: None,
             thrustcurve_api: None,
             fetch_motors: false,
+            assemblies_dir: None,
+            import_file: None,
+            spawn_windows: false,
             #[cfg(test)]
             capture_png: None,
         }
@@ -130,6 +154,7 @@ mod tests {
         assert!(env.open_path.is_none() && env.export_file.is_none() && env.compare_file.is_none());
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
         assert!(env.thrustcurve_api.is_none() && !env.fetch_motors && env.capture_png.is_none());
+        assert!(env.assemblies_dir.is_none() && env.import_file.is_none() && !env.spawn_windows);
     }
 
     #[test]

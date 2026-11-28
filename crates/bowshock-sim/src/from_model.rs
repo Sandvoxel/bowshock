@@ -915,6 +915,46 @@ fn thrust_to_weight(rocket: &Rocket, motors: &MotorDb) -> Option<f64> {
     (thrust > 0.0 && mass > 0.0).then_some(thrust / (mass * G0))
 }
 
+/// A coupler holds two sections together only if it goes at least one body diameter into each tube it joins: its own tube, and the
+/// section next to it that it sticks out into. One warning per short side.
+fn coupler_warnings(rocket: &Rocket) -> Vec<Warning> {
+    let mut out = Vec::new();
+    let parts = rocket.parts();
+    for coupler in rocket.internals().iter().filter(|p| matches!(p.kind, model::InternalKind::Coupler { .. })) {
+        let Some(index) = rocket.index_of(coupler.parent) else { continue };
+        let tube = &parts[index];
+        let (length, extent) = (tube.kind.length(), coupler.kind.extent());
+        let (fore, aft) = (coupler.offset, coupler.offset + extent);
+        // How far it is in its own tube, and how far it sticks out of each end (into the neighbour there, if there is one).
+        let mut sides = vec![(aft.min(length) - fore.max(0.0), tube)];
+        if fore < 0.0 {
+            if let Some(prev) = index.checked_sub(1).and_then(|i| parts.get(i)) {
+                sides.push(((-fore).min(prev.kind.length()), prev));
+            }
+        }
+        if aft > length {
+            if let Some(next) = parts.get(index + 1) {
+                sides.push(((aft - length).min(next.kind.length()), next));
+            }
+        }
+        for (depth, part) in sides {
+            let diameter = part.kind.fore_diameter().max(part.kind.aft_diameter());
+            if diameter > 0.0 && depth + FIT_TOL < diameter {
+                let name = part.name.clone().unwrap_or_else(|| part.kind.name().to_lowercase());
+                out.push(
+                    Warning::new(
+                        Level::Warn,
+                        format!("Coupler short · {} into {name} (min {:.1}, one diameter)", mm(depth.max(0.0)), diameter * 1000.0),
+                        Some(coupler.id),
+                    )
+                    .at(model::Dim::Length),
+                );
+            }
+        }
+    }
+    out
+}
+
 /// The health list of the rocket's active configuration, worst first within each topic: stability (judged from `balance`,
 /// normally the liftoff balance of the phase on show), missing nose, motors (none, unknown, wider or longer than the mount,
 /// clusters of which only the first flies, stages left empty), staging (no joint behind the upper motor), recovery (none, or
@@ -1005,6 +1045,8 @@ pub fn warnings(rocket: &Rocket, motors: &MotorDb, balance: &Balance) -> Vec<War
         }
     }
 
+    out.extend(coupler_warnings(rocket));
+
     // Staging.
     for (_, issue) in rocket.stage_issues() {
         let StageIssue::NoJoint { tube, station } = issue;
@@ -1050,4 +1092,32 @@ pub fn warnings(rocket: &Rocket, motors: &MotorDb, balance: &Balance) -> Vec<War
         }
     }
     out
+}
+
+#[cfg(test)]
+mod coupler_tests {
+    use super::*;
+    use bowshock_model::{InternalKind, NoseShape, PartKind};
+
+    fn couplers(length: f64, at: f64) -> Vec<String> {
+        let mut r = Rocket::default();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+        let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length }).unwrap();
+        r.move_internal(id, upper, at).unwrap();
+        coupler_warnings(&r).into_iter().map(|w| w.message).collect()
+    }
+
+    #[test]
+    fn a_coupler_must_go_one_diameter_into_each_tube_it_joins() {
+        // 0.2 m straddling the joint: 100 mm into each Ø100 tube, fine.
+        assert!(couplers(0.2, 0.4).is_empty());
+        // 0.1 m straddling: 50 mm into each, short on both sides.
+        assert_eq!(couplers(0.1, 0.45).len(), 2);
+        // 0.2 m with only 40 mm in the upper tube: short there, fine in the lower one.
+        let w = couplers(0.2, 0.46);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].starts_with("Coupler short · 40.0 mm into body tube"), "{w:?}");
+    }
 }

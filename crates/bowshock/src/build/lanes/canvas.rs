@@ -12,7 +12,7 @@ use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer
 use super::edit::{self, End, SNAP_PX};
 use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, FOOTER_H, LABEL_W, RULER_H};
 use super::pods::{self, PodLayout};
-use super::scene::{describe, Bar, BarKey, Scene, MASS_BIN};
+use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
 use super::Message;
 use crate::app::{ui, Selection};
 use crate::theme::{self, MONO, SANS};
@@ -784,6 +784,7 @@ impl Lanes<'_> {
                 f.stroke(&Path::line(Point::new(a, y), Point::new(b, y)), dotted(t.sys_recovery));
             }
         }
+        self.draw_groups(f, t, rows, axis, state, false);
         self.draw_pod_lines(f, t, rows, pods);
         let ghost = self.carry.as_ref().and_then(|c| self.ghost_rect(c, axis, rows, state));
         let paint = Paint { t, axis, rows, ghost, moving: if let Mode::Moving { id, .. } | Mode::Resizing { id, .. } = state.mode { Some(id) } else { None } };
@@ -798,6 +799,7 @@ impl Lanes<'_> {
         // Drag feedback.
         let f = over;
         self.draw_pod_labels(f, t, rows, pods);
+        self.draw_groups(f, t, rows, axis, state, true);
         let moving = match state.mode {
             Mode::Moving { id, .. } | Mode::Resizing { id, .. } => self.scene.part_bar(id),
             _ => None,
@@ -1300,6 +1302,62 @@ impl Lanes<'_> {
             }
         }
         boxes
+    }
+
+    /// The pixel box of a group: its members' bars across the lanes they stand in, a little outside them.
+    fn group_rect(&self, group: &Group, rows: &[LaneBox], axis: &Axis) -> Option<Rectangle> {
+        let rects: Vec<Rectangle> = self
+            .scene
+            .bars
+            .iter()
+            .filter(|b| !b.alt && !b.shoulder && matches!(b.key, BarKey::Part(id) if group.members.contains(&id)))
+            .filter_map(|b| geometry::bar_rect(b, rows, axis))
+            .collect();
+        let first = *rects.first()?;
+        let (x0, y0, x1, y1) = rects.iter().fold((first.x, first.y, first.x + first.width, first.y + first.height), |a, r| {
+            (a.0.min(r.x), a.1.min(r.y), a.2.max(r.x + r.width), a.3.max(r.y + r.height))
+        });
+        let x0 = (x0 - 3.0).max(LABEL_W);
+        Some(Rectangle { x: x0, y: y0 - 3.0, width: (x1 + 3.0 - x0).max(1.0), height: y1 - y0 + 6.0 })
+    }
+
+    /// Whether the cursor is on a member of `group`.
+    fn group_hovered(&self, group: &Group, state: &Interaction) -> bool {
+        matches!(state.over, Some(Over::Bar(hit)) if group.members.contains(&hit.key.part()))
+    }
+
+    /// The assembly instances: a soft rounded band behind the members' bars (the `label` pass draws its name tag on top, centred on
+    /// the band's top edge). The band is accent at a low alpha, stronger while the instance is selected or hovered.
+    fn draw_groups(&self, f: &mut Frame, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction, label: bool) {
+        for group in &self.scene.groups {
+            let Some(rect) = self.group_rect(group, rows, axis) else { continue };
+            let selected = group.members.iter().any(|m| self.parts.contains(m));
+            let hot = selected || self.group_hovered(group, state);
+            let dropped = self.scene.dropped_from.is_some_and(|from| group.start >= from - 1e-6);
+            if !label {
+                let path =
+                    Path::rounded_rectangle(Point::new(rect.x + 0.5, rect.y + 0.5), Size::new((rect.width - 1.0).max(1.0), rect.height - 1.0), 4.0.into());
+                f.fill(&path, faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped));
+                let edge = if selected {
+                    t.accent
+                } else if hot {
+                    t.accent.scale_alpha(0.6)
+                } else {
+                    t.accent.scale_alpha(0.3)
+                };
+                f.stroke(&path, Stroke::default().with_color(faded(edge, dropped)).with_width(1.0));
+            } else {
+                let text = group.label();
+                let w = mono_w(text.chars().count(), TEXT_SMALL) + 10.0;
+                if w > rect.width - 8.0 {
+                    continue;
+                }
+                let tag = Rectangle { x: rect.x + 6.0, y: rect.y - 6.0, width: w, height: 12.0 };
+                let ink = if hot { t.accent } else { t.ink_muted };
+                f.fill_rectangle(tag.position(), tag.size(), t.bg_200);
+                put(f, &text, Point::new(tag.x + 5.0, tag.y + 6.0), faded(ink, dropped), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+            }
+        }
     }
 
     /// The bracket that ties a pod's parts in one lane together: a thin line over the top of their bars with a tick down at each
