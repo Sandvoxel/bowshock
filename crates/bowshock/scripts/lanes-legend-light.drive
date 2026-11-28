@@ -1,0 +1,12 @@
+# Legend filter in the light theme, with a hidden-system part selected (it keeps its label).
+viewport 1280x800
+scale 1
+click "Prefs"
+click "Light"
+click "Done"
+click (779, 62)
+move (913, 48)
+screenshot recovery-off-light.png
+click (828, 400)
+move (640, 400)
+screenshot selected-hidden-light.png
