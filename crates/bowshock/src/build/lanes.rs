@@ -19,6 +19,7 @@
 
 mod canvas;
 mod edit;
+mod filter;
 mod geometry;
 mod menu;
 mod pen;
@@ -117,6 +118,8 @@ pub enum Message {
     },
     /// An entry of the add menu.
     Add(usize),
+    /// A click on a legend entry: hides or shows that system (`true`: Shift held, show only it).
+    Legend(System, bool),
     /// `L`: collapse to the ruler / expand.
     ToggleCollapsed,
     /// `M`: pin the mass shading.
@@ -135,6 +138,8 @@ struct OtherCache {
 pub struct State {
     collapsed: bool,
     pinned: bool,
+    /// Which systems the legend has hidden.
+    filter: filter::Filter,
     /// The user's zoom and pan of the whole-rocket fit.
     zoom: Zoom,
     menu: Option<menu::Open>,
@@ -202,6 +207,13 @@ impl State {
             Message::Add(index) => {
                 if let Some(open) = self.menu.take() {
                     menu::add(ctx, open.system, open.station, index);
+                }
+            }
+            Message::Legend(system, solo) => {
+                if solo {
+                    self.filter.solo(system);
+                } else {
+                    self.filter.toggle(system);
                 }
             }
             Message::ToggleCollapsed => self.collapsed = !self.collapsed,
@@ -283,6 +295,7 @@ impl State {
             show: (ctx.show_cg, ctx.show_cp),
             carry,
             pinned: self.pinned,
+            filter: self.filter,
             collapsed: self.collapsed,
             lane_h: geometry::TRACK_H,
             drive_modifiers: ctx.env.drive_modifiers,

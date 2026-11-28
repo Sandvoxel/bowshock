@@ -15,6 +15,7 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path,
 use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::edit::{self, End, SNAP_PX};
+use super::filter::{Filter, ALL};
 use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, GUTTER, LABEL_W, RULER_H};
 use super::pen::{flip, swap, Pen};
 use super::pods::{self, PodLayout};
@@ -64,6 +65,8 @@ enum Over {
     CgTick(usize),
     /// A part's name in the name column.
     Name(BarKey),
+    /// A legend entry.
+    Legend(System),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -124,6 +127,8 @@ pub struct Lanes<'a> {
     pub carry: Option<Carry>,
     /// Mass shading pinned on with `M`.
     pub pinned: bool,
+    /// The systems the legend shows.
+    pub filter: Filter,
     /// Only the ruler.
     pub collapsed: bool,
     /// Lane height (28 px at full size).
@@ -409,13 +414,16 @@ impl Lanes<'_> {
         };
         let mut raw: Vec<(NameKind, f32, Option<f32>)> = Vec::new();
         for (i, group) in self.scene.groups.iter().enumerate() {
+            if !self.group_shown(group) {
+                continue;
+            }
             if let Some(rect) = self.group_rect(group, rows, axis) {
                 if rect.x + rect.width > LABEL_W && rect.x < size.width {
                     raw.push((NameKind::Group(i), rect.x.max(LABEL_W) - 0.01, Some(rect.y + rect.height)));
                 }
             }
         }
-        for bar in self.scene.bars.iter().filter(|b| !b.alt && !b.shoulder) {
+        for bar in self.scene.bars.iter().filter(|b| !b.alt && !b.shoulder && !self.muted(b)) {
             let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
             if let Some(anchor) = visible(rect.x, rect.x + rect.width) {
                 raw.push((NameKind::Bar(bar.key), anchor, Some(rect.y + rect.height)));
@@ -439,6 +447,39 @@ impl Lanes<'_> {
         let at = geometry::spread(&anchors, NAME_H, LABEL_W + NAME_H / 2.0 + 2.0, size.width - NAME_H / 2.0 - 2.0);
         names.entries = raw.into_iter().zip(at).map(|((kind, anchor, from), at)| Name { kind, anchor, at, from }).collect();
         names
+    }
+
+    /// Whether the legend has greyed `bar` out: its system is hidden and it is not selected (a selected part is always shown).
+    fn muted(&self, bar: &Bar) -> bool {
+        !self.filter.shows(bar.system) && !self.parts.contains(&bar.part())
+    }
+
+    /// Whether an assembly's heading is shown: any of its members is.
+    fn group_shown(&self, group: &Group) -> bool {
+        !self.filter.active()
+            || self.scene.bars.iter().any(|b| !b.alt && !b.shoulder && matches!(b.key, BarKey::Part(id) if group.members.contains(&id)) && !self.muted(b))
+    }
+
+    /// The legend's entries and their boxes in screen space, wrapped to `across` px.
+    fn legend_boxes(across: f32) -> Vec<(System, Rectangle)> {
+        let (mut x, mut y) = (RULER_H + 6.0, 9.0);
+        let mut out = Vec::new();
+        for system in ALL {
+            let w = 12.0 + text_w(lane_name(system), TEXT_SMALL, SANS);
+            if x + w > across - 4.0 && x > RULER_H + 6.0 {
+                x = RULER_H + 6.0;
+                y += NAME_H;
+            }
+            out.push((system, Rectangle { x: x - 3.0, y: y - NAME_H / 2.0, width: w + 6.0, height: NAME_H }));
+            x += w + 10.0;
+        }
+        out
+    }
+
+    /// The legend entry at `p` (lane space), if any.
+    fn legend_at(p: Point, across: f32) -> Option<System> {
+        let s = swap(p);
+        Self::legend_boxes(across).into_iter().find(|(_, r)| r.contains(s)).map(|(system, _)| system)
     }
 
     /// The part under the cursor, or whose name is: it and its name are drawn highlighted together.
@@ -470,6 +511,9 @@ impl Lanes<'_> {
     }
 
     fn over(&self, axis: &Axis, rows: &[LaneBox], pods: &PodLayout, p: Point, size: Size) -> Option<Over> {
+        if let Some(system) = Self::legend_at(p, size.height) {
+            return Some(Over::Legend(system));
+        }
         let names = self.names(axis, rows, size);
         if let Some(n) = names.hit(p) {
             match n.kind {
@@ -743,7 +787,7 @@ impl canvas::Program<Message> for Lanes<'_> {
         column.fill_rectangle(Point::new(0.0, RULER_H - 1.0), Size::new(size.width, 1.0), t.line_100);
         let heading = if busy { "MASS".to_string() } else { unit.symbol.to_uppercase() };
         put(&mut column, &heading, Point::new(LABEL_W / 2.0, RULER_H / 2.0), t.ink_faint, 10.0, MONO, Alignment::Center, alignment::Vertical::Center);
-        self.draw_legend(&mut column, t, size.height);
+        self.draw_legend(&mut column, t, size.height, state);
         vec![base_frame.into_geometry(), thin_frame.into_geometry(), over_frame.into_geometry(), column_frame.into_geometry()]
     }
 
@@ -756,7 +800,7 @@ impl canvas::Program<Message> for Lanes<'_> {
             (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingVertically,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
             (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
-            (_, Some(Over::CgLabel | Over::Pod(_) | Over::Name(_))) => mouse::Interaction::Pointer,
+            (_, Some(Over::CgLabel | Over::Pod(_) | Over::Name(_) | Over::Legend(_))) => mouse::Interaction::Pointer,
             _ => mouse::Interaction::default(),
         }
     }
@@ -810,6 +854,11 @@ impl Lanes<'_> {
         let (bounds_width, tracks) = (size.width, geometry::tracks_end(rows));
         let now = Instant::now();
         let double = |key: Option<BarKey>| state.last_click.is_some_and(|(at, k)| k == key && now.duration_since(at) <= DOUBLE_CLICK);
+        if let Some(system) = Self::legend_at(p, size.height) {
+            state.last_click = None;
+            let solo = state.modifiers.unwrap_or(self.drive_modifiers).shift();
+            return Some(Action::publish(Message::Legend(system, solo)).and_capture());
+        }
         if p.y < RULER_H && p.x >= bounds_width - CARET_W {
             return Some(Action::publish(Message::ToggleCollapsed).and_capture());
         }
@@ -917,7 +966,8 @@ impl Lanes<'_> {
         // The tracks: a faint wash of each system's colour with a hairline under it.
         for lane in rows {
             let (_, edge) = lane_colors(t, lane.lane.system);
-            f.fill_rectangle(Point::new(LABEL_W, lane.y), Size::new(size.width - LABEL_W, lane.h), edge.scale_alpha(0.07));
+            let wash = if self.filter.shows(lane.lane.system) { edge.scale_alpha(0.07) } else { t.ink_faint.scale_alpha(0.06) };
+            f.fill_rectangle(Point::new(LABEL_W, lane.y), Size::new(size.width - LABEL_W, lane.h), wash);
             f.fill_rectangle(Point::new(LABEL_W, lane.y + lane.h - 1.0), Size::new(size.width - LABEL_W, 1.0), t.line_100);
         }
 
@@ -965,7 +1015,7 @@ impl Lanes<'_> {
         self.draw_pod_labels(f, t, rows, pods);
         self.draw_groups(f, t, rows, axis, state, true);
         // The hovered part (by its bar or its name) is outlined, as its name and leader are lit.
-        if let Some(rect) = Self::hot_key(state).and_then(|k| self.scene.bar(k)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
+        if let Some(rect) = Self::hot_key(state).and_then(|k| self.scene.bar(k)).filter(|b| !self.muted(b)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
             let grown = Rectangle { x: rect.x - 1.0, y: rect.y - 1.0, width: rect.width + 2.0, height: rect.height + 2.0 };
             outline(f, grown, Stroke::default().with_color(t.ink).with_width(1.5));
         }
@@ -1051,7 +1101,7 @@ impl Lanes<'_> {
                     .iter()
                     .find(|s| s.stage == stage)
                     .map(|s| format!("{} | {} · {}", s.upper, s.lower, ui::bare(s.station, Quantity::Length, self.units))),
-                Over::CgLabel | Over::Name(_) => None,
+                Over::CgLabel | Over::Name(_) | Over::Legend(_) => None,
             };
             if let Some(text) = text {
                 // The tag never covers a bar (so never a bar's label) nor the header: over a bar it tries just above that bar, then
@@ -1116,6 +1166,12 @@ impl Lanes<'_> {
 
     fn draw_bar(&self, f: &mut Pen, paint: &Paint, bar: &Bar, rect: Rectangle) {
         let Paint { t, axis, rows, moving, .. } = *paint;
+        if self.muted(bar) {
+            // Greyed out by the legend: a low-alpha neutral block, no system colour and no text.
+            f.fill_rectangle(rect.position(), rect.size(), t.ink_faint.scale_alpha(0.14));
+            outline(f, rect, Stroke::default().with_color(t.ink_faint.scale_alpha(0.4)).with_width(1.0));
+            return;
+        }
         let dim = |c: Color| faded(c, bar.dropped);
         let (fill, edge) = lane_colors(t, bar.system);
         let selected = self.parts.contains(&bar.part()) && !bar.alt;
@@ -1264,7 +1320,7 @@ impl Lanes<'_> {
     /// are broken around.
     fn label_boxes(&self, axis: &Axis, rows: &[LaneBox]) -> Vec<Rectangle> {
         let mut boxes = Vec::new();
-        for bar in self.scene.bars.iter().filter(|b| !b.thin && !b.alt && !b.dashed) {
+        for bar in self.scene.bars.iter().filter(|b| !b.thin && !b.alt && !b.dashed && !self.muted(b)) {
             let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
             for line in self.label_lines(bar, rect, axis).0 {
                 let w = match line.ink {
@@ -1371,21 +1427,29 @@ impl Lanes<'_> {
     }
 
     /// The legend: a swatch and the full name of each system, wrapped to the panel's breadth, in the strip above the nose.
-    fn draw_legend(&self, f: &mut Pen, t: &Tokens, across: f32) {
-        let (mut x, mut y) = (RULER_H + 6.0, 9.0);
-        for system in [System::Structure, System::Aero, System::Propulsion, System::Recovery, System::Avionics] {
-            let name = lane_name(system);
-            let w = 12.0 + text_w(name, TEXT_SMALL, SANS);
-            if x + w > across - 4.0 && x > RULER_H + 6.0 {
-                x = RULER_H + 6.0;
-                y += NAME_H;
+    fn draw_legend(&self, f: &mut Pen, t: &Tokens, across: f32, state: &Interaction) {
+        for (system, r) in Self::legend_boxes(across) {
+            let on = self.filter.shows(system);
+            let hover = state.over == Some(Over::Legend(system));
+            if hover {
+                f.screen().fill_rectangle(r.position(), r.size(), t.bg_300);
             }
             let (fill, edge) = lane_colors(t, system);
+            let (x, y) = (r.x + 3.0, r.y + NAME_H / 2.0);
             let swatch = Rectangle { x, y: y - 4.0, width: 8.0, height: 8.0 };
-            f.screen().fill_rectangle(swatch.position(), swatch.size(), fill);
-            f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(edge).with_width(1.0));
-            put(f, name, Point::new(y, x + 12.0), t.ink_muted, TEXT_SMALL, SANS, Alignment::Left, alignment::Vertical::Center);
-            x += w + 10.0;
+            if on {
+                f.screen().fill_rectangle(swatch.position(), swatch.size(), fill);
+                f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(edge).with_width(1.0));
+            } else {
+                let grey = t.ink_faint.scale_alpha(0.7);
+                f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(grey).with_width(1.0));
+            }
+            let ink = match (on, hover) {
+                (false, _) => t.ink_faint.scale_alpha(0.7),
+                (true, true) => t.ink,
+                (true, false) => t.ink_muted,
+            };
+            put(f, lane_name(system), Point::new(y, x + 12.0), ink, TEXT_SMALL, SANS, Alignment::Left, alignment::Vertical::Center);
         }
     }
 
@@ -1566,5 +1630,86 @@ fn hang_tags(f: &mut Pen, across: f32, along: f32, lines: &[&str], fg: Color, bg
     for (i, text) in lines.iter().enumerate() {
         let y = (along - 11.0 - 16.0 * (n - 1 - i) as f32).max(LABEL_W + 9.0 + 16.0 * i as f32);
         tag(f.screen(), across, y, text, fg, bg, None, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::build::lanes::scene::Inputs;
+    use bowshock_motors::MotorDb;
+    use bowshock_sim::from_model::Phase;
+
+    fn lanes(rocket: &Rocket, filter: Filter) -> Lanes<'_> {
+        let db = MotorDb::bundled();
+        let stages = rocket.stages();
+        let scene = Scene::build(&Inputs { rocket, stages: &stages, phase: Phase::Full, motors: &db, units: UnitSystem::MM_G_S, compare: false });
+        Lanes {
+            scene,
+            rocket,
+            zoom: Zoom::default(),
+            units: UnitSystem::MM_G_S,
+            selection: Selection::None,
+            parts: Vec::new(),
+            flash: None,
+            show: (true, true),
+            carry: None,
+            pinned: false,
+            filter,
+            collapsed: false,
+            lane_h: geometry::TRACK_H,
+            drive_modifiers: keyboard::Modifiers::empty(),
+        }
+    }
+
+    fn labelled(l: &Lanes, size: Size) -> Vec<(BarKey, f32)> {
+        let axis = l.axis(size.width);
+        let pods = l.pod_layout(&axis, size.width);
+        let rows = l.rows(&pods, size.height);
+        l.names(&axis, &rows, size).entries.iter().filter_map(|n| if let NameKind::Bar(k) = n.kind { Some((k, n.at)) } else { None }).collect()
+    }
+
+    fn example() -> Rocket {
+        Rocket::from_bytes(include_bytes!("../../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
+    }
+
+    #[test]
+    fn hidden_systems_lose_their_labels_and_the_rest_close_up() {
+        let rocket = example();
+        let size = Size::new(700.0, 250.0);
+        let all = labelled(&lanes(&rocket, Filter::default()), size);
+        let mut filter = Filter::default();
+        filter.toggle(System::Recovery);
+        let some = lanes(&rocket, filter);
+        let shown = labelled(&some, size);
+        assert!(shown.len() < all.len());
+        for (key, _) in &shown {
+            assert_ne!(some.scene.bar(*key).unwrap().system, System::Recovery);
+        }
+        for (key, _) in &all {
+            let hidden = some.scene.bar(*key).unwrap().system == System::Recovery;
+            assert_eq!(shown.iter().any(|(k, _)| k == key), !hidden);
+        }
+    }
+
+    #[test]
+    fn a_selected_part_of_a_hidden_system_keeps_its_label() {
+        let rocket = example();
+        let size = Size::new(700.0, 250.0);
+        let mut filter = Filter::default();
+        filter.solo(System::Propulsion);
+        let mut l = lanes(&rocket, filter);
+        let chute = l.scene.bars.iter().find(|b| b.system == System::Recovery && !b.alt && !b.shoulder).unwrap().part();
+        assert!(!labelled(&l, size).iter().any(|(k, _)| k.part() == chute));
+        l.parts = vec![chute];
+        assert!(labelled(&l, size).iter().any(|(k, _)| k.part() == chute));
+    }
+
+    #[test]
+    fn legend_entries_have_hit_boxes() {
+        let boxes = Lanes::legend_boxes(200.0);
+        assert_eq!(boxes.len(), 5);
+        let (system, r) = boxes[1];
+        assert_eq!(Lanes::legend_at(swap(Point::new(r.x + 4.0, r.y + 4.0)), 200.0), Some(system));
     }
 }
