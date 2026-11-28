@@ -507,7 +507,7 @@ fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
 pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
     let rocket = ctx.doc.rocket().clone();
     let (mut input, delay) = prepare_rocket(rocket.clone(), ctx.physics.motors(), spec)?;
-    if spec.drag == DragSource::CfdTable {
+    if spec.drag == DragSource::CfdTable && ctx.cfd_enabled() {
         input.drag_tables = (0..input.vehicle.stages.len()).map(|k| drag_table(&rocket, ctx, k + 1).ok()).collect();
     }
     Ok((input, delay))
@@ -551,7 +551,7 @@ pub fn drag_table(rocket: &Rocket, ctx: &Ctx, stage: usize) -> Result<DragTable,
 /// What to tell about `spec`'s drag source: why a stack of the rocket flies on the build-up although the CFD table was asked for,
 /// or, when it does fly on the table, that the parts' drag overrides do not apply to it.
 pub fn drag_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
-    if spec.drag != DragSource::CfdTable {
+    if spec.drag != DragSource::CfdTable || !ctx.cfd_enabled() {
         return None;
     }
     let rocket = ctx.doc.rocket();
@@ -625,6 +625,7 @@ mod tests {
         assert!(f.is_stale(3));
     }
 
+    #[cfg(feature = "cfd")]
     #[test]
     fn physics_caches_cfd_plan_across_views() {
         let mut app = crate::app::App::with_example();

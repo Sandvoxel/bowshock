@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Remote compute: add a machine in Preferences > Compute, test its connection, and a solve running on it. The CFD panel has the
 # one-line `Runs on:` indicator with a Change… button that opens Preferences at Compute. Run headless with an empty scratch settings
 # file and the scripted solves (a real remote solve takes minutes and the driver waits for running tasks; `remote-setup` is a solve

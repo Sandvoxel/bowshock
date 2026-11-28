@@ -7,6 +7,7 @@ use iced::widget::{button, canvas, column, container, row, stack, text, Space};
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{Message, Section};
+use crate::app::Ctx;
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
 
@@ -16,9 +17,9 @@ const NAV_W: f32 = 168.0;
 const GLYPH: f32 = 16.0;
 
 /// The list: the sections, then (pinned to the bottom) the version.
-pub(super) fn list<'a>(current: Section) -> Element<'a, Message> {
+pub(super) fn list<'a>(current: Section, ctx: &Ctx) -> Element<'a, Message> {
     let mut items = column![].spacing(SPACE_1).width(Fill);
-    for section in Section::ALL {
+    for section in Section::listed(ctx) {
         items = items.push(item(section, section == current));
     }
     let version = container(text(concat!("Bowshock ", env!("CARGO_PKG_VERSION"))).font(MONO).size(11).style(theme::faint)).padding([0.0, SPACE_2]);
@@ -100,6 +101,17 @@ impl canvas::Program<Message> for Glyph {
                     line(&mut frame, p(x, 11.0), p(x, 8.0));
                 }
             }
+            #[cfg(feature = "cfd")]
+            Section::Experimental => {
+                // A flask: a neck, then a body widening to the base.
+                line(&mut frame, p(6.0, 2.0), p(6.0, 6.0));
+                line(&mut frame, p(10.0, 2.0), p(10.0, 6.0));
+                line(&mut frame, p(5.0, 2.0), p(11.0, 2.0));
+                line(&mut frame, p(6.0, 6.0), p(2.5, 13.0));
+                line(&mut frame, p(10.0, 6.0), p(13.5, 13.0));
+                line(&mut frame, p(2.5, 13.0), p(13.5, 13.0));
+            }
+            #[cfg(feature = "cfd")]
             Section::Compute => {
                 frame.stroke(&canvas::Path::rectangle(p(4.0, 4.0), Size::new(8.0, 8.0)), stroke);
                 for v in [6.0, 10.0] {

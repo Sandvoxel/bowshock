@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # The CFD solve screens, one solve that does the drag table and the 3D angles: in progress at a drag node, cancelled with its solved points
 # on offer, the idle screen with the one action, finished with its provenance, in progress at an angle node, cancelled in the angles with
 # the Mach numbers solved at both angles on offer. A real solve takes minutes and the driver waits for running tasks, so the solves are

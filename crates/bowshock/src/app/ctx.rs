@@ -82,9 +82,12 @@ pub struct Ctx {
     /// Where the CFD solves run (Analyze, CFD table); kept in the user's settings.
     pub compute: super::settings::Compute,
     /// What the last successful connection test of each machine found (`NVIDIA GeForce RTX 3090 on omarchy`), by `Machine::key`.
+    #[cfg(feature = "cfd")]
     pub compute_devices: std::collections::BTreeMap<String, String>,
     /// The device the solves on this computer use (Preferences > Compute); kept in the user's settings.
     pub local_solver: super::settings::LocalSolver,
+    /// Preferences > Experimental > CFD (a build with the `cfd` feature only); see [`Ctx::cfd_enabled`]. Kept in the user's settings.
+    pub experimental_cfd: bool,
     /// Where the user's settings (the unit set) are written; `None` keeps them for the session only.
     pub settings_file: Option<PathBuf>,
     /// The process environment as read at start-up (see [`env`]).
@@ -180,8 +183,10 @@ impl Ctx {
             physics: Physics::from_env(&env),
             units: UnitSystem::default(),
             compute: super::settings::Compute::default(),
+            #[cfg(feature = "cfd")]
             compute_devices: std::collections::BTreeMap::new(),
             local_solver: super::settings::LocalSolver::default(),
+            experimental_cfd: env.experimental_cfd,
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,

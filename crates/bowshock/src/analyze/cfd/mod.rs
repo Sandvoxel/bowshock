@@ -34,7 +34,7 @@ mod plan;
 pub mod remote;
 mod run;
 mod share;
-#[cfg(test)]
+#[cfg(all(test, feature = "cfd"))]
 mod tests;
 mod wording;
 
@@ -46,7 +46,7 @@ pub use run::*;
 pub use wording::*;
 
 /// The example rocket's plan, for the tests of the modules that play scripted solves.
-#[cfg(test)]
+#[cfg(all(test, feature = "cfd"))]
 pub(in crate::analyze) fn test_plan() -> Plan {
     let (rocket, vehicle) = tests::example();
     plan(&rocket, &vehicle, crate::units::UnitSystem::default()).expect("the example is an axisymmetric stack")

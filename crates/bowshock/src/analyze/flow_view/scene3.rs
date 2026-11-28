@@ -600,6 +600,7 @@ fn cross_sheet(f: &Field3, i: usize, window: Window) -> SheetMesh {
 }
 
 /// Decodes a fixture written by `field3_dump` (CBOR, raw deflate).
+#[cfg(any(feature = "cfd", test))]
 pub fn decode_fixture(bytes: &[u8]) -> Result<Field3, String> {
     use std::io::Read;
     let mut cbor = Vec::new();

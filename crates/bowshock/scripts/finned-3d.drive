@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # The finned example rocket solved by the 3D engine (BOWSHOCK_ENGINE=3d): the fin sector at zero incidence and the half domain at 6 degrees, in the 3D scene
 # of the whole rocket, wall Cp on the walls and a meridian Mach sheet through a fin plane. A real solve (a few minutes on the GPU: the headless driver waits for it),
 # through the queue:

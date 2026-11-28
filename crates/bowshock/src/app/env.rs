@@ -23,7 +23,11 @@ pub struct Env {
     /// `BOWSHOCK_COMPARE_FILE`: a CSV loaded as the Analyze comparison at start-up.
     pub compare_file: Option<String>,
     /// `BOWSHOCK_CFD_DEMO`: scripted CFD demo names for the solve view.
+    #[cfg(feature = "cfd")]
     pub cfd_demo: Vec<String>,
+    /// `BOWSHOCK_EXPERIMENTAL_CFD=1`: switches Preferences > Experimental > CFD on at start-up (a build with the `cfd` feature; how a
+    /// headless drive script, which keeps no settings file, gets the CFD screens). Ignored without the feature.
+    pub experimental_cfd: bool,
     /// `BOWSHOCK_EXAMPLE=two_stage`: the two-stage example.
     pub example_two_stage: bool,
     pub recent_file: Option<PathBuf>,
@@ -93,9 +97,11 @@ impl Env {
             drive_modifiers: parse_drive_modifiers(&std::env::var("BOWSHOCK_DRIVE_MODIFIERS").unwrap_or_default()),
             export_file: var("BOWSHOCK_EXPORT_FILE").map(PathBuf::from),
             compare_file: var("BOWSHOCK_COMPARE_FILE").map(|p| p.to_string_lossy().into_owned()),
+            #[cfg(feature = "cfd")]
             cfd_demo: std::env::var("BOWSHOCK_CFD_DEMO")
                 .map(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect())
                 .unwrap_or_default(),
+            experimental_cfd: std::env::var("BOWSHOCK_EXPERIMENTAL_CFD").is_ok_and(|v| !matches!(v.trim(), "" | "0" | "false" | "off")),
             example_two_stage: std::env::var("BOWSHOCK_EXAMPLE").is_ok_and(|v| v == "two_stage"),
             recent_file: var("BOWSHOCK_RECENT_FILE").map(PathBuf::from).or_else(|| config_file("recent.txt")),
             // A headless `bowshock drive` (not `animate`) starts from the default settings and keeps none, so a script sees the same
@@ -125,7 +131,10 @@ impl Env {
             drive_modifiers: Modifiers::empty(),
             export_file: None,
             compare_file: None,
+            #[cfg(feature = "cfd")]
             cfd_demo: Vec::new(),
+            // The tests of the CFD screens run with CFD on (those that check it is off switch it off); without the feature there is none.
+            experimental_cfd: cfg!(feature = "cfd"),
             example_two_stage: false,
             recent_file: None,
             settings_file: None,
@@ -150,7 +159,9 @@ mod tests {
     fn test_env_reads_nothing_from_the_host() {
         let env = Env::for_tests();
         assert!(env.animate && !env.freeze_flash && !env.drive_tab && !env.example_two_stage);
-        assert!(env.drive_modifiers.is_empty() && env.cfd_demo.is_empty());
+        assert!(env.drive_modifiers.is_empty());
+        #[cfg(feature = "cfd")]
+        assert!(env.cfd_demo.is_empty());
         assert!(env.open_path.is_none() && env.export_file.is_none() && env.compare_file.is_none());
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
         assert!(env.thrustcurve_api.is_none() && !env.fetch_motors && env.capture_png.is_none());

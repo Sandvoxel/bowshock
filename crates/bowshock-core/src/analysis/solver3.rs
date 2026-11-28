@@ -353,6 +353,7 @@ enum Start<'a> {
         from: &'a Carried,
         rescale: Rescale,
         /// The CFL the run goes on at (`None`: the ramp restarts at `cfl0`).
+        #[cfg_attr(not(feature = "gpu"), allow(dead_code))] // only the GPU runner goes on at it; the CPU runner restarts the ramp
         cfl: Option<f64>,
     },
 }

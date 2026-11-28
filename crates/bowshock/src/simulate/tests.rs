@@ -872,6 +872,7 @@ fn run_flies_the_selected_flights_and_removing_takes_them_all() {
     assert_eq!(state.flights.len(), 2, "removing every flight is refused");
 }
 
+#[cfg(feature = "cfd")]
 /// A CFD table of the example rocket's whole stack with the given geometry hash.
 fn cfd_table(geometry: u64) -> bowshock_model::CfdTable {
     use bowshock_model::{CfdGrid, CfdPoint, CfdQuality, CfdTable};
@@ -906,12 +907,14 @@ fn cfd_table(geometry: u64) -> bowshock_model::CfdTable {
     }
 }
 
+#[cfg(feature = "cfd")]
 fn current_geometry(app: &App) -> u64 {
     let rocket = app.ctx().doc.rocket();
     let v = bowshock_sim::from_model::vehicle(rocket, app.ctx().physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
     crate::analyze::cfd::plan(rocket, &v, app.ctx().units).unwrap().geometry
 }
 
+#[cfg(feature = "cfd")]
 /// The jet the motor of the example's whole stack gives now (what a table's power-on part must have been solved with to be flown).
 fn current_jet(app: &App) -> bowshock_model::CfdJet {
     let rocket = app.ctx().doc.rocket();
@@ -919,6 +922,7 @@ fn current_jet(app: &App) -> bowshock_model::CfdJet {
     crate::analyze::cfd::plan(rocket, &v, app.ctx().units).unwrap().jet().expect("the example has a motor")
 }
 
+#[cfg(feature = "cfd")]
 #[test]
 fn the_cfd_drag_source_attaches_a_matching_table_and_says_why_it_cannot() {
     let mut app = App::with_example();
@@ -974,6 +978,7 @@ fn the_cfd_drag_source_attaches_a_matching_table_and_says_why_it_cannot() {
     assert!(flight::prepare(app.ctx(), &extended).unwrap().0.drag_tables.is_empty());
 }
 
+#[cfg(feature = "cfd")]
 #[test]
 fn changing_the_drag_source_or_the_stored_table_makes_a_result_stale() {
     let mut app = App::with_example();

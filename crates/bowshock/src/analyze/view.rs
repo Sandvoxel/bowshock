@@ -115,7 +115,8 @@ fn bubble<'a>(tip: &'a str) -> Element<'a, Message> {
 
 fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let mut cells: Vec<Element<'_, Message>> = Vec::new();
-    for (i, m) in [Method::Barrowman, Method::Extended, Method::CfdTable].into_iter().enumerate() {
+    let methods = if ctx.cfd_enabled() { vec![Method::Barrowman, Method::Extended, Method::CfdTable] } else { vec![Method::Barrowman, Method::Extended] };
+    for (i, m) in methods.iter().copied().enumerate() {
         if i > 0 {
             cells.push(container(Space::new()).width(1).height(CONTROL_H - 2.0).style(theme::hairline).boxed());
         }
@@ -130,7 +131,7 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     }
     let strip = container(row(cells)).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
 
-    let cfd_line = state.method == Method::CfdTable && super::uses_cfd(state.analysis);
+    let cfd_line = ctx.cfd_enabled() && state.method == Method::CfdTable && super::uses_cfd(state.analysis);
     let mut lines: Vec<Element<'_, Message>> = Vec::new();
     match (state.output(), &state.error) {
         (_, Some(e)) => lines.push(muted(format!("Cannot analyse: {e}"), 12.0)),
@@ -152,7 +153,9 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let solving = cfd_line && state.cfd.solving.is_some();
     let stale = cfd_line && state.solve_status() == cfd::Status::Stale;
     let cancelling = state.cfd.solving.as_ref().is_some_and(|s| s.cancelling);
-    let resolve: Element<'_, Message> = if solving && cancelling {
+    let resolve: Element<'_, Message> = if !ctx.cfd_enabled() {
+        Space::new().boxed()
+    } else if solving && cancelling {
         push("Cancelling…", Weight::Secondary).disabled("The solver is ending the run in flight").into()
     } else if solving {
         push("Cancel", Weight::Secondary).on_press(Message::CfdCancel).into()
@@ -160,7 +163,7 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         push("Re-solve", if stale { Weight::Primary } else { Weight::Secondary }).on_press(Message::Resolve).into()
     };
     let compare: Element<'_, Message> = push("Compare ▾", Weight::Ghost).on_press(Message::CompareMenu).into();
-    let mut buttons: Vec<Element<'_, Message>> = vec![resolve];
+    let mut buttons: Vec<Element<'_, Message>> = if ctx.cfd_enabled() { vec![resolve] } else { Vec::new() };
     let shown = matches!(state.cfd.status, cfd::Status::Fresh | cfd::Status::Stale);
     let solved_grid = state.cfd.table.as_ref().map(|t| t.grid);
     if cfd_line && !solving && shown && solved_grid.is_some_and(|g| g != CfdGrid::Draft) && cfd::solves_3d() {
@@ -179,6 +182,7 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     buttons.push(compare);
     let actions = row(buttons).spacing(SPACE_2);
     let mut col = column![strip, column(lines).spacing(SPACE_1), actions].spacing(SPACE_2).padding([0.0, 0.0]);
+    #[cfg(feature = "cfd")]
     if cfd_line {
         col = col.push(runs_on(ctx));
     }
@@ -195,7 +199,7 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     if state.compare_open {
         let item = |label: &'static str, message: Message| -> Element<'_, Message> { push(label, Weight::Secondary).on_press(message).small().into() };
         let mut items: Vec<Element<'_, Message>> = Vec::new();
-        for m in [Method::Barrowman, Method::Extended, Method::CfdTable].into_iter().filter(|m| *m != state.method) {
+        for m in methods.iter().copied().filter(|m| *m != state.method) {
             let label = match m {
                 Method::Barrowman => "Compare with Barrowman",
                 Method::Extended => "Compare with Extended",
@@ -228,6 +232,7 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 }
 
 /// `Runs on: This computer`, `Runs on: <gpu> on <host>` or `Runs on: Shared: 3 machines`, and the button that opens Preferences at Compute.
+#[cfg(feature = "cfd")]
 fn runs_on<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let place = ctx.compute.runs_on(&ctx.compute_devices);
     let change: Element<'_, Message> = push("Change…", Weight::Ghost).on_press(Message::OpenPrefs).small().into();
@@ -540,7 +545,7 @@ fn right<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             count += 1;
         }
     }
-    sections.push(export(state, shown.is_some(), count + 1));
+    sections.push(export(state, ctx, shown.is_some(), count + 1));
     scrollable(column(sections)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
 }
 
@@ -584,7 +589,7 @@ fn row_view<'a>(r: Row) -> Element<'a, Message> {
     }
 }
 
-fn export<'a>(state: &'a State, ready: bool, index: usize) -> Element<'a, Message> {
+fn export<'a>(state: &'a State, ctx: &Ctx, ready: bool, index: usize) -> Element<'a, Message> {
     let mut table = push(if state.show_table { "Plots" } else { "Table view" }, Weight::Secondary);
     let mut csv = push("CSV", Weight::Secondary);
     table = if ready { table.on_press(Message::Table(!state.show_table)) } else { table.disabled("Nothing computed yet") };
@@ -594,6 +599,10 @@ fn export<'a>(state: &'a State, ready: bool, index: usize) -> Element<'a, Messag
     ork = if state.cfd.table.is_some() { ork.on_press(Message::ExportOpenRocket) } else { ork.disabled("Solve a CFD table first") };
     let (table, csv, cdx, ork): (Element<'a, Message>, Element<'a, Message>, Element<'a, Message>, Element<'a, Message>) =
         (table.into(), csv.into(), cdx.into(), ork.into());
+    // The CFD buttons (the flow viewer, the OpenRocket tables) are there only while CFD is on.
+    if !ctx.cfd_enabled() {
+        return section(index, "Export", true, vec![row![table].spacing(SPACE_2).boxed(), row![csv, cdx].spacing(SPACE_2).boxed()]);
+    }
     let flow: Element<'a, Message> = flow_button(state).into();
     section(
         index,

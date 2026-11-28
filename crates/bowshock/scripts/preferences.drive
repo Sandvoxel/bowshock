@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Edit > Preferences…: every page in dark and in light.
 # The settings are a user setting and the Storage page lists real folders, so make the run hermetic (the sizes below are fixtures):
 #   rm -rf /tmp/bowshock-prefs && mkdir -p /tmp/bowshock-prefs/motors /tmp/bowshock-prefs/luma

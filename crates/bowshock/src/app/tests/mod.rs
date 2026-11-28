@@ -3,6 +3,7 @@
 mod assemblies;
 mod assembly_library;
 mod carry;
+mod cfd_flag;
 mod commands;
 mod edit;
 mod placing;

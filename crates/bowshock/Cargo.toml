@@ -25,13 +25,14 @@ bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
 # The motor picker searches and downloads from ThrustCurve.org.
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
-# The CFD solver behind the Analyze screen's `CFD table` method (GPU through Luma, CPU fallback).
-bowshock-core = { workspace = true, features = ["gpu", "serde"] }
-# Remote compute: the CFD solves run on another computer's GPU over SSH (`Compute::Remote`).
-bowshock-remote = { path = "../bowshock-remote" }
-# Flow fixtures (`bowshock_core::Field3`, written by the `field3_dump` example) are CBOR, raw-deflated.
-ciborium = "0.2"
-flate2 = "1"
+# The CFD solver behind the Analyze screen's `CFD table` method and the uncertainty bands of its table. Without the `cfd` feature
+# it is built without Luma (no GPU solves; nothing in the app starts one).
+bowshock-core = { workspace = true, features = ["serde"] }
+# Remote compute: the CFD solves run on another computer's GPU over SSH (`Compute::Remote`). `cfd` only.
+bowshock-remote = { path = "../bowshock-remote", optional = true }
+# Flow fixtures (`bowshock_core::Field3`, written by the `field3_dump` example) are CBOR, raw-deflated. `cfd` only.
+ciborium = { version = "0.2", optional = true }
+flate2 = { version = "1", optional = true }
 rfd = "0.18"
 # Parts-bin presets are JSON files.
 serde = { version = "1", features = ["derive"] }
@@ -45,10 +46,21 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 tiny-skia = "0.12"
 
 # The Dock icon of an un-bundled macOS run (`platform::set_dock_icon`); the versions winit already pulls in.
+# The flow-field fixtures of the viewer's tests are read in every build.
+[dev-dependencies]
+ciborium = "0.2"
+flate2 = "1"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSData"] }
+
+[features]
+default = []
+# Everything CFD: the GPU solver (Luma), remote compute, the flow viewer and the Preferences > Compute page. The screens are shown only
+# while Preferences > Experimental > CFD is on. Off by default: the app builds without the GPU stack.
+cfd = ["bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
 
 [lints]
 workspace = true

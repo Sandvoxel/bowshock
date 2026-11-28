@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Several compute machines: Preferences > Compute with two machines (one switched off), Use one against Share, and a solve shared by
 # three machines (scripted: a real one takes minutes and the driver waits for running tasks; `share-mid` is the drag part of a solve with two
 # points in flight, `angle-share-mid` the angles part of it). Seed the settings and run:

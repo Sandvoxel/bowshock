@@ -7,9 +7,12 @@ fmt:
 lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p bowshock --all-targets -- -D warnings
+    cargo clippy -p bowshock --all-targets --features cfd -- -D warnings
 
 test:
     cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock
+    cargo test -p bowshock --features cfd
 
 test-cfd:
     cargo test --release -p bowshock-cfd -p bowshock-reference -p bowshock-cases -p bowshock-core

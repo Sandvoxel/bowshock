@@ -156,7 +156,10 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         fields.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
     }
     fields.push(turbulence);
-    fields.push(drag);
+    // The CFD drag source is on offer only while CFD is on (otherwise every flight flies Extended).
+    if ctx.cfd_enabled() {
+        fields.push(drag);
+    }
     if let Some(note) = drag_note {
         fields.push(text(note).size(TEXT_LABEL).boxed());
     }
