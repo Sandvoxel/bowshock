@@ -10,6 +10,7 @@
 //! [`State::update`], [`State::view`], [`State::on_key`], [`State::tick`] and [`State::animating`] with the shared [`Ctx`].
 //! Plot zoom keys (`Enter`, `Esc`) are handled by the plots themselves while the pointer is over them.
 
+#[cfg(feature = "cfd")]
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -37,6 +38,7 @@ pub mod overlay;
 mod plots;
 pub mod readout;
 pub mod solve;
+#[cfg(feature = "cfd")]
 mod solve_demo;
 mod solve_view;
 mod view;
@@ -124,6 +126,7 @@ pub enum Message {
     /// Include the 3D angles in the solve, or leave them out (a quick table of the drag alone).
     Angles(bool),
     /// Open Preferences at Compute (where the solves run).
+    #[cfg(feature = "cfd")]
     OpenPrefs,
     /// A message of the Optimize screen.
     Optimize(optimize_view::Msg),
@@ -240,7 +243,10 @@ impl State {
             compare_rev: 0,
             overlay: None,
             base_method: Method::Extended,
+            #[cfg(feature = "cfd")]
             cfd: Cfd { demo: solve_demo::from_names(&env.cfd_demo), ..Cfd::default() },
+            #[cfg(not(feature = "cfd"))]
+            cfd: Cfd::default(),
             optimize: optimize_view::State::new(),
             flow: flow_view::State::new(),
         }
@@ -268,6 +274,10 @@ impl State {
 
     /// Handles one of the screen's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+        // With CFD off (no `cfd` feature, or Preferences > Experimental > CFD unchecked) nothing that starts or shows a solve is heard.
+        if !ctx.cfd_enabled() && is_cfd_message(&message) {
+            return Task::none();
+        }
         match message {
             Message::Select(a) => {
                 self.analysis = a;
@@ -382,6 +392,7 @@ impl State {
             Message::CfdKeep => self.keep_stopped(ctx),
             Message::CfdDiscard => self.cfd.stopped = None,
             Message::Angles(on) => self.set_angles(on),
+            #[cfg(feature = "cfd")]
             Message::OpenPrefs => return Task::done(app::Message::Prefs(crate::prefs::Message::Open(crate::prefs::Section::Compute))),
             Message::Optimize(m) => return self.optimize.update(m, ctx),
             Message::OptEvent(serial, event) => self.optimize.event(serial, event, ctx),
@@ -447,6 +458,9 @@ impl State {
     /// Called by the app after every message while Analyze is showing: starts a computation when what is wanted changed and
     /// brings the plots and table up to date. The returned task carries the result back as [`Message::Done`].
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+        if !ctx.cfd_enabled() {
+            self.drop_cfd();
+        }
         if self.analysis == Analysis::Optimize {
             // The optimiser owns its state and worker: nothing to compute for the plots.
             self.optimize.sync(ctx);
@@ -542,6 +556,28 @@ impl State {
         task
     }
 
+    /// CFD was switched off (or never on): the CFD table method is not on offer, so a screen that was showing it goes back to the method
+    /// before it, a comparison with it is dropped, and a solve in flight is cancelled.
+    fn drop_cfd(&mut self) {
+        if let Some(s) = self.cfd.solving.take() {
+            s.stream.request_cancel();
+            s.stream.abort();
+        }
+        self.cfd.stopped = None;
+        self.cfd.force = None;
+        self.cfd.refine = None;
+        self.flow.open = false;
+        if self.method == Method::CfdTable {
+            self.method = if self.base_method == Method::CfdTable { Method::Extended } else { self.base_method };
+        }
+        if self.compare == Some(Comparison::Method(Method::CfdTable)) {
+            self.compare = None;
+            self.compare_out = None;
+            self.wanted_cmp = None;
+            self.compare_rev += 1;
+        }
+    }
+
     /// The angles option was changed. It is only what the next solve takes: the plots are not redone, but a table solved without the angles
     /// reads as stale (see [`State::solve_status`]) while they are wanted.
     fn set_angles(&mut self, on: bool) {
@@ -615,10 +651,16 @@ impl State {
             power_on: if cfd::power_on_requested() && plan.motor.is_some() && grid != CfdGrid::Draft { cfd::power_on_nodes(&nodes) } else { Vec::new() },
         });
         let tracker = solve::Tracker::new(job.units());
+        #[cfg(feature = "cfd")]
         let script = self.cfd.demo.pop_front().map(|demo| solve_demo::events(demo, &job));
+        #[cfg(not(feature = "cfd"))]
+        let script: Option<Vec<cfd::Event>> = None;
         let scripted = script.is_some();
         let (task, stream) = match script {
+            #[cfg(feature = "cfd")]
             Some(events) => spawn_script(events, serial),
+            #[cfg(not(feature = "cfd"))]
+            Some(_) => unreachable!("there are no scripted solves without the cfd feature"),
             None => spawn_solve(job.clone(), serial),
         };
         self.cfd.stopped = None;
@@ -838,6 +880,27 @@ impl State {
     }
 }
 
+/// Whether `message` starts, shows or answers a CFD solve or table (ignored while CFD is off).
+fn is_cfd_message(message: &Message) -> bool {
+    match message {
+        Message::Method(m) | Message::CompareWith(m) => *m == Method::CfdTable,
+        Message::Resolve
+        | Message::Refine
+        | Message::Quick
+        | Message::ExportOpenRocket
+        | Message::ExportedOpenRocket(_)
+        | Message::Cfd(..)
+        | Message::CfdCancel
+        | Message::CfdKeep
+        | Message::CfdDiscard
+        | Message::Angles(_)
+        | Message::Flow(_) => true,
+        #[cfg(feature = "cfd")]
+        Message::OpenPrefs => true,
+        _ => false,
+    }
+}
+
 /// What the plots are compared with.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Comparison {
@@ -901,6 +964,7 @@ pub(crate) struct Cfd {
     draft_first: bool,
     serial: u64,
     /// Scripted solves the next solves play instead of running the solver (`BOWSHOCK_CFD_DEMO`, for screenshots).
+    #[cfg(feature = "cfd")]
     demo: VecDeque<solve_demo::Demo>,
 }
 
@@ -933,6 +997,7 @@ impl Default for Cfd {
             refine: None,
             draft_first: true,
             serial: 0,
+            #[cfg(feature = "cfd")]
             demo: VecDeque::new(),
         }
     }
@@ -1008,6 +1073,7 @@ fn spawn_solve(job: Arc<cfd::Job>, serial: u64) -> (Task<app::Message>, worker::
 }
 
 /// Plays `events` as the messages of the solve `serial` instead of running the solver (see [`solve_demo`]).
+#[cfg(feature = "cfd")]
 fn spawn_script(events: Vec<cfd::Event>, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
     worker::spawn_iter(serial, events, |serial, event| app::Message::Analyze(Message::Cfd(serial, event)))
 }

@@ -31,6 +31,10 @@ struct Stored {
     /// `"drag"` or `"click"` (loose, like `compute`).
     #[serde(default)]
     placing: Option<serde_json::Value>,
+    /// `true` when Preferences > Experimental > CFD is on (loose, like `compute`). Kept whether or not this build has the `cfd`
+    /// feature, so a build without it never switches a user's choice off.
+    #[serde(default)]
+    experimental_cfd: Option<serde_json::Value>,
 }
 
 /// Which device the solves that run on this computer use.
@@ -65,6 +69,7 @@ pub struct Machine {
 
 impl Machine {
     /// A machine from the text of the target field: `user@host`, or `user@host:port` for an SSH port other than 22. Switched on.
+    #[cfg(any(feature = "cfd", test))]
     pub fn parse(text: &str) -> Machine {
         let text = text.trim();
         if let Some((target, port)) = text.rsplit_once(':') {
@@ -89,9 +94,18 @@ impl Machine {
     }
 
     /// The SSH host, when a target is typed in.
-    pub fn host(&self) -> Option<bowshock_remote::RemoteHost> {
-        (!self.target.trim().is_empty()).then(|| bowshock_remote::RemoteHost { target: self.target.trim().to_string(), port: self.port })
+    pub fn host(&self) -> Option<Host> {
+        (!self.target.trim().is_empty()).then(|| Host { target: self.target.trim().to_string(), port: self.port })
     }
+}
+
+/// An SSH destination: what `bowshock_remote::RemoteHost` is, kept here so the settings compile without the `cfd` feature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Host {
+    /// `user@host` or an alias of the user's ssh config.
+    pub target: String,
+    /// The SSH port when it is not 22.
+    pub port: Option<u16>,
 }
 
 /// One computer a solve can run on.
@@ -124,7 +138,7 @@ pub enum Where {
         /// What the screen calls it.
         name: String,
         /// How to reach it.
-        host: bowshock_remote::RemoteHost,
+        host: Host,
     },
 }
 
@@ -239,6 +253,7 @@ impl Compute {
     }
 
     /// The one-line `Runs on:` text: the picked machine (with what its last test found, `devices` by key), or the machines shared.
+    #[cfg(any(feature = "cfd", test))]
     pub fn runs_on(&self, devices: &std::collections::BTreeMap<String, String>) -> String {
         match &self.mode {
             Mode::Pick(MachineRef::This) => "This computer".to_string(),
@@ -268,11 +283,20 @@ pub struct Settings {
     pub local_solver: LocalSolver,
     /// Parts are placed by clicking instead of dragging and dropping.
     pub click_to_place: bool,
+    /// Preferences > Experimental > CFD: the CFD screens and solves are on. Only a build with the `cfd` feature offers the switch.
+    pub experimental_cfd: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { units: UnitSystem::default(), compute: Compute::default(), dark: true, local_solver: LocalSolver::default(), click_to_place: false }
+        Settings {
+            units: UnitSystem::default(),
+            compute: Compute::default(),
+            dark: true,
+            local_solver: LocalSolver::default(),
+            click_to_place: false,
+            experimental_cfd: false,
+        }
     }
 }
 
@@ -285,7 +309,15 @@ impl Settings {
         let dark = stored.theme.as_ref().and_then(|v| v.as_str()) != Some("light");
         let local_solver = if stored.solver.as_ref().and_then(|v| v.as_str()) == Some("cpu") { LocalSolver::Cpu } else { LocalSolver::Auto };
         let click_to_place = stored.placing.as_ref().and_then(|v| v.as_str()) == Some("click");
-        Settings { units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))), compute, dark, local_solver, click_to_place }
+        let experimental_cfd = stored.experimental_cfd.as_ref().and_then(|v| v.as_bool()) == Some(true);
+        Settings {
+            units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
+            compute,
+            dark,
+            local_solver,
+            click_to_place,
+            experimental_cfd,
+        }
     }
 
     /// Writes the settings to `file` (creating its directory); `None` is a session with nowhere to keep them.
@@ -300,6 +332,7 @@ impl Settings {
             theme: Some(if self.dark { "dark" } else { "light" }.into()),
             solver: Some(if self.local_solver == LocalSolver::Cpu { "cpu" } else { "auto" }.into()),
             placing: Some(if self.click_to_place { "click" } else { "drag" }.into()),
+            experimental_cfd: Some(self.experimental_cfd.into()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -309,7 +342,14 @@ impl Settings {
 impl super::Ctx {
     /// The settings as the context holds them now.
     pub fn settings(&self) -> Settings {
-        Settings { units: self.units, compute: self.compute.clone(), dark: self.dark, local_solver: self.local_solver, click_to_place: self.click_to_place }
+        Settings {
+            units: self.units,
+            compute: self.compute.clone(),
+            dark: self.dark,
+            local_solver: self.local_solver,
+            click_to_place: self.click_to_place,
+            experimental_cfd: self.experimental_cfd,
+        }
     }
 
     /// Loads `settings` into the context (at start-up).
@@ -319,6 +359,7 @@ impl super::Ctx {
         self.dark = settings.dark;
         self.local_solver = settings.local_solver;
         self.click_to_place = settings.click_to_place;
+        self.experimental_cfd = settings.experimental_cfd;
     }
 
     /// Writes every user setting to the settings file; a failure is a status message, never a stop.
@@ -338,6 +379,19 @@ impl super::Ctx {
     /// Switches between the dark and the light theme (Preferences) and keeps the choice.
     pub fn set_dark(&mut self, dark: bool) {
         self.dark = dark;
+        self.save_settings();
+    }
+
+    /// Whether the CFD screens and solves are on: the build has the `cfd` feature and Preferences > Experimental > CFD is switched on.
+    /// Every CFD entry point asks this; without the feature it is always `false`.
+    pub fn cfd_enabled(&self) -> bool {
+        cfg!(feature = "cfd") && self.experimental_cfd
+    }
+
+    /// Switches Preferences > Experimental > CFD and keeps the choice.
+    #[cfg(feature = "cfd")]
+    pub fn set_experimental_cfd(&mut self, on: bool) {
+        self.experimental_cfd = on;
         self.save_settings();
     }
 

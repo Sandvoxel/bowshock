@@ -49,8 +49,13 @@ fed by the rocket document in `bowshock-model` and the thrust curves in `bowshoc
 cargo run --release -p bowshock               # open the app (Ctrl/Cmd+E loads the example rocket)
 cargo run --release -p bowshock -- --example  # start with the example rocket
 cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/shell.drive out/shell   # scripted run + screenshots
+cargo run --release -p bowshock --features cfd  # with the CFD solver (GPU, remote compute, flow viewer); see below
 just ci                                       # fmt, clippy, tests, CFD tests and the headless UI smoke (see `just --list`)
 ```
+
+CFD is an experimental feature, off by default. A plain build has no CFD solver, no GPU stack (Luma) and no CFD screens. Build with
+`--features cfd` to get them; they stay hidden until you tick **Preferences > Experimental > CFD** (headless runs: set
+`BOWSHOCK_EXPERIMENTAL_CFD=1`). Documents that hold CFD tables load and save unchanged either way.
 
 | Crate | What it is |
 |---|---|

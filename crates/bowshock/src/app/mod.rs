@@ -121,6 +121,7 @@ impl App {
         app.ctx.settings_file = app.ctx.env.settings_file.clone();
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
+        app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
         app.after_update();
         // A headless `drive` run delivers no key subscription events, so `BOWSHOCK_DRIVE_TAB=1` presses Tab once at start-up.
         if app.ctx.env.drive_tab {
@@ -160,7 +161,7 @@ impl App {
     }
 
     /// The Analyze screen's state, mutably (tests).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "cfd"))]
     pub fn analyze_mut(&mut self) -> &mut analyze::State {
         &mut self.analyze
     }

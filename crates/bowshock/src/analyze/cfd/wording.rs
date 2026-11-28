@@ -505,7 +505,8 @@ mod tests {
         for f in files.iter().filter(|f| !f.ends_with("wording.rs") && !f.ends_with("solve_demo.rs")) {
             let text = std::fs::read_to_string(f).unwrap();
             // the part of the file before its test module
-            let code = text.split("#[cfg(test)]").next().unwrap();
+            let cut = ["#[cfg(test)]", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
+            let code = &text[..cut];
             for (n, line) in code.lines().enumerate() {
                 let t = line.trim_start();
                 if t.starts_with("//") || !t.contains('"') {

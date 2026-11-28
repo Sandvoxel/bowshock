@@ -99,7 +99,11 @@ impl State {
     /// Reads where everything is from `ctx` and starts measuring each place.
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
         self.confirm = None;
-        self.entries = Kind::ALL.iter().map(|&kind| Entry { kind, path: path_of(kind, ctx), size: Size::Measuring }).collect();
+        self.entries = Kind::ALL
+            .iter()
+            .filter(|k| **k != Kind::Gpu || ctx.cfd_enabled())
+            .map(|&kind| Entry { kind, path: path_of(kind, ctx), size: Size::Measuring })
+            .collect();
         Task::batch(self.entries.iter().map(|e| measure(e.kind, e.path.clone())))
     }
 
@@ -367,10 +371,11 @@ mod tests {
         let mut ctx = Ctx::new();
         let mut state = State::default();
         let _ = state.refresh(&ctx);
-        assert_eq!(state.entries.len(), 3);
+        // The GPU kernel cache is listed only while CFD is on.
+        assert_eq!(state.entries.len(), if ctx.cfd_enabled() { 3 } else { 2 });
         assert_eq!(state.confirm, None);
-        let _ = state.update(Message::Ask(Kind::Gpu), &mut ctx);
-        assert_eq!(state.confirm, Some(Kind::Gpu));
+        let _ = state.update(Message::Ask(Kind::Settings), &mut ctx);
+        assert_eq!(state.confirm, Some(Kind::Settings));
         let _ = state.update(Message::Cancel, &mut ctx);
         assert_eq!(state.confirm, None);
         let _ = state.update(Message::Ask(Kind::Motors), &mut ctx);

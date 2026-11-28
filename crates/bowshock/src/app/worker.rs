@@ -88,6 +88,7 @@ where
 }
 
 /// Plays `events` as `wrap(serial, event)` instead of running work (scripted demos).
+#[cfg(any(feature = "cfd", test))]
 pub fn spawn_iter<E, M>(serial: u64, events: Vec<E>, wrap: impl Fn(u64, E) -> M + Send + 'static) -> (Task<M>, StreamHandle)
 where
     E: Send + 'static,

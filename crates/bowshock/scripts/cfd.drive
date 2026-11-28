@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Analyze > CFD table end to end: choosing the method starts a real solve (the example's ten Mach numbers, 0.2 to 3, coarse grid,
 # on the GPU through Luma). The headless driver waits for every running task before the next step, so the click on
 # "CFD table" returns once the solve has finished and the table is stored in the document (minutes; see `cfd.rs`).

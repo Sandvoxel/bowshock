@@ -1,0 +1,44 @@
+//! The CFD switch: the `cfd` feature and Preferences > Experimental > CFD. Without both, no CFD entry point of Analyze answers.
+
+use super::*;
+use crate::analyze::{Message as Analyze, Method};
+use crate::app::Mode;
+
+fn analyze_app(cfd: bool) -> App {
+    let mut app = App::with_example();
+    app.ctx.experimental_cfd = cfd;
+    app.update(Message::Mode(Mode::Analyze));
+    app
+}
+
+#[test]
+fn the_cfd_table_method_cannot_be_chosen_while_cfd_is_off() {
+    let mut app = analyze_app(false);
+    assert!(!app.ctx.cfd_enabled());
+    app.update(Message::Analyze(Analyze::Method(Method::CfdTable)));
+    assert_eq!(app.analyze().method, Method::Extended, "the choice is ignored");
+    app.update(Message::Analyze(Analyze::Resolve));
+    app.update(Message::Analyze(Analyze::CompareWith(Method::CfdTable)));
+    assert!(app.analyze().compare.is_none());
+    assert!(app.analyze().cfd.solving.is_none(), "nothing solves");
+}
+
+#[test]
+fn a_build_without_the_cfd_feature_ignores_the_setting() {
+    let app = analyze_app(true);
+    assert_eq!(app.ctx.cfd_enabled(), cfg!(feature = "cfd"));
+}
+
+#[cfg(feature = "cfd")]
+#[test]
+fn switching_cfd_off_takes_the_screen_back_to_the_method_before_it() {
+    let mut app = analyze_app(true);
+    app.update(Message::Analyze(Analyze::Method(Method::Barrowman)));
+    app.update(Message::Analyze(Analyze::Method(Method::CfdTable)));
+    assert_eq!(app.analyze().method, Method::CfdTable);
+    app.update(Message::Analyze(Analyze::CompareWith(Method::Extended)));
+    app.update(Message::Prefs(crate::prefs::Message::Cfd(false)));
+    app.update(Message::Analyze(Analyze::Ignore));
+    assert_eq!(app.analyze().method, Method::Barrowman);
+    assert!(app.analyze().cfd.solving.is_none());
+}

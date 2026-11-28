@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Analyze > CFD table with the 3D engine's uncertainty bands (Cd band, margin lower bound, the "not meshed" row) and the OpenRocket export.
 # A scripted finished solve (`BOWSHOCK_CFD_DEMO=done` plays it when the CFD table is chosen; made-up numbers, `analyze/solve_demo.rs`), then the readout beside the plots and the export button:
 #   ICED_TEST_BACKEND=wgpu BOWSHOCK_CFD_DEMO=done BOWSHOCK_EXPORT_FILE=/tmp/bands-export.csv cargo run --release -q -p bowshock -- drive --example crates/bowshock/scripts/cfd-bands.drive out/cfd-bands

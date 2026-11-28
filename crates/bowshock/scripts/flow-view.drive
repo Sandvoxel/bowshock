@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # The flow viewer: the live picture of a solve in progress, and the Flow field view of a finished table, in the dark and the light
 # theme. A real solve takes minutes and the driver waits for running tasks, so the solves are scripted (`analyze/solve_demo.rs`, with
 # a made-up flow painted on the real grid of the body):

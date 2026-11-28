@@ -5,8 +5,11 @@ use std::path::PathBuf;
 use iced::keyboard;
 
 use super::*;
+#[cfg(feature = "cfd")]
+use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
 use crate::app::{App, KeyPress};
+#[cfg(feature = "cfd")]
 use crate::units::Family;
 
 fn scratch(name: &str) -> PathBuf {
@@ -26,9 +29,37 @@ fn key(app: &mut App, key: keyboard::Key, modifiers: keyboard::Modifiers) {
 }
 
 #[test]
-fn the_list_has_the_five_sections_in_order() {
+fn the_list_has_the_sections_in_order() {
     let labels: Vec<_> = Section::ALL.iter().map(|s| s.label()).collect();
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Compute", "Storage"]);
+    #[cfg(feature = "cfd")]
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Compute", "Storage", "Experimental"]);
+    #[cfg(not(feature = "cfd"))]
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Storage"], "no Compute and no Experimental without the cfd feature");
+}
+
+#[cfg(feature = "cfd")]
+#[test]
+fn compute_is_listed_only_while_cfd_is_on() {
+    let mut ctx = Ctx::new();
+    let names = |ctx: &Ctx| Section::listed(ctx).iter().map(|s| s.label()).collect::<Vec<_>>();
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Compute", "Storage", "Experimental"], "the tests start with CFD on");
+    ctx.experimental_cfd = false;
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Storage", "Experimental"]);
+}
+
+#[cfg(feature = "cfd")]
+#[test]
+fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
+    let (mut app, file) = open_app("experimental");
+    app.update(app::Message::Prefs(Message::Open(Section::Compute)));
+    app.update(app::Message::Prefs(Message::Cfd(false)));
+    assert!(!app.ctx().cfd_enabled());
+    assert!(!Settings::load(Some(&file)).experimental_cfd);
+    assert!(app.prefs().section() == Section::Experimental, "the Compute page went with CFD");
+    app.update(app::Message::Prefs(Message::Cfd(true)));
+    assert!(app.ctx().cfd_enabled());
+    assert!(Settings::load(Some(&file)).experimental_cfd);
+    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
@@ -45,11 +76,11 @@ fn navigation_opens_on_a_page_and_remembers_it() {
     assert!(!state.is_open());
     state.update(Message::Show, &mut ctx);
     assert_eq!(state.section(), Section::Units, "it comes back to the page it was left on");
-    state.update(Message::Open(Section::Compute), &mut ctx);
+    state.update(Message::Open(Section::Storage), &mut ctx);
     assert!(state.is_open());
-    assert_eq!(state.section(), Section::Compute, "Open goes to the named page");
+    assert_eq!(state.section(), Section::Storage, "Open goes to the named page");
     state.update(Message::Nothing, &mut ctx);
-    assert_eq!(state.section(), Section::Compute);
+    assert_eq!(state.section(), Section::Storage);
 }
 
 #[test]
@@ -79,6 +110,7 @@ fn the_theme_is_kept() {
     let _ = std::fs::remove_file(&file);
 }
 
+#[cfg(feature = "cfd")]
 #[test]
 fn the_unit_set_and_the_solver_are_kept() {
     let (mut app, file) = open_app("units");

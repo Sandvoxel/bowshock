@@ -555,7 +555,7 @@ impl State {
     /// the tables it flies on (storing a table is not a document revision), so a new solve makes that flight stale.
     fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
         let base = self.revision(ctx);
-        if spec.drag != bowshock_model::DragSource::CfdTable {
+        if spec.drag != bowshock_model::DragSource::CfdTable || !ctx.cfd_enabled() {
             return base;
         }
         let rocket = ctx.doc.rocket();

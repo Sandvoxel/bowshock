@@ -1,3 +1,4 @@
+# Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # Analyze > CFD table with the 3D angles, from a document that already carries a drag table (solved without them): the table reads as
 # stale until one Re-solve takes the drag nodes and then the angles (one solve, one progress screen). The headless driver runs every task
 # to its end before the next step, so the solve (the drag table, then up to 8 Mach numbers at 2 and 6 degrees in 3D) is finished when the

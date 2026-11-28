@@ -4,14 +4,19 @@
 //!
 //! Sections: [`Section::Appearance`] (theme), [`Section::Editor`] (how parts are placed, in [`editor`]), [`Section::Units`] (the
 //! unit set), [`Section::Compute`] (where solves run, in
-//! [`compute`]) and [`Section::Storage`] (where files live and what the caches hold, in [`storage`]).
+//! [`compute`]), [`Section::Storage`] (where files live and what the caches hold, in [`storage`]) and [`Section::Experimental`]
+//! (switches for unfinished features, in [`experimental`]). Compute and Experimental exist only in a build with the `cfd` feature,
+//! and Compute is listed only while Experimental > CFD is on.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages (wrapped in
 //! `app::Message::Prefs`); the app intercepts every other message while it is open and Escape closes it.
 
 mod appearance;
+#[cfg(feature = "cfd")]
 pub mod compute;
 mod editor;
+#[cfg(feature = "cfd")]
+mod experimental;
 mod nav;
 pub mod storage;
 mod units;
@@ -19,6 +24,7 @@ mod units;
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Background, Element, Fill, Task, Theme, Widget};
 
+#[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::{self, ui, Ctx};
 use crate::theme::{self, SANS_MEDIUM};
@@ -26,6 +32,7 @@ use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use crate::units::UnitSystem;
 use crate::widgets::button::{button as push, Weight};
 use crate::widgets::modal::modal;
+#[cfg(feature = "cfd")]
 use crate::widgets::segmented::segmented;
 
 /// Width of the window's card.
@@ -43,15 +50,37 @@ pub enum Section {
     Editor,
     /// The display unit set.
     Units,
-    /// Where solves run.
+    /// Where solves run (listed while CFD is switched on).
+    #[cfg(feature = "cfd")]
     Compute,
     /// Files and caches.
     Storage,
+    /// Switches for unfinished features.
+    #[cfg(feature = "cfd")]
+    Experimental,
 }
 
 impl Section {
-    /// The sections in the order of the list.
-    pub const ALL: [Section; 5] = [Section::Appearance, Section::Editor, Section::Units, Section::Compute, Section::Storage];
+    /// Every section of this build, in the order of the list.
+    #[cfg(feature = "cfd")]
+    pub const ALL: [Section; 6] = [Section::Appearance, Section::Editor, Section::Units, Section::Compute, Section::Storage, Section::Experimental];
+    /// Every section of this build, in the order of the list.
+    #[cfg(not(feature = "cfd"))]
+    pub const ALL: [Section; 4] = [Section::Appearance, Section::Editor, Section::Units, Section::Storage];
+
+    /// The sections the list shows: [`Section::Compute`] only while CFD is switched on.
+    pub fn listed(ctx: &Ctx) -> Vec<Section> {
+        Section::ALL.into_iter().filter(|s| s.shown(ctx)).collect()
+    }
+
+    /// Whether the list has the section.
+    fn shown(self, _ctx: &Ctx) -> bool {
+        match self {
+            #[cfg(feature = "cfd")]
+            Section::Compute => _ctx.cfd_enabled(),
+            _ => true,
+        }
+    }
 
     /// The name in the list and over the page.
     pub fn label(self) -> &'static str {
@@ -59,8 +88,11 @@ impl Section {
             Section::Appearance => "Appearance",
             Section::Editor => "Editor",
             Section::Units => "Units",
+            #[cfg(feature = "cfd")]
             Section::Compute => "Compute",
             Section::Storage => "Storage",
+            #[cfg(feature = "cfd")]
+            Section::Experimental => "Experimental",
         }
     }
 
@@ -69,8 +101,11 @@ impl Section {
             Section::Appearance => "How Bowshock looks.",
             Section::Editor => "How you work in the Build screen.",
             Section::Units => "The units every length, mass, pressure and speed is shown in.",
+            #[cfg(feature = "cfd")]
             Section::Compute => "Where the CFD solve runs.",
             Section::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
+            #[cfg(feature = "cfd")]
+            Section::Experimental => "Features that are not finished. They can change or go away.",
         }
     }
 }
@@ -81,6 +116,7 @@ pub enum Message {
     /// Open the window on the page it was last left on (Edit menu, the top bar's Preferences button, `⌘,`).
     Show,
     /// Open the window on this page.
+    #[cfg_attr(not(any(feature = "cfd", test)), allow(dead_code))]
     Open(Section),
     /// Close it (Escape, Done, a click outside).
     Close,
@@ -95,9 +131,14 @@ pub enum Message {
     /// Units: the unit set.
     Units(UnitSystem),
     /// Compute: the device local solves use.
+    #[cfg(feature = "cfd")]
     Solver(LocalSolver),
     /// A message of the Compute page's control.
+    #[cfg(feature = "cfd")]
     Compute(compute::ComputeMessage),
+    /// Experimental: CFD on (`true`) or off.
+    #[cfg(feature = "cfd")]
+    Cfd(bool),
     /// A message of the Storage page.
     Storage(storage::Message),
 }
@@ -107,6 +148,7 @@ pub enum Message {
 pub struct State {
     open: bool,
     section: Section,
+    #[cfg(feature = "cfd")]
     compute: compute::ComputeState,
     storage: storage::State,
 }
@@ -148,6 +190,7 @@ impl State {
 
     /// Handles a message.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+        #[cfg(feature = "cfd")]
         self.compute.sync(ctx);
         match message {
             Message::Show => {
@@ -167,11 +210,21 @@ impl State {
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::Placing(click) => ctx.set_click_to_place(click),
             Message::Units(units) => ctx.set_units(units),
+            #[cfg(feature = "cfd")]
             Message::Solver(solver) => {
                 ctx.local_solver = solver;
                 ctx.save_settings();
             }
+            #[cfg(feature = "cfd")]
             Message::Compute(m) => return self.compute.update(m, ctx).map(|m| app::Message::Prefs(Message::Compute(m))),
+            #[cfg(feature = "cfd")]
+            Message::Cfd(on) => {
+                ctx.set_experimental_cfd(on);
+                // Compute leaves the list with CFD: a page that is gone is not left open.
+                if !on && self.section == Section::Compute {
+                    self.section = Section::Experimental;
+                }
+            }
             Message::Storage(m) => return self.storage.update(m, ctx),
         }
         Task::none()
@@ -182,13 +235,16 @@ impl State {
         if !self.open {
             return None;
         }
-        let list = nav::list(self.section);
+        let list = nav::list(self.section, ctx);
         let page: Element<'a, Message> = match self.section {
             Section::Appearance => appearance::view(ctx),
             Section::Editor => editor::view(ctx),
             Section::Units => units::view(ctx),
+            #[cfg(feature = "cfd")]
             Section::Compute => self.compute_page(ctx),
             Section::Storage => self.storage.view(),
+            #[cfg(feature = "cfd")]
+            Section::Experimental => experimental::view(ctx),
         };
         let head =
             column![text(self.section.label()).font(SANS_MEDIUM).size(16), text(self.section.blurb()).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
@@ -205,6 +261,7 @@ impl State {
         Some(modal("Preferences", body, buttons, CARD_W, Message::Nothing, Message::Close).map(app::Message::Prefs).boxed())
     }
 
+    #[cfg(feature = "cfd")]
     fn compute_page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let device = segmented(&[(LocalSolver::Auto, "Auto"), (LocalSolver::Cpu, "CPU only")], ctx.local_solver, Message::Solver);
         let local = card(vec![setting(

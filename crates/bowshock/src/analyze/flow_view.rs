@@ -49,6 +49,7 @@ use crate::widgets::segmented::{segmented, segmented_fill};
 
 pub use map::Scalar;
 pub use prepared::Prepared;
+#[cfg(feature = "cfd")]
 pub(in crate::analyze) use scene3::decode_fixture;
 use scene_view::{SceneMsg, SceneState};
 
@@ -333,7 +334,7 @@ impl State {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "cfd"))]
     /// `(Mach number, iteration, cells along i, cells along j)` of the picture on show.
     pub fn picture_info(&self) -> Option<(f64, usize, usize, usize)> {
         self.field.as_ref().map(|f| (f.mach, f.iteration, f.ni, f.nj))
