@@ -1,0 +1,8 @@
+# A rocket whose nose comes down untethered with no canopy (no cord in the main bay): the plan's warning in the health list.
+#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/claude-rec-lib BOWSHOCK_OPEN=/tmp/claude-recovery/dual_loose.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-loose.drive /tmp/claude-recovery/
+viewport 1280x1100
+scale 1
+move (640, 400)
+screenshot recovery-loose.png
+click (1219, 1082)
+screenshot recovery-loose-warning.png

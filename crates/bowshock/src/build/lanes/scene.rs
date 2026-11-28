@@ -203,6 +203,25 @@ pub struct Sep {
     pub lower_dropped: bool,
 }
 
+/// A joint that opens during the descent: where the airframe comes apart under recovery.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JointMark {
+    /// The airframe part just aft of the joint (what the plan names it by).
+    pub aft: PartId,
+    /// What a click on it selects: the first device that opens it, else the part aft of it.
+    pub select: PartId,
+    /// Station of the joint.
+    pub station: f64,
+    /// A cord ties the pieces.
+    pub tethered: bool,
+    /// The name column's line: `Separates · apogee (Drogue)`.
+    pub label: String,
+    /// The same in less room: `apogee · Drogue`.
+    pub short: String,
+    /// What hovering it says.
+    pub tip: String,
+}
+
 /// A harness: the dotted line a shock cord draws to the recovery gear it is tied to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Harness {
@@ -265,6 +284,8 @@ pub struct Scene {
     pub harness: Vec<Harness>,
     /// Separations (one per stage joint).
     pub seps: Vec<Sep>,
+    /// The joints the recovery plan opens.
+    pub joints: Vec<JointMark>,
     /// Stations from which everything is dropped away, when the phase is an upper stage alone.
     pub dropped_from: Option<f64>,
     /// CG, CP and margin; set by the caller from the physics cache.
@@ -573,11 +594,26 @@ impl Scene {
             Vec::new()
         };
 
+        let joints = {
+            let plan = rocket.recovery_plan();
+            plan.joints
+                .iter()
+                .map(|j| JointMark {
+                    aft: j.joint.between.1,
+                    select: j.opened_by.first().copied().unwrap_or(j.joint.between.1),
+                    station: j.joint.station,
+                    tethered: j.tethered,
+                    label: super::super::recovery::joint_label(&plan, j, units),
+                    short: super::super::recovery::joint_short(&plan, j, units),
+                    tip: super::super::recovery::joint_tip(&plan, j, units),
+                })
+                .collect()
+        };
         let mass = mass_profile(rocket, &bars, length);
         // The lanes reach as far aft as anything does: a pod (or its motor) may stand past the core's tail.
         let reach = bars.iter().filter(|b| !b.alt).map(|b| b.end).fold(length, f64::max);
         let groups = groups(rocket, &bars);
-        Scene { length: reach, lanes, bars, groups, harness, seps, dropped_from, marks: None, was: None, mass, other_cgs: Vec::new() }
+        Scene { length: reach, lanes, bars, groups, harness, seps, joints, dropped_from, marks: None, was: None, mass, other_cgs: Vec::new() }
     }
 
     /// The bar `key` stands for.
@@ -755,6 +791,18 @@ mod tests {
 
     fn example() -> Rocket {
         Rocket::from_bytes(include_bytes!("../../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
+    }
+
+    #[test]
+    fn the_joint_the_chute_opens_is_marked_with_its_label() {
+        let scene = build(&example(), false, Phase::Full);
+        assert_eq!(scene.joints.len(), 1);
+        let joint = &scene.joints[0];
+        assert!((joint.station - 0.2286).abs() < 1e-9 && joint.tethered);
+        assert!(joint.label.starts_with("Separates · ") && joint.label.ends_with("(Parachute)"), "{}", joint.label);
+        assert!(joint.tip.ends_with("tied by cord"), "{}", joint.tip);
+        // A rocket with no recovery has none.
+        assert!(build(&Rocket::default(), false, Phase::Full).joints.is_empty());
     }
 
     fn build(rocket: &Rocket, compare: bool, phase: Phase) -> Scene {

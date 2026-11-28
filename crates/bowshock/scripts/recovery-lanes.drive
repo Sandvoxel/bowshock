@@ -1,0 +1,15 @@
+# Recovery joints in Station Lanes and the Recovery inspector rows, dual deploy:
+#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/claude-rec-lib BOWSHOCK_OPEN=/tmp/claude-recovery/dual.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-lanes.drive /tmp/claude-recovery/
+viewport 1280x800
+scale 1
+move (640, 400)
+screenshot recovery-lanes.png
+# Hover a joint line: the plan for that joint.
+move (800, 207)
+screenshot recovery-hover.png
+# The drogue (Station Lanes name) opens the Recovery rows of the inspector.
+click (889, 485)
+screenshot recovery-drogue.png
+# The Av bay tube: the aft joint (separation with no canopy) and what opens it.
+click (880, 393)
+screenshot recovery-avbay.png

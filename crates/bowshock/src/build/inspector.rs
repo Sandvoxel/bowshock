@@ -18,6 +18,7 @@ mod formulas;
 mod health;
 mod multi;
 mod part;
+mod recovery;
 mod reveal;
 mod rocket_view;
 mod separation;
@@ -142,6 +143,14 @@ pub enum Message {
     /// The joint stage `n` separates at: the airframe part just aft of it, or `None` for the automatic joint (the rocket's, not
     /// a configuration's).
     SeparationJoint(usize, Option<PartId>),
+    /// The joint the selected parachute or streamer opens (the rocket's choice, not a configuration's).
+    DeviceJoint(bowshock_model::JointChoice),
+    /// The section the selected parachute or streamer hangs from, named by one of its airframe parts; `None` is automatic.
+    DeviceHangsFrom(Option<PartId>),
+    /// Whether the pieces an opened joint (named by the part just aft of it) lets go stay tied; `None` is automatic.
+    JointTether(PartId, Option<bool>),
+    /// The joint just fore of this airframe part separates at this event with no canopy, or not (`None`).
+    JointSeparation(PartId, Option<bowshock_model::DeployEvent>),
     /// *Override…*: give the mass or CG an explicit value, starting from the computed one.
     StartOverride(Field),
     /// *Clear*: compute the mass or CG again.
@@ -459,6 +468,12 @@ impl State {
             Message::SeparationJoint(stage, joint) => {
                 ctx.doc.edit("Move separation", |r| r.set_separation_joint(stage, joint));
             }
+            Message::JointTether(aft, tethered) => {
+                ctx.doc.edit("Set tether", |r| r.set_joint_tethered(aft, tethered));
+            }
+            Message::JointSeparation(aft, event) => {
+                ctx.doc.edit("Set joint separation", |r| r.set_joint_separation(aft, event));
+            }
             Message::Note(note) => {
                 if let Selection::Part(id) = ctx.selection {
                     ctx.doc.edit_merging("Edit note", &format!("note:{id}"), |r| r.set_note(id, &note));
@@ -583,6 +598,12 @@ impl State {
             }
             Message::Finish(finish) => {
                 ctx.doc.edit("Set finish", |r| r.set_finish(id, finish));
+            }
+            Message::DeviceJoint(choice) => {
+                ctx.doc.edit("Set opened joint", |r| r.set_device_joint(id, choice));
+            }
+            Message::DeviceHangsFrom(anchor) => {
+                ctx.doc.edit("Set hangs from", |r| r.set_device_hangs_from(id, anchor));
             }
             Message::Trigger(trigger) => {
                 ctx.doc.edit("Set deployment", |r| edit::set_trigger(r, id, trigger));

@@ -136,6 +136,7 @@ fn axial<'a>(p: &Params<'a>, part: &Part) -> Vec<Element<'a, Message>> {
         rows.push(f.auto_or(diameter, resolved, Quantity::Length, dim(dims.1), s.diameter <= 0.0, Message::ResetAuto(dim(dims.1))));
         rows.push(f.num(wall, s.thickness, Quantity::Length, dim(dims.2)));
     }
+    rows.extend(super::recovery::joint_rows(p, part.id));
     rows
 }
 
@@ -316,16 +317,19 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(f.num("Packed length", *packed_length, Quantity::Length, dim(Dim::PackedLength)));
             rows.push(auto_outer("Packed Ø"));
             rows.extend(deployment_rows(p, part.id));
+            rows.extend(super::recovery::device_rows(p, part.id));
         }
         InternalKind::Streamer { length, width, cd, .. } => {
             rows.push(f.num("Length", *length, Quantity::Length, Field::StreamerLength));
             rows.push(f.num("Width", *width, Quantity::Length, Field::StreamerWidth));
             rows.push(f.num("Drag coeff.", *cd, Quantity::Scalar, Field::Cd));
             rows.extend(deployment_rows(p, part.id));
+            rows.extend(super::recovery::device_rows(p, part.id));
         }
         InternalKind::ShockCord { length, packed_length } => {
             rows.push(f.num("Length", *length, Quantity::Length, Field::CordLength));
             rows.push(f.num("Packed length", *packed_length, Quantity::Length, dim(Dim::PackedLength)));
+            rows.extend(super::recovery::cord_rows(p, part.id));
         }
         InternalKind::MassComponent { mass, length, .. } => {
             rows.push(f.num("Mass", *mass, Quantity::Mass, Field::MassValue));

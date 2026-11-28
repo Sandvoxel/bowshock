@@ -56,6 +56,8 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::StageOn(..)
             | Message::TiltLockout(..)
             | Message::SeparationJoint(..)
+            | Message::JointTether(..)
+            | Message::JointSeparation(..)
             | Message::SplitTube(..)
             | Message::ScaleRocket
     )

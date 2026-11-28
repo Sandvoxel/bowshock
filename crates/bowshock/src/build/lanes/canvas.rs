@@ -61,6 +61,8 @@ enum Over {
     Bar(Hit),
     Pod(PartId),
     Separation(usize),
+    /// A recovery joint (an index into the scene's joints), by its line or its name.
+    Joint(usize),
     CgLabel,
     CgTick(usize),
     /// A part's name in the name column.
@@ -275,6 +277,51 @@ fn link(pen: &mut Pen, at: Point, color: Color) {
     }
 }
 
+/// The recovery joint's mark in the ruler column: a small canopy (half disc) with its lines, and a short cord below it when the
+/// pieces stay tied. `x` is the joint's station in pixels (lane space).
+fn recovery_glyph(pen: &mut Pen, x: f32, color: Color, tethered: bool) {
+    let c = swap(Point::new(x, RULER_H - 17.0));
+    let canopy = Path::new(|b| {
+        b.move_to(Point::new(c.x - 5.0, c.y));
+        b.arc(canvas::path::Arc { center: c, radius: 5.0, start_angle: iced::Radians(std::f32::consts::PI), end_angle: iced::Radians(0.0) });
+        b.close();
+    });
+    pen.screen().fill(&canopy, color);
+    let stroke = Stroke::default().with_color(color).with_width(1.0);
+    let cord = Path::new(|b| {
+        b.move_to(Point::new(c.x - 5.0, c.y));
+        b.line_to(Point::new(c.x, c.y + 6.0));
+        b.line_to(Point::new(c.x + 5.0, c.y));
+    });
+    pen.screen().stroke(&cord, stroke);
+    if tethered {
+        // A short cord, as a zigzag, hung below the lines.
+        let zig = Path::new(|b| {
+            b.move_to(Point::new(c.x, c.y + 6.0));
+            for (i, dx) in [2.0, -2.0, 2.0].iter().enumerate() {
+                b.line_to(Point::new(c.x + dx, c.y + 8.0 + 2.0 * i as f32));
+            }
+        });
+        pen.screen().stroke(&zig, stroke);
+    }
+}
+
+/// A recovery joint's small mark in the name column: a canopy about `at` (lane space).
+fn recovery_glyph_at(pen: &mut Pen, at: Point, color: Color) {
+    let c = swap(at);
+    let canopy = Path::new(|b| {
+        b.move_to(Point::new(c.x - 3.5, c.y + 1.5));
+        b.arc(canvas::path::Arc {
+            center: Point::new(c.x, c.y + 1.5),
+            radius: 3.5,
+            start_angle: iced::Radians(std::f32::consts::PI),
+            end_angle: iced::Radians(0.0),
+        });
+        b.close();
+    });
+    pen.screen().fill(&canopy, color);
+}
+
 /// `text` cut to `max` px with an ellipsis.
 fn clipped(text: &str, max: f32, size: f32, font: iced::Font) -> String {
     if text_w(text, size, font) <= max {
@@ -338,6 +385,7 @@ const NAME_H: f32 = 14.0;
 enum NameKind {
     Bar(BarKey),
     Group(usize),
+    Joint(usize),
     Cg,
     Cp,
     Margin,
@@ -442,6 +490,14 @@ impl Lanes<'_> {
                 raw.push((NameKind::Margin, (cg + cp) / 2.0, None));
             }
         }
+        if self.filter.shows(System::Recovery) {
+            for (i, joint) in self.scene.joints.iter().enumerate() {
+                let x = axis.px(joint.station);
+                if visible(x, x + 1.0).is_some() {
+                    raw.push((NameKind::Joint(i), x, Some(tracks)));
+                }
+            }
+        }
         raw.sort_by(|a, b| a.1.total_cmp(&b.1));
         let anchors: Vec<f32> = raw.iter().map(|r| r.1).collect();
         let at = geometry::spread(&anchors, NAME_H, LABEL_W + NAME_H / 2.0 + 2.0, size.width - NAME_H / 2.0 - 2.0);
@@ -519,6 +575,7 @@ impl Lanes<'_> {
             match n.kind {
                 NameKind::Bar(key) => return Some(Over::Name(key)),
                 NameKind::Cg => return Some(Over::CgLabel),
+                NameKind::Joint(i) => return Some(Over::Joint(i)),
                 _ => {}
             }
         }
@@ -533,7 +590,13 @@ impl Lanes<'_> {
         if let Some(id) = pods.hit(rows, p) {
             return Some(Over::Pod(id));
         }
-        self.separation_at(axis, p, geometry::tracks_end(rows)).map(Over::Separation)
+        if let Some(stage) = self.separation_at(axis, p, geometry::tracks_end(rows)) {
+            return Some(Over::Separation(stage));
+        }
+        if p.x < LABEL_W || p.y > geometry::tracks_end(rows) || !self.filter.shows(System::Recovery) {
+            return None;
+        }
+        self.scene.joints.iter().position(|j| (axis.px(j.station) - p.x).abs() <= 4.0).map(Over::Joint)
     }
 
     /// The cursor in lane space (transposed), if it is anywhere.
@@ -800,7 +863,7 @@ impl canvas::Program<Message> for Lanes<'_> {
             (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingVertically,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
             (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
-            (_, Some(Over::CgLabel | Over::Pod(_) | Over::Name(_) | Over::Legend(_))) => mouse::Interaction::Pointer,
+            (_, Some(Over::CgLabel | Over::Joint(_) | Over::Pod(_) | Over::Name(_) | Over::Legend(_))) => mouse::Interaction::Pointer,
             _ => mouse::Interaction::default(),
         }
     }
@@ -910,6 +973,11 @@ impl Lanes<'_> {
                 let message = if was { Message::Focus(bar.part()) } else { Message::Select(Some(hit.key)) };
                 Some(Action::publish(message).and_capture())
             }
+            Some(Over::Joint(i)) => {
+                state.last_click = None;
+                let part = self.scene.joints.get(i)?.select;
+                Some(Action::publish(Message::Select(Some(BarKey::Part(part)))).and_capture())
+            }
             Some(Over::Separation(stage)) => {
                 state.last_click = None;
                 state.mode = Mode::SepPressed { stage, at: p };
@@ -986,6 +1054,18 @@ impl Lanes<'_> {
             let selected = self.selection == Selection::Separation(sep.stage);
             let color = if selected { t.accent } else { t.line_200 };
             vline_gapped(f, axis.px(sep.station), 0.0, foot, dashed(color), &labels);
+        }
+
+        // Recovery joints: a dashed line in the recovery colour across the tracks, with a canopy over it in the ruler (and a cord
+        // when the pieces stay tied).
+        if self.filter.shows(System::Recovery) {
+            for (i, joint) in self.scene.joints.iter().enumerate() {
+                let lit = state.over == Some(Over::Joint(i)) || self.parts.contains(&joint.select) || self.parts.contains(&joint.aft);
+                let x = axis.px(joint.station);
+                let color = if lit { t.sys_recovery } else { t.sys_recovery.scale_alpha(0.75) };
+                vline_gapped(f, x.floor() + 0.5, RULER_H, foot, dashed(color), &labels);
+                recovery_glyph(f, x.floor() + 0.5, color, joint.tethered);
+            }
         }
 
         // Harness lines, then bars: other configurations' motors, regular bars, then short ones on top.
@@ -1101,6 +1181,7 @@ impl Lanes<'_> {
                     .iter()
                     .find(|s| s.stage == stage)
                     .map(|s| format!("{} | {} · {}", s.upper, s.lower, ui::bare(s.station, Quantity::Length, self.units))),
+                Over::Joint(i) => self.scene.joints.get(i).map(|j| j.tip.clone()),
                 Over::CgLabel | Over::Name(_) | Over::Legend(_) => None,
             };
             if let Some(text) = text {
@@ -1467,6 +1548,7 @@ impl Lanes<'_> {
                     (faded(mark_color(t, bar.system), bar.dropped), on)
                 }
                 NameKind::Group(_) => (t.accent, false),
+                NameKind::Joint(i) => (t.sys_recovery, state.over == Some(Over::Joint(i))),
                 NameKind::Cg => (t.cg, true),
                 NameKind::Cp => (t.cp, true),
                 NameKind::Margin => continue,
@@ -1525,6 +1607,20 @@ impl Lanes<'_> {
                     let ink = if selected || group.members.iter().any(|m| hot.is_some_and(|k| k.part() == *m)) { t.accent } else { t.ink_muted };
                     link(f, Point::new(n.at - 3.0, names.col), ink);
                     let text = clipped(&group.label(), avail - 2.0, TEXT_BAR, SANS);
+                    put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+                }
+                NameKind::Joint(i) => {
+                    let Some(joint) = self.scene.joints.get(i) else { continue };
+                    let lit = state.over == Some(Over::Joint(i));
+                    if lit {
+                        let r = names.rect(n);
+                        f.fill_rectangle(Point::new(r.x, r.y), r.size(), t.bg_300);
+                    }
+                    let ink = if lit || self.parts.contains(&joint.select) { t.ink } else { t.ink_muted };
+                    recovery_glyph_at(f, Point::new(n.at, names.col + 4.0), t.sys_recovery);
+                    let room = avail - 2.0;
+                    let full = if text_w(&joint.label, TEXT_BAR, SANS) <= room { &joint.label } else { &joint.short };
+                    let text = clipped(full, room, TEXT_BAR, SANS);
                     put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
                 }
                 NameKind::Cg | NameKind::Cp | NameKind::Margin => {

@@ -468,6 +468,62 @@ mod tests {
         r
     }
 
+    /// Writes a dual-deploy rocket for screenshots of the recovery plan: `BOWSHOCK_WRITE_DUAL=/tmp/dual.bowshock cargo test -p
+    /// bowshock --bin bowshock -- --ignored write_the_dual_deploy_fixture`.
+    #[test]
+    #[ignore = "writes a fixture for screenshots"]
+    fn write_the_dual_deploy_fixture() {
+        let Some(path) = std::env::var_os("BOWSHOCK_WRITE_DUAL") else { return };
+        let mut r = Rocket::default();
+        r.name = "dual_deploy".to_string();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+        let main_bay = r.insert(1, PartKind::BodyTube { length: 0.40, diameter: 0.0762 }).unwrap();
+        let av_bay = r.insert(2, PartKind::BodyTube { length: 0.25, diameter: 0.0762 }).unwrap();
+        let booster = r.insert(3, PartKind::BodyTube { length: 0.65, diameter: 0.0762 }).unwrap();
+        r.set_name(main_bay, Some("Main bay".to_string()));
+        r.set_name(av_bay, Some("Av bay".to_string()));
+        r.set_name(booster, Some("Booster".to_string()));
+        let fins = RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.00318 };
+        r.attach_radial(booster, 0.65 - 0.120, 0.0, 3, fins).unwrap();
+        let mount = r
+            .attach_internal(
+                booster,
+                0.30,
+                InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 },
+            )
+            .unwrap();
+        let chute = |d: f64, event: DeployEvent| InternalKind::Parachute {
+            diameter: d,
+            cd: 0.8,
+            line_count: 6,
+            line_length: d,
+            line_material: MaterialId::BRAIDED_NYLON_2MM,
+            packed_length: 0.15,
+            packed_diameter: None,
+            deploy: Deployment { event, delay: 0.0 },
+        };
+        let main = r.attach_internal(main_bay, 0.04, chute(0.9144, DeployEvent::Altitude(152.4))).unwrap();
+        let drogue = r.attach_internal(booster, 0.04, chute(0.3, DeployEvent::Apogee)).unwrap();
+        r.set_name(main, Some("Main".to_string()));
+        r.set_name(drogue, Some("Drogue".to_string()));
+        r.attach_internal(main_bay, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
+        r.attach_internal(booster, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
+        r.attach_internal(av_bay, 0.10, InternalKind::MassComponent { mass: 0.06, length: 0.07, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
+        // The coupler through the main bay | av bay joint holds it closed.
+        let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        r.move_internal(coupler, av_bay, -0.1).unwrap();
+        let id = r.active_config_id();
+        r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
+        r.set_motor_delay(id, mount, 14.0).unwrap();
+        std::fs::write(&path, r.to_bytes()).unwrap();
+        // The loose variant: no cord in the main bay, so the nose comes down untethered; and the main moved to the booster.
+        let cord = r.internals().iter().find(|p| p.parent == main_bay && matches!(p.kind, InternalKind::ShockCord { .. })).map(|p| p.id).unwrap();
+        r.remove_internal(cord);
+        let mut loose = std::path::PathBuf::from(path);
+        loose.set_file_name("dual_loose.bowshock");
+        std::fs::write(loose, r.to_bytes()).unwrap();
+    }
+
     /// Keeps `assets/examples/hpr_l1_cert.bowshock` in step with [`build_example`] and the model's save format. Regenerate it
     /// with `BOWSHOCK_WRITE_EXAMPLE=1 cargo test -p bowshock example_is_current`.
     #[test]

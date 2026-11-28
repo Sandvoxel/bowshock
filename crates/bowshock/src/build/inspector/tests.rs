@@ -580,3 +580,41 @@ fn dragging_the_separation_over_two_joints_commits_one_step_and_escape_puts_it_b
     assert_eq!(*fx.rocket(), before);
     assert!(!fx.app.ctx().doc.dragging());
 }
+
+#[test]
+fn the_recovery_rows_edit_the_plan_one_undo_step_each() {
+    use bowshock_model::{DeployEvent, JointChoice};
+    let mut fx = Fx::new();
+    let chute = fx.internal(|p| matches!(p.kind, InternalKind::Parachute { .. }));
+    let nose = fx.rocket().parts()[0].id;
+    let tube = fx.rocket().parts()[1].id;
+    fx.select(chute);
+    // The example: the chute opens the nose joint, tied by its cord.
+    let plan = fx.rocket().recovery_plan();
+    assert_eq!(plan.device(chute).unwrap().opens.unwrap().between, (nose, tube));
+    assert!(plan.joints[0].tethered);
+    assert!(fx.rocket().recovery_issues().is_empty());
+
+    fx.send(Message::DeviceJoint(JointChoice::Closed));
+    assert_eq!(fx.rocket().device_joint_choice(chute), JointChoice::Closed);
+    assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set opened joint"));
+    fx.undo();
+    assert_eq!(fx.rocket().device_joint_choice(chute), JointChoice::Auto);
+
+    fx.send(Message::DeviceHangsFrom(Some(nose)));
+    assert!(fx.rocket().recovery_plan().device(chute).unwrap().hang_chosen);
+    assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set hangs from"));
+    fx.undo();
+    assert!(!fx.rocket().recovery_plan().device(chute).unwrap().hang_chosen);
+
+    // Tether and the joint's separation are the rocket's, whatever is selected.
+    fx.send(Message::JointTether(tube, Some(false)));
+    assert!(!fx.rocket().recovery_plan().joints[0].tethered);
+    assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set tether"));
+    assert_eq!(fx.rocket().recovery_issues().len(), 1, "the loose nose is flagged");
+    fx.undo();
+    fx.send(Message::JointSeparation(tube, Some(DeployEvent::Apogee)));
+    assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set joint separation"));
+    fx.undo();
+    assert_eq!(fx.rocket().joint_separation(tube), None);
+}
