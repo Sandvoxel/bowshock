@@ -115,7 +115,12 @@ impl Edit {
     pub fn hint(&self) -> Option<Vec<(&'static str, &'static str)>> {
         match self {
             Edit::Begin(_, verb) => Some(vec![("", *verb), ("Shift", "snap"), ("Ctrl", "5 mm"), ("0-9", "type exact"), ("Esc", "cancel")]),
-            Edit::Carry(_) => Some(vec![("", "Slide along the rocket · carry into the next body part"), ("Ctrl", "5 mm"), ("Esc", "cancel")]),
+            Edit::Carry(_) => Some(vec![
+                ("", "Slide along the rocket · carry into the next body part"),
+                ("Shift", "coupler: ends / centre"),
+                ("Ctrl", "5 mm"),
+                ("Esc", "cancel"),
+            ]),
             Edit::End | Edit::Cancel | Edit::Commit(..) => Some(Vec::new()),
             _ => None,
         }

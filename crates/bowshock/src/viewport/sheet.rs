@@ -60,7 +60,7 @@ impl<Message> canvas::Program<Message> for Sheet {
         });
         frame.stroke(&marks, Stroke::default().with_color(t.line_200).with_width(1.0));
 
-        // Scale bar, bottom right: the largest power of ten of the length unit (1000 mm … 0.001 in) that fits in 160 px.
+        // Scale bar, bottom right: the largest power of ten of the length unit (1000 mm … 0.001 in) that fits in 160 px (the bar stands upright).
         let unit = Quantity::Length.unit_for(self.units);
         let name =
             |k: i32| if k >= 0 { format!("{} {}", 10u32.pow(k as u32), unit.symbol) } else { format!("0.{}1 {}", "0".repeat((-k - 1) as usize), unit.symbol) };
@@ -70,22 +70,23 @@ impl<Message> canvas::Program<Message> for Sheet {
             .find(|(m, _)| m * self.camera.scale <= 160.0)
             .unwrap_or(((0.001 * unit.to_si) as f32, name(-3)));
         let len = metres * self.camera.scale;
+        // Vertical, like the rocket it measures: the tick at the foot stands on the corner, the label sits to its left.
         let base = Point::new(w - SPACE_4 * 2.0, h - SPACE_4 * 2.0);
         let bar = Path::new(|p| {
-            p.move_to(base + Vector::new(-len, -4.0));
-            p.line_to(base + Vector::new(-len, 0.0));
+            p.move_to(base + Vector::new(-4.0, -len));
+            p.line_to(base + Vector::new(0.0, -len));
             p.line_to(base);
-            p.line_to(base + Vector::new(0.0, -4.0));
+            p.line_to(base + Vector::new(-4.0, 0.0));
         });
         frame.stroke(&bar, Stroke::default().with_color(t.ink_muted).with_width(1.0));
         frame.fill_text(Text {
             content: label,
-            position: base + Vector::new(-len / 2.0, -6.0),
+            position: base + Vector::new(-8.0, -len / 2.0),
             color: t.ink_muted,
             size: TEXT_LABEL.into(),
             font: MONO,
-            align_x: alignment::Horizontal::Center.into(),
-            align_y: alignment::Vertical::Bottom,
+            align_x: alignment::Horizontal::Right.into(),
+            align_y: alignment::Vertical::Center,
             ..Text::default()
         });
 

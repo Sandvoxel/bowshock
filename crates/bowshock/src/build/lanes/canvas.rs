@@ -1,16 +1,22 @@
 //! The Station Lanes canvas: draws the ruler, lanes, bars, balance marks and drag feedback, hit-tests with the cursor and turns
 //! mouse input into the lanes' [`Message`]s. All geometry comes from [`geometry`](super::geometry); all data from the
 //! [`Scene`]. Nothing here edits the document.
+//!
+//! The panel is upright (nose up, stations running down, a column per lane) but this module thinks in lane space (see
+//! `geometry`): the cursor is transposed on the way in and everything is drawn through a [`Pen`] that transposes it back.
+//! Text is the exception: it is placed in lane space but stays horizontal, so what is "wide" for a label is the lane's breadth
+//! and what it takes along the axis is a line of text ([`LINE_H`]).
 
 use std::time::{Duration, Instant};
 
 use bowshock_model::{PartClass, PartId, Rocket, System};
 use iced::advanced::text::Alignment;
-use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
+use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke};
 use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::edit::{self, End, SNAP_PX};
-use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, FOOTER_H, LABEL_W, RULER_H};
+use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, GUTTER, LABEL_W, RULER_H};
+use super::pen::{flip, swap, Pen};
 use super::pods::{self, PodLayout};
 use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
 use super::Message;
@@ -28,8 +34,10 @@ const DRAG_SLOP: f32 = 3.0;
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// Tallest mass bar in the ruler, px.
 const MASS_H: f32 = 16.0;
-/// Width of the collapse caret's hit area at the right end of the ruler.
+/// Length of the collapse caret's hit area at the aft end of the ruler.
 const CARET_W: f32 = 24.0;
+/// Room one line of label text takes along the axis.
+const LINE_H: f32 = 13.0;
 
 /// A part being carried over the lanes (from the parts bin, or an airframe part picked up in the lanes): the ghost bar.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,9 +58,12 @@ pub struct Carry {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Over {
     Bar(Hit),
+    Pod(PartId),
     Separation(usize),
     CgLabel,
     CgTick(usize),
+    /// A part's name in the name column.
+    Name(BarKey),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -151,13 +162,23 @@ fn lane_colors(t: &Tokens, system: System) -> (Color, Color) {
     }
 }
 
-fn lane_label(system: System) -> &'static str {
+/// The colour of a system's dots and leaders: its edge colour, except Structure's, which is a pale grey in the light theme.
+fn mark_color(t: &Tokens, system: System) -> Color {
+    if system == System::Structure {
+        t.ink_muted
+    } else {
+        lane_colors(t, system).1
+    }
+}
+
+/// A lane's full name, for the legend.
+fn lane_name(system: System) -> &'static str {
     match system {
-        System::Structure => "STRUCTURE",
-        System::Aero => "AERO",
-        System::Propulsion => "PROPULSION",
-        System::Recovery => "RECOVERY",
-        System::Avionics => "AVIONICS",
+        System::Structure => "Structure",
+        System::Aero => "Aero",
+        System::Propulsion => "Propulsion",
+        System::Recovery => "Recovery",
+        System::Avionics => "Avionics",
     }
 }
 
@@ -184,16 +205,12 @@ fn text_w(text: &str, size: f32, font: iced::Font) -> f32 {
     paragraph.min_width()
 }
 
-fn sans_w(text: &str, size: f32) -> f32 {
-    text_w(text, size, SANS)
-}
-
 #[allow(clippy::too_many_arguments)]
-fn put(frame: &mut Frame, content: &str, at: Point, color: Color, size: f32, font: iced::Font, ax: Alignment, ay: alignment::Vertical) {
-    frame.fill_text(Text { content: content.to_string(), position: at, color, size: Pixels(size), font, align_x: ax, align_y: ay, ..Text::default() });
+fn put(pen: &mut Pen, content: &str, at: Point, color: Color, size: f32, font: iced::Font, ax: Alignment, ay: alignment::Vertical) {
+    pen.text(content, at, color, size, font, ax, ay);
 }
 
-/// A filled framed tag with its text centred vertically on `y`, its left edge at `x` (or right edge with `right`).
+/// A filled framed tag, in screen space, with its text centred vertically on `y`, its left edge at `x` (or right edge with `right`).
 fn tag(frame: &mut Frame, x: f32, y: f32, text: &str, fg: Color, bg: Color, edge: Option<Color>, right: bool) -> Rectangle {
     let (w, h) = (mono_w(text.chars().count(), TEXT_SMALL) + 8.0, 15.0);
     let left = if right { x - w } else { x };
@@ -203,17 +220,9 @@ fn tag(frame: &mut Frame, x: f32, y: f32, text: &str, fg: Color, bg: Color, edge
     if let Some(edge) = edge {
         frame.stroke_rectangle(Point::new(rect.x + 0.5, rect.y + 0.5), Size::new(w - 1.0, h - 1.0), Stroke::default().with_color(edge).with_width(1.0));
     }
-    put(frame, text, Point::new(left + 4.0, y), fg, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+    let mut pen = Pen(frame);
+    pen.text(text, swap(Point::new(left + 4.0, y)), fg, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
     rect
-}
-
-/// A [`tag`] in the ruler strip, on a band of the ruler's own colour a few px wider than the tag, so the tick marks and numbers
-/// beside it are cleanly cut rather than half-hidden under its edge.
-fn ruler_tag(frame: &mut Frame, t: &Tokens, x: f32, text: &str, fg: Color, bg: Color) {
-    let w = mono_w(text.chars().count(), TEXT_SMALL) + 8.0;
-    let left = x.clamp(0.0, (frame.width() - w).max(0.0));
-    frame.fill_rectangle(Point::new((left - 8.0).max(0.0), 0.0), Size::new(w + 16.0, RULER_H - 1.0), t.bg_100);
-    tag(frame, left, RULER_H / 2.0 - 1.0, text, fg, bg, None, false);
 }
 
 fn dotted<'a>(color: Color) -> Stroke<'a> {
@@ -225,36 +234,136 @@ fn dashed<'a>(color: Color) -> Stroke<'a> {
 }
 
 /// [`vline`] broken wherever it would cross one of `gaps` (a 2 px margin each side).
-fn vline_gapped(frame: &mut Frame, x: f32, y0: f32, y1: f32, stroke: Stroke, gaps: &[Rectangle]) {
+fn vline_gapped(pen: &mut Pen, x: f32, y0: f32, y1: f32, stroke: Stroke, gaps: &[Rectangle]) {
     let mut cuts: Vec<(f32, f32)> = gaps.iter().filter(|g| x >= g.x && x <= g.x + g.width).map(|g| (g.y - 2.0, g.y + g.height + 2.0)).collect();
     cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut from = y0;
     for (a, b) in cuts {
         if a > from {
-            vline(frame, x, from, a.min(y1), stroke);
+            vline(pen, x, from, a.min(y1), stroke);
         }
         from = from.max(b);
     }
     if from < y1 {
-        vline(frame, x, from, y1, stroke);
+        vline(pen, x, from, y1, stroke);
     }
 }
 
-fn vline(frame: &mut Frame, x: f32, y0: f32, y1: f32, stroke: Stroke) {
+/// A line across the lanes (`y0` to `y1`) at lane-space `x`: a horizontal line on screen.
+fn vline(pen: &mut Pen, x: f32, y0: f32, y1: f32, stroke: Stroke) {
     let x = x.floor() + 0.5;
-    frame.stroke(&Path::line(Point::new(x, y0), Point::new(x, y1)), stroke);
+    pen.line(Point::new(x, y0), Point::new(x, y1), stroke);
 }
 
 /// Outline of `r` inset by half a pixel, dashed or solid.
-fn outline(frame: &mut Frame, r: Rectangle, stroke: Stroke) {
-    frame.stroke(&Path::rectangle(Point::new(r.x + 0.5, r.y + 0.5), Size::new((r.width - 1.0).max(1.0), (r.height - 1.0).max(1.0))), stroke);
+fn outline(pen: &mut Pen, r: Rectangle, stroke: Stroke) {
+    pen.stroke_rectangle(Point::new(r.x + 0.5, r.y + 0.5), Size::new((r.width - 1.0).max(1.0), (r.height - 1.0).max(1.0)), stroke);
 }
 
-/// The link glyph of a symmetry group: two interlocked links, 9 px wide.
-fn link(frame: &mut Frame, at: Point, color: Color) {
+/// The link glyph of a symmetry group: two interlocked links, 9 px wide (on the screen), `at` its top-left (lane space).
+fn link(pen: &mut Pen, at: Point, color: Color) {
     let stroke = Stroke::default().with_color(color).with_width(1.25);
+    // Drawn in screen space: the glyph is not transposed.
+    let at = swap(at);
     for (dx, dy) in [(0.0, 3.0), (3.5, 0.0)] {
-        frame.stroke_rectangle(Point::new(at.x + dx + 0.5, at.y + dy + 0.5), Size::new(5.0, 3.0), stroke);
+        pen.screen().stroke_rectangle(Point::new(at.x + dx + 0.5, at.y + dy + 0.5), Size::new(5.0, 3.0), stroke);
+    }
+}
+
+/// `text` cut to `max` px with an ellipsis.
+fn clipped(text: &str, max: f32, size: f32, font: iced::Font) -> String {
+    if text_w(text, size, font) <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.to_string();
+    while !out.is_empty() && text_w(&format!("{out}…"), size, font) > max {
+        out.pop();
+    }
+    format!("{}…", out.trim_end())
+}
+
+/// `text` broken at spaces into lines at most `max` px wide (a word wider than that is cut with an ellipsis). The second value is
+/// whether anything was cut.
+fn wrap(text: &str, max: f32, size: f32, font: iced::Font) -> (Vec<String>, bool) {
+    let mut lines: Vec<String> = Vec::new();
+    let mut cut = false;
+    for word in text.split_whitespace() {
+        let word = if text_w(word, size, font) > max {
+            cut = true;
+            clipped(word, max, size, font)
+        } else {
+            word.to_string()
+        };
+        match lines.last_mut() {
+            Some(last) if text_w(&format!("{last} {word}"), size, font) <= max => {
+                last.push(' ');
+                last.push_str(&word);
+            }
+            _ => lines.push(word),
+        }
+    }
+    (lines, cut)
+}
+
+/// One line of a bar's label.
+#[derive(Clone, Debug, PartialEq)]
+enum Ink {
+    /// The name; `link` puts the group glyph before it.
+    Name {
+        link: bool,
+    },
+    Letters,
+    Overrides,
+    Dim,
+}
+
+/// A line of text to draw in a bar: where it starts along the axis, what it says and in which style.
+#[derive(Clone, Debug, PartialEq)]
+struct Line {
+    at: f32,
+    text: String,
+    ink: Ink,
+}
+
+/// Height of one line of the name column, px.
+const NAME_H: f32 = 14.0;
+
+/// What a line of the name column stands for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NameKind {
+    Bar(BarKey),
+    Group(usize),
+    Cg,
+    Cp,
+    Margin,
+}
+
+/// One line of the name column: where its bar is along the axis (`anchor`), where the line was set after the lines were spread
+/// apart (`at`), and the lane-space column its leader starts from (none for the margin).
+#[derive(Clone, Copy, Debug)]
+struct Name {
+    kind: NameKind,
+    anchor: f32,
+    at: f32,
+    from: Option<f32>,
+}
+
+/// The name column: its lines in station order, `col` where its text starts across the panel and `end` where it must stop.
+#[derive(Clone, Debug, Default)]
+struct Names {
+    col: f32,
+    end: f32,
+    entries: Vec<Name>,
+}
+
+impl Names {
+    /// The box of a line in lane space (the whole breadth of the column, so the line is easy to hit).
+    fn rect(&self, n: &Name) -> Rectangle {
+        Rectangle { x: n.at - NAME_H / 2.0, y: self.col - 2.0, width: NAME_H, height: (self.end - self.col + 2.0).max(1.0) }
+    }
+
+    fn hit(&self, p: Point) -> Option<&Name> {
+        self.entries.iter().find(|n| self.rect(n).contains(p))
     }
 }
 
@@ -269,7 +378,7 @@ impl Lanes<'_> {
         if self.collapsed {
             return PodLayout { lanes: Vec::new(), pods: Vec::new() };
         }
-        pods::layout(&self.scene, axis, width, &|name| sans_w(name, TEXT_BAR))
+        pods::layout(&self.scene, axis, width)
     }
 
     fn rows(&self, pods: &PodLayout, height: f32) -> Vec<LaneBox> {
@@ -285,29 +394,91 @@ impl Lanes<'_> {
         self.pinned || self.carry.is_some() || state.dragging() || state.over == Some(Over::CgLabel)
     }
 
-    /// Where the CG label sits, for hover.
-    fn cg_label_rect(&self, axis: &Axis, height: f32) -> Option<Rectangle> {
-        let m = self.scene.marks?;
-        let (cg, cp) = (axis.px(m.cg), axis.px(m.cp));
-        let w = mono_w(format!("CG {}", ui::bare(m.cg, Quantity::Length, self.units)).chars().count(), TEXT_SMALL) + 8.0;
-        let x = if cg <= cp { cg - 3.0 - w } else { cg + 3.0 };
-        Some(Rectangle { x, y: height - 12.0, width: w, height: 12.0 })
+    /// The name column for this axis: a line for every part, assembly and balance mark, each set level with its bar and then spread
+    /// apart so no two overlap (see [`geometry::spread`]).
+    fn names(&self, axis: &Axis, rows: &[LaneBox], size: Size) -> Names {
+        let end = size.height - 4.0;
+        let tracks = geometry::tracks_end(rows);
+        let mut names = Names { col: tracks + GUTTER, end, entries: Vec::new() };
+        if self.collapsed || rows.is_empty() {
+            return names;
+        }
+        let visible = |a: f32, b: f32| {
+            let (a, b) = (a.max(LABEL_W), b.min(size.width));
+            (b > a).then_some((a + b) / 2.0)
+        };
+        let mut raw: Vec<(NameKind, f32, Option<f32>)> = Vec::new();
+        for (i, group) in self.scene.groups.iter().enumerate() {
+            if let Some(rect) = self.group_rect(group, rows, axis) {
+                if rect.x + rect.width > LABEL_W && rect.x < size.width {
+                    raw.push((NameKind::Group(i), rect.x.max(LABEL_W) - 0.01, Some(rect.y + rect.height)));
+                }
+            }
+        }
+        for bar in self.scene.bars.iter().filter(|b| !b.alt && !b.shoulder) {
+            let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
+            if let Some(anchor) = visible(rect.x, rect.x + rect.width) {
+                raw.push((NameKind::Bar(bar.key), anchor, Some(rect.y + rect.height)));
+            }
+        }
+        if let Some(m) = self.scene.marks {
+            let (cg, cp) = (axis.px(m.cg), axis.px(m.cp));
+            let (show_cg, show_cp) = self.show;
+            if show_cg && visible(cg, cg + 1.0).is_some() {
+                raw.push((NameKind::Cg, cg, Some(tracks)));
+            }
+            if show_cp && visible(cp, cp + 1.0).is_some() {
+                raw.push((NameKind::Cp, cp, Some(tracks)));
+            }
+            if show_cg && show_cp {
+                raw.push((NameKind::Margin, (cg + cp) / 2.0, None));
+            }
+        }
+        raw.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let anchors: Vec<f32> = raw.iter().map(|r| r.1).collect();
+        let at = geometry::spread(&anchors, NAME_H, LABEL_W + NAME_H / 2.0 + 2.0, size.width - NAME_H / 2.0 - 2.0);
+        names.entries = raw.into_iter().zip(at).map(|((kind, anchor, from), at)| Name { kind, anchor, at, from }).collect();
+        names
     }
 
-    fn separation_at(&self, axis: &Axis, p: Point, height: f32) -> Option<usize> {
-        if p.x < LABEL_W || p.y > height - FOOTER_H {
+    /// The part under the cursor, or whose name is: it and its name are drawn highlighted together.
+    fn hot_key(state: &Interaction) -> Option<BarKey> {
+        match state.over {
+            Some(Over::Bar(hit)) => Some(hit.key),
+            Some(Over::Name(key)) => Some(key),
+            _ => None,
+        }
+    }
+
+    /// The colour of the margin readout: ok, marginal or unstable.
+    fn margin_color(&self, t: &Tokens, margin: f64) -> Color {
+        let bands = self.rocket.stability_bands();
+        if margin >= bands.stable {
+            t.ok
+        } else if margin >= bands.marginal {
+            t.warn
+        } else {
+            t.err
+        }
+    }
+
+    fn separation_at(&self, axis: &Axis, p: Point, tracks_end: f32) -> Option<usize> {
+        if p.x < LABEL_W || p.y > tracks_end {
             return None;
         }
         self.scene.seps.iter().find(|s| (axis.px(s.station) - p.x).abs() <= 4.0).map(|s| s.stage)
     }
 
-    fn over(&self, axis: &Axis, rows: &[LaneBox], p: Point, height: f32) -> Option<Over> {
-        if let Some(rect) = self.cg_label_rect(axis, height) {
-            if rect.contains(p) {
-                return Some(Over::CgLabel);
+    fn over(&self, axis: &Axis, rows: &[LaneBox], pods: &PodLayout, p: Point, size: Size) -> Option<Over> {
+        let names = self.names(axis, rows, size);
+        if let Some(n) = names.hit(p) {
+            match n.kind {
+                NameKind::Bar(key) => return Some(Over::Name(key)),
+                NameKind::Cg => return Some(Over::CgLabel),
+                _ => {}
             }
         }
-        if p.y >= height - 20.0 {
+        if p.y >= geometry::tracks_end(rows) {
             if let Some(i) = self.scene.other_cgs.iter().position(|o| (axis.px(o.cg) - p.x).abs() <= 3.0) {
                 return Some(Over::CgTick(i));
             }
@@ -315,11 +486,15 @@ impl Lanes<'_> {
         if let Some(hit) = geometry::hit(&self.scene, rows, axis, p) {
             return Some(Over::Bar(hit));
         }
-        self.separation_at(axis, p, height).map(Over::Separation)
+        if let Some(id) = pods.hit(rows, p) {
+            return Some(Over::Pod(id));
+        }
+        self.separation_at(axis, p, geometry::tracks_end(rows)).map(Over::Separation)
     }
 
+    /// The cursor in lane space (transposed), if it is anywhere.
     fn local(cursor: mouse::Cursor, bounds: Rectangle) -> Option<Point> {
-        cursor.position().map(|p| Point::new(p.x - bounds.x, p.y - bounds.y))
+        cursor.position().map(|p| swap(Point::new(p.x - bounds.x, p.y - bounds.y)))
     }
 
     /// The station of the fore edge a bar being dragged gets: the cursor minus where on the bar it was grabbed, snapped to faces
@@ -343,11 +518,13 @@ impl Lanes<'_> {
 impl canvas::Program<Message> for Lanes<'_> {
     type State = Interaction;
 
-    fn update(&self, state: &mut Interaction, event: &Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
+    fn update(&self, state: &mut Interaction, event: &Event, screen: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
+        // Lane space: the panel laid on its side.
+        let bounds = Rectangle { x: 0.0, y: 0.0, width: screen.height, height: screen.width };
         let axis = self.axis(bounds.width);
         let pods = self.pod_layout(&axis, bounds.width);
         let rows = self.rows(&pods, bounds.height);
-        let local = Self::local(cursor, bounds);
+        let local = Self::local(cursor, screen);
         match event {
             Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
                 state.modifiers = Some(*m);
@@ -364,7 +541,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                 match state.mode {
                     Mode::Idle => {
                         let over = if p.x >= 0.0 && p.y >= 0.0 && p.x <= bounds.width && p.y <= bounds.height {
-                            self.over(&axis, &rows, p, bounds.height)
+                            self.over(&axis, &rows, &pods, p, bounds.size())
                         } else {
                             None
                         };
@@ -434,13 +611,16 @@ impl canvas::Program<Message> for Lanes<'_> {
                     return (*button == mouse::Button::Left).then(|| Action::publish(Message::Place).and_capture());
                 }
                 match button {
-                    mouse::Button::Left => self.press(state, &axis, &rows, p, bounds.width, bounds.height),
+                    mouse::Button::Left => self.press(state, &axis, &rows, &pods, p, bounds.size()),
                     mouse::Button::Right => {
-                        let hit = geometry::hit(&self.scene, &rows, &axis, p);
+                        let hit = match self.over(&axis, &rows, &pods, p, bounds.size()) {
+                            Some(Over::Name(key)) => Some(key),
+                            _ => geometry::hit(&self.scene, &rows, &axis, p).map(|h| h.key),
+                        };
                         match (hit, geometry::lane_at(&rows, p.y)) {
-                            (Some(h), _) => Some(Action::publish(Message::PartMenu(h.key)).and_capture()),
+                            (Some(key), _) => Some(Action::publish(Message::PartMenu(key)).and_capture()),
                             (None, Some(lane)) if p.x >= LABEL_W => Some(
-                                Action::publish(Message::Menu { at: p, system: lane.lane.system, station: axis.station(p.x), width: bounds.width })
+                                Action::publish(Message::Menu { at: swap(p), system: lane.lane.system, station: axis.station(p.x), size: screen.size() })
                                     .and_capture(),
                             ),
                             _ => None,
@@ -526,11 +706,14 @@ impl canvas::Program<Message> for Lanes<'_> {
 
     fn draw(&self, state: &Interaction, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
         let t = theme::tokens(theme);
-        let size = bounds.size();
+        let screen = bounds.size();
+        // Lane space: the panel laid on its side.
+        let size = Size::new(screen.height, screen.width);
         // Text is drawn over all the shapes of its geometry layer, so what must cover text (short bars over a long bar's
-        // label, the lane-name column over bars that scrolled under it) is a layer of its own.
-        let (mut base, mut thin, mut over, mut column) =
-            (Frame::new(renderer, size), Frame::new(renderer, size), Frame::new(renderer, size), Frame::new(renderer, size));
+        // label, the lane-name header over bars that scrolled under it) is a layer of its own.
+        let (mut base_frame, mut thin_frame, mut over_frame, mut column_frame) =
+            (Frame::new(renderer, screen), Frame::new(renderer, screen), Frame::new(renderer, screen), Frame::new(renderer, screen));
+        let (mut base, mut thin, mut over, mut column) = (Pen(&mut base_frame), Pen(&mut thin_frame), Pen(&mut over_frame), Pen(&mut column_frame));
         let axis = self.axis(size.width);
         let pods = self.pod_layout(&axis, size.width);
         let rows = self.rows(&pods, size.height);
@@ -540,55 +723,40 @@ impl canvas::Program<Message> for Lanes<'_> {
         // Background: the panel, the ruler strip and the footer strip.
         base.fill_rectangle(Point::ORIGIN, size, t.bg_200);
         base.fill_rectangle(Point::ORIGIN, Size::new(size.width, RULER_H), t.bg_100);
-        if !self.collapsed {
-            base.fill_rectangle(Point::new(0.0, size.height - FOOTER_H), Size::new(size.width, FOOTER_H), t.bg_100);
-        }
 
-        self.draw_ruler(&mut base, t, &axis, &unit, size, busy, self.ruler_tag_span(&axis, &rows, state));
+        self.draw_ruler(&mut base, t, &axis, &unit, size, busy);
         if !self.collapsed {
             self.draw_lanes(&mut base, &mut thin, &mut over, t, &axis, &rows, &pods, state, size);
         }
 
-        // The collapse caret at the right end of the ruler: down while the lanes are open, up when only the ruler shows.
+        // The collapse caret at the aft end of the ruler: pointing out while the lanes are open, in when only the ruler shows.
         let (cx, cy) = (size.width - CARET_W / 2.0, RULER_H / 2.0);
         let tip = if self.collapsed { -2.0 } else { 2.0 };
-        let caret = Path::new(|b| {
-            b.move_to(Point::new(cx - 4.0, cy - tip));
-            b.line_to(Point::new(cx + 4.0, cy - tip));
-            b.line_to(Point::new(cx, cy + tip));
-            b.close();
-        });
         // The kit's panel has no caret at rest: it appears while the cursor is over the lanes (or the lanes are collapsed).
         if self.collapsed || cursor.is_over(bounds) {
-            column.fill(&caret, t.ink_faint);
+            column.fill_polygon(&[Point::new(cx - 4.0, cy - tip), Point::new(cx + 4.0, cy - tip), Point::new(cx, cy + tip)], t.ink_faint);
         }
 
-        // The lane-name column sits over everything that scrolled under it.
+        // The lane-name header sits over everything that scrolled under it.
         column.fill_rectangle(Point::ORIGIN, Size::new(LABEL_W, size.height), t.bg_100);
         column.fill_rectangle(Point::new(LABEL_W - 1.0, 0.0), Size::new(1.0, size.height), t.line_100);
         column.fill_rectangle(Point::new(0.0, RULER_H - 1.0), Size::new(size.width, 1.0), t.line_100);
-        let heading = if busy { "TIP · MASS".to_string() } else { format!("{} FROM TIP", unit.symbol.to_uppercase()) };
-        put(&mut column, &heading, Point::new(8.0, RULER_H / 2.0), t.ink_faint, 11.0, MONO, Alignment::Left, alignment::Vertical::Center);
-        for lane in &rows {
-            let (_, edge) = lane_colors(t, lane.lane.system);
-            let mid = lane.y + lane.h / 2.0;
-            column.fill_rectangle(Point::new(8.0, mid - 3.0), Size::new(6.0, 6.0), edge);
-            put(&mut column, lane_label(lane.lane.system), Point::new(20.0, mid), t.ink_faint, 11.0, MONO, Alignment::Left, alignment::Vertical::Center);
-            column.fill_rectangle(Point::new(0.0, lane.y + lane.h - 1.0), Size::new(size.width, 1.0), t.line_100);
-        }
-        vec![base.into_geometry(), thin.into_geometry(), over.into_geometry(), column.into_geometry()]
+        let heading = if busy { "MASS".to_string() } else { unit.symbol.to_uppercase() };
+        put(&mut column, &heading, Point::new(LABEL_W / 2.0, RULER_H / 2.0), t.ink_faint, 10.0, MONO, Alignment::Center, alignment::Vertical::Center);
+        self.draw_legend(&mut column, t, size.height);
+        vec![base_frame.into_geometry(), thin_frame.into_geometry(), over_frame.into_geometry(), column_frame.into_geometry()]
     }
 
     fn mouse_interaction(&self, state: &Interaction, _bounds: Rectangle, _cursor: mouse::Cursor) -> mouse::Interaction {
         match (state.mode, state.over) {
             (Mode::Moving { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
-            (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingHorizontally,
+            (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingVertically,
             (Mode::Panning { .. }, _) => mouse::Interaction::Grabbing,
             _ if self.carry.is_some() => mouse::Interaction::Grabbing,
-            (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingHorizontally,
+            (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingVertically,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
             (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
-            (_, Some(Over::CgLabel)) => mouse::Interaction::Pointer,
+            (_, Some(Over::CgLabel | Over::Pod(_) | Over::Name(_))) => mouse::Interaction::Pointer,
             _ => mouse::Interaction::default(),
         }
     }
@@ -637,7 +805,9 @@ impl Lanes<'_> {
     }
 
     /// A left press: selects what is under the cursor and starts a possible drag.
-    fn press(&self, state: &mut Interaction, axis: &Axis, rows: &[LaneBox], p: Point, bounds_width: f32, height: f32) -> Option<Action<Message>> {
+    #[allow(clippy::too_many_arguments)]
+    fn press(&self, state: &mut Interaction, axis: &Axis, rows: &[LaneBox], pods: &PodLayout, p: Point, size: Size) -> Option<Action<Message>> {
+        let (bounds_width, tracks) = (size.width, geometry::tracks_end(rows));
         let now = Instant::now();
         let double = |key: Option<BarKey>| state.last_click.is_some_and(|(at, k)| k == key && now.duration_since(at) <= DOUBLE_CLICK);
         if p.y < RULER_H && p.x >= bounds_width - CARET_W {
@@ -645,7 +815,7 @@ impl Lanes<'_> {
         }
         // The separation line is also taken in the ruler, where no bar is in the way.
         if p.y < RULER_H {
-            if let Some(stage) = self.separation_at(axis, p, height) {
+            if let Some(stage) = self.separation_at(axis, p, tracks) {
                 state.last_click = None;
                 state.mode = Mode::SepPressed { stage, at: p };
                 return Some(Action::publish(Message::SelectSeparation(stage)).and_capture());
@@ -660,11 +830,22 @@ impl Lanes<'_> {
             return None;
         }
         // A pod's `Pod ×N` tag or its bracket selects the pod set.
-        if let Some(id) = self.pod_layout(axis, bounds_width).hit(rows, p) {
+        if let Some(id) = pods.hit(rows, p) {
             state.last_click = None;
             return Some(Action::publish(Message::Select(Some(BarKey::Part(id)))).and_capture());
         }
-        match self.over(axis, rows, p, height) {
+        match self.over(axis, rows, pods, p, size) {
+            Some(Over::Name(key)) => {
+                let held = state.modifiers.unwrap_or(self.drive_modifiers);
+                if held.shift() || held.command() || held.control() {
+                    state.last_click = None;
+                    return Some(Action::publish(Message::Toggle(key)).and_capture());
+                }
+                let was = double(Some(key));
+                state.last_click = Some((now, Some(key)));
+                let message = if was { Message::Focus(key.part()) } else { Message::Select(Some(key)) };
+                Some(Action::publish(message).and_capture())
+            }
             Some(Over::Bar(hit)) => {
                 // Shift-click or Cmd/Ctrl-click adds the part to the selection (or removes it): no drag starts.
                 let held = state.modifiers.unwrap_or(self.drive_modifiers);
@@ -692,7 +873,9 @@ impl Lanes<'_> {
         }
     }
 
-    fn draw_ruler(&self, f: &mut Frame, t: &Tokens, axis: &Axis, unit: &crate::units::Unit, size: Size, busy: bool, tag: Option<(f32, f32)>) {
+    /// The ruler down the left edge: a mass profile while shading is on, ticks (longer at the numbered ones) with their numbers
+    /// hung below them. Stage names are not on it (they cannot be set across a ruler this narrow): hover a separation to read them.
+    fn draw_ruler(&self, f: &mut Pen, t: &Tokens, axis: &Axis, unit: &crate::units::Unit, size: Size, busy: bool) {
         // Mass shading: a faint bar chart per 50 mm behind the ticks.
         if busy && !self.scene.mass.is_empty() {
             let max = self.scene.mass.iter().copied().fold(0.0f32, f32::max).max(1e-6);
@@ -703,51 +886,23 @@ impl Lanes<'_> {
                 f.fill_rectangle(Point::new(left + 1.0, RULER_H - 1.0 - h), Size::new((right - left - 1.0).max(1.0), h), t.ink_muted.scale_alpha(0.28));
             }
         }
-        // Stage names either side of each separation; ruler numbers they would run into are left out.
-        let stage_names: Vec<(f32, f32, Alignment, String, bool)> = self
-            .scene
-            .seps
-            .iter()
-            .flat_map(|sep| {
-                let x = axis.px(sep.station);
-                let selected = self.selection == Selection::Separation(sep.stage);
-                let lower = if sep.lower_dropped { format!("{} · DROPPED", sep.lower.to_uppercase()) } else { sep.lower.to_uppercase() };
-                let flip = axis.ppm < 0.0;
-                let (fx, ax) = if flip { (x + 4.0, x - 4.0) } else { (x - 4.0, x + 4.0) };
-                let (fore_side, aft_side) = if flip { (Alignment::Left, Alignment::Right) } else { (Alignment::Right, Alignment::Left) };
-                [(fx, fore_side, sep.upper.to_uppercase(), selected), (ax, aft_side, lower, selected)]
-                    .map(|(at, side, text, selected)| (at, mono_w(text.chars().count(), TEXT_SMALL), side, text, selected))
-            })
-            .collect();
-        let covered = |from: f32, to: f32| {
-            to > size.width - CARET_W
-                || tag.is_some_and(|(a, b)| from < b && to > a)
-                || stage_names.iter().any(|(at, w, side, _, _)| {
-                    let (a, b) = if matches!(side, Alignment::Right) { (at - w, *at) } else { (*at, at + w) };
-                    from < b + 4.0 && to > a - 4.0
-                })
-        };
         for tick in geometry::ticks(axis, LABEL_W, size.width, unit) {
             let x = tick.x.floor();
             f.fill_rectangle(Point::new(x, RULER_H - 1.0 - tick.height), Size::new(1.0, tick.height), t.ink_faint);
             if let Some(label) = &tick.label {
-                let w = mono_w(label.chars().count(), TEXT_SMALL);
-                if !covered(x + 4.0, x + 4.0 + w) {
-                    put(f, label, Point::new(x + 4.0, 9.0), t.ink_muted, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+                if x + 2.0 + LINE_H < size.width - CARET_W {
+                    put(f, label, Point::new(x + 2.0, RULER_H - 4.0), t.ink_muted, TEXT_SMALL, MONO, Alignment::Right, alignment::Vertical::Top);
                 }
             }
-        }
-        for (at, _, side, text, selected) in stage_names {
-            put(f, &text, Point::new(at, 9.0), if selected { t.accent } else { t.ink_muted }, TEXT_SMALL, MONO, side, alignment::Vertical::Center);
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_lanes(
+    fn draw_lanes<'a>(
         &self,
-        base: &mut Frame,
-        thin: &mut Frame,
-        over: &mut Frame,
+        base: &mut Pen<'a>,
+        thin: &mut Pen<'a>,
+        over: &mut Pen<'a>,
         t: &Tokens,
         axis: &Axis,
         rows: &[LaneBox],
@@ -755,14 +910,22 @@ impl Lanes<'_> {
         state: &Interaction,
         size: Size,
     ) {
-        let foot = size.height - FOOTER_H;
+        let foot = geometry::tracks_end(rows);
         let f = &mut *base;
+        let names = self.names(axis, rows, size);
+
+        // The tracks: a faint wash of each system's colour with a hairline under it.
+        for lane in rows {
+            let (_, edge) = lane_colors(t, lane.lane.system);
+            f.fill_rectangle(Point::new(LABEL_W, lane.y), Size::new(size.width - LABEL_W, lane.h), edge.scale_alpha(0.07));
+            f.fill_rectangle(Point::new(LABEL_W, lane.y + lane.h - 1.0), Size::new(size.width - LABEL_W, 1.0), t.line_100);
+        }
 
         // Faint dotted rules between sub-rows.
         for lane in rows {
             for sub in 1..lane.lane.subs {
-                let y = lane.y + (4.0 + geometry::SUB_PITCH * sub as f32) * lane.k - 2.0;
-                f.stroke(&Path::line(Point::new(LABEL_W, y.floor() + 0.5), Point::new(size.width, y.floor() + 0.5)), dotted(t.line_100));
+                let y = lane.y + (geometry::BAR_GAP + geometry::SUB_PITCH * sub as f32) * lane.k - 1.0;
+                f.line(Point::new(LABEL_W, y.floor() + 0.5), Point::new(size.width, y.floor() + 0.5), dotted(t.line_200));
             }
         }
         // Where bar labels sit: the separation, CG and CP lines are broken there so they never cross text.
@@ -781,9 +944,10 @@ impl Lanes<'_> {
                 let (y, bar_h) = lane.row(h.sub);
                 let (a, b) = (axis.px(h.from), axis.px(h.to));
                 let y = (y + bar_h / 2.0).floor() + 0.5;
-                f.stroke(&Path::line(Point::new(a, y), Point::new(b, y)), dotted(t.sys_recovery));
+                f.line(Point::new(a, y), Point::new(b, y), dotted(t.sys_recovery));
             }
         }
+        self.draw_leaders(f, t, &names, state);
         self.draw_groups(f, t, rows, axis, state, false);
         self.draw_pod_lines(f, t, rows, pods);
         let ghost = self.carry.as_ref().and_then(|c| self.ghost_rect(c, axis, rows, state));
@@ -791,7 +955,7 @@ impl Lanes<'_> {
         for i in geometry::paint_order(&self.scene) {
             let bar = &self.scene.bars[i];
             if let Some(rect) = geometry::bar_rect(bar, rows, axis) {
-                let target: &mut Frame = if bar.thin { &mut *thin } else { &mut *f };
+                let target: &mut Pen<'a> = if bar.thin { &mut *thin } else { &mut *f };
                 self.draw_bar(target, &paint, bar, rect);
             }
         }
@@ -800,6 +964,12 @@ impl Lanes<'_> {
         let f = over;
         self.draw_pod_labels(f, t, rows, pods);
         self.draw_groups(f, t, rows, axis, state, true);
+        // The hovered part (by its bar or its name) is outlined, as its name and leader are lit.
+        if let Some(rect) = Self::hot_key(state).and_then(|k| self.scene.bar(k)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
+            let grown = Rectangle { x: rect.x - 1.0, y: rect.y - 1.0, width: rect.width + 2.0, height: rect.height + 2.0 };
+            outline(f, grown, Stroke::default().with_color(t.ink).with_width(1.5));
+        }
+        self.draw_names(f, t, &names, state);
         let moving = match state.mode {
             Mode::Moving { id, .. } | Mode::Resizing { id, .. } => self.scene.part_bar(id),
             _ => None,
@@ -815,7 +985,7 @@ impl Lanes<'_> {
             if let Some(rect) = geometry::bar_rect(bar, rows, axis) {
                 let x = rect.x;
                 vline(f, x, RULER_H, rect.y, Stroke::default().with_color(t.accent).with_width(1.0));
-                self.draw_move_tag(f, t, bar, x);
+                self.draw_move_tag(f, t, bar, x, rect.y);
             }
         }
         if let Some(carry) = &self.carry {
@@ -827,75 +997,29 @@ impl Lanes<'_> {
             let (cg_x, cp_x) = (axis.px(marks.cg), axis.px(marks.cp));
             let (show_cg, show_cp) = self.show;
             let both = show_cg && show_cp;
+            let line_end = foot;
             // Where they were, faint, while a change is previewed.
             if let Some((was_cg, was_cp)) = self.scene.was {
                 for (station, on, color) in [(was_cg, show_cg, t.cg), (was_cp, show_cp, t.cp)] {
                     if on {
-                        vline(f, axis.px(station), RULER_H, size.height - 12.0, dotted(color.scale_alpha(0.3)));
+                        vline(f, axis.px(station), RULER_H, line_end, dotted(color.scale_alpha(0.3)));
                     }
                 }
             }
             if show_cg {
-                vline_gapped(f, cg_x, RULER_H, size.height - 12.0, dotted(t.cg), &labels);
+                vline_gapped(f, cg_x, RULER_H, line_end, dotted(t.cg), &labels);
             }
             if show_cp {
-                vline_gapped(f, cp_x, RULER_H, size.height - 12.0, dotted(t.cp), &labels);
+                vline_gapped(f, cp_x, RULER_H, line_end, dotted(t.cp), &labels);
             }
-            let bands = self.rocket.stability_bands();
-            let color = if marks.margin >= bands.stable {
-                t.ok
-            } else if marks.margin >= bands.marginal {
-                t.warn
-            } else {
-                t.err
-            };
+            let color = self.margin_color(t, marks.margin);
             let (left, right) = (cg_x.min(cp_x), cg_x.max(cp_x));
             if both {
-                f.fill_rectangle(Point::new(left, size.height - 15.0), Size::new((right - left).max(1.0), 3.0), color);
-            }
-            let ink = |c: Color, x: f32, text: &str, align: Alignment, f: &mut Frame| {
-                let w = mono_w(text.chars().count(), TEXT_SMALL) + 8.0;
-                let left = match align {
-                    Alignment::Right => x - w,
-                    Alignment::Center => x - w / 2.0,
-                    _ => x,
-                };
-                f.fill_rectangle(Point::new(left, size.height - 12.0), Size::new(w, 12.0), t.bg_100);
-                let tx = match align {
-                    Alignment::Right => x - 4.0,
-                    Alignment::Center => x,
-                    _ => x + 4.0,
-                };
-                put(f, text, Point::new(tx, size.height - 6.0), c, TEXT_SMALL, MONO, align, alignment::Vertical::Center);
-            };
-            let cg_text = format!("CG {}", ui::bare(marks.cg, Quantity::Length, self.units));
-            let cp_text = format!("CP {}", ui::bare(marks.cp, Quantity::Length, self.units));
-            let margin_text = format!("{:.2} cal", marks.margin);
-            let (cg_side, cp_side) = if cg_x <= cp_x { (Alignment::Right, Alignment::Left) } else { (Alignment::Left, Alignment::Right) };
-            let (cg_at, cp_at) = if cg_x <= cp_x { (cg_x - 3.0, cp_x + 3.0) } else { (cg_x + 3.0, cp_x - 3.0) };
-            if show_cg {
-                ink(t.cg, cg_at, &cg_text, cg_side, f);
-            }
-            if show_cp {
-                ink(t.cp, cp_at, &cp_text, cp_side, f);
-            }
-            // The margin sits between the lines; when they are too close for it, it goes beyond the outer label instead.
-            let margin_w = mono_w(margin_text.chars().count(), TEXT_SMALL) + 8.0;
-            if both {
-                if right - left >= margin_w + 6.0 {
-                    ink(color, (left + right) / 2.0, &margin_text, Alignment::Center, f);
-                } else {
-                    let outer_w = mono_w(cp_text.chars().count().max(cg_text.chars().count()), TEXT_SMALL) + 8.0;
-                    if cg_x <= cp_x {
-                        ink(color, cp_x + 3.0 + outer_w + 2.0, &margin_text, Alignment::Left, f);
-                    } else {
-                        ink(color, cg_x + 3.0 + outer_w + 2.0, &margin_text, Alignment::Left, f);
-                    }
-                }
+                f.fill_rectangle(Point::new(left, foot - 3.0), Size::new((right - left).max(1.0), 3.0), color);
             }
         }
         for other in &self.scene.other_cgs {
-            vline(f, axis.px(other.cg), size.height - 18.0, size.height - 9.0, Stroke::default().with_color(t.cg.scale_alpha(0.6)).with_width(1.0));
+            vline(f, axis.px(other.cg), foot - 9.0, foot, Stroke::default().with_color(t.cg.scale_alpha(0.6)).with_width(1.0));
         }
 
         // Dragging a separation: every joint it can move to, and the live station.
@@ -903,28 +1027,23 @@ impl Lanes<'_> {
             for joint in self.rocket.separation_joints(stage) {
                 let x = axis.px(joint.station);
                 vline(f, x, RULER_H, foot, dotted(t.accent.scale_alpha(0.6)));
-                let d = Path::new(|b| {
-                    b.move_to(Point::new(x, RULER_H - 11.0));
-                    b.line_to(Point::new(x + 4.5, RULER_H - 6.5));
-                    b.line_to(Point::new(x, RULER_H - 2.0));
-                    b.line_to(Point::new(x - 4.5, RULER_H - 6.5));
-                    b.close();
-                });
-                f.fill(&d, t.bg_100);
-                f.stroke(&d, Stroke::default().with_color(t.accent).with_width(1.0));
+                f.polygon_filled(
+                    &[Point::new(x, RULER_H - 11.0), Point::new(x + 4.5, RULER_H - 6.5), Point::new(x, RULER_H - 2.0), Point::new(x - 4.5, RULER_H - 6.5)],
+                    t.bg_100,
+                    Stroke::default().with_color(t.accent).with_width(1.0),
+                );
             }
             if let Some(sep) = self.scene.seps.iter().find(|s| s.stage == stage) {
                 let words = format!("SEPARATION · {}", ui::bare(sep.station, Quantity::Length, self.units));
-                tag(f, axis.px(sep.station) + 8.0, RULER_H + 12.0, &words, t.ink, t.bg_300, Some(t.accent), false);
+                tag(f.screen(), RULER_H + 6.0, axis.px(sep.station) + 12.0, &words, t.ink, t.bg_300, Some(t.accent), false);
             }
         }
 
         // Hover: short parts are named (with their station) because their label cannot fit.
         if let (Some(over), Some(p), false) = (state.over, state.cursor, state.dragging() || self.carry.is_some()) {
             let text = match over {
-                Over::Bar(hit) => {
-                    self.scene.bar(hit.key).filter(|b| b.thin || b.alt || b.dashed || !self.label_fits(b, axis)).map(|b| describe(b, self.rocket, self.units))
-                }
+                Over::Bar(hit) => self.scene.bar(hit.key).map(|b| describe(b, self.rocket, self.units)),
+                Over::Pod(id) => pods.pods.iter().find(|(s, _)| s.id == id).map(|(s, _)| s.label.to_string()),
                 Over::CgTick(i) => self.scene.other_cgs.get(i).map(|o| format!("{} · CG {}", o.name, ui::bare(o.cg, Quantity::Length, self.units))),
                 Over::Separation(stage) => self
                     .scene
@@ -932,19 +1051,21 @@ impl Lanes<'_> {
                     .iter()
                     .find(|s| s.stage == stage)
                     .map(|s| format!("{} | {} · {}", s.upper, s.lower, ui::bare(s.station, Quantity::Length, self.units))),
-                Over::CgLabel => None,
+                Over::CgLabel | Over::Name(_) => None,
             };
             if let Some(text) = text {
-                // The tag never covers a bar (so never a bar's label) nor the ruler: over a bar it tries just above that bar, then
+                // The tag never covers a bar (so never a bar's label) nor the header: over a bar it tries just above that bar, then
                 // just below it, and each of them first right of the cursor, then left of it; the first free spot wins, else the
-                // one over the least.
+                // one over the least. (On the screen: `p` is transposed back here.)
+                let at = swap(p);
                 let w = mono_w(text.chars().count(), TEXT_SMALL) + 8.0;
                 let own = match over {
                     Over::Bar(hit) => Some(hit.key),
                     _ => None,
                 };
-                let right = (p.x + 10.0).clamp(LABEL_W, (size.width - w).max(LABEL_W));
-                let left = (p.x - 10.0 - w).clamp(LABEL_W, (size.width - w).max(LABEL_W));
+                let across = size.height;
+                let right = (at.x + 10.0).clamp(RULER_H, (across - w).max(RULER_H));
+                let left = (at.x - 10.0 - w).clamp(RULER_H, (across - w).max(RULER_H));
                 let hit_area = |x: f32, y: f32| -> f32 {
                     let tag = Rectangle { x, y: y - 7.5, width: w, height: 15.0 };
                     self.scene
@@ -952,20 +1073,20 @@ impl Lanes<'_> {
                         .iter()
                         .filter(|b| Some(b.key) != own)
                         .filter_map(|b| geometry::bar_rect(b, rows, axis))
-                        .filter_map(|r| r.intersection(&tag))
+                        .filter_map(|r| flip(r).intersection(&tag))
                         .map(|i| i.width * i.height)
                         .sum()
                 };
                 let ys = match own.and_then(|key| self.scene.bar(key)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
-                    Some(r) => [r.y - 9.5, r.y + r.height + 9.5],
-                    None => [p.y - 14.0, p.y + 14.0],
+                    Some(r) => [r.x - 9.5, r.x + r.width + 9.5],
+                    None => [at.y - 14.0, at.y + 14.0],
                 };
                 let (x, y) = ys
                     .into_iter()
-                    .flat_map(|y| [(right, y.max(RULER_H + 8.0)), (left, y.max(RULER_H + 8.0))])
+                    .flat_map(|y| [(right, y.max(LABEL_W + 8.0)), (left, y.max(LABEL_W + 8.0))])
                     .min_by(|a, b| hit_area(a.0, a.1).total_cmp(&hit_area(b.0, b.1)))
-                    .unwrap_or((right, p.y - 14.0));
-                tag(f, x, y, &text, t.ink, t.bg_300, Some(t.line_200), false);
+                    .unwrap_or((right, at.y - 14.0));
+                tag(f.screen(), x, y, &text, t.ink, t.bg_300, Some(t.line_200), false);
             }
         }
 
@@ -978,12 +1099,22 @@ impl Lanes<'_> {
                     Rectangle { x: rect.x - 2.0, y: rect.y - 2.0, width: rect.width + 4.0, height: rect.height + 4.0 },
                     Stroke::default().with_color(t.accent).with_width(2.0),
                 );
-                tag(f, p.x + 10.0, (p.y - 14.0).max(RULER_H + 8.0), &format!("Release to rejoin {}", bar.name), t.ink, t.bg_300, Some(t.accent), false);
+                let at = swap(p);
+                tag(
+                    f.screen(),
+                    at.x + 10.0,
+                    (at.y - 14.0).max(LABEL_W + 8.0),
+                    &format!("Release to rejoin {}", bar.name),
+                    t.ink,
+                    t.bg_300,
+                    Some(t.accent),
+                    false,
+                );
             }
         }
     }
 
-    fn draw_bar(&self, f: &mut Frame, paint: &Paint, bar: &Bar, rect: Rectangle) {
+    fn draw_bar(&self, f: &mut Pen, paint: &Paint, bar: &Bar, rect: Rectangle) {
         let Paint { t, axis, rows, moving, .. } = *paint;
         let dim = |c: Color| faded(c, bar.dropped);
         let (fill, edge) = lane_colors(t, bar.system);
@@ -1001,32 +1132,8 @@ impl Lanes<'_> {
             f.fill_rectangle(rect.position(), rect.size(), t.bg_200);
             f.fill_rectangle(rect.position(), rect.size(), t.accent_soft);
             outline(f, rect, dashed(t.accent));
-        } else if bar.alt {
-            // Another configuration's motor: a dashed outline with no fill. Where a vertical edge would cross the label of a
-            // bar of the active configuration, that stretch of the edge is left out so the text stays legible.
-            let mut cuts: Vec<(f32, f32)> = Vec::new();
-            for o in self.scene.bars.iter().filter(|o| !o.alt && o.system == bar.system && o.sub == bar.sub) {
-                if let Some(r) = geometry::bar_rect(o, rows, axis) {
-                    let dim_w = if o.dim.is_empty() { 0.0 } else { text_w(&o.dim, TEXT_SMALL, MONO) + 6.0 };
-                    let x0 = r.x.max(LABEL_W) + 5.0;
-                    cuts.push((x0 - 2.0, (x0 + sans_w(&o.name, TEXT_BAR) + dim_w + 2.0).min(r.x + r.width)));
-                }
-            }
-            let stroke = dashed(edge_color);
-            let mid = rect.y + rect.height / 2.0;
-            let (top, bottom) = (rect.y + 0.5, rect.y + rect.height - 0.5);
-            f.stroke(&Path::line(Point::new(rect.x, top), Point::new(rect.x + rect.width, top)), stroke);
-            f.stroke(&Path::line(Point::new(rect.x, bottom), Point::new(rect.x + rect.width, bottom)), stroke);
-            for x in [rect.x + 0.5, rect.x + rect.width - 0.5] {
-                if cuts.iter().any(|&(a, b)| x >= a && x <= b) {
-                    f.stroke(&Path::line(Point::new(x, top), Point::new(x, mid - 8.0)), stroke);
-                    f.stroke(&Path::line(Point::new(x, mid + 8.0), Point::new(x, bottom)), stroke);
-                } else {
-                    f.stroke(&Path::line(Point::new(x, top), Point::new(x, bottom)), stroke);
-                }
-            }
-        } else if bar.dashed {
-            // A shock cord: a dashed outline with no fill.
+        } else if bar.alt || bar.dashed {
+            // Another configuration's motor, or a shock cord: a dashed outline with no fill.
             outline(f, rect, dashed(edge_color));
         } else {
             f.fill_rectangle(rect.position(), rect.size(), dim(fill));
@@ -1037,13 +1144,7 @@ impl Lanes<'_> {
             let (x0, x1, y0, y1) = (rect.x - 4.0, rect.x + rect.width + 4.0, rect.y - 4.0, rect.y + rect.height + 4.0);
             let s = Stroke::default().with_color(t.accent).with_width(2.0);
             for (x, dx) in [(x0 + 1.0, 6.0), (x1 - 1.0, -6.0)] {
-                let p = Path::new(|b| {
-                    b.move_to(Point::new(x + dx, y0 + 1.0));
-                    b.line_to(Point::new(x, y0 + 1.0));
-                    b.line_to(Point::new(x, y1 - 1.0));
-                    b.line_to(Point::new(x + dx, y1 - 1.0));
-                });
-                f.stroke(&p, s);
+                f.stroke_lines(&[Point::new(x + dx, y0 + 1.0), Point::new(x, y0 + 1.0), Point::new(x, y1 - 1.0), Point::new(x + dx, y1 - 1.0)], s);
             }
         }
         if let Some((_, level)) = self.flash.filter(|&(id, _)| bar.part() == id && !bar.alt) {
@@ -1054,251 +1155,123 @@ impl Lanes<'_> {
         if bar.warn {
             f.fill_rectangle(Point::new(rect.x + rect.width + 3.0, rect.y + rect.height / 2.0 - 3.0), Size::new(6.0, 6.0), dim(t.warn));
         }
-        if bar.alt {
+
+        // Labels: horizontal lines of text inside the bar, as many as the bar's length has room for; none for a block too short
+        // for one (hovering names it).
+        let (lines, _) = self.label_lines(bar, rect, axis);
+        if lines.is_empty() {
             return;
         }
-
-        // Labels: inside when they fit (starting at the visible left edge, past any short block on top of the bar), else the
-        // name beside a narrow bar when there is room, else nothing (hovering names it).
+        // Under the insertion ghost a bar's label would overprint the ghost's own: the ghost hides it.
+        if let Some(g) = paint.ghost {
+            if lines.iter().any(|l| g.intersects(&Rectangle { x: l.at, y: rect.y, width: LINE_H, height: rect.height })) {
+                return;
+            }
+        }
         let (ink, faint) = (dim(t.ink), dim(t.ink_faint));
-        let mid = rect.y + rect.height / 2.0;
-        let right = rect.x + rect.width;
-        // A group that lost a copy is `Fins ×2 (A, C)`: the name and link glyph go in the bar like any group's, and the letters
-        // after them when there is room, else just beyond the bar's aft edge.
+        let _ = rows;
+        f.with_clip(rect, |f| {
+            for line in &lines {
+                let mid = line.at + LINE_H / 2.0;
+                let x = rect.y + 4.0;
+                match line.ink {
+                    Ink::Name { link: glyph } => {
+                        let mut tx = x;
+                        if glyph {
+                            link(f, Point::new(mid - 3.0, x), if selected { dim(t.accent) } else { ink });
+                            tx += 13.0;
+                        }
+                        put(f, &line.text, Point::new(mid, tx), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+                    }
+                    Ink::Letters => put(f, &line.text, Point::new(mid, x), dim(t.ink_muted), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
+                    Ink::Overrides => put(f, &line.text, Point::new(mid, x), dim(t.warn), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
+                    Ink::Dim => put(f, &line.text, Point::new(mid, x), faint, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
+                }
+            }
+        });
+    }
+
+    /// The lines of text inside `bar` (drawn in `rect`), each with where it starts along the axis, and whether the whole name
+    /// is there. The name is broken at spaces to the bar's breadth; a group that lost a copy is `Fins ×2 (A, C)`, the letters
+    /// following the name as a line of their own, then the per-copy overrides (`B: cant`), then the dimensions, as many as the
+    /// length has room for. A bar that short blocks (rings, couplers) cut into segments names each segment that has room.
+    fn label_lines(&self, bar: &Bar, rect: Rectangle, axis: &Axis) -> (Vec<Line>, bool) {
+        let room = rect.height - 8.0;
+        if bar.alt || bar.dashed || room < 12.0 {
+            return (Vec::new(), false);
+        }
         let (base_name, letters) = match bar.name.rfind(" (") {
             Some(i) if bar.count > 1 && bar.name.ends_with(')') => (&bar.name[..i], &bar.name[i + 1..]),
             _ => (bar.name.as_str(), ""),
         };
-        let name_w = sans_w(base_name, TEXT_BAR);
-        let letters_w = if letters.is_empty() { 0.0 } else { text_w(letters, TEXT_SMALL, MONO) + 6.0 };
-        let link_w = if bar.count > 1 { 13.0 } else { 0.0 };
-        let need_name = link_w + name_w;
-        // Under the insertion ghost a bar's label would overprint the ghost's own: the ghost hides it.
-        let label_span =
-            (name_w + link_w + 12.0 + if bar.dim.is_empty() { 0.0 } else { text_w(&bar.dim, TEXT_SMALL, MONO) + 6.0 }).min(right - rect.x.max(LABEL_W));
-        if paint.ghost.is_some_and(|g| g.intersects(&Rectangle { x: rect.x.max(LABEL_W), y: rect.y, width: label_span, height: rect.height })) {
-            return;
-        }
-        let dim_w = if bar.dim.is_empty() { 0.0 } else { text_w(&bar.dim, TEXT_SMALL, MONO) + 6.0 };
-        let mut x = rect.x.max(LABEL_W) + 5.0;
-        if !bar.thin {
-            for _ in 0..4 {
-                let covering = self
-                    .scene
-                    .bars
-                    .iter()
-                    .filter(|o| o.thin && !o.alt && o.system == bar.system && o.sub == bar.sub)
-                    .map(|o| axis.span(o.start, o.end))
-                    .find(|&(a, b)| a < x + need_name + 2.0 && b > x - 2.0);
-                match covering {
-                    Some((_, b)) => x = b + 4.0,
-                    None => break,
-                }
-            }
-        }
-        let avail = right - x;
-        // A group's link glyph is the first thing to go when the bar is too short for it.
-        let link_w = if bar.count > 1 && avail >= link_w + name_w + 4.0 { link_w } else { 0.0 };
-        let need_name = link_w + name_w;
-        if !bar.dashed && avail >= need_name - 1.0 {
-            // A bar that short blocks (rings, couplers) cut into segments names each segment that has room, so none reads as an
-            // unnamed part; a segment too small stays part of the bar by sharing its fill and outline.
-            if !bar.thin {
-                let mut cuts: Vec<(f32, f32)> = self
-                    .scene
-                    .bars
-                    .iter()
-                    .filter(|o| o.thin && !o.alt && o.system == bar.system && o.sub == bar.sub)
-                    .map(|o| axis.span(o.start, o.end))
-                    .filter(|&(a, b)| b > rect.x && a < right)
-                    .collect();
-                cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let mut cursor = rect.x.max(LABEL_W);
-                let mut segments: Vec<(f32, f32)> = Vec::new();
-                for (a, b) in cuts {
-                    if a > cursor {
-                        segments.push((cursor, a));
-                    }
-                    cursor = cursor.max(b);
-                }
-                if right > cursor {
-                    segments.push((cursor, right));
-                }
-                for (a, b) in segments.into_iter().filter(|&(a, _)| a >= x + need_name + letters_w) {
-                    if b - a >= name_w + 12.0 {
-                        f.with_clip(Rectangle { x: a, y: rect.y, width: b - a, height: rect.height }, |f| {
-                            put(f, base_name, Point::new(a + 5.0, mid), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                        });
-                    }
-                }
-            }
-            let mut tx = x;
-            if link_w > 0.0 {
-                link(f, Point::new(tx, mid - 3.5), if selected { dim(t.accent) } else { ink });
-                tx += link_w;
-            }
-            // A group's per-copy overrides are listed in mono after its name (`B: cant`), in the `warn` colour.
-            let ovr_w = if bar.overrides.is_empty() { 0.0 } else { text_w(&bar.overrides, TEXT_SMALL, MONO) + 6.0 };
-            let letters_in = letters_w > 0.0 && avail >= need_name + letters_w + 2.0;
-            let letters_w = if letters_in { letters_w } else { 0.0 };
-            let ovr_w = if avail >= need_name + letters_w + ovr_w + 2.0 { ovr_w } else { 0.0 };
-            f.with_clip(Rectangle { x: x - 1.0, y: rect.y, width: avail, height: rect.height }, |f| {
-                put(f, base_name, Point::new(tx, mid), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                if letters_in {
-                    put(f, letters, Point::new(tx + name_w + 6.0, mid), dim(t.ink_muted), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
-                }
-                if ovr_w > 0.0 {
-                    put(
-                        f,
-                        &bar.overrides,
-                        Point::new(tx + name_w + letters_w + 6.0, mid),
-                        dim(t.warn),
-                        TEXT_SMALL,
-                        MONO,
-                        Alignment::Left,
-                        alignment::Vertical::Center,
-                    );
-                }
-                let at = tx + name_w + letters_w + ovr_w;
-                if dim_w > 0.0 && avail >= need_name + letters_w + ovr_w + dim_w + 2.0 && !self.thin_over(bar, axis, at + 4.0, at + 6.0 + dim_w) {
-                    put(f, &bar.dim, Point::new(at + 6.0, mid), faint, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
-                }
-            });
-            if !letters.is_empty() && !letters_in {
-                if let Some(lane) = rows.iter().find(|l| l.lane.system == bar.system) {
-                    let (row_y, _) = lane.row(bar.sub);
-                    let (lx, w) = (right + 4.0, text_w(letters, TEXT_SMALL, MONO));
-                    if !self.side_blocked(bar, rows, axis, Rectangle { x: lx - 1.0, y: row_y + rect.height / 2.0 - 7.0, width: w + 6.0, height: 14.0 })
-                        && lx + w < f.width()
-                    {
-                        put(
-                            f,
-                            letters,
-                            Point::new(lx, row_y + rect.height / 2.0),
-                            dim(t.ink_muted),
-                            TEXT_SMALL,
-                            MONO,
-                            Alignment::Left,
-                            alignment::Vertical::Center,
-                        );
-                    }
-                }
-            }
-            if ovr_w == 0.0 && !bar.overrides.is_empty() {
-                // Too long for the bar: the list goes into the open space ahead of it, ending at its fore edge.
-                let w = mono_w(bar.overrides.chars().count(), TEXT_SMALL) + 8.0;
-                let left = rect.x - 2.0 - w;
-                let blocked = self.scene.bars.iter().any(|o| {
-                    o.key != bar.key && !o.alt && o.system == bar.system && o.sub == bar.sub && {
-                        let (a, b) = axis.span(o.start, o.end);
-                        a < rect.x && b > left - 2.0
-                    }
-                });
-                if !blocked && left > LABEL_W {
-                    tag(f, rect.x - 2.0, mid, &bar.overrides, dim(t.warn), t.bg_200, Some(dim(t.warn)), true);
-                }
-            }
-        } else if rect.width < need_name + 8.0 {
-            let Some(lane) = rows.iter().find(|l| l.lane.system == bar.system) else { return };
-            // Identical neighbours (two rail buttons) share one label, `rail ×2`, on the first of them.
-            let (twins, first) = self.twin_run(bar);
-            if !first {
-                return;
-            }
-            let label = if bar.count > 1 {
-                format!("{} ×{}", bar.name.split(" ×").next().unwrap_or(&bar.name).to_lowercase(), bar.count)
-            } else if twins > 1 {
-                format!("{} ×{twins}", bar.name.to_lowercase())
-            } else {
-                bar.name.to_lowercase()
-            };
-            let label = if bar.overrides.is_empty() { label } else { format!("{label} {}", bar.overrides) };
-            let (lx, w) = (right + 4.0, mono_w(label.chars().count(), TEXT_SMALL));
-            // Room: nothing else on this sub-row is under the label, and the block is not itself on top of a longer bar.
-            let (row_y, _) = lane.row(bar.sub);
-            let label_box = Rectangle { x: lx - 1.0, y: row_y + rect.height / 2.0 - 7.0, width: w + 6.0 + if bar.warn { 9.0 } else { 0.0 }, height: 14.0 };
-            if !self.side_blocked(bar, rows, axis, label_box) && lx + w < f.width() {
-                put(
-                    f,
-                    &label,
-                    Point::new(lx + if bar.warn { 9.0 } else { 0.0 }, row_y + rect.height / 2.0),
-                    dim(t.ink_muted),
-                    TEXT_SMALL,
-                    MONO,
-                    Alignment::Left,
-                    alignment::Vertical::Center,
-                );
-            }
-        }
-    }
-
-    /// Whether a label in `label_box` beside `bar` would run into another bar of the lane (any sub-row it touches, not just its
-    /// own; a short block that starts before `bar` does not count).
-    fn side_blocked(&self, bar: &Bar, rows: &[LaneBox], axis: &Axis, label_box: Rectangle) -> bool {
-        let own = geometry::bar_rect(bar, rows, axis);
-        self.scene.bars.iter().any(|o| {
-            o.key != bar.key
-                && !o.alt
-                && o.system == bar.system
-                && geometry::bar_rect(o, rows, axis).is_some_and(|r| r.intersects(&label_box) && !(o.thin && own.is_some_and(|b| r.x < b.x)))
-        })
-    }
-
-    /// How many identical short bars (same name and class, one copy each) run unbroken along `bar`'s sub-row, and whether `bar`
-    /// is the first of them.
-    fn twin_run(&self, bar: &Bar) -> (usize, bool) {
-        let mut row: Vec<&Bar> = self.scene.bars.iter().filter(|o| o.system == bar.system && o.sub == bar.sub && !o.alt && !o.shoulder).collect();
-        row.sort_by(|a, b| a.start.total_cmp(&b.start));
-        let same = |o: &Bar| o.thin && o.count == 1 && o.class == bar.class && o.name == bar.name && o.pod == bar.pod;
-        let Some(at) = row.iter().position(|o| o.key == bar.key) else { return (1, true) };
-        if !bar.thin || bar.count != 1 {
-            return (1, true);
-        }
-        let mut from = at;
-        while from > 0 && same(row[from - 1]) {
-            from -= 1;
-        }
-        let mut to = at;
-        while to + 1 < row.len() && same(row[to + 1]) {
-            to += 1;
-        }
-        (to - from + 1, from == at)
-    }
-
-    /// The boxes the names (and dimensions) of the lane bars occupy, one per segment of a bar that short blocks cut up: what the
-    /// separation, CG and CP lines are broken around.
-    fn label_boxes(&self, axis: &Axis, rows: &[LaneBox]) -> Vec<Rectangle> {
-        let mut boxes = Vec::new();
-        for bar in self.scene.bars.iter().filter(|b| !b.thin && !b.alt && !b.dashed) {
-            let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
-            let right = rect.x + rect.width;
-            let mut cuts: Vec<(f32, f32)> = self
-                .scene
+        let glyph = bar.count > 1 && room >= 44.0;
+        let name_room = room - if glyph { 13.0 } else { 0.0 };
+        let (names, cut) = wrap(base_name, name_room, TEXT_BAR, SANS);
+        let extras: Vec<(Ink, String)> = [(Ink::Letters, letters), (Ink::Overrides, bar.overrides.as_str()), (Ink::Dim, bar.dim.as_str())]
+            .into_iter()
+            .filter(|(_, text)| !text.is_empty())
+            .map(|(ink, text)| (ink, clipped(text, room, TEXT_SMALL, MONO)))
+            .collect();
+        let right = rect.x + rect.width;
+        let mut cuts: Vec<(f32, f32)> = if bar.thin {
+            Vec::new()
+        } else {
+            self.scene
                 .bars
                 .iter()
                 .filter(|o| o.thin && !o.alt && o.system == bar.system && o.sub == bar.sub)
                 .map(|o| axis.span(o.start, o.end))
                 .filter(|&(a, b)| b > rect.x && a < right)
-                .collect();
-            cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let mut cursor = rect.x.max(LABEL_W);
-            let mut segments: Vec<(f32, f32)> = Vec::new();
-            for (a, b) in cuts {
-                if a > cursor {
-                    segments.push((cursor, a));
-                }
-                cursor = cursor.max(b);
+                .collect()
+        };
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut cursor = rect.x.max(LABEL_W);
+        let mut segments: Vec<(f32, f32)> = Vec::new();
+        for (a, b) in cuts {
+            if a > cursor {
+                segments.push((cursor, a));
             }
-            if right > cursor {
-                segments.push((cursor, right));
+            cursor = cursor.max(b);
+        }
+        if right > cursor {
+            segments.push((cursor, right));
+        }
+        let mut out = Vec::new();
+        let mut whole = false;
+        for (i, (a, b)) in segments.into_iter().enumerate() {
+            let n = ((b - a - 2.0) / LINE_H).floor().max(0.0) as usize;
+            if n == 0 {
+                continue;
             }
-            let name_w = sans_w(&bar.name, TEXT_BAR);
-            let dim_w = if bar.dim.is_empty() { 0.0 } else { text_w(&bar.dim, TEXT_SMALL, MONO) + 6.0 };
-            for (i, (a, b)) in segments.into_iter().enumerate() {
-                if b - a >= name_w + 12.0 {
-                    let w = (name_w + if i == 0 { dim_w } else { 0.0 } + 8.0).min(b - a);
-                    boxes.push(Rectangle { x: a + 3.0, y: rect.y, width: w, height: rect.height });
-                }
+            let fits = !cut && names.len() <= n;
+            let mut lines: Vec<(Ink, String)> = if fits {
+                names.iter().enumerate().map(|(k, l)| (Ink::Name { link: glyph && k == 0 }, l.clone())).collect()
+            } else {
+                vec![(Ink::Name { link: glyph }, clipped(base_name, name_room, TEXT_BAR, SANS))]
+            };
+            if i == 0 {
+                whole = fits;
+                lines.extend(extras.iter().cloned());
+            }
+            for (k, (ink, text)) in lines.into_iter().take(n).enumerate() {
+                out.push(Line { at: a + 2.0 + k as f32 * LINE_H, text, ink });
+            }
+        }
+        (out, whole)
+    }
+
+    /// The boxes the names (and dimensions) of the lane bars occupy, one per line of text: what the separation, CG and CP lines
+    /// are broken around.
+    fn label_boxes(&self, axis: &Axis, rows: &[LaneBox]) -> Vec<Rectangle> {
+        let mut boxes = Vec::new();
+        for bar in self.scene.bars.iter().filter(|b| !b.thin && !b.alt && !b.dashed) {
+            let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
+            for line in self.label_lines(bar, rect, axis).0 {
+                let w = match line.ink {
+                    Ink::Name { link } => text_w(&line.text, TEXT_BAR, SANS) + if link { 13.0 } else { 0.0 },
+                    _ => mono_w(line.text.chars().count(), TEXT_SMALL),
+                };
+                boxes.push(Rectangle { x: line.at, y: rect.y + 3.0, width: LINE_H, height: (w + 4.0).min(rect.height - 3.0) });
             }
         }
         boxes
@@ -1328,16 +1301,14 @@ impl Lanes<'_> {
 
     /// The assembly instances: a soft rounded band behind the members' bars (the `label` pass draws its name tag on top, centred on
     /// the band's top edge). The band is accent at a low alpha, stronger while the instance is selected or hovered.
-    fn draw_groups(&self, f: &mut Frame, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction, label: bool) {
+    fn draw_groups(&self, f: &mut Pen, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction, label: bool) {
         for group in &self.scene.groups {
             let Some(rect) = self.group_rect(group, rows, axis) else { continue };
             let selected = group.members.iter().any(|m| self.parts.contains(m));
             let hot = selected || self.group_hovered(group, state);
             let dropped = self.scene.dropped_from.is_some_and(|from| group.start >= from - 1e-6);
             if !label {
-                let path =
-                    Path::rounded_rectangle(Point::new(rect.x + 0.5, rect.y + 0.5), Size::new((rect.width - 1.0).max(1.0), rect.height - 1.0), 4.0.into());
-                f.fill(&path, faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped));
+                let band = Rectangle { x: rect.x + 0.5, y: rect.y + 0.5, width: (rect.width - 1.0).max(1.0), height: rect.height - 1.0 };
                 let edge = if selected {
                     t.accent
                 } else if hot {
@@ -1345,31 +1316,37 @@ impl Lanes<'_> {
                 } else {
                     t.accent.scale_alpha(0.3)
                 };
-                f.stroke(&path, Stroke::default().with_color(faded(edge, dropped)).with_width(1.0));
+                f.rounded(
+                    band,
+                    4.0,
+                    faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped),
+                    Stroke::default().with_color(faded(edge, dropped)).with_width(1.0),
+                );
             } else {
+                // The tag is set across the band from its left edge; a band narrower than its text goes without (hovering names it).
                 let text = group.label();
                 let w = mono_w(text.chars().count(), TEXT_SMALL) + 10.0;
-                if w > rect.width - 8.0 {
+                if w > rect.height - 8.0 {
                     continue;
                 }
-                let tag = Rectangle { x: rect.x + 6.0, y: rect.y - 6.0, width: w, height: 12.0 };
+                let tag = Rectangle { x: rect.x - 6.0, y: rect.y + 6.0, width: 12.0, height: w };
                 let ink = if hot { t.accent } else { t.ink_muted };
                 f.fill_rectangle(tag.position(), tag.size(), t.bg_200);
-                put(f, &text, Point::new(tag.x + 5.0, tag.y + 6.0), faded(ink, dropped), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+                put(f, &text, Point::new(rect.x, tag.y + 5.0), faded(ink, dropped), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
             }
         }
     }
 
-    /// The bracket that ties a pod's parts in one lane together: a thin line over the top of their bars with a tick down at each
-    /// end, `accent` while the pod is selected.
-    fn draw_pod_lines(&self, f: &mut Frame, t: &Tokens, rows: &[LaneBox], pods: &PodLayout) {
+    /// The bracket that ties a pod's parts in one lane together: a thin line beside their bars (on the lane's left) with a tick
+    /// at each end, `accent` while the pod is selected.
+    fn draw_pod_lines(&self, f: &mut Pen, t: &Tokens, rows: &[LaneBox], pods: &PodLayout) {
         for (s, _) in &pods.pods {
             let Some(lane) = rows.iter().find(|l| l.lane.system == s.system) else { continue };
             let row_y = lane.row(s.row).0;
             let color = faded(if self.parts.contains(&s.id) { t.accent } else { t.ink_muted }, s.dropped);
             let y = (row_y - 2.0).floor() + 0.5;
             let stroke = Stroke::default().with_color(color).with_width(1.0);
-            f.stroke(&Path::line(Point::new(s.x0.max(LABEL_W), y), Point::new(s.x1, y)), stroke);
+            f.line(Point::new(s.x0.max(LABEL_W), y), Point::new(s.x1, y), stroke);
             for x in [s.x0, s.x1] {
                 if x >= LABEL_W {
                     vline(f, x - 0.5, y, row_y + 2.0, stroke);
@@ -1378,9 +1355,9 @@ impl Lanes<'_> {
         }
     }
 
-    /// The group tag of each pod bracket (the link glyph and `Pod ×2`), where [`pods::layout`] put it: beside the bracket's ends,
-    /// or along it, or in another row of the lane; never left out. Hovering a part names its pod as well.
-    fn draw_pod_labels(&self, f: &mut Frame, t: &Tokens, rows: &[LaneBox], pods: &PodLayout) {
+    /// The chip of each pod bracket (the link glyph; hovering it says `Pod ×2`), where [`pods::layout`] put it: beside the
+    /// bracket's ends, or along it, or in another row of the lane; never left out.
+    fn draw_pod_labels(&self, f: &mut Pen, t: &Tokens, rows: &[LaneBox], pods: &PodLayout) {
         for (s, tag) in &pods.pods {
             let Some(lane) = rows.iter().find(|l| l.lane.system == s.system) else { continue };
             let (row_y, row_h) = lane.row(tag.row);
@@ -1389,8 +1366,116 @@ impl Lanes<'_> {
             let rect = Rectangle { x: tag.x, y: mid - pods::TAG_H / 2.0, width: tag.w, height: pods::TAG_H };
             f.fill_rectangle(rect.position(), rect.size(), t.bg_200);
             outline(f, rect, Stroke::default().with_color(faded(t.line_200, s.dropped)).with_width(1.0));
-            link(f, Point::new(tag.x + 4.0, mid - 3.5), ink);
-            put(f, s.label, Point::new(tag.x + 17.0, mid), ink, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+            link(f, Point::new(tag.x + tag.w / 2.0 - 3.0, mid - 4.5), ink);
+        }
+    }
+
+    /// The legend: a swatch and the full name of each system, wrapped to the panel's breadth, in the strip above the nose.
+    fn draw_legend(&self, f: &mut Pen, t: &Tokens, across: f32) {
+        let (mut x, mut y) = (RULER_H + 6.0, 9.0);
+        for system in [System::Structure, System::Aero, System::Propulsion, System::Recovery, System::Avionics] {
+            let name = lane_name(system);
+            let w = 12.0 + text_w(name, TEXT_SMALL, SANS);
+            if x + w > across - 4.0 && x > RULER_H + 6.0 {
+                x = RULER_H + 6.0;
+                y += NAME_H;
+            }
+            let (fill, edge) = lane_colors(t, system);
+            let swatch = Rectangle { x, y: y - 4.0, width: 8.0, height: 8.0 };
+            f.screen().fill_rectangle(swatch.position(), swatch.size(), fill);
+            f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(edge).with_width(1.0));
+            put(f, name, Point::new(y, x + 12.0), t.ink_muted, TEXT_SMALL, SANS, Alignment::Left, alignment::Vertical::Center);
+            x += w + 10.0;
+        }
+    }
+
+    /// The thin lines from each bar (at the right of its track) to its name: level across the tracks, then slanting in the gutter to
+    /// where the name was set. Drawn under the bars, in the bar's system colour.
+    fn draw_leaders(&self, f: &mut Pen, t: &Tokens, names: &Names, state: &Interaction) {
+        let hot = Self::hot_key(state);
+        let gut = names.col - GUTTER;
+        for n in &names.entries {
+            let Some(from) = n.from else { continue };
+            let (color, strong) = match n.kind {
+                NameKind::Bar(key) => {
+                    let Some(bar) = self.scene.bar(key) else { continue };
+                    let on = hot == Some(key) || (self.parts.contains(&bar.part()) && !bar.alt);
+                    (faded(mark_color(t, bar.system), bar.dropped), on)
+                }
+                NameKind::Group(_) => (t.accent, false),
+                NameKind::Cg => (t.cg, true),
+                NameKind::Cp => (t.cp, true),
+                NameKind::Margin => continue,
+            };
+            let color = if strong { color } else { color.scale_alpha(0.5) };
+            let stroke = Stroke::default().with_color(color).with_width(1.0);
+            let end = Point::new(n.at.floor() + 0.5, names.col + 1.0);
+            let a = n.anchor.floor() + 0.5;
+            if (a - end.x).abs() < 1.0 {
+                f.line(Point::new(a, from), Point::new(a, end.y), stroke);
+            } else {
+                f.stroke_lines(&[Point::new(a, from), Point::new(a, gut), end], stroke);
+            }
+        }
+    }
+
+    /// The name column: a dot in the system colour and the part's full name (with its key dimension where there is room), an
+    /// assembly's name, and the CG, CP and margin readouts. The hovered line is lit, the selected one in the accent.
+    fn draw_names(&self, f: &mut Pen, t: &Tokens, names: &Names, state: &Interaction) {
+        let hot = Self::hot_key(state);
+        let avail = (names.end - names.col - 11.0).max(10.0);
+        let at = |n: &Name| Point::new(n.at, names.col + 11.0);
+        for n in &names.entries {
+            let dot = |f: &mut Pen, color: Color| {
+                f.screen().fill(&Path::circle(swap(Point::new(n.at, names.col + 4.0)), 2.5), color);
+            };
+            match n.kind {
+                NameKind::Bar(key) => {
+                    let Some(bar) = self.scene.bar(key) else { continue };
+                    let selected = self.parts.contains(&bar.part());
+                    if hot == Some(key) {
+                        let r = names.rect(n);
+                        f.fill_rectangle(Point::new(r.x, r.y), r.size(), t.bg_300);
+                    }
+                    dot(f, faded(mark_color(t, bar.system), bar.dropped));
+                    let ink = faded(if selected { t.accent } else { t.ink }, bar.dropped);
+                    let text = clipped(&bar.name, avail, TEXT_BAR, SANS);
+                    put(f, &text, at(n), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+                    let used = text_w(&text, TEXT_BAR, SANS);
+                    if text == bar.name && !bar.dim.is_empty() && used + 8.0 + text_w(&bar.dim, TEXT_SMALL, MONO) <= avail {
+                        put(
+                            f,
+                            &bar.dim,
+                            Point::new(n.at, names.col + 11.0 + used + 8.0),
+                            faded(t.ink_faint, bar.dropped),
+                            TEXT_SMALL,
+                            MONO,
+                            Alignment::Left,
+                            alignment::Vertical::Center,
+                        );
+                    }
+                }
+                NameKind::Group(i) => {
+                    let Some(group) = self.scene.groups.get(i) else { continue };
+                    let selected = group.members.iter().any(|m| self.parts.contains(m));
+                    let ink = if selected || group.members.iter().any(|m| hot.is_some_and(|k| k.part() == *m)) { t.accent } else { t.ink_muted };
+                    link(f, Point::new(n.at - 3.0, names.col), ink);
+                    let text = clipped(&group.label(), avail - 2.0, TEXT_BAR, SANS);
+                    put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+                }
+                NameKind::Cg | NameKind::Cp | NameKind::Margin => {
+                    let Some(m) = self.scene.marks else { continue };
+                    let (color, text) = match n.kind {
+                        NameKind::Cg => (t.cg, format!("CG {}", ui::bare(m.cg, Quantity::Length, self.units))),
+                        NameKind::Cp => (t.cp, format!("CP {}", ui::bare(m.cp, Quantity::Length, self.units))),
+                        _ => (self.margin_color(t, m.margin), format!("{:.2} cal", m.margin)),
+                    };
+                    if n.kind != NameKind::Margin {
+                        f.screen().fill_rectangle(swap(Point::new(n.at - 1.5, names.col + 2.0)), Size::new(3.0, 5.0), color);
+                    }
+                    put(f, &text, at(n), color, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
+                }
+            }
         }
     }
 
@@ -1404,23 +1489,12 @@ impl Lanes<'_> {
         })
     }
 
-    /// Whether a short block sits over `bar`'s row between pixels `from` and `to` (a label there would be run through).
-    fn thin_over(&self, bar: &Bar, axis: &Axis, from: f32, to: f32) -> bool {
-        self.scene.bars.iter().filter(|o| o.thin && !o.alt && o.key != bar.key && o.system == bar.system && o.sub == bar.sub).any(|o| {
-            let (a, b) = axis.span(o.start, o.end);
-            a < to && b > from
-        })
-    }
-
-    /// Whether `bar`'s name can be read inside it at the current scale.
-    fn label_fits(&self, bar: &Bar, axis: &Axis) -> bool {
-        let (a, b) = axis.span(bar.start, bar.end);
-        b - a >= sans_w(&bar.name, TEXT_BAR) + 8.0
-    }
-
-    /// The accent tag of a part being moved, on the ruler: where it is from the tip, and from the nearest face of what it sits in.
-    fn draw_move_tag(&self, f: &mut Frame, t: &Tokens, bar: &Bar, x: f32) {
-        ruler_tag(f, t, x, &self.move_tag_text(bar), t.accent_ink, t.accent);
+    /// The accent tags of a part being moved, hung above its fore end: where it is from the tip, and from the nearest face of
+    /// what it sits in.
+    fn draw_move_tag(&self, f: &mut Pen, t: &Tokens, bar: &Bar, x: f32, across: f32) {
+        let text = self.move_tag_text(bar);
+        let lines: Vec<&str> = text.split(" · ").collect();
+        hang_tags(f, across, x, &lines, t.accent_ink, t.accent);
     }
 
     fn move_tag_text(&self, bar: &Bar) -> String {
@@ -1440,7 +1514,7 @@ impl Lanes<'_> {
     }
 
     /// Where the carried part's ghost is drawn: in its own lane's first sub-row, at the landing station (or under the cursor),
-    /// wider than true scale when its name needs it (a ring is 6 mm).
+    /// at least two lines of text long (a ring is 6 mm).
     fn ghost_rect(&self, carry: &Carry, axis: &Axis, rows: &[LaneBox], state: &Interaction) -> Option<Rectangle> {
         let lane = rows.iter().find(|l| l.lane.system == carry.system)?;
         let start = match (carry.landing, state.cursor) {
@@ -1450,23 +1524,28 @@ impl Lanes<'_> {
         };
         let (y, h) = lane.row(0);
         let (x0, x1) = axis.span(start, start + carry.extent);
-        let x1 = x1.max(x0 + sans_w(&format!("+ {}", carry.name), TEXT_BAR) + 12.0);
+        let x1 = x1.max(x0 + 2.0 * LINE_H + 2.0);
         Some(Rectangle { x: x0, y, width: x1 - x0, height: h })
     }
 
-    /// The dashed accent ghost of a carried part in its own lane, with its station tag on the ruler.
-    fn draw_ghost(&self, f: &mut Frame, t: &Tokens, carry: &Carry, axis: &Axis, rows: &[LaneBox], state: &Interaction) {
+    /// The dashed accent ghost of a carried part in its own lane, with its station tag above it.
+    fn draw_ghost(&self, f: &mut Pen, t: &Tokens, carry: &Carry, axis: &Axis, rows: &[LaneBox], state: &Interaction) {
         let Some(rect) = self.ghost_rect(carry, axis, rows, state) else { return };
-        let label = format!("+ {}", carry.name);
         f.fill_rectangle(rect.position(), rect.size(), t.bg_200);
         f.fill_rectangle(rect.position(), rect.size(), t.accent_soft);
         outline(f, rect, dashed(t.accent));
-        // A ghost that starts before the plot (a negative station) keeps its name and its tag clear of the lane-name column and
-        // the ruler's header above it.
+        // A ghost that starts before the plot (a negative station) keeps its name and its tag clear of the lane-name header.
         let x = rect.x.max(LABEL_W);
-        put(f, &label, Point::new(x + 6.0, rect.y + rect.height / 2.0), t.ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+        let (names, _) = wrap(&format!("+ {}", carry.name), (rect.height - 8.0).max(1.0), TEXT_BAR, SANS);
+        f.with_clip(rect, |f| {
+            for (k, line) in names.iter().enumerate() {
+                let mid = x + 2.0 + k as f32 * LINE_H + LINE_H / 2.0;
+                put(f, line, Point::new(mid, rect.y + 4.0), t.ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
+            }
+        });
         let busy = carry.landing.is_some();
-        ruler_tag(f, t, x, &self.ghost_tag_text(carry, axis, rect), if busy { t.accent_ink } else { t.ink_faint }, if busy { t.accent } else { t.bg_300 });
+        let text = self.ghost_tag_text(carry, axis, rect);
+        hang_tags(f, rect.y, x, &[text.as_str()], if busy { t.accent_ink } else { t.ink_faint }, if busy { t.accent } else { t.bg_300 });
     }
 
     /// The ghost's station tag: its station and, where the landing is known, the margin it would give.
@@ -1478,20 +1557,14 @@ impl Lanes<'_> {
             None => station,
         }
     }
+}
 
-    /// The horizontal extent of the live tag on the ruler (the move tag or the ghost's), so the ruler leaves its numbers out
-    /// beneath it.
-    fn ruler_tag_span(&self, axis: &Axis, rows: &[LaneBox], state: &Interaction) -> Option<(f32, f32)> {
-        let (x, text) = if let Some(carry) = &self.carry {
-            let rect = self.ghost_rect(carry, axis, rows, state)?;
-            (rect.x.max(LABEL_W), self.ghost_tag_text(carry, axis, rect))
-        } else {
-            let bar = match state.mode {
-                Mode::Moving { id, .. } | Mode::Resizing { id, .. } => self.scene.part_bar(id)?,
-                _ => return None,
-            };
-            (geometry::bar_rect(bar, rows, axis)?.x, self.move_tag_text(bar))
-        };
-        Some((x - 8.0, x + mono_w(text.chars().count(), TEXT_SMALL) + 16.0))
+/// Tags stacked above `along` (the pixel row of a bar's fore end), left edge at `across`: a live readout beside what is being
+/// dragged. Kept below the lane-name header.
+fn hang_tags(f: &mut Pen, across: f32, along: f32, lines: &[&str], fg: Color, bg: Color) {
+    let n = lines.len();
+    for (i, text) in lines.iter().enumerate() {
+        let y = (along - 11.0 - 16.0 * (n - 1 - i) as f32).max(LABEL_W + 9.0 + 16.0 * i as f32);
+        tag(f.screen(), across, y, text, fg, bg, None, false);
     }
 }

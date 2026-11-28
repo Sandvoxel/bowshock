@@ -1,6 +1,9 @@
 //! Turntable camera with a perspective projection that blends into an orthographic one.
 //!
-//! World axes: `+Z` is the rocket's long axis (station increases from the nose tip at `z = 0`), `+Y` is up. The 3D view is
+//! World axes: `+Z` is the rocket's long axis (station increases from the nose tip at `z = 0`). The editor's camera is
+//! *upright* ([`Camera::upright`]): the turntable turns about the rocket's axis with the nose up, so the default side-on view
+//! stands the rocket on end with the nose at the top and stations running down the screen. (The flow view keeps the older
+//! horizontal turntable, `+Y` up, the [`Default`].) The 3D view is
 //! perspective; Profile (2D) and a focused part are orthographic so a side-on view has one scale everywhere and lines up with
 //! Station Lanes. [`Camera::ortho_blend`] runs from 0 (perspective) to 1 (orthographic) and is animated like the rest of the
 //! pose, so the projection changes smoothly (a dolly-zoom: the eye backs away while the field of view narrows, and the picture
@@ -18,6 +21,8 @@ const FOV: f32 = 30.0 * PI / 180.0;
 /// The eye is never closer than this to the target (metres), so zooming in narrows the field of view instead of putting the
 /// eye inside the rocket.
 const MIN_DISTANCE: f32 = 2.0;
+/// Least margin above and below a fitted box, px.
+const FIT_FREE_Y: f32 = 84.0;
 /// Blend at or above which the projection is exactly orthographic.
 const ORTHO: f32 = 0.999;
 
@@ -36,21 +41,46 @@ pub struct Camera {
     pub scale: f32,
     /// 0 for a perspective projection, 1 for an orthographic one.
     pub ortho_blend: f32,
+    /// Whether the turntable's up axis is the rocket's axis (nose up) rather than world `+Y`.
+    pub upright: bool,
 }
 
 impl Default for Camera {
-    /// Looking at the origin from the left (side-on), perspective, 500 px per metre.
+    /// Looking at the origin from the left (side-on), perspective, 500 px per metre, with `+Y` up (the horizontal turntable).
     fn default() -> Self {
-        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 500.0, ortho_blend: 0.0 }
+        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 500.0, ortho_blend: 0.0, upright: false }
     }
 }
 
 impl Camera {
+    /// The editor's default: side-on, perspective, 500 px per metre, with the rocket's axis up the screen (nose at the top).
+    pub fn upright() -> Self {
+        Camera { upright: true, ..Camera::default() }
+    }
+
+    /// A turntable-frame vector (`y` up, yaw about `y`) in world space.
+    pub fn turntable_to_world(&self, v: Vec3) -> Vec3 {
+        if self.upright {
+            Vec3::new(v.x, v.z, -v.y)
+        } else {
+            v
+        }
+    }
+
+    /// A world vector in the turntable frame; the inverse of [`Camera::turntable_to_world`].
+    pub fn in_turntable(&self, v: Vec3) -> Vec3 {
+        if self.upright {
+            Vec3::new(v.x, -v.z, v.y)
+        } else {
+            v
+        }
+    }
+
     /// Unit vector from the target towards the eye.
     pub fn back(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
         let (sp, cp) = self.pitch.sin_cos();
-        Vec3::new(cp * sy, sp, cp * cy)
+        self.turntable_to_world(Vec3::new(cp * sy, sp, cp * cy))
     }
 
     /// Screen right in world space. The unrolled right comes from the yaw alone, so it stays defined looking straight down
@@ -70,7 +100,7 @@ impl Camera {
 
     fn unrolled(&self) -> (Vec3, Vec3) {
         let (sy, cy) = self.yaw.sin_cos();
-        let r0 = Vec3::new(cy, 0.0, -sy);
+        let r0 = self.turntable_to_world(Vec3::new(cy, 0.0, -sy));
         (r0, self.back().cross(r0))
     }
 
@@ -189,9 +219,11 @@ impl Camera {
         self.scale = new_scale;
     }
 
-    /// Centres `bounds` (world min/max) and scales it to fill `size` with a margin of a fifth on each axis.
+    /// Centres `bounds` (world min/max) and scales it to fill `size` with a margin of a fifth on each axis. The rocket stands
+    /// on end and fills the height, so the margin above and below is at least `FIT_FREE_Y` px: clear of the view toolbar at the
+    /// top and the legend at the bottom.
     pub fn fit(&mut self, min: Vec3, max: Vec3, size: Size) {
-        self.fit_in(min, max, size, Vector::new(size.width * 0.1, size.height * 0.1));
+        self.fit_in(min, max, size, Vector::new(size.width * 0.1, fit_margin_y(size.height)));
     }
 
     /// Centres `bounds` and scales it until it fills `size` less `margin` px on each side. The perspective projection is
@@ -226,7 +258,7 @@ impl Camera {
     /// Yaw and pitch that look along `-dir` (`dir` points from the target to the eye). Looking straight down or up keeps
     /// the yaw, rounded to the nearest quarter turn so the view is axis-aligned.
     pub fn facing(&self, dir: Vec3) -> (f32, f32) {
-        let dir = dir.normalize();
+        let dir = self.in_turntable(dir.normalize());
         let pitch = dir.y.clamp(-1.0, 1.0).asin();
         let yaw = if dir.y.abs() > 0.999 { (self.yaw / FRAC_PI_2).round() * FRAC_PI_2 } else { dir.x.atan2(dir.z) };
         (wrap(yaw), pitch)
@@ -243,8 +275,15 @@ impl Camera {
             roll: wrap(roll),
             scale: self.scale * (to.scale / self.scale).powf(t),
             ortho_blend: self.ortho_blend + (to.ortho_blend - self.ortho_blend) * t,
+            upright: to.upright,
         }
     }
+}
+
+/// The margin above and below the rocket when the viewport, `height` px tall, frames it ([`Camera::fit`]). Station Lanes beside
+/// the viewport (the same height) frames the rocket with the same margins, so at the default fit a station is level in both.
+pub fn fit_margin_y(height: f32) -> f32 {
+    (height * 0.1).max(FIT_FREE_Y).min(height * 0.3)
 }
 
 /// Smallest scale, logical px per metre.
@@ -267,22 +306,33 @@ mod tests {
     use super::*;
 
     fn side() -> Camera {
-        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0 }
+        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
     }
 
     fn persp() -> Camera {
-        Camera { target: Vec3::new(0.1, -0.2, 0.3), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0 }
+        Camera { target: Vec3::new(0.1, -0.2, 0.3), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true }
     }
 
     #[test]
-    fn side_view_puts_the_nose_left_and_up_up() {
+    fn side_view_stands_the_rocket_nose_up() {
         let c = side();
         let size = Size::new(800.0, 600.0);
         let tip = c.project(Vec3::new(0.0, 0.0, -0.1), size);
         let tail = c.project(Vec3::new(0.0, 0.0, 0.1), size);
-        let top = c.project(Vec3::new(0.0, 0.1, 0.0), size);
-        assert!(tip.x < tail.x);
-        assert!(top.y < 300.0);
+        let right = c.project(Vec3::new(0.0, 0.1, 0.0), size);
+        assert!(tip.y < tail.y, "stations run down the screen");
+        assert!((tip.x - 400.0).abs() < 1e-3 && (tail.x - 400.0).abs() < 1e-3, "the axis is vertical");
+        assert!(right.x > 400.0 && (right.y - 300.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn orbiting_turns_about_the_rockets_axis() {
+        let mut c = side();
+        c.orbit(Vector::new(40.0, 0.0));
+        let size = Size::new(800.0, 600.0);
+        // The axis stays vertical on screen while the model turns.
+        let (tip, tail) = (c.project(Vec3::new(0.0, 0.0, -0.1), size), c.project(Vec3::new(0.0, 0.0, 0.1), size));
+        assert!((tip.x - tail.x).abs() < 1e-3 && tip.y < tail.y);
     }
 
     #[test]
@@ -441,7 +491,7 @@ mod tests {
     #[test]
     fn facing_top_keeps_an_axis_aligned_yaw() {
         let c = Camera { yaw: -1.4, ..side() };
-        let (yaw, pitch) = c.facing(Vec3::Y);
+        let (yaw, pitch) = c.facing(-Vec3::Z);
         assert!((pitch - FRAC_PI_2).abs() < 1e-6);
         assert!((yaw + FRAC_PI_2).abs() < 1e-6);
     }

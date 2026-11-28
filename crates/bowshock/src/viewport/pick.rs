@@ -498,7 +498,7 @@ mod tests {
 
     /// Side-on: the nose points left and +Z runs to the right.
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0 }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
     }
 
     fn rocket() -> Rocket {
@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(level(-5.0, 0.0).offset, 0.0);
         // Looking straight down the axis there is nothing to slide along.
         let mut down = cam;
-        (down.yaw, down.pitch) = (0.0, 0.0);
+        (down.yaw, down.pitch) = (0.0, FRAC_PI_2);
         assert!(slide_target(&r, &down, Point::new(10.0, 10.0), SIZE, &fins, 0.0, None).is_none());
         assert!(slide_target(&Rocket::default(), &cam, Point::new(10.0, 10.0), SIZE, &fins, 0.0, None).is_none());
     }
@@ -644,7 +644,7 @@ mod tests {
     fn handles_bounds_follow_the_part() {
         let (r, cam) = (rocket(), side());
         let b = screen_bounds(&cam, SIZE, 0.2, &r.parts()[1].kind);
-        assert!((b.width - 500.0).abs() < 1.0 && (b.height - 100.0).abs() < 1.0);
+        assert!((b.height - 500.0).abs() < 1.0 && (b.width - 100.0).abs() < 1.0);
     }
 
     #[test]

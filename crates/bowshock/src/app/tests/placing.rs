@@ -408,19 +408,17 @@ fn the_snap_is_decided_again_when_the_view_changes_under_a_cursor_that_has_not_m
     land(&mut app, Vp::Projection(Projection::Profile));
     let side = app.viewport.camera();
     let tail = side.project(glam::Vec3::new(0.0, 0.0, 0.8), size);
-    let cursor = Point::new(tail.x + 0.05 * side.scale, tail.y);
-    land(&mut app, Vp::Projection(Projection::ThreeD));
+    let cursor = Point::new(tail.x, tail.y + 0.05 * side.scale);
     click_mode(&mut app);
     drag::start_axial(&mut app.ctx, 5, "Body tube", PartKind::BodyTube { length: 0.1, diameter: 0.1 });
     app.after_update();
     app.update(Message::Cursor(cursor));
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(None), "no node is caught in the 3D view");
-    // Nothing moves but the camera (no cursor event, no message from the overlay): the part is now held by its end at the tail.
-    land(&mut app, Vp::Projection(Projection::Profile));
+    // Nothing moves but the camera (no cursor event, no message from the overlay): zoomed out the part is held far from the node.
+    land(&mut app, Vp::Zoom { factor: 0.5, offset: iced::Vector::new(0.0, 0.0) });
+    app.sync();
+    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(None), "zoomed out the node is let go");
+    // And back: the view changes again, the part is held by its end at the tail.
+    land(&mut app, Vp::Zoom { factor: 2.0, offset: iced::Vector::new(0.0, 0.0) });
     app.sync();
     assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(Some(3)));
-    // And back: the view changes again, the node is let go.
-    land(&mut app, Vp::Projection(Projection::ThreeD));
-    app.sync();
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(None));
 }

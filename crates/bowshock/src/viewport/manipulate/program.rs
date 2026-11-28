@@ -12,6 +12,9 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, Stroke};
 use iced::{keyboard, mouse, Point, Rectangle, Renderer, Theme};
 use std::time::Instant;
 
+/// How near (px) a carried coupler must come to one of its snap points for Shift to catch it.
+const COUPLER_SNAP_PX: f32 = 12.0;
+
 impl canvas::Program<Message> for Overlay<'_> {
     type State = State;
 
@@ -171,8 +174,14 @@ impl canvas::Program<Message> for Overlay<'_> {
                     return Some(out.map_or_else(|| Action::request_redraw().and_capture(), |e| Action::publish(Message::Edit(e)).and_capture()));
                 }
                 if let Some(carried) = state.carry.as_mut() {
-                    let step = pick::step(state.modifiers.unwrap_or(self.drive_modifiers), self.snap_step);
-                    let landing = pick::axis_station(&self.camera, at, size).and_then(|z| carried.carry.landing(self.rocket, z, step));
+                    let modifiers = state.modifiers.unwrap_or(self.drive_modifiers);
+                    let step = pick::step(modifiers, self.snap_step);
+                    let mut landing = pick::axis_station(&self.camera, at, size).and_then(|z| carried.carry.landing(self.rocket, z, step));
+                    // Shift: a coupler snaps to straddle an end of its tube 50/50, or to the tube's centre, within 12 px.
+                    if modifiers.shift() {
+                        let tolerance = f64::from(COUPLER_SNAP_PX / self.camera.scale.max(1e-3));
+                        landing = landing.map(|l| carried.carry.snap_coupler(self.rocket, l, tolerance));
+                    }
                     let place = landing.filter(|l| l.fits).map(|l| (carried.carry.id, l.parent, l.offset)).filter(|p| carried.placed != Some(*p));
                     carried.landing = landing;
                     return Some(match place {

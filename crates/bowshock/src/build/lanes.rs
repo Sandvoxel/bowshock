@@ -1,11 +1,13 @@
-//! Station Lanes: the canvas under the viewport that lines every part up with the model by station (design/components/
-//! StationLanes). One lane per system, every part a bar at its real position, CG/CP through all of them.
+//! Station Lanes: the column beside the viewport that lines every part up with the model by station (design/components/
+//! StationLanes), upright like the rocket: the nose at the top, stations running down. One lane (a column) per system, every part
+//! a bar at its real position, CG/CP through all of them.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
 //! [`State::update`], [`State::view`] and [`State::on_key`] with the shared [`Ctx`]. Layout of the module:
 //!
 //! * `scene`: the rocket as bars in stations (sub-rows, stages, mass profile, drag-free data, unit-tested);
-//! * `geometry`: stations to pixels (fit, zoom/pan), ruler ticks, hit-testing;
+//! * `geometry`: stations to pixels (fit, zoom/pan), ruler ticks, hit-testing, all in lane space (the panel on its side);
+//! * `pen`: the transposition from lane space to the upright screen;
 //! * `edit`: the document edits (move, resize, landing targets, snapping);
 //! * `canvas`: drawing and mouse input;
 //! * `pods`: the `Pod ×N` brackets of a pod's parts and their tags (never dropped: beside the ends, along the bracket, in another
@@ -19,6 +21,7 @@ mod canvas;
 mod edit;
 mod geometry;
 mod menu;
+mod pen;
 mod pods;
 mod scene;
 pub(crate) use scene::remaining_copies;
@@ -28,30 +31,23 @@ use std::cell::RefCell;
 use bowshock_model::{PartId, System};
 use bowshock_sim::from_model::{self, Phase};
 use iced::widget::{canvas as canvas_widget, container, stack};
-use iced::{keyboard, Element, Fill, Point, Task, Widget};
+use iced::{keyboard, Element, Fill, Point, Size, Task, Widget};
 
 use crate::app::drag;
 use crate::app::physics::BALANCE_MACH;
 use crate::app::symmetry::Rejoin;
 use crate::app::{self, Ctx, Selection};
 use crate::chrome;
-use crate::tokens::LANE_H;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use canvas::{Carry, Lanes};
 pub use edit::End;
-use geometry::{Zoom, RULER_H};
+use geometry::Zoom;
 pub use scene::BarKey;
 use scene::{Inputs, Marks, OtherCg, Scene};
 
-/// Height of the lanes pane: fixed, whatever is in it ([`LANES_H`](crate::tokens::LANES_H)), or just the ruler when collapsed.
-pub fn height(collapsed: bool) -> f32 {
-    if collapsed {
-        RULER_H
-    } else {
-        crate::tokens::LANES_H
-    }
-}
+/// The lanes pane's width when the Build screen opens (the user can drag it).
+pub const DEFAULT_W: f32 = 250.0;
 
 /// Station Lanes' messages.
 #[derive(Debug, Clone)]
@@ -110,14 +106,14 @@ pub enum Message {
     ResetView,
     /// Right click on empty lane space: open the add menu there.
     Menu {
-        /// Where, in the pane.
+        /// Where, in the pane (on the screen).
         at: Point,
         /// The lane.
         system: System,
         /// The station clicked.
         station: f64,
-        /// Width of the pane, so the menu stays inside it.
-        width: f32,
+        /// Size of the pane, so the menu stays inside it.
+        size: Size,
     },
     /// An entry of the add menu.
     Add(usize),
@@ -202,7 +198,7 @@ impl State {
                 }
                 return Task::done(app::Message::OpenPartMenu(part));
             }
-            Message::Menu { at, system, station, width } => self.menu = Some(menu::Open { at, system, station, width }),
+            Message::Menu { at, system, station, size } => self.menu = Some(menu::Open { at, system, station, size }),
             Message::Add(index) => {
                 if let Some(open) = self.menu.take() {
                     menu::add(ctx, open.system, open.station, index);
@@ -272,11 +268,10 @@ impl State {
         scene
     }
 
-    /// The lanes pane, [`height`] high. It always shows the whole rocket (nose tip to aft end) until the user zooms or pans it.
+    /// The lanes pane. It always shows the whole rocket (nose tip to aft end) until the user zooms or pans it.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let carry = carry_of(ctx);
         let scene = self.scene(ctx, carry.as_ref());
-        let h = height(self.collapsed);
         let lanes = Lanes {
             scene,
             rocket: ctx.doc.rocket(),
@@ -289,15 +284,15 @@ impl State {
             carry,
             pinned: self.pinned,
             collapsed: self.collapsed,
-            lane_h: LANE_H,
+            lane_h: geometry::TRACK_H,
             drive_modifiers: ctx.env.drive_modifiers,
         };
-        let drawing = canvas_widget(lanes).width(Fill).height(h);
+        let drawing = canvas_widget(lanes).width(Fill).height(Fill);
         let body: Element<'a, Message> = match (&self.menu, self.collapsed) {
             (Some(open), false) => stack![drawing, menu::view(open, ctx)].boxed(),
             _ => drawing.boxed(),
         };
-        container(body).width(Fill).height(h).boxed()
+        container(body).width(Fill).height(Fill).boxed()
     }
 }
 
@@ -438,7 +433,7 @@ mod tests {
         let entries = menu::entries(System::Avionics);
         assert!(!entries.is_empty() && entries.iter().all(|e| matches!(e, menu::Entry::Internal(_, k) if k.system() == System::Avionics)));
         let battery = entries.iter().position(|e| e.name() == "Battery").unwrap();
-        lanes(&mut app, Message::Menu { at: Point::new(300.0, 100.0), system: System::Avionics, station: 0.4, width: 700.0 });
+        lanes(&mut app, Message::Menu { at: Point::new(300.0, 100.0), system: System::Avionics, station: 0.4, size: Size::new(380.0, 700.0) });
         lanes(&mut app, Message::Add(battery));
         let rocket = app.ctx().doc.rocket();
         assert_eq!(rocket.internals().len(), before + 1);
@@ -527,7 +522,7 @@ mod tests {
         assert_eq!(state.zoom, Zoom::default());
         assert_eq!(axis_of(&state), fit);
         state.update(Message::ToggleCollapsed, app.ctx_mut());
-        assert!(state.collapsed && height(true) < height(false));
+        assert!(state.collapsed);
         state.update(Message::TogglePinned, app.ctx_mut());
         assert!(state.pinned);
     }

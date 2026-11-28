@@ -54,6 +54,23 @@ impl Carry {
     }
 }
 
+impl Carry {
+    /// Shift held: a coupler near one of its snap points in the tube it lands in (straddling either end 50/50, or centred on the
+    /// tube) goes there, when its fore edge is within `tolerance` metres of it. Anything else is left as it is.
+    pub fn snap_coupler(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
+        let best = rocket
+            .coupler_snaps(landing.parent, &self.kind)
+            .into_iter()
+            .map(|s| (s, (s - landing.offset).abs()))
+            .filter(|(_, d)| *d <= tolerance)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        match best {
+            Some((offset, _)) => Landing { offset, fits: rocket.internal_fits(&self.kind, landing.parent, offset), ..landing },
+            None => landing,
+        }
+    }
+}
+
 /// Where a new internal part of `kind` (dragged in from the parts bin) lands with the cursor at station `z` of the axis: in the
 /// body part under the cursor, centred on the cursor, its fore edge snapped to a multiple of `step` metres (any if `None`).
 pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Option<f64>) -> Option<Landing> {
@@ -98,6 +115,20 @@ mod tests {
         assert!((carry.landing(&r, 0.75, None).unwrap().offset - 0.3).abs() < 1e-12);
         // Snapped to a 10 mm grid.
         assert!((carry.landing(&r, 0.537, Some(0.01)).unwrap().offset - 0.14).abs() < 1e-9);
+    }
+
+    #[test]
+    fn shift_snaps_a_coupler_across_an_end_or_to_the_tubes_centre() {
+        let (mut r, [_, wide, _], _) = rocket();
+        // A coupler with Shift snaps to straddle an end or to the tube's centre when near one.
+        let coupler = r.attach_internal(wide, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let carry = Carry::new(&r, coupler, 0.5).unwrap();
+        let near_centre = Landing { parent: wide, offset: 0.21, fits: true };
+        assert!((carry.snap_coupler(&r, near_centre, 0.02).offset - 0.2).abs() < 1e-9);
+        let near_aft = Landing { parent: wide, offset: 0.44, fits: true };
+        assert!((carry.snap_coupler(&r, near_aft, 0.02).offset - 0.45).abs() < 1e-9);
+        let far = Landing { parent: wide, offset: 0.1, fits: true };
+        assert_eq!(carry.snap_coupler(&r, far, 0.02).offset, 0.1);
     }
 
     #[test]

@@ -1,5 +1,10 @@
-//! Stations to pixels: the horizontal [`Axis`] (fit, user zoom/pan), the rows the lanes occupy for a given
-//! height, the ruler's ticks and hit-testing. Pure, so it is unit-tested.
+//! Stations to pixels: the [`Axis`] (fit, user zoom/pan), the rows the lanes occupy for a given breadth, the ruler's ticks and
+//! hit-testing. Pure, so it is unit-tested.
+//!
+//! The lanes are drawn upright (nose at the top, stations running down, one column per lane), but everything here works in
+//! *lane space*: `x` runs along the stations and `y` across the lanes, as if the panel were laid on its side. The canvas
+//! transposes (`x` becomes the pixel row, `y` the pixel column) on the way in (the cursor) and on the way out (the
+//! [`Pen`](super::pen::Pen)), so "width" below is the panel's physical height and "height" its physical width.
 
 use iced::{Point, Rectangle};
 
@@ -7,26 +12,31 @@ use super::scene::{Bar, BarKey, Lane, Scene};
 
 use crate::units::Unit;
 
-/// Width of the lane-name column on the left.
-pub const LABEL_W: f32 = 84.0;
-/// Height of the ruler.
-pub const RULER_H: f32 = 24.0;
-/// Height of the footer under the lanes (CG / CP labels, margin bar).
-pub const FOOTER_H: f32 = 20.0;
-/// Padding either side of the rocket at the default fit.
+/// Extent along the axis of the lane-name header (the strip above the nose).
+pub const LABEL_W: f32 = 34.0;
+/// Breadth of the ruler (the strip down the left edge).
+pub const RULER_H: f32 = 34.0;
+/// The least breadth the name column beside the tracks gets (the tracks give way to it).
+pub const NAMES_MIN: f32 = 124.0;
+/// Breadth of a track (one lane's column) at full size, and of the gutter between the tracks and the names.
+pub const TRACK_H: f32 = 16.0;
+pub const GUTTER: f32 = 14.0;
+/// The most the lanes grow past their natural breadth to fill the panel: they do not (a wide panel leaves room on the right).
+const MAX_GROW: f32 = 1.0;
+/// Padding either side of the rocket at the default fit, at the least (the fit matches the viewport's margins, see [`Axis::fit`]).
 const PAD_L: f32 = 8.0;
 const PAD_R: f32 = 20.0;
 /// Pitch of sub-rows and the extra height each one adds to a lane.
-pub const SUB_PITCH: f32 = 22.0;
-/// Height of a bar in a full-size row, and the gap above it.
-pub const BAR_H: f32 = 20.0;
-const BAR_GAP: f32 = 4.0;
+pub const SUB_PITCH: f32 = 14.0;
+/// Breadth of a bar in a full-size row, and the gap before it.
+pub const BAR_H: f32 = 12.0;
+pub const BAR_GAP: f32 = 2.0;
 /// Shortest bar drawn, px: a ring is a block you can see and grab.
 pub const MIN_BAR_W: f32 = 6.0;
 /// Width of the grab zone at either end of a bar.
 pub const EDGE_W: f32 = 5.0;
 
-/// Stations to pixels: `x = x0 + ppm * station`. `ppm` is negative when the viewport looks at the rocket from the other side.
+/// Stations to lane-space pixels: `x = x0 + ppm * station`. `ppm` is negative when the viewport looks at the rocket from the other side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Axis {
     /// Pixel of station 0 (the tip).
@@ -36,10 +46,13 @@ pub struct Axis {
 }
 
 impl Axis {
-    /// The default: the rocket's length between the lane names and the right edge.
+    /// The default: the rocket's length between the lane names and the far edge, with the margins the viewport beside the lanes
+    /// frames it with (`camera::fit_margin_y`, the panes being the same height), so nose and tail are level in both.
     pub fn fit(width: f32, length: f64) -> Axis {
-        let usable = (width - LABEL_W - PAD_L - PAD_R).max(40.0);
-        Axis { x0: LABEL_W + PAD_L, ppm: usable / length.max(0.05) as f32 }
+        let margin = crate::viewport::camera::fit_margin_y(width);
+        let (fore, aft) = ((margin - LABEL_W).max(PAD_L), margin.max(PAD_R));
+        let usable = (width - LABEL_W - fore - aft).max(40.0);
+        Axis { x0: LABEL_W + fore, ppm: usable / length.max(0.05) as f32 }
     }
 
     /// Pixel of `station`.
@@ -106,28 +119,30 @@ impl Zoom {
 pub struct LaneBox {
     /// The lane.
     pub lane: Lane,
-    /// Top edge.
+    /// Where the lane starts across the panel (its left edge, upright).
     pub y: f32,
-    /// Height.
+    /// Its breadth.
     pub h: f32,
-    /// How much of the natural size it was drawn at (1 unless the lanes had to be squeezed into the panel).
+    /// How much of the natural size it was drawn at (below 1 when the lanes had to be squeezed into the panel, above when they
+    /// grow to fill it).
     pub k: f32,
 }
 
 impl LaneBox {
-    /// The rectangle of sub-row `sub` (full width is the caller's: `x`/`w` here are 0).
+    /// The start and breadth of sub-row `sub` (its extent along the axis is the caller's).
     pub fn row(&self, sub: usize) -> (f32, f32) {
         (self.y + (BAR_GAP + SUB_PITCH * sub as f32) * self.k, BAR_H * self.k)
     }
 }
 
-/// The lanes' vertical layout for a panel `height` high: natural lane heights (28 px + 22 per extra sub-row) squeezed
-/// uniformly when they would not fit between the ruler and the footer.
+/// The lanes' layout across a panel `height` broad: natural lane breadths ([`TRACK_H`] + [`SUB_PITCH`] per extra sub-row) scaled uniformly to fill
+/// the room between the ruler and the footer (squeezed when they would not fit, grown up to [`MAX_GROW`] times when there is
+/// more).
 pub fn rows(lanes: &[Lane], height: f32, lane_h: f32) -> Vec<LaneBox> {
     let natural = |l: &Lane| lane_h + SUB_PITCH * (l.subs as f32 - 1.0);
     let total: f32 = lanes.iter().map(natural).sum();
-    let room = (height - RULER_H - FOOTER_H).max(1.0);
-    let k = if total > room { room / total } else { 1.0 };
+    let room = (height - RULER_H - NAMES_MIN).max(1.0);
+    let k = (room / total).min(MAX_GROW);
     let mut y = RULER_H;
     lanes
         .iter()
@@ -138,6 +153,49 @@ pub fn rows(lanes: &[Lane], height: f32, lane_h: f32) -> Vec<LaneBox> {
             b
         })
         .collect()
+}
+
+/// Where the tracks end across the panel (the name column's gutter starts).
+pub fn tracks_end(lanes: &[LaneBox]) -> f32 {
+    lanes.last().map_or(RULER_H, |l| l.y + l.h)
+}
+
+/// Label spreading: the centres for lines `gap` apart that each want to be at `anchors` (ascending), kept in station order and
+/// never closer than `gap`. Lines that crowd move together about their wanted mean (the least total displacement), then the
+/// whole run is kept inside `lo..=hi`.
+pub fn spread(anchors: &[f32], gap: f32, lo: f32, hi: f32) -> Vec<f32> {
+    // Blocks of lines that sit gap-apart: (first index, count, sum of anchor minus its offset in the block).
+    let mut blocks: Vec<(usize, usize, f32)> = Vec::new();
+    for (i, &a) in anchors.iter().enumerate() {
+        blocks.push((i, 1, a));
+        while blocks.len() > 1 {
+            let (prev, cur) = (blocks[blocks.len() - 2], blocks[blocks.len() - 1]);
+            let (prev_pos, cur_pos) = (prev.2 / prev.1 as f32, cur.2 / cur.1 as f32);
+            if prev_pos + prev.1 as f32 * gap <= cur_pos {
+                break;
+            }
+            blocks.truncate(blocks.len() - 2);
+            blocks.push((prev.0, prev.1 + cur.1, prev.2 + cur.2 - (cur.1 * prev.1) as f32 * gap));
+        }
+    }
+    let mut out = vec![0.0; anchors.len()];
+    for (first, n, sum) in blocks {
+        let pos = sum / n as f32;
+        for k in 0..n {
+            out[first + k] = pos + k as f32 * gap;
+        }
+    }
+    let n = out.len();
+    for i in 0..n {
+        out[i] = out[i].max(lo + i as f32 * gap);
+    }
+    for i in (0..n).rev() {
+        out[i] = out[i].min(hi - (n - 1 - i) as f32 * gap);
+    }
+    for i in 1..n {
+        out[i] = out[i].max(out[i - 1] + gap);
+    }
+    out
 }
 
 /// The rectangle of `bar` in the panel.
@@ -288,9 +346,11 @@ mod tests {
 
     #[test]
     fn fit_puts_the_tip_after_the_lane_names_and_the_tail_before_the_edge() {
+        // The viewport's margins (84 px above and below at this height), so the nose and tail are level with the viewport's.
         let axis = Axis::fit(700.0, 1.142);
-        assert!((axis.px(0.0) - 92.0).abs() < 1e-3);
-        assert!((axis.px(1.142) - 680.0).abs() < 1e-2);
+        let margin = crate::viewport::camera::fit_margin_y(700.0);
+        assert!((axis.px(0.0) - margin).abs() < 1e-3);
+        assert!((axis.px(1.142) - (700.0 - margin)).abs() < 1e-2);
         assert!((axis.station(axis.px(0.5)) - 0.5).abs() < 1e-6);
     }
 
@@ -314,13 +374,12 @@ mod tests {
 
     #[test]
     fn ticks_are_one_two_five_steps_at_least_56_px_apart() {
-        // 1142 mm across 588 px: 0.51 px per mm, so the labelled tick is every 200 mm (102 px), like the kit's ruler.
-        let axis = Axis::fit(700.0, 1.142);
-        let ticks = ticks(&axis, LABEL_W, 700.0, &mm());
+        // 1142 mm across 642 px (810 less 84 px either end): 0.56 px per mm, so the labelled tick is every 100 mm (56 px).
+        let axis = Axis::fit(810.0, 1.142);
+        let ticks = ticks(&axis, LABEL_W, 810.0, &mm());
         let labels: Vec<&str> = ticks.iter().filter_map(|t| t.label.as_deref()).collect();
-        assert_eq!(labels, ["0", "200", "400", "600", "800", "1000"]);
+        assert_eq!(labels, ["0", "100", "200", "300", "400", "500", "600", "700", "800", "900", "1000", "1100", "1200"]);
         assert!(ticks.iter().any(|t| t.height == 5.0) && ticks.iter().any(|t| t.height == 3.0));
-        // 5 labelled ticks of 8 px between.
         let major: Vec<f32> = ticks.iter().filter(|t| t.label.is_some()).map(|t| t.x).collect();
         assert!(major.windows(2).all(|w| w[1] - w[0] >= 56.0));
     }
@@ -335,6 +394,20 @@ mod tests {
         assert_eq!(labels[1], "5");
     }
 
+    #[test]
+    fn spread_keeps_order_and_gap_and_moves_crowds_together() {
+        // Far apart lines stay put; a crowd is centred on where it wanted to be.
+        assert_eq!(spread(&[50.0, 200.0], 14.0, 10.0, 400.0), [50.0, 200.0]);
+        let crowd = spread(&[100.0, 101.0, 102.0], 14.0, 10.0, 400.0);
+        assert!(crowd.windows(2).all(|w| w[1] - w[0] >= 14.0 - 1e-4));
+        assert!((crowd[1] - 101.0).abs() < 1.0);
+        // The run is kept inside its bounds.
+        let low = spread(&[0.0, 1.0], 14.0, 10.0, 400.0);
+        assert!(low[0] >= 10.0 && low[1] - low[0] >= 14.0 - 1e-4);
+        let high = spread(&[399.0, 400.0], 14.0, 10.0, 400.0);
+        assert!(high[1] <= 400.0 + 1e-4 && high[1] - high[0] >= 14.0 - 1e-4);
+    }
+
     fn scene_with(lanes: &[(System, usize)]) -> Scene {
         Scene { lanes: lanes.iter().map(|&(system, subs)| Lane { system, subs }).collect(), ..Scene::default() }
     }
@@ -343,14 +416,18 @@ mod tests {
     fn rows_use_natural_heights_and_squeeze_to_fit() {
         // The kit's panel: 5 lanes, one of them two rows tall, in 206 px: 24 + 4 * 28 + 50 + 20.
         let scene = scene_with(&[(System::Structure, 1), (System::Aero, 1), (System::Propulsion, 2), (System::Recovery, 1), (System::Avionics, 1)]);
-        let rows = rows(&scene.lanes, 206.0, 28.0);
+        let natural = RULER_H + 4.0 * TRACK_H + TRACK_H + SUB_PITCH + NAMES_MIN;
+        let rows = rows(&scene.lanes, natural, TRACK_H);
         assert_eq!(rows[0].y, RULER_H);
-        assert!((rows[2].h - 50.0).abs() < 1e-4 && (rows.last().unwrap().y + rows.last().unwrap().h - 186.0).abs() < 1e-3);
-        assert!(rows.iter().all(|r| r.k == 1.0));
+        assert!((rows[2].h - (TRACK_H + SUB_PITCH)).abs() < 1e-4 && (rows.last().unwrap().y + rows.last().unwrap().h - (natural - NAMES_MIN)).abs() < 1e-3);
+        assert!(rows.iter().all(|r| (r.k - 1.0).abs() < 1e-6));
+        // Room to spare: the lanes keep their natural breadth (a wide panel is not filled with fat columns).
+        let roomy = self::rows(&scene.lanes, natural + 100.0, TRACK_H);
+        assert!(roomy.iter().all(|r| (r.k - 1.0).abs() < 1e-6));
         // One more row does not fit: everything shrinks to keep the footer.
         let tall = scene_with(&[(System::Structure, 2), (System::Aero, 1), (System::Propulsion, 3), (System::Recovery, 1), (System::Avionics, 1)]);
-        let squeezed = self::rows(&tall.lanes, 206.0, 28.0);
+        let squeezed = self::rows(&tall.lanes, natural, TRACK_H);
         let bottom = squeezed.last().map(|l| l.y + l.h).unwrap();
-        assert!((bottom - (206.0 - FOOTER_H)).abs() < 1e-3 && squeezed[0].k < 1.0);
+        assert!((bottom - (natural - NAMES_MIN)).abs() < 1e-3 && squeezed[0].k < 1.0);
     }
 }
