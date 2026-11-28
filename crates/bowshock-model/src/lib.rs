@@ -29,6 +29,7 @@ mod nose;
 mod notes;
 pub mod ork;
 mod pod;
+mod recovery;
 mod rocket;
 mod scale;
 mod snap;
@@ -60,6 +61,10 @@ pub use mass::MassProps;
 pub use material::{materials, materials_of_kind, Finish, Material, MaterialId, MaterialKind};
 pub use nose::{blunting, NoseProfile};
 pub use pod::PodFrame;
+pub use recovery::{
+    DeviceKind, JointChoice, OpenedJoint, RecoveryBody, RecoveryDevice, RecoveryIssue, RecoveryJoint, RecoveryPlan, RecoverySection, RecoveryState,
+    TUMBLE_CD_BODY, TUMBLE_CD_FIN,
+};
 pub use rocket::{InsertError, InternalError, RadialError, Resolved, Rocket};
 pub use scale::ScaleScope;
 pub use snap::Target;

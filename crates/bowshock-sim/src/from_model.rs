@@ -1081,6 +1081,11 @@ pub fn warnings(rocket: &Rocket, motors: &MotorDb, balance: &Balance) -> Vec<War
         }
     }
 
+    // How the airframe comes apart (see `Rocket::recovery_plan`).
+    for issue in rocket.recovery_issues() {
+        out.push(Warning::new(Level::Warn, issue.describe(rocket), Some(issue.part())));
+    }
+
     // Through-the-wall fin tabs.
     for id in rocket.ids() {
         let Some(fin) = rocket.radial(id).filter(|r| r.tab.is_some()) else {

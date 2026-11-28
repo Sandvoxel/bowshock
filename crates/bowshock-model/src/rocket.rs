@@ -137,6 +137,10 @@ pub struct Rocket {
     /// ignored, not removed. Empty (and not written) while every separation is automatic.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) separation_joints: std::collections::BTreeMap<PartId, PartId>,
+    /// The user's recovery choices: which joint each device opens, which opened joints are tethered, what each device hangs
+    /// from, which joints separate with no canopy (see [`crate::recovery`]). Not written while there are none.
+    #[serde(default, skip_serializing_if = "crate::recovery::RecoveryChoices::is_empty")]
+    pub(crate) recovery: crate::recovery::RecoveryChoices,
     /// The assembly definitions this document carries (see [`crate::assembly`]): every definition an instance uses, and shelf
     /// definitions nothing uses yet. Not written while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -169,6 +173,7 @@ impl Default for Rocket {
             plots: crate::flights::PlotLayout::default(),
             cfd: crate::cfd::CfdStore::default(),
             separation_joints: std::collections::BTreeMap::new(),
+            recovery: crate::recovery::RecoveryChoices::default(),
             assemblies: Vec::new(),
             instances: Vec::new(),
             stand_in: None,
@@ -623,6 +628,7 @@ impl Rocket {
         let i = self.internals.iter().position(|p| p.id == id)?;
         let part = self.internals.remove(i);
         self.prune_configs();
+        self.prune_recovery();
         Some(part)
     }
 
@@ -808,7 +814,9 @@ impl Rocket {
         self.radials.retain(|r| r.parent != id);
         self.internals.retain(|p| p.parent != id);
         self.prune_configs();
-        Some(self.parts.remove(i))
+        let part = self.parts.remove(i);
+        self.prune_recovery();
+        Some(part)
     }
 
     // ---- any part -------------------------------------------------------------------------------------------------
