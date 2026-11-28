@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "Barrowman rocket aerodynamics and 3-DOF flight simulation (SI units)"
+description = "Barrowman rocket aerodynamics, rigid-body flight simulation, sweeps, dispersion and fin flutter (SI units)"
 
 [dependencies]
 bowshock-model = { path = "../bowshock-model" }

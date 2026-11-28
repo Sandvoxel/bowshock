@@ -5,7 +5,7 @@ One `App` (in `app/mod.rs`) owns one shared context, `Ctx` (`app/ctx.rs`), and o
 touch `app/mod.rs`.
 
 ```
-main.rs                  CLI (app / drive / gallery) and the `app()` builder only
+main.rs                  CLI (app / `<file>` / drive / gallery / import / icons) and the `app()` builder only
 app/mod.rs               App lifecycle (new, launch, update, after_update, view, subscription)
 app/ctx.rs               Ctx, Mode, Selection, Pending
 app/message.rs           Message, KeyPress, the global keyboard map (`shortcut`)

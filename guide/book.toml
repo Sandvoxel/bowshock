@@ -1,7 +1,7 @@
 [book]
 title = "The bowshock Guide"
 authors = ["Sandvoxel"]
-description = "User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU"
+description = "User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool"
 language = "en"
 src = "src"
 

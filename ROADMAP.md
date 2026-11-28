@@ -1,13 +1,54 @@
-# Bowshock roadmap: from validation harness to a usable tool
+# Bowshock roadmap
+
+Bowshock began as a CFD drag library and is now a desktop app for building, flying and analysing rockets; the libraries under
+`crates/` are its engine. This file lists current work and what is still open. Nothing here has a date.
 
 ## Where it stands
+
+The app has three screens (Build, Simulate, Analyze), the document format, OpenRocket `.ork` import, exports and printing, a motor
+catalogue, assemblies and recovery joints and tethers. The guide in `guide/` describes it. CFD is built behind the `cfd` cargo feature
+and an Experimental setting ([the guide's CFD chapter](guide/src/cfd.md)).
+
+## Current work
+
+- **Recovery, phase 2: flying the separated bodies.** The document now says where the rocket splits, what is tied together and which
+  bodies fall together after each deploy event, but the flight simulation still flies the intact rocket under the deployed canopies'
+  drag area (the airframe's own drag fades out as the canopies fill). Next: fly each body of the descent with its own tumble drag,
+  including the drogueless descent. The physics background is in
+  [docs/research/descent-and-drift.md](docs/research/descent-and-drift.md).
+- **Descent and drift recommendations** from [docs/research/descent-and-drift.md](docs/research/descent-and-drift.md), section 5, in
+  the order it ranks them: P1 descent inputs in the dispersion study (canopy Cd, deployment, failure cases); P2 airframe drag under
+  drogue and a separated-descent mode; P3 a proper wind profile (10 m reference, surface-layer law, forecast model choice, sounding
+  import); P4 height-correlated wind uncertainty; P5 a canopy library and Cd handling; P6 a flight-log overlay and a validation
+  record; P7 opening loads. The report also lists ideas it does not recommend and UX ideas.
+- **CFD maturation.** The CFD table path is experimental. Maturing it is waiting on the GPU library
+  [Luma](https://github.com/flipnoteman/Luma), which the solver is built on and which is pinned to a git revision.
+- **Comparison with OpenRocket.** Measured differences are in [docs/openrocket-comparison.md](docs/openrocket-comparison.md); drag
+  differs more than stability.
+
+## Known gaps
+
+- No prebuilt installers (only a macOS bundle script).
+- RASAero `.CDX1` export is not implemented (the button is disabled in Analyze).
+- The CFD solver's fin drag is empirical and under-predicted against wind-tunnel data, and the motor-on base pressure is not
+  validated (see the [library validation chapter](guide/src/library/validation.md)).
+
+---
+
+# Library-era plan (historical)
+
+Everything below is the plan written when `bowshock-core` was to be a command-line and Rust tool. Milestones M0 to M4 were done on
+the `usable-release` branch and produced the `bowshock-core` library the app's CFD table uses. M5 (CLI) is superseded by the app
+and M7 (docs and release) was moved, as marked in each. It is kept for the record of what was decided and measured.
+
+### Where it stood
 
 The solver is validated and the numerics are sound, but the only way to use it is to run one of eight
 validation binaries on a hard-coded body. There is no public "body in, coefficients out" entry point, the
 geometry types live next to experiment tables in `bowshock-cases`, and the output is inviscid pressure drag
 only.
 
-## Target
+### Target
 
 **User:** someone designing a model or sounding rocket who wants a drag curve for a flight simulator and does
 not want to learn CFD.
@@ -25,7 +66,7 @@ bowshock polar rocket.toml --mach 0.3:2.5:0.1 -o cd.csv
 - No panics, no NaN in the output, no solver knobs required.
 - The same thing is available as a Rust API.
 
-## Decisions this plan assumes
+### Decisions this plan assumed
 
 Each has a default so work can start; changing one changes the milestones named.
 
@@ -38,7 +79,7 @@ Each has a default so work can start; changing one changes the milestones named.
 
 Decisions taken for the M0-M4 implementation: (1) angle of attack deferred, results carry `alpha = 0`; (3) RANS (k-omega SST) directly, no correlation / integral stage; (4) the GPU is the default backend (`gpu` cargo feature on by default) with an automatic CPU fallback.
 
-## Milestones
+### Milestones
 
 ```mermaid
 graph LR
@@ -55,7 +96,7 @@ graph LR
 
 M0 to M5 is the first useful release. M6 makes it fast; M7 makes it findable.
 
-### M0 — Hygiene
+#### M0 — Hygiene
 
 Goal: a stranger can clone, build and test, and regressions are caught automatically.
 
@@ -75,7 +116,7 @@ Status: done on branch `usable-release`. Deviations: the `Params` check is done 
 
 Exit: CI is green on a machine without a GPU — not observed: the workflow is in `.github/workflows/ci.yml` but nothing was pushed, so it has never run.
 
-### M1 — Public API
+#### M1 — Public API
 
 Goal: one crate a user depends on, with a small typed surface. This is the milestone everything else hangs on.
 
@@ -113,7 +154,7 @@ The API as built is `Analysis::new(&BodySpec)?` / `Analysis::from_internal(BaseB
 Exit: the `transonic` and `subsonic` validation tables are reproduced through the public API alone, with
 unchanged numbers.
 
-### M2 — Real geometry
+#### M2 — Real geometry
 
 Goal: describe an actual rocket, not a unit-diameter nose on a fixed cylinder.
 
@@ -134,7 +175,7 @@ Status: done on branch `usable-release`. Deviations: the blunted tip (a tangent 
 
 Exit: three bodies with a transition and a boattail run from Mach 0.3 to 2.5 without manual grid parameters.
 
-### M3 — Robustness and trust
+#### M3 — Robustness and trust
 
 Goal: every point either converges or says why not, and carries an error estimate.
 
@@ -153,7 +194,7 @@ Status: done on branch `usable-release`. Deviations: warm starts are not the def
 
 Exit: the sweep test passes, and no code path reachable from the public API panics on user input.
 
-### M4 — Viscous drag
+#### M4 — Viscous drag
 
 Goal: total drag, since pressure drag alone is a small part of subsonic `CD`.
 
@@ -172,7 +213,9 @@ Status: done on branch `usable-release`. Deviations: the viscous model is RANS (
 
 Exit: total `CD` vs Mach for at least two published configurations, with the error stated next to each. — replaced by the flat-plate gates G1 and G2, the body friction gate G3 and the Fox Euler-vs-RANS table; no published total-drag configuration was used.
 
-### M5 — CLI and outputs
+#### M5 — CLI and outputs
+
+Superseded: there is no `bowshock polar` command or TOML input. The `bowshock` binary is the desktop app (its subcommands are `import`, `drive`, `gallery` and `icons`); the drag library is called from Rust and by the app's CFD table. The items below were not built.
 
 Goal: usable without writing Rust.
 
@@ -186,7 +229,7 @@ Goal: usable without writing Rust.
 
 Exit: the command in "Target" works on a fresh checkout following only the README.
 
-### M6 — GPU backend and performance
+#### M6 — GPU backend and performance
 
 Goal: the GPU is a switch, not a second codebase, and the speed claims are measured against a fair baseline.
 
@@ -205,7 +248,9 @@ Status: the GPU solver is now the Luma array-op solver (`bowshock-cfd`'s `gpu` m
 Exit: the same sweep runs on either backend through the same API and agrees within the tolerances already
 used in `crates/bowshock-gpu-cases/tests`.
 
-### M7 — Docs and release
+#### M7 — Docs and release
+
+Moved: the guide is now app-first, and the library chapters (including the validation tables) live under `guide/src/library/`. Publishing to crates.io, a changelog and a versioning policy were not done. The items below were not done as written.
 
 - [ ] Root README becomes a user guide: install, one worked example, what the numbers mean, limits.
 - [ ] Move the two long crate READMEs (54 KB and 79 KB of measurement tables) to `docs/validation/`, one
@@ -215,7 +260,7 @@ used in `crates/bowshock-gpu-cases/tests`.
       dependency; ship it from git until that changes.
 - [ ] `CHANGELOG.md` and a stated versioning policy.
 
-## Deferred
+### Deferred (as of the library plan)
 
 - Angle of attack, normal force and centre of pressure.
 - Fins and other non-axisymmetric parts.
