@@ -1,3 +1,4 @@
+use super::descent::Body;
 use super::input::wind_in;
 use super::{Chute, Ctx, Diag, Flow, Mode, Props, State};
 use crate::aero::{axial_drag_multiplier, DragBreakdown, BODY_CROSSFLOW_CD};
@@ -86,6 +87,11 @@ impl Ctx<'_> {
         Props { mass: m, cg, thrust, burning, i_long, i_rot, jet: (d2 - 2.0 * cg * d1 + cg * cg * d0).max(0.0) }
     }
 
+    /// Dry mass of the stages still flying with `nsep` dropped (kg), Monte Carlo scale included.
+    pub(super) fn dry_total(&self, nsep: usize) -> f64 {
+        self.input.vehicle.stages.iter().skip(nsep).map(|st| st.dry.mass * self.tw.mass).sum()
+    }
+
     /// Propellant left in the motors of the stages still flying at time `t`.
     pub(super) fn propellant(&self, t: f64, nsep: usize) -> f64 {
         let mut left = 0.0;
@@ -108,7 +114,7 @@ impl Ctx<'_> {
     }
 
     /// Equations of motion at `(t, st)`.
-    pub(super) fn eval(&self, t: f64, st: &State, gust: [f64; 3], nsep: usize, mode: Mode, chutes: &[Chute]) -> Diag {
+    pub(super) fn eval(&self, t: f64, st: &State, gust: [f64; 3], nsep: usize, mode: Mode, chutes: &[Chute], body: Option<&Body>) -> Diag {
         let p = self.mass_props(t, nsep);
         let air = self.atm.at_agl(st.pos[2].max(0.0));
         let mean = self.wind_at(st.pos[2].max(0.0));
@@ -125,7 +131,7 @@ impl Ctx<'_> {
             re_per_m: s * air.density / air.viscosity,
             g: self.g_surface * (6_371_000.0 / (6_371_000.0 + st.pos[2].max(0.0) + self.launch.site_altitude)).powi(2),
         };
-        let mut d = if mode == Mode::Rigid { self.rigid_eval(st, &flow, nsep) } else { self.point_eval(t, st, &flow, nsep, mode == Mode::Rail, chutes) };
+        let mut d = if mode == Mode::Rigid { self.rigid_eval(st, &flow, nsep) } else { self.point_eval(t, st, &flow, nsep, mode == Mode::Rail, chutes, body) };
         // The rotating Earth (WGS 84, NIMA TR8350.2): the Coriolis acceleration in the local east-north-up frame, off the rail.
         if mode != Mode::Rail {
             let c = self.coriolis(st.vel);
@@ -137,18 +143,39 @@ impl Ctx<'_> {
     }
 
     /// Point mass: the axis follows the relative wind (or the rail), drag opposes the relative velocity.
-    pub(super) fn point_eval(&self, t: f64, st: &State, f: &Flow, nsep: usize, rail: bool, chutes: &[Chute]) -> Diag {
+    pub(super) fn point_eval(&self, t: f64, st: &State, f: &Flow, nsep: usize, rail: bool, chutes: &[Chute], body: Option<&Body>) -> Diag {
         let (p, s, rel) = (&f.p, f.s, f.rel);
         let dir = if rail || s < 1.0 { self.axis } else { [rel[0] / s, rel[1] / s, rel[2] / s] };
         let q = 0.5 * f.air.density * s * s;
-        // Deployed devices: canopy area ramps up (see `Chute`); the airframe's own drag fades out
-        // as the canopies fill.
+        // Deployed devices: canopy area ramps up (see `Chute`).
         let full: f64 = chutes.iter().map(|c| c.cd_area).sum();
         let open: f64 = chutes.iter().map(|c| c.area_at(t)).sum();
         let frac = if full > 0.0 { (open / full).min(1.0) } else { 0.0 };
         let mut drag = q * open;
         let mut cd = DragBreakdown::default();
-        if frac < 1.0 {
+        // What is flying: the whole stack's mass, or, once the airframe has come apart, the body's own (see `descent.rs`).
+        let (mut mass, mut thrust) = (p.mass, p.thrust);
+        // The airframe's drag area besides the canopies: the zero-lift build-up of the whole rocket fading out as the canopies
+        // fill, or, once the airframe has come apart, the body tumbling (no canopy) or hanging in line (under one).
+        let mut extra = 0.0;
+        let whole = body.is_none_or(|b| b.whole);
+        let use_build_up = whole && (full > 0.0 || !body.is_some_and(|b| b.opened));
+        if let Some(b) = body {
+            if !b.whole {
+                let motors = (p.mass - self.dry_total(nsep)).max(0.0);
+                mass = b.dry * self.tw.mass + if b.motor { motors } else { 0.0 };
+                thrust = if b.motor { p.thrust } else { 0.0 };
+            }
+            let tumble = if use_build_up {
+                0.0
+            } else if full > 0.0 {
+                (1.0 - frac) * b.tumble
+            } else {
+                b.tumble
+            };
+            extra = tumble + if full > 0.0 { frac * b.hang } else { 0.0 };
+        }
+        if use_build_up && frac < 1.0 {
             let b = self.aeros[nsep.min(self.aeros.len() - 1)].drag(f.mach, f.re_per_m, p.burning);
             let w = (1.0 - frac) * self.tw.cd;
             cd = DragBreakdown {
@@ -161,11 +188,18 @@ impl Ctx<'_> {
             };
             drag += q * cd.total * self.a_ref;
         }
+        if extra > 0.0 {
+            // The tumbling or hanging airframe is form drag.
+            let c = extra * self.tw.cd / self.a_ref;
+            cd.pressure += c;
+            cd.total += c;
+            drag += q * extra * self.tw.cd;
+        }
         let rd = if s > 1e-9 { [rel[0] / s, rel[1] / s, rel[2] / s] } else { [0.0; 3] };
         let alpha = if s > 1e-9 { dot(dir, rd).clamp(-1.0, 1.0).acos() } else { 0.0 };
         let mut acc = [0.0; 3];
         for i in 0..3 {
-            acc[i] = (p.thrust * dir[i] - drag * rd[i]) / p.mass;
+            acc[i] = (thrust * dir[i] - drag * rd[i]) / mass;
         }
         acc[2] -= f.g;
         if rail {
@@ -178,9 +212,9 @@ impl Ctx<'_> {
         Diag {
             acc,
             ang_acc: [0.0; 3],
-            thrust: p.thrust,
+            thrust,
             drag,
-            mass: p.mass,
+            mass,
             cg: p.cg,
             mach: f.mach,
             air: f.air,

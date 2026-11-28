@@ -2,7 +2,7 @@
 
 use crate::aero::{Aero, DragBreakdown};
 use crate::atmosphere::Atmosphere;
-use crate::flight::{build_aeros, run, Launch, SimInput, Tweaks, WindPoint};
+use crate::flight::{build_aeros, run_with_bodies, Deploy, Launch, RecoveryDevice, SimInput, Tweaks, WindPoint};
 use crate::rng::Rng;
 use crate::vehicle::Vehicle;
 
@@ -105,10 +105,16 @@ pub struct Dispersion {
     pub cd_scale: f64,
     /// Fractional dry-mass standard deviation.
     pub mass: f64,
+    /// Fractional standard deviation of each canopy's drag area `Cd A`, drawn independently per device (Box, Bishop & Hunt 2011
+    /// use 0.1 on the parachute `Cd`; vendors quote up to 20 % depending on conditions).
+    pub canopy_cda: f64,
+    /// Standard deviation (m) of the altitude at which an altitude-triggered device deploys, drawn independently per device
+    /// (a barometric altimeter is good to about 10-15 m).
+    pub deploy_altitude: f64,
 }
 
 /// Outcome of one dispersed flight.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MonteCarloRun {
     /// Landing point `[east, north]` (m).
     pub landing: [f64; 2],
@@ -120,6 +126,8 @@ pub struct MonteCarloRun {
     pub flight_time: f64,
     /// Ground-hit speed (m/s).
     pub ground_hit_velocity: f64,
+    /// Where each body released under recovery landed (see [`crate::flight::BranchKind::Body`]), by its name: `[east, north]` (m).
+    pub bodies: Vec<(String, [f64; 2])>,
 }
 
 /// Aggregate statistics.
@@ -164,7 +172,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
     let base = &input.launch;
     let mut rng = Rng::new(base.seed ^ 0x5EED_0000_0000_0001);
     let nominal_tilt = [base.angle_from_vertical * base.direction.sin(), base.angle_from_vertical * base.direction.cos()];
-    let cases: Vec<(Launch, Tweaks)> = (0..runs)
+    let cases: Vec<(Launch, Tweaks, Vec<RecoveryDevice>)> = (0..runs)
         .map(|i| {
             let tx = nominal_tilt[0] + sigma.launch_angle * rng.normal();
             let ty = nominal_tilt[1] + sigma.launch_angle * rng.normal();
@@ -188,7 +196,22 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                 cd: (1.0 + sigma.cd_scale * rng.normal()).max(0.1),
                 mass: (1.0 + sigma.mass * rng.normal()).max(0.1),
             };
-            (launch, tw)
+            // Each canopy's drag area and each altitude trigger vary on their own.
+            let recovery = input
+                .recovery
+                .iter()
+                .map(|d| {
+                    let mut d = d.clone();
+                    if d.cd_area > 0.0 && sigma.canopy_cda > 0.0 {
+                        d.cd_area *= (1.0 + sigma.canopy_cda * rng.normal()).max(0.3);
+                    }
+                    if let (Deploy::Altitude(h), true) = (d.deploy, sigma.deploy_altitude > 0.0) {
+                        d.deploy = Deploy::Altitude((h + sigma.deploy_altitude * rng.normal()).max(1.0));
+                    }
+                    d
+                })
+                .collect();
+            (launch, tw, recovery)
         })
         .collect();
 
@@ -201,9 +224,11 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                 let aeros = &aeros;
                 s.spawn(move || {
                     part.iter()
-                        .map(|(launch, tw)| {
-                            let r = run(input, launch, *tw, aeros);
+                        .map(|(launch, tw, recovery)| {
+                            let varied = SimInput { recovery: recovery.clone(), ..input.clone() };
+                            let r = run_with_bodies(&varied, launch, *tw, aeros);
                             MonteCarloRun {
+                                bodies: r.branches.iter().map(|b| (b.name.clone(), b.summary.landing_position)).collect(),
                                 landing: r.summary.landing_position,
                                 apogee: r.summary.apogee,
                                 max_velocity: r.summary.max_velocity,
@@ -316,7 +341,7 @@ mod tests {
     fn ellipse_of_known_covariance() {
         let runs: Vec<MonteCarloRun> = [[1.0, 0.0], [-1.0, 0.0], [0.0, 3.0], [0.0, -3.0]]
             .iter()
-            .map(|&landing| MonteCarloRun { landing, apogee: 100.0, max_velocity: 0.0, flight_time: 0.0, ground_hit_velocity: 0.0 })
+            .map(|&landing| MonteCarloRun { landing, apogee: 100.0, max_velocity: 0.0, flight_time: 0.0, ground_hit_velocity: 0.0, bodies: Vec::new() })
             .collect();
         let s = statistics(&runs);
         assert!((s.ellipse_major - 4.5f64.sqrt()).abs() < 1e-9);

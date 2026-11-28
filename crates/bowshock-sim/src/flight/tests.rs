@@ -136,7 +136,7 @@ fn flying(v: f64, w: Vec3) -> State {
 fn pitch_rate_is_damped_by_the_strip_sum_of_the_lifting_components() {
     with_ctx(vehicle(), |ctx| {
         let (v, wy) = (60.0, 0.4);
-        let d = ctx.eval(100.0, &flying(v, [0.0, wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[]);
+        let d = ctx.eval(100.0, &flying(v, [0.0, wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[], None);
         let p = ctx.mass_props(100.0, 0);
         // Coasting after burnout, no angle of attack: the only moment is the damping.
         assert_eq!(d.thrust, 0.0);
@@ -149,11 +149,11 @@ fn pitch_rate_is_damped_by_the_strip_sum_of_the_lifting_components() {
         let moment = d.ang_acc[1] * p.i_long;
         assert!((moment + (linear + crossflow) * wy).abs() < 1e-9 * moment.abs(), "{moment} vs {}", -(linear + crossflow) * wy);
         // It opposes the rate, in either sense, and does not couple into the other axes.
-        let flipped = ctx.eval(100.0, &flying(v, [0.0, -wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[]);
+        let flipped = ctx.eval(100.0, &flying(v, [0.0, -wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[], None);
         assert!((flipped.ang_acc[1] + d.ang_acc[1]).abs() < 1e-12 && d.ang_acc[1] < 0.0);
         assert!(d.ang_acc[0].abs() < 1e-12 && d.ang_acc[2].abs() < 1e-12);
         // The damping grows with the air speed (a viscous-like term plus the quadratic crossflow).
-        let fast = ctx.eval(100.0, &flying(2.0 * v, [0.0, wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[]);
+        let fast = ctx.eval(100.0, &flying(2.0 * v, [0.0, wy, 0.0]), [0.0; 3], 0, Mode::Rigid, &[], None);
         assert!(fast.ang_acc[1] < 1.9 * d.ang_acc[1]);
     });
 }
@@ -167,7 +167,7 @@ fn a_stable_rocket_is_pushed_back_towards_the_relative_wind_and_an_unstable_one_
         v.stages[0].dry.cg = cg;
         with_ctx(v, |ctx| {
             let st = State { pos: [0.0, 0.0, 100.0], vel: [0.0, 0.0, 50.0], q: from_axis([0.0, 0.0, 1.0]), w: [0.0; 3] };
-            let d = ctx.eval(100.0, &st, [-5.0, 0.0, 0.0], 0, Mode::Rigid, &[]);
+            let d = ctx.eval(100.0, &st, [-5.0, 0.0, 0.0], 0, Mode::Rigid, &[], None);
             // The body frame of `from_axis` is x_b = +z, y_b = +y, z_b = -x: turning the nose towards +x is a rotation about +y_b.
             let toward_wind = d.ang_acc[1];
             assert_eq!(toward_wind > 0.0, stable, "cg {cg}: {:?}", d.ang_acc);
@@ -180,7 +180,7 @@ fn a_stable_rocket_is_pushed_back_towards_the_relative_wind_and_an_unstable_one_
 #[test]
 fn the_step_limit_tracks_the_pitch_frequency() {
     with_ctx(vehicle(), |ctx| {
-        let d = ctx.eval(100.0, &flying(100.0, [0.0; 3]), [0.0; 3], 0, Mode::Rigid, &[]);
+        let d = ctx.eval(100.0, &flying(100.0, [0.0; 3]), [0.0; 3], 0, Mode::Rigid, &[], None);
         let p = ctx.mass_props(100.0, 0);
         let nf = ctx.aeros[0].normal_force(d.mach, 0.0);
         let q = 0.5 * d.air.density * 100.0 * 100.0;
@@ -191,7 +191,7 @@ fn the_step_limit_tracks_the_pitch_frequency() {
         let mut tail_heavy = vehicle();
         tail_heavy.stages[0].dry.cg = 0.98;
         with_ctx(tail_heavy, |ctx| {
-            let d = ctx.eval(100.0, &flying(100.0, [0.0; 3]), [0.0; 3], 0, Mode::Rigid, &[]);
+            let d = ctx.eval(100.0, &flying(100.0, [0.0; 3]), [0.0; 3], 0, Mode::Rigid, &[], None);
             assert_eq!(d.pitch_freq, 0.0);
         });
         // wn^2 = q A CNalpha (x_cp - x_cg) / I: tens of rad/s for this rocket at 100 m/s.
@@ -208,7 +208,7 @@ fn positive_cant_turns_the_body_right_handed_about_the_nose_clockwise_seen_from_
     let cant_eval = |cant: f64, w: f64| {
         let mut v = vehicle();
         v.fin_sets[0].cant = cant;
-        with_ctx(v, |ctx| ctx.eval(100.0, &flying(100.0, [w, 0.0, 0.0]), [0.0; 3], 0, Mode::Rigid, &[]))
+        with_ctx(v, |ctx| ctx.eval(100.0, &flying(100.0, [w, 0.0, 0.0]), [0.0; 3], 0, Mode::Rigid, &[], None))
     };
     assert_eq!(cant_eval(0.0, 0.0).ang_acc[0], 0.0, "no cant, no roll moment");
     let (plus, minus) = (cant_eval(0.02, 0.0), cant_eval(-0.02, 0.0));

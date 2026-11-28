@@ -1,8 +1,9 @@
 use super::branch::{self, Handoff};
+use super::descent::{self, canopy_label, phase_label, Body, BodyStart};
 use super::record;
 use super::{
-    build_aeros, normal_gravity, Chute, Ctx, Deploy, Diag, Event, EventKind, FlightModel, FlightResult, Launch, Mode, Raw, SimInput, Slope, State, Summary,
-    Trajectory, Tweaks, EARTH_RATE,
+    build_aeros, normal_gravity, Branch, Chute, Ctx, Deploy, Diag, Event, EventKind, FlightModel, FlightResult, Launch, Mode, Raw, SimInput, Slope, State,
+    Summary, Trajectory, Tweaks, EARTH_RATE,
 };
 use crate::aero::Aero;
 use crate::atmosphere::Atmosphere;
@@ -17,14 +18,33 @@ use crate::G0;
 /// each separation ([`FlightResult::branches`]).
 pub fn simulate(input: &SimInput) -> FlightResult {
     let aeros = build_aeros(input);
-    let (mut result, handoffs) = track(input, &input.launch, Tweaks::NOMINAL, &aeros);
+    let (mut result, handoffs, bodies) = track(input, &input.launch, Tweaks::NOMINAL, &aeros);
     result.branches = handoffs.iter().filter_map(|h| branch::fly(input, &input.launch, Tweaks::NOMINAL, h)).collect();
+    result.branches.extend(fly_bodies(input, &input.launch, Tweaks::NOMINAL, &aeros, bodies));
     result
 }
 
-/// The upper stack's flight alone, without the dropped stages (what a Monte Carlo run and the staging timeline need).
+/// The upper stack's flight alone, without the dropped stages (what the staging timeline needs).
 pub(crate) fn run(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
     track(input, launch, tw, aeros).0
+}
+
+/// The upper stack's flight and the bodies released under recovery flown to the ground (what a Monte Carlo run needs), without
+/// the dropped stages.
+pub(crate) fn run_with_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
+    let (mut result, _, bodies) = track(input, launch, tw, aeros);
+    result.branches = fly_bodies(input, launch, tw, aeros, bodies);
+    result
+}
+
+/// The bodies let go under recovery, each flown on its own (and the bodies they let go), in order of release.
+fn fly_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], starts: Vec<BodyStart>) -> Vec<Branch> {
+    let mut out = Vec::new();
+    for s in starts {
+        descent::fly_body(input, launch, tw, aeros, s, &mut out);
+    }
+    out.sort_by(|a, b| a.start.total_cmp(&b.start));
+    out
 }
 
 /// The direction the rocket points (a unit vector): the rail `axis` on the rail; with `rigid` the body axis of attitude `att`;
@@ -48,7 +68,7 @@ pub(super) fn tilt(dir: [f64; 3]) -> f64 {
 }
 
 /// The flight of the upper stack, and the state of the rocket at every separation (the start of each dropped stage's own flight).
-fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (FlightResult, Vec<Handoff>) {
+fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (FlightResult, Vec<Handoff>, Vec<BodyStart>) {
     let v = &input.vehicle;
     let n = v.stages.len();
     let atm = Atmosphere::new(launch.site_altitude, launch.ground_temperature);
@@ -79,6 +99,13 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
     let mut step_times: Vec<f64> = Vec::new();
     let mut deploy_at: Vec<Option<f64>> = input.recovery.iter().map(|d| (d.deploy == Deploy::Launch).then_some(d.delay)).collect();
     let mut deployed = vec![false; input.recovery.len()];
+    // The body flying as the primary once a device has deployed (see `descent.rs`), the devices that hang from bodies let go and so
+    // never deploy on this track, and the bodies let go.
+    let mut body: Option<Body> = None;
+    let mut skip = vec![false; input.recovery.len()];
+    let mut released: Vec<BodyStart> = Vec::new();
+    let mut released_sections: Vec<Vec<usize>> = Vec::new();
+    let mut primary_sections: Vec<usize> = Vec::new();
 
     let mut rng = Rng::new(launch.seed ^ 0xA5A5_5A5A_1234_5678);
     // Gusts scale with the mean wind where the rocket is (see the gust update below).
@@ -93,10 +120,10 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
     // Attitude (body to inertial) and body angular rate: the rail axis at rest to begin with.
     let (mut att, mut spin) = (from_axis(axis), [0.0; 3]);
     let rigid_model = input.model == FlightModel::RigidBody;
-    let mode_of = |rail: bool, chutes: &[Chute]| {
+    let mode_of = |rail: bool, chutes: &[Chute], body: &Option<Body>| {
         if rail {
             Mode::Rail
-        } else if rigid_model && chutes.is_empty() {
+        } else if rigid_model && chutes.is_empty() && body.is_none() {
             Mode::Rigid
         } else {
             Mode::Point
@@ -143,7 +170,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         let nsep = ctx.sched.separated(t);
         // Where the rocket points now, for the tilt lockouts and tilt deployments: the rail, the body axis of the rigid body, or the
         // flight path of the point mass.
-        let facing = pointing(on_rail, axis, rigid_model && chutes.is_empty(), att, vel);
+        let facing = pointing(on_rail, axis, rigid_model && chutes.is_empty() && body.is_none(), att, vel);
         // Staging events that are due; a stage dropped before its burnout never reports one.
         let mut due: Vec<Event> = Vec::new();
         let mut inhibited = false;
@@ -200,7 +227,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         }
         // Ejection deployments wait for their stage's charge, whenever the timeline learns of it.
         for (i, d) in input.recovery.iter().enumerate() {
-            if d.deploy == Deploy::Ejection && deploy_at[i].is_none() {
+            if d.deploy == Deploy::Ejection && deploy_at[i].is_none() && !skip[i] {
                 deploy_at[i] = ctx.sched.ejection.get(d.stage).copied().flatten().map(|te| te + d.delay);
             }
         }
@@ -210,8 +237,8 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
                 deployed[i] = true;
             }
         }
-        let mode = mode_of(on_rail, &chutes);
-        let d0 = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode, &chutes);
+        let mode = mode_of(on_rail, &chutes, &body);
+        let d0 = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode, &chutes, body.as_ref());
         let raw = Raw { t, pos, vel, nsep, d: d0 };
         raws.push(raw);
 
@@ -273,11 +300,11 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         let s0 = State { pos, vel, q: att, w: spin };
         let k1 = Slope::of(&s0, &d0);
         let s2 = s0.advanced(&k1, 0.5 * dt);
-        let k2 = Slope::of(&s2, &ctx.eval(t + 0.5 * dt, &s2, gust, nsep, mode, &chutes));
+        let k2 = Slope::of(&s2, &ctx.eval(t + 0.5 * dt, &s2, gust, nsep, mode, &chutes, body.as_ref()));
         let s3 = s0.advanced(&k2, 0.5 * dt);
-        let k3 = Slope::of(&s3, &ctx.eval(t + 0.5 * dt, &s3, gust, nsep, mode, &chutes));
+        let k3 = Slope::of(&s3, &ctx.eval(t + 0.5 * dt, &s3, gust, nsep, mode, &chutes, body.as_ref()));
         let s4 = s0.advanced(&k3, dt);
-        let k4 = Slope::of(&s4, &ctx.eval(t + dt, &s4, gust, nsep, mode, &chutes));
+        let k4 = Slope::of(&s4, &ctx.eval(t + dt, &s4, gust, nsep, mode, &chutes, body.as_ref()));
         let next = s0.advanced(&Slope::rk4([&k1, &k2, &k3, &k4]), dt);
         let (t0, pos0, vel0) = (t, pos, vel);
         t += dt;
@@ -340,7 +367,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
             last_event_t = t;
             push_event(&mut events, &mut event_idx, &raws, Event { t: ta, kind: EventKind::Apogee, altitude: za, stage: None });
             for (i, d) in input.recovery.iter().enumerate() {
-                if d.deploy == Deploy::Apogee && !deployed[i] {
+                if d.deploy == Deploy::Apogee && !deployed[i] && !skip[i] {
                     deploy_at[i] = Some(ta + d.delay);
                     if ta + d.delay > t {
                         step_times.push(ta + d.delay);
@@ -351,7 +378,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         if apogee.is_some() {
             for (i, d) in input.recovery.iter().enumerate() {
                 if let Deploy::Altitude(h) = d.deploy {
-                    if !deployed[i] && deploy_at[i].is_none() && pos[2] <= h {
+                    if !deployed[i] && !skip[i] && deploy_at[i].is_none() && pos[2] <= h {
                         deploy_at[i] = Some(t + d.delay);
                         if d.delay > 1e-9 {
                             step_times.push(t + d.delay);
@@ -365,38 +392,106 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
             let wind = ctx.wind_at(pos[2].max(0.0));
             ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt()
         };
-        let lean = tilt(pointing(on_rail, axis, rigid_model && chutes.is_empty(), att, vel));
+        let lean = tilt(pointing(on_rail, axis, rigid_model && chutes.is_empty() && body.is_none(), att, vel));
         for (i, d) in input.recovery.iter().enumerate() {
             let met = match d.deploy {
                 Deploy::SpeedBelow(limit) => apogee.is_some() && air_speed < limit,
                 Deploy::TiltAbove(limit) => lean > limit,
                 _ => false,
             };
-            if met && !deployed[i] && deploy_at[i].is_none() {
+            if met && !deployed[i] && !skip[i] && deploy_at[i].is_none() {
                 deploy_at[i] = Some(t + d.delay);
                 if d.delay > 1e-9 {
                     step_times.push(t + d.delay);
                 }
             }
         }
+        let mut opened = false;
+        // The devices that deploy this step, with whether a canopy was already open on the body when each did.
+        let mut fresh: Vec<(usize, bool)> = Vec::new();
         for (i, d) in input.recovery.iter().enumerate() {
             if let Some(dt_at) = deploy_at[i] {
-                if !deployed[i] && t >= dt_at - 1e-9 {
+                if !deployed[i] && !skip[i] && t >= dt_at - 1e-9 {
                     deployed[i] = true;
+                    opened = true;
+                    let any_canopy = chutes.iter().any(|c| c.cd_area > 0.0);
+                    fresh.push((i, any_canopy));
                     let wind = ctx.wind_at(pos[2].max(0.0));
                     let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
                     chutes.push(Chute::new(d.cd_area, t, rel_speed));
                     chute_device.push(i);
                     // Under a canopy the descent is a point mass: the attitude follows the relative wind from here on.
                     spin = [0.0; 3];
-                    if let Some(l) = label.take() {
-                        rates.push((l, vel[2].abs()));
-                    }
-                    label = Some(d.name.clone());
                     last_event_t = t;
                     push_event(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Deploy(d.name.clone()), altitude: pos[2], stage: None });
                 }
             }
+        }
+        // The phase changes with a canopy, or with the airframe coming apart when none is open yet (a device that went with a body
+        // let go is that body's phase, not this one's: see below).
+        let mut phase_changes = fresh.clone();
+        let mut old_canopy_left = false;
+        // The airframe after the deployments: nothing opens (one body, the whole rocket) or it comes apart, and the body holding the
+        // motor mount goes on here while the others are let go.
+        if let (true, Some(desc)) = (opened, input.descent.as_ref()) {
+            let groups = desc.groups(&deployed);
+            let mine = desc.primary(&groups).clone();
+            let opened = desc.open(&deployed).iter().any(|o| *o);
+            body = Some(Body::of(desc, &mine.sections, opened));
+            primary_sections.clone_from(&mine.sections);
+            let new_groups: Vec<&descent::Group> = groups.iter().filter(|g| g.sections != mine.sections && !released_sections.contains(&g.sections)).collect();
+            for g in new_groups {
+                released_sections.push(g.sections.clone());
+                let theirs: Vec<(usize, Chute)> =
+                    chutes.iter().zip(&chute_device).filter(|(_, &i)| g.sections.contains(&desc.hang(i))).map(|(c, &i)| (i, *c)).collect();
+                for i in 0..input.recovery.len() {
+                    if g.sections.contains(&desc.hang(i)) {
+                        skip[i] = true;
+                    }
+                }
+                let label_of = canopy_label(input, theirs.iter().map(|(i, _)| *i));
+                released.push(BodyStart {
+                    t,
+                    pos,
+                    vel,
+                    att,
+                    spin,
+                    gust,
+                    sched: ctx.sched.clone(),
+                    sections: g.sections.clone(),
+                    chutes: theirs,
+                    deployed: deployed.clone(),
+                    deploy_at: deploy_at.clone(),
+                    step_times: step_times.clone(),
+                    apogee: apogee.map(|a| a.0),
+                    label: Some(label_of),
+                });
+            }
+            phase_changes.retain(|(i, _)| mine.sections.contains(&desc.hang(*i)));
+            // The canopies that hang from a body let go went with it.
+            let keep: Vec<(Chute, usize)> =
+                chutes.iter().zip(&chute_device).filter(|(_, &i)| mine.sections.contains(&desc.hang(i))).map(|(c, &i)| (*c, i)).collect();
+            old_canopy_left = chute_device.iter().any(|i| !fresh.iter().any(|(f, _)| f == i) && !mine.sections.contains(&desc.hang(*i)));
+            if keep.len() != chutes.len() {
+                chutes = keep.iter().map(|(c, _)| *c).collect();
+                chute_device = keep.iter().map(|(_, i)| *i).collect();
+            }
+        }
+        for (i, any_canopy) in phase_changes {
+            let d = &input.recovery[i];
+            if d.cd_area > 0.0 || !any_canopy {
+                if let Some(l) = label.take() {
+                    rates.push((l, vel[2].abs()));
+                }
+                label = Some(if input.descent.is_some() { phase_label(d, any_canopy) } else { d.name.clone() });
+            }
+        }
+        if old_canopy_left {
+            // A canopy that was open before left with its body: this body is under what is left, or tumbling.
+            if let Some(l) = label.take() {
+                rates.push((l, vel[2].abs()));
+            }
+            label = Some(canopy_label(input, chute_device.iter().copied()));
         }
 
         // Landing.
@@ -419,7 +514,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
                 rates.push((l, ground_hit));
             }
             landed = true;
-            let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode_of(false, &chutes), &chutes);
+            let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode_of(false, &chutes, &body), &chutes, body.as_ref());
             final_raw = Some(Raw { t, pos, vel, nsep, d: Diag { thrust: 0.0, ..d } });
             push_event(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: 0.0, stage: None });
             break;
@@ -430,7 +525,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
     } else if !landed {
         // Hit the time limit mid-flight: record the final state.
         let nsep = ctx.sched.separated(t);
-        let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode_of(on_rail, &chutes), &chutes);
+        let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode_of(on_rail, &chutes, &body), &chutes, body.as_ref());
         raws.push(Raw { t, pos, vel, nsep, d });
         ground_xy = [pos[0], pos[1]];
         ground_hit = dot(vel, vel).sqrt();
@@ -465,6 +560,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         stability_off_rail_cal: stability_off_rail,
         descent_rates: rates,
         ground_hit_velocity: ground_hit,
+        landing_mass: raws.last().map_or(0.0, |r| r.d.mass),
         flight_time,
         landing: (ground_xy[0].hypot(ground_xy[1]), bearing),
         landing_position: ground_xy,
@@ -472,9 +568,14 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         roll_rate_at_burnout: roll_at(final_burn),
         roll_rate_at_apogee: apogee.map_or(0.0, |a| roll_at(a.0)),
         roll_resonance: resonance,
+        body: match (&input.descent, &body) {
+            (Some(desc), Some(_)) => desc.name(&primary_sections, &input.recovery),
+            _ => "Rocket".to_string(),
+        },
+        canopies: chute_device.iter().filter(|&&i| input.recovery[i].cd_area > 0.0).map(|&i| input.recovery[i].name.clone()).collect(),
     };
 
     // Decimate.
     let samples = record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude);
-    (FlightResult { trajectory: Trajectory { samples, events }, summary, branches: Vec::new() }, handoffs)
+    (FlightResult { trajectory: Trajectory { samples, events }, summary, branches: Vec::new() }, handoffs, released)
 }

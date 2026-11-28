@@ -78,7 +78,7 @@ use bowshock_model::{DeployEvent, EventKind, InternalKind, MotorMount, MotorRef,
 use bowshock_motors::{Motor, MotorDb};
 
 use crate::aero::Aero;
-use crate::flight::{Deploy, Launch, RecoveryDevice, SimInput};
+use crate::flight::{Deploy, Descent, DescentJoint, DescentSection, Launch, RecoveryDevice, SimInput};
 use crate::vehicle::{
     BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, Label, Labels, MassProps, NoseShape, Protuberance, StageMass, StageMotor, ThrustCurve, Timing,
     Trigger, TubeFinSet, Vehicle,
@@ -743,20 +743,25 @@ fn tube_fin_sets(pod: &Rocket, station: f64, copies: u32, body_radius: f64, gap:
 /// The recovery devices (parachutes and streamers) that fly in `phase`, with stage indices as in [`vehicle`] for the same
 /// phase (sim stage 0 is the first stage that flies), deploying as the active configuration says. A parachute's `cd_area` is
 /// `cd * pi d^2 / 4`, a streamer's `cd * length * width`; the name is the part's display name. Empty for a phase the rocket
-/// does not have.
+/// does not have. (A joint that separates with no canopy is not a device here: see [`descent`].)
 pub fn recovery(rocket: &Rocket, phase: Phase) -> Vec<RecoveryDevice> {
+    devices(rocket, phase).into_iter().map(|(_, d)| d).collect()
+}
+
+/// The devices of [`recovery`] with the model part each is (`None` for one in a pod).
+fn devices(rocket: &Rocket, phase: Phase) -> Vec<(Option<PartId>, RecoveryDevice)> {
     let first = phase.first_stage();
     // A device in a pod is one per pod copy.
     let in_pods = rocket.pods().flat_map(|pod| {
         let copies = f64::from(pod.count.max(1));
-        pod.kind.pod_body().into_iter().flat_map(|b| b.internals()).map(move |p| (p, copies))
+        pod.kind.pod_body().into_iter().flat_map(|b| b.internals()).map(move |p| (p, copies, true))
     });
     rocket
         .internals()
         .iter()
-        .map(|p| (p, 1.0))
+        .map(|p| (p, 1.0, false))
         .chain(in_pods)
-        .filter_map(|(p, copies)| {
+        .filter_map(|(p, copies, in_pod)| {
             let cd_area = copies
                 * match p.kind {
                     InternalKind::Parachute { diameter, cd, .. } => cd * PI * diameter * diameter / 4.0,
@@ -765,22 +770,74 @@ pub fn recovery(rocket: &Rocket, phase: Phase) -> Vec<RecoveryDevice> {
                 };
             let deployment = rocket.active_deployment(p.id)?;
             let stage = stage_of_any(rocket, p.id)?;
-            let deploy = match deployment.event {
-                DeployEvent::Apogee => Deploy::Apogee,
-                DeployEvent::Altitude(h) => Deploy::Altitude(h),
-                DeployEvent::Ejection => Deploy::Ejection,
-                DeployEvent::TimeFromLaunch => Deploy::Launch,
-                DeployEvent::SpeedBelow(v) => Deploy::SpeedBelow(v),
-                DeployEvent::TiltAbove(a) => Deploy::TiltAbove(a),
-            };
-            (stage >= first).then(|| RecoveryDevice { name: p.display_name(), stage: stage - first, cd_area, deploy, delay: deployment.delay.max(0.0) })
+            let deploy = deploy_of(deployment.event);
+            (stage >= first).then(|| {
+                ((!in_pod).then_some(p.id), RecoveryDevice { name: p.display_name(), stage: stage - first, cd_area, deploy, delay: deployment.delay.max(0.0) })
+            })
         })
         .collect()
 }
 
-/// The whole simulation input for `phase`: [`vehicle`], [`recovery`] and `launch`, with the default step and time limit.
+fn deploy_of(event: DeployEvent) -> Deploy {
+    match event {
+        DeployEvent::Apogee => Deploy::Apogee,
+        DeployEvent::Altitude(h) => Deploy::Altitude(h),
+        DeployEvent::Ejection => Deploy::Ejection,
+        DeployEvent::TimeFromLaunch => Deploy::Launch,
+        DeployEvent::SpeedBelow(v) => Deploy::SpeedBelow(v),
+        DeployEvent::TiltAbove(a) => Deploy::TiltAbove(a),
+    }
+}
+
+/// The recovery devices of `phase` and how the airframe comes apart under them ([`Descent`]): the devices of [`recovery`], then
+/// one device of no drag for every joint that separates at an event with no canopy, and the plan of
+/// [`Rocket::recovery_plan`] cut into sections of the vehicle. The descent is `None` for a phase that flies part of a
+/// staged rocket (the sections would span stages that flew apart; those fly the whole rocket as one body, with the airframe
+/// drag fading out under a canopy) and for a rocket with no device.
+///
+/// A section's drag area is OpenRocket's tumble drag (`0.56` on the body profile, `1.42` on the fin planform, all copies of
+/// a fin set, see [`bowshock_model::TUMBLE_CD_BODY`]) and its end-on area that of its widest cross-section. The motor mount's
+/// section carries the burnt-out motor; the dry masses of the sections add up to the stage's.
+pub fn descent(rocket: &Rocket, vehicle: &Vehicle, phase: Phase) -> (Vec<RecoveryDevice>, Option<Descent>) {
+    let mut entries = devices(rocket, phase);
+    let whole = phase.first_stage() <= 1 && rocket.stages().len() == 1 && vehicle.stages.len() == 1;
+    if !whole || entries.is_empty() {
+        return (entries.into_iter().map(|(_, d)| d).collect(), None);
+    }
+    let plan = rocket.recovery_plan();
+    if plan.sections.is_empty() {
+        return (entries.into_iter().map(|(_, d)| d).collect(), None);
+    }
+    // A joint that separates at its own event (an ejection charge, no canopy) is a device that drags nothing.
+    let mut joints: Vec<DescentJoint> = Vec::new();
+    for (i, oj) in plan.joints.iter().enumerate() {
+        let mut opened_by: Vec<usize> = oj.opened_by.iter().filter_map(|id| entries.iter().position(|(p, _)| *p == Some(*id))).collect();
+        if let Some(event) = oj.separation {
+            let stage = stage_of_any(rocket, oj.joint.between.1).map_or(0, |st| st.saturating_sub(phase.first_stage()));
+            opened_by.push(entries.len());
+            entries.push((None, RecoveryDevice { name: "Separation".to_string(), stage, cd_area: 0.0, deploy: deploy_of(event), delay: 0.0 }));
+        }
+        joints.push(DescentJoint { fore: i, opened_by, tethered: oj.tethered });
+    }
+    let sections: Vec<DescentSection> = plan
+        .sections
+        .iter()
+        .map(|s| DescentSection { name: s.name.clone(), mass: s.mass.mass, tumble_cda: s.tumble_cda(), frontal_area: s.frontal_area() })
+        .collect();
+    // The section holding the motor mount's aft end.
+    let mount_aft = vehicle.stages[0].motor.as_ref().map_or(vehicle.length(), |m| m.mount_aft_station);
+    let motor_section = plan.sections.iter().rposition(|s| s.fore_station < mount_aft - 1e-6).unwrap_or(0);
+    let hangs = entries.iter().map(|(id, _)| id.and_then(|id| plan.device(id)).map(|d| d.hangs_from)).collect();
+    let desc = Descent { sections, joints, hangs, motor_section };
+    (entries.into_iter().map(|(_, d)| d).collect(), Some(desc))
+}
+
+/// The whole simulation input for `phase`: [`vehicle`], [`recovery`] with its [`descent`], and `launch`, with the default step
+/// and time limit.
 pub fn sim_input(rocket: &Rocket, motors: &MotorDb, phase: Phase, launch: Launch) -> Result<SimInput, BridgeError> {
-    Ok(SimInput::new(vehicle(rocket, motors, phase)?, launch, recovery(rocket, phase)))
+    let vehicle = vehicle(rocket, motors, phase)?;
+    let (recovery, descent) = descent(rocket, &vehicle, phase);
+    Ok(SimInput { descent, ..SimInput::new(vehicle, launch, recovery) })
 }
 
 // ---- balance ------------------------------------------------------------------------------------------------------------

@@ -20,7 +20,21 @@
 //!   inertia falling as it burns.
 //! * Drag comes from [`Aero::drag`] at the current Mach/Reynolds number with the motor on/off
 //!   (base drag is reduced while any motor burns). Under a deployed recovery device the descent is flown as a point mass and the
-//!   drag is `0.5 rho v^2 CdA` summed over deployed devices.
+//!   drag is `0.5 rho v^2 (CdA + airframe)`: `CdA` summed over the deployed devices, the airframe's own drag area as below.
+//! * **Descent through the recovery structure** (`descent.rs`, [`Descent`]). The bridge hands the sim the sections of the airframe
+//!   the recovery devices cut (`Rocket::recovery_plan`). Each device deployment may open a joint; the bodies are the sections
+//!   still tied (closed or tethered joints). The body holding the motor mount is the primary track; every other body is flown to
+//!   the ground as a [`Branch`] of kind [`BranchKind::Body`]. A body's airframe drag area, besides its canopies':
+//!   * no canopy open: it tumbles, `0.56 A_profile + 1.42 A_fin` summed over its sections (OpenRocket's tumble stepper,
+//!     Niskanen 2013: drop-tested values, terminal velocities within 3-14 % of measured);
+//!   * a canopy open: the sections hang in line, `HANGING_CD = 0.5` on each section's end-on cross-section: an own estimate,
+//!     close to the 0.55 that this crate's zero-lift build-up gives the bundled example (nose first, 10-40 m/s, skin friction,
+//!     base and fins), a little under it as the sections sit in the canopy's wake; no measurement of a hanging airframe was
+//!     found (`docs/research/descent-and-drift.md`, P2). The tumble value fades into it as the canopy fills, or, for the whole
+//!     rocket, the build-up.
+//!     Without a [`Descent`] the rocket is one body and its airframe drag fades to nothing as the canopies fill (the model before
+//!     2026-11-28). Not modelled: tumbling dynamics (the tumble is a drag area on a point mass), the snatch of a body that stays
+//!     tethered, multi-stage descents (a staged rocket flies the old way).
 //! * Stages are in firing order (see [`StageMass`]). Each stage's ignition and separation are [`Timing`]s (a trigger plus a
 //!   delay: burnout, separation, time from launch, or climbing through an altitude), resolved by [`Timeline`] as the flight
 //!   goes: altitude triggers fire the first step the rocket is at or above the altitude while ascending. A separated stage leaves
@@ -32,6 +46,7 @@
 //!   deviation `intensity x` the mean wind speed at the rocket's altitude.
 
 mod branch;
+mod descent;
 mod dynamics;
 mod input;
 mod record;
@@ -42,8 +57,8 @@ mod tests;
 
 pub use input::*;
 pub use result::*;
-pub(crate) use run::run;
 pub use run::simulate;
+pub(crate) use run::{run, run_with_bodies};
 
 use crate::aero::{Aero, DragBreakdown};
 use crate::atmosphere::{AirState, Atmosphere};
@@ -130,6 +145,30 @@ struct Ctx<'a> {
     g_surface: f64,
     /// The Earth's rotation in the local east-north-up frame (rad/s), with a latitude.
     omega: Option<[f64; 3]>,
+}
+
+impl<'a> Ctx<'a> {
+    /// The context of a flight of `input` under `launch` with the staging timeline `sched`.
+    pub(super) fn build(input: &'a SimInput, launch: &'a Launch, tw: Tweaks, aeros: &'a [Aero], sched: Timeline) -> Ctx<'a> {
+        let th = launch.angle_from_vertical;
+        let (g_surface, omega) = match launch.latitude {
+            Some(lat) => (normal_gravity(lat), Some([0.0, EARTH_RATE * lat.cos(), EARTH_RATE * lat.sin()])),
+            None => (crate::G0, None),
+        };
+        Ctx {
+            input,
+            launch,
+            tw,
+            aeros,
+            atm: Atmosphere::new(launch.site_altitude, launch.ground_temperature),
+            sched,
+            wind: launch.wind_profile(),
+            axis: [th.sin() * launch.direction.sin(), th.sin() * launch.direction.cos(), th.cos()],
+            a_ref: input.vehicle.reference_area().max(1e-12),
+            g_surface,
+            omega,
+        }
+    }
 }
 
 /// Angular rate of the Earth's rotation (rad/s), WGS 84 (NIMA TR8350.2).

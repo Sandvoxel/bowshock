@@ -37,8 +37,8 @@
 use super::record;
 use super::run::{pointing, tilt};
 use super::{
-    Branch, BranchSummary, Chute, Ctx, Deploy, Diag, Event, EventKind, FlightModel, Launch, Mode, Raw, RecoveryDevice, SimInput, Slope, State, Trajectory,
-    Tweaks,
+    Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Diag, Event, EventKind, FlightModel, Launch, Mode, Raw, RecoveryDevice, SimInput, Slope, State,
+    Trajectory, Tweaks,
 };
 use crate::aero::Aero;
 use crate::atmosphere::Atmosphere;
@@ -67,7 +67,7 @@ pub(super) struct Handoff {
     pub deployed: Vec<bool>,
 }
 
-fn push(events: &mut Vec<Event>, event_idx: &mut Vec<usize>, raws: &[Raw], e: Event) {
+pub(super) fn push(events: &mut Vec<Event>, event_idx: &mut Vec<usize>, raws: &[Raw], e: Event) {
     event_idx.push(raws.len());
     events.push(e);
 }
@@ -86,6 +86,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
         max_time: parent.max_time,
         model: parent.model,
         drag_tables: Vec::new(),
+        descent: None,
     };
     let aeros = vec![Aero::new(&input.vehicle)];
 
@@ -152,7 +153,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
             }
         }
         let mode = mode_of(&chutes);
-        let d0 = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode, &chutes);
+        let d0 = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode, &chutes, None);
         raws.push(Raw { t, pos, vel, nsep: 0, d: d0 });
 
         // Step size, by the upper stack's rules.
@@ -200,11 +201,11 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
         let s0 = State { pos, vel, q: att, w: spin };
         let k1 = Slope::of(&s0, &d0);
         let s2 = s0.advanced(&k1, 0.5 * dt);
-        let k2 = Slope::of(&s2, &ctx.eval(t + 0.5 * dt, &s2, gust, 0, mode, &chutes));
+        let k2 = Slope::of(&s2, &ctx.eval(t + 0.5 * dt, &s2, gust, 0, mode, &chutes, None));
         let s3 = s0.advanced(&k2, 0.5 * dt);
-        let k3 = Slope::of(&s3, &ctx.eval(t + 0.5 * dt, &s3, gust, 0, mode, &chutes));
+        let k3 = Slope::of(&s3, &ctx.eval(t + 0.5 * dt, &s3, gust, 0, mode, &chutes, None));
         let s4 = s0.advanced(&k3, dt);
-        let k4 = Slope::of(&s4, &ctx.eval(t + dt, &s4, gust, 0, mode, &chutes));
+        let k4 = Slope::of(&s4, &ctx.eval(t + dt, &s4, gust, 0, mode, &chutes, None));
         let next = s0.advanced(&Slope::rk4([&k1, &k2, &k3, &k4]), dt);
         let (t0, pos0, vel0) = (t, pos, vel);
         t += dt;
@@ -293,7 +294,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
                 rates.push((l, ground_hit));
             }
             landed = true;
-            let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode_of(&chutes), &chutes);
+            let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode_of(&chutes), &chutes, None);
             final_raw = Some(Raw { t, pos, vel, nsep: 0, d: Diag { thrust: 0.0, ..d } });
             push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: 0.0, stage: None });
             break;
@@ -303,7 +304,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
         raws.push(r);
     } else if !landed {
         // Hit the time limit in the air: record the final state.
-        let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode_of(&chutes), &chutes);
+        let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, mode_of(&chutes), &chutes, None);
         raws.push(Raw { t, pos, vel, nsep: 0, d });
         ground_xy = [pos[0], pos[1]];
         ground_hit = dot(vel, vel).sqrt();
@@ -317,6 +318,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
         descent_rates: rates,
         descent_rate,
         ground_hit_velocity: ground_hit,
+        landing_mass: raws.last().map_or(0.0, |r| r.d.mass),
         flight_time: raws.last().map_or(t, |r| r.t),
         landing: (ground_xy[0].hypot(ground_xy[1]), bearing),
         landing_position: ground_xy,
@@ -328,5 +330,13 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff) -
         s.cp += joint;
     }
     let name = if parent.vehicle.stages.len() == 2 { "Booster".to_string() } else { format!("Stage {}", k + 1) };
-    Some(Branch { name, stage: k, start: h.t, trajectory: Trajectory { samples, events }, summary })
+    Some(Branch {
+        kind: BranchKind::Stage,
+        canopies: chutes.iter().zip(&devices).filter(|(c, _)| c.cd_area > 0.0).map(|(_, (_, d))| d.name.clone()).collect(),
+        name,
+        stage: k,
+        start: h.t,
+        trajectory: Trajectory { samples, events },
+        summary,
+    })
 }

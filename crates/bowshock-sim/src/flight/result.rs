@@ -183,16 +183,39 @@ pub struct Summary {
     pub roll_rate_at_apogee: f64,
     /// Where the spin rate meets the pitch natural frequency, if it does (see [`crate::roll`]); `None` when it keeps clear.
     pub roll_resonance: Option<RollResonance>,
+    /// The piece of the rocket this track follows to the ground, named by its sections and its canopies (`Nose cone + Main`);
+    /// the whole `Rocket` when nothing separates (see [`crate::flight::Descent`]).
+    pub body: String,
+    /// The canopies (parachutes and streamers) open on it at ground contact, in deployment order.
+    pub canopies: Vec<String>,
+    /// Its mass at ground contact (kg).
+    pub landing_mass: f64,
 }
 
-/// A stage dropped at a separation, flown on its own from the separation state to the ground (see the module docs of
-/// [`crate::flight`]). Times are seconds from launch, like the primary track's; the stations of the samples (`cg`, `cp`) are
+/// What a [`Branch`] is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BranchKind {
+    /// A stage dropped at a staging separation, with its own motor and recovery devices.
+    #[default]
+    Stage,
+    /// A piece of the airframe that came off under recovery and is not tied to the primary track (see
+    /// [`crate::flight::Descent`]): a nose cone released by its own canopy, say.
+    Body,
+}
+
+/// A stage dropped at a separation, or a body released under recovery, flown on its own from the separation state to the
+/// ground (see the module docs of [`crate::flight`]). Times are seconds from launch, like the primary track's; the stations of the samples (`cg`, `cp`) are
 /// from the nose tip of the whole rocket, like the primary track's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Branch {
-    /// `Booster` for the lower stage of a two-stage rocket; `Stage 1`, `Stage 2`, ... (the model's names) otherwise.
+    /// A dropped stage or a released body.
+    pub kind: BranchKind,
+    /// `Booster` for the lower stage of a two-stage rocket; `Stage 1`, `Stage 2`, ... (the model's names) otherwise; a
+    /// released body is named by its sections and canopies, `Nose cone + Main`.
     pub name: String,
-    /// The dropped stage, in firing order (0 is the aft-most): the `stage` of its [`EventKind::Separation`].
+    /// The canopies open at ground contact.
+    pub canopies: Vec<String>,
+    /// The dropped stage, in firing order (0 is the aft-most): the `stage` of its [`EventKind::Separation`]; zero for a body.
     pub stage: usize,
     /// Time of the separation (s): the first sample and the first event.
     pub start: f64,
@@ -215,6 +238,8 @@ pub struct BranchSummary {
     pub descent_rate: f64,
     /// Speed at ground contact (m/s).
     pub ground_hit_velocity: f64,
+    /// Mass at ground contact (kg).
+    pub landing_mass: f64,
     /// Time from launch to ground contact (s).
     pub flight_time: f64,
     /// `(distance m, bearing deg clockwise from north)` of the landing point from the pad.

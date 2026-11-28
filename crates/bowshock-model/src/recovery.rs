@@ -187,6 +187,19 @@ pub struct RecoverySection {
     pub fin_area: f64,
 }
 
+impl RecoverySection {
+    /// Drag area `Cd A` of the section tumbling on its own, m^2: [`TUMBLE_CD_BODY`] on its body profile area plus
+    /// [`TUMBLE_CD_FIN`] on its fin planform area (every copy of every fin set on it).
+    pub fn tumble_cda(&self) -> f64 {
+        TUMBLE_CD_BODY * self.profile_area + TUMBLE_CD_FIN * self.fin_area
+    }
+
+    /// Area of its widest cross-section seen end-on, m^2: what it presents to the air hanging in line under a canopy.
+    pub fn frontal_area(&self) -> f64 {
+        std::f64::consts::FRAC_PI_4 * self.max_diameter * self.max_diameter
+    }
+}
+
 /// One piece of the rocket at some moment: sections held together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoveryBody {
@@ -794,6 +807,27 @@ mod tests {
         assert!(plan.sections[0].profile_area > 0.0 && plan.sections[1].length > 1.0);
         let total: f64 = plan.sections.iter().map(|s| s.mass.mass).sum();
         assert!((total - r.dry_mass().mass).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_section_tumbles_on_its_profile_and_its_fins() {
+        let (mut r, [nose, upper, ..]) = stack();
+        r.attach_internal(upper, 0.05, chute(at(DeployEvent::Apogee))).unwrap();
+        // Three fins on the upper tube: planform (root + tip) / 2 x span each.
+        r.attach_radial(upper, 0.3, 0.0, 3, crate::RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.08, sweep: 0.06, thickness: 0.003 })
+            .unwrap();
+        let plan = r.recovery_plan();
+        let (nose_s, tube) = (&plan.sections[0], &plan.sections[1]);
+        assert_eq!(nose_s.parts, vec![nose]);
+        assert_eq!(nose_s.fin_area, 0.0);
+        let fin = 3.0 * 0.5 * (0.12 + 0.05) * 0.08;
+        assert!((tube.fin_area - fin).abs() < 1e-12, "{} vs {fin}", tube.fin_area);
+        // The tube's profile is its diameter times its length (three tubes of 0.5 m and 76.2 mm here).
+        let profile = 0.0762 * 1.5;
+        assert!((tube.profile_area - profile).abs() < 1e-9, "{}", tube.profile_area);
+        assert!((tube.tumble_cda() - (0.56 * profile + 1.42 * fin)).abs() < 1e-9);
+        assert!(nose_s.tumble_cda() > 0.0 && nose_s.tumble_cda() < tube.tumble_cda());
+        assert!((tube.frontal_area() - std::f64::consts::FRAC_PI_4 * 0.0762 * 0.0762).abs() < 1e-12);
     }
 
     #[test]

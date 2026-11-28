@@ -22,7 +22,7 @@
 //! * **Dropped stages**: a staged flight's result holds a [`bowshock_sim::Branch`] per separation, the dropped stage flown on its own
 //!   to the ground. They are drawn with their flight: dashed lines from the separation on every plot, a thin row each under the
 //!   events strip, a dashed ground track with a hollow landing square, and a results section each after the recovery. The
-//!   `Dropped stages` checkbox in the plots header ([`Message::Dropped`]) hides the lines and rows. They are part of the flight's
+//!   `Separated bodies` checkbox in the plots header ([`Message::Dropped`]) hides the lines and rows. They are part of the flight's
 //!   result, so they go stale and re-run with it.
 //! * **Plot sources** ([`channels`], [`layout`], [`picker`]): every quantity a flight records is a data source (position, velocity,
 //!   acceleration, aerodynamics, forces, mass and balance, atmosphere, recovery). Each panel's title is a button that opens a
@@ -187,7 +187,14 @@ pub struct DispersionDone {
     ticket: u64,
     spec: Spec,
     revision: u64,
-    outcome: Result<Vec<(f64, f64)>, String>,
+    outcome: Result<Scatter, String>,
+}
+
+/// The landings of a dispersion study: the flight's own, and each released body's by name.
+#[derive(Debug, Clone, Default)]
+pub struct Scatter {
+    landings: Vec<(f64, f64)>,
+    bodies: Vec<(String, Vec<(f64, f64)>)>,
 }
 
 /// The Simulate screen's messages.
@@ -279,7 +286,7 @@ struct Shown {
     group: Option<PlotGroup>,
     /// The ground tracks (the selected flight's wind and field when nothing has run).
     ground: GroundTrack,
-    /// A flight on show has a dropped stage: the plots header offers the `Dropped stages` toggle.
+    /// A flight on show has a dropped stage: the plots header offers the `Separated bodies` toggle.
     has_dropped: bool,
 }
 
@@ -654,7 +661,7 @@ impl State {
             .filter_map(|f| {
                 let run = f.run.as_ref()?;
                 let color = SeriesColor::Series(f.slot.unwrap_or(1));
-                Some(Entry { name: &f.name, color, run, scatter: f.dispersion_of_run().map(|d| d.landings.as_slice()) })
+                Some(Entry { name: &f.name, color, run, scatter: f.dispersion_of_run() })
             })
             .collect();
         let ids: Vec<FlightId> = order.iter().map(|f| f.id).collect();
@@ -900,8 +907,8 @@ impl State {
         }
         flight.dispersing = false;
         match done.outcome {
-            Ok(landings) => {
-                flight.dispersion = Some(Dispersed { spec: done.spec, revision: done.revision, landings });
+            Ok(Scatter { landings, bodies }) => {
+                flight.dispersion = Some(Dispersed { spec: done.spec, revision: done.revision, landings, bodies });
                 flight.error = None;
             }
             Err(message) => flight.error = Some(message),
@@ -1161,7 +1168,7 @@ impl State {
         let mut items = vec![strip, add.into(), crate::app::ui::label("VS"), x];
         // A flight with a dropped stage (a booster flown on its own) offers to hide those lines.
         if self.shown.has_dropped {
-            items.push(crate::widgets::field::checkbox("Dropped stages", self.dropped, Message::Dropped));
+            items.push(crate::widgets::field::checkbox("Separated bodies", self.dropped, Message::Dropped));
         }
         items
     }
@@ -1203,13 +1210,27 @@ async fn compute(input: bowshock_sim::SimInput) -> Result<(Arc<FlightResult>, Du
 }
 
 /// Flies a dispersion study of `input` (see [`flight::tolerances`]) on a worker thread (the study itself fans out over cores).
-async fn disperse(input: bowshock_sim::SimInput, spec: Spec) -> Result<Vec<(f64, f64)>, String> {
+async fn disperse(input: bowshock_sim::SimInput, spec: Spec) -> Result<Scatter, String> {
     crate::app::worker::offload(move || {
         let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
-        study.runs.iter().map(|r| (r.landing[0], r.landing[1])).collect()
+        scatter_of(&study)
     })
     .await
     .ok_or_else(|| STOPPED.to_string())
+}
+
+/// The landings of `study`, the released bodies' grouped by name in the order they first appear.
+fn scatter_of(study: &bowshock_sim::MonteCarlo) -> Scatter {
+    let mut bodies: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
+    for run in &study.runs {
+        for (name, at) in &run.bodies {
+            match bodies.iter_mut().find(|(n, _)| n == name) {
+                Some((_, v)) => v.push((at[0], at[1])),
+                None => bodies.push((name.clone(), vec![(at[0], at[1])])),
+            }
+        }
+    }
+    Scatter { landings: study.runs.iter().map(|r| (r.landing[0], r.landing[1])).collect(), bodies }
 }
 
 /// What a dead worker thread reports.
