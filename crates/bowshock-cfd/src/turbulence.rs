@@ -53,31 +53,14 @@
 //! `k` and `omega` coefficients, entries 10 and 15 are `1` on the diagonal block and `0` elsewhere).
 
 use crate::gas::{Cons, Prim};
+use crate::grid::Block;
 use crate::grid::{Face, Grid};
-use crate::implicit::{fit, solve_lines, Factor, LineScratch, EYE, M4, ZERO};
-use crate::solver::{pidx, Bc, Block, Nozzle, Solver, Viscous};
+use crate::implicit::{solve_lines, Factor, EYE, M4, ZERO};
+use crate::solver::{pidx, Bc, Nozzle, Solver};
+use crate::sst::Viscous;
+use crate::sst::{omega_inf, A1, BETA1, BETA2, BETA_STAR, GAMMA1, GAMMA2, K_INF, SIGMA_K1, SIGMA_K2, SIGMA_W1, SIGMA_W2};
 use crate::viscous::{face_mu, iface_centre, iface_sides, jface_centre, jface_sides, stencil, FaceSides, Side, Walls};
 use rayon::prelude::*;
-
-/// Free-stream specific turbulence kinetic energy.
-pub const K_INF: f64 = 9e-9;
-
-/// Free-stream specific dissipation rate `1e-6 re_c`.
-pub fn omega_inf(re_c: f64) -> f64 {
-    1e-6 * re_c
-}
-
-/// Model constants of the SST model (see the module documentation); public so that GPU ports can take them from here.
-pub const A1: f64 = 0.31;
-pub const BETA_STAR: f64 = 0.09;
-pub const SIGMA_K1: f64 = 0.85;
-pub const SIGMA_K2: f64 = 1.0;
-pub const SIGMA_W1: f64 = 0.5;
-pub const SIGMA_W2: f64 = 0.856;
-pub const BETA1: f64 = 0.075;
-pub const BETA2: f64 = 0.0828;
-pub const GAMMA1: f64 = 5.0 / 9.0;
-pub const GAMMA2: f64 = 0.44;
 
 /// Distance of every cell centroid to the nearest no-slip wall face segment of the viscous run `v` with boundary conditions `bc` and
 /// body block `blk` and nozzle exit `nozzle` (jet faces are not walls; `f64::INFINITY` without a no-slip face and in solid cells): what `Solver::set_viscous` computes for the
@@ -268,57 +251,6 @@ fn f2_of(nu: f64, k: f64, om: f64, d: f64) -> f64 {
     (b * b).tanh()
 }
 
-/// Fixed-point iterations of `aupoix_wall` (and its GPU twin). The map `u_tau^2 -> (nu + nu_t,w) U / d` contracts by at most about 0.65 per iteration, from
-/// a start that is up to a factor `1 + nu_t,w / nu` (10 and more at a leading edge) below the fixed point: 4 iterations leave that error unresolved and the
-/// plate of G2r did not converge (density residual stuck at 0.5-1), 5 or more converge; 16 leave under 1e-3.
-pub const AUPOIX_ITERATIONS: usize = 16;
-
-/// Upper bound of `nu_t,w / nu`: the cap `1e5 / re_c` of the eddy viscosity of the cells (`eddy_viscosity`) in units of the free-stream `nu`. Where the
-/// smooth `omega_w` bound is active (`d` large against the roughness) `nu_t,w` grows with `u_tau^2` and the fixed point has no solution without it.
-pub const NU_T_WALL_MAX: f64 = 1e5;
-
-/// Number of wall cells over which the roughness is phased in from the wall start (`Viscous::wall_i_start`): the roughness of the first wall cells is
-/// `ks rough_ramp(i)`. A roughness wall state that starts as a step feeds turbulence (`k_w` with the low rough `omega_w`) into the slip cells ahead of the
-/// wall start, where it spreads up their column (`mu_t / mu` 15-45 against 3 smooth) and the column oscillates with period 2 at transonic speed (M 0.9-1.3,
-/// ks / d 6e-4 to 1.2e-3: the stall at 80 000 iterations); a ramp of 2 and 3 cells still oscillates, 4 and 16 do not.
-pub const ROUGH_RAMP_CELLS: usize = 8;
-
-/// Fraction of the roughness `ks` that wall cell `i` carries: `min(1, (i + 1 - wall_i_start) / ROUGH_RAMP_CELLS)`.
-#[inline]
-pub fn rough_ramp(i: usize, wall_i_start: usize) -> f64 {
-    ((i + 1).saturating_sub(wall_i_start) as f64 / ROUGH_RAMP_CELLS as f64).min(1.0)
-}
-
-/// Aupoix (2015) "Colebrook" rough-wall state of a no-slip wall cell with kinematic viscosity `nu`, speed `speed`, wall distance `d`
-/// and equivalent sand-grain roughness `ks > 0`: `[k_w, omega_w, nu_t,w]` with `nu_t,w = k_w / omega_w`.
-///
-/// ```text
-///   ks+      = u_tau ks / nu                                                    (floored at 1e-30)
-///   k_w+     = max(0, tanh( (log10(ks+ / 30) + 1 - tanh(ks+ / 125)) tanh(ks+ / 125) ) / sqrt(beta*))
-///   omega_w+ = (300 / ks+^2) / tanh(15 / (4 ks+)) + (191 / ks+) (1 - exp(-ks+ / 250))
-///   k_w = k_w+ u_tau^2,   omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (beta1 d^2))
-///   u_tau^2 = (nu + nu_t,w) speed / d      (the discrete wall shear (mu + mu_t,w) U / d), `AUPOIX_ITERATIONS` fixed-point iterations from nu speed / d
-/// ```
-///
-/// `omega_w+ u_tau^2 / nu` is evaluated as `300 nu / ks^2 / tanh(..) + 191 u_tau / ks (1 - exp(..))`, which stays finite at rest.
-pub fn aupoix_wall(nu: f64, speed: f64, d: f64, ks: f64) -> [f64; 3] {
-    let smooth = 60.0 * nu / (BETA1 * d * d);
-    let at = |u2: f64| -> [f64; 3] {
-        let u_tau = u2.sqrt();
-        let ks_plus = (u_tau * ks / nu).max(1e-30);
-        let t = (ks_plus / 125.0).tanh();
-        let k_plus = (((ks_plus / 30.0).log10() + 1.0 - t) * t).tanh().max(0.0) / BETA_STAR.sqrt();
-        let om_rough = 300.0 * nu / (ks * ks) / (15.0 / (4.0 * ks_plus)).tanh() + 191.0 * u_tau / ks * (1.0 - (-ks_plus / 250.0).exp());
-        let (k_w, om_w) = (k_plus * u2, om_rough.min(smooth));
-        [k_w, om_w, (k_w / om_w).min(NU_T_WALL_MAX * nu)]
-    };
-    let mut u2 = nu * speed / d;
-    for _ in 0..AUPOIX_ITERATIONS {
-        u2 = (nu + at(u2)[2]) * speed / d;
-    }
-    at(u2)
-}
-
 /// Eddy viscosity `min(rho a1 k / max(a1 omega, S F2), 1e5 / re_c)`.
 #[inline]
 fn eddy_viscosity(rho: f64, k: f64, om: f64, s: f64, f2: f64, re_c: f64) -> f64 {
@@ -334,12 +266,12 @@ struct Blend {
 }
 
 /// Kernel 1: Green-Gauss gradient `(k_x, k_r, omega_x, omega_r)` of every fluid cell, `phi_f = (phi_c + phi_neighbour) / 2`.
-fn scalar_gradients(cx: &Ctx, out: &mut [[f64; 4]]) {
-    let ni = cx.grid.ni;
+fn scalar_gradients(cx: &Ctx) -> Vec<[f64; 4]> {
+    let (ni, nj) = (cx.grid.ni, cx.grid.nj);
+    let mut out = vec![[0.0; 4]; ni * nj];
     out.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for (i, g_out) in row.iter_mut().enumerate() {
             if cx.solid(i, j) {
-                *g_out = [0.0; 4];
                 continue;
             }
             let c = j * ni + i;
@@ -369,15 +301,16 @@ fn scalar_gradients(cx: &Ctx, out: &mut [[f64; 4]]) {
             *g_out = g;
         }
     });
+    out
 }
 
 /// Kernel 2: `F1` and the cross-diffusion `X` of every fluid cell.
-fn blends(cx: &Ctx, tg: &[[f64; 4]], out: &mut [Blend]) {
-    let ni = cx.grid.ni;
+fn blends(cx: &Ctx, tg: &[[f64; 4]]) -> Vec<Blend> {
+    let (ni, nj) = (cx.grid.ni, cx.grid.nj);
+    let mut out = vec![Blend::default(); ni * nj];
     out.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for (i, b) in row.iter_mut().enumerate() {
             if cx.solid(i, j) {
-                *b = Blend::default();
                 continue;
             }
             let c = j * ni + i;
@@ -394,6 +327,7 @@ fn blends(cx: &Ctx, tg: &[[f64; 4]], out: &mut [Blend]) {
             *b = Blend { f1: a.powi(4).tanh(), x };
         }
     });
+    out
 }
 
 /// Scalar diffusion and convection data of one face (`l` / `r`: the two sides, lower / upper index).
@@ -435,30 +369,29 @@ fn tface(cx: &Ctx, tg: &[[f64; 4]], blend: &[Blend], sides: &FaceSides, kind: Ki
 }
 
 /// Kernel 3: scalar face data of every i-face and j-face.
-fn face_pass(cx: &Ctx, tg: &[[f64; 4]], blend: &[Blend], fi: &[Cons], fj: &[Cons], ti: &mut [TFace], tj: &mut [TFace]) {
-    let ni = cx.grid.ni;
+fn face_pass(cx: &Ctx, tg: &[[f64; 4]], blend: &[Blend], fi: &[Cons], fj: &[Cons]) -> (Vec<TFace>, Vec<TFace>) {
+    let (ni, nj) = (cx.grid.ni, cx.grid.nj);
+    let mut ti = vec![TFace::default(); (ni + 1) * nj];
     ti.par_chunks_mut(ni + 1).enumerate().for_each(|(j, row)| {
         for (i, out) in row.iter_mut().enumerate() {
             if let Some((sides, kind)) = cx.iface(i, j) {
                 let f = &cx.grid.iface[j * (ni + 1) + i];
                 let (xf, rf) = iface_centre(cx.grid, i, j);
                 *out = tface(cx, tg, blend, &sides, kind, f, xf, rf, fi[j * (ni + 1) + i][0] * f.w());
-            } else {
-                *out = TFace::default();
             }
         }
     });
+    let mut tj = vec![TFace::default(); ni * (nj + 1)];
     tj.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for (i, out) in row.iter_mut().enumerate() {
             if let Some((sides, kind)) = cx.jface(i, j) {
                 let f = &cx.grid.jface[j * ni + i];
                 let (xf, rf) = jface_centre(cx.grid, i, j);
                 *out = tface(cx, tg, blend, &sides, kind, f, xf, rf, fj[j * ni + i][0] * f.w());
-            } else {
-                *out = TFace::default();
             }
         }
     });
+    (ti, tj)
 }
 
 /// Residual and line coefficients of one cell, per scalar.
@@ -474,13 +407,13 @@ struct CellTerms {
 }
 
 /// Kernel 4: residual `R`, `diag0` and the line coefficients of every fluid cell.
-fn cell_terms(cx: &Ctx, grad: &[[f64; 6]], blend: &[Blend], dt: &[f64], ti: &[TFace], tj: &[TFace], out: &mut [CellTerms]) {
+fn cell_terms(cx: &Ctx, grad: &[[f64; 6]], blend: &[Blend], dt: &[f64], ti: &[TFace], tj: &[TFace]) -> Vec<CellTerms> {
     let (ni, nj) = (cx.grid.ni, cx.grid.nj);
     let blk = cx.walls.blk;
+    let mut out = vec![CellTerms::default(); ni * nj];
     out.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for (i, o) in row.iter_mut().enumerate() {
             if cx.solid(i, j) {
-                *o = CellTerms::default();
                 continue;
             }
             let c = j * ni + i;
@@ -516,6 +449,7 @@ fn cell_terms(cx: &Ctx, grad: &[[f64; 6]], blend: &[Blend], dt: &[f64], ti: &[TF
             }
         }
     });
+    out
 }
 
 #[inline]
@@ -544,27 +478,20 @@ pub(crate) fn update(s: &mut Solver) {
     let (ni, nj) = (s.grid.ni, s.grid.nj);
     let n = ni * nj;
     let inf = [K_INF, omega_inf(v.re_c)];
-    let mut ws = std::mem::take(&mut s.turb_ws);
-    ws.fit(n, ni, nj);
-    let rnorm = {
-        let Workspace { tg, blend, ti, tj, cells, fac_i, fac_j, x, turb, mu_t, lines } = &mut ws;
+    let (turb, mu_t, rnorm) = {
         let cx =
             Ctx { rough: &s.rough_wall, grid: &s.grid, w: &s.w, walls: s.walls(), bc: s.cfg.bc, mu: &s.mu, mu_t: &s.mu_t, turb: &s.turb, dwall: &s.dwall, inf };
-        scalar_gradients(&cx, tg);
-        blends(&cx, tg, blend);
-        face_pass(&cx, tg, blend, &s.fi, &s.fj, ti, tj);
-        cell_terms(&cx, &s.grad, blend, &s.dt, ti, tj, cells);
+        let tg = scalar_gradients(&cx);
+        let blend = blends(&cx, &tg);
+        let (ti, tj) = face_pass(&cx, &tg, &blend, &s.fi, &s.fj);
+        let cells = cell_terms(&cx, &s.grad, &blend, &s.dt, &ti, &tj);
 
         // coefficients of the two linear systems
+        let mut fac_i = Factor { lo: vec![ZERO; n], d: vec![EYE; n], up: vec![ZERO; n] };
+        let mut fac_j = Factor { lo: vec![ZERO; n], d: vec![EYE; n], up: vec![ZERO; n] };
+        let mut x: Vec<Cons> = vec![[0.0; 4]; n];
         for c in 0..n {
             if cx.solid(c % ni, c / ni) {
-                fac_i.lo[c] = ZERO;
-                fac_i.d[c] = EYE;
-                fac_i.up[c] = ZERO;
-                fac_j.lo[c] = ZERO;
-                fac_j.d[c] = EYE;
-                fac_j.up[c] = ZERO;
-                x[c] = [0.0; 4];
                 continue;
             }
             let t = &cells[c];
@@ -577,17 +504,16 @@ pub(crate) fn update(s: &mut Solver) {
             fac_j.up[c] = offdiag(t.up[1][0] / t.d0[0], t.up[1][1] / t.d0[1]);
             fac_j.d[c] = diag(1.0 + t.dd[1][0] / t.d0[0], 1.0 + t.dd[1][1] / t.d0[1]);
         }
-        solve_lines(s, fac_i, true, x, lines);
-        solve_lines(s, fac_j, false, x, lines);
+        solve_lines(s, &fac_i, true, &mut x);
+        solve_lines(s, &fac_j, false, &mut x);
 
-        // clipped update and eddy viscosity (solid cells zero)
-        let x: &[Cons] = x;
+        // clipped update and eddy viscosity
+        let mut turb = vec![[0.0; 2]; n];
+        let mut mu_t = vec![0.0; n];
         turb.par_chunks_mut(ni).zip(mu_t.par_chunks_mut(ni)).enumerate().for_each(|(j, (trow, mrow))| {
             for i in 0..ni {
                 let c = j * ni + i;
                 if cx.solid(i, j) {
-                    trow[i] = [0.0; 2];
-                    mrow[i] = 0.0;
                     continue;
                 }
                 let [k0, w0] = s.turb[c];
@@ -602,56 +528,23 @@ pub(crate) fn update(s: &mut Solver) {
             }
         });
         let sum: f64 = cells.par_iter().map(|t| t.r[0] * t.r[0]).sum();
-        (sum / s.n_active as f64).sqrt()
+        (turb, mu_t, (sum / s.n_active as f64).sqrt())
     };
-    std::mem::swap(&mut s.turb, &mut ws.turb);
-    std::mem::swap(&mut s.mu_t, &mut ws.mu_t);
+    s.turb = turb;
+    s.mu_t = mu_t;
     s.turb_rnorm = rnorm;
-    s.turb_ws = ws;
-}
-
-/// Scratch of `update`, sized on the first call and reused by every later one.
-#[derive(Clone, Default)]
-pub(crate) struct Workspace {
-    tg: Vec<[f64; 4]>,
-    blend: Vec<Blend>,
-    ti: Vec<TFace>,
-    tj: Vec<TFace>,
-    cells: Vec<CellTerms>,
-    fac_i: Factor,
-    fac_j: Factor,
-    x: Vec<Cons>,
-    turb: Vec<[f64; 2]>,
-    mu_t: Vec<f64>,
-    lines: LineScratch,
-}
-
-impl Workspace {
-    fn fit(&mut self, n: usize, ni: usize, nj: usize) {
-        fit(&mut self.tg, n, [0.0; 4]);
-        fit(&mut self.blend, n, Blend::default());
-        fit(&mut self.ti, (ni + 1) * nj, TFace::default());
-        fit(&mut self.tj, ni * (nj + 1), TFace::default());
-        fit(&mut self.cells, n, CellTerms::default());
-        for f in [&mut self.fac_i, &mut self.fac_j] {
-            fit(&mut f.lo, n, ZERO);
-            fit(&mut f.d, n, EYE);
-            fit(&mut f.up, n, ZERO);
-        }
-        fit(&mut self.x, n, [0.0; 4]);
-        fit(&mut self.turb, n, [0.0; 2]);
-        fit(&mut self.mu_t, n, 0.0);
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flux::Limiter;
     use crate::gas::freestream;
     use crate::grid::{plate_grid, PlateGridParams};
-    use crate::implicit::ImplicitParams;
-    use crate::solver::{Config, Scheme, Turbulence, Viscous};
+    use crate::implicit_params::ImplicitParams;
+    use crate::limiter::Limiter;
+    use crate::solver::{Config, Scheme};
+    use crate::sst::aupoix_wall;
+    use crate::sst::{Turbulence, Viscous};
     use crate::viscous::temperature;
     use crate::viscous::tests::cf_at;
 

@@ -34,18 +34,34 @@ mod device;
 #[doc(hidden)]
 pub mod engine;
 pub mod error;
+pub mod field;
+pub mod field3;
 mod fins;
 pub mod progress;
 pub mod spec;
+pub mod uncertainty;
 
-pub use analysis::{Analysis, Backend, BackendUsed, Drag, FinDrag, LiftPoint, LiftPolar, PointDetail, Polar, PolarPoint, Quality, Resolution, WallCp, Warning};
+#[doc(hidden)]
+pub use analysis::{release_prefetch, take_facade_timings, warm_runs, Engine, FacadeTiming};
+pub use analysis::{
+    Analysis, AnalysisSpec, Backend, BackendUsed, Condition, Drag, FinDrag, Forces, PointDetail, Polar, PolarPoint, Quality, Resolution, Rollback, WallCp,
+    Warning,
+};
 pub use atmosphere::{AirState, Atmosphere, FlightConditions};
+#[cfg(feature = "gpu")]
+#[doc(hidden)]
+pub use bowshock_cfd::gpu::Precision;
 pub use device::gpu_name;
-pub use engine::case::Wake;
+pub use engine::meshing::Wake;
 pub use engine::result::StopReason;
 pub use error::Error;
+pub use field::Field;
+pub use field3::{Field3, Part, Symmetry, Tile, WallFace};
 pub use progress::{Progress, ProgressSink};
-pub use spec::{AftSpec, BodySpec, FinProfile, FinSpec, MotorSpec, NoseShape, NoseSpec};
+#[doc(hidden)]
+pub use spec::FinOutline;
+pub use spec::{AftSpec, BodySpec, FinProfile, FinSpec, MotorSpec, NoseShape, NoseSpec, SharpShape};
+pub use uncertainty::Band;
 
 /// Compiles and runs the code blocks of the user guide (`guide/src/*.md`) as doctests.
 #[cfg(doctest)]

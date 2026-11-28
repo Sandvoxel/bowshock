@@ -13,12 +13,12 @@
 //! Targets: f32 state < 1e-5, double-float state < 3e-7 (the 2D `explicit.rs` tolerances). The numbers are printed
 //! (`cargo test --release -- --nocapture`) whether or not they meet the targets.
 
-use bowshock_cfd::flux::Limiter;
 use bowshock_cfd::gas3::{freestream3, prim_to_cons3, Cons3};
 use bowshock_cfd::gpu::{GpuSolver3, Precision, Staging};
 use bowshock_cfd::grid::Grid;
 use bowshock_cfd::grid3::{revolve, Grid3};
-use bowshock_cfd::implicit::ImplicitParams;
+use bowshock_cfd::implicit_params::{ImplicitParams, KCap, LineSolve3};
+use bowshock_cfd::limiter::Limiter;
 use bowshock_cfd::solver3::{Config3, Scheme3, Solver3};
 use bowshock_core::engine::body_grid::{BaseBody, Body, LargeGridParams, Nose};
 use bowshock_core::engine::grid3::{body_grid3, Fins3, Grid3Params};
@@ -44,8 +44,18 @@ fn tiny_anf_grid() -> Grid3 {
         dx_tip: 0.03,
         dr_wall: 0.03,
     };
-    let fins = Fins3 { count: 4, root_chord: 1.0, tip_chord: 1.0, span: 1.0, sweep: 0.0, thickness: 0.08, te_to_base: 0.0, profile: FinProfile::Square };
-    body_grid3(&Grid3Params { sting, fins: Some(fins), nk: 8, level: 0, fin_chord_cells: None, span_cells: None }).expect("the tiny ANF grid builds")
+    let fins = Fins3 {
+        count: 4,
+        root_chord: 1.0,
+        tip_chord: 1.0,
+        span: 1.0,
+        sweep: 0.0,
+        thickness: 0.08,
+        te_to_base: 0.0,
+        profile: FinProfile::Square,
+        planform: None,
+    };
+    body_grid3(&Grid3Params::half(sting, Some(fins), 8, 0)).expect("the tiny ANF grid builds")
 }
 
 fn config(mach: f64, alpha_deg: f64, limiter: Limiter, low_mach: bool) -> Config3 {
@@ -141,7 +151,7 @@ fn implicit_params(steep: bool) -> ImplicitParams {
 #[test]
 fn tiny_anf_state_after_30_iterations_matches_cpu() {
     let grid = tiny_anf_grid();
-    println!("tiny ANF grid: {} x {} x {} cells, {} solid boxes, axis_cells {}", grid.ni, grid.nj, grid.nk, grid.solid.len(), grid.axis_cells);
+    println!("tiny ANF grid: {} x {} x {} cells, {} solid boxes, axis {:?}", grid.ni, grid.nj, grid.nk, grid.solid.len(), grid.axis);
     let mut rows = Vec::new();
     for (mach, limiter, low_mach) in [(0.5, Limiter::VanAlbada, true), (2.0, Limiter::Minmod, false), (2.0, Limiter::Venkatakrishnan, false)] {
         let cfg = config(mach, 2.0, limiter, low_mach);
@@ -165,6 +175,85 @@ fn tiny_anf_implicit_state_after_30_iterations_matches_cpu() {
         }
     }
     report("tiny ANF, implicit, 30 iterations", &rows);
+}
+
+/// The diagonalised scheme with one defect-correction pass (`LineSolve3::DiagonalCorrected`, what `Numerics3::auto` selects) on the tiny ANF case against
+/// the CPU solver with the same parameters, 20 iterations from the free stream (the first 5 first order), M = 0.5 and M = 2, the `Numerics3::auto` ramp
+/// and the steep one, `Fluxes` staging, both precisions. The f32 target is 1e-2, not the 1e-3 of the block scheme: the correction pass amplifies the f32
+/// rounding of the left-hand side on the steep ramp (CFL 3 -> 10 in 20 iterations; measured 6.0e-3 at M 0.5 and 1.1e-3 at M 2; the other f32 rows and
+/// all df32 rows are within 1e-3 / 1e-4).
+#[test]
+fn tiny_anf_diag_state_after_20_iterations_matches_cpu() {
+    const DIAG: Targets = (1e-2, 1e-4);
+    let grid = tiny_anf_grid();
+    let mut rows = Vec::new();
+    for (mach, limiter, low_mach) in [(0.5, Limiter::VanAlbada, true), (2.0, Limiter::Minmod, false)] {
+        for steep in [false, true] {
+            let params = ImplicitParams { line_solve: LineSolve3::DiagonalCorrected, ..implicit_params(steep) };
+            let cfg = Config3 { scheme: Scheme3::Implicit(params), ..config(mach, 2.0, limiter, low_mach) };
+            let tag = if steep { "steep" } else { "auto" };
+            compare(&format!("M {mach} diag {tag} cold"), &grid, &cfg, 0, 20, &[Staging::Fluxes], DIAG, &mut rows);
+        }
+    }
+    report("tiny ANF, diagonalised implicit, 20 iterations", &rows);
+}
+
+/// DDADI (`ImplicitParams::ddadi`: the full diagonal `D` in every factor and between them, the correction times `omega`) and `lhs_dis_boost` of the block scheme on the tiny ANF
+/// case (fins: lines cut by solid cells in three directions) against the CPU solver with the same parameters, 30 iterations from the free stream (the first 5 first order), M = 0.5
+/// (van Albada, low-Mach correction) and M = 2 (minmod), the steep ramp (CFL 3 -> 10), `Fluxes` staging, both precisions: `omega` 1 and 0.5 with the boost 0.35, and the boost
+/// alone. The targets are those of the plain block scheme.
+#[test]
+fn tiny_anf_ddadi_state_after_30_iterations_matches_cpu() {
+    let grid = tiny_anf_grid();
+    let mut rows = Vec::new();
+    for (mach, limiter, low_mach) in [(0.5, Limiter::VanAlbada, true), (2.0, Limiter::Minmod, false)] {
+        for (tag, ddadi, boost) in [("ddadi 1 + boost 0.35", Some(1.0), 0.35), ("ddadi 0.5 + boost 0.35", Some(0.5), 0.35), ("boost 0.35", None, 0.35)] {
+            let params = ImplicitParams { ddadi, lhs_dis_boost: boost, ..implicit_params(true) };
+            let cfg = Config3 { scheme: Scheme3::Implicit(params), ..config(mach, 2.0, limiter, low_mach) };
+            compare(&format!("M {mach} {tag}"), &grid, &cfg, 0, 30, &[Staging::Fluxes], IMPLICIT, &mut rows);
+        }
+    }
+    report("tiny ANF, DDADI and dissipation boost, 30 iterations", &rows);
+}
+
+/// `ImplicitParams::dt_k_cap` (`dt = CFL V / (L_i + L_j + min(L_k, cap (L_i + L_j)))` from iteration `from_iter` on at `cfl_max` at most the cap's, DESIGN3D item 60) against the CPU solver
+/// with the same parameters on the tiny ANF case, DDADI and the boost 0.35, 30 iterations from the free stream, the steep ramp, `Fluxes` staging, both precisions: M 0.5 with the cap 1
+/// from the start and from iteration 12 at `cfl_max` 6 (the switch inside the run: a ramp at 9.3 falls to 6), M 2 with the cap 1 from the start. The cap must act on this grid (the
+/// azimuthal cells next to the axis make `L_k` the largest rate): the CPU state after 30 iterations differs from that without the cap.
+#[test]
+fn tiny_anf_dt_k_cap_state_after_30_iterations_matches_cpu() {
+    let grid = tiny_anf_grid();
+    let mut rows = Vec::new();
+    let mut inert = Vec::new();
+    let from_start = KCap { cap: 1.0, from_iter: 0, cfl_max: f64::INFINITY };
+    let switched = KCap { cap: 1.0, from_iter: 12, cfl_max: 6.0 };
+    for (mach, limiter, low_mach, caps) in
+        [(0.5, Limiter::VanAlbada, true, [from_start, switched].as_slice()), (2.0, Limiter::Minmod, false, [from_start].as_slice())]
+    {
+        let with = |dt_k_cap| {
+            let params = ImplicitParams { dt_k_cap, ddadi: Some(1.0), lhs_dis_boost: 0.35, ..implicit_params(true) };
+            Config3 { scheme: Scheme3::Implicit(params), ..config(mach, 2.0, limiter, low_mach) }
+        };
+        let run = |cfg: &Config3| {
+            let mut cpu = Solver3::new(grid.clone(), cfg.clone());
+            for _ in 0..30 {
+                cpu.step();
+            }
+            cpu.u
+        };
+        let plain = run(&with(None));
+        for &cap in caps {
+            compare(&format!("M {mach} {cap:?}"), &grid, &with(Some(cap)), 0, 30, &[Staging::Fluxes], IMPLICIT, &mut rows);
+            let capped = run(&with(Some(cap)));
+            let d = plain.iter().zip(&capped).fold(0.0f64, |m, (x, y)| (0..5).fold(m, |m, k| m.max((x[k] - y[k]).abs() / (1.0 + y[k].abs()))));
+            println!("M {mach}, {cap:?}: CPU state without the cap against with it after 30 iterations: {d:.2e}");
+            if d <= 1e-9 {
+                inert.push(format!("M {mach}, {cap:?}: {d:e}"));
+            }
+        }
+    }
+    report("tiny ANF, dt_k_cap, 30 iterations", &rows);
+    assert!(inert.is_empty(), "the cap changes nothing on this grid: {inert:?}");
 }
 
 /// The implicit scheme on every solid-face pattern of `solid_box_patterns_match_cpu` (lines cut by the solid cells in all three directions, the first
@@ -228,7 +317,7 @@ fn far_field_box_grid(ni: usize, nj: usize, nk: usize) -> Grid3 {
         })
         .collect();
     let mut g3 = revolve(&g2, nk, &theta).unwrap();
-    g3.axis_cells = ni;
+    g3.axis = vec![bowshock_cfd::grid3::AxisRun { j: 0, i: 0..ni }];
     g3
 }
 
@@ -314,6 +403,32 @@ fn gpu_solver3_handle_and_timing() {
     }
 }
 
+/// A snapshot of the implicit loop state is a copy in host memory (the CFL controller keeps up to seven; nothing of it stays on the device): `restore` gives the conserved state,
+/// the iteration count and the CFL ramp back bit for bit, in both precisions, and the same iterations from there reproduce the state they reached the first time.
+#[test]
+fn a_host_snapshot_restores_the_implicit_run_exactly() {
+    let grid = tiny_anf_grid();
+    let cfg = Config3 { scheme: Scheme3::Implicit(implicit_params(false)), ..config(2.0, 2.0, Limiter::Minmod, false) };
+    let ctx = context();
+    for prec in [Precision::F32, Precision::Extended] {
+        let mut gpu = GpuSolver3::new(&ctx, &grid, &cfg, prec).unwrap();
+        gpu.run(20).unwrap();
+        let (u0, it0) = (gpu.state_f64().unwrap(), gpu.iter());
+        let snap = gpu.snapshot().unwrap();
+        gpu.run(20).unwrap();
+        let u1 = gpu.state_f64().unwrap();
+        gpu.restore(&snap, None).unwrap();
+        assert_eq!(gpu.iter(), it0);
+        assert_eq!(gpu.state_f64().unwrap(), u0, "{prec:?}: the restored state");
+        gpu.run(20).unwrap();
+        assert_eq!(gpu.state_f64().unwrap(), u1, "{prec:?}: the run after the restore reaches the state it reached the first time");
+        // a snapshot holds no device arrays: the resident bytes do not change with the snapshots kept
+        let resident = ctx.memory_stats().resident_bytes;
+        let kept: Vec<_> = (0..3).map(|_| gpu.snapshot().unwrap()).collect();
+        assert_eq!(ctx.memory_stats().resident_bytes, resident, "{prec:?}: {} snapshots kept", kept.len());
+    }
+}
+
 /// One SSP-RK3 step of the tiny ANF case as the `eval` loop launches it, kernel by kernel (labels cut to 90 characters): where the launches of a step go.
 /// Informational; nothing is asserted beyond the step running.
 #[test]
@@ -348,14 +463,16 @@ fn tiny_anf_step_profile() {
 fn solid_pattern_grid(boxes: &[usize]) -> Grid3 {
     let (ni, nj, nk) = (12, 10, 8);
     let mut grid = far_field_box_grid(ni, nj, nk);
-    // `axis_cells = 0`: the whole `j = 0` plane of the revolved box (zero-area faces on the axis) is the slip-wall branch; the solid boxes stay off it
-    grid.axis_cells = 0;
+    // no axis run: the whole `j = 0` plane of the revolved box (zero-area faces on the axis) is the slip-wall branch; the solid boxes stay off it
+    grid.axis.clear();
     let all = [
         bowshock_cfd::grid3::SolidBox { i: 4..5, j: 2..6, k: 2..3 },
         bowshock_cfd::grid3::SolidBox { i: 4..7, j: 2..6, k: 4..5 },
         bowshock_cfd::grid3::SolidBox { i: 8..10, j: 3..7, k: nk - 1..nk },
     ];
-    grid.solid = boxes.iter().map(|&b| all[b].clone()).collect();
+    for &b in boxes {
+        grid.mark_solid(all[b].clone(), Some(bowshock_cfd::grid3::Part::Fin(0)));
+    }
     grid
 }
 

@@ -86,11 +86,19 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
     let length = ctx.doc.rocket().length();
     match message {
         Message::OpenWhole => {
+            if !ctx.doc.rocket().instances().is_empty() {
+                ctx.notify("Ungroup the assemblies to scale the whole rocket");
+                return iced::Task::none();
+            }
             ctx.scale = Some(Dialog::whole(ctx));
             return focus_factor();
         }
         Message::OpenParts => {
             let parts = ctx.selected_parts();
+            if let Some(&member) = parts.iter().find(|&&id| ctx.is_member(id)) {
+                crate::app::assembly::refuse_member(ctx, member);
+                return iced::Task::none();
+            }
             if !parts.is_empty() {
                 ctx.scale = Some(Dialog::parts(parts));
                 return focus_factor();

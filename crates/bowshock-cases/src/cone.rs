@@ -1,8 +1,9 @@
 //! Cone validation case: set-up, steady-state iteration and post-processing against Taylor-Maccoll.
 
-use bowshock_cfd::flux::Limiter;
+use crate::wedge::Meridian;
 use bowshock_cfd::gas::freestream;
-use bowshock_cfd::grid::{cone_grid, ConeGridParams};
+use bowshock_cfd::grid::{cone_grid, ConeGridParams, Grid};
+use bowshock_cfd::limiter::Limiter;
 use bowshock_cfd::solver::{Bc, Config, Solver};
 use bowshock_core::engine::result::StopReason;
 use bowshock_reference::taylor_maccoll::ConeSolution;
@@ -57,11 +58,11 @@ pub struct ConeResult {
     pub min_p: f64,
 }
 
-/// Build the case grid + solver. `beta` (shock angle estimate, rad) sizes the outer boundary.
-pub fn build_solver(case: &ConeCase, beta: f64) -> Solver {
+/// The case grid. `beta` (shock angle estimate, rad) sizes the outer boundary.
+pub fn build_grid(case: &ConeCase, beta: f64) -> Grid {
     let length = 1.0;
     let h_end = 1.25 * length * beta.tan();
-    let gp = ConeGridParams {
+    cone_grid(&ConeGridParams {
         ni: case.ni,
         nj: case.nj,
         theta: case.theta_deg.to_radians(),
@@ -70,7 +71,11 @@ pub fn build_solver(case: &ConeCase, beta: f64) -> Solver {
         h_start: 0.4 * h_end,
         h_end,
         cluster: case.cluster,
-    };
+    })
+}
+
+/// The 2D solver of the case grid (the deletion set: `bowshock-gpu-cases`, `examples`; the wedge runner builds [`build_grid`] only).
+pub fn build_solver(case: &ConeCase, beta: f64) -> Solver {
     let cfg = Config {
         cfl: case.cfl,
         limiter: case.limiter,
@@ -78,7 +83,7 @@ pub fn build_solver(case: &ConeCase, beta: f64) -> Solver {
         bc: [Bc::Freestream, Bc::Extrapolate, Bc::SlipWall, Bc::Freestream],
         first_order_iters: case.first_order_iters,
     };
-    Solver::new(cone_grid(&gp), cfg)
+    Solver::new(build_grid(case, beta), cfg)
 }
 
 pub fn run_cone(case: &ConeCase, tm: &ConeSolution) -> ConeResult {
@@ -112,13 +117,20 @@ pub fn run_cone(case: &ConeCase, tm: &ConeSolution) -> ConeResult {
     // refresh primitives from the final state
     s.eval_residual(false);
     let drop_orders = if rmax > 0.0 { (rmax / residual.last().copied().unwrap_or(rmax)).log10() } else { 0.0 };
-    postprocess(case, &s, residual, drop_orders, reason)
+    postprocess(case, &Meridian::of_solver(&s), residual, drop_orders, reason)
 }
 
-fn postprocess(case: &ConeCase, s: &Solver, residual: Vec<f64>, drop_orders: f64, reason: StopReason) -> ConeResult {
+/// [`run_cone`] on the single-cell wedge of the 3D engine ([`crate::wedge`]): the same grid, free stream, limiter and stop rule (the residual drop counted from the
+/// second-order phase), the same post-processing.
+pub fn run_cone_wedge(case: &ConeCase, tm: &ConeSolution) -> Result<ConeResult, String> {
+    let (s, run) = crate::wedge::run_on_wedge(&build_grid(case, tm.beta), case.mach, case.limiter, case.first_order_iters, case.max_iter, case.drop_orders)?;
+    Ok(postprocess(case, &s, run.residual, run.drop_orders, run.stop_reason))
+}
+
+fn postprocess(case: &ConeCase, s: &Meridian, residual: Vec<f64>, drop_orders: f64, reason: StopReason) -> ConeResult {
     let g = &s.grid;
     let (ni, nj) = (g.ni, g.nj);
-    let fs = s.cfg.freestream;
+    let fs = s.freestream;
     let p_inf = fs[3];
     let q_inf = 0.5 * fs[0] * fs[1] * fs[1];
     let cp = |p: f64| (p - p_inf) / q_inf;
@@ -189,7 +201,7 @@ fn postprocess(case: &ConeCase, s: &Solver, residual: Vec<f64>, drop_orders: f64
     let mut min_rho = f64::INFINITY;
     let mut min_p = f64::INFINITY;
     for q in &s.u {
-        let w = bowshock_cfd::gas::cons_to_prim(q);
+        let w = crate::wedge::prim(q);
         min_rho = min_rho.min(w[0]);
         min_p = min_p.min(w[3]);
     }
@@ -211,5 +223,19 @@ mod tests {
         let res = run_cone(&case, &tm);
         assert_eq!(res.stop_reason, StopReason::ResidualDrop, "only {:.1} orders in {} iters", res.drop_orders, res.iters);
         assert!((res.cp_avg - tm.cp_surface).abs() / tm.cp_surface < 0.003, "Cp {} vs TM {}", res.cp_avg, tm.cp_surface);
+    }
+
+    /// The wedge reproduces the 2D case: the cone Cp and the shock angle on the coarse grid, and Taylor-Maccoll.
+    #[test]
+    fn wedge_10deg_100x50_matches_the_2d_case() {
+        let tm = solve_cone(2.0, 10f64.to_radians()).unwrap();
+        let mut case = ConeCase::new(2.0, 10.0, 100, 50);
+        case.max_iter = 3000;
+        let two_d = run_cone(&case, &tm);
+        let wedge = run_cone_wedge(&case, &tm).unwrap();
+        assert_eq!(wedge.stop_reason, StopReason::ResidualDrop, "only {:.1} orders in {} iters", wedge.drop_orders, wedge.iters);
+        assert!((wedge.cp_avg / two_d.cp_avg - 1.0).abs() < 0.005, "Cp wedge {} vs 2D {}", wedge.cp_avg, two_d.cp_avg);
+        assert!((wedge.cp_avg / tm.cp_surface - 1.0).abs() < 0.01, "Cp wedge {} vs TM {}", wedge.cp_avg, tm.cp_surface);
+        assert!((wedge.beta_num - two_d.beta_num).abs().to_degrees() < 0.1, "beta wedge {} vs 2D {}", wedge.beta_num, two_d.beta_num);
     }
 }

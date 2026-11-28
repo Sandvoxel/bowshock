@@ -9,14 +9,17 @@
 //! iteration by iteration, so the reported stop iteration is the CPU-equivalent one; the GPU may execute up to `SYNC - 1`
 //! further iterations (`iters_exec`) and the final wall state is the one after those.
 
-use crate::engine::case::{Case, Wake};
+use crate::engine::case::Case;
+
+use crate::engine::meshing::Wake;
 use crate::engine::numerics::MONITOR_EVERY;
 use crate::engine::result::{PointResult, StopReason};
 use crate::engine::run::{finish, monitor, report, stop_reason, wall_distribution};
+use crate::engine::timing::{record_timing, PointTiming};
 use crate::error::Error;
 use bowshock_cfd::gas::{cons_to_prim, freestream};
 use bowshock_cfd::gpu::{GpuSolver, Precision};
-use bowshock_cfd::solver::{Bc, Solver};
+use bowshock_cfd::solver::Solver;
 use std::time::Instant;
 
 type Result<T, E = Error> = std::result::Result<T, E>;
@@ -30,6 +33,10 @@ pub struct GpuRunner {
     pub host: Solver,
     /// Kernel build + geometry upload, seconds.
     pub setup_seconds: f64,
+    /// Host grid + solver construction, default-context creation and `from_host`, seconds (parts of the set-up).
+    pub build_seconds: f64,
+    pub ctx_seconds: f64,
+    pub upload_seconds: f64,
 }
 
 /// Result of one GPU run plus its cost.
@@ -54,25 +61,20 @@ impl GpuRun {
 impl GpuRunner {
     /// Builds the host solver of `case` and uploads it to the default GPU context.
     pub fn new(case: &Case, prec: Precision) -> Result<GpuRunner> {
+        let t_build = Instant::now();
         let host = case.try_build_solver()?;
+        let build_seconds = t_build.elapsed().as_secs_f64();
         let t0 = Instant::now();
         let ctx = luma::default_context()?;
-        // The native CPU solver is faster than the GPU kernels on a software rasterizer, so `Backend::Auto` falls back to it.
+        let ctx_seconds = t0.elapsed().as_secs_f64();
+        // The native CPU solver is faster than the GPU kernels on Luma's CPU backend, so `Backend::Auto` falls back to it.
         if ctx.is_cpu() {
-            return Err(Error::Gpu("no GPU: Luma opened a software (CPU) Vulkan device".into()));
+            return Err(Error::Gpu("no GPU: Luma opened its CPU backend".into()));
         }
+        let t1 = Instant::now();
         let gpu = GpuSolver::from_host(&ctx, &host, prec)?;
-        Ok(GpuRunner { gpu, host, setup_seconds: t0.elapsed().as_secs_f64() })
-    }
-
-    /// Whether this runner (precision, grid size, viscous parameters, base block, nozzle jet) can run `case` after only a free-stream,
-    /// numerics and boundary-condition change, as the cases of one sweep of one body can. It does not compare the body geometry.
-    pub(crate) fn matches_case(&self, case: &Case, prec: Precision) -> bool {
-        self.gpu.precision() == prec
-            && (self.gpu.ni, self.gpu.nj) == case.cells()
-            && self.host.viscous() == case.viscous
-            && self.host.block().is_some() == (case.wake == Wake::Base)
-            && self.host.nozzle().map(|z| (z.state, z.turb)) == case.motor.map(|j| (j.state, j.turb))
+        let upload_seconds = t1.elapsed().as_secs_f64();
+        Ok(GpuRunner { gpu, host, setup_seconds: t0.elapsed().as_secs_f64(), build_seconds, ctx_seconds, upload_seconds })
     }
 
     /// Copies the GPU state into the host solver's `u`.
@@ -84,6 +86,12 @@ impl GpuRunner {
     /// Iterate to convergence on the GPU: the same procedure and arguments as [`crate::engine::run::run_on`]
     /// (`warm`: keep the field, only change the free stream; `r_ref`: reference residual of the drop criterion).
     pub fn run_on(&mut self, case: &Case, warm: bool, r_ref: Option<f64>) -> Result<GpuRun> {
+        let t_run = Instant::now();
+        let mut tm = PointTiming { dim: 2, mach: case.mach, warm, cells: self.host.grid.ni * self.host.grid.nj, ..Default::default() };
+        if !warm {
+            (tm.build_s, tm.ctx_s, tm.upload_s) = (self.build_seconds, self.ctx_seconds, self.upload_seconds);
+        }
+        let t_reset = Instant::now();
         let n = case.numerics;
         let fs = freestream(case.mach);
         let cfg = &mut self.host.cfg;
@@ -91,9 +99,6 @@ impl GpuRunner {
         cfg.cfl = n.cfl;
         cfg.limiter = n.limiter;
         cfg.first_order_iters = n.first_order_iters;
-        if case.viscous.is_none() {
-            self.host.cfg.bc = [Bc::Characteristic, n.outflow, Bc::SlipWall, Bc::Characteristic];
-        }
         self.gpu.set_config(&self.host.cfg)?;
         self.host.low_mach = n.low_mach;
         self.gpu.set_low_mach(n.low_mach);
@@ -108,6 +113,7 @@ impl GpuRunner {
             self.gpu.reset()?; // free stream of `case.mach`, iteration 0, ramp restarted
         }
         self.gpu.context().sync()?;
+        tm.reset_s = t_reset.elapsed().as_secs_f64();
 
         let viscous = case.viscous.is_some();
         let sampler = (case.wake == Wake::Base && !viscous).then(|| BaseSampler::new(&self.host, case.body.body.radius().powi(2)));
@@ -122,24 +128,42 @@ impl GpuRunner {
         let t0 = Instant::now();
         while done < n.max_iter && iters_stop.is_none() {
             let len = SYNC.min(n.max_iter - done);
+            let t_chunk = Instant::now();
             let h = self.gpu.run(len)?;
+            let dt_chunk = t_chunk.elapsed().as_secs_f64();
+            if done == 0 {
+                tm.first_chunk_s = dt_chunk;
+            } else {
+                tm.chunks_rest += 1;
+                tm.rest_chunks_s += dt_chunk;
+            }
             // monitor sample of iteration `done + SYNC` (needs the state at exactly the end of a full chunk)
             let value = if sample && len == SYNC {
                 Some(match &sampler {
-                    Some(sampler) => sampler.cp_base(&self.gpu.base_cells()?),
-                    None if viscous => {
-                        // total CD incl. friction: needs only the wall and base stencil cells of `u` on the host
-                        self.gpu.read_boundary_into(&mut self.host.u)?;
-                        monitor(case, &self.host)
+                    Some(sampler) => {
+                        let t = Instant::now();
+                        let cells = self.gpu.base_cells()?;
+                        tm.downloads += 1;
+                        tm.download_s += t.elapsed().as_secs_f64();
+                        sampler.cp_base(&cells)
                     }
                     None => {
-                        self.gpu.read_boundary_into(&mut self.host.u)?;
-                        wall_distribution(&case.body, &self.host).1
+                        let t = Instant::now();
+                        self.download()?;
+                        tm.downloads += 1;
+                        tm.download_s += t.elapsed().as_secs_f64();
+                        let t = Instant::now();
+                        // total CD incl. friction (viscous): needs only the mean state (`u`) on the host, which `download` provides
+                        let v = if viscous { monitor(case, &self.host) } else { wall_distribution(&case.body, &self.host).1 };
+                        tm.forces_s += t.elapsed().as_secs_f64();
+                        v
                     }
                 })
             } else {
                 None
             };
+            // whether the host solver holds the state of the end of this chunk
+            let downloaded = value.is_some() && sampler.is_none();
             let last_r = h.last().copied();
             for (k, r) in h.into_iter().enumerate() {
                 let it = done + k;
@@ -157,14 +181,30 @@ impl GpuRunner {
                 }
             }
             done += len;
+            if iters_stop.is_none() && len == SYNC {
+                if let Some(tap) = case.fields.as_ref().filter(|t| t.due(done)) {
+                    // a snapshot of the run in flight: the state is read back only when the monitor has not already done so
+                    if !downloaded {
+                        self.download()?;
+                    }
+                    tap.send(&self.host, case.mach, done, case.wake);
+                }
+            }
             if iters_stop.is_none() && len == SYNC && report(case, done, last_r.unwrap_or(f64::NAN), r_ref.unwrap_or(rmax), &hist).is_break() {
                 reason = StopReason::Cancelled;
                 iters_stop = Some(done);
             }
         }
         let loop_seconds = t0.elapsed().as_secs_f64();
+        let t_final = Instant::now();
         self.download()?;
         let result = finish(case, &self.host, residual, rmax, hist, reason);
+        tm.final_s = t_final.elapsed().as_secs_f64();
+        tm.run_s = t_run.elapsed().as_secs_f64();
+        tm.iters_stop = iters_stop.unwrap_or(done);
+        tm.iters_exec = done;
+        tm.stop = format!("{:?}", result.stop_reason);
+        record_timing(tm);
         Ok(GpuRun { iters_stop: iters_stop.unwrap_or(done), iters_exec: done, loop_seconds, result })
     }
 }

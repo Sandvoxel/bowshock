@@ -11,6 +11,18 @@
 //! free-flight (FF) points (<https://open.metu.edu.tr/bitstream/handle/11511/93161/index.pdf>). Replace them with the
 //! tabulated values from Dupuis when a copy is available.
 //!
+//! # Drag
+//!
+//! [`CD0`] is the zero-incidence drag the 3D solver is gated against: **zero-cant** free-flight single fits (supersonic, DREV-TM-9703 Table VIII; Dupuis & Hathaway,
+//! DTIC ADA636861, <https://archive.org/details/DTIC_ADA636861>) and, subsonic, the one free-flight point (Mach 0.766, `C_X0` 0.508, pooled, fin cant 2 degrees, 1 % standard
+//! error) of DRDC TM 2002-136 Table 7 as replotted in ARL-TR-6725 Fig. 5 (DTIC ADA592550, <https://archive.org/details/DTIC_ADA592550>; the replot only, TM 2002-136 does
+//! not allow redistribution of its tables, so no other value of it is committed). The sting-mounted wind-tunnel points of the same figure ([`CD0_TUNNEL`], 0 degree roll,
+//! Mach 0.5 / 0.7) are INFO: the sting and its support interfere with the base flow. The solver models uncanted fins;
+//! the shots with 2 and 4 degree fin cant spin up and carry roll-induced drag, and the pooled fits of Table IX ([`CD0_POOLED`]) mix all three cants. The range
+//! models flew with a cold wall (launched at ambient temperature, so well below the recovery temperature), the solver's wall is adiabatic: the friction of the
+//! data is higher (Van Driest II, estimated at about +14 % body and +12 % fin friction at Mach 1.8), a bias of the references no choice of table removes. In Table VIII a shot is zero-cant when its roll-moment-due-to-cant `Cl_delta` is 0.00 (the
+//! second line of each entry) and it is the Table IV model of cant 0 at that mid-range Mach number; the Mach number of a single fit is the mid-range one.
+//!
 //! # Digitisation
 //!
 //! The thesis pages were rendered at 200 dpi, the axis frames located to the pixel, and the marker centres found by
@@ -82,6 +94,34 @@ const fn pt(mach: f64, cn_per_deg: f64, cm_per_deg: f64) -> AnfPoint {
     AnfPoint { mach, cn_alpha: cn_per_deg * DEG, x_cp_cal: CG_CAL - cm_per_deg / cn_per_deg }
 }
 
+/// Zero-incidence drag coefficient `C_D0` of the ANF (reference area `pi d^2 / 4`, base drag included) as `(Mach, C_D0)`: what the G-F5 gate of the 3D engine is set
+/// against. Fin cant 0 degrees throughout, see the module documentation, "Drag".
+///
+/// - Supersonic (Mach 1.850, 2.364, 2.741, 2.970): the **single-fit** `C_X0` of the zero-cant shots, Dupuis & Hathaway, DREV-TM-9703 (DTIC ADA636861), **Table VIII**
+///   (pdf pp. 44-47): shot DA95021308 (A08) Mach 1.850 0.567; DA95020907 (A07) 2.364 0.478; DA95020906 (A06) 2.741 0.400; the two zero-cant shots at the nominal
+///   Mach 3 charge, DA95030603 (A05) 2.969 0.385 and DA95022205 (A03) 2.970 0.376, are one row here at their mean 0.3805 (2 % apart; the printed probable errors of C_X0 round to 0 %). The pooled table has no zero-cant point at Mach 3.147, so the gate point moved to Mach 2.970.
+/// - Transonic (Mach 1.056, 1.332): the same table's zero-cant single fits (pdf p. 44; image checked): shot DA95022010 Mach 1.056 `C_X0` 0.868 (`Cl_delta` -0.001) and shot DA95022009
+///   Mach 1.332 0.701 (`Cl_delta` -0.011, against 0.29-0.93 of every canted shot of the page: 1.058 / 1.116 / 1.254 / 1.377 with 0.288 / 0.562 / 0.340 / 0.925). The canted shot DA95022219 at Mach 1.058
+///   reads the same 0.868, which is the only evidence of the cant's size here (none at 1.056); the other canted shots, 0.854 at 1.116, 0.760 at 1.254, 0.708 at 1.377, are not used. The
+///   printed probable error of `C_X0` is 0 % in both. The 8 % gate band is kept: the source scatter does not justify a wider one, but the Mach spread is the limit of what it can resolve:
+///   the table's drag falls by 0.6 per Mach number between the two points (0.868 to 0.701), the Mach number of a shot is the mid-range one of its flight, so +-0.02 in Mach is +-1.4 %.
+/// - Subsonic (Mach 0.766): the free-flight pooled `C_X0` 0.508 of DRDC TM 2002-136 Table 7 (fin cant 2 degrees, standard error 1 %), read from the ARL-TR-6725 Fig. 5
+///   replot (see the module documentation). It is the only subsonic gate point; the fin cant adds roll-induced drag the uncanted solver does not model.
+#[allow(clippy::approx_constant)] // 2.718 is a Mach number of the table, not e
+pub const CD0: &[(f64, f64)] = &[(0.766, 0.508), (1.056, 0.868), (1.332, 0.701), (1.850, 0.567), (2.364, 0.478), (2.741, 0.400), (2.970, 0.3805)];
+
+/// The sting-mounted wind-tunnel (DRDC WT, 0 degree roll) subsonic `C_D0` as replotted in Fig. 5 of Bhagwandin & Sahu, ARL-TR-6725 (DTIC ADA592550, p. 15, top left panel,
+/// filled markers): 0.467 at Mach 0.497 and 0.479 at Mach 0.692, read off the figure at 600 dpi to **+-0.015** (marker size and the 0.2 gridline spacing) and **+-0.02 in
+/// Mach**; used at the nominal Mach 0.5 and 0.7. **INFO only** (sting interference), see [`CD0`].
+pub const CD0_TUNNEL: &[(f64, f64)] = &[(0.5, 0.467), (0.7, 0.479)];
+
+/// The pooled ("multiple-fit") range values, DREV-TM-9703 **Table IX** (pdf pp. 48-49): `C_X0` 0.585 / 0.484 / 0.435 / 0.373 at Mach 1.832 / 2.375 / 2.718 / 3.147.
+/// Each is one fit over shots of fin cant 0, 2 and 4 degrees (unique `C_X0` per group, solved with the roll-coupled 6-DOF model), so it carries whatever drag the
+/// canted shots' roll adds and is **INFO only**, not a gate reference. This is the table (and the
+/// open circles of Fig. 5 of ARL-TR-6725) the earlier gate was set against.
+#[allow(clippy::approx_constant)] // 2.718 is a Mach number of the table, not e
+pub const CD0_POOLED: &[(f64, f64)] = &[(1.832, 0.585), (2.375, 0.484), (2.718, 0.435), (3.147, 0.373)];
+
 /// Wind-tunnel points (Dupuis; digitised from Yayla 2021 Fig. 3.10 p. 35 and Fig. 4.4 p. 40, digitised, ±3 %).
 /// Clusters within ΔM ≈ 0.04 are averaged.
 #[allow(clippy::approx_constant)] // 0.318 is a digitised reading, not 1/π
@@ -128,6 +168,13 @@ pub const FREE_FLIGHT: &[AnfPoint] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_tables_are_ordered() {
+        for t in [CD0, CD0_TUNNEL, CD0_POOLED] {
+            assert!(t.windows(2).all(|w| w[0].0 < w[1].0));
+        }
+    }
 
     #[test]
     fn data_is_sane() {

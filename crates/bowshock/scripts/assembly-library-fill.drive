@@ -1,0 +1,33 @@
+# Fills the assemblies library for assembly-library.drive: groups the body tube and the nose cone of the example rocket (grouping
+# saves each definition to the library folder) and names them. Run it first, with the library folder pointed at a scratch folder:
+#   rm -rf /tmp/asm-lib
+#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/asm-lib target/debug/bowshock drive --example crates/bowshock/scripts/assembly-library-fill.drive /tmp/asm-fill
+#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/asm-lib BOWSHOCK_IMPORT_FILE=/tmp/asm-import.bowshock target/debug/bowshock drive --example \
+#     crates/bowshock/scripts/assembly-library.drive /tmp/asm-library
+# (/tmp/asm-import.bowshock is any rocket file with assemblies in it; the import window of the second script lists its contents.)
+# A drive script cannot press Cmd+G, so Group is the Edit menu's.
+viewport 1280x800
+scale 1
+click "2D"
+move (640, 300)
+
+# The body tube (with what it carries) and the nose cone, each grouped.
+click (600, 314)
+click "Edit"
+click "Group"
+click (360, 314)
+click "Edit"
+click "Group"
+
+# Name them from their tiles: renaming a copy that came from the library writes the new name (version 2) back to the library.
+move (160, 500)
+click right (160, 500)
+click "Rename"
+type "Payload section"
+type enter
+move (160, 545)
+click right (160, 545)
+click "Rename"
+type "Nose"
+type enter
+screenshot fill-1-named.png

@@ -54,17 +54,17 @@ fn invalid_specs_are_rejected_with_the_field_named() {
         ("aft[1].aft_diameter", |s| s.aft[1] = AftSpec::Transition { length: 0.1, aft_diameter: f64::INFINITY }),
         ("aft[1].aft_diameter", |s| s.aft[1] = AftSpec::Transition { length: 0.1, aft_diameter: -0.08 }),
         ("aft[1]", |s| s.aft[1] = AftSpec::Transition { length: 0.01, aft_diameter: 0.04 }), // 71 deg
-        ("aft", |s| s.aft[0] = AftSpec::Tube { length: 5.0 }),                               // 53 diameters
+        ("aft", |s| s.aft[0] = AftSpec::Tube { length: 11.0 }),                              // 114 diameters
     ];
     for (field, edit) in cases {
         let mut s = spec();
         edit(&mut s);
-        match Analysis::new(&s) {
+        match Analysis::legacy(&s) {
             Err(Error::InvalidInput(msg)) => assert!(msg.starts_with(field), "expected `{field}`, got `{msg}`"),
             other => panic!("expected InvalidInput for {field}, got {:?}", other.map(|_| ())),
         }
     }
-    assert!(Analysis::new(&spec()).is_ok());
+    assert!(Analysis::legacy(&spec()).is_ok());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn drag_is_referenced_to_the_largest_cross_section() {
     assert_eq!(spec.reference_diameter(), 0.10);
     let (internal, _) = spec.to_internal().unwrap();
     let mach = 0.6;
-    let polar = Analysis::new(&spec).unwrap().backend(Backend::Cpu).resolution(Resolution::Coarse).max_iterations(100).run(&[mach]).unwrap();
+    let polar = Analysis::legacy(&spec).unwrap().backend(Backend::Cpu).resolution(Resolution::Coarse).max_iterations(100).run(&[mach]).unwrap();
     let p = &polar.points[0];
     let base = base_drag_coefficient(mach) * (internal.base_radius() / internal.body.radius()).powi(2);
     let raw = p.detail.cd_aft.iter().fold(p.detail.cd_nose, |a, c| a + c) / 0.64;
@@ -112,4 +112,18 @@ fn uncertainty_is_reported_only_when_asked() {
     let on = analysis(body()).max_iterations(200).estimate_uncertainty(true).run(&[0.6]).unwrap();
     let u = on.points[0].cd_uncertainty.expect("both levels finite");
     assert!(u.is_finite(), "{u}");
+}
+
+/// A diameter step is the 3D engine's (DESIGN3D item 29): the legacy engine says so instead of meshing it.
+#[test]
+fn the_legacy_engine_refuses_a_diameter_step() {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1 },
+        aft: vec![AftSpec::Tube { length: 0.3 }, AftSpec::Step { aft_diameter: 0.12 }, AftSpec::Tube { length: 0.3 }],
+    };
+    let a = Analysis::new(&spec).unwrap().engine(bowshock_core::Engine::Legacy).backend(Backend::Cpu).resolution(Resolution::Coarse);
+    match a.run(&[0.9]) {
+        Err(Error::Unsupported(why)) => assert!(why.contains("diameter step"), "{why}"),
+        other => panic!("{other:?}"),
+    }
 }

@@ -1,14 +1,38 @@
 use crate::units::{with_unit_scaled, Quantity, UnitSystem};
 use bowshock_core as solver;
 use bowshock_model::{PartKind, RadialKind, Rocket};
-use bowshock_sim::{BodyKind, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle};
+use bowshock_sim::{BodyKind, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle, NOZZLE_EXIT_MACH};
 
 /// Bump when what a stored table means changes (solver, grid level, how the parts are mapped): old tables then read as stale.
-pub(super) const SOLVER_REV: u64 = 4;
+pub(super) const SOLVER_REV: u64 = 5;
+/// The same for a table the 3D engine (`BOWSHOCK_ENGINE=3d`) solved: a separate number, so that a table of one engine is stale to the other, and the legacy keys are unchanged.
+/// At the engine swap this replaces [`SOLVER_REV`] (the legacy engine's tables are then stale, which they are meant to be).
+pub(super) const SOLVER_REV_3D: u64 = 1004;
+/// The lowest Mach number a drag node's wall spacing is sized for on a shared-sizing table ([`super::sizing_mach`], DESIGN3D item 57).
+pub const DRAG_SIZING_MACH_FLOOR: f64 = 1.0;
 /// Relative drag tolerance of the solver's stop rule: a point ends once its total drag varies by less than this over 500
 /// iterations. Measured on the example rocket (coarse grid, RTX 3090, 10 points): about 29 000 iterations in all against about
 /// 82 000 for the default rule, the worst point within 0.39 % of its 12 000-iteration value (the aim is 1 %).
 pub(super) const DRAG_TOLERANCE: f64 = 0.002;
+/// Whether a table's points share one grid, sized for the table's highest Mach number (`Analysis::grid_mach`), instead of one grid
+/// per point sized for its own. Off: A/B on the example table (`perf_2d_table_grid_ab`, coarse grid, RTX 3090) saves 6 % of the wall
+/// time warm and the kernel compile of every point but the first when the cache is cold, but moves Cd by +2.5 % at M 0.1 and +0.7 % at
+/// M 1.0 (base drag; the tolerance is 0.5 %). Turning it on needs a `SOLVER_REV` bump.
+pub(super) const SHARED_GRID: bool = false;
+/// Whether the points of a table of the 3D engine start from the converged field of a neighbouring Mach number (`Analysis::warm_start`) instead of the free stream or the
+/// axisymmetric seed. Off: opt-in with `BOWSHOCK_WARM_START` until the measurements of `DESIGN3D.md` item 59 are taken for the default; turning it on needs a `SOLVER_REV_3D` bump
+/// (the converged points differ within the stop rule's noise).
+pub(super) const WARM_START: bool = false;
+/// Whether the CFD table also solves the jet of the stack's motor and the flight flies its effect on the base ([`POWER_ON_NODES`], DESIGN3D item 58). Off: the flight keeps the
+/// build-up's exit-area correction of the base drag, and the table solves no power-on nodes (no extra cost in the full solve). The solved effect is opposite in sign to that correction
+/// (the base drag rises with the jet on, x2 subsonic) and unvalidated (NASA TP-2005 fails, ISSUES #13), so it is an opt-in of the app (`BOWSHOCK_POWER_ON` set, or this constant): a table
+/// solved with it carries the part, one solved without it does not, and the flight uses the part where it is.
+pub const POWER_ON: bool = false;
+/// Total temperature of the jet (K): the flame temperature of an ammonium-perchlorate composite propellant (2 800-3 300 K) in the air model of the solver.
+pub(super) const JET_TOTAL_TEMPERATURE: f64 = 3000.0;
+/// The Mach numbers a power-on solve takes, where the table has them (they are table nodes, so the power-off solution is there to compare with); a table range that holds none
+/// takes its middle node. The solver's jet changes the base flow, and its effect on the drag is read between these nodes and held beyond them.
+pub(super) const POWER_ON_NODES: [f64; 4] = [0.5, 0.9, 1.3, 2.3];
 /// The Mach range the solver accepts.
 pub const SOLVER_MACH: (f64, f64) = (0.1, 3.0);
 /// The highest altitude the solver's standard atmosphere has (m).
@@ -19,11 +43,30 @@ pub(super) const INTERIOR: [f64; 8] = [0.5, 0.8, 0.9, 1.0, 1.1, 1.3, 1.7, 2.3];
 /// An interior node this close to an end of the range is left out (the end stands for it).
 pub(super) const NODE_GAP: f64 = 0.12;
 /// Bump when what a stored 3D stability solve means changes (solver, grid, how the forces are reduced).
-pub(super) const LIFT_REV: u64 = 2;
-/// The Mach nodes of a 3D stability solve (sparse: each costs two 3D Euler runs); the solve takes those inside the plotted range.
+pub(super) const LIFT_REV: u64 = 5;
+/// [`LIFT_REV`] of the 3D engine (the half domain on the base-wake grid, the base solved, the fins on that grid).
+pub(super) const LIFT_REV_3D: u64 = 1004;
+
+/// The revision of the engine in use: what a stored table's key carries.
+fn solver_rev() -> u64 {
+    if solver::Engine::from_env() == solver::Engine::Solver3 {
+        SOLVER_REV_3D
+    } else {
+        SOLVER_REV
+    }
+}
+
+fn lift_rev() -> u64 {
+    if solver::Engine::from_env() == solver::Engine::Solver3 {
+        LIFT_REV_3D
+    } else {
+        LIFT_REV
+    }
+}
+/// The Mach nodes of a 3D stability solve (sparse: each costs a 3D Euler run); the solve takes those inside the plotted range.
 pub const LIFT_INTERIOR: [f64; 8] = [0.5, 0.8, 0.95, 1.1, 1.3, 1.7, 2.3, 3.0];
 /// The angles of attack (degrees) every node is solved at.
-pub const LIFT_ALPHAS: [f64; 2] = [2.0, 6.0];
+pub const LIFT_ALPHAS: [f64; 1] = [2.0];
 /// The lowest and highest Mach number of the 3D solve.
 pub(super) const LIFT_MACH: (f64, f64) = (0.5, 3.0);
 
@@ -63,6 +106,9 @@ pub struct Plan {
     pub body: solver::BodySpec,
     /// The fin set the solver models, if the rocket has one it can take.
     pub fins: Option<solver::FinSpec>,
+    /// The outline of those fins when it is not the trapezoid of their numbers (an ellipse, a freeform polygon): what the 3D engine meshes; the legacy engine flies the
+    /// equivalent trapezoid.
+    pub outline: solver::FinOutline,
     /// Equivalent sand-grain roughness of the solved walls (m): the mean of the parts' finish roughness weighted by wetted area.
     pub body_roughness: f64,
     /// The vehicle without the solved fin set: what the build-up method still adds (other fin sets, lugs, rail buttons).
@@ -71,12 +117,15 @@ pub struct Plan {
     pub notes: Vec<String>,
     /// Hash of the geometry (the body, the fins and what the build-up adds).
     pub geometry: u64,
+    /// The jet of the stack's motor ([`jet_of`]): what the power-on part of the table is solved with; `None` for a stack without a motor. Not part of the geometry: a new motor makes
+    /// the power-on part stale, not the drag table.
+    pub motor: Option<solver::MotorSpec>,
 }
 
 /// The solver's nose family for the document's, `None` when there is none; the second value says the nose was approximated.
-pub(super) fn nose_shape(shape: bowshock_model::NoseShape) -> Result<(solver::NoseShape, Option<&'static str>), String> {
+pub(super) fn nose_shape(shape: bowshock_model::NoseShape) -> Result<(solver::SharpShape, Option<&'static str>), String> {
     use bowshock_model::NoseShape as M;
-    use solver::NoseShape as S;
+    use solver::SharpShape as S;
     Ok(match shape {
         M::Conical => (S::Cone, None),
         M::TangentOgive => (S::TangentOgive, None),
@@ -88,6 +137,44 @@ pub(super) fn nose_shape(shape: bowshock_model::NoseShape) -> Result<(solver::No
         M::PowerSeries(n) => return Err(format!("the nose is a power series with n = {n:.2}; the solver takes n from 0.5 to 1")),
         M::Elliptical => (S::Power { n: 0.5 }, Some("The elliptical nose is solved as a half-power profile.")),
     })
+}
+
+/// A sharp family as the solver's pointed nose shape.
+fn sharp_nose(shape: solver::SharpShape) -> solver::NoseShape {
+    match shape {
+        solver::SharpShape::Cone => solver::NoseShape::Cone,
+        solver::SharpShape::TangentOgive => solver::NoseShape::TangentOgive,
+        solver::SharpShape::Power { n } => solver::NoseShape::Power { n },
+        solver::SharpShape::Parabolic { k } => solver::NoseShape::Parabolic { k },
+        solver::SharpShape::Haack { c } => solver::NoseShape::Haack { c },
+    }
+}
+
+/// Whether the 3D engine (`BOWSHOCK_ENGINE=3d`) is the one the table is solved with: it follows the fins' real outlines and refuses what its mesher cannot build.
+pub(super) fn three_d() -> bool {
+    solver::Engine::from_env() == solver::Engine::Solver3
+}
+
+/// The outline the 3D engine meshes for the fin set `set` of the document `rocket`: the half ellipse of an elliptical fin, the polygon of a freeform one (found in the
+/// document by its span and thickness), else the trapezoid.
+pub(super) fn fin_outline(rocket: &Rocket, set: &FinSet) -> solver::FinOutline {
+    // a freeform fin is flown as its equivalent trapezoid and says so by its real root extent
+    match (set.planform, set.root_extent.is_some()) {
+        (FinPlanform::Elliptical, _) => solver::FinOutline::Ellipse,
+        (FinPlanform::Trapezoidal, false) => solver::FinOutline::Trapezoid,
+        (FinPlanform::Trapezoidal, true) => rocket
+            .radials()
+            .iter()
+            .find_map(|r| match &r.kind {
+                RadialKind::FreeformFin { points, thickness }
+                    if (r.kind.fin_span().unwrap_or(0.0) - set.span).abs() < 1e-6 && (thickness - set.thickness).abs() < 1e-9 =>
+                {
+                    Some(solver::FinOutline::Polygon(points.clone()))
+                }
+                _ => None,
+            })
+            .unwrap_or(solver::FinOutline::Trapezoid),
+    }
 }
 
 /// A fin set as the solver's fins, or why it cannot be.
@@ -104,6 +191,9 @@ pub(super) fn fin_spec(set: &FinSet, x_base: f64) -> Result<solver::FinSpec, Str
         FinCrossSection::Square => solver::FinProfile::Square,
         FinCrossSection::Rounded => solver::FinProfile::Rounded,
         FinCrossSection::Airfoil => solver::FinProfile::Airfoil,
+        FinCrossSection::DoubleWedge => solver::FinProfile::DoubleWedge,
+        FinCrossSection::Hexagonal(wedge_fraction) => solver::FinProfile::Hexagonal { wedge_fraction },
+        FinCrossSection::Biconvex => solver::FinProfile::Biconvex,
     };
     let spec = solver::FinSpec {
         count: set.count,
@@ -113,10 +203,12 @@ pub(super) fn fin_spec(set: &FinSet, x_base: f64) -> Result<solver::FinSpec, Str
         sweep,
         thickness: set.thickness,
         roughness: set.roughness,
-        root_te_to_base: (x_base - (set.station + set.root_chord)).max(0.0),
+        // the real root of a freeform fin ends where its polygon's root does (the 3D engine meshes the polygon); the legacy engine flies the equivalent trapezoid
+        root_te_to_base: (x_base - if three_d() { set.root_extent.map_or(set.station + set.root_chord, |e| e.1) } else { set.station + set.root_chord })
+            .max(0.0),
         profile,
     };
-    spec.validate().map_err(|e| e.to_string())?;
+    spec.validate_for(solver::Engine::from_env()).map_err(|e| e.to_string())?;
     Ok(spec)
 }
 
@@ -146,6 +238,34 @@ pub(super) fn wetted_mean_roughness(segments: &[bowshock_sim::BodySegment]) -> f
         0.0
     }
 }
+/// The jet of the motor in the lowest stage of `vehicle` for the power-on solve: an air jet (the solver's model, `bowshock_core::MotorSpec`) at [`NOZZLE_EXIT_MACH`] and
+/// [`JET_TOTAL_TEMPERATURE`] whose thrust is the motor's average thrust (impulse over burn time).
+///
+/// The motor files give a case diameter and a thrust curve and no nozzle, so the exit is derived. The static thrust is `F = p_e A_e (1 + gamma M_e^2) - p_sl A_e`; with the exit
+/// matched to sea level (`p_e = p_sl`, how a hobby nozzle is tuned) `A_e = F / (gamma M_e^2 p_sl)`, kept between [`NOZZLE_EXIT_FRACTION`] of the case diameter (`ThrustCurve::nozzle_exit_diameter`, which the flight's base-drag correction takes as well) and inside the base,
+/// and the exit pressure follows from the thrust at that area: `p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)`. The thrust is the motor's static one, so the jet is independent
+/// of the flight's altitude (the solver puts it in the free stream's units: the jet's pressure ratio rises as the rocket climbs). `None` without a motor or a burn.
+pub(super) fn jet_of(vehicle: &Vehicle) -> Option<solver::MotorSpec> {
+    const P_SEA_LEVEL: f64 = 101_325.0;
+    const GAMMA: f64 = 1.4;
+    let motor = vehicle.stages.first()?.motor.as_ref()?;
+    let base = vehicle.body.last()?;
+    let burn = motor.curve.burn_time();
+    let thrust = motor.curve.total_impulse() / burn;
+    if !(thrust.is_finite() && thrust > 0.0 && motor.curve.diameter > 0.0) {
+        return None;
+    }
+    let gm2 = GAMMA * NOZZLE_EXIT_MACH * NOZZLE_EXIT_MACH;
+    let exit_diameter = motor.curve.nozzle_exit_diameter().min(0.9 * 2.0 * base.aft_radius).max(1e-6);
+    let area = std::f64::consts::FRAC_PI_4 * exit_diameter * exit_diameter;
+    Some(solver::MotorSpec {
+        exit_diameter,
+        exit_mach: NOZZLE_EXIT_MACH,
+        exit_pressure_pa: (thrust / area + P_SEA_LEVEL) / (1.0 + gm2),
+        total_temperature_k: JET_TOTAL_TEMPERATURE,
+    })
+}
+
 /// Maps the vehicle of one flying stack of `rocket` (the document supplies the nose family the vehicle rounds to its five) to
 /// what the solver takes. The error says why the geometry cannot be solved at all, with lengths in `units`.
 pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Plan, String> {
@@ -155,10 +275,10 @@ pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Pla
     // contiguous run of segments from the tip.
     let contiguous = segments.windows(2).all(|w| (w[1].station - w[0].aft_station()).abs() < 1e-6);
     if segments.iter().any(|s| s.length <= 1e-9) || !contiguous || segments.first().is_some_and(|s| s.station.abs() > 1e-6) {
-        return Err("pods and strap-ons are bodies beside the axis; the solver takes one axisymmetric stack".to_string());
+        return Err(super::wording::no_pods().to_string());
     }
     if !vehicle.tube_fins.is_empty() {
-        return Err("tube fins (open pod tubes) are bodies beside the axis; the solver takes one axisymmetric stack".to_string());
+        return Err(super::wording::no_tube_fins().to_string());
     }
     let first = segments.first().ok_or("the rocket has no parts")?;
     let BodyKind::Nose(sim_shape) = first.kind else {
@@ -175,21 +295,30 @@ pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Pla
             NoseShape::Parabolic => bowshock_model::NoseShape::PowerSeries(0.5),
         },
     };
-    let (shape, approximated) = nose_shape(model_shape)?;
+    let (base, approximated) = nose_shape(model_shape)?;
     notes.extend(approximated.map(String::from));
+    // The segment's length is the nose as built and its tip radius the (feasible) sphere on it: the solver blunts the sharp family
+    // itself, so the solved profile is the one the model draws.
+    let shape = if first.tip_radius > 0.0 { solver::NoseShape::Blunted { base, tip_radius: first.tip_radius } } else { sharp_nose(base) };
     let nose = solver::NoseSpec { shape, length: first.length, diameter: 2.0 * first.aft_radius };
 
     let mut aft = Vec::new();
     let mut radius = first.aft_radius;
     for s in &segments[1..] {
         if (s.fore_radius - radius).abs() > 5e-4 {
-            let length = |m: f64| with_unit_scaled(m, Quantity::Length, units, 0);
-            return Err(format!(
-                "there is a step in diameter, {} to {}, at {} from the tip; the solver's body is continuous",
-                length(2.0 * radius),
-                length(2.0 * s.fore_radius),
-                length(s.station)
-            ));
+            if three_d() {
+                // the 3D engine meshes a step as a one-cell chamfer (DESIGN3D item 29); a fin root across it is refused with the fin set's reason
+                aft.push(solver::AftSpec::Step { aft_diameter: 2.0 * s.fore_radius });
+                radius = s.fore_radius;
+            } else {
+                let length = |m: f64| with_unit_scaled(m, Quantity::Length, units, 0);
+                return Err(format!(
+                    "there is a step in diameter, {} to {}, at {} from the tip; the legacy solver's body is continuous (the 3D engine takes steps)",
+                    length(2.0 * radius),
+                    length(2.0 * s.fore_radius),
+                    length(s.station)
+                ));
+            }
         }
         match s.kind {
             BodyKind::Nose(_) => return Err("a second nose cone behind the first; the solver takes one".to_string()),
@@ -205,17 +334,34 @@ pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Pla
     // The solver models one fin set: the supported one with the most fin area. The rest, and every lug and rail button, are
     // left to the build-up method, whose drag is added to the table.
     let x_base = segments.last().map_or(0.0, |s| s.aft_station());
-    let mut candidates: Vec<(usize, solver::FinSpec)> = Vec::new();
+    let mut candidates: Vec<(usize, solver::FinSpec, solver::FinOutline)> = Vec::new();
     let mut refused: Vec<String> = Vec::new();
     for (i, set) in vehicle.fin_sets.iter().enumerate() {
         match fin_spec(set, x_base) {
-            Ok(spec) => candidates.push((i, spec)),
+            Ok(spec) => {
+                // the 3D engine's mesher says what it cannot build (a fin that folds the grid, a notched outline): that is the fin set's reason
+                let outline = if three_d() { fin_outline(rocket, set) } else { solver::FinOutline::Trapezoid };
+                let meshed = if three_d() {
+                    solver::Analysis::new(&body)
+                        .map_err(|e| e.to_string())
+                        .and_then(|a| a.fins(spec.clone()).fin_outline(outline.clone()).mesh_check().map_err(|e| e.to_string()))
+                } else {
+                    Ok(())
+                };
+                match meshed {
+                    Ok(()) => candidates.push((i, spec, outline)),
+                    Err(e) => refused.push(e),
+                }
+            }
             Err(e) => refused.push(e),
         }
     }
     let area = |i: usize| f64::from(vehicle.fin_sets[i].count) * vehicle.fin_sets[i].fin_area();
-    let solved = candidates.iter().map(|(i, _)| *i).max_by(|&a, &b| area(a).total_cmp(&area(b)));
-    let fins = solved.and_then(|i| candidates.iter().find(|(j, _)| *j == i).map(|(_, s)| s.clone()));
+    let solved = candidates.iter().map(|(i, _, _)| *i).max_by(|&a, &b| area(a).total_cmp(&area(b)));
+    let (fins, outline) = match solved.and_then(|i| candidates.iter().find(|(j, _, _)| *j == i)) {
+        Some((_, s, o)) => (Some(s.clone()), o.clone()),
+        None => (None, solver::FinOutline::Trapezoid),
+    };
     let mut rest = vehicle.clone();
     rest.stages.clear();
     if let Some(i) = solved {
@@ -229,13 +375,16 @@ pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Pla
         notes.push(format!("Only one fin set is solved; {extra} more come{} from the build-up.", if extra == 1 { "s" } else { "" }));
     }
     if !rest.protuberances.is_empty() {
-        notes.push("Lugs and rail buttons come from the build-up (the solver is axisymmetric).".to_string());
+        notes.push(super::wording::APPENDAGES_NOTE.to_string());
     }
-    if rocket.radials().iter().any(|r| matches!(r.kind, RadialKind::FreeformFin { .. })) {
-        notes.push("Freeform fins are solved as equivalent trapezoids.".to_string());
-    }
-    if vehicle.fin_sets.iter().any(|f| matches!(f.planform, FinPlanform::Elliptical)) && fins.is_some() {
-        notes.push("Elliptical fins are solved as equivalent trapezoids.".to_string());
+    // the legacy engine flies the equivalent trapezoid of an outline; the 3D engine meshes the outline itself
+    if !three_d() {
+        if rocket.radials().iter().any(|r| matches!(r.kind, RadialKind::FreeformFin { .. })) {
+            notes.push("Freeform fins are solved as equivalent trapezoids.".to_string());
+        }
+        if vehicle.fin_sets.iter().any(|f| matches!(f.planform, FinPlanform::Elliptical)) && fins.is_some() {
+            notes.push("Elliptical fins are solved as equivalent trapezoids.".to_string());
+        }
     }
     let body_roughness = wetted_mean_roughness(segments);
     notes.push(if body_roughness > 0.0 {
@@ -244,16 +393,26 @@ pub fn plan(rocket: &Rocket, vehicle: &Vehicle, units: UnitSystem) -> Result<Pla
         "Walls solved smooth (the parts' finish is polished).".to_string()
     });
 
-    let mut plan = Plan { body, fins, body_roughness, rest, notes, geometry: 0 };
+    let mut plan = Plan { body, fins, outline, body_roughness, rest, notes, geometry: 0, motor: jet_of(vehicle) };
     plan.geometry = plan.hash();
     Ok(plan)
 }
 
 impl Plan {
+    /// The jet of the power-on solve in the form a stored table keeps it.
+    pub fn jet(&self) -> Option<bowshock_model::CfdJet> {
+        self.motor.map(|m| bowshock_model::CfdJet {
+            exit_diameter: m.exit_diameter,
+            exit_mach: m.exit_mach,
+            exit_pressure_pa: m.exit_pressure_pa,
+            total_temperature_k: m.total_temperature_k,
+        })
+    }
+
     /// Hash of the geometry the table depends on: the body, the solved fins and what the build-up adds.
     fn hash(&self) -> u64 {
         let mut h = Fnv::new();
-        h.u64(SOLVER_REV);
+        h.u64(solver_rev());
         let n = &self.body.nose;
         match n.shape {
             solver::NoseShape::Cone => h.u64(0),
@@ -261,6 +420,15 @@ impl Plan {
             solver::NoseShape::Power { n } => h.u64(2).f(n),
             solver::NoseShape::Parabolic { k } => h.u64(3).f(k),
             solver::NoseShape::Haack { c } => h.u64(4).f(c),
+            // a blunted nose: its sharp family, then the tip radius (a pointed nose hashes as it always did)
+            solver::NoseShape::Blunted { base, tip_radius } => match base {
+                solver::SharpShape::Cone => h.u64(5),
+                solver::SharpShape::TangentOgive => h.u64(6),
+                solver::SharpShape::Power { n } => h.u64(7).f(n),
+                solver::SharpShape::Parabolic { k } => h.u64(8).f(k),
+                solver::SharpShape::Haack { c } => h.u64(9).f(c),
+            }
+            .f(tip_radius),
         };
         h.f(n.length).f(n.diameter);
         // roughness in micrometres: the micro-unit rounding of `f` would otherwise blur the finishes
@@ -269,10 +437,24 @@ impl Plan {
             match *a {
                 solver::AftSpec::Tube { length } => h.u64(10).f(length),
                 solver::AftSpec::Transition { length, aft_diameter } => h.u64(11).f(length).f(aft_diameter),
+                solver::AftSpec::Step { aft_diameter } => h.u64(12).f(aft_diameter),
             };
         }
         match &self.fins {
             Some(f) => {
+                // a non-trapezoidal outline (3D engine only) is part of the geometry; the trapezoid hashes as it always did
+                match &self.outline {
+                    solver::FinOutline::Trapezoid => {}
+                    solver::FinOutline::Ellipse => {
+                        h.u64(21);
+                    }
+                    solver::FinOutline::Polygon(p) => {
+                        h.u64(22);
+                        p.iter().for_each(|q| {
+                            h.f(q.0).f(q.1);
+                        });
+                    }
+                }
                 h.u64(20).u64(u64::from(f.count)).f(f.root_chord).f(f.tip_chord).f(f.span).f(f.sweep).f(f.thickness).f(f.roughness * 1e6).f(f.root_te_to_base);
                 h.u64(match f.profile {
                     solver::FinProfile::Square => 0,
@@ -280,7 +462,12 @@ impl Plan {
                     solver::FinProfile::Airfoil => 2,
                     solver::FinProfile::DoubleWedge => 3,
                     solver::FinProfile::Custom { .. } => 4,
+                    solver::FinProfile::Hexagonal { .. } => 5,
+                    solver::FinProfile::Biconvex => 6,
                 });
+                if let solver::FinProfile::Hexagonal { wedge_fraction } = f.profile {
+                    h.f(wedge_fraction);
+                }
             }
             None => {
                 h.u64(21);
@@ -316,6 +503,21 @@ pub fn nodes(range: (f64, f64)) -> Option<Vec<f64>> {
     Some(out)
 }
 
+/// Whether the power-on part of the table is asked for ([`POWER_ON`], or `BOWSHOCK_POWER_ON` set): the 3D engine's jet solve and the flight's use of its ratios.
+pub fn power_on_requested() -> bool {
+    POWER_ON || std::env::var_os("BOWSHOCK_POWER_ON").is_some()
+}
+
+/// The Mach numbers of the power-on solve for a table solved at `nodes` ([`POWER_ON_NODES`] among them, else the middle node).
+pub fn power_on_nodes(nodes: &[f64]) -> Vec<f64> {
+    let own: Vec<f64> = POWER_ON_NODES.iter().copied().filter(|m| nodes.iter().any(|n| (n - m).abs() < 1e-9)).collect();
+    if own.is_empty() {
+        nodes.get(nodes.len() / 2).map(|&m| vec![m]).unwrap_or_default()
+    } else {
+        own
+    }
+}
+
 /// The key of a table: the geometry, the altitude that sets the Reynolds number and the Mach nodes.
 pub fn table_key(geometry: u64, altitude: f64, nodes: &[f64]) -> u64 {
     let mut h = Fnv::new();
@@ -349,7 +551,7 @@ pub fn lift_nodes(range: (f64, f64)) -> Option<Vec<f64>> {
 /// The key of a 3D stability solve: the geometry, the Mach nodes and the angles. The altitude is not in it (the solve is Euler).
 pub fn lift_key(geometry: u64, nodes: &[f64]) -> u64 {
     let mut h = Fnv::new();
-    h.u64(LIFT_REV).u64(geometry);
+    h.u64(lift_rev()).u64(geometry);
     nodes.iter().for_each(|m| {
         h.f(*m);
     });

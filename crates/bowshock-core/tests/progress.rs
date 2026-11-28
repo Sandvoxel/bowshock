@@ -2,7 +2,7 @@
 
 use bowshock_core::engine::body_grid::{BaseBody, Body, Nose};
 use bowshock_core::progress::SAMPLE_INTERVAL;
-use bowshock_core::{AftSpec, Analysis, Backend, BackendUsed, BodySpec, Error, FinProfile, FinSpec, NoseShape, NoseSpec, PolarPoint, Progress, Resolution};
+use bowshock_core::{AftSpec, Analysis, Backend, BodySpec, Condition, Error, FinProfile, FinSpec, NoseShape, NoseSpec, Progress, Resolution};
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
 
@@ -74,12 +74,12 @@ fn lift_analysis() -> Analysis {
         root_te_to_base: 0.0,
         profile: FinProfile::Square,
     };
-    Analysis::new(&spec)
+    Analysis::legacy(&spec)
         .unwrap()
         .fins(fins)
         .backend(Backend::Cpu)
         .resolution(Resolution::Coarse)
-        .lift_case_hook(|c| {
+        .case3_hook(|c| {
             let s = &mut c.grid.sting;
             s.n_up = 10;
             s.n_nose = 16;
@@ -94,7 +94,7 @@ fn lift_analysis() -> Analysis {
 #[test]
 fn a_3d_run_reports_its_angle_and_a_break_stops_the_sweep() {
     let (seen, sink) = recorder(Some(3));
-    let result = lift_analysis().on_progress(sink).run_lift(&[2.0], &[2.0, 6.0]);
+    let result = lift_analysis().on_progress(sink).run(&[Condition::new(2.0, 2.0), Condition::new(2.0, 6.0)]);
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 3);
@@ -113,42 +113,5 @@ fn the_gpu_name_is_a_name_or_nothing() {
     if let Some(name) = bowshock_core::gpu_name() {
         assert!(!name.trim().is_empty());
         println!("GPU: {name}");
-    }
-}
-
-#[test]
-fn a_sweep_streams_each_point_before_the_next_starts_and_matches_separate_runs() {
-    #[derive(Debug, PartialEq)]
-    enum Ev {
-        Progress(f64),
-        Point(f64, BackendUsed, Option<String>),
-    }
-    let log = Arc::new(Mutex::new(Vec::new()));
-    let (on_progress, on_point) = (log.clone(), log.clone());
-    let sweep = drag_analysis()
-        .on_progress(move |p: &Progress| {
-            on_progress.lock().unwrap().push(Ev::Progress(p.mach));
-            ControlFlow::Continue(())
-        })
-        .on_point(move |p: &PolarPoint, backend, fallback| {
-            on_point.lock().unwrap().push(Ev::Point(p.mach, backend, fallback.map(str::to_string)));
-        })
-        .run(&[1.5, 0.9])
-        .unwrap();
-
-    let log = log.lock().unwrap();
-    let at = |ev: Ev| log.iter().position(|e| *e == ev).unwrap_or_else(|| panic!("{ev:?} not reported"));
-    let first_of_second = log.iter().position(|e| *e == Ev::Progress(1.5)).expect("the second Mach number reports progress");
-    // points are reported in solve order (ascending Mach), the first one before the second one's first report
-    assert!(at(Ev::Point(0.9, BackendUsed::Cpu, None)) < first_of_second);
-    assert!(at(Ev::Point(0.9, BackendUsed::Cpu, None)) < at(Ev::Point(1.5, BackendUsed::Cpu, None)));
-    assert_eq!(log.iter().filter(|e| matches!(e, Ev::Point(..))).count(), 2);
-
-    // the polar is in input order and each point equals the one of a run on a fresh solver
-    assert_eq!((sweep.points[0].mach, sweep.points[1].mach), (1.5, 0.9));
-    for p in &sweep.points {
-        let alone = drag_analysis().run(&[p.mach]).unwrap();
-        assert_eq!(p.drag, alone.points[0].drag, "Mach {}", p.mach);
-        assert_eq!(p.detail.iterations, alone.points[0].detail.iterations, "Mach {}", p.mach);
     }
 }

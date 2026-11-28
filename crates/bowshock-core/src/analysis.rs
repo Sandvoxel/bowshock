@@ -1,34 +1,42 @@
-//! Mach-sweep analysis of a body: zero-lift drag versus Mach number, on the GPU when one is present.
+//! Analysis of a body over flight conditions: one entry, [`Analysis::run`], takes Mach numbers at zero incidence (the viscous drag
+//! solver) and Mach number and angle of attack pairs (the 3D solver, which gives the normal force and centre of pressure).
 
 use crate::atmosphere::{FlightConditions, SUTHERLAND_S};
 use crate::engine::body_grid::{check_quality, BaseBody, MAX_STRETCHING, MAX_STRETCHING_VISCOUS_J};
-use crate::engine::case::{Case, Jet, Wake};
-use crate::engine::case3::Case3;
+use crate::engine::case::Case;
+use crate::engine::case3::{Case3, Tier, WallFlow};
+use crate::engine::field3::{field3_of_solver, Snapshots3};
 use crate::engine::grid3::Fins3;
+use crate::engine::meshing::Jet;
+use crate::engine::meshing::Wake;
 use crate::engine::numerics::Numerics;
 use crate::engine::result::{PointResult, StopReason};
 use crate::engine::run::run_on;
 use crate::engine::run3::{run3_on, PointResult3};
 use crate::error::Error;
+use crate::field::{Field, FieldSink, FieldTap};
+use crate::field3::Field3;
 use crate::progress::{Progress, ProgressSink};
-use crate::spec::{BodySpec, FinSpec, MotorSpec};
-use bowshock_cfd::gas::GAMMA;
-use bowshock_cfd::solver::{Bc, Solver, Turbulence, Viscous};
+use crate::spec::{BodySpec, FinOutline, FinSpec, MotorSpec};
+use crate::uncertainty::Band;
+use bowshock_cfd::gas3::GAMMA;
+use bowshock_cfd::solver::Solver;
 use bowshock_cfd::solver3::Solver3;
+use bowshock_cfd::sst::{Turbulence, Viscous};
 use bowshock_reference::base_drag::base_drag_coefficient;
 use std::ops::ControlFlow;
-use std::sync::Arc;
 
-/// Lowest and highest Mach number accepted by [`Analysis::run`].
+/// Lowest and highest Mach number of a zero-incidence condition.
 const MACH_RANGE: (f64, f64) = (0.1, 3.0);
-/// Mach range and largest incidence \[deg\] accepted by [`Analysis::run_lift`].
+/// Mach range and largest angle of attack \[deg\] of a condition with an angle of attack.
 const LIFT_MACH_RANGE: (f64, f64) = (0.3, 3.0);
 const LIFT_ALPHA_MAX_DEG: f64 = 15.0;
 
 /// Where a sweep runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Backend {
-    /// The GPU when one is available, otherwise the CPU (reported in [`Polar::fallback`]). A software Vulkan device (llvmpipe) counts as no GPU.
+    /// The GPU when one is available, otherwise the CPU (reported in [`Polar::fallback`]). Luma's CPU backend counts as no GPU.
     Auto,
     /// The CPU solver.
     Cpu,
@@ -46,9 +54,60 @@ pub enum BackendUsed {
     Gpu,
 }
 
+/// Which engine solves a [`Condition`]: hidden until the 3D solver replaces the legacy pair (see [`Analysis::engine`]).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Engine {
+    /// The axisymmetric drag solver at zero incidence, the sting-grid 3D Euler solver at an angle of attack.
+    Legacy,
+    /// The 3D solver on the base-wake grid for both: the one-cell wedge at zero incidence, the sector with fins, the half domain at an angle of attack
+    /// (`analysis/solver3.rs`).
+    Solver3,
+}
+
+impl Default for Engine {
+    fn default() -> Engine {
+        Engine::DEFAULT
+    }
+}
+
+impl Engine {
+    /// THE DEFAULT ENGINE: the one a new [`Analysis`] uses unless `BOWSHOCK_ENGINE` says otherwise (and a machine without a GPU, see [`Engine::from_env`]) and the one an
+    /// [`AnalysisSpec`] without an `engine` key means. The 3D engine since the product moved to it; [`Engine::Legacy`] stays for tests, tools and machines without a GPU.
+    pub const DEFAULT: Engine = Engine::Solver3;
+
+    /// Why [`Engine::from_env`] chose [`Engine::Legacy`] on its own: the default engine is the 3D one, which needs a GPU (a full 3D solve on the CPU takes hours), and
+    /// this machine has none. `None` when `BOWSHOCK_ENGINE` names an engine (then that one runs, GPU or not) or the default engine runs as it is.
+    pub fn no_gpu_fallback() -> Option<&'static str> {
+        let named = std::env::var("BOWSHOCK_ENGINE").is_ok_and(|v| {
+            let v = v.trim();
+            v.eq_ignore_ascii_case("3d") || v.eq_ignore_ascii_case("solver3") || v.eq_ignore_ascii_case("legacy")
+        });
+        (!named && Engine::DEFAULT == Engine::Solver3 && crate::device::gpu_name().is_none())
+            .then_some("No GPU was found, so the faster legacy engine (axisymmetric drag, 3D Euler stability) was used instead of the 3D CFD solver; its drag and stability are less accurate. Set BOWSHOCK_ENGINE=3d to run the 3D solver on the CPU or on a remote GPU.")
+    }
+
+    /// The engine the `BOWSHOCK_ENGINE` environment variable names (`3d` or `solver3`: [`Engine::Solver3`]; `legacy`: [`Engine::Legacy`]; unset or anything else:
+    /// [`Engine::DEFAULT`], or [`Engine::Legacy`] when that is the 3D engine and the machine has no GPU: [`Engine::no_gpu_fallback`] says so): the default of every new
+    /// [`Analysis`], so that the app and the tests can switch without code.
+    pub fn from_env() -> Engine {
+        match std::env::var("BOWSHOCK_ENGINE").as_deref().map(str::trim) {
+            Ok(v) if v.eq_ignore_ascii_case("3d") || v.eq_ignore_ascii_case("solver3") => Engine::Solver3,
+            Ok(v) if v.eq_ignore_ascii_case("legacy") => Engine::Legacy,
+            _ if Engine::no_gpu_fallback().is_some() => Engine::Legacy,
+            _ => Engine::DEFAULT,
+        }
+    }
+}
+
 /// Grid resolution (grid level 0, 1, 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Resolution {
+    /// Grid level 0 with wall functions on the body and the fins and about a quarter of the cells (`Tier::Draft`): the 3D engine's quick option at zero incidence
+    /// with the viscous terms (below Mach 0.8 its safe variant, `Case3::draft_subsonic`); everywhere else (Euler, the angles, the legacy engine) it is [`Resolution::Coarse`].
+    Draft,
     /// Grid level 0.
     Coarse,
     /// Grid level 1.
@@ -60,7 +119,7 @@ pub enum Resolution {
 impl Resolution {
     fn level(self) -> u32 {
         match self {
-            Resolution::Coarse => 0,
+            Resolution::Draft | Resolution::Coarse => 0,
             Resolution::Medium => 1,
             Resolution::Fine => 2,
         }
@@ -73,7 +132,7 @@ impl Resolution {
 pub struct FinDrag {
     /// Skin friction of the fins.
     pub friction: f64,
-    /// Pressure drag of the fins: leading and trailing edges, plus wave drag of a double-wedge section.
+    /// Pressure drag of the fins: leading and trailing edges, plus Ackeret wave drag of the sharp (double-wedge, hexagonal, biconvex) and custom sections.
     pub pressure: f64,
 }
 
@@ -86,13 +145,14 @@ pub struct Drag {
     /// Skin friction, if it was computed.
     pub friction: Option<f64>,
     /// Base drag: from a correlation when `base_modelled`, otherwise from the solver. With a motor it is the base drag of the annulus
-    /// around the nozzle exit only; the jet's thrust is not a drag term.
+    /// around the nozzle exit only; the jet's thrust is not a drag term. NaN at an angle of attack.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "nan_or_f64"))]
     pub base: f64,
     /// `base` comes from a correlation (the inviscid wake gives no physical base pressure).
     pub base_modelled: bool,
     /// Fin drag; `Some` when fins were given.
     pub fins: Option<FinDrag>,
-    /// Total drag: forebody pressure + friction + base + fins (non-finite only for a [`Quality::Failed`] point).
+    /// Total drag: forebody pressure + friction + base + fins (non-finite only for a [`Quality::Failed`] point and at an angle of attack).
     #[cfg_attr(feature = "serde", serde(deserialize_with = "nan_or_f64"))]
     pub total: f64,
 }
@@ -139,18 +199,92 @@ pub enum Warning {
         /// Max - min of the total drag over the averaging windows.
         cd_range: f64,
     },
+    /// The run went unstable and the solver's CFL controller took it back to an earlier state at a lower CFL limit (`rollbacks` times, from `cfl_from` to `cfl_to`
+    /// in the end): the point converged, but on a second attempt at different numerics (see [`PointDetail::rollbacks`]).
+    RestartedAtLowerCfl {
+        /// How many times the run was taken back.
+        rollbacks: usize,
+        /// The CFL limit the run started with.
+        cfl_from: f64,
+        /// The CFL limit of the run that gave the result.
+        cfl_to: f64,
+    },
 }
 
-/// One Mach number of a sweep.
+/// One answer of the solver's CFL controller to an unstable stretch of a run: the run went back to an earlier state (of iteration `restored_to`) with the CFL limit lowered.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Rollback {
+    /// Iteration at which the instability showed.
+    pub iteration: usize,
+    /// Iteration of the state the run went back to.
+    pub restored_to: usize,
+    /// The CFL limit before the answer.
+    pub cfl_before: f64,
+    /// The CFL limit after the answer.
+    pub cfl_after: f64,
+}
+
+/// One flight condition of a run: a Mach number and an angle of attack.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Condition {
+    /// Mach number.
+    pub mach: f64,
+    /// Angle of attack \[deg\]; 0 for the zero-lift drag.
+    pub alpha_deg: f64,
+}
+
+impl Condition {
+    /// The condition at Mach number `mach` and angle of attack `alpha_deg` (degrees).
+    pub const fn new(mach: f64, alpha_deg: f64) -> Condition {
+        Condition { mach, alpha_deg }
+    }
+}
+
+impl From<f64> for Condition {
+    /// A Mach number at zero incidence.
+    fn from(mach: f64) -> Condition {
+        Condition { mach, alpha_deg: 0.0 }
+    }
+}
+
+/// Force coefficients of a point at an angle of attack, on the reference area; lengths in metres. Pressure forces only: the 3D solver
+/// integrates the Euler equations.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Forces {
+    /// Normal force coefficient, positive for positive incidence.
+    pub cn: f64,
+    /// Pitching-moment coefficient about the nose tip, `-cn x_cp / d_ref` (a normal force behind the tip pitches the nose down, so a
+    /// positive CN gives a negative moment), on the reference area and the reference diameter; 0 when `x_cp` is NaN.
+    pub cm: f64,
+    /// Centre of pressure of the normal force, metres from the nose tip (NaN when the normal force vanishes).
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "nan_or_f64"))]
+    pub x_cp: f64,
+    /// Axial force coefficient of the surface pressure (no friction, no base), positive downstream.
+    pub ca: f64,
+}
+
+/// One condition of a run (see [`Analysis::run`]): a Mach number at zero incidence, or at an angle of attack.
+///
+/// At zero incidence the point is the drag solver's: [`PolarPoint::drag`] is complete and `forces` is `None`. At an angle of attack
+/// it is the 3D solver's: `forces` is `Some`, [`Drag::forebody_pressure`] is the pressure axial force of every wall face (body and
+/// fins; no base, no friction), [`Drag::friction`] and [`Drag::fins`] are `None`, [`Drag::base`] and [`Drag::total`] are NaN; the
+/// detail has the iterations, the residual drop and the stop reason, `cd_nose`, `cd_base_solver`, `cp_base` and `y_plus_max` are NaN,
+/// `cd_friction` is 0, `cd_aft` and `wall` are empty, `farfield_dp` is 0 (not measured); there are no warnings and no uncertainty.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PolarPoint {
     /// Mach number of the point.
     pub mach: f64,
-    /// Angle of attack \[rad\]; always 0.0.
-    pub alpha: f64,
+    /// Angle of attack \[deg\].
+    pub alpha_deg: f64,
     /// Drag coefficients.
     pub drag: Drag,
+    /// Normal force, moment, centre of pressure and axial pressure force: `Some` at an angle of attack.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub forces: Option<Forces>,
     /// Solver summary of the point.
     pub detail: PointDetail,
     /// Trust in the point.
@@ -160,6 +294,21 @@ pub struct PolarPoint {
     /// Absolute difference of the total drag to the run at the neighbouring grid level, if [`Analysis::estimate_uncertainty`] was on and
     /// neither point failed.
     pub cd_uncertainty: Option<f64>,
+    /// The 3D engine's band of the total drag: where the true value is expected to lie from the measured terms of [`crate::uncertainty`], one-sided each way
+    /// (the model is high against free flight, the wall temperature pushes the other way). `None` for the legacy engine and for a point without a finite drag.
+    /// [`PolarPoint::cd_uncertainty`] is its larger half.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub cd_band: Option<Band>,
+    /// The 3D engine's band of the centre of pressure [`Forces::x_cp`], in metres from the nose tip: `low` is how far forward the true one may be (the stability margin
+    /// falls by that much), `high` how far aft. `None` for the legacy engine and for a point without a centre of pressure.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub x_cp_band: Option<Band>,
+    /// The final flow field of a zero-incidence point, on the grid its drag was computed on; `Some` only with [`Analysis::keep_fields`].
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub field: Option<Field>,
+    /// The final flow field of a point at an angle of attack (lengths in metres); `Some` only with [`Analysis::keep_fields`].
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub field3: Option<Field3>,
 }
 
 /// Reads an `f64` that a format without NaN (JSON) wrote as `null` back as NaN.
@@ -179,7 +328,8 @@ pub struct PointDetail {
     pub residual_drop_orders: f64,
     /// Why the iteration stopped.
     pub stop_reason: StopReason,
-    /// Pressure drag of the nose.
+    /// Pressure drag of the nose; NaN at an angle of attack.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "nan_or_f64"))]
     pub cd_nose: f64,
     /// Pressure drag of each aft section, one per [`AftSpec`](crate::AftSpec).
     pub cd_aft: Vec<f64>,
@@ -198,6 +348,19 @@ pub struct PointDetail {
     pub y_plus_max: f64,
     /// Largest relative pressure deviation from the free stream at the outer boundaries.
     pub farfield_dp: f64,
+    /// The implicit CFL limit of the run that gave the point (the 3D engine; `None` for the legacy one).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub cfl_limit: Option<f64>,
+    /// How the point was obtained when the run had to be taken back: the answers of the CFL controller in order (empty: the run went through at its first CFL limit).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub rollbacks: Vec<Rollback>,
+}
+
+impl PointDetail {
+    /// How many attempts the point took: the run, and one more for every rollback.
+    pub fn attempts(&self) -> usize {
+        1 + self.rollbacks.len()
+    }
 }
 
 /// Pressure coefficient at one body-surface face.
@@ -212,11 +375,11 @@ pub struct WallCp {
     pub cp: f64,
 }
 
-/// Result of a Mach sweep, in the order of the requested Mach numbers.
+/// Result of [`Analysis::run`], in the order of the requested conditions.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Polar {
-    /// One point per requested Mach number.
+    /// One point per requested condition.
     pub points: Vec<PolarPoint>,
     /// Backend that ran the sweep.
     pub backend: BackendUsed,
@@ -226,10 +389,72 @@ pub struct Polar {
     pub motor_on: bool,
 }
 
+#[cfg(feature = "serde")]
+fn seed_default() -> bool {
+    true
+}
+
+/// The serialisable configuration of an [`Analysis`] ([`Analysis::spec`], [`Analysis::from_spec`]): the dimensional body and every
+/// builder setting except the progress callback. It is what a remote worker needs to rebuild the analysis.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct AnalysisSpec {
+    /// The body of [`Analysis::new`].
+    pub body: BodySpec,
+    /// Reference diameter \[m\] of the coefficients ([`Analysis::reference_diameter`]).
+    pub reference_diameter: f64,
+    /// Equivalent sand-grain roughness \[m\] ([`Analysis::roughness`]).
+    pub roughness_m: f64,
+    /// Grid resolution ([`Analysis::resolution`]).
+    pub resolution: Resolution,
+    /// Wake treatment, `None` for the default ([`Analysis::wake`]).
+    pub wake: Option<Wake>,
+    /// Flight conditions of a viscous analysis ([`Analysis::viscous`]).
+    pub flight: Option<FlightConditions>,
+    /// Fins ([`Analysis::fins`]).
+    pub fins: Option<FinSpec>,
+    /// Motor ([`Analysis::motor`]).
+    pub motor: Option<MotorSpec>,
+    /// Backend ([`Analysis::backend`]).
+    pub backend: Backend,
+    /// Iteration cap ([`Analysis::max_iterations`]).
+    pub max_iterations: Option<usize>,
+    /// Relative drag tolerance ([`Analysis::drag_tolerance`]).
+    pub drag_tolerance: Option<f64>,
+    /// Warm starts ([`Analysis::warm_start`]).
+    pub warm_start: bool,
+    /// Axisymmetric seeding of the finned sectors ([`Analysis::seed_axisymmetric`]); on when absent.
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde", serde(default = "seed_default"))]
+    pub seed_axisymmetric: bool,
+    /// Isothermal wall temperature over the free-stream static temperature ([`Analysis::wall_temperature_ratio`]); `None` (adiabatic walls) when absent.
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub wall_temperature_ratio: Option<f64>,
+    /// Grid-level uncertainty estimate ([`Analysis::estimate_uncertainty`]).
+    pub estimate_uncertainty: bool,
+    /// Keep the final flow field of every point ([`Analysis::keep_fields`]).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub keep_fields: bool,
+    /// Mach number a viscous grid is sized for ([`Analysis::grid_mach`]), `None` for the highest Mach number of each run.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub grid_mach: Option<f64>,
+    /// The outline of the fins ([`Analysis::fin_outline`]); the trapezoid when absent.
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub fin_outline: FinOutline,
+    /// The engine ([`Analysis::engine`]); [`Engine::DEFAULT`] when absent.
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub engine: Engine,
+}
+
 /// Configuration of a sweep over Mach number for one body.
 #[derive(Clone, Debug)]
 pub struct Analysis {
     body: BaseBody,
+    /// The dimensional body description of [`Analysis::new`] (`None` for [`Analysis::from_internal`]).
+    body_spec: Option<BodySpec>,
     /// Nose diameter and reference diameter, in the same unit (metres, or internal units).
     d_nose: f64,
     d_ref: f64,
@@ -247,32 +472,23 @@ pub struct Analysis {
     max_iterations: Option<usize>,
     drag_tolerance: Option<f64>,
     warm_start: bool,
+    seed_axisymmetric: bool,
+    wall_temperature_ratio: Option<f64>,
     estimate_uncertainty: bool,
-    lift_hook: Option<fn(&mut Case3)>,
+    grid_mach: Option<f64>,
+    case3_hook: Option<fn(&mut Case3)>,
     progress: Option<ProgressSink>,
-    lift_sink: Option<LiftSink>,
-    point_sink: Option<PointSink>,
+    keep_fields: bool,
+    field_sink: Option<FieldSink>,
+    field3_sink: Option<Snapshots3>,
+    engine: Engine,
+    fin_outline: FinOutline,
 }
 
-/// Callback that receives each [`LiftPoint`] as it ends, with the backend that ran it and why the GPU was not used (under `Auto`).
-#[derive(Clone)]
-struct LiftSink(Arc<dyn Fn(&LiftPoint, BackendUsed, Option<&str>) + Send + Sync>);
-
-impl std::fmt::Debug for LiftSink {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("LiftSink")
-    }
-}
-
-/// Callback that receives each [`PolarPoint`] of a sweep as it is decided, with the backend that ran it and why the GPU was not used.
-#[derive(Clone)]
-struct PointSink(Arc<dyn Fn(&PolarPoint, BackendUsed, Option<&str>) + Send + Sync>);
-
-impl std::fmt::Debug for PointSink {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("PointSink")
-    }
-}
+mod plausible;
+mod solver3;
+#[doc(hidden)]
+pub use solver3::{release_prefetch, take_facade_timings, warm_runs, FacadeTiming};
 
 /// Free stream of a viscous sweep.
 struct Rans {
@@ -289,6 +505,7 @@ impl Analysis {
     pub fn from_internal(body: BaseBody) -> Analysis {
         Analysis {
             body,
+            body_spec: None,
             d_nose: 1.0,
             d_ref: 1.0,
             dimensional: false,
@@ -303,23 +520,111 @@ impl Analysis {
             max_iterations: None,
             drag_tolerance: None,
             warm_start: false,
+            seed_axisymmetric: true,
+            wall_temperature_ratio: None,
             estimate_uncertainty: false,
-            lift_hook: None,
+            grid_mach: None,
+            case3_hook: None,
             progress: None,
-            lift_sink: None,
-            point_sink: None,
+            keep_fields: false,
+            field_sink: None,
+            field3_sink: None,
+            engine: Engine::Legacy,
+            fin_outline: FinOutline::Trapezoid,
         }
     }
 
-    /// Analysis of a dimensional body (same defaults as [`Analysis::from_internal`]); drag coefficients refer to the largest
+    /// Analysis of a dimensional body (same defaults as [`Analysis::from_internal`], but the engine is [`Engine::from_env`]: the 3D engine needs a dimensional body, an internal one is always the legacy engine's); drag coefficients refer to the largest
     /// cross-section of the body unless [`Analysis::reference_diameter`] says otherwise.
     pub fn new(spec: &BodySpec) -> Result<Analysis, Error> {
         let (body, scale) = spec.to_internal()?;
         let mut a = Analysis::from_internal(body);
+        a.engine = Engine::from_env();
         a.d_nose = scale.d_nose;
         a.d_ref = spec.reference_diameter();
         a.dimensional = true;
+        a.body_spec = Some(spec.clone());
         Ok(a)
+    }
+
+    /// [`Analysis::new`] on the legacy engine, whatever `BOWSHOCK_ENGINE` and the GPU say: what tests and tools that need the legacy engine ask for.
+    #[doc(hidden)]
+    pub fn legacy(spec: &BodySpec) -> Result<Analysis, Error> {
+        Analysis::new(spec).map(|a| a.engine(Engine::Legacy))
+    }
+
+    /// The serialisable description of this analysis: everything but the progress callback (see [`AnalysisSpec`]).
+    /// [`Analysis::from_spec`] rebuilds an analysis that gives the same results, for instance in another process.
+    ///
+    /// Fails for an analysis from [`Analysis::from_internal`] and for one with a fixed numerics or a 3D case hook (test hooks that
+    /// have no serialisable form).
+    pub fn spec(&self) -> Result<AnalysisSpec, Error> {
+        let Some(body) = &self.body_spec else {
+            return Err(Error::Unsupported("only an analysis built from a dimensional BodySpec has a spec".into()));
+        };
+        if self.numerics.is_some() || self.case3_hook.is_some() {
+            return Err(Error::Unsupported("an analysis with fixed numerics or a 3D case hook has no spec".into()));
+        }
+        Ok(AnalysisSpec {
+            body: body.clone(),
+            reference_diameter: self.d_ref,
+            roughness_m: self.roughness_m,
+            resolution: self.resolution,
+            wake: self.wake,
+            flight: self.flight,
+            fins: self.fins.clone(),
+            motor: self.motor,
+            backend: self.backend,
+            max_iterations: self.max_iterations,
+            drag_tolerance: self.drag_tolerance,
+            warm_start: self.warm_start,
+            seed_axisymmetric: self.seed_axisymmetric,
+            wall_temperature_ratio: self.wall_temperature_ratio,
+            estimate_uncertainty: self.estimate_uncertainty,
+            keep_fields: self.keep_fields,
+            grid_mach: self.grid_mach,
+            engine: self.engine,
+            fin_outline: self.fin_outline.clone(),
+        })
+    }
+
+    /// An analysis from its description (without a progress callback: add one with [`Analysis::on_progress`]).
+    pub fn from_spec(spec: &AnalysisSpec) -> Result<Analysis, Error> {
+        let mut a = Analysis::new(&spec.body)?;
+        a.d_ref = spec.reference_diameter;
+        a.roughness_m = spec.roughness_m;
+        a.resolution = spec.resolution;
+        a.wake = spec.wake;
+        a.flight = spec.flight;
+        a.fins = spec.fins.clone();
+        a.motor = spec.motor;
+        a.backend = spec.backend;
+        a.max_iterations = spec.max_iterations;
+        a.drag_tolerance = spec.drag_tolerance;
+        a.warm_start = spec.warm_start;
+        a.seed_axisymmetric = spec.seed_axisymmetric;
+        a.wall_temperature_ratio = spec.wall_temperature_ratio;
+        a.estimate_uncertainty = spec.estimate_uncertainty;
+        a.keep_fields = spec.keep_fields;
+        a.grid_mach = spec.grid_mach;
+        a.engine = spec.engine;
+        a.fin_outline = spec.fin_outline.clone();
+        Ok(a)
+    }
+
+    /// The outline of the fins of [`Analysis::fins`] when it is not the trapezoid of their four numbers (which are then those of the equivalent trapezoid): the 3D
+    /// engine follows it, the legacy engine ignores it. Hidden with the engine.
+    #[doc(hidden)]
+    pub fn fin_outline(mut self, outline: FinOutline) -> Self {
+        self.fin_outline = outline;
+        self
+    }
+
+    /// The engine that solves the conditions (default [`Engine::DEFAULT`], or the one `BOWSHOCK_ENGINE` names). Hidden: tests and the app's switch use it.
+    #[doc(hidden)]
+    pub fn engine(mut self, engine: Engine) -> Self {
+        self.engine = engine;
+        self
     }
 
     /// Reference diameter \[m\] of the drag coefficients (internal units for [`Analysis::from_internal`]).
@@ -331,6 +636,16 @@ impl Analysis {
     /// Grid resolution (default [`Resolution::Medium`]).
     pub fn resolution(mut self, r: Resolution) -> Self {
         self.resolution = r;
+        self
+    }
+
+    /// Mach number a viscous analysis sizes its grid for: the first cell height at the wall (and with it every cell count) follows
+    /// it instead of the highest Mach number of the sweep. Runs of different sweeps with the same `grid_mach` share one grid shape,
+    /// so a table solved point by point (one [`Analysis::run`] per Mach number) builds, and compiles the GPU kernels of, one grid
+    /// instead of one per point. Mach numbers above it get a first cell taller than `y+ = 1`. Default: the highest Mach number of
+    /// each [`Analysis::run`]. No effect on the Euler equations. Must lie in `[0.1, 3.0]`.
+    pub fn grid_mach(mut self, mach: f64) -> Self {
+        self.grid_mach = Some(mach);
         self
     }
 
@@ -361,14 +676,15 @@ impl Analysis {
         self
     }
 
-    /// Edits every 3D case of [`Analysis::run_lift`] after it is built (tests shrink the grid with it).
+    /// Edits every 3D case after it is built (tests shrink the grid with it). The type of the hook is the engine's own case: it changes
+    /// with the engine.
     #[doc(hidden)]
-    pub fn lift_case_hook(mut self, hook: fn(&mut Case3)) -> Self {
-        self.lift_hook = Some(hook);
+    pub fn case3_hook(mut self, hook: fn(&mut Case3)) -> Self {
+        self.case3_hook = Some(hook);
         self
     }
 
-    /// Caps `max_iter` of whichever numerics is used (the 3D iteration cap of [`Analysis::run_lift`] too).
+    /// Caps `max_iter` of whichever numerics is used (the 3D iteration cap of a condition with an angle of attack too).
     pub fn max_iterations(mut self, cap: usize) -> Self {
         self.max_iterations = Some(cap);
         self
@@ -383,18 +699,39 @@ impl Analysis {
         self
     }
 
-    /// Calls `f` with each point of [`Analysis::run_lift`] as soon as its run ends, from the thread that runs the analysis, with the
-    /// backend that ran it and, under [`Backend::Auto`] when the CPU ran because the GPU did not, the reason (as in [`LiftPolar::fallback`]).
-    pub fn on_lift_point(mut self, f: impl Fn(&LiftPoint, BackendUsed, Option<&str>) + Send + Sync + 'static) -> Self {
-        self.lift_sink = Some(LiftSink(Arc::new(f)));
+    /// Keep the final flow field of every point in [`PolarPoint::field`] (zero incidence) or [`PolarPoint::field3`] (angle of attack)
+    /// (default off: a field is far larger than the rest of a point, see [`crate::field`]). The field is the state the reported
+    /// coefficients were integrated from, on the grid of the requested resolution. It does not change the iteration or the result.
+    pub fn keep_fields(mut self, on: bool) -> Self {
+        self.keep_fields = on;
         self
     }
 
-    /// Calls `f` with each point of [`Analysis::run`] as soon as it is decided (after any extended-precision re-run), from the thread
-    /// that runs the analysis, with the backend that ran it and, under [`Backend::Auto`] when the CPU ran because the GPU did not,
-    /// the reason (as in [`Polar::fallback`]). The comparison sweep of [`Analysis::estimate_uncertainty`] is not reported.
-    pub fn on_point(mut self, f: impl Fn(&PolarPoint, BackendUsed, Option<&str>) + Send + Sync + 'static) -> Self {
-        self.point_sink = Some(PointSink(Arc::new(f)));
+    /// Calls `f` with a snapshot of the flow field of the run in flight every `every` solver iterations (rounded up to a multiple of
+    /// [`SAMPLE_INTERVAL`](crate::progress::SAMPLE_INTERVAL); [`SNAPSHOT_INTERVAL`](crate::field::SNAPSHOT_INTERVAL) is a good value
+    /// for a picture that follows the solve), from the thread that runs the analysis, before the progress report of that iteration.
+    /// The CPU backend copies the solver's arrays; the GPU backend reads the state back from the device only at these iterations
+    /// (a viscous run reads it back every `SAMPLE_INTERVAL` iterations for its drag monitor anyway, so a snapshot adds only the
+    /// copy). A snapshot does not change the iteration or the result. The receiver owns the snapshot: keep it short (hand it to a
+    /// channel). Conditions at an angle of attack take no `Field` snapshots: [`Analysis::on_field3`] gives theirs.
+    ///
+    /// Measured on an Apple M1 Max (viscous, Mach 2, the 1.1 m example body, a release build, the GPU backend): every 500 iterations
+    /// cost nothing that the run-to-run spread shows, 18.3 s against 18.2 s for 2 000 iterations on the coarse grid and 8.4 s against
+    /// 8.4 s for 1 000 on the medium one (two runs each). An Euler run on the GPU does not read the state back otherwise and pays one
+    /// read-back per snapshot (not measured).
+    pub fn on_field(mut self, every: usize, f: impl Fn(Field) + Send + Sync + 'static) -> Self {
+        self.field_sink = Some(FieldSink::new(every, f));
+        self
+    }
+
+    /// Calls `f` with a [`Field3`] snapshot of every 3D run (a condition at an angle of attack) in flight every `every` solver iterations
+    /// (rounded up to a multiple of [`SAMPLE_INTERVAL`](crate::progress::SAMPLE_INTERVAL); [`SNAPSHOT_INTERVAL`](crate::field::SNAPSHOT_INTERVAL)
+    /// is a good value), from the thread that runs the analysis; lengths are in metres. The GPU runner downloads the state of the
+    /// device every `SAMPLE_INTERVAL` iterations for the normal-force monitor anyway, so a snapshot adds the conversion to a field (about
+    /// 6 ms for 350 000 cells); the CPU runner reads its own arrays. A snapshot does not change the iteration or the result. The final
+    /// state of a run is not a snapshot: [`Analysis::keep_fields`] keeps it.
+    pub fn on_field3(mut self, every: usize, f: impl Fn(Field3) + Send + Sync + 'static) -> Self {
+        self.field3_sink = Some(Snapshots3::new(every, self.field_scale(), f));
         self
     }
 
@@ -407,17 +744,44 @@ impl Analysis {
         self
     }
 
-    /// Start each Mach number from the converged field of the previous one (default off: measured on the solver, warm-started points
-    /// needed 2-5 times more iterations than cold starts at every Mach spacing from 0.05 to 0.3, and the GPU implicit scheme diverges
-    /// on a warm start to Mach 0.8). A warm-started point that ends `Failed` or `Stalled` is re-run cold, and the point after a `Failed`
-    /// point always starts cold.
+    /// Start each Mach number from the converged field of a neighbouring one (default off). On the legacy engine each point starts from the previous one of the ascending sweep
+    /// (measured on that solver: warm-started points needed 2-5 times more iterations than cold starts at every Mach spacing from 0.05 to 0.3, and the GPU implicit scheme
+    /// diverges on a warm start to Mach 0.8). A warm-started point that ends `Failed` or `Stalled` is re-run cold, and the point after a `Failed` point always starts cold.
+    ///
+    /// On [`Engine::Solver3`] the points of a domain (sector, half domain, wedge) are solved in the order of `engine::warm3::warm_plan` (the points above Mach 0.9 from the highest
+    /// downward, the others from the lowest upward, so each has a converged neighbour), each carried to the new free stream (`engine::warm3::rescale`: velocities with the Mach
+    /// number, the deviations of density and pressure from the free stream with its square, `k` and `omega` kept) and run from there without the first-order start-up and without
+    /// restarting the CFL ramp (at the neighbour's final CFL). The first point of each run of the plan starts as it does without the flag (the axisymmetric seed of a finned sector,
+    /// or the free stream), and so does one whose neighbour failed or did not settle; a warm point that ends `Failed` or `Stalled` is run again that way. Results come back in the
+    /// order asked for. Measurements: `DESIGN3D.md` item 59.
     pub fn warm_start(mut self, on: bool) -> Self {
         self.warm_start = on;
         self
     }
 
+    /// Seed every cold run of a finned sector ([`Engine::Solver3`], zero incidence) with the axisymmetric wedge solution of the same body, Mach number and wall tier (default on):
+    /// the wedge is solved first (single precision on the GPU, at most 3000 iterations, one per Mach number and tier of a sweep), its field is carried to the sector grid and
+    /// the point restarts from it. On the Draft tier it reaches the same coefficients (within 0.2-0.4 % of a long run) in a quarter of the iterations or fewer. A seeded point that
+    /// ends `Failed` or `Stalled` is re-run from the free stream, and a wedge that fails gives a plain cold start. Off: every cold run starts from the free stream. The half domain
+    /// at incidence is not seeded (its seeded runs took more iterations than the cold ones, measured) and neither are points without fins (the wedge itself).
+    pub fn seed_axisymmetric(mut self, on: bool) -> Self {
+        self.seed_axisymmetric = on;
+        self
+    }
+
+    /// Isothermal no-slip walls at `T_w = ratio T_inf` of the free-stream static temperature (`None`, the default: adiabatic walls) in the 3D engine ([`Engine::Solver3`]; the viscous
+    /// terms only). The ghost temperature of the wall is `2 T_w - T`, the wall viscosity `mu(T_w)`, and the law of the wall of the SST treatment takes the density and
+    /// viscosity at the wall temperature (`bowshock_cfd::sst::WallThermal`). The wall spacing of the grid tiers stays that of the adiabatic wall. A cold wall (a model in a
+    /// tunnel or a free-flight range, `ratio` near 1) raises the friction drag by the van Driest factor (about 1.14 at Mach 1.8 and 1.3 at Mach 3, Reynolds number 1e7 on the finless ANF body).
+    /// Needs [`Analysis::viscous`]; `ratio` must be finite and positive.
+    #[doc(hidden)]
+    pub fn wall_temperature_ratio(mut self, ratio: Option<f64>) -> Self {
+        self.wall_temperature_ratio = ratio;
+        self
+    }
+
     /// Also run the sweep one grid level away (`level - 1`, or `level + 1` on the coarsest level) and report the difference of the
-    /// total drag in [`PolarPoint::cd_uncertainty`]. Costs a second sweep.
+    /// total drag in [`PolarPoint::cd_uncertainty`]. Costs a second sweep. The legacy engine only: the 3D engine always reports the bands of [`crate::uncertainty`].
     pub fn estimate_uncertainty(mut self, on: bool) -> Self {
         self.estimate_uncertainty = on;
         self
@@ -465,7 +829,8 @@ impl Analysis {
             let mu = Viscous { re_c, sutherland, turbulence: Turbulence::Sst, wall_i_start: 0, roughness: 0.0 }.mu(t);
             Jet { r_exit: 0.5 * m.exit_diameter / self.d_nose, state: [rho, u, 0.0, p / GAMMA], turb: [k, rho * k / (10.0 * mu)] }
         });
-        Ok(Some(Rans { re_c, sutherland, mach_max: machs.iter().copied().fold(f64::NEG_INFINITY, f64::max), jet }))
+        let mach_max = self.grid_mach.unwrap_or_else(|| machs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+        Ok(Some(Rans { re_c, sutherland, mach_max, jet }))
     }
 
     /// The solver cases of a sweep in ascending Mach order, after the input checks of [`Analysis::run`]; with the Mach numbers' original
@@ -477,6 +842,11 @@ impl Analysis {
         for &m in machs {
             if !(m.is_finite() && (MACH_RANGE.0..=MACH_RANGE.1).contains(&m)) {
                 return Err(Error::InvalidInput(format!("Mach number {m} is outside [{}, {}]", MACH_RANGE.0, MACH_RANGE.1)));
+            }
+        }
+        if let Some(m) = self.grid_mach {
+            if !(m.is_finite() && (MACH_RANGE.0..=MACH_RANGE.1).contains(&m)) {
+                return Err(Error::InvalidInput(format!("grid Mach number {m} is outside [{}, {}]", MACH_RANGE.0, MACH_RANGE.1)));
             }
         }
         if !(self.d_ref.is_finite() && self.d_ref > 0.0) {
@@ -500,6 +870,17 @@ impl Analysis {
         }
         if self.roughness_m > 0.0 && (self.flight.is_none() || !self.dimensional) {
             return Err(Error::InvalidInput("roughness needs Analysis::viscous and a dimensional BodySpec".into()));
+        }
+        if let Some(t) = self.wall_temperature_ratio {
+            if !(t.is_finite() && t > 0.0) {
+                return Err(Error::InvalidInput(format!("wall temperature ratio {t} must be finite and > 0")));
+            }
+            if self.flight.is_none() {
+                return Err(Error::InvalidInput("wall temperature needs Analysis::viscous".into()));
+            }
+            if self.engine != Engine::Solver3 {
+                return Err(Error::Unsupported("an isothermal wall needs the 3D engine (Engine::Solver3)".into()));
+            }
         }
         if let Some(f) = &self.fins {
             f.validate()?;
@@ -540,10 +921,149 @@ impl Analysis {
         Ok(self.prepare(machs)?.2)
     }
 
-    /// Zero-lift drag at each Mach number of `machs` (each in `[0.1, 3.0]`). Each point goes to [`Analysis::on_point`] as soon as it
-    /// is decided, so without an uncertainty estimate the reports and the result agree; with one, the reported points have
-    /// no [`PolarPoint::cd_uncertainty`] (the comparison sweep runs after the primary one).
-    pub fn run(&self, machs: &[f64]) -> Result<Polar, Error> {
+    /// The axisymmetric cases of a sweep as single-cell wedges of the 3D engine (`Case3::wedge`; [`Analysis::viscous`]: the wall-resolved coarse tier of the flow, the
+    /// roughness of [`Analysis::roughness`] on the body, the motor jet of [`Analysis::motor`]), in ascending Mach order, for the validation crates and the gates that drive
+    /// the solver themselves. The base-wake grid only (a sting analysis is `Err`). The numerics are the 3D engine's for a wedge; the numerics overrides of the analysis
+    /// are not applied.
+    #[doc(hidden)]
+    pub fn wedge_cases(&self, machs: &[f64]) -> Result<Vec<Case3>, Error> {
+        if self.wake_used() != Wake::Base {
+            return Err(Error::InvalidInput("the wedge is built on the base-wake grid".into()));
+        }
+        let (order, rans, _) = self.prepare(machs)?;
+        let level = self.resolution.level();
+        order
+            .iter()
+            .map(|&k| {
+                let mut case = Case3::wedge(machs[k], self.body.clone(), level);
+                if let Some(r) = &rans {
+                    let flow = WallFlow { re_c: r.re_c, mach_max: r.mach_max, ks_body: self.roughness_m / self.d_nose, ks_fin: 0.0, sutherland: r.sutherland };
+                    case = case.with_tier(Tier::Coarse(flow));
+                    if let Some(jet) = r.jet {
+                        case = case.with_motor(jet)?;
+                    }
+                }
+                if let Some(tol) = self.drag_tolerance {
+                    case = case.with_drag_tolerance(tol);
+                }
+                if let Some(cap) = self.max_iterations {
+                    case.numerics.max_iter = case.numerics.max_iter.min(cap);
+                }
+                Ok(case)
+            })
+            .collect()
+    }
+
+    /// The grid of the analysis at `mach` with the free stream on it: the state a cold run starts from, as a [`Field`] (iteration
+    /// 0). Builds the grid only; nothing is solved. `mach` is checked like the Mach numbers of [`Analysis::run`].
+    pub fn initial_field(&self, mach: f64) -> Result<Field, Error> {
+        let (_, _, cases) = self.prepare(&[mach])?;
+        let case = &cases[0];
+        let mut s = case.try_build_solver()?;
+        s.u.fill(bowshock_cfd::gas::prim_to_cons(&bowshock_cfd::gas::freestream(mach)));
+        Ok(Field::of_solver(&s, mach, 0, case.wake, self.field_scale()))
+    }
+
+    /// Length of a solver length unit (a nose diameter) in the unit of a [`Field`]'s coordinates: metres for a dimensional body.
+    fn field_scale(&self) -> f64 {
+        if self.dimensional {
+            self.d_nose
+        } else {
+            1.0
+        }
+    }
+
+    /// Solves every flight condition of `conditions` and gives one [`PolarPoint`] per condition, in the order given. This is the only
+    /// solve entry: `run(&[0.5, 0.9])` (a `f64` is a [`Condition`] at zero incidence) is the zero-lift drag over a Mach sweep and
+    /// `run(&[Condition::new(2.0, 4.0)])` the 3D solve at an angle of attack.
+    ///
+    /// * A condition at zero incidence (Mach number in `[0.1, 3.0]`) is the axisymmetric drag solver's: the full [`Drag`], and with
+    ///   [`Analysis::viscous`] the skin friction, the base drag from the solution, the fins and the motor jet. Several of them are a
+    ///   sweep in ascending Mach order ([`Analysis::warm_start`], [`Analysis::estimate_uncertainty`]).
+    /// * A condition at an angle of attack (Mach number in `[0.3, 3.0]`, angle in `(0, 15]` degrees) is the 3D Euler solver's: the
+    ///   normal force, the pitching moment, the centre of pressure and the axial pressure force ([`PolarPoint::forces`]); see
+    ///   [`PolarPoint`] for what the drag of such a point holds. It needs an analysis built with [`Analysis::new`]. The solver
+    ///   integrates the Euler equations on a sting-mounted body with thick fins: [`Analysis::viscous`], roughness, the motor and the
+    ///   wake are ignored, and so are the fin roughness and the fin-drag model. Fins come from [`Analysis::fins`]; the grid level from
+    ///   [`Analysis::resolution`]. The conditions are solved in ascending Mach number, then angle; each Mach number starts cold and its
+    ///   later angles start from the field of the previous one, and a warm point that ends `Failed` or `Stalled` is re-run cold. A
+    ///   point whose run diverged is re-run once with the implicit CFL limit halved.
+    ///
+    /// Under the hidden [`Engine::Solver3`] ([`Analysis::engine`], or `BOWSHOCK_ENGINE=3d`) every condition is the 3D solver's on the base-wake grid instead
+    /// (`analysis/solver3.rs`): the wedge at zero incidence, the sector with fins, the half domain at an angle of attack; Euler only, a viscous request is an
+    /// error. At an angle of attack its [`Drag`] holds the axial force split by surface (the total is [`Forces::ca`]) rather than NaN.
+    ///
+    /// Conditions of both kinds in one call run one after the other: the drag sweep first. The backends are as for
+    /// [`Analysis::backend`]; [`Polar::backend`] is the GPU only if every condition ran on it.
+    pub fn run<C: Into<Condition> + Copy>(&self, conditions: &[C]) -> Result<Polar, Error> {
+        let conditions: Vec<Condition> = conditions.iter().map(|&c| c.into()).collect();
+        self.route(&conditions)
+    }
+
+    /// THE ROUTE: the one place that decides which engine solves which condition, and the only place that knows there are two. With
+    /// [`Engine::Solver3`] it hands every condition to `run_solver3` (`analysis/solver3.rs`) instead: the flip of the default engine, after which the rest of this
+    /// comment is history.
+    /// A
+    /// condition at zero incidence goes to [`Analysis::run_drag`] (the axisymmetric solver), one at an angle of attack to
+    /// [`Analysis::run_lift_points`] (the 3D Euler solver). When one 3D viscous solver does both, this function becomes a single call
+    /// of it and the two paths below are deleted.
+    ///
+    /// Swapping the engine replaces: this function, [`Analysis::run_drag`] with the drag helpers it uses (`prepare`, `case`, `drag`, `point`,
+    /// `detail`, `warnings`, `sweep*`, `Runner`), and the 3D path (`check_lift`, `run_lift_points`, `lift_case`, `lift_point`, `lift_loop`,
+    /// `lift_gpu`, `LiftRunner` and its two runners, `lift_quality`). It keeps the public types ([`Condition`], [`Forces`], [`PolarPoint`] with
+    /// its `alpha_deg`, `forces` and `field3`), the sweep order and the progress, cancel and snapshot contracts: a point at an angle of attack
+    /// is built in `lift_point` (what is NaN there is listed on [`PolarPoint`]), the final `Field3` comes from the runner's state
+    /// (`LiftRunner::field3`) and the live ones from `Case3::snapshots` ([`Snapshots3`]), which a runner calls where it holds the state
+    /// of the grid after a chunk of iterations (`run3_on` and `GpuRunner3::run_on`: three lines each). [`Analysis::case3_hook`] is the tests'
+    /// way to shrink the grid of every 3D case.
+    fn route(&self, conditions: &[Condition]) -> Result<Polar, Error> {
+        if conditions.is_empty() {
+            return Err(Error::InvalidInput("no flight conditions requested".into()));
+        }
+        if let Some(c) = conditions.iter().find(|c| !c.alpha_deg.is_finite()) {
+            return Err(Error::InvalidInput(format!("incidence {} deg is not finite", c.alpha_deg)));
+        }
+        if self.engine == Engine::Solver3 {
+            return self.run_solver3(conditions);
+        }
+        if self.body.segments.iter().any(|s| s.is_step()) {
+            return Err(Error::Unsupported("a diameter step needs the 3D engine (Engine::Solver3); the legacy engine's body is continuous".into()));
+        }
+        let (drag_at, lift_at): (Vec<usize>, Vec<usize>) = (0..conditions.len()).partition(|&k| conditions[k].alpha_deg == 0.0);
+        let lift_conditions: Vec<Condition> = lift_at.iter().map(|&k| conditions[k]).collect();
+        if !lift_conditions.is_empty() {
+            self.check_lift(&lift_conditions)?;
+        }
+        let mut slots: Vec<Option<PolarPoint>> = (0..conditions.len()).map(|_| None).collect();
+        let mut ran: Option<(BackendUsed, Option<String>)> = None;
+        let mut motor_on = false;
+        if !drag_at.is_empty() {
+            let machs: Vec<f64> = drag_at.iter().map(|&k| conditions[k].mach).collect();
+            let polar = self.run_drag(&machs)?;
+            motor_on = polar.motor_on;
+            ran = Some((polar.backend, polar.fallback));
+            for (&k, p) in drag_at.iter().zip(polar.points) {
+                slots[k] = Some(p);
+            }
+        }
+        if !lift_at.is_empty() {
+            let (points, backend, fallback) = self.run_lift_points(&lift_conditions)?;
+            for (&k, p) in lift_at.iter().zip(points) {
+                slots[k] = Some(p);
+            }
+            ran = Some(match ran {
+                None => (backend, fallback),
+                Some((b, f)) if b == backend => (b, f.or(fallback)),
+                Some((_, f)) => (BackendUsed::Cpu, f.or(fallback)),
+            });
+        }
+        let (backend, fallback) = ran.expect("a condition was solved");
+        let points = slots.into_iter().map(|p| p.expect("every condition has a result")).collect();
+        Ok(Polar { points, backend, fallback, motor_on })
+    }
+
+    /// The drag solver's sweep over `machs` (each in `[0.1, 3.0]`, zero incidence).
+    fn run_drag(&self, machs: &[f64]) -> Result<Polar, Error> {
         let (order, rans, cases) = self.prepare(machs)?;
         let level = self.resolution.level();
         let cmp_cases: Option<Vec<Case>> = self.estimate_uncertainty.then(|| {
@@ -554,31 +1074,27 @@ impl Analysis {
             check_grid(&c[0])?;
         }
 
-        let mut primary = |case: &Case, detail: PointResult, backend: BackendUsed, fallback: Option<&str>| {
-            let p = self.point(case.mach, detail);
-            if let Some(sink) = &self.point_sink {
-                (sink.0)(&p, backend, fallback);
+        let (results, backend, mut fallback) = self.sweep_on(&cases, self.backend)?;
+        let cmp_results = match &cmp_cases {
+            Some(c) => {
+                let b = match backend {
+                    BackendUsed::Cpu => Backend::Cpu,
+                    BackendUsed::Gpu => self.backend,
+                };
+                let (r, _, note) = self.sweep_on(c, b)?;
+                if let Some(note) = note {
+                    fallback = Some(format!("uncertainty sweep: {note}"));
+                }
+                Some(r)
             }
-            p
+            None => None,
         };
-        let (mut points, backend, mut fallback) = self.sweep_on(&cases, self.backend, &mut primary)?;
-        if let Some(c) = &cmp_cases {
-            let b = match backend {
-                BackendUsed::Cpu => Backend::Cpu,
-                BackendUsed::Gpu => self.backend,
-            };
-            let (others, _, note) = self.sweep_on(c, b, &mut |_: &Case, r: PointResult, _: BackendUsed, _: Option<&str>| r)?;
-            if let Some(note) = note {
-                fallback = Some(format!("uncertainty sweep: {note}"));
-            }
-            for (p, other) in points.iter_mut().zip(&others) {
-                p.cd_uncertainty = self.uncertainty(p, other);
-            }
-        }
 
+        let mut cmp_iter = cmp_results.map(Vec::into_iter);
         let mut slots: Vec<Option<PolarPoint>> = (0..machs.len()).map(|_| None).collect();
-        for (&k, p) in order.iter().zip(points) {
-            slots[k] = Some(p);
+        for (&k, detail) in order.iter().zip(results) {
+            let other = cmp_iter.as_mut().and_then(Iterator::next);
+            slots[k] = Some(self.point(machs[k], detail, other.as_ref()));
         }
         let points = slots.into_iter().map(|p| p.expect("every Mach number has a result")).collect();
         Ok(Polar { points, backend, fallback, motor_on: self.motor.is_some() })
@@ -607,6 +1123,10 @@ impl Analysis {
         }
         let q = if self.flight.is_some() { (self.d_nose / self.d_ref).powi(2) } else { 1.0 };
         case.progress = self.progress.as_ref().map(|p| p.scaled(q));
+        // Snapshots come from every run; the final field is kept only on the grid of the requested resolution (the uncertainty
+        // sweep runs the neighbouring level, whose drag is not the one reported).
+        let keep = self.keep_fields && level == self.resolution.level();
+        case.fields = (keep || self.field_sink.is_some()).then(|| FieldTap { scale: self.field_scale(), keep, live: self.field_sink.clone() });
         match rans.and_then(|r| r.jet) {
             Some(jet) => case.with_motor(jet),
             None => case,
@@ -634,19 +1154,17 @@ impl Analysis {
         Drag { forebody_pressure: forebody_pressure * q, friction: friction.map(|f| f * q), base: base * q, base_modelled, fins, total }
     }
 
-    /// The public point of a solver result, without an uncertainty estimate (that comes from the comparison sweep, after this one).
-    fn point(&self, mach: f64, detail: PointResult) -> PolarPoint {
+    fn point(&self, mach: f64, mut detail: PointResult, other: Option<&PointResult>) -> PolarPoint {
+        let field = detail.field.take();
         let drag = self.drag(mach, &detail);
         let quality = quality(&detail, &drag);
         let warnings = self.warnings(mach, &detail);
+        let cd_uncertainty = other.and_then(|o| {
+            let od = self.drag(mach, o);
+            (quality != Quality::Failed && self::quality(o, &od) != Quality::Failed).then(|| (drag.total - od.total).abs())
+        });
         let detail = self.detail(&detail);
-        PolarPoint { mach, alpha: 0.0, drag, quality, warnings, cd_uncertainty: None, detail }
-    }
-
-    /// Total-drag difference of `point` to the result `other` of the comparison grid; `None` when either one failed.
-    fn uncertainty(&self, point: &PolarPoint, other: &PointResult) -> Option<f64> {
-        let od = self.drag(point.mach, other);
-        (point.quality != Quality::Failed && quality(other, &od) != Quality::Failed).then(|| (point.drag.total - od.total).abs())
+        PolarPoint { mach, alpha_deg: 0.0, drag, forces: None, quality, warnings, cd_uncertainty, cd_band: None, x_cp_band: None, detail, field, field3: None }
     }
 
     /// Public summary of a solver result: coefficients on the reference area, wall points in metres.
@@ -666,6 +1184,8 @@ impl Analysis {
             wall: d.wall.iter().filter(|w| w.x < x_base).map(|w| WallCp { x: w.x * self.d_nose, r: w.r * self.d_nose, cp: w.cp }).collect(),
             y_plus_max: d.y_plus_max,
             farfield_dp: d.farfield_dp,
+            cfl_limit: None,
+            rollbacks: Vec::new(),
         }
     }
 
@@ -703,49 +1223,27 @@ impl Analysis {
         before.atan() - first.slope.atan() > limit || segs.windows(2).any(|w| w[0].slope.atan() - w[1].slope.atan() > limit)
     }
 
-    /// Sweeps `cases` (ascending Mach) on `backend`; returns the backend used and, under `Auto`, why the GPU was not. `finish` turns
-    /// each final solver result into the sweep's output as soon as the point is decided, with the backend that ran it and why that
-    /// is not the GPU.
-    fn sweep_on<T>(
-        &self,
-        cases: &[Case],
-        backend: Backend,
-        finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T,
-    ) -> Result<(Vec<T>, BackendUsed, Option<String>), Error> {
+    /// Sweeps `cases` (ascending Mach) on `backend`; returns the backend used and, under `Auto`, why the GPU was not.
+    fn sweep_on(&self, cases: &[Case], backend: Backend) -> Result<(Vec<PointResult>, BackendUsed, Option<String>), Error> {
         match backend {
-            Backend::Cpu => Ok((guard(|| self.sweep_cpu(cases, None, finish))?, BackendUsed::Cpu, None)),
-            Backend::Gpu => Ok((guard(|| self.sweep_gpu_required(cases, finish))?, BackendUsed::Gpu, None)),
-            Backend::Auto => self.sweep_auto(cases, finish),
+            Backend::Cpu => Ok((guard(|| self.sweep_cpu(cases))?, BackendUsed::Cpu, None)),
+            Backend::Gpu => Ok((guard(|| self.sweep_gpu_required(cases))?, BackendUsed::Gpu, None)),
+            Backend::Auto => self.sweep_auto(cases),
         }
     }
 
     /// The sweep logic shared by the backends: first point cold; later points warm (when enabled) against the residual peak
-    /// of the most recent cold start; a warm point that ends `Failed` or `Stalled` is re-run cold, and a point after a `Failed`
-    /// point starts cold. Cold points reuse the solver of the earlier points (grid and geometry upload). With a `rescue` backend,
-    /// a point that ends `Failed` or `Stalled` is re-run once on it and kept if that ends better. `backend` and `fallback` say
-    /// what `runner` is, for `finish`.
-    fn sweep<R: Runner<Error = Error>, T>(
-        &self,
-        runner: &R,
-        rescue: Option<&R>,
-        backend: BackendUsed,
-        fallback: Option<&str>,
-        cases: &[Case],
-        finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T,
-    ) -> Result<Vec<T>, Error> {
+    /// of the most recent cold start; a warm point that ends `Failed` or `Stalled` is re-run cold on a fresh solver, and a point
+    /// after a `Failed` point starts cold on a fresh solver.
+    fn sweep<R: Runner<Error = Error>>(&self, runner: &R, cases: &[Case]) -> Result<Vec<PointResult>, Error> {
         let quality_of = |case: &Case, d: &PointResult| quality(d, &self.drag(case.mach, d));
-        let rank = |q: Quality| match q {
-            Quality::Failed => 0,
-            Quality::Stalled => 1,
-            _ => 2,
-        };
-        let mut out: Vec<T> = Vec::with_capacity(cases.len());
+        let mut out: Vec<PointResult> = Vec::with_capacity(cases.len());
         let mut state: Option<R::State> = None;
         let mut r_ref = 0.0;
         let mut previous_failed = false;
         for case in cases {
-            let warm = match &mut state {
-                Some(s) if self.warm_start && !previous_failed => {
+            let warm = match (&mut state, previous_failed) {
+                (Some(s), false) => {
                     let r = runner.warm(s, case, r_ref)?;
                     if r.stop_reason == StopReason::Cancelled {
                         return Err(Error::Cancelled);
@@ -754,171 +1252,86 @@ impl Analysis {
                 }
                 _ => None,
             };
-            let mut result = match warm {
+            let result = match warm {
                 Some(r) => r,
                 None => {
-                    let r = match &mut state {
-                        Some(s) => runner.cold_reuse(s, case)?,
-                        None => {
-                            let (r, s) = runner.cold(case)?;
-                            state = Some(s);
-                            r
-                        }
-                    };
+                    let (r, s) = runner.cold(case)?;
                     r_ref = r.residual_peak;
+                    state = self.warm_start.then_some(s);
                     r
                 }
             };
             if result.stop_reason == StopReason::Cancelled {
                 return Err(Error::Cancelled);
             }
-            let mut accepted_rescue = false;
-            if let Some(rescue) = rescue {
-                let q = quality_of(case, &result);
-                if matches!(q, Quality::Failed | Quality::Stalled) {
-                    let (r, _) = rescue.cold(case)?;
-                    if r.stop_reason == StopReason::Cancelled {
-                        return Err(Error::Cancelled);
-                    }
-                    if rank(quality_of(case, &r)) > rank(q) {
-                        result = r;
-                        accepted_rescue = true;
-                    }
-                }
-            }
-            if accepted_rescue {
-                // the field of the failed or stalled low-precision run is not a start for the next point
-                state = None;
-            }
             previous_failed = quality_of(case, &result) == Quality::Failed;
-            out.push(finish(case, result, backend, fallback));
+            out.push(result);
         }
         Ok(out)
     }
 
-    /// CPU sweep; `fallback` is why the GPU was not used, under `Auto`.
-    fn sweep_cpu<T>(
-        &self,
-        cases: &[Case],
-        fallback: Option<&str>,
-        finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T,
-    ) -> Result<Vec<T>, Error> {
-        self.sweep(&CpuBackend, None, BackendUsed::Cpu, fallback, cases, finish)
+    fn sweep_cpu(&self, cases: &[Case]) -> Result<Vec<PointResult>, Error> {
+        self.sweep(&CpuBackend, cases)
     }
 
     #[cfg(feature = "gpu")]
-    fn sweep_gpu_required<T>(&self, cases: &[Case], finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T) -> Result<Vec<T>, Error> {
-        use bowshock_cfd::gpu::Precision;
-        // a loose drag tolerance is met within f32 round-off; a point that stalls or fails there is re-run in extended precision
-        if self.drag_tolerance.is_some_and(|tol| tol >= 1e-3) {
-            self.sweep(&GpuBackend { prec: Precision::F32 }, Some(&GpuBackend { prec: Precision::Extended }), BackendUsed::Gpu, None, cases, finish)
-        } else {
-            self.sweep(&GpuBackend { prec: Precision::Extended }, None, BackendUsed::Gpu, None, cases, finish)
-        }
+    fn sweep_gpu_required(&self, cases: &[Case]) -> Result<Vec<PointResult>, Error> {
+        self.sweep(&GpuBackend, cases)
     }
 
     #[cfg(not(feature = "gpu"))]
-    fn sweep_gpu_required<T>(&self, _cases: &[Case], _finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T) -> Result<Vec<T>, Error> {
+    fn sweep_gpu_required(&self, _cases: &[Case]) -> Result<Vec<PointResult>, Error> {
         Err(Error::Unsupported("the `gpu` feature is not enabled".into()))
     }
 
     #[cfg(feature = "gpu")]
-    fn sweep_auto<T>(
-        &self,
-        cases: &[Case],
-        finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T,
-    ) -> Result<(Vec<T>, BackendUsed, Option<String>), Error> {
-        let why = match guard(|| self.sweep_gpu_required(cases, finish)) {
+    fn sweep_auto(&self, cases: &[Case]) -> Result<(Vec<PointResult>, BackendUsed, Option<String>), Error> {
+        let why = match guard(|| self.sweep_gpu_required(cases)) {
             Ok(results) => return Ok((results, BackendUsed::Gpu, None)),
             Err(Error::Internal(m)) => m.replacen("solver panicked", "GPU solver panicked", 1),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => format!("GPU unavailable: {e}"),
         };
-        Ok((guard(|| self.sweep_cpu(cases, Some(&why), finish))?, BackendUsed::Cpu, Some(why)))
+        Ok((guard(|| self.sweep_cpu(cases))?, BackendUsed::Cpu, Some(why)))
     }
 
     #[cfg(not(feature = "gpu"))]
-    fn sweep_auto<T>(
-        &self,
-        cases: &[Case],
-        finish: &mut impl FnMut(&Case, PointResult, BackendUsed, Option<&str>) -> T,
-    ) -> Result<(Vec<T>, BackendUsed, Option<String>), Error> {
-        Ok((guard(|| self.sweep_cpu(cases, None, finish))?, BackendUsed::Cpu, None))
+    fn sweep_auto(&self, cases: &[Case]) -> Result<(Vec<PointResult>, BackendUsed, Option<String>), Error> {
+        Ok((guard(|| self.sweep_cpu(cases))?, BackendUsed::Cpu, None))
     }
 }
 
-/// One (Mach, incidence) point of a 3D lift solve; forces on the reference area, lengths in metres.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct LiftPoint {
-    /// Mach number.
-    pub mach: f64,
-    /// Incidence \[rad\].
-    pub alpha: f64,
-    /// Normal force coefficient on the reference area, positive for positive incidence.
-    pub cn: f64,
-    /// Axial force coefficient of the surface pressure (no friction, no base) on the reference area.
-    pub ca_pressure: f64,
-    /// Centre of pressure of the normal force, metres from the nose tip (NaN when the normal force vanishes).
-    #[cfg_attr(feature = "serde", serde(deserialize_with = "nan_or_f64"))]
-    pub x_cp: f64,
-    /// How the run stopped.
-    pub quality: Quality,
-    /// Iterations of the run that produced the point.
-    pub iterations: usize,
-}
-
-/// Result of [`Analysis::run_lift`], ordered by Mach number, then incidence.
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct LiftPolar {
-    /// Points ordered by Mach number, then incidence.
-    pub points: Vec<LiftPoint>,
-    /// Backend that produced the points.
-    pub backend: BackendUsed,
-    /// Under [`Backend::Auto`], why the GPU was not used.
-    pub fallback: Option<String>,
-}
-
-/// Quality of a 3D result: `Failed` on a non-finite state or force, else by stop reason like the 2D facade.
+/// Quality of a 3D result: `Failed` on a non-finite state or force, else by stop reason like the drag solver.
 fn lift_quality(d: &PointResult3) -> Quality {
-    if matches!(d.stop_reason, StopReason::NonFinite | StopReason::Cancelled) || !d.cn.is_finite() || !d.ca.is_finite() {
+    if matches!(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled) || !d.cn.is_finite() || !d.ca.is_finite() {
         return Quality::Failed;
     }
     match d.stop_reason {
         StopReason::ResidualDrop => Quality::Converged,
-        StopReason::CdStationary | StopReason::MeanStationary | StopReason::BasePressureStationary | StopReason::ResidualPlateau => Quality::Stationary,
+        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau => {
+            Quality::Stationary
+        }
         StopReason::MaxIterations => Quality::Stalled,
-        StopReason::NonFinite | StopReason::Cancelled => Quality::Failed,
+        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled => Quality::Failed,
     }
 }
 
+/// The conditions at an angle of attack: the 3D Euler solver (see [`Analysis::run`]). Everything here is replaced with the route.
 impl Analysis {
-    /// Normal force and centre of pressure from a 3D Euler solve, for every Mach number of `machs` (each in `[0.3, 3.0]`) at every
-    /// incidence of `alphas_deg` (each in `(0, 15]` degrees).
-    ///
-    /// Needs an analysis built with [`Analysis::new`]. The 3D solver integrates the Euler equations on a sting-mounted body with thick
-    /// fins: viscous settings ([`Analysis::viscous`]), roughness, the motor and the wake are ignored, and so are the fin roughness and
-    /// the 2D fin-drag model. Fins come from [`Analysis::fins`]; the grid level from [`Analysis::resolution`]. Both slices are sorted
-    /// ascending; the points are ordered by Mach number, then incidence. Each Mach number starts cold; later incidences start from the
-    /// field of the previous one, and a warm point that ends `Failed` or `Stalled` is re-run cold. A point whose run diverged is
-    /// re-run once with the implicit CFL limit halved. Coefficients refer to the reference area, `x_cp` is in metres from the tip.
-    /// Backends as for [`Analysis::run`].
-    pub fn run_lift(&self, machs: &[f64], alphas_deg: &[f64]) -> Result<LiftPolar, Error> {
+    /// The input checks of the 3D path for `conditions`, all at an angle of attack.
+    fn check_lift(&self, conditions: &[Condition]) -> Result<(), Error> {
         if !self.dimensional {
-            return Err(Error::InvalidInput("run_lift needs a dimensional BodySpec (Analysis::new)".into()));
+            return Err(Error::InvalidInput("a condition with an angle of attack needs a dimensional BodySpec (Analysis::new)".into()));
         }
-        if machs.is_empty() || alphas_deg.is_empty() {
-            return Err(Error::InvalidInput("no Mach numbers or incidences requested".into()));
-        }
-        for &m in machs {
-            if !(m.is_finite() && (LIFT_MACH_RANGE.0..=LIFT_MACH_RANGE.1).contains(&m)) {
-                return Err(Error::InvalidInput(format!("Mach number {m} is outside [{}, {}] for a lift solve", LIFT_MACH_RANGE.0, LIFT_MACH_RANGE.1)));
+        for c in conditions {
+            if !(c.mach.is_finite() && (LIFT_MACH_RANGE.0..=LIFT_MACH_RANGE.1).contains(&c.mach)) {
+                return Err(Error::InvalidInput(format!(
+                    "Mach number {} is outside [{}, {}] for a condition with an angle of attack",
+                    c.mach, LIFT_MACH_RANGE.0, LIFT_MACH_RANGE.1
+                )));
             }
-        }
-        for &a in alphas_deg {
-            if !(a.is_finite() && a > 0.0 && a <= LIFT_ALPHA_MAX_DEG) {
-                return Err(Error::InvalidInput(format!("incidence {a} deg is outside (0, {LIFT_ALPHA_MAX_DEG}]")));
+            if !(c.alpha_deg > 0.0 && c.alpha_deg <= LIFT_ALPHA_MAX_DEG) {
+                return Err(Error::InvalidInput(format!("incidence {} deg is outside (0, {LIFT_ALPHA_MAX_DEG}]", c.alpha_deg)));
             }
         }
         if !(self.d_ref.is_finite() && self.d_ref > 0.0) {
@@ -927,24 +1340,36 @@ impl Analysis {
         if let Some(f) = &self.fins {
             f.validate()?;
         }
-        let mut machs = machs.to_vec();
-        machs.sort_by(f64::total_cmp);
-        let mut alphas = alphas_deg.to_vec();
-        alphas.sort_by(f64::total_cmp);
+        Ok(())
+    }
 
-        match self.backend {
-            Backend::Cpu => guard(|| self.lift_cpu(&machs, &alphas, None)),
-            Backend::Gpu => guard(|| self.lift_gpu(&machs, &alphas)),
-            Backend::Auto => {
-                let why = match guard(|| self.lift_gpu(&machs, &alphas)) {
-                    Ok(p) => return Ok(p),
-                    Err(Error::Internal(m)) => m.replacen("solver panicked", "GPU solver panicked", 1),
-                    Err(Error::Cancelled) => return Err(Error::Cancelled),
-                    Err(e) => format!("GPU unavailable: {e}"),
-                };
-                guard(|| self.lift_cpu(&machs, &alphas, Some(&why)))
-            }
+    /// Solves `conditions` (all at an angle of attack, checked by [`Analysis::check_lift`]) on the 3D solver: the points in the order
+    /// of `conditions`, the backend that ran them and, under [`Backend::Auto`], why the GPU was not used.
+    fn run_lift_points(&self, conditions: &[Condition]) -> Result<(Vec<PolarPoint>, BackendUsed, Option<String>), Error> {
+        // solved in ascending Mach number, then angle (stable); results go back to the order asked for
+        let mut order: Vec<usize> = (0..conditions.len()).collect();
+        order.sort_by(|&a, &b| conditions[a].mach.total_cmp(&conditions[b].mach).then(conditions[a].alpha_deg.total_cmp(&conditions[b].alpha_deg)));
+        let sorted: Vec<Condition> = order.iter().map(|&k| conditions[k]).collect();
+        let (solved, backend, fallback) = match self.backend {
+            Backend::Cpu => (guard(|| self.lift_loop(&CpuLift, &sorted))?, BackendUsed::Cpu, None),
+            Backend::Gpu => (guard(|| self.lift_gpu(&sorted))?, BackendUsed::Gpu, None),
+            Backend::Auto => match guard(|| self.lift_gpu(&sorted)) {
+                Ok(p) => (p, BackendUsed::Gpu, None),
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) => {
+                    let why = match e {
+                        Error::Internal(m) => m.replacen("solver panicked", "GPU solver panicked", 1),
+                        e => format!("GPU unavailable: {e}"),
+                    };
+                    (guard(|| self.lift_loop(&CpuLift, &sorted))?, BackendUsed::Cpu, Some(why))
+                }
+            },
+        };
+        let mut slots: Vec<Option<PolarPoint>> = (0..conditions.len()).map(|_| None).collect();
+        for (&k, p) in order.iter().zip(solved) {
+            slots[k] = Some(p);
         }
+        Ok((slots.into_iter().map(|p| p.expect("every condition has a result")).collect(), backend, fallback))
     }
 
     /// Fins of the analysis in nose diameters.
@@ -960,6 +1385,7 @@ impl Analysis {
                 thickness: f.thickness / d,
                 te_to_base: f.root_te_to_base / d,
                 profile: f.profile.clone(),
+                planform: None,
             }
         })
     }
@@ -977,122 +1403,114 @@ impl Analysis {
             case.numerics.max_iter = case.numerics.max_iter.min(cap);
         }
         case.progress = self.progress.as_ref().map(|p| p.scaled((self.d_nose / self.d_ref).powi(2)));
-        if let Some(hook) = self.lift_hook {
+        case.snapshots = self.field3_sink.clone();
+        if let Some(hook) = self.case3_hook {
             hook(&mut case);
         }
         case
     }
 
-    /// Coefficients on the reference area and lengths in metres.
-    fn lift_point(&self, r: &PointResult3) -> LiftPoint {
+    /// The point of the 3D result `r` of the condition `c`, solved on `case` and left in `state`: coefficients on the reference area,
+    /// lengths in metres, the final field when it is kept.
+    fn lift_point<R: LiftRunner>(&self, runner: &R, state: &R::State, case: &Case3, c: Condition, r: &PointResult3) -> Result<PolarPoint, Error> {
         let q = (self.d_nose / self.d_ref).powi(2);
-        LiftPoint {
-            mach: r.mach,
-            alpha: r.alpha,
-            cn: r.cn * q,
-            ca_pressure: r.ca * q,
-            x_cp: r.x_cp * self.d_nose,
-            quality: lift_quality(r),
+        let (cn, ca, x_cp) = (r.cn * q, r.ca * q, r.x_cp * self.d_nose);
+        let cm = if x_cp.is_finite() { -cn * x_cp / self.d_ref } else { 0.0 };
+        let drag = Drag { forebody_pressure: ca, friction: None, base: f64::NAN, base_modelled: false, fins: None, total: f64::NAN };
+        let detail = PointDetail {
             iterations: r.iterations,
-        }
+            residual_drop_orders: r.drop_orders,
+            stop_reason: r.stop_reason,
+            cd_nose: f64::NAN,
+            cd_aft: Vec::new(),
+            cd_friction: 0.0,
+            cd_base_solver: f64::NAN,
+            cp_base: f64::NAN,
+            wall: Vec::new(),
+            y_plus_max: f64::NAN,
+            farfield_dp: 0.0,
+            cfl_limit: None,
+            rollbacks: Vec::new(),
+        };
+        let field3 = if self.keep_fields { Some(runner.field3(state, case, r.iterations, self.field_scale())?) } else { None };
+        Ok(PolarPoint {
+            mach: c.mach,
+            alpha_deg: c.alpha_deg,
+            drag,
+            forces: Some(Forces { cn, cm, x_cp, ca }),
+            quality: lift_quality(r),
+            warnings: Vec::new(),
+            cd_uncertainty: None,
+            cd_band: None,
+            x_cp_band: None,
+            detail,
+            field: None,
+            field3,
+        })
     }
 
-    /// A cold run of `case` on the solver state kept in `state`, or on a new one when there is none yet.
-    fn lift_cold<R: LiftRunner>(runner: &R, state: &mut Option<R::State>, case: &Case3) -> Result<PointResult3, Error> {
-        match state {
-            Some(s) => runner.cold_reuse(s, case),
-            None => {
-                let (r, s) = runner.cold(case)?;
-                *state = Some(s);
-                Ok(r)
-            }
-        }
-    }
-
-    /// Records a finished point and hands it, with the backend that ran it and under `Auto` why that is not the GPU, to the
-    /// [`Analysis::on_lift_point`] callback.
-    fn lift_emit(&self, points: &mut Vec<LiftPoint>, r: &PointResult3, backend: BackendUsed, fallback: Option<&str>) {
-        let p = self.lift_point(r);
-        if let Some(sink) = &self.lift_sink {
-            (sink.0)(&p, backend, fallback);
-        }
-        points.push(p);
-    }
-
-    /// The sweep loop shared by the lift backends: per Mach number a cold first incidence, warm later ones. The solver state (grid,
-    /// GPU buffers) is kept across Mach numbers. A warm point that ends `Failed` or `Stalled` is re-run cold; a cold run that
-    /// diverged is repeated once with the implicit CFL limit halved. `backend` and `fallback` describe the runner for the callback.
-    fn lift_loop<R: LiftRunner>(
-        &self,
-        runner: &R,
-        backend: BackendUsed,
-        fallback: Option<&str>,
-        machs: &[f64],
-        alphas_deg: &[f64],
-    ) -> Result<Vec<LiftPoint>, Error> {
-        let mut points = Vec::with_capacity(machs.len() * alphas_deg.len());
+    /// The sweep loop shared by the 3D backends over `sorted` (ascending Mach number, then angle): per Mach number a cold first angle,
+    /// warm later ones. A warm point that ends `Failed` or `Stalled` is re-run cold; a cold run that diverged is repeated once with
+    /// the implicit CFL limit halved.
+    fn lift_loop<R: LiftRunner>(&self, runner: &R, sorted: &[Condition]) -> Result<Vec<PolarPoint>, Error> {
+        let mut points = Vec::with_capacity(sorted.len());
         let mut state: Option<R::State> = None;
-        for &m in machs {
-            let mut can_warm = false;
-            for &a in alphas_deg {
-                let case = self.lift_case(m, a.to_radians());
-                if can_warm {
-                    if let Some(s) = &mut state {
-                        let r = runner.warm(s, &case)?;
-                        if r.stop_reason == StopReason::Cancelled {
-                            return Err(Error::Cancelled);
-                        }
-                        if matches!(lift_quality(&r), Quality::Converged | Quality::Stationary) {
-                            self.lift_emit(&mut points, &r, backend, fallback);
-                            continue;
-                        }
-                    }
-                }
-                let mut r = Self::lift_cold(runner, &mut state, &case)?;
-                can_warm = true;
-                if r.stop_reason == StopReason::NonFinite {
-                    let mut c = case.clone();
-                    c.numerics.implicit.cfl_max *= 0.5;
-                    r = Self::lift_cold(runner, &mut state, &c)?;
-                    can_warm = false;
-                }
+        let mut state_mach = f64::NAN;
+        for &c in sorted {
+            if c.mach != state_mach {
+                state = None;
+                state_mach = c.mach;
+            }
+            let case = self.lift_case(c.mach, c.alpha_deg.to_radians());
+            if let Some(s) = &mut state {
+                let r = runner.warm(s, &case)?;
                 if r.stop_reason == StopReason::Cancelled {
                     return Err(Error::Cancelled);
                 }
-                if lift_quality(&r) == Quality::Failed {
-                    can_warm = false;
+                if matches!(lift_quality(&r), Quality::Converged | Quality::Stationary) {
+                    points.push(self.lift_point(runner, s, &case, c, &r)?);
+                    continue;
                 }
-                self.lift_emit(&mut points, &r, backend, fallback);
             }
+            let (mut r, mut s) = runner.cold(&case)?;
+            let mut next_warm = true;
+            if r.stop_reason == StopReason::NonFinite {
+                let mut again = case.clone();
+                again.numerics.implicit.cfl_max *= 0.5;
+                (r, s) = runner.cold(&again)?;
+                next_warm = false;
+            }
+            if r.stop_reason == StopReason::Cancelled {
+                return Err(Error::Cancelled);
+            }
+            if lift_quality(&r) == Quality::Failed {
+                next_warm = false;
+            }
+            points.push(self.lift_point(runner, &s, &case, c, &r)?);
+            state = next_warm.then_some(s);
         }
         Ok(points)
     }
 
-    /// CPU backend; `fallback` is why the GPU was not used, under `Auto`.
-    fn lift_cpu(&self, machs: &[f64], alphas_deg: &[f64], fallback: Option<&str>) -> Result<LiftPolar, Error> {
-        let points = self.lift_loop(&CpuLift, BackendUsed::Cpu, fallback, machs, alphas_deg)?;
-        Ok(LiftPolar { points, backend: BackendUsed::Cpu, fallback: fallback.map(str::to_string) })
-    }
-
-    /// GPU backend of [`Analysis::run_lift`] (`machs` and `alphas_deg` validated and sorted): extended precision.
+    /// GPU backend of the 3D path (`sorted` validated and sorted): single precision (`Precision::F32`, within 0.01 % of extended on the ANF table).
     #[cfg(feature = "gpu")]
-    fn lift_gpu(&self, machs: &[f64], alphas_deg: &[f64]) -> Result<LiftPolar, Error> {
-        Ok(LiftPolar { points: self.lift_loop(&GpuLift, BackendUsed::Gpu, None, machs, alphas_deg)?, backend: BackendUsed::Gpu, fallback: None })
+    fn lift_gpu(&self, sorted: &[Condition]) -> Result<Vec<PolarPoint>, Error> {
+        self.lift_loop(&GpuLift, sorted)
     }
 
     #[cfg(not(feature = "gpu"))]
-    fn lift_gpu(&self, _machs: &[f64], _alphas_deg: &[f64]) -> Result<LiftPolar, Error> {
+    fn lift_gpu(&self, _sorted: &[Condition]) -> Result<Vec<PolarPoint>, Error> {
         Err(Error::Unsupported("the `gpu` feature is not enabled".into()))
     }
 }
 
-/// One backend of the 3D lift sweep: a cold run that builds the solver state, a cold run on a state kept from an earlier point
-/// (any Mach number of the sweep: the grid does not depend on it), and a warm run on it.
+/// One backend of the 3D sweep: a cold run that builds the solver state, a warm run on it, and the flow field of a state.
 trait LiftRunner {
     type State;
     fn cold(&self, case: &Case3) -> Result<(PointResult3, Self::State), Error>;
-    fn cold_reuse(&self, state: &mut Self::State, case: &Case3) -> Result<PointResult3, Error>;
     fn warm(&self, state: &mut Self::State, case: &Case3) -> Result<PointResult3, Error>;
+    /// The field of `state` after `iterations` iterations, in units of `scale` metres per nose diameter.
+    fn field3(&self, state: &Self::State, case: &Case3, iterations: usize, scale: f64) -> Result<Field3, Error>;
 }
 
 struct CpuLift;
@@ -1106,14 +1524,12 @@ impl LiftRunner for CpuLift {
         Ok((r, s))
     }
 
-    // the CPU loop restarts only the free stream, so a cold run needs a fresh field
-    fn cold_reuse(&self, s: &mut Solver3, case: &Case3) -> Result<PointResult3, Error> {
-        *s = case.build_solver()?;
-        Ok(run3_on(case, s, false))
-    }
-
     fn warm(&self, s: &mut Solver3, case: &Case3) -> Result<PointResult3, Error> {
         Ok(run3_on(case, s, true))
+    }
+
+    fn field3(&self, s: &Solver3, case: &Case3, iterations: usize, scale: f64) -> Result<Field3, Error> {
+        Ok(field3_of_solver(case, s, iterations, scale))
     }
 }
 
@@ -1125,17 +1541,17 @@ impl LiftRunner for GpuLift {
     type State = crate::engine::gpu3::GpuRunner3;
 
     fn cold(&self, case: &Case3) -> Result<(PointResult3, crate::engine::gpu3::GpuRunner3), Error> {
-        let mut r = crate::engine::gpu3::GpuRunner3::new(case, bowshock_cfd::gpu::Precision::Extended)?;
+        let mut r = crate::engine::gpu3::GpuRunner3::new(case, bowshock_cfd::gpu::Precision::F32)?;
         let p = r.run_on(case, false)?;
         Ok((p, r))
     }
 
-    fn cold_reuse(&self, r: &mut crate::engine::gpu3::GpuRunner3, case: &Case3) -> Result<PointResult3, Error> {
-        r.run_on(case, false)
-    }
-
     fn warm(&self, r: &mut crate::engine::gpu3::GpuRunner3, case: &Case3) -> Result<PointResult3, Error> {
         r.run_on(case, true)
+    }
+
+    fn field3(&self, r: &crate::engine::gpu3::GpuRunner3, case: &Case3, iterations: usize, scale: f64) -> Result<Field3, Error> {
+        Ok(crate::engine::field3::field3_of(case, &r.host.grid, &r.gpu.state_f64()?, iterations, scale))
     }
 }
 
@@ -1165,7 +1581,7 @@ const FARFIELD_DP_FAILED: f64 = 1.0;
 fn quality(d: &PointResult, drag: &Drag) -> Quality {
     let below_vacuum = d.cp_base < -2.0 / (GAMMA * d.mach * d.mach); // false for NaN
     let positive = |x: f64| x > 0.0; // false for NaN
-    if matches!(d.stop_reason, StopReason::NonFinite | StopReason::Cancelled)
+    if matches!(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled)
         || !positive(d.min_rho)
         || !positive(d.min_p)
         || !drag.total.is_finite()
@@ -1176,9 +1592,11 @@ fn quality(d: &PointResult, drag: &Drag) -> Quality {
     }
     match d.stop_reason {
         StopReason::ResidualDrop => Quality::Converged,
-        StopReason::CdStationary | StopReason::MeanStationary | StopReason::BasePressureStationary | StopReason::ResidualPlateau => Quality::Stationary,
+        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau => {
+            Quality::Stationary
+        }
         StopReason::MaxIterations => Quality::Stalled,
-        StopReason::NonFinite | StopReason::Cancelled => Quality::Failed,
+        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled => Quality::Failed,
     }
 }
 
@@ -1187,8 +1605,6 @@ trait Runner {
     type State;
     type Error;
     fn cold(&self, case: &Case) -> Result<(PointResult, Self::State), Self::Error>;
-    /// A cold run on the solver of an earlier point of the same sweep: the grid and the geometry are kept, the field restarts.
-    fn cold_reuse(&self, state: &mut Self::State, case: &Case) -> Result<PointResult, Self::Error>;
     fn warm(&self, state: &mut Self::State, case: &Case, r_ref: f64) -> Result<PointResult, Self::Error>;
 }
 
@@ -1204,30 +1620,13 @@ impl Runner for CpuBackend {
         Ok((r, s))
     }
 
-    fn cold_reuse(&self, s: &mut Solver, case: &Case) -> Result<PointResult, Error> {
-        let same = (s.grid.ni, s.grid.nj) == case.cells()
-            && s.viscous() == case.viscous
-            && s.block().is_some() == (case.wake == Wake::Base)
-            && s.nozzle().map(|z| (z.state, z.turb)) == case.motor.map(|j| (j.state, j.turb));
-        if same {
-            if case.viscous.is_none() {
-                s.cfg.bc = [Bc::Characteristic, case.numerics.outflow, Bc::SlipWall, Bc::Characteristic];
-            }
-        } else {
-            *s = case.try_build_solver()?;
-        }
-        Ok(run_on(case, s, false, None))
-    }
-
     fn warm(&self, s: &mut Solver, case: &Case, r_ref: f64) -> Result<PointResult, Error> {
         Ok(run_on(case, s, true, Some(r_ref)))
     }
 }
 
 #[cfg(feature = "gpu")]
-struct GpuBackend {
-    prec: bowshock_cfd::gpu::Precision,
-}
+struct GpuBackend;
 
 #[cfg(feature = "gpu")]
 impl Runner for GpuBackend {
@@ -1235,16 +1634,9 @@ impl Runner for GpuBackend {
     type Error = Error;
 
     fn cold(&self, case: &Case) -> Result<(PointResult, crate::engine::gpu::GpuRunner), Error> {
-        let mut r = crate::engine::gpu::GpuRunner::new(case, self.prec)?;
+        let mut r = crate::engine::gpu::GpuRunner::new(case, bowshock_cfd::gpu::Precision::Extended)?;
         let run = r.run_on(case, false, None)?;
         Ok((run.result, r))
-    }
-
-    fn cold_reuse(&self, r: &mut crate::engine::gpu::GpuRunner, case: &Case) -> Result<PointResult, Error> {
-        if !r.matches_case(case, self.prec) {
-            *r = crate::engine::gpu::GpuRunner::new(case, self.prec)?;
-        }
-        Ok(r.run_on(case, false, None)?.result)
     }
 
     fn warm(&self, r: &mut crate::engine::gpu::GpuRunner, case: &Case, r_ref: f64) -> Result<PointResult, Error> {
@@ -1289,6 +1681,7 @@ mod tests {
             min_rho: 0.1,
             min_p: 0.1,
             y_plus_max: 1.0,
+            field: None,
         }
     }
 

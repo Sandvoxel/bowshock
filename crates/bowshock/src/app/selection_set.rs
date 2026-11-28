@@ -119,7 +119,6 @@ impl<Id: Copy + Eq> MultiSet<Id> {
     }
 
     /// Selects exactly `ids` (the first is the primary); an empty list selects nothing.
-    #[cfg(test)]
     pub fn set_exact(&mut self, ids: &[Id]) {
         self.only(ids.first().copied());
         for id in ids.iter().skip(1) {

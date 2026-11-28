@@ -1,8 +1,11 @@
 #![allow(unused_must_use)] // The tests drive `update` directly and have no runtime to hand its tasks to.
 
+mod assemblies;
+mod assembly_library;
 mod carry;
 mod commands;
 mod edit;
+mod placing;
 mod pods;
 mod preview;
 mod view;
@@ -23,7 +26,7 @@ use iced::{keyboard, mouse, Point};
 pub(super) fn app() -> (App, [PartId; 3]) {
     let mut app = App::new();
     let ctx = &mut app.ctx;
-    drag::place(ctx, 0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1 });
+    drag::place(ctx, 0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
     drag::place(ctx, 1, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
     drag::place(ctx, 2, PartKind::Transition { length: 0.1, fore_diameter: 0.1, aft_diameter: 0.06 });
     app.after_update();

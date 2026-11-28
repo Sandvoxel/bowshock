@@ -639,11 +639,9 @@ double-float `Array<Df32>`). Supported: `Scheme::Explicit` and `Scheme::Implicit
 `Case`, Euler or RANS: `Backend::Auto` uses it when `luma::default_context()` opens a real GPU (a software Vulkan device counts as none).
 
 The `LazySolver`s are also public (`bowshock_cfd::gpu::{f32s, df32s}::LazySolver`) for the benchmarks and the tests that vary the `Staging` or the loop form
-(`run` = cached `CompiledUntil` loops with the residual recorded, `run_replay` = `iterate_all`, `run_eval` = `eval_all` every iteration).
-`run` keeps one compiled loop per limiter phase, reused while staging and sync interval match and the requested segment fits its capacity.
-Configuration, low-Mach, block, nozzle, scheme and viscous changes invalidate those loops; state resets and CFL-ramp restarts do not.
-Conserved-state downloads stack components into one readback. `read_boundary_into` downloads only the wall/base stencils used by monitoring and force integration; other host cells are unchanged.
-The CPU implicit and SST updates reuse factor, line-solve and field scratch buffers after their first iteration. Rough-wall GPU iterations operate only on the wall strip and never mutate shared geometry arrays.
+(`run` = `iterate_until_all` with the residual recorded, `run_replay` = `iterate_all`, `run_eval` = `eval_all` every iteration).
+The step is traced and its kernels compiled when a run starts, and the free stream and the limiter phase are constants of the traced step, so a
+run after `set_config` with another free stream traces (and, if Luma's program cache misses, compiles) its kernels again, so a sweep point pays the "First call" cost below (0.05 s f32, 0.9 s double-float on a 100x50 cone grid); `run(n)` calls with the same configuration reuse them. [INFERENCE: the cache miss is not measured separately.]
 
 ## What is in it
 
@@ -664,6 +662,7 @@ The CPU implicit and SST updates reuse factor, line-solve and field scratch buff
   wall, central differences with relative step 1e-3 for the characteristic and pressure-outflow far fields), CFL ramp in the loop
   state, defect correction, positivity damping. A 4x4 block is sixteen arrays (`Blk`, with exact 0 / 1 entries that cost nothing);
   the line solves are Luma's `solve_block_tridiagonal` on `[16, ni, nj]` stacks. The left-hand side is f32 in both precisions.
+* Low-Mach preconditioning (`ImplicitParams::low_mach_precond`, `Numerics::viscous` below Mach 1): `P` (Weiss-Smith) replaces `I` in both factors, the defect operator and between the sweeps, dissipation `P |P^-1 A|`, preconditioned pseudo-time step (`gpu/implicit.rs` `LmGpu`, CPU `implicit.rs` `LowMach`). The right-hand side is unchanged. Example drag table (10 viscous points, RTX 3090, df32): 34 050 -> 20 950 iterations, Mach 0.10 14 100 -> 1 200 at the steady CD. Test: `tests/implicit_lowmach.rs` (GPU vs CPU, 1e-3 f32 / 1e-4 df32).
 * `src/gpu/viscous.rs`: `LazySolver::set_viscous` (mirrors `bowshock_cfd::viscous`: Green-Gauss gradients, Sutherland viscosity, the corrected face gradients with the
   ghost-mirror geometry, the viscous face fluxes, the hoop stress, the diffusive time step and the `2 lam I` of the implicit operator).
   `src/gpu/turbulence.rs`: the Menter SST (2003) update (`bowshock_cfd::turbulence`): gradients, blending functions, face data, residual and line
@@ -1140,9 +1139,21 @@ sensor; `sub_iters` defect-correction passes against `I - dt J_i - dt J_j - dt J
 finite-difference Jacobian at the kink of the characteristic branch switch destabilised the GPU left-hand side at CFL ~ 6, ANF M 2.48 nk 48: a far-field corner
 cell lost its pressure and the run froze with a constant residual), slip wall and symmetry planes `T = I - 2 n n^T`, the axis `T = 0` (its faces have no area, so the block that `T` multiplies is zero).
 
+* **Diagonalised line solve (`ImplicitParams::line_solve = LineSolve3::DiagonalCorrected`, selected by `Numerics3::auto`; `Block` is the default of `ImplicitParams::DEFAULT`).** Per cell the factor `I - dt J_d` becomes `T (I + dt delta Lambda) T^-1` (`implicit3/diag3.rs`, GPU `DiagFac3` / `Eig` in `gpu/implicit3.rs`): five scalar tridiagonal solves per line, and one defect-correction pass against the block operator. ANF level 0, f32, `cfl_max` 10, RTX 3090: step 3151 -> 1935 us, same iterations and CN (within 0.01 %) as `Block`, 1.56x to the stop rule. One diagonal pass without the correction settles 0.25 % off at M 0.8 and is not offered. The tangent pair of the eigensystem breaks ties towards the lower axis within 1e-4 on CPU and GPU. **The f64 CPU solver diverges with this scheme at `cfl_max` 10 on the tiny test grid (alpha 0 and -2 at M 2; stable at `cfl_max` 5)**; see ISSUES #20.
 * **`cfl_max` 10 for every Mach number** (`Numerics3::auto`; the 2D value is 30 subsonic / 20 supersonic): the three-factor scheme diverged on the coarse ANF
   grid once the ramp passed about 15 (it did at `cfl_max` 20 and 30; 10 and 5 converge). If a finer grid diverges at 10 as well, drop to 5; the plan's
   last resort is to treat the k direction point-implicit (k Jacobians on the diagonal only).
+* **Stop rule and precision of the facade (overnight A/B, `lift3d --sweep`, ANF level 0, 17 Mach x alpha 2, 6; deltas against the 500-window / 1000-floor
+  rule in df32, which was the default before).** CN settles to 1e-4 within 200 to 300 iterations, so the old window of 500 with a floor of 1000 mostly counted
+  iterations after convergence (13 of 16 points of the example table stopped exactly on the floor). `Numerics3::auto` now uses a **window of 250 with a floor of
+  250** (`window`, `stationary_min_iters`, `warm_min_iters`, knobs `--window/--stat-min/--warm-min` of `lift3d`): table 36 288 -> 21 783 iterations, max |dCN|
+  0.17 % (M 0.966), max |dx_cp| 0.0024 cal; example lift 20 400 -> 12 250 iterations, max |dCN| 0.18 %, |dx_cp| 0.4 mm. A window of 200 fails (0.54 - 0.68 % at
+  M 0.95 / 0.966, where CN cycles by +-0.3 % for 2000+ iterations: a physical-looking limit cycle of the transonic shock, not slow convergence). Not adopted:
+  floor 500 only (-13 % iterations), warm start without restarting the CFL ramp (the ramp is ~115 of the iterations: -3 %), requiring x_cp stationarity
+  (changed nothing), a mean-of-windows rule for the cycling CN (never fired), `cfl_max` 15 (-6 to -9 % iterations, +-0.2 % CN) and 20 (an example point stalls, 1 % CN).
+  The facade's GPU lift path runs **`Precision::F32`** (`analysis.rs`): CN agrees with df32 to 0.007 % and x_cp to 1e-4 cal on the whole table (M 0.8 and 2.0
+  included), 0.02 % on the example; step 4.2 against 5.0 ms. f32 never reaches the 6-order residual drop (plateau near 4.5 orders), so points that used to end
+  `Converged` now end `Stationary` at the first full window.
 
 ## GPU
 
@@ -1187,16 +1198,27 @@ Implicit step, M 2, 2 degrees, second-order from the first iteration, replay of 
 |---|---|---|---|
 |ANF level 0 (187 x 70 x 24, 2 solid boxes), E2, luma before 152c127|314 160|10.26 ms|10.94 ms|
 |ANF level 0, transposed i factor (P1 workaround), luma before 152c127|314 160|4.62 ms|5.36 ms|
-|ANF level 0, luma 152c127, solved in place (current)|314 160|4.22 ms|4.97 ms|
+|ANF level 0, luma 152c127, solved in place (187 x 70 x 24)|314 160|4.22 ms|4.97 ms|
+|ANF level 0 (210 x 70 x 24, 2 solid boxes), before the P2 pass (`d54beda`, current luma)|352 800|3.91 ms|4.75 ms|
+|ANF level 0, P2: lazy blocks in the line solves, flux-difference defect correction (current)|352 800|**3.15 ms**|**4.00 ms**|
+|ANF level 0 on the RTX 3080 Laptop (`remote`), before / after P2|352 800|8.70 / 6.94 ms|10.58 / 8.91 ms|
+|ANF level 1 (385 x 140 x 48, RTX 3090), before / after P2|2 587 200|31.8 / 26.6 ms|37.4 / 32.2 ms|
 |fin-less ogive level 0 (144 x 70 x 24), E2|241 920|-|6.85 ms|
 
 **Layout of the line solves.** Luma's parts solve ran one invocation per line, and along axis 0 the neighbouring lines are `n` elements apart: the 80 loads per
 step did not coalesce (the 1680 i lines of 187 cells: 3.3 ms per solve, against 0.45 ms along axis 1 or 2 on the same data). The P1 workaround assembled and solved
 the i factor on transposed arrays (i solve 0.45 ms, step 10.9 -> 5.4 ms). Luma 152c127 ("contiguous lines always cyclic") solves those lines in place in 0.32 ms
-(`SolveParts` Cyclic, workgroup 128), and the step is faster without the transposes (4.97 against 5.36 ms): the workaround was removed. Profile of one step (df32,
-3090, 4.97 ms, 61 launches): `SolveParts` j 0.81 ms (2 launches), i 0.63 ms (2), k 0.51 ms (2), factor assembly 1.0 ms, three flux kernels 0.53 ms, the rest below
-1 ms. Time to the stop rule on ANF level 0, M 2, 2 degrees (`converge3d`, df32): 345 iterations, 2.2 s; `sub_iters` 1 needs 398 iterations and the same 2.2 s, so it
-stays 2. Launches per step: tiny case explicit 33 (f32) / 30 (df32).
+(`SolveParts` Cyclic, workgroup 128), and the step is faster without the transposes (4.97 against 5.36 ms): the workaround was removed. Time to the stop rule on ANF
+level 0, M 2, 2 degrees (`converge3d`, df32): 345 iterations, 2.2 s; `sub_iters` 1 needs 398 iterations and the same 2.2 s, so it stays 2. Launches per step: tiny
+case explicit 33 (f32) / 30 (df32).
+
+**P2 pass (ISSUES.md #18).** Two changes to the left-hand side of `implicit3.rs`, no change of the result (the ANF sweep M 0.79 / 1.99 / 2.48 at 2 and 6 degrees: same
+iteration counts, CN within 3e-9, x_cp within 4e-9 calibers): the blocks `lo`, `d`, `up` of the three factors are not evaluated (the 75-array assembly kernels,
+0.84 ms, are gone; `SolveParts` computes them from the face matrices where it reads a cell), and the first defect-correction pass is `N_i (X - dU) + N_j (Y - dU)`
+from the intermediates of the solves with the products `N_d z` in flux-difference form (two kernels over the face matrices instead of three block products). Profile of
+one f32 step now (3090, 27 launches, 3.13 ms): the six line solves 2.29 ms (73 %: j 2 x 0.42, k 2 x 0.38, i 0.36 + 0.33), the three face-matrix kernels 0.32 ms, the two
+`N_d z` kernels 0.23 ms, the rest 0.29 ms; the solves are the Luma part (`~/Documents/luma/Temp.md`). Staging stays `Fluxes` (f32 3.15 / `Lines` 3.16 / `Fusion` 3.16 /
+`Split` 3.28 ms; df32 3.99 / 4.98 / 4.98 / 4.04 ms).
 
 ### Run
 
@@ -1205,3 +1227,189 @@ cargo test --release -p bowshock-cfd --lib          # CPU (solver3, implicit3, g
 tools/gpuq/gpuq submit --host local -- cargo test --release -p bowshock-gpu-cases --test euler3d -- --nocapture
 tools/gpuq/gpuq submit --host local -- cargo run --release -p bowshock-validate --example lift3d -- --case anf --level 0 --precision df32 --bench 200
 ```
+
+### The S1 topologies on the GPU (stage S2: `gpu/body3.rs`, `gpu/implicit3.rs`, `tests/s2.rs`, `examples/{bench3,cfl_scan,sector_vs_half}.rs`)
+
+The GPU solver mirrors the CPU `Solver3` on the S1 grids (`Grid3`: per-cell parts, axis runs, `Symmetry::{Half, Sector, Wedge}`) expression by expression:
+
+* **Axis runs** (`Geo3::axis`, one `AxisGeo3` per `AxisRun`): the ghost of the two rows below the axis is the weighted two-source state of `axis3::AxisMap` (`rho`, `u`, `p` weighted, `(v, w)` through the
+  2x2 matrix of each source, a one-source ghost has weight 0 on the second): same cell with `-I` (wedge and even-`N` sector), the mirror cell (half domain), interpolation (odd `N`). The columns of
+  `j = 0` that are not on an axis run keep the slip-wall ghost.
+* **Masks**: `PART_DEAD` cells (upstream of a revolved nose, never updated) are in the update mask but are no walls; solid cells with a part are the walls of the outer-stencil classes and of the force classes.
+* **Wedge** (automatic from `Symmetry::Wedge`, `LazySolver3::{skip_k, no_dt_k, k_wall_flux, k_src}`): the flux through the two k planes is the cell's own pressure on the face normal `[0, p n, 0]`, no `L_k` in the
+  time step (`MinDirection`: `2 min(l_i, l_j)`), no k line, and the 2D-style pressure-source block `dt/V (A1 n1 - A0 n0) dp` on the diagonal of the j factor (`factor3`, applied in `n_apply3`, so
+  that the `DiagonalCorrected` defect carries it as on the CPU).
+* **Forces on the device** (`set_wall_faces`, `wall_forces`): the wall faces of `run3::wall_faces` (class, cells `a`, `b`, `k = d0 / (d1 - d0)`, weights) as arrays, the wall pressure `p_a + k (p_a - p_b)`,
+  the class sums (all faces and the faces up to the base station) as masked reductions, one download of `6 n_classes` numbers every 50 iterations; the stop rule monitors `ca` for the wedge, a sector and a
+  half domain at zero incidence. No state download in a run.
+
+Checks (`cargo test --release -p bowshock-gpu-cases --test s2`, through gpuq, `max |dU| / (1 + |U|)` against the f64 `Solver3` on tiny grids, 30 iterations explicit / block, 20 diagonal, targets of
+`euler3d.rs`): wedge (M 0.5, 2), base half domain at 2 degrees, sectors N = 4 and 3 (`nk` 6, 7): explicit f32 1.6e-6 - 2.0e-5 / df32 6e-13 - 1e-13 (the one-cell wedge amplifies the f32 round-off, target 5e-5 there),
+block 7.9e-7 - 3.9e-5 / 1.9e-8 - 7.2e-8, diagonal 5.6e-7 - 2.0e-5 / 2.3e-8 - 5.2e-8; the device forces equal the host `wall_forces` (class by class, all faces and cut) to 1e-13 (df32) and 3.8e-5 (f32).
+
+**`cfl_max` on the wedge** (`cfl_scan`, Euler base-wake grid of the example rocket 156 x 76 x 1, the facade stop rule, GPU f32 `Block`; the CPU f64 gives the same iteration counts and `ca` to 4 digits):
+
+|Mach|`cfl_max` 5|10|20|50|
+|---|---|---|---|---|
+|2|400 it|350|350|350 (`ca` 0.30036 / 0.30036 / 0.30035 / 0.30052)|
+|0.9|1750|1050|8000 (cap, `ca` 0.1625)|8000 (cap, 0.1951)|
+
+`DiagonalCorrected` is non-finite at iteration 72-88 at every `cfl_max`, on the CPU as on the GPU (ISSUES.md #24); the gates run the wedge with `Block`. `cfl_max` 10 stays the default (above it the transonic M 0.9 point
+does not settle).
+
+**Gates** (`BOWSHOCK_WEDGE_BACKEND=gpu cargo test --release -p bowshock-core --test wedge_gates -- --ignored --nocapture gate_w1 gate_w4`, through gpuq; the runner is `tests/wedge_gates/gpu.rs`): 99 PASS, 4 FAIL.
+G-W1: all Euler base cases within 2 % except `table-euler-M0.90` (cd_total 0.17052 against 0.17480, -2.4 %; the CPU wedge gives the same 0.17052 as the GPU) and the M 0.5 cases, which the 2D reference ran to its
+iteration cap and the gate does not gate. G-W4: the four cones, the two ogives, the transonic smoke case and the subsonic base case pass; the two subsonic smoke cases fail only on the name of the stop reason
+(`CdStationary` of the 3D stop rule against the 2D `ResidualDrop`), their numbers pass. The medium cones and the level-1 ogive end on the plateau rule after 8000 iterations at 3-4 orders (their coefficients are within the band).
+
+**Sector against half domain** (`sector_vs_half`, GPU f32, level 0 of the Army-Navy Basic Finner at zero incidence, sector `nk` 6 against the half domain with the cell count that replicates it; total drag
+coefficient on `pi/4`; cell width = angle of one azimuthal cell, `theta_span / nk`):
+
+|N|Mach|sector (cells, width)|half (cells, width)|sector total (fins / nose)|half total (fins / nose)|d total|
+|---|---|---|---|---|---|---|
+|4|2|210 x 70 x 6, 7.50 deg|210 x 70 x 22, 8.18 deg|0.48227 (0.37873 / 0.10343), 350 it|0.48947 (0.38631 / 0.10300), 350 it|-1.47 %|
+|4|0.8|same|same|0.68853, **8000 it, not converged**|0.73496, 600 it|-6.32 % (sector not settled)|
+|3|2|210 x 70 x 6, 10.00 deg|210 x 70 x 17, 10.59 deg|0.34467 (0.24147 / 0.10309), 350 it|0.34616 (0.24330 / 0.10270), 350 it|-0.43 %|
+|3|0.8|same|same|0.51824 (0.50205 / 0.01630), 800 it|0.53448 (0.51851 / 0.01589), 600 it|-3.04 %|
+
+The 1 % band is met only by N = 3 at M 2. At M 2 the nose differs by +0.4 % (sector larger) and the fins by -2.0 % (N = 4) and -0.75 % (N = 3); the polygon bias of the revolved cells at these widths
+(`1 - sin(dtheta)/dtheta` = 0.3 % at 7.5 deg, 0.5 % at 10 deg) would make the sector smaller, not larger, so it does not explain the nose. [INFERENCE: the fin difference is the discretisation at the fin, a half
+cell with a mirror on the symmetry plane against a full layer cell, see `wedge.rs::sector_vs_half`; not isolated.] The N = 4, M 0.8 sector does not settle (iteration cap); at M 0.8 the half domains need 600 iterations.
+
+**Performance** (`bench3`, Euler `Scheme3::Implicit`, M 2, `cfl_max` 10, replay after 20 warm-up iterations, best of 3, RTX 3090, one process per row; us per step, kernel launches / GPU us in brackets; the wedge, sector
+and ANF grids are the S1 meshes: `Case3::wedge` on the example table's Mach 3 grid, `Case3::sector` of the Army-Navy Basic Finner with 18 cells over `[0, pi/4]`, the lift half domain):
+
+|grid|cells|f32 block|f32 diagonal|df32 block|df32 diagonal|
+|---|---|---|---|---|---|
+|wedge 156 x 140 x 1|21 840|357 (22 / 372)|186 (30 / 216), diverges|547 (23 / 567)|382 (31 / 413), diverges|
+|sector 210 x 70 x 18|264 600|2 627 (27 / 2 552)|1 559 (38 / 1 542)|3 277 (28 / 3 235)|2 237 (39 / 2 218)|
+|ANF half domain 210 x 70 x 24|352 800|3 168 (27 / 3 171)|1 953 (38 / 1 945)|4 040 (28 / 4 033)|2 820 (39 / 2 766)|
+|device memory, wedge (MiB)||97|119|187|133|
+|device memory, sector (MiB)||969|907|1 134|1 076|
+|device memory, ANF (MiB)||1 161|907|1 326|1 076|
+
+The diagonal wedge rows are timed with `--allow-nonfinite` (the step cost does not depend on the values). The Euler wedge table of the example rocket (`gpu_euler_wedge_table_perf`: the ten Mach numbers of the
+fixture's `table-euler` on their own grids, each from the free stream, `Block`, `cfl_max` 10, the facade stop rule): df32 (the precision of the 2D table) 6.8 s and 5 900 iterations, f32 8.5 s and 9 850 iterations
+(M 0.1 needs 5 150 in f32: the stationarity of `ca` is judged at the round-off of the sums), against 16.6 s and 55 264 iterations of the 2D Euler table (ref2d.json; its M 0.5 and M 0.9 points ran to 10 000 / 13 500
+iterations). cd_total against the 2D table: within 0.32 % at M 0.8, 1, 1.1, 1.3, 1.7, 2.3, 3; M 0.1 +0.91 % (df32) / -0.13 % (f32); M 0.9 -2.45 %; M 0.5 -16 % (the 2D point ran to its iteration cap, see G-W1).
+
+Device memory of the sector in f32 with the diagonal scheme against its size (`nk` 6, 18, 36, 72; 147 840 / 443 520 / 887 040 / 1 774 080 cells): 453 / 963 / 1 765 / 3 493 MiB, about 1.96 kB per cell and
+0.18 GB fixed: the Euler step alone needs 2.3 kB per cell with the block scheme and df32 3.0 kB, more than the 0.6-1.0 kB of DESIGN3D E, and a 1.7 M-cell half domain is 3.5 GB before any viscous or SST array.
+`tools/gpuq/gpumem -- CMD` measures any command the same way.
+
+### The 3D viscous kernels on the GPU (stage S5a: `gpu/viscous3.rs`, `tests/s5a_visc.rs`)
+
+Port of `viscous3.rs` (read its module header: the ghost in the plane of the face, the reflected gradient across symmetry planes, the wall ghost `(rho, -u, -v, -w, p)`, the eddy viscosity of a no-slip face
+`2 mu_t,w - mu_t`), expression by expression, kernel level only (not in `GpuSolver3`'s step yet; `GpuSolver3::set_viscous` builds the host data, `LazySolver3::viscous_probe3` runs the kernels on a given padded state):
+
+* `VGeo3`: the host-built face data of the three families (`face_dirs`: `e`, `1/d`, flux mask `d != 0`; `face_cells`: the Green-Gauss mask, the ghost and wall flags of each side, no-slip), uploaded once.
+  The wall mask (`face_cells` sides, solid and dead cells) is the update mask of S2, so a dead cell is no flux and no wall of its own; the solver's state arrays are read through the padded record `w` of `assign_ghosts3`.
+* `viscous_cells3` (the cell pass: Sutherland `mu = T sqrt(T) (1 + S) / (T + S) / re_c` and the Green-Gauss gradient as per-face contributions `0.5 (phi_c + phi_neighbour) n A` of the three families, the wall
+  side being the wall ghost), `viscous_fluxes3` (the face pass: ghost-selected side states and cell data, the reflected gradient `R G R` written into the two symmetry slabs of each family by region assigns, the compact
+  face gradient, the flux `[tau.n, u.tau.n + kappa grad T.n]`), `viscous_residual3`, `diffusion_rates3`, `lambda_pass3` and `wall_tractions3`: the viscous force by wall class `[Fx, Fz, Mz]` as masked
+  reductions of the same fluxes the mean flow sees (`-sigma Fv.n[1..4] A` per no-slip face, one download of `3 n_classes` numbers), next to the pressure forces.
+
+Tests (`cargo test --release -p bowshock-gpu-cases --test s5a_visc`, through gpuq): the same padded primitive state, solid mask, symmetry sides, `mu_t` and `mu_t,w` into the CPU `viscous3` and the GPU, every output
+compared (`max |gpu - cpu| / max |cpu|`) on a skewed box with three solid blocks (one a dead block), the one-cell wedge and the fin sectors N = 4 and 3, laminar and with eddy viscosity, symmetry planes in `k` (and `j`
+on the box): f32 at most 7e-6 (the wedge cell gradient; every other quantity 1e-6 or below), df32 at most 4e-13 (cell gradient, flux, spectral radius, diffusion rate, residual, wall forces).
+
+Kernels alone (`bench3 --viscous`, one evaluation of the laminar viscous residual of the current state: cell pass, the three face families, the residual, the face spectral radii; padded state evaluated beforehand;
+RTX 3090): wedge 156 x 140 x 1 f32 7 launches / 53 us, df32 7 / 249 us; sector 210 x 70 x 18 (264 600 cells) f32 7 / 238 us, df32 9 / 884 us (the implicit Euler steps of the table above are 186-357 us and
+1.6-2.6 ms). Device memory of the process with the viscous face data allocated: wedge 123 / 209 MiB (f32 / df32, step 97 / 187), sector 969 / 1 150 MiB (step 969 / 1 134). One fusion cut, `viscous3.rs:304`
+(the face energy flux): `1537 inlined operations > 1536` (f32; df32 adds two `recomputations of an expression cost more than storing it` cuts); harmless here (one extra launch). [INFERENCE: a `cache()` of the
+face gradient record removes it; not tried, for S5b to decide with the whole step in view.]
+
+### The 3D SST update on the GPU (stage S5a: `gpu/turbulence3.rs`, `tests/s5a_turb.rs`)
+
+Port of `turbulence3.rs` (written by the `GpuTurb3` agent in the worktree `gpu3d-turb`, merged), kernel level only: `TurbModel3<N>` with `Sst3` (`N` = 2; the lists of scalars are written for `N` as on the CPU), `wall_state_pass3`
+(Reichardt inversion with its fixed 8 Newton steps, the Aupoix state with its fixed 16 steps, per-cell `ks`; run on the gathered wall cells only, `take` / `put`: in df32 the transcendental iterations on all cells cost
+as much as the rest of the update), `scalar_gradients3`, `blends3`, `face_data3`, `cell_terms3` (four `staged3` groups), `solve_and_update3` (the three scalar tridiagonal line solves of Luma's parts solver, one launch per
+direction, no k line when `skip_k`, solid rows identity, a ghost that follows its cell adds nothing to the diagonal) and `turbulence_update3`; the wall distance is computed on the host (`walldist3`) and uploaded.
+`LazySolver3::turbulence_probe3` runs the stages on the CPU `TurbIn` and returns every stage; the geometry is a standalone `TGeo3` (`VFace3.noslip` of the viscous geometry gives the wall cells).
+
+Tests (`--test s5a_turb`, through gpuq; a jittered box with a solid block, the same box with symmetry planes, a y+ sweep 0.2-300 with rough cells, the tiny wedge, the tiny sector; each stage against the CPU,
+relative to its own largest value, floor 1e-3, gradient normwise): f32 worst: wall state 3.2e-5, gradients 5.8e-6, F1 and X 3.3e-5, face data 9.9e-6, R and d0 7.0e-6, line coefficients 2.3e-7, new `k`, `omega` 8.4e-6, `mu_t` 1.2e-5;
+df32 worst: 1.2e-12 (wall state), 1.4e-13, 1.6e-12, 4.9e-13, 4.9e-13, 1.3e-14, **1.1e-5** (`k`, `omega` after the line solves) and **8.1e-6** (`mu_t`): Luma's tridiagonal parts solver takes `f32` arrays only, so `dphi` is
+f32-accurate in both precisions and `mu_t` inherits it (it acts as pseudo-time damping; the fixed point `R = 0` is the same). The df32 target 1e-8 is therefore asserted at 5e-5 for those two rows; iterative refinement
+is the way to a true df32 solve (not done).
+
+Kernels alone (`turbulence_profile3`, best of 20 after warm-up, `Staging::Fluxes`, RTX 3090, other agents' jobs share the GPU: single runs came out up to 5x slower): wall-state pass / update, wedge-like 156 x 140 x 1:
+f32 27 launches 0.09 ms / 16 launches 0.087 ms, df32 27 / 0.24 ms, 17 / 0.164 ms; sector 210 x 70 x 18: f32 27 / 0.14 ms, 17 / 0.83 ms, df32 27 / 0.35 ms, 18 / 1.53 ms. No fusion cuts under `Fluxes`; under
+`Staging::Fusion` the update is 2-10x slower (f32 1.8 ms wedge-like, 1.3 ms sector; df32 6.9 ms, 7-12 ms) with the usual `1537 inlined operations > 1536` cuts. Device memory with them allocated is not measured separately.
+
+CPU findings of the port: `scalar_gradients` took the cell as its own face neighbour (`hi as usize ^ 1`: every scalar gradient about zero, the ghosts never entered); fixed in this tree, `phys3d` takes the same
+one-line fix. The GPU runs every kernel on all cells and ends each stage with a select to the CPU's solid-cell values; at rest the Newton `0/0` is `u_tau = 0`; `hypot` is `m sqrt(1 + (n/m)^2)` (no `hypot` for `Df32`);
+the arguments of F1 and F2 are capped at 1e3 as in the 2D `turbulence.rs`; the probe clamps the wall distance (inf in solid cells) and sanitises solid-cell primitives (the solver's padded array must stay finite there).
+**Reading `lowmach5.rs` (S5a item 5; the block path is implemented in S5b, the diagonal one is not and stalls on the CPU too): what the GPU block and diagonal paths needed.** `P = I + kappa a g^T` is rank one in conservative variables
+(`kappa = 1/U_r^2 - 1/c^2`, `a = (1, u, v, w, H)`, `g = (gamma - 1)(q^2/2, -u, -v, -w, 1)`, `U_r = clamp(|u|, ur_min, c)`, `kappa = 0` and so `P = I` where `U_r = c`: no branch is needed), so `P x` costs a dot product
+and five multiply-adds per cell, never a 25-array block.
+
+* **Block path** (`gpu/implicit3.rs`): (1) `factor3`: the diagonal starts from `P` instead of `Blk5::eye()` (25 products `kappa a_i g_j`, added like the wedge source block of S2); (2) `implicit_step3`, `approx_factor3_parts`: the
+  sweeps become `(P - dt J_i) X = dt R`, `(P - dt J_j) dU = P X`, `(P - dt J_k) dU = P dU`, i.e. a `P` application between the three solves; (3) `n_apply3` / the defect residual use `P dU` instead of `dU`
+  (`b - (P - dt J_i - dt J_j - dt J_k) dU0`); (4) the face dissipation `abs_jacobian_f5` becomes `abs_jacobian_pc3`: the Roe state, `M = P^-1 A`, three entropy-fixed `|lambda|` (`u_n`, `u' +- c'`), the
+  quadratic polynomial in `M` and `P |M|`: three more 5x5 products per face and direction (`Blk5::mm` has the lazy `E::{Z, O, A}` algebra for it; `P` and `P^-1` are `I + rank one`, so two of the three products
+  are rank-one updates), with the unchanged shock-sensor blend towards the Rusanov `lambda I`; (5) `pseudo_dt3`: `|u'| + c'` of `precond_speeds` for `|u_n| + c`. `ur_min` is a host constant of the free stream
+  (`LowMach::for_freestream`). [INFERENCE: the face-matrix assembly grows by about the cost of `abs_jacobian`; the fusion limits of that kernel are not measured here.]
+* **Diagonal path** (`diag_factor3`, `diag_du3`): the per-cell eigensystem `T` of `A` is replaced by `eig_pc5` (closed form: `R`, `L` and `L P^-1`; the first sweep applies
+  `L P^-1`, the later ones `L`), the scalar coefficients take `lam_pc5` for the Jacobian eigenvalues and `face_dis_pc5` (`roe_eigs_pc5`, the shock blend kept as the scalar `t lambda`) for the dissipation. The defect pass is
+  the block operator with `P`, so the whole block list above is needed for the diagonal scheme too; the diagonal scheme only adds `eig_pc5` and the scalar eigenvalues. The wedge-wide fact of S2 stays: `DiagonalCorrected`
+  diverges on the wedge (ISSUES #24), so the wedge starts on the block path, where the low-Mach `P` and the wedge source block both live in the diagonal of the j factor (`factor3`).
+* **Luma**: nothing new is needed (`sqrt`, division, the tangent-vector rule `tangents` shared with `diag3`; the GPU `Eig` of `diag_factor3` has the same `cons_to_char` / `char_to_cons` shape); `P` enters the boundary
+  treatment nowhere (ghost Jacobian blocks unchanged), as the CPU module says. The explicit low-Mach flux correction of `body3.rs` (`cfg.low_mach`) is independent of it.
+
+### The viscous / SST step on the GPU (stage S5b: `gpu/{rans3,implicit3,body3,turbulence3}.rs`, `tests/s5b.rs`, `examples/{plates_gpu,bench3,setup_cache}.rs`, `GpuRunner3::new_rans`)
+
+`GpuSolver3::from_host` takes a `Solver3` with `set_viscous_with` (laminar or SST) and runs the whole viscous iteration on the device, the order of `solver3/rans.rs`: cell pass (gradients, `mu`), SST wall state, viscous
+face fluxes, inviscid fluxes, `res = -(1/V) sum S (F - Fv)` (`rans3.rs: residual3`), the diffusive terms in the pseudo-time step, the implicit step, the SST update with the residual evaluation and the first-stage `dt` (explicit)
+or the start-of-step evaluation (implicit). `State3` is ten arrays (`U` x5, residual norm, CFL, `k`, `omega`, `mu_t`; one-element placeholders without SST) so the turbulence state rides the lazy loop. Ported with it:
+
+* **Boundaries**: the no-slip solid side `(rho, -u, -v, -w, p)` of every fluid/solid face (also in the MUSCL stencil), `diag(1, -1, -1, -1, 1)` in the ghost Jacobian; the `i = ni` static-pressure outflow (analytic
+  Jacobian); the `j = 0` columns of `Grid3::wall_j0` (the body surface of a grid without solid cells under it) are no-slip in a viscous run (ghost layers and ghost Jacobian by column mask); the `k` mirror ghost of a wedge is
+  the host's, and the **swirl projection** of the wedge residual (`res_v, res_w -= (res_v cos - res_w sin)(cos, -sin)`, `th = theta_span / 2`) is applied after the viscous divergence.
+* **Implicit step**: `2 lam_f I` on the dissipation of every face (`lambda_pass3`), the diffusive terms in `pseudo_dt3` (`no_dt_k` drops the k term of a wedge), `Block` only: the viscous diagonal path and the diagonal +
+  low-Mach path are refused by `from_host` (`Unsupported`; the CPU diagonal + `P` stalls, the diagonal on a wedge diverges: ISSUES #24).
+* **Low-Mach preconditioning, block path** (`ImplicitParams::low_mach_precond`): `P` of every cell from the f32 primitives (`p_cells3`, rank one, identity in solid cells), `P` in the diagonal block, between the sweeps
+  (`approx_factor3_parts`: two factors on a wedge, `P` between them only), in the defect (`b - (sum_d A_d - (nd - 1) P) dU`; the first defect `N_i (X - dU) + N_j (Y - dU)` is unchanged, `N_d = A_d - P`), `P |P^-1 A|` as the face
+  dissipation (`abs_jacobian_pc_f5`: `P^-1 A` and `P` as rank-one updates, the Newton-form polynomial through the entropy-fixed `|u_n|`, `|u' +- c'|`, shock blend towards the plain Rusanov `lambda I`), `|u'| + c'` in
+  `pseudo_dt3`. The explicit flux correction (`cfg.low_mach`) was already on the device.
+* **Wall treatment** (CPU 8484d6f .. e9ed05a): Reichardt + bump law, `k` cap, law strain at smooth wall cells with the speed **tangential** to the cell's no-slip faces of the law class (`wall_speed_at3`: `|u - (u.e) e|`, largest
+  over the faces; the `i` faces count only with `law_i_walls`, a cell with only `i` walls is a plain wall cell: speed 0, no law strain, no `k` cap: `TGeo3.wall_ns/wall_e/wall_counted`, built on the host from `face_dirs`).
+* **Forces**: `GpuRunner3::wall_forces` adds the shear of the no-slip faces, reduced on the device (`TractionFace3`: class, direction, face index, sign, area, `x`; `viscous_wall_forces`), to the pressure force of its
+  class (`WallForces::shear`, `[all faces, faces up to the base station]` like the pressure; the base wall's shear included as on the CPU); the monitor of the stop rule is the total `ca`; `y_plus_report`
+  (host, once per run) fills `PointResult3::y_plus_max` and `cp_base`.
+* **Runner**: `GpuRunner3::new(case, prec)` runs a `Case3::viscous` case (the host solver comes from `cache3::shared()` with `set_viscous_with` applied); `run_on` takes `Block` unless the case asks for the
+  diagonal solve explicitly (the diagonal default of `Numerics3::implicit_for(true)` blows up on the finned M 3 / 6 degree half domain at `cfl_max` 10 and 5, is stable at 3, and Block is stable; ISSUES #24) and
+  feeds the mean-stationary rule (chunks of 10 iterations after `mean_from`).
+* **Motor jet** (CPU b71420f, `Solver3::set_jet`): `LazySolver3::new_with_jet` marks the `Part::Jet` cells solid and not wall (`wall` mask, `LGeo3`), the exit-face stencil is `(jet, jet, p0, p1)`
+  (`SolidFaces3::{ja, jb}`, `solid_fluxes3`), the implicit factor sees the padded jet state with no wall ghost, no wall Jacobian and no sub-diagonal block, the viscous side of the exit reads the jet
+  cell's own data (`VFace3.ghost` false for `SideKind::Jet`; `jet_fix_cell3`: the gradient of the fluid cell behind the exit; `mu(T_jet)` is the cell pass's own; `jet_fix_turb3`: `k`, `omega`,
+  `mu_t = rho_jet k / omega` re-stored after every turbulence update, which zeroes solid cells), `set_state` / `set_jet` keep the jet cells at the jet state (a reset, a warm start at another Mach number).
+
+Tests (`tests/s5b.rs`, through gpuq, 10 x 8 x 6 skewed box with a no-slip block and a dead block, 30 iterations from the free stream, `max |dU| / (1 + |U|)` against the f64 CPU): laminar M 0.3 / 2 explicit f32 6.6e-7 / 1.3e-6,
+df32 7.6e-12 / 1.5e-11, block f32 3.6e-7 / 4.0e-7, df32 3.3e-9 / 1.0e-8; SST M 0.3 Re 2e3 / 2e5 explicit f32 7.3e-7 / 6.8e-7, df32 1.1e-12 / 8.1e-12, block f32 3.8e-7 / 4.7e-7, df32 4.1e-9 / 3.9e-9, with
+`k, omega, mu_t` f32 <= 5.9e-6 and df32 <= 1.1e-7 (explicit) / 9.9e-8 (block); low-Mach block + `P` (M 0.1 / 0.3 laminar, M 0.1 SST) f32 1.0e-6 / 7.6e-7 / 2.0e-6, df32 7.0e-9 / 1.0e-8 / 1.2e-8 (`k, omega, mu_t` 1.2e-5 / 1.9e-7);
+the G3 wedge (156 x 122, level 0, M 0.5, the 2D case's block + `P` numerics, wall_j0 body, 20 iterations) laminar f32 1.6e-6, df32 2.2e-8, SST f32 1.6e-6 (`k, omega, mu_t` 1.6e-5), df32 2.9e-8 (5.1e-7). Targets
+1e-5 / 3e-7 explicit, 1e-3 / 1e-4 implicit (f32 / df32).
+
+Plates (`plates_gpu --case g1|g2|g2r|yplus:<y+>`, the step-free boundary-wall plate of `plate3`, `Block`, `ImplicitParams::VISCOUS`, df32; `--cpu` runs the CPU on the same case): G1 `cf` +0.65 % / +1.64 % against Blasius at x = 0.4955 /
+0.8909 in 1250 iterations (CPU +0.65 / +1.64, 1250); G2 -4.25 % against the correlation at 0.9615 in 703 iterations (CPU -4.25, 709; 2D -4.25, 717); G2r +0.23 % against Mills-Hang (2D +0.20); `y+` sweep at 0.9615
+(vs `y+` 0.5): 1: -2.5 %, 5: +4.0 %, 15: -1.1 %, 30: -0.4 %, all inside the 5 % band.
+
+#### Compute time of the RANS loop (3090, f32, Luma `5a592c4`; `bench3 --case wedge-rans:0.5|sector-rans:2.0 --stages`, `BOWSHOCK_TIMING=1`)
+
+What made a RANS wedge cost 32 ms per iteration against 0.8 ms in 2D was never the kernels. (1) `Array::zeros_on` + `put` inside the traced step (`wall_state_pass3`, `wall_speed_grid3`) is a host clear, which aborts Luma's
+recording of the loop: every iteration then re-traced the whole step and ran it eagerly (25-50 ms of host time; found by the Luma session, fixed by a gather + select: 32.5 -> 0.60 ms per iteration f32, 28.4 -> 1.08 ms df32). Never
+call `zeros_on`, `put`, `to_vec` or anything that needs a real buffer inside `step3`. (2) The runner paid, per 50 (10 after `mean_from`) iterations, a re-trace of the loop (`iterate_until_all`, 100-150 ms) and a fresh eager evaluation
+of the viscous residual for the forces (`lift_forces`, 8-65 ms, 73 launches). Now: `luma::compile_until_all` traces the loop once per (limiter, configuration) (`LazySolver3::run_monitored`, `CompiledLoop3`; the setters that change what the step
+reads drop it) and the step computes the forces itself (`set_force_monitor`: `[Fx, Fz, Mz]` of the classes of `lift_forces` from the pressure and the viscous face fluxes the step has anyway, state slot 10, recorded per iteration in the
+history; entry `i` is the state step `i` started from, one iteration old; the one exact `lift_forces` is the result's; agreement with the exact device sums 8e-8 f32 / 1.5e-15 df32 wedge, 5e-8 sector).
+
+Step (wedge 19 032 cells, f32 / df32, sub_iters 3): inviscid fluxes 0.043 / 0.26 ms, viscous cell pass 0.008 / 0.020, wall state 0.030 / 0.094, viscous faces 0.017 / 0.069, residual 0.010 / 0.022, lambdas 0.011 / 0.020, lhs 0.007 / 0.019, block
+assembly 0.058, line solves (7) 0.31, defects 0.033, SST update 0.10 / 0.22; 0.66 / 1.14 ms in 67 / 72 launches (+ the force monitor: 71 / 76). Sector (677 376 cells): 10.9 ms f32 (90 launches), 15.9 ms df32 (95).
+End to end: G3 M0.5 wedge 2600 iterations 4.0 s (f32), the 10-Mach RANS table 41.9 s (2D 18 s; 871 s before), G-F1 sector points 7100 iterations 89.6 s (M0.5) and 6940 in 78.7 s (M2.0). f32 and df32 agree on the RANS wedge to 5 digits of
+CD (G-V3 0.213277 both; G3 M0.5 0.26710 both), so the gates and the facade run f32. Luma main (`compile_until_all`, kernels independent of array extents) is 5-9 % faster than 0.4.1 on this loop; the workspace pins it by git rev.
+Axis cells of a wedge: the density residual norm leaves the axis-run cells out and their time step is at most `2 r_c / c` (CPU c5aa96e65d), on the device in `residual_norm3` / `cell_residual3` / `pseudo_dt3`.
+
+Device memory (`GpuSolver3::memory_report`, `bench3 --mem`; Coarse 4-fin sector, 677 376 cells): the arrays the solver holds are 412 MiB f32 (638 B/cell: Geo3 faces 73, solid-face masks 68, LGeo3 187, VGeo3 134, SST 123, state 32) / 527 MiB df32;
+the process peak is 5570 MiB f32 / 9254 MiB df32, so about 7.5 kB per cell is transient buffers of the compiled step (face matrices, `lo`/`d`/`up` stacks, line-solve scratch, gradients). The 3D wedge: 15 MiB held (830 B/cell).
+`bench3 --stage` and the ledger give the split; the lever is buffer reuse inside the compiled loop, not the held arrays.

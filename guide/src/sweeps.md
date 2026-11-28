@@ -34,6 +34,18 @@ Every Mach number must be finite and in [0.1, 3.0], the list must not be empty; 
 returns `InvalidInput`. Internally the points are solved in ascending Mach order; the result is
 in the order you gave. Duplicates are allowed.
 
+## Angle of attack
+
+`run` takes conditions: `run(&[0.5, 0.9])` is a Mach sweep at zero incidence (a `f64` is a
+`Condition` at zero incidence), and `Condition::new(mach, alpha_deg)` asks for an angle of attack.
+Such a condition (Mach in [0.3, 3.0], angle in (0, 15] degrees; it needs a dimensional body from
+`Analysis::new`) is solved by the 3D Euler solver on a sting-mounted body with thick fins: its point has
+[`PolarPoint::forces`](results.md#forces) (normal force, moment, centre of pressure, axial pressure
+force) and no friction or base drag; `viscous`, roughness, the motor and the wake are ignored.
+Conditions of both kinds can be mixed in one call. `keep_fields(true)` keeps the final `Field3` of
+these points in `PolarPoint::field3`, and `Analysis::on_field3(every, f)` hands `f` a snapshot of
+the run in flight, like `on_field` for the drag solver.
+
 ## Builder methods
 
 | Method | Default | Meaning |
@@ -45,6 +57,7 @@ in the order you gave. Duplicates are allowed.
 | `wake(w)` | sting (Euler), base (viscous) | treatment of the region behind the body |
 | `max_iterations(n)` | per-Mach default | cap on the solver iterations of each point |
 | `warm_start(on)` | off | start each Mach number from the previous converged field |
+| `seed_axisymmetric(on)` | on | start finned zero-incidence points from the axisymmetric solution of the same body |
 | `estimate_uncertainty(on)` | off | also run one grid level away |
 | `fins(f)` | none | add [fin drag](fins.md) |
 | `motor(m)` | none | [motor-on](motor.md) base flow |
@@ -114,8 +127,6 @@ it does not change the iteration or the result. Keep the callback short (send th
 channel and throttle there). Returning `ControlFlow::Break(())` ends the run at once and the
 analysis returns `Error::Cancelled`; no point of a cancelled analysis is returned.
 
-`on_point(f)` streams each finalized primary drag point in solve order; `on_lift_point(f)` does the same for lift points. Both callbacks receive the point, its actual `BackendUsed`, and the CPU fallback reason when applicable. Completed points remain available to the callback if a later point is cancelled. Under `Auto`, a failed GPU sweep may have emitted points before the CPU rerun emits their replacements. Drag callbacks precede the uncertainty sweep, so `cd_uncertainty` is populated only in the returned polar.
-
 ```rust,no_run
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -159,6 +170,17 @@ diverges on a warm start to Mach 0.8. A warm-started point that ends `Failed` or
 re-run cold, and the point after a `Failed` point always starts cold. Turn it on only after
 measuring that it helps your sweep.
 
+### Axisymmetric seed
+
+On the 3D engine every cold run of a finned point at zero incidence (the sector) first solves the axisymmetric wedge of the same body, Mach number and wall tier (a few
+seconds, at most 3000 iterations, single precision on the GPU), carries its field to the 3D grid
+and restarts from it. The point reaches the coefficients of a run from the free stream in a
+fraction of the iterations. `seed_axisymmetric(false)` (or the environment variable
+`BOWSHOCK_NO_SEED`) starts from the free stream. A seeded point that ends `Failed` or `Stalled` is
+re-run from the free stream, and a wedge that fails gives a plain cold start. Points at an
+angle of attack (the half domain, which took more iterations seeded than cold) and bodies without
+fins are unaffected.
+
 ### Uncertainty estimate
 
 `estimate_uncertainty(true)` also runs the sweep one grid level away (level - 1, or level + 1 on
@@ -171,7 +193,8 @@ the option is off.
 
 | Condition | Error |
 | --- | --- |
-| no Mach numbers, or one outside [0.1, 3.0] | `InvalidInput` |
+| no conditions, a Mach number outside [0.1, 3.0] (outside [0.3, 3.0] at an angle of attack), an angle outside (0, 15] degrees, a NaN | `InvalidInput` |
+| an angle of attack without a dimensional body (`Analysis::new`) | `InvalidInput` |
 | reference diameter not finite and > 0 | `InvalidInput` |
 | fins without `viscous`, or invalid `FinSpec` | `InvalidInput` |
 | motor without `viscous`, with `Wake::Sting`, or invalid `MotorSpec` | `InvalidInput` |

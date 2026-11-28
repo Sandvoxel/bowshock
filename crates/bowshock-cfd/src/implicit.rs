@@ -34,10 +34,15 @@
 //! `diag(1, -1, -1, 1)`), the diffusive spectral radius `2 lam I`, `lam = gamma (mu_f / PRANDTL + mu_t,f / PRANDTL_T) / (rho_f |d|)`,
 //! is added to the dissipation matrix of every face, and the pseudo-time step includes the diffusive limit
 //! `L_d + 2 lv len_d^2 / A`.
+//!
+//! Low-Mach preconditioning (`ImplicitParams::low_mach_precond`, [`LowMach`]): `I` becomes the Weiss-Smith matrix `P` in the left-hand side
+//! (`(P - dt J_i) X = dt R`, `(P - dt J_j) dU = P X`), the face dissipation `P |P^-1 A|` and the pseudo-time step uses the preconditioned
+//! spectral radius. The right-hand side is not touched: the steady state is the same, only the pseudo-time dynamics at low Mach number change.
 
-use crate::flux::shock_weight;
 use crate::gas::{cons_to_prim, prim_to_cons, sound_speed, Cons, Prim, GAMMA};
 use crate::grid::Face;
+use crate::implicit_params::{DtMode, ImplicitParams, LOW_MACH_UINF_CUTOFF, LOW_MACH_UREF_EPS};
+use crate::limiter::shock_weight;
 use crate::solver::{pidx, Bc, Solver};
 use crate::viscous::{self, wall_ghost};
 use rayon::prelude::*;
@@ -48,46 +53,151 @@ pub type M4 = [f64; 16];
 pub(crate) const ZERO: M4 = [0.0; 16];
 pub(crate) const EYE: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DtMode {
-    /// `dt = CFL A / (L_i + L_j)` (the explicit definition).
-    Sum,
-    /// `dt = CFL A / (2 min(L_i, L_j))`: sized by the weaker direction.
-    MinDirection,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ImplicitParams {
-    /// Pseudo-time CFL: starts at `cfl0` and is multiplied by `growth` every iteration up to `cfl_max`.
-    pub cfl0: f64,
-    pub cfl_max: f64,
-    pub growth: f64,
-    pub dt_mode: DtMode,
-    /// Solve block-tridiagonal lines (`true`) or drop the off-diagonal blocks (`false`, point-implicit).
-    pub lines: bool,
-    /// Linearise the ghost-cell states (BCs) in the implicit operator.
-    pub implicit_bc: bool,
-    /// Defect-correction passes against the unfactored operator (1 = plain approximate factorization).
-    pub sub_iters: usize,
-    /// Dissipation matrix of the implicit operator: Roe-type `|A|` of the face (`true`) or the scalar Rusanov `lambda I` (`false`).
-    pub roe: bool,
-    /// Entropy-fix level (fraction of `c`) of the Roe-type dissipation matrix.
-    pub eps_fix: f64,
-}
-
-impl ImplicitParams {
-    pub const DEFAULT: ImplicitParams =
-        ImplicitParams { cfl0: 1.0, cfl_max: 30.0, growth: 1.02, dt_mode: DtMode::Sum, lines: true, implicit_bc: true, sub_iters: 2, roe: true, eps_fix: 0.1 };
-
-    /// Parameters for viscous runs: the weaker-direction pseudo-time step with a lower CFL limit and one more defect-correction pass.
-    pub const VISCOUS: ImplicitParams = ImplicitParams { dt_mode: DtMode::MinDirection, cfl_max: 10.0, sub_iters: 3, ..ImplicitParams::DEFAULT };
-}
-
 impl Solver {
     /// Restart the CFL ramp of the implicit scheme (call at the start of a run / after a change of the free stream).
     pub fn restart_ramp(&mut self) {
         self.ramp_k = 0;
     }
+}
+
+/// Low-Mach preconditioning of the 2D implicit left-hand side (Weiss-Smith time-derivative preconditioning, `ImplicitParams::low_mach_precond`).
+///
+/// The left-hand side `I/dt - dR/dU` becomes `P/dt - dR/dU` in both factors, the defect operator and between the two sweeps
+/// (`(P - dt J_i) X = rhs`, `(P - dt J_j) dU = P X`); the dissipation matrix of the operator is the preconditioned `P |P^-1 A|`
+/// ([`abs_jacobian_pc`], entropy-fix floor `eps_fix c` like the right-hand side) and the pseudo-time step uses the preconditioned spectral radius
+/// `|u'| + c'` ([`spectral_pc`]). The right-hand side is untouched, so the converged state is that of the unpreconditioned scheme.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LowMach {
+    /// `max(LOW_MACH_UREF_EPS c_inf, LOW_MACH_UINF_CUTOFF |u_inf|)`: lower bound of the reference velocity.
+    pub(crate) ur_min: f64,
+}
+
+/// Variant C of the preconditioned dissipation matrix `P |P^-1 A|` of the face between `wl` and `wr`
+/// (Roe average): `|M|` for `M = P^-1 A` (eigenvalues `u_n` twice and `u' +- c'`) is the quadratic polynomial through `|lambda|`
+/// (entropy fix `eps_fix c`) at the three distinct eigenvalues (Newton form), the result is multiplied by `P`.
+pub(crate) fn abs_jacobian_pc(wl: &Prim, wr: &Prim, nx: f64, nr: f64, eps_fix: f64, lm: &LowMach) -> M4 {
+    let (sl, sr) = (wl[0].sqrt(), wr[0].sqrt());
+    let inv = 1.0 / (sl + sr);
+    let (u, v) = ((sl * wl[1] + sr * wr[1]) * inv, (sl * wl[2] + sr * wr[2]) * inv);
+    let hl = GAMMA * wl[3] / ((GAMMA - 1.0) * wl[0]) + 0.5 * (wl[1] * wl[1] + wl[2] * wl[2]);
+    let hr = GAMMA * wr[3] / ((GAMMA - 1.0) * wr[0]) + 0.5 * (wr[1] * wr[1] + wr[2] * wr[2]);
+    let h = (sl * hl + sr * hr) * inv;
+    let c = ((GAMMA - 1.0) * (h - 0.5 * (u * u + v * v))).max(1e-300).sqrt();
+    let ur = (u * u + v * v).sqrt().max(lm.ur_min).min(c);
+    if ur >= c {
+        return abs_jacobian(wl, wr, nx, nr, eps_fix);
+    }
+    let a = u * nx + v * nr;
+    let wa: Prim = [1.0, u, v, (GAMMA - 1.0) / GAMMA * (h - 0.5 * (u * u + v * v))];
+    let (am, p, pi) = (flux_jacobian(&wa, nx, nr), precond_matrix(&wa, ur), precond_inverse(&wa, ur));
+    let m = mm(&pi, &am);
+    let (u1, c1) = precond_speeds(a, c, ur);
+    let (l2, l3) = (u1 + c1, u1 - c1);
+    let eps = eps_fix * c;
+    let fix = |l: f64| if l.abs() >= eps { l.abs() } else { 0.5 * (l * l / eps + eps) };
+    let (e1, e2, e3) = (fix(a), fix(l2), fix(l3));
+    let d1 = (e2 - e1) / (l2 - a);
+    let d2 = ((e3 - e1) / (l3 - a) - d1) / (l3 - l2);
+    let mut b1 = m;
+    let mut b2 = m;
+    for q in 0..4 {
+        b1[5 * q] -= a;
+        b2[5 * q] -= l2;
+    }
+    let prod = mm(&b1, &b2);
+    let mut pm = [0.0; 16];
+    for k in 0..16 {
+        pm[k] = d1 * b1[k] + d2 * prod[k];
+    }
+    for q in 0..4 {
+        pm[5 * q] += e1;
+    }
+    mm(&p, &pm)
+}
+
+impl LowMach {
+    /// The preconditioning of the solver's free stream when `p.low_mach_precond` is set.
+    pub(crate) fn of(s: &Solver, p: &ImplicitParams) -> Option<LowMach> {
+        p.low_mach_precond.then(|| LowMach::for_freestream(&s.cfg.freestream))
+    }
+
+    /// `ur_min` of the free stream `fs`: `eps c_inf`, cut off at `|u_inf|` (so `P = I` in the free stream of a supersonic run).
+    pub(crate) fn for_freestream(fs: &Prim) -> LowMach {
+        LowMach { ur_min: (LOW_MACH_UREF_EPS * sound_speed(fs)).max(LOW_MACH_UINF_CUTOFF * (fs[1] * fs[1] + fs[2] * fs[2]).sqrt()) }
+    }
+
+    /// Reference velocity `U_r = clamp(|u|, eps c_inf, c)` of the state `w` with sound speed `c`.
+    #[inline]
+    pub(crate) fn u_ref(&self, w: &Prim, c: f64) -> f64 {
+        (w[1] * w[1] + w[2] * w[2]).sqrt().max(self.ur_min).min(c)
+    }
+
+    /// Preconditioning matrix `P = Gamma (dU/dQ)^-1` of the state `w`: `P = I + (1/U_r^2 - 1/c^2) a (dp/dU)` with `a = (1, u, v, H)`,
+    /// `dp/dU = (gamma - 1)(q^2/2, -u, -v, 1)`; the identity when `U_r = c`.
+    pub(crate) fn p_matrix(&self, w: &Prim) -> M4 {
+        let c = sound_speed(w);
+        let ur = self.u_ref(w, c);
+        if ur >= c {
+            return EYE;
+        }
+        precond_matrix(w, ur)
+    }
+}
+
+/// `P` for the reference velocity `ur` (see [`LowMach::p_matrix`]).
+pub(crate) fn precond_matrix(w: &Prim, ur: f64) -> M4 {
+    let [rho, u, v, p] = *w;
+    let g1 = GAMMA - 1.0;
+    let c2 = GAMMA * p / rho;
+    let q2 = u * u + v * v;
+    let h = GAMMA * p / (g1 * rho) + 0.5 * q2;
+    let kappa = 1.0 / (ur * ur) - 1.0 / c2;
+    let a = [1.0, u, v, h];
+    let g = [g1 * 0.5 * q2, -g1 * u, -g1 * v, g1];
+    let mut m = EYE;
+    for i in 0..4 {
+        for j in 0..4 {
+            m[4 * i + j] += kappa * a[i] * g[j];
+        }
+    }
+    m
+}
+
+/// `P^-1 = I - kappa a g / (1 + kappa c^2)` (`g . a = c^2`).
+pub(crate) fn precond_inverse(w: &Prim, ur: f64) -> M4 {
+    let [rho, u, v, p] = *w;
+    let g1 = GAMMA - 1.0;
+    let c2 = GAMMA * p / rho;
+    let q2 = u * u + v * v;
+    let h = GAMMA * p / (g1 * rho) + 0.5 * q2;
+    let kappa = 1.0 / (ur * ur) - 1.0 / c2;
+    let f = kappa / (1.0 + kappa * c2);
+    let a = [1.0, u, v, h];
+    let g = [g1 * 0.5 * q2, -g1 * u, -g1 * v, g1];
+    let mut m = EYE;
+    for i in 0..4 {
+        for j in 0..4 {
+            m[4 * i + j] -= f * a[i] * g[j];
+        }
+    }
+    m
+}
+
+/// Preconditioned eigenvalue data of the normal speed `un` (any sign), `b = U_r^2 / c^2`: `(u', c')` with `u' = un (1 + b)/2`,
+/// `c' = sqrt(un^2 (1-b)^2 + 4 b c^2)/2`; the largest eigenvalue magnitude is `|u'| + c'`, `= |un| + c` for `b = 1`.
+#[inline]
+fn precond_speeds(un: f64, c: f64, ur: f64) -> (f64, f64) {
+    let b = ur * ur / (c * c);
+    (0.5 * un * (1.0 + b), 0.5 * (un * un * (1.0 - b) * (1.0 - b) + 4.0 * b * c * c).sqrt())
+}
+
+/// Preconditioned spectral radius `|u'| + c'` of the state `w` for the unit normal `(nx, nr)`.
+#[inline]
+fn spectral_pc(w: &Prim, nx: f64, nr: f64, lm: &LowMach) -> f64 {
+    let c = sound_speed(w);
+    let un = w[1] * nx + w[2] * nr;
+    let (u1, c1) = precond_speeds(un, c, lm.u_ref(w, c));
+    u1.abs() + c1
 }
 
 /// `A = d(F.n)/dU` for the primitive state `w` (conservative variables `(rho, rho u, rho v, E)`).
@@ -174,17 +284,15 @@ pub fn inv4(m: &M4) -> M4 {
     inv
 }
 
-/// Block-tridiagonal solve `lo_k x_{k-1} + d_k x_k + up_k x_{k+1} = rhs_k` (in place in `rhs`) for the blocks at `base + k stride`
-/// of `lo`, `d`, `up`; `y` is scratch (`n` blocks).
-fn block_thomas(n: usize, base: usize, stride: usize, lo: &[M4], d: &[M4], up: &[M4], rhs: &mut [Cons], y: &mut [M4]) {
+/// Block-tridiagonal solve `lo_k x_{k-1} + d_k x_k + up_k x_{k+1} = rhs_k` (in place in `rhs`); `y` is scratch (`n` blocks).
+fn block_thomas(n: usize, lo: &[M4], d: &[M4], up: &[M4], rhs: &mut [Cons], y: &mut [M4]) {
     for k in 0..n {
-        let c = base + k * stride;
-        let mut m = d[c];
+        let mut m = d[k];
         let mut r = rhs[k];
         if k > 0 {
-            let t = mm(&lo[c], &y[k - 1]);
+            let t = mm(&lo[k], &y[k - 1]);
             axpy(&mut m, -1.0, &t);
-            let lg = mv(&lo[c], &rhs[k - 1]);
+            let lg = mv(&lo[k], &rhs[k - 1]);
             for q in 0..4 {
                 r[q] -= lg[q];
             }
@@ -192,7 +300,7 @@ fn block_thomas(n: usize, base: usize, stride: usize, lo: &[M4], d: &[M4], up: &
         let minv = inv4(&m);
         rhs[k] = mv(&minv, &r);
         if k + 1 < n {
-            y[k] = mm(&minv, &up[c]);
+            y[k] = mm(&minv, &up[k]);
         }
     }
     for k in (0..n.saturating_sub(1)).rev() {
@@ -295,14 +403,19 @@ fn cell_blocks(
     eps_fix: f64,
     visc_l: f64,
     visc_r: f64,
+    lm: Option<&LowMach>,
 ) -> (M4, M4, M4) {
     let s = 0.5 * dt / vol;
     let (wl, wr) = (fl.w(), fr.w());
     // dissipation matrices of the lower / upper face
     let (mut dis_l, mut dis_r) = if roe {
         {
-            // same shock sensor as the face flux: Rusanov-like dissipation inside shocks, Roe-type elsewhere
-            let (mut dl, mut dr) = (abs_jacobian(wm, wk, fl.nx, fl.nr, eps_fix), abs_jacobian(wk, wp, fr.nx, fr.nr, eps_fix));
+            // same shock sensor as the face flux: Rusanov-like dissipation inside shocks, Roe-type elsewhere (preconditioned `P |P^-1 A|` for the
+            // Roe-type part when the low-Mach preconditioning is on; the Rusanov part is the right-hand side's `lambda I`)
+            let (mut dl, mut dr) = match lm {
+                Some(l) => (abs_jacobian_pc(wm, wk, fl.nx, fl.nr, eps_fix, l), abs_jacobian_pc(wk, wp, fr.nx, fr.nr, eps_fix, l)),
+                None => (abs_jacobian(wm, wk, fl.nx, fl.nr, eps_fix), abs_jacobian(wk, wp, fr.nx, fr.nr, eps_fix)),
+            };
             let (tl, tr) = (shock_weight(wm[3], wk[3]), shock_weight(wk[3], wp[3]));
             if tl > 0.0 || tr > 0.0 {
                 let lam_l = spectral(wk, fl.nx, fl.nr).max(spectral(wm, fl.nx, fl.nr));
@@ -334,7 +447,7 @@ fn cell_blocks(
         dis_l[5 * q] += 2.0 * visc_l;
         dis_r[5 * q] += 2.0 * visc_r;
     }
-    let mut d = EYE;
+    let mut d = lm.map_or(EYE, |l| l.p_matrix(wk));
     let ak_r = flux_jacobian(wk, fr.nx, fr.nr);
     let ak_l = flux_jacobian(wk, fl.nx, fl.nr);
     axpy(&mut d, s * wr, &ak_r);
@@ -368,15 +481,14 @@ fn cell_blocks(
 
 /// Blocks `(lo, d, up)` of the factor `I - dt J_dir` for every cell, stored per cell index (`c = j ni + i`).
 /// Cells of a solid block have zero blocks and are not part of any line.
-#[derive(Clone, Default)]
 pub(crate) struct Factor {
     pub(crate) lo: Vec<M4>,
     pub(crate) d: Vec<M4>,
     pub(crate) up: Vec<M4>,
 }
 
-/// Assemble the i factor (`dir_i = true`, lines along i) or the j factor into `fac` (sized by `Workspace::fit`).
-fn assemble_into(s: &Solver, p: &ImplicitParams, dir_i: bool, fac: &mut Factor) {
+/// Assemble the i factor (`dir_i = true`, lines along i) or the j factor.
+fn assemble(s: &Solver, p: &ImplicitParams, dir_i: bool, lm: Option<&LowMach>) -> Factor {
     let (ni, nj) = (s.grid.ni, s.grid.nj);
     let blk = s.block;
     let fs = s.cfg.freestream;
@@ -397,14 +509,12 @@ fn assemble_into(s: &Solver, p: &ImplicitParams, dir_i: bool, fac: &mut Factor) 
     let viscous_on = s.viscous.is_some();
     let (mu, mu_t, rough) = (&s.mu, &s.mu_t, &s.rough_wall);
     let n = ni * nj;
+    let mut fac = Factor { lo: vec![ZERO; n], d: vec![ZERO; n], up: vec![ZERO; n] };
     let (lo, d, up) = (&mut fac.lo, &mut fac.d, &mut fac.up);
-    debug_assert!(lo.len() == n && d.len() == n && up.len() == n);
     lo.par_chunks_mut(ni).zip(d.par_chunks_mut(ni)).zip(up.par_chunks_mut(ni)).enumerate().for_each(|(j, ((lo_r, d_r), up_r))| {
         for i in 0..ni {
             if blk.is_some_and(|b| b.solid(i, j)) {
-                lo_r[i] = ZERO;
                 d_r[i] = EYE;
-                up_r[i] = ZERO;
                 continue;
             }
             let c = j * ni + i;
@@ -434,7 +544,7 @@ fn assemble_into(s: &Solver, p: &ImplicitParams, dir_i: bool, fac: &mut Factor) 
                 w[wm_idx]
             };
             let (lam_l, lam_r) = if viscous_on { viscous::face_lambdas(grid, w, &walls, mu, mu_t, rough, dir_i, i, j) } else { (0.0, 0.0) };
-            let (mut l, mut dd, mut u) = cell_blocks(wk, &wm, &w[wp_idx], fl, fr, grid.vol[c], dt[c], p.lines, src, p.roe, p.eps_fix, lam_l, lam_r);
+            let (mut l, mut dd, mut u) = cell_blocks(wk, &wm, &w[wp_idx], fl, fr, grid.vol[c], dt[c], p.lines, src, p.roe, p.eps_fix, lam_l, lam_r, lm);
             if k == k0 {
                 let t = if jet {
                     // fixed ghost: no dependence on the interior
@@ -464,11 +574,12 @@ fn assemble_into(s: &Solver, p: &ImplicitParams, dir_i: bool, fac: &mut Factor) 
             up_r[i] = u;
         }
     });
+    fac
 }
 
 /// Segment start of the line through `(i, j)` in the given direction (first fluid cell; the line length if the row is solid).
 #[inline]
-fn seg_start(blk: Option<crate::solver::Block>, dir_i: bool, ni: usize, i: usize, j: usize) -> usize {
+fn seg_start(blk: Option<crate::grid::Block>, dir_i: bool, ni: usize, i: usize, j: usize) -> usize {
     match blk {
         Some(b) if dir_i => b.row_start(j).unwrap_or(ni),
         Some(b) => b.col_start(i),
@@ -476,100 +587,55 @@ fn seg_start(blk: Option<crate::solver::Block>, dir_i: bool, ni: usize, i: usize
     }
 }
 
-/// Per-line scratch of `solve_lines`, sized on first use: the Thomas `y` blocks per row, and the transposed right-hand sides
-/// and `y` blocks of the column solves (`[i][k]`).
-#[derive(Clone, Default)]
-pub(crate) struct LineScratch {
-    row_y: Vec<M4>,
-    col_rhs: Vec<Cons>,
-    col_y: Vec<M4>,
-}
-
-/// Resize `v` to `n` copies of `z` unless it already has length `n`.
-pub(crate) fn fit<T: Clone>(v: &mut Vec<T>, n: usize, z: T) {
-    if v.len() != n {
-        v.clear();
-        v.resize(n, z);
-    }
-}
-
-/// Scratch of `step`, sized on the first implicit iteration and reused by every later one.
-#[derive(Clone, Default)]
-pub(crate) struct Workspace {
-    fi: Factor,
-    fj: Factor,
-    b: Vec<Cons>,
-    du: Vec<Cons>,
-    ai: Vec<Cons>,
-    aj: Vec<Cons>,
-    r: Vec<Cons>,
-    corr: Vec<Cons>,
-    lines: LineScratch,
-}
-
-impl Workspace {
-    fn fit(&mut self, n: usize, defect: bool) {
-        for f in [&mut self.fi, &mut self.fj] {
-            fit(&mut f.lo, n, ZERO);
-            fit(&mut f.d, n, ZERO);
-            fit(&mut f.up, n, ZERO);
-        }
-        fit(&mut self.b, n, [0.0; 4]);
-        fit(&mut self.du, n, [0.0; 4]);
-        if defect {
-            for v in [&mut self.ai, &mut self.aj, &mut self.r, &mut self.corr] {
-                fit(v, n, [0.0; 4]);
-            }
-        }
-    }
-}
-
 /// `x <- (I - dt J_dir)^{-1} x` for every line of the given direction.
-pub(crate) fn solve_lines(s: &Solver, fac: &Factor, dir_i: bool, x: &mut [Cons], sc: &mut LineScratch) {
+pub(crate) fn solve_lines(s: &Solver, fac: &Factor, dir_i: bool, x: &mut [Cons]) {
     let (ni, nj) = (s.grid.ni, s.grid.nj);
     let blk = s.block;
     if dir_i {
-        fit(&mut sc.row_y, ni * nj, ZERO);
-        sc.row_y.par_chunks_mut(ni).zip(x.par_chunks_mut(ni)).enumerate().for_each(|(j, (y, row))| {
+        x.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
             let k0 = seg_start(blk, true, ni, 0, j);
             let n = ni - k0;
             if n == 0 {
                 return;
             }
-            block_thomas(n, j * ni + k0, 1, &fac.lo, &fac.d, &fac.up, &mut row[k0..], &mut y[..n]);
+            let r = j * ni + k0..(j + 1) * ni;
+            let mut y = vec![ZERO; n];
+            block_thomas(n, &fac.lo[r.clone()], &fac.d[r.clone()], &fac.up[r], &mut row[k0..], &mut y);
         });
     } else {
-        fit(&mut sc.col_rhs, ni * nj, [0.0; 4]);
-        fit(&mut sc.col_y, ni * nj, ZERO);
         let x_in: &[Cons] = x;
-        sc.col_rhs.par_chunks_mut(nj).zip(sc.col_y.par_chunks_mut(nj)).enumerate().for_each(|(i, (rhs, y))| {
-            let k0 = seg_start(blk, false, ni, i, 0);
-            let n = nj - k0;
-            for (k, v) in rhs[..n].iter_mut().enumerate() {
-                *v = x_in[(k0 + k) * ni + i];
-            }
-            block_thomas(n, k0 * ni + i, ni, &fac.lo, &fac.d, &fac.up, &mut rhs[..n], &mut y[..n]);
-        });
-        let col_rhs = &sc.col_rhs;
-        x.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
-            for (i, v) in row.iter_mut().enumerate() {
+        let cols: Vec<Vec<Cons>> = (0..ni)
+            .into_par_iter()
+            .map(|i| {
                 let k0 = seg_start(blk, false, ni, i, 0);
-                if j >= k0 {
-                    *v = col_rhs[i * nj + j - k0];
-                }
+                let n = nj - k0;
+                let idx = |k: usize| (k0 + k) * ni + i;
+                let lo: Vec<M4> = (0..n).map(|k| fac.lo[idx(k)]).collect();
+                let d: Vec<M4> = (0..n).map(|k| fac.d[idx(k)]).collect();
+                let up: Vec<M4> = (0..n).map(|k| fac.up[idx(k)]).collect();
+                let mut rhs: Vec<Cons> = (0..n).map(|k| x_in[idx(k)]).collect();
+                let mut y = vec![ZERO; n];
+                block_thomas(n, &lo, &d, &up, &mut rhs, &mut y);
+                rhs
+            })
+            .collect();
+        for (i, col) in cols.iter().enumerate() {
+            let k0 = seg_start(blk, false, ni, i, 0);
+            for (k, v) in col.iter().enumerate() {
+                x[(k0 + k) * ni + i] = *v;
             }
-        });
+        }
     }
 }
 
-/// `out <- (I - dt J_dir) x` (matrix-vector product with the stored blocks).
-fn apply_factor_into(s: &Solver, fac: &Factor, dir_i: bool, x: &[Cons], out: &mut [Cons]) {
+/// `(I - dt J_dir) x` (matrix-vector product with the stored blocks).
+fn apply_factor(s: &Solver, fac: &Factor, dir_i: bool, x: &[Cons]) -> Vec<Cons> {
     let (ni, nj) = (s.grid.ni, s.grid.nj);
     let blk = s.block;
+    let mut out = vec![[0.0; 4]; ni * nj];
     out.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for i in 0..ni {
             if blk.is_some_and(|b| b.solid(i, j)) {
-                row[i] = [0.0; 4];
                 continue;
             }
             let c = j * ni + i;
@@ -591,6 +657,7 @@ fn apply_factor_into(s: &Solver, fac: &Factor, dir_i: bool, x: &[Cons], out: &mu
             row[i] = v;
         }
     });
+    out
 }
 
 /// One implicit iteration; returns the density residual at the start of the iteration.
@@ -603,34 +670,55 @@ pub(crate) fn step(s: &mut Solver, p: &ImplicitParams) -> f64 {
     s.ramp_k += 1;
     s.eval_residual(false);
     let rn = s.density_residual();
-    compute_dt(s, cfl, p.dt_mode);
+    let lm = LowMach::of(s, p);
+    compute_dt(s, cfl, p.dt_mode, lm.as_ref());
 
     let (ni, nj) = (s.grid.ni, s.grid.nj);
     let blk = s.block;
-    let mut ws = std::mem::take(&mut s.imp_ws);
-    ws.fit(ni * nj, p.sub_iters > 1);
-    assemble_into(s, p, true, &mut ws.fi);
-    assemble_into(s, p, false, &mut ws.fj);
-    let Workspace { fi, fj, b, du, ai, aj, r, corr, lines } = &mut ws;
+    let fi = assemble(s, p, true, lm.as_ref());
+    let fj = assemble(s, p, false, lm.as_ref());
+    // preconditioning matrix of every fluid cell (identity in solid cells)
+    let pm: Option<Vec<M4>> = lm.as_ref().map(|l| {
+        let w = &s.w;
+        (0..ni * nj)
+            .into_par_iter()
+            .map(|c| {
+                let (i, j) = (c % ni, c / ni);
+                if blk.is_some_and(|b| b.solid(i, j)) {
+                    EYE
+                } else {
+                    l.p_matrix(&w[pidx(ni, i as isize, j as isize)])
+                }
+            })
+            .collect()
+    });
 
-    for ((b, r), d) in b.iter_mut().zip(s.res.iter()).zip(s.dt.iter()) {
-        *b = [r[0] * d, r[1] * d, r[2] * d, r[3] * d];
-    }
-    du.copy_from_slice(b);
-    solve_lines(s, fi, true, du, lines);
-    solve_lines(s, fj, false, du, lines);
+    let b: Vec<Cons> = s.res.iter().zip(s.dt.iter()).map(|(r, d)| [r[0] * d, r[1] * d, r[2] * d, r[3] * d]).collect();
+    let af = |rhs: &[Cons]| -> Vec<Cons> {
+        let mut x = rhs.to_vec();
+        solve_lines(s, &fi, true, &mut x);
+        if let Some(pm) = &pm {
+            // (P - dt J_i) X = rhs, (P - dt J_j) dU = P X
+            x.par_iter_mut().zip(pm.par_iter()).for_each(|(x, m)| *x = mv(m, x));
+        }
+        solve_lines(s, &fj, false, &mut x);
+        x
+    };
+    let mut du = af(&b);
     for _ in 1..p.sub_iters.max(1) {
-        apply_factor_into(s, fi, true, du, ai);
-        apply_factor_into(s, fj, false, du, aj);
-        let (b, du_r, ai, aj) = (&*b, &*du, &*ai, &*aj);
-        r.par_iter_mut().enumerate().for_each(|(c, v)| {
-            for q in 0..4 {
-                v[q] = b[c][q] - (ai[c][q] + aj[c][q] - du_r[c][q]);
-            }
-        });
-        corr.copy_from_slice(r);
-        solve_lines(s, fi, true, corr, lines);
-        solve_lines(s, fj, false, corr, lines);
+        let (ai, aj) = (apply_factor(s, &fi, true, &du), apply_factor(s, &fj, false, &du));
+        let r: Vec<Cons> = (0..ni * nj)
+            .into_par_iter()
+            .map(|c| {
+                let mut v = [0.0; 4];
+                for q in 0..4 {
+                    let pdu = pm.as_ref().map_or(du[c], |pm| mv(&pm[c], &du[c]));
+                    v[q] = b[c][q] - (ai[c][q] + aj[c][q] - pdu[q]);
+                }
+                v
+            })
+            .collect();
+        let corr = af(&r);
         du.par_iter_mut().zip(corr.par_iter()).for_each(|(d, c)| {
             for q in 0..4 {
                 d[q] += c[q];
@@ -639,7 +727,6 @@ pub(crate) fn step(s: &mut Solver, p: &ImplicitParams) -> f64 {
     }
 
     // ---- update with positivity damping ----
-    let du: &[Cons] = du;
     s.u.par_chunks_mut(ni).enumerate().for_each(|(j, row)| {
         for i in 0..ni {
             if blk.is_some_and(|b| b.solid(i, j)) {
@@ -658,12 +745,11 @@ pub(crate) fn step(s: &mut Solver, p: &ImplicitParams) -> f64 {
             }
         }
     });
-    s.imp_ws = ws;
     rn
 }
 
 /// Local pseudo-time step into `s.dt`.
-fn compute_dt(s: &mut Solver, cfl: f64, mode: DtMode) {
+fn compute_dt(s: &mut Solver, cfl: f64, mode: DtMode, lm: Option<&LowMach>) {
     let ni = s.grid.ni;
     let blk = s.block;
     let viscous_on = s.viscous.is_some();
@@ -675,7 +761,7 @@ fn compute_dt(s: &mut Solver, cfl: f64, mode: DtMode) {
                 continue;
             }
             let wc = &w[pidx(ni, i as isize, j as isize)];
-            let lam = |f: &Face| spectral(wc, f.nx, f.nr) * f.len;
+            let lam = |f: &Face| lm.map_or_else(|| spectral(wc, f.nx, f.nr), |l| spectral_pc(wc, f.nx, f.nr, l)) * f.len;
             let mut li = 0.5 * (lam(&grid.iface[j * (ni + 1) + i]) + lam(&grid.iface[j * (ni + 1) + i + 1]));
             let mut lj = 0.5 * (lam(&grid.jface[j * ni + i]) + lam(&grid.jface[(j + 1) * ni + i]));
             let a = grid.area[j * ni + i];
@@ -744,7 +830,7 @@ mod tests {
         let rhs: Vec<Cons> = (0..n).map(|_| [rnd(), rnd(), rnd(), rnd()]).collect();
         let mut x = rhs.clone();
         let mut y = vec![ZERO; n];
-        block_thomas(n, 0, 1, &lo, &d, &up, &mut x, &mut y);
+        block_thomas(n, &lo, &d, &up, &mut x, &mut y);
         for k in 0..n {
             let mut r = mv(&d[k], &x[k]);
             if k > 0 {
@@ -779,6 +865,88 @@ mod tests {
         }
     }
 
+    /// Weiss-Smith `Gamma` of the spec in `Q = (p, u, v, T)` (R = 1, `T = p / rho`) for the pressure coefficient `theta`.
+    #[rustfmt::skip]
+    fn gamma_ws(w: &Prim, theta: f64) -> M4 {
+        let [rho, u, v, p] = *w;
+        let t = p / rho;
+        let rho_t = -rho / t;
+        let cp = GAMMA / (GAMMA - 1.0);
+        let h = cp * t + 0.5 * (u * u + v * v);
+        [
+            theta, 0.0, 0.0, rho_t,
+            theta * u, rho, 0.0, rho_t * u,
+            theta * v, 0.0, rho, rho_t * v,
+            theta * h - 1.0, rho * u, rho * v, rho_t * h + rho * cp,
+        ]
+    }
+
+    #[test]
+    fn precondition_matrix_is_identity_at_ur_equal_c_and_inverts() {
+        let w: Prim = [1.2, 0.07, -0.03, 0.9];
+        let c = sound_speed(&w);
+        let p = precond_matrix(&w, c);
+        for k in 0..16 {
+            assert!((p[k] - EYE[k]).abs() < 1e-14, "P(U_r = c)[{k}] = {}", p[k]);
+        }
+        let lm = LowMach { ur_min: 0.0 };
+        assert_eq!(lm.p_matrix(&[1.2, 3.0 * c, 0.0, 0.9]), EYE);
+        for ur in [0.001, 0.05 * c, 0.3 * c] {
+            let (p, pi) = (precond_matrix(&w, ur), precond_inverse(&w, ur));
+            let e = mm(&p, &pi);
+            // and P = Gamma(Theta) Gamma(Theta0)^-1 with the spec's Gamma
+            let theta = 1.0 / (ur * ur) + (GAMMA - 1.0) / (c * c);
+            let pg = mm(&gamma_ws(&w, theta), &inv4(&gamma_ws(&w, GAMMA / (c * c))));
+            for k in 0..16 {
+                assert!((e[k] - EYE[k]).abs() < 1e-9, "P P^-1 [{k}] = {} (ur {ur})", e[k]);
+                assert!((p[k] - pg[k]).abs() < 1e-9 * (1.0 + pg[k].abs()), "P[{k}] = {} vs Gamma Gamma0^-1 {} (ur {ur})", p[k], pg[k]);
+            }
+        }
+    }
+
+    #[test]
+    fn preconditioned_dissipation_squares_to_the_preconditioned_jacobian() {
+        // D = P |P^-1 A|  =>  (P^-1 D)^2 = (P^-1 A)^2 (no entropy fix active)
+        let w: Prim = [1.2, 0.5, -0.2, 0.9];
+        let c = sound_speed(&w);
+        let lm = LowMach { ur_min: 0.0 };
+        for (nx, nr) in [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8), (-0.8, 0.6)] {
+            let a = flux_jacobian(&w, nx, nr);
+            let d = abs_jacobian_pc(&w, &w, nx, nr, 1e-6, &lm);
+            let ur = (0.5f64 * 0.5 + 0.04).sqrt().min(c);
+            let pi = precond_inverse(&w, ur);
+            let (m, dm) = (mm(&pi, &a), mm(&pi, &d));
+            let (m2, d2) = (mm(&m, &m), mm(&dm, &dm));
+            for k in 0..16 {
+                assert!((m2[k] - d2[k]).abs() < 1e-9, "n=({nx},{nr}) entry {k}: {} vs {}", m2[k], d2[k]);
+            }
+        }
+    }
+
+    #[test]
+    fn preconditioned_dissipation_tends_to_roe_dissipation_as_ur_tends_to_c() {
+        let w: Prim = [1.2, 0.5, -0.2, 0.9];
+        let c = sound_speed(&w);
+        let lm = LowMach { ur_min: (1.0 - 1e-7) * c };
+        for (nx, nr) in [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8)] {
+            let (d, r) = (abs_jacobian_pc(&w, &w, nx, nr, 1e-6, &lm), abs_jacobian(&w, &w, nx, nr, 1e-6));
+            for k in 0..16 {
+                assert!((d[k] - r[k]).abs() < 1e-5, "n=({nx},{nr}) entry {k}: {} vs {}", d[k], r[k]);
+            }
+        }
+    }
+
+    #[test]
+    fn precondition_speeds_reduce_to_the_standard_ones() {
+        let (c, un) = (1.3, -0.4);
+        let (u1, c1) = precond_speeds(un, c, c);
+        assert!((u1 - un).abs() < 1e-14 && (c1 - c).abs() < 1e-14);
+        let b = 0.01f64;
+        let (u1, c1) = precond_speeds(un, c, c * b.sqrt());
+        let lam = (un.abs() * (1.0 + b) + (un * un * (1.0 - b) * (1.0 - b) + 4.0 * b * c * c).sqrt()) / 2.0;
+        assert!((u1.abs() + c1 - lam).abs() < 1e-14);
+    }
+
     /// A strongly curved axisymmetric grid (axis at j = 0), with a solid block when `block` is set.
     fn curved(ni: usize, nj: usize) -> crate::grid::Grid {
         let (mut x, mut r) = (vec![0.0; (ni + 1) * (nj + 1)], vec![0.0; (ni + 1) * (nj + 1)]);
@@ -795,8 +963,8 @@ mod tests {
 
     #[test]
     fn implicit_scheme_preserves_the_free_stream() {
-        use crate::flux::Limiter;
         use crate::gas::freestream;
+        use crate::limiter::Limiter;
         use crate::solver::{Config, Scheme};
         for mach in [0.1, 0.5, 0.9] {
             for outflow in [Bc::Characteristic, Bc::PressureOutflow] {

@@ -15,6 +15,7 @@ mod gallery;
 mod icons;
 mod logo;
 mod platform;
+mod prefs;
 mod print;
 mod simulate;
 mod theme;
@@ -30,6 +31,7 @@ use app::{App, Message};
 use theme::SANS;
 
 const USAGE: &str = "usage: bowshock [--example]                         open the app (optionally with the example rocket loaded)
+       bowshock <file>                                open the app on a document (.bowshock, .ork, or an assembly's .bowasm)
        bowshock drive [--example] <script> [out-dir]  run a UI script headless, saving screenshots (see src/drive.rs)
        bowshock gallery [script [out-dir]]            the widget gallery
        bowshock import <file.ork> <out.bowshock>      convert an OpenRocket design (warnings on stderr)
@@ -57,6 +59,17 @@ fn main() -> std::process::ExitCode {
                 Ok(()) => std::process::ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("bowshock drive: {e}");
+                    std::process::ExitCode::FAILURE
+                }
+            }
+        }
+        // `bowshock <file>`: the windowed app on that document (a `.bowshock`, an `.ork`, or an assembly's `.bowasm`).
+        [file] if std::path::Path::new(file).is_file() => {
+            app::env::set_cli_open(std::path::PathBuf::from(file));
+            match app(example, true).run() {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("bowshock: {e}");
                     std::process::ExitCode::FAILURE
                 }
             }
@@ -144,7 +157,7 @@ fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program
             if interactive {
                 platform::set_dock_icon();
             }
-            App::launch(example, interactive)
+            App::boot(example, interactive)
         },
         App::update,
         App::view,

@@ -1,11 +1,11 @@
 use super::drag::{body_calc, button_drag, fin_calc};
-use super::tables::{base_cd, roughness_correction, skin_cf, stagnation_cd};
+use super::tables::{base_cd, blunt_nose_cd, cap_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::{
     axial_drag_multiplier, fin_fin_factor, lug_drag, Aero, Comp, ComponentAero, DragBreakdown, FinCalc, NormalForce, Pressure, ProtCalc, RollAero, Stability,
     LUG_ROUGHNESS,
 };
 use crate::atmosphere::Atmosphere;
-use crate::drag_table::{DragTable, DragTablePoint};
+use crate::drag_table::{DragTable, DragTablePoint, PowerRatio};
 use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{Protuberance, Vehicle};
 use std::f64::consts::PI;
@@ -57,12 +57,13 @@ impl Aero {
                 Protuberance::RailButton { station, height, diameter } => ProtCalc::Button { station, height, diameter },
             })
             .collect();
+        // the exhaust covers the nozzle exit, not the motor case
         let motor_d = v
             .stages
             .iter()
             .filter_map(|s| s.motor.as_ref())
             .filter(|m| m.mount_aft_station - m.curve.length < length)
-            .map(|m| m.curve.diameter)
+            .map(|m| m.curve.nozzle_exit_diameter())
             .fold(0.0, f64::max);
         Self {
             d_ref: v.reference_diameter,
@@ -221,21 +222,6 @@ impl Aero {
         RollAero { forcing, damping }
     }
 
-    /// The roll forcing of fin set `set` per radian of cant at `mach` (m^3; see [`RollAero::forcing`]): what turning the set's
-    /// cant by one radian adds to the forcing. 0 for a set off the core body or out of range.
-    pub fn roll_forcing_per_rad(&self, mach: f64, set: usize) -> f64 {
-        match self.fins.get(set).filter(|f| f.on_core) {
-            Some(f) => f.n * f.unit_lift * f.cna1(mach, 0.0, self.a_ref) * self.a_ref * f.roll_arm,
-            None => 0.0,
-        }
-    }
-
-    /// The fin sets under active roll control: `(set index, source part)` of every set whose label has a
-    /// [`crate::vehicle::RollControl`].
-    pub fn controlled_fin_sets(&self) -> Vec<(usize, bowshock_model::PartId)> {
-        self.labels.fin_sets.iter().enumerate().filter_map(|(i, l)| Some((i, l.part.filter(|_| l.roll_control.is_some())?))).collect()
-    }
-
     /// Zero-angle-of-attack drag at `mach` with `re_per_m = v/nu` (Reynolds number per metre).
     /// With `motor_on` the base area covered by the motor exhaust carries no base drag.
     pub fn drag(&self, mach: f64, re_per_m: f64, motor_on: bool) -> DragBreakdown {
@@ -259,12 +245,15 @@ impl Aero {
         self
     }
 
-    /// Drag from the CFD table; see [`Aero::with_table`].
+    /// Drag from the CFD table; see [`Aero::with_table`]. With the motor on and a table solved with the jet, each part is the table's times the jet's effect at this Mach number
+    /// ([`DragTable::power_ratio`]: the base annulus around the exit with the jet on over the whole base without it); without one the build-up takes the exit area out of the base
+    /// drag.
     fn tabulated(&self, table: &DragTable, mach: f64, re_per_m: f64, motor_on: bool) -> DragBreakdown {
         let m = mach.max(0.0);
         let air = Atmosphere::standard().at_msl(table.altitude);
         let re_tab = |m: f64| m * air.speed_of_sound * air.density / air.viscosity;
-        let now = self.buildup(m, re_per_m, motor_on);
+        let jet = if motor_on { table.power_ratio(m) } else { None };
+        let now = self.buildup(m, re_per_m, motor_on && jet.is_none());
         let tab = self.buildup(m, re_tab(m), false);
         let t = table.inside(m).unwrap_or_else(|| {
             let (first, last) = (&table.points[0], &table.points[table.points.len() - 1]);
@@ -287,11 +276,12 @@ impl Aero {
                 other: scale(end.other, tab.protuberances, at_end.protuberances),
             }
         });
-        let friction = (t.friction + now.friction - tab.friction).max(0.0);
-        let pressure = (t.pressure + now.pressure - tab.pressure).max(0.0);
+        let jet = jet.unwrap_or(PowerRatio { mach: m, friction: 1.0, pressure: 1.0, base: 1.0 });
+        let friction = (t.friction * jet.friction + now.friction - tab.friction).max(0.0);
+        let pressure = (t.pressure * jet.pressure + now.pressure - tab.pressure).max(0.0);
         let fins = (t.fins + now.fins - tab.fins).max(0.0);
         let protuberances = (t.other + now.protuberances - tab.protuberances).max(0.0);
-        let base = if tab.base < 1e-12 { t.base } else { t.base * now.base / tab.base }.max(0.0);
+        let base = if tab.base < 1e-12 { t.base * jet.base } else { t.base * jet.base * now.base / tab.base }.max(0.0);
         DragBreakdown { friction, pressure, base, fins, protuberances, total: friction + pressure + base + fins + protuberances }
     }
 
@@ -358,8 +348,9 @@ impl Aero {
                 Pressure::Stagnation { area } => stag * area / ar,
                 Pressure::Base { area, scale } => base * area * scale / ar,
                 Pressure::Table { table, area } => table.at(m) * area / ar,
+                Pressure::BluntTable { table, hemisphere, tip_ratio, area } => blunt_nose_cd(table.at(m), cap_cd(m, hemisphere), *tip_ratio) * area / ar,
             } + stag * b.front_face / ar;
-            // Base drag; exhaust covers the motor exit area of the terminal base.
+            // Base drag; the exhaust covers the nozzle exit area of the terminal base.
             let mut area = b.back_face;
             if motor_on && b.is_last {
                 area = (area - self.motor_exit_area).max(0.0);

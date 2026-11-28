@@ -49,7 +49,7 @@ impl Carry {
         if let Some(step) = step.filter(|s| *s > 0.0) {
             fore = (fore / step).round() * step;
         }
-        let offset = rocket.clamp_internal_offset(parent, fore - stations[index], self.kind.extent())?;
+        let offset = rocket.internal_offset(parent, fore - stations[index], &self.kind)?;
         Some(Landing { parent, offset, fits: rocket.internal_fits(&self.kind, parent, offset) })
     }
 }
@@ -64,7 +64,7 @@ pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Optio
     if let Some(step) = step.filter(|s| *s > 0.0) {
         fore = (fore / step).round() * step;
     }
-    let offset = rocket.clamp_internal_offset(parent, fore - stations[index], kind.extent())?;
+    let offset = rocket.new_internal_offset(parent, fore - stations[index], kind)?;
     Some(Landing { parent, offset, fits: rocket.internal_fits(kind, parent, offset) })
 }
 
@@ -77,7 +77,7 @@ mod tests {
     /// tube.
     fn rocket() -> (Rocket, [PartId; 3], PartId) {
         let mut r = Rocket::default();
-        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1 }).unwrap();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let wide = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         r.restore(2, Part::new(60, PartKind::BodyTube { length: 0.3, diameter: 0.05 })).unwrap();
         let mount = r

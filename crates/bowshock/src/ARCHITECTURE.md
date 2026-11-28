@@ -9,6 +9,7 @@ main.rs                  CLI (app / drive / gallery) and the `app()` builder onl
 app/mod.rs               App lifecycle (new, launch, update, after_update, view, subscription)
 app/ctx.rs               Ctx, Mode, Selection, Pending
 app/message.rs           Message, KeyPress, the global keyboard map (`shortcut`)
+app/run_report.rs        RunReport: the last background run (a line per flight, its outcome as `simulate::Message::Done` lands); `Ctx::{start_run, finish_run_line}`; cleared by the `Frame` clock, `DismissRun` and switching to Simulate
 app/route.rs             message routing, modal interception (`intercept_modals`), key dispatch
 app/env.rs               Env: centralized BOWSHOCK_* / $HOME config plus `animate` / `freeze_flash` (`Env::from_process`, `Env::for_tests`)
 app/worker.rs            offload, perform, StreamHandle, spawn_stream, spawn_iter: off-thread work and cancellable streams
@@ -16,10 +17,13 @@ app/dialogs.rs           every rfd file dialog; BOWSHOCK_EXPORT_FILE override in
 app/selection_set.rs     PickMode, MultiSet<Id>: primary + extras + range anchor, shared by app/multi.rs and simulate/mod.rs
 app/document.rs          Document: the rocket + path + dirty + undo/redo (every mutation goes through it)
 app/physics.rs           cached balance (mass, CG, CP, margin), warnings, stages, motor db, per-stage CFD plans / drag tables (bowshock-sim / -motors)
-app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, built on Document's drag support
-app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard
+app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, built on Document's drag support. `end_carry(ctx, Gesture, Over)` is the one decision point for what a release or a click does to a part in hand, in drag and drop and in click to place (`ctx.click_to_place`): every overlay, the lanes, the bin and the window root report to it; a part dropped on the bin (`ctx.over_bin`, set by the bin) is deleted through the same `delete_parts` Delete uses, or discarded if it came from the bin
+app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
+app/motor_fetch.rs       after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
 app/ui.rs                shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
 chrome/                  top bar, status strip, config menu, issues list, motor picker (State + Message)
+chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu`, `Ctx::menu`, `app::Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
+chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
 build/mod.rs             Build screen composition (pane_grid) only
 build/parts_bin.rs       parts bin
 build/inspector.rs       inspector
@@ -32,13 +36,16 @@ viewport/manipulate/     selection / handle overlay: `mod` (state, Edit), `query
 viewport/capture.rs      One-shot offscreen render of the model at a chosen pixel size (image export): `Capture` request, read back in `Primitive::prepare`, pixels returned on a oneshot channel.
 export/                  File > Export 3D model… / Export image… (State + Message, modal dialogs); `mesh_export.rs` writes OBJ / binary STL (mm) from the viewport mesh.
 print/                   File > Print / export PDF…: `pdf.rs` (PDF 1.4 writer, Helvetica core fonts), `templates.rs` (full-size fin / ring / wrap / marking templates, tiling), `report.rs` (parts list, design report); built on a worker thread.
-simulate/mod.rs          Simulate screen (`format.rs`: flight-only formatting: bearing, landing, spin)
+prefs/                   Edit > Preferences… (top bar Preferences button, ⌘, / Ctrl+,): the modal window, a section list and a page each: `appearance.rs` (theme), `editor.rs` (how parts are placed: drag and drop or click to place), `units.rs` (unit set select and per-quantity rows), `compute.rs` (the machines the solves run on: switches, per-machine connection test, use one / share), `storage.rs` (files and caches, sizes measured off-thread, Open folder / Clear). Every control applies at once through `Ctx::{set_dark, set_click_to_place, set_units, save_settings}` and is kept in `app/settings.rs`; the app intercepts all other messages while it is open (`route.rs`).
+simulate/mod.rs          Simulate screen (`format.rs`: flight-only formatting: bearing, landing, spin). A staged flight's result carries one `bowshock_sim::Branch` per separation (the dropped stage flown on its own, `flight/branch.rs`): `plots.rs` draws each as a dashed line from the separation (the `Dropped stages` header toggle hides them), a thin `StripRow` under the events strip and a dashed ground `Track::dropped`; `results.rs` adds a section per branch after the recovery
 analyze/mod.rs           Analyze screen
-analyze/cfd/             CFD table method: `plan` (document -> `bowshock-core` mapping, table keys, coarse (default) or medium (Refine) grid), `fresh` (table status), `run` (off-thread solve, events), `interp` (table -> plot points, Mach / alpha interpolation).
+analyze/cfd/             CFD table method: `plan` (document -> `bowshock-core` mapping, table keys, coarse (default) or medium (Refine) grid), `fresh` (table status), `run` (off-thread solve, events), `share` (the work queue that hands Mach numbers to the machines that are on), `remote` (a machine over SSH through `bowshock-remote`), `interp` (table -> plot points, Mach / alpha interpolation). Both solves call the one `bowshock_core::Analysis::run(&[Condition])`: the drag table one `Condition::from(mach)` per node (zero incidence, the drag solver), the stability solve both angles of a Mach number as `Condition::new(mach, alpha)` (the 3D solver; its points carry `PolarPoint::forces`, which `cfd/run.rs` stores as `CfdLiftPoint`). A remote machine gets the same call as one `Job::Solve`.
                          Tables are stored in the document (`bowshock_model::CfdTable`, a cache: not an edit, not in undo).
+                         The final flow field of each point (`bowshock_core::Field3`, shared as `Arc`) rides the solve's events (`Event::PointField`; a local solve also sends `Event::Field` snapshots every 500 iterations) into `cfd/fields.rs`' `FieldStore`: session-only, beside the table state, keyed by Mach node and angle of attack, never saved, dropped when the geometry or the table it belongs to changes. The 2D solver's `Field` becomes a `Field3` in `flow_view/axi.rs` (`FieldRef::from_2d`), the one place the viewer names it. The 3D stability solve brings real `Field3`s: live snapshots of the running point (`Analysis::on_field3`, every 500 iterations, local machine only) as `Event::Field`, and the final field of each angle of each Mach number as `Event::PointField`; `FieldStore::replace_stability` keeps them beside the drag solve's (their Mach numbers are the stability solve's own), so the Flow field view lists those Mach numbers too and its angle stepper walks 0 (the drag solve's meridian) and the stability angles.
 analyze/solve.rs         Live state of a CFD solve (`Tracker`): units (Mach points, or Mach x angle), per-point outcome, weighted progress fraction and time left from the measured throughput. Pure, no clock.
 analyze/solve_view.rs    The solve on screen: headline, bar, the Cd(Mach) (or CN) curve filling in, the point in flight with its monitor trace, the points list; replaces the plots while a solve runs.
-analyze/solve_demo.rs    `BOWSHOCK_CFD_DEMO`: scripted solve events for screenshots (the driver cannot wait on a minutes-long real solve) and the screen-level tests.
+analyze/solve_demo.rs    `BOWSHOCK_CFD_DEMO`: scripted solve events for screenshots (the driver cannot wait on a minutes-long real solve) and the screen-level tests. `flow3d-mid` / `flow3d-done` stream the committed finned 3D fixture (`BOWSHOCK_FLOW3_FIXTURE` overrides the file) as the flow of each point, two angles of attack per Mach node when done.
+analyze/flow_view.rs     The flow viewer, in the solve screen (the live picture) and as the `Flow field` view of a finished table. `State` (mode, scalar, grid, camera, Mach and angle steppers), the side view's screen transform `Xf`, canvas overlay (body, ticks, hover readout, wall Cp under it) and the Cd(Mach) picker. Two modes (`Mode`): `Side` (a meridian plane, drawn by `gpu.rs`) and `Scene` (a 3D scene, `gpu3.rs`). Files in `flow_view/`: `meridian.rs` (one cell layer of a `Field3` as a 2D quad mesh), `prepared.rs` (a meridian made ready: Mach, Cp, schlieren per cell, ranges, one vertex per node, the cell under the pointer), `map.rs` (colour maps), `gpu.rs` + `flow.wgsl` (the side view: a `shader` primitive per half-plane), `scene3.rs` (`Prepared3`: ranges, wall mesh, sheet builders, the plane through the axis), `gpu3.rs` + `scene3.wgsl` (the scene), `pick3.rs` (CPU ray picking for the hover), `scene_view.rs` (`SceneState`, the palette, the overlay canvas, orbit / pan / zoom), `axi.rs` (the 2D `Field` adapter). See "The flow viewer" below.
 widgets/                 shared widgets (read-only for screens; do not edit from a screen task); `modal.rs` (modal card + `scrim`), `unit_input/` (the unit field: `builder`, `logic`, `widget`, `cells`)
 units.rs                 unit set (UnitSystem), all SI/display formatting (`readout`, `with_unit`, `bare`, `len`, `len_unit`, `num_scaled`, `with_unit_scaled`, `signed`), expression parsing
 ```
@@ -87,7 +94,7 @@ pub struct Ctx {
     pub selection: Selection,   // None | Part(PartId) | Separation(stage)  (any part class: axial, radial group, internal)
     pub drag: Drags,            // axial / radial drag in progress + symmetry + angle_snap
     pub physics: Physics,       // balance(), issues(), stages(), motors(), margin_with_motor(), phase(), cfd_plan(stage), drag_table(rocket, stage)
-    pub units: UnitSystem,      // the display unit set: one unit per Family (top bar select + Custom… panel), kept in app/settings.rs (user config, not the rocket); format with crate::units::{with_unit, bare, readout, len, len_unit} (also re-exported by app::ui)
+    pub units: UnitSystem,      // the display unit set: one unit per Family (Preferences > Units), kept in app/settings.rs (user config, not the rocket); format with crate::units::{with_unit, bare, readout, len, len_unit} (also re-exported by app::ui)
     pub cursor: Option<Point>,  // window coordinates, app-wide
     pub mode: Mode,             // Build | Simulate | Analyze
     pub dark: bool,             // ctx.tokens() gives the design tokens of the current theme
@@ -132,7 +139,11 @@ ctx.doc.seal();                                                      // end the 
 
 `ctx.selection` is app-level and shared by the viewport, lanes and inspector. Set it directly
 (`ctx.selection = Selection::Part(id)`); it is validated after every message. `Selection::Separation(n)` is the separation of
-stage `n` from the stage ahead (`Stage::index`, from 2). While a part is being carried by a drag it is out of the rocket but
+stage `n` from the stage ahead (`Stage::index` of the stage below the joint, from 1; the lower stage separates). The joint is
+the rocket's own: `Rocket::separation_joints(n)` lists the eligible ones and `set_separation_joint(n, joint)` moves it (inspector
+select = one `Move separation` step; the diamond in the viewport and the line in Station Lanes drag it through
+`app::drag::{move_separation, finish_separation}`, the document's drag support, so Esc restores it). While a part is being
+carried by a drag it is out of the rocket but
 stays selected.
 
 **Multi-selection** (`app/multi.rs`, on `app/selection_set.rs`'s `MultiSet<PartId>`; Simulate's flight selection uses `MultiSet<FlightId>`): `ctx.selection` stays one value, `Selection::Part(primary)`; the parts selected with it live
@@ -190,8 +201,8 @@ copies, nested pods, motors in pods.
 on show at liftoff, `None` for an empty rocket), `issues()` (non-`Ok` warnings, each with an optional `part` to
 select), `stages()`, `is_staged()`, `phase()`, `config_margin(id)`, `margin_with_motor(rocket, mount, motor)`,
 `margins_with_motors(rocket, mount, indices)` (the picker's whole column at once), `mounts_of_stage(rocket, stage)`, `motors()`
-(the `MotorDb`: the bundled ThrustCurve.org catalogue, cached downloads `<motorId>.motor` and the user's `.eng` files from
-`ctx.env.motors_dir`), `motor_origin(index)`, `add_downloaded(motor)`, `gauge()` (animated margin gauge). Phase is a view
+(the `MotorDb`: the bundled ThrustCurve.org catalogue, cached downloads `<motorId>.motor` and the user's `.eng` / `.rse` files from
+`ctx.env.motors_dir`), `motor_origin(index)`, `add_downloaded(motor)`, `add_embedded(motor)` (a curve stored in an imported `.ork`), `gauge()` (animated margin gauge). Phase is a view
 setting (`Phase::Full` or `Phase::UpperFrom(k)`), set from the status strip.
 
 It also caches the CFD plan of every stage: `cfd_plan(stage)` and `drag_table(rocket, stage)` are rebuilt once when
@@ -202,6 +213,14 @@ Motors are identified by `Motor::id` (`tc:<ThrustCurve motorId>` or `eng:<curve 
 carries that id, so two curves with one designation stay two motors. Look motors up with `from_model::find_motor` (id first,
 then designation and maker) and make references with `from_model::motor_ref`; never match on the designation alone.
 
+An OpenRocket 26.xx `.ork` stores user-defined curves as `thrustcurves/<digest>.rse` in its ZIP and names each motor by `<digest>`;
+`ork::import` returns them raw (`embedded_curves`, `motor_digests`; the model crate has no motor parser). On import,
+`files::use_embedded_curves` takes every referenced `(designation, maker, digest)` the database cannot resolve and has a stored curve,
+parses it with `bowshock_motors::parse_rse`, and adds its first engine under the *design's* name (`Motor::renamed`: one digest under
+three names is three motors, ids `eng:<hash of name + data>`) through `Physics::add_embedded`: a `File`-origin (USER) motor kept as
+`<designation>-<hash>.eng` in the motors directory, so the saved document's `MotorRef` id resolves next session. The imported
+references get those ids, and the load-time ThrustCurve lookup (`motor_fetch`) then finds nothing missing for them.
+
 ## Overlays and the viewport
 
 The viewport pane is `viewport::View::view`; overlays (`assembly` for axial drags, `surface` for radial drags,
@@ -209,6 +228,13 @@ The viewport pane is `viewport::View::view`; overlays (`assembly` for axial drag
 `DropRadial`, `Hover`, `Select`, `Grab`, `Edit`); `View::update` turns them into document edits
 and drag calls. Camera messages (`Orbit`, `Pan`, `Zoom`, `Fit`, `Snap`, `Home`, `Roll`, `Tick`) are the same enum. The mesh
 (`View::sync`) rebuilds from `ctx.doc.revision()`, hover, selection and the drag ghosts.
+
+A part picked up from the rocket (`Drag::origin`) is out of the document while carried, with its radial and internal parts held in
+`assembly::Origin` (motors: from `Document::drag_base`). Its ghost is the part landed by the same call a drop uses
+(`assembly::land_carried`) with the part and all it carries drawn in the ghost state (`Marks::ghost` = `mesh::Ghost`, its
+`carried`), so fins, rings and the loaded motor appear as they will. With no target (`Marks::free`) the same ghost, alone as a
+small rocket (`assembly::free_rocket`), follows the cursor on the plane through the rocket's axis that faces the camera. A part
+from the bin has no `origin`: its ghost is the bare part.
 
 Handle edits (DirectEdit, Snapping): the model lists every part's handles (`Rocket::handle_specs`), reads and writes a dimension
 (`Rocket::dim`, `clamp_dim`, `set_dim`, the same calls the Inspector uses) and offers snap targets (`Rocket::snap_targets`).
@@ -236,6 +262,52 @@ buffer, picker) is `chrome::State`; its messages are `chrome::Message`. The moto
 `chrome/config_picker.rs` (`Picker`, `Message`, `Outcome`). Its ThrustCurve.org source returns `Outcome::Debounce`, `Search` and
 `Download`, which `chrome::State::update` turns into tasks that run on worker threads (`config_picker::debounce`, `search`,
 `download`); `$BOWSHOCK_THRUSTCURVE_API` points the client elsewhere (`scripts/thrustcurve-offline.drive`).
+
+## The flow viewer (`analyze/flow_view*`)
+
+The data is a `bowshock_core::Field3` (`field3.rs`: grid nodes, per-cell `[rho, u, v, w, p]`, solid flags, the wall faces with Cp and
+skin friction, the symmetry the solved domain stands for). The solver world is x along the rocket, z up the lee side, the free stream
+towards +z at angle of attack; the scene's world is `(X, Y, Z) = (solver y, z, x)`, so the camera is `viewport::camera::Camera`.
+The viewer has two modes; the toggle (`Side view | 3D`) is hidden for a field with one cell round the axis (the 2D solver's), which
+opens side-on.
+
+* **Side** (`State`, `gpu.rs`): one meridian layer of the field (`Meridian`, then `Prepared`) as the picture it always was. At an
+  angle of attack the flow is not mirror-symmetric, so the layer on the lee side is drawn above the axis and the layer across the
+  axis (`scene3::plane_through`) below, each its own `Prepared` and its own `shader` widget (`gpu::Half`), one colour scale for both;
+  the wall Cp under the picture has a dashed curve for the lower half. For a one-cell field both halves are the same and the lower
+  one is not built. `Fit range` sets the colour range to what is on screen (robust percentiles of the cells in view).
+* **Scene** (`SceneState`, `gpu3.rs`, `scene3.wgsl`): the vehicle's wall faces coloured by Cp or skin friction, a *meridian* sheet
+  (the whole plane through the axis: layer `k` and the layer opposite it, found through the symmetry tiles, or one layer in every copy
+  with `Tile`) and a *cross-flow* sheet (one cell layer along the rocket, a disc), coloured by Mach, Cp or schlieren. The sheets cover
+  a window of the grid (`Extent`: Near / Wide / Far); a fragment `discard` clips them at its edge. Everything is drawn once per
+  symmetry tile (instances), so the half-domain ANF grid shows as the whole rocket. Orbit: right or left drag; pan: middle drag or
+  Shift; zoom: wheel or pinch; `F` or a double click frames it. The hover is a CPU ray (`pick3.rs`) against the sheets' cells and the
+  wall faces. The colour bars, the axes of the solver's frame, the free-stream arrow (`V∞`, Mach and angle) and the readout are a
+  canvas over the picture.
+
+`Prepared3` (ranges, wall mesh, the stations of the grid, sheet builders) is made on the UI thread when a picture arrives: a snapshot
+of the same mesh (`Field3::mesh_id`) keeps the user's choices (sheets, station, plane, camera, a fitted range is refitted) and builds
+the picture again; a new mesh starts at the defaults. Measured in release on an RTX 3090 and this machine's CPU
+(`flow3_cost_at_solver_sizes`, `snapshot_cost_at_solver_sizes`,
+both `#[ignore]`: `cargo nextest run --release -p bowshock <name> --run-ignored only --no-capture`; the level 0 finned ANF case is real
+solver output, `field3_dump --case level0`; the 0.5 M and 2 M cases are synthetic bodies without fins, 7 - 17 k wall faces):
+
+| case | cells | `Prepared3::new` | whole meridian plane | cross-flow disc | frame (1280 x 720, 4x MSAA) | first frame, upload | `set_field` of a snapshot |
+|---|---|---|---|---|---|---|---|
+| ANF level 0 | 352 800 | 4.2 ms | 4.0 ms | 0.4 ms | 0.12 ms | 0.9 ms | 10.6 ms |
+| synthetic | 499 200 | 4.1 ms | 1.8 ms | 0.4 ms | 0.14 ms | 0.4 ms | 10.5 ms |
+| synthetic | 2 000 000 | 13.2 ms | 3.1 ms | 1.6 ms | 0.17 ms | 0.7 ms | 28 ms |
+
+The solver side of a live 3D snapshot is `field3_of` on the thread that runs the solve (5 - 6 ms at 353 000 cells; the GPU runner has the state on the host already for its normal-force monitor): a 750-iteration GPU solve of two angles took 1.84 s plain and 1.89 s with a snapshot every 100 iterations (five times the app's rate) and the final fields kept, +2.7 % (`gpu_snapshots_and_kept_fields_cost_nothing_measurable`, RTX 3090); the app's 16-run stability table (12 250 iterations, 16 snapshots, 16 final fields) took 29.4 s before the facade unification and 29.0 s after it (both on an otherwise idle machine). A snapshot comes every 500 iterations (seconds apart), so a 10 - 30 ms pause on the UI thread is accepted for now; moving
+`Prepared3::new` into a `Task` is the next step if a real 2 M cell field is slower. On the solver side `field3_of` took 0.53 ms for
+20 352 cells and 6.2 ms for 352 800 (the CBOR fixture encoding, 0.7 s for the latter, is only the dump tool). The side view's
+`Prepared::new` was 38 ms for 27 280 cells (M1 Max, debug build); its frame cost was 0.70 ms for 27 280 cells.
+
+Drive screenshots of GPU content need the wgpu test backend: `ICED_TEST_BACKEND=wgpu cargo run -p bowshock -- drive ...`. The
+default software renderer draws no `shader` widgets, so the picture area is blank. `scripts/flow3d.drive` with
+`BOWSHOCK_CFD_DEMO=flow3d-mid,flow3d-done` plays the committed finned-finner fixture (`tests/data/anf_m2_a4.field3`, Mach 2, 4 degrees,
+20 352 cells; its velocities are scaled to each point's Mach number and its disturbance to the angle, nothing is solved) as a solve in
+flight and as a finished table with two angles per Mach number; `scripts/flow-view.drive` keeps the 2D wedge picture.
 
 ## Tests and the drive harness
 

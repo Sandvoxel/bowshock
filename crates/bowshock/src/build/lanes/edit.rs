@@ -150,7 +150,11 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
         let (parent, kind) = (part.parent, part.kind.clone());
         let (Some(fore), Some((tube_fore, tube_aft))) = (fore_of(rocket, id), rocket.part_span(parent)) else { return false };
         let aft = fore + kind.extent();
+        // A coupler may run past the tube's ends (it joins the next section); anything else stops at the walls.
+        let coupler = matches!(kind, InternalKind::Coupler { .. });
         let (new_fore, new_aft) = match end {
+            End::Aft if coupler => (fore, station.max(fore + MIN_EXTENT)),
+            End::Fore if coupler => (station.min(aft - MIN_EXTENT), aft),
             End::Aft => (fore, station.clamp(fore + MIN_EXTENT, tube_aft.max(fore + MIN_EXTENT))),
             End::Fore => (station.clamp(tube_fore, aft - MIN_EXTENT), aft),
         };
@@ -195,11 +199,11 @@ pub fn radial_landing(rocket: &Rocket, kind: &RadialKind, start: f64) -> Option<
     Some((parent, offset))
 }
 
-/// Where an internal part `extent` long lands with its fore edge at `start`: the tube it is over (its middle decides) and the
-/// offset in it, limited to the tube's walls.
-pub fn internal_landing(rocket: &Rocket, extent: f64, start: f64) -> Option<(PartId, f64)> {
-    let parent = tube_at(rocket, start + extent / 2.0)?;
-    let offset = rocket.clamp_internal_offset(parent, start - fore_of(rocket, parent)?, extent)?;
+/// Where an internal part of `kind` lands with its fore edge at `start`: the tube it is over (its middle decides) and the offset in
+/// it, limited to the tube's walls (a coupler straddles the tube's nearer end, see `Rocket::internal_offset`).
+pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Option<(PartId, f64)> {
+    let parent = tube_at(rocket, start + kind.extent() / 2.0)?;
+    let offset = rocket.internal_offset(parent, start - fore_of(rocket, parent)?, kind)?;
     Some((parent, offset))
 }
 
@@ -211,7 +215,7 @@ mod tests {
     /// A 0.2 m nose, a 0.5 m tube and a 0.3 m tube (stations 0 / 0.2 / 0.7 / 1.0).
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
         let mut r = Rocket::default();
-        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1 }).unwrap();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let a = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let b = r.insert(2, PartKind::BodyTube { length: 0.3, diameter: 0.1 }).unwrap();
         (r, nose, a, b)
@@ -266,9 +270,24 @@ mod tests {
     }
 
     #[test]
+    fn a_coupler_starts_across_the_tubes_end_and_can_run_past_it() {
+        let (mut r, _, a, _) = rocket();
+        let id = r.attach_internal(a, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        // New: half in the tube, half out past its aft end (station 0.7).
+        let (fore, aft) = r.part_span(id).unwrap();
+        assert!((fore - 0.65).abs() < 1e-9 && (aft - 0.75).abs() < 1e-9, "{fore} {aft}");
+        // Its aft end drags on past the tube into the next section.
+        assert!(resize_part(&mut r, id, End::Aft, 0.9));
+        let (fore, aft) = r.part_span(id).unwrap();
+        assert!((fore - 0.65).abs() < 1e-9 && (aft - 0.9).abs() < 1e-9, "{fore} {aft}");
+    }
+
+    #[test]
     fn resizing_an_internal_part_keeps_it_in_its_tube_and_either_end_works() {
         let (mut r, _, a, _) = rocket();
-        let id = r.attach_internal(a, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let id = r
+            .attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.05, thickness: 0.002, length: 0.1, motor_mount: false, overhang: 0.0 })
+            .unwrap();
         // Aft end out past the tube's end stops at the wall (station 0.7).
         assert!(resize_part(&mut r, id, End::Aft, 5.0));
         assert!((r.part_span(id).unwrap().1 - 0.7).abs() < 1e-9 && (r.part_station(id).unwrap() - 0.3).abs() < 1e-9);
@@ -315,10 +334,11 @@ mod tests {
         let fins = RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.05, sweep: 0.03, thickness: 0.003 };
         assert_eq!(radial_landing(&r, &fins, 0.75).map(|(p, o)| (p, (o * 1000.0).round())), Some((b, 50.0)));
         // An internal part's middle decides the tube, and its offset is limited to the walls.
-        let (p, offset) = internal_landing(&r, 0.1, 0.66).unwrap();
+        let ring = InternalKind::Bulkhead { diameter: None, thickness: 0.1 };
+        let (p, offset) = internal_landing(&r, &ring, 0.66).unwrap();
         assert_eq!(p, b);
         assert!((offset - 0.0).abs() < 1e-9, "{offset}");
-        let (p, offset) = internal_landing(&r, 0.1, 0.25).unwrap();
+        let (p, offset) = internal_landing(&r, &ring, 0.25).unwrap();
         assert_eq!((p, (offset * 1000.0).round()), (a, 50.0));
         assert_eq!(nearest_node(&r, &PartKind::BodyTube { length: 0.1, diameter: 0.1 }, 0.68).map(|n| n.0), Some(2));
     }
@@ -333,7 +353,7 @@ mod pod_tests {
     /// ballast on the pod's tube. Returns the rocket, the core tube, the pod set, the pod's nose and tube, its fins and ballast.
     fn rocket() -> (Rocket, PartId, PartId, PartId, PartId, PartId, PartId) {
         let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1 }).unwrap();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let core = r.insert(1, PartKind::BodyTube { length: 0.8, diameter: 0.1 }).unwrap();
         let kind = r.default_pod();
         let pod = r.attach_radial(core, 0.2, 0.0, 2, kind).unwrap();
