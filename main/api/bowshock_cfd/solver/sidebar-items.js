@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["PRANDTL","PRANDTL_T"],"enum":["Bc","Scheme","Turbulence"],"struct":["Block","Config","Irs","MgParams","Nozzle","Solver","Viscous"]};
+window.SIDEBAR_ITEMS = {"enum":["Bc","Scheme"],"struct":["Config","Irs","MgParams","Nozzle","Solver"]};

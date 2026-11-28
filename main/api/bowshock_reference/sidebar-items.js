@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["anf","arcas","base_drag","potential","shock_expansion","taylor_maccoll","tp2005"]};
+window.SIDEBAR_ITEMS = {"mod":["anf","arcas","arcas_stab","base_drag","blunt_nose","fin_wave","grm","potential","shock_expansion","taylor_maccoll","tp2005","yuska"]};

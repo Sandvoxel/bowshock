@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["GAMMA"],"enum":["Part","Symmetry"],"struct":["Field3","Tile","WallFace"]};

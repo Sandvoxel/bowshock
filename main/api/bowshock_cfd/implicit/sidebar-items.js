@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["DtMode"],"fn":["abs_jacobian","flux_jacobian","inv4"],"struct":["ImplicitParams"],"type":["M4"]};
+window.SIDEBAR_ITEMS = {"fn":["abs_jacobian","flux_jacobian","inv4"],"type":["M4"]};

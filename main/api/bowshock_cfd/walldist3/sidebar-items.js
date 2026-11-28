@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["face_corners","point_triangle_dist2","wall_distance3","wall_distance3_brute","wall_faces","wall_nearest_face3"],"struct":["WallBvh","WallFace"]};

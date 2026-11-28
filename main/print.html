@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6894d04a.js";
+            window.path_to_searchindex_js = "searchindex-4be74b15.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-98b8035d.js"></script>
@@ -201,7 +201,9 @@ programmers who call the crate from their own code. The
 <ul>
 <li><strong>Axisymmetric bodies only.</strong> The body is a nose followed by tubes and conical transitions,
 ending in a flat base.</li>
-<li><strong>Zero lift.</strong> The angle of attack is always 0; <code>PolarPoint::alpha</code> is 0.0.</li>
+<li><strong>Zero lift, or the 3D Euler solver.</strong> <code>run(&amp;[0.5, 0.9])</code> is the zero-lift drag. A <code>Condition::new(mach, alpha_deg)</code> at an angle of attack
+(Mach 0.3 to 3, up to 15 degrees) is the 3D Euler solver: the normal force, the centre of pressure and the axial pressure force in
+<code>PolarPoint::forces</code>, but no drag (the total, the base and the friction are not given), see <a href="#results">Results</a>.</li>
 <li><strong>Fully turbulent, smooth walls.</strong> Viscous analyses solve the Reynolds-averaged Navier-Stokes
 equations with the k-omega SST model; there is no transition model and no wall roughness.</li>
 <li><strong>Mach 0.1 to 3.</strong> Other values are an <code>InvalidInput</code> error.</li>
@@ -333,7 +335,7 @@ assert_eq!(spec.reference_diameter(), 0.10);
 assert_eq!(spec.base_diameter(), 0.08);</code></pre>
 <h2 id="nose"><a class="header" href="#nose">Nose</a></h2>
 <p><code>NoseSpec { shape, length, diameter }</code>: <code>length</code> is the axial length of the nose [m], <code>diameter</code>
-the diameter at the nose base [m]. The tip is on the axis (sharp). The fineness ratio
+the diameter at the nose base [m]. The tip is on the axis (sharp, or a sphere with <code>Blunted</code>). The fineness ratio
 <code>length / diameter</code> must be in [0.5, 12].</p>
 <div class="table-wrapper">
 <table>
@@ -346,9 +348,13 @@ the diameter at the nose base [m]. The tip is on the axis (sharp). The fineness 
 <tr><td><code>Power { n }</code></td><td><code>r/R = (x/L)^n</code></td><td><code>n</code> in [0.5, 1]</td></tr>
 <tr><td><code>Parabolic { k }</code></td><td>parabolic series</td><td><code>k</code> in [0, 1] (0 cone, 1 tangent parabola)</td></tr>
 <tr><td><code>Haack { c }</code></td><td>Haack series</td><td><code>c</code> in [0, 1/3] (0 Von Karman, 1/3 LV-Haack)</td></tr>
+<tr><td><code>Blunted { base, tip_radius }</code></td><td>any of the shapes above (<code>SharpShape</code>) with its tip replaced by a sphere of radius <code>tip_radius</code> [m] tangent to the profile</td><td><code>tip_radius</code> at most 0.9 of the base radius, and a sphere that is tangent (a <code>Power</code> of <code>n = 0.5</code> takes none smaller than its tip’s radius of curvature <code>R^2 / (2 L)</code>)</td></tr>
 </tbody>
 </table>
 </div>
+<p>With <code>Blunted</code>, <code>length</code> is the length of the nose as built, from the sphere’s apex to the base: the sharp profile
+the sphere sits on is longer by the cut-off. The fineness limits apply to <code>length</code>, the cone half-angle limit to the
+sharp cone.</p>
 <h2 id="aft-sections"><a class="header" href="#aft-sections">Aft sections</a></h2>
 <p><code>aft</code> lists the sections behind the nose, in order; at least one is required.</p>
 <ul>
@@ -370,10 +376,11 @@ with the offending field:</p>
 <tr><td>fineness <code>nose.length / nose.diameter</code> in [0.5, 12]</td><td><code>nose.length</code></td></tr>
 <tr><td>cone half-angle &lt;= 30 deg</td><td><code>nose.shape</code></td></tr>
 <tr><td><code>Power::n</code>, <code>Parabolic::k</code>, <code>Haack::c</code> inside their ranges</td><td><code>nose.shape.n</code>, <code>nose.shape.k</code>, <code>nose.shape.c</code></td></tr>
+<tr><td><code>Blunted::tip_radius</code> in (0, 0.9 of the base radius] with a tangent sphere on the profile</td><td><code>nose.shape.tip_radius</code></td></tr>
 <tr><td><code>aft</code> not empty</td><td><code>aft</code></td></tr>
 <tr><td>every section <code>length</code> and <code>aft_diameter</code> finite and &gt; 0</td><td><code>aft[&lt;index&gt;].length</code>, <code>aft[&lt;index&gt;].aft_diameter</code></td></tr>
 <tr><td>transition half-angle &lt;= 30 deg</td><td><code>aft[&lt;index&gt;]</code></td></tr>
-<tr><td>total length (nose + sections) &lt;= 40 nose diameters</td><td><code>aft</code></td></tr>
+<tr><td>total length (nose + sections) &lt;= 100 nose diameters</td><td><code>aft</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -761,6 +768,16 @@ fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
 <p>Every Mach number must be finite and in [0.1, 3.0], the list must not be empty; otherwise <code>run</code>
 returns <code>InvalidInput</code>. Internally the points are solved in ascending Mach order; the result is
 in the order you gave. Duplicates are allowed.</p>
+<h2 id="angle-of-attack"><a class="header" href="#angle-of-attack">Angle of attack</a></h2>
+<p><code>run</code> takes conditions: <code>run(&amp;[0.5, 0.9])</code> is a Mach sweep at zero incidence (a <code>f64</code> is a
+<code>Condition</code> at zero incidence), and <code>Condition::new(mach, alpha_deg)</code> asks for an angle of attack.
+Such a condition (Mach in [0.3, 3.0], angle in (0, 15] degrees; it needs a dimensional body from
+<code>Analysis::new</code>) is solved by the 3D Euler solver on a sting-mounted body with thick fins: its point has
+<a href="#forces"><code>PolarPoint::forces</code></a> (normal force, moment, centre of pressure, axial pressure
+force) and no friction or base drag; <code>viscous</code>, roughness, the motor and the wake are ignored.
+Conditions of both kinds can be mixed in one call. <code>keep_fields(true)</code> keeps the final <code>Field3</code> of
+these points in <code>PolarPoint::field3</code>, and <code>Analysis::on_field3(every, f)</code> hands <code>f</code> a snapshot of
+the run in flight, like <code>on_field</code> for the drag solver.</p>
 <h2 id="builder-methods"><a class="header" href="#builder-methods">Builder methods</a></h2>
 <div class="table-wrapper">
 <table>
@@ -775,6 +792,7 @@ in the order you gave. Duplicates are allowed.</p>
 <tr><td><code>wake(w)</code></td><td>sting (Euler), base (viscous)</td><td>treatment of the region behind the body</td></tr>
 <tr><td><code>max_iterations(n)</code></td><td>per-Mach default</td><td>cap on the solver iterations of each point</td></tr>
 <tr><td><code>warm_start(on)</code></td><td>off</td><td>start each Mach number from the previous converged field</td></tr>
+<tr><td><code>seed_axisymmetric(on)</code></td><td>on</td><td>start finned zero-incidence points from the axisymmetric solution of the same body</td></tr>
 <tr><td><code>estimate_uncertainty(on)</code></td><td>off</td><td>also run one grid level away</td></tr>
 <tr><td><code>fins(f)</code></td><td>none</td><td>add <a href="#fins">fin drag</a></td></tr>
 <tr><td><code>motor(m)</code></td><td>none</td><td><a href="#motor-on-base-flow">motor-on</a> base flow</td></tr>
@@ -834,7 +852,6 @@ rule’s window and the tolerance it has to get under. Reporting reads numbers t
 it does not change the iteration or the result. Keep the callback short (send the snapshot to a
 channel and throttle there). Returning <code>ControlFlow::Break(())</code> ends the run at once and the
 analysis returns <code>Error::Cancelled</code>; no point of a cancelled analysis is returned.</p>
-<p><code>on_point(f)</code> streams each finalized primary drag point in solve order; <code>on_lift_point(f)</code> does the same for lift points. Both callbacks receive the point, its actual <code>BackendUsed</code>, and the CPU fallback reason when applicable. Completed points remain available to the callback if a later point is cancelled. Under <code>Auto</code>, a failed GPU sweep may have emitted points before the CPU rerun emits their replacements. Drag callbacks precede the uncertainty sweep, so <code>cd_uncertainty</code> is populated only in the returned polar.</p>
 <pre><code class="language-rust no_run">use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -873,6 +890,15 @@ iterations than cold starts at every Mach spacing from 0.05 to 0.3, and the GPU 
 diverges on a warm start to Mach 0.8. A warm-started point that ends <code>Failed</code> or <code>Stalled</code> is
 re-run cold, and the point after a <code>Failed</code> point always starts cold. Turn it on only after
 measuring that it helps your sweep.</p>
+<h3 id="axisymmetric-seed"><a class="header" href="#axisymmetric-seed">Axisymmetric seed</a></h3>
+<p>On the 3D engine every cold run of a finned point at zero incidence (the sector) first solves the axisymmetric wedge of the same body, Mach number and wall tier (a few
+seconds, at most 3000 iterations, single precision on the GPU), carries its field to the 3D grid
+and restarts from it. The point reaches the coefficients of a run from the free stream in a
+fraction of the iterations. <code>seed_axisymmetric(false)</code> (or the environment variable
+<code>BOWSHOCK_NO_SEED</code>) starts from the free stream. A seeded point that ends <code>Failed</code> or <code>Stalled</code> is
+re-run from the free stream, and a wedge that fails gives a plain cold start. Points at an
+angle of attack (the half domain, which took more iterations seeded than cold) and bodies without
+fins are unaffected.</p>
 <h3 id="uncertainty-estimate"><a class="header" href="#uncertainty-estimate">Uncertainty estimate</a></h3>
 <p><code>estimate_uncertainty(true)</code> also runs the sweep one grid level away (level - 1, or level + 1 on
 the coarsest level) and reports the absolute
@@ -886,7 +912,8 @@ the option is off.</p>
 <tr><th>Condition</th><th>Error</th></tr>
 </thead>
 <tbody>
-<tr><td>no Mach numbers, or one outside [0.1, 3.0]</td><td><code>InvalidInput</code></td></tr>
+<tr><td>no conditions, a Mach number outside [0.1, 3.0] (outside [0.3, 3.0] at an angle of attack), an angle outside (0, 15] degrees, a NaN</td><td><code>InvalidInput</code></td></tr>
+<tr><td>an angle of attack without a dimensional body (<code>Analysis::new</code>)</td><td><code>InvalidInput</code></td></tr>
 <tr><td>reference diameter not finite and &gt; 0</td><td><code>InvalidInput</code></td></tr>
 <tr><td>fins without <code>viscous</code>, or invalid <code>FinSpec</code></td><td><code>InvalidInput</code></td></tr>
 <tr><td>motor without <code>viscous</code>, with <code>Wake::Sting</code>, or invalid <code>MotorSpec</code></td><td><code>InvalidInput</code></td></tr>
@@ -1008,6 +1035,27 @@ fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
 <p>The exit pressure and total temperature are properties of your motor at the flight condition;
 the exit pressure usually changes with altitude when the nozzle is not ideally expanded. Run one
 analysis per condition.</p>
+<h2 id="in-the-app-the-cfd-tables-power-on-part"><a class="header" href="#in-the-app-the-cfd-tables-power-on-part">In the app: the CFD table’s power-on part</a></h2>
+<p><strong>Off by default.</strong> The solved jet raises the base drag (x2 at subsonic Mach numbers), the opposite sign to the exit-area
+correction the flight simulator applies by default, and it is not validated (see Accuracy below). It is an opt-in:
+set <code>BOWSHOCK_POWER_ON</code> (or build with <code>plan::POWER_ON</code>) and re-solve the table. Without it the table has no power-on nodes
+and the flight keeps the exit-area correction.</p>
+<p>With it, the app’s CFD table (Analyze, the 3D engine) also solves the jet of the stack’s motor, and the
+flight simulator flies it while the motor burns. The motor files carry a case diameter and a thrust
+curve and no nozzle, so the jet is derived (<code>analyze::cfd::plan::jet_of</code>): an air jet at exit Mach 2.5 and
+3000 K total temperature whose thrust is the motor’s average (impulse over burn time),</p>
+<pre><code class="language-text">F = p_e A_e (1 + gamma M_e^2) - p_sl A_e        (static thrust, p_sl = 101 325 Pa)
+A_e = F / (gamma M_e^2 p_sl)                    (the exit matched to sea level), kept between 0.5 and 0.8 of the case diameter
+p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)      (at the kept area)
+</code></pre>
+<p>so it does not depend on the flight altitude (the solver puts it in the free stream’s units: the exit-to-ambient pressure
+ratio rises as the rocket climbs). At the Mach numbers 0.5, 0.9, 1.3 and 2.3 that the table has, the body alone (no fins:
+the axisymmetric wedge) is solved with the jet on and with it off on the table’s grid, and the ratios of friction,
+nose/aft pressure and base drag are stored with the table (<code>CfdTable::power_on</code>). The flight multiplies the table’s parts by
+the ratios, linear between the nodes and held beyond them, and no longer takes the motor’s exit area out of the base drag. A
+table without a power-on part for the motor it flies (solved before the motor changed) keeps that old correction and the
+Simulate screen says so. The fins’ drag is not scaled by the ratios (the finned sector with the jet differs from the body’s by
+at most 5 % in the base-drag ratio, DESIGN3D item 58).</p>
 <h2 id="limits-1"><a class="header" href="#limits-1">Limits</a></h2>
 <ul>
 <li>The jet is a cold-air model with a uniform exit state; real exhaust has a different gamma and
@@ -1059,7 +1107,7 @@ fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
 <tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
 </thead>
 <tbody>
-<tr><td><code>points</code></td><td><code>Vec&lt;PolarPoint&gt;</code></td><td>one per requested Mach number, in the requested order</td></tr>
+<tr><td><code>points</code></td><td><code>Vec&lt;PolarPoint&gt;</code></td><td>one per requested condition (a Mach number, or a <code>Condition</code> with an angle of attack), in the requested order</td></tr>
 <tr><td><code>backend</code></td><td><code>BackendUsed</code></td><td><code>Cpu</code> or <code>Gpu</code>: what ran the sweep</td></tr>
 <tr><td><code>fallback</code></td><td><code>Option&lt;String&gt;</code></td><td>why the GPU was not used under <code>Backend::Auto</code></td></tr>
 <tr><td><code>motor_on</code></td><td><code>bool</code></td><td>the analysis had a <a href="#motor-on-base-flow">motor</a></td></tr>
@@ -1074,12 +1122,32 @@ fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
 </thead>
 <tbody>
 <tr><td><code>mach</code></td><td>Mach number</td></tr>
-<tr><td><code>alpha</code></td><td>angle of attack [rad]; always 0.0</td></tr>
+<tr><td><code>alpha_deg</code></td><td>angle of attack [deg]; 0 for the drag solver’s points</td></tr>
+<tr><td><code>forces</code></td><td><code>Some(</code><a href="#forces"><code>Forces</code></a><code>)</code> at an angle of attack (the 3D Euler solver); <code>None</code> at zero incidence</td></tr>
 <tr><td><code>drag</code></td><td>the <a href="#drag"><code>Drag</code></a> coefficients</td></tr>
 <tr><td><code>detail</code></td><td>the <a href="#pointdetail"><code>PointDetail</code></a> solver summary</td></tr>
 <tr><td><code>quality</code></td><td><a href="#quality"><code>Quality</code></a> of the point</td></tr>
 <tr><td><code>warnings</code></td><td><a href="#warnings"><code>Warning</code></a>s: conditions that make the point less reliable than its quality suggests</td></tr>
 <tr><td><code>cd_uncertainty</code></td><td><code>Some(d)</code>, <code>d</code> the absolute difference of the total drag to the neighbouring grid level, with <code>estimate_uncertainty(true)</code>; else <code>None</code></td></tr>
+<tr><td><code>field</code></td><td><code>Some(</code><a href="#field"><code>Field</code></a><code>)</code>, the final flow field of a zero-incidence point, with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
+<tr><td><code>field3</code></td><td><code>Some(Field3)</code>, the final flow field of a point at an angle of attack (3D, metres), with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A point at an angle of attack has <code>drag.forebody_pressure</code> (the axial pressure force on the body and the fins) and NaN or <code>None</code> for
+the rest of <code>drag</code> (<code>base</code>, <code>total</code>, <code>friction</code>, <code>fins</code>); its <code>detail</code> has the iterations, the residual drop and the stop reason, the
+other numbers are NaN (<code>cd_nose</code>, <code>cd_base_solver</code>, <code>cp_base</code>, <code>y_plus_max</code>), 0 (<code>cd_friction</code>, <code>farfield_dp</code>) or empty (<code>cd_aft</code>, <code>wall</code>).</p>
+<h2 id="forces"><a class="header" href="#forces">Forces</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cn</code></td><td>normal force coefficient on the reference area</td></tr>
+<tr><td><code>cm</code></td><td>pitching moment about the nose tip on the reference area and diameter, <code>-cn x_cp / d</code> (nose-up positive)</td></tr>
+<tr><td><code>x_cp</code></td><td>centre of pressure of the normal force [m from the nose tip]; NaN when the normal force vanishes</td></tr>
+<tr><td><code>ca</code></td><td>axial force coefficient of the surface pressure (no friction, no base)</td></tr>
 </tbody>
 </table>
 </div>
@@ -1175,10 +1243,33 @@ body surface. <code>x</code> and <code>r</code> are at the face centre. Use it t
 </tbody>
 </table>
 </div>
+<h2 id="field"><a class="header" href="#field">Field</a></h2>
+<p><code>Field</code> is the flow the solver left at the end of a point: the grid, which cells are blocked, and the primitive state in each
+cell. It is the state the reported drag was integrated from, on the grid of the requested resolution and wake treatment (with
+<code>estimate_uncertainty(true)</code> the point is also solved one grid level away; that field is not kept). It is off unless asked for
+(<code>keep_fields(true)</code>): on the 1.1 m example body a field is about 0.5 MB on the coarse viscous grid and 1.1 MB on the medium one.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mach</code>, <code>iteration</code>, <code>wake</code></td><td>the free-stream Mach number, the iterations done, the grid (<code>Wake::Sting</code> or <code>Wake::Base</code>)</td></tr>
+<tr><td><code>ni</code>, <code>nj</code></td><td>cells along <code>i</code> (downstream) and <code>j</code> (away from the axis)</td></tr>
+<tr><td><code>x</code>, <code>r</code></td><td>node coordinates in metres, <code>(ni + 1) * (nj + 1)</code> each, node <code>(i, j)</code> at <code>j * (ni + 1) + i</code>; <code>x</code> runs from the nose tip, <code>r</code> from the axis</td></tr>
+<tr><td><code>solid</code></td><td>per cell, <code>ni * nj</code>, cell <code>(i, j)</code> at <code>j * ni + i</code>: blocked (inside the body or the sting), not part of the flow</td></tr>
+<tr><td><code>rho</code>, <code>u</code>, <code>v</code>, <code>p</code></td><td>per cell: density over the free-stream density, axial and radial velocity over the free-stream speed of sound, pressure over <code>rho_inf c_inf^2</code></td></tr>
+<tr><td><code>freestream</code></td><td><code>[rho, u, v, p]</code> of the free stream in the same units, <code>[1, Mach, 0, 1 / GAMMA]</code>, which is all that is needed to form coefficients</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>mach_numbers()</code>, <code>pressure_coefficients()</code> and <code>density_gradient()</code> derive the Mach number, the pressure coefficient and the
+magnitude of the density gradient per cell (NaN in blocked cells), <code>wall()</code> the pressure coefficient along the body surface by the
+rule the point’s own <code>detail.wall</code> uses, and <code>surface()</code> the lower edge of the flow, the body’s outline. <code>Analysis::on_field(every, f)</code> hands a snapshot of the run in flight to <code>f</code> every <code>every</code> iterations, see <a href="#progress-and-cancelling">Progress and cancelling</a>.</p>
 <h2 id="serde"><a class="header" href="#serde">serde</a></h2>
 <p>With the <code>serde</code> feature, the inputs (<code>BodySpec</code>, <code>NoseSpec</code>, <code>NoseShape</code>, <code>AftSpec</code>,
 <code>Atmosphere</code>, <code>FlightConditions</code>, <code>FinSpec</code>, <code>FinProfile</code>, <code>MotorSpec</code>) and the results (<code>Polar</code>,
-<code>PolarPoint</code>, <code>PointDetail</code>, <code>WallCp</code>, <code>Drag</code>, <code>FinDrag</code>, <code>Quality</code>, <code>Warning</code>, <code>BackendUsed</code>,
+<code>PolarPoint</code>, <code>PointDetail</code>, <code>WallCp</code>, <code>Field</code>, <code>Field3</code>, <code>Condition</code>, <code>Forces</code>, <code>Drag</code>, <code>FinDrag</code>, <code>Quality</code>, <code>Warning</code>, <code>BackendUsed</code>,
 <code>StopReason</code>) implement <code>Serialize</code> and <code>Deserialize</code>.</p>
 <pre><code class="language-rust"><span class="boring">#[cfg(feature = "serde")]
 </span><span class="boring">fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
@@ -1398,22 +1489,6 @@ in the viscous step.</p>
 <p>The first call of a sweep also compiles and traces the GPU kernels: about 1 s for the default
 inviscid staging on the cone case, and longer for viscous cases (<code>crates/bowshock-cfd/README.md</code>, “Speed”,
 “First call”).</p>
-<p>Mach sweeps reuse the solver grid and uploaded geometry even with cold starts. Each limiter phase keeps a compiled GPU loop between iteration chunks; changing the configuration invalidates it. Live monitoring downloads boundary stencils rather than the full field, with one full 2D download at completion for domain-wide quality checks.</p>
-<p>Viscous analyses with <code>drag_tolerance &gt;= 1e-3</code> use f32 and retry failed or stalled points in double-float, keeping the retry only when its quality improves. Tighter tolerances retain double-float. Cold starts remain the default; grid reuse does not enable warm starts.</p>
-<p>On an Apple M5 Pro (Metal), <code>bench_viscous --n 200 --sync 50 --levels 0,1 --no-profile</code> measured the following SST implicit G3 steps on 2026-11-16 (best of three GPU runs, microseconds per iteration; no timestamp profiling):</p>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Grid</th><th>CPU f64</th><th>GPU f32, residual history</th><th>GPU double-float, residual history</th></tr>
-</thead>
-<tbody>
-<tr><td>156x122</td><td>7755</td><td>1476.2</td><td>1750.6</td></tr>
-<tr><td>312x122</td><td>9464</td><td>2111.9</td><td>2493.3</td></tr>
-</tbody>
-</table>
-</div>
-<p>These are per-step measurements, not a before/after speedup or a complete table’s wall time.</p>
-<p>The app’s coarse ten-point example table (ISA 120 m, 60 µm wall roughness, drag tolerance 0.002) completed on the same M5 Pro in 352.6 s: all ten points were <code>Stationary</code>, with 29,400 iterations in total. The existing comparison test passed and points streamed as each Mach number finished. This run overlapped GPU validation, so it is not an isolated throughput benchmark or a before/after speedup.</p>
 <h2 id="resolution-1"><a class="header" href="#resolution-1">Resolution</a></h2>
 <p>Each <code>Resolution</code> level roughly doubles the grid along the body (156x122 at level 0, 312x122 at
 level 1 on the G3 body), so the per-iteration cost grows by 1.5 times (GPU f32) to 1.9 times (CPU)

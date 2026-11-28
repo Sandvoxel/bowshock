@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Backend","BackendUsed","Quality","Resolution","Warning"],"struct":["Analysis","Drag","FinDrag","LiftPoint","LiftPolar","PointDetail","Polar","PolarPoint","WallCp"]};
+window.SIDEBAR_ITEMS = {"enum":["Backend","BackendUsed","Quality","Resolution","Warning"],"struct":["Analysis","AnalysisSpec","Condition","Drag","FinDrag","Forces","PointDetail","Polar","PolarPoint","Rollback","WallCp"]};

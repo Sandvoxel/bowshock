@@ -1,0 +1,378 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-core/src/field.rs`."><title>field.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="bowshock_core" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_core/</div>field.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! The flow field of a point: the state the solver iterates, on the grid the drag is computed on.
+<a href=#2 id=2 data-nosnippet>2</a>//!
+<a href=#3 id=3 data-nosnippet>3</a>//! [`Analysis::keep_fields`](crate::Analysis::keep_fields) keeps the final field of every point in [`PolarPoint::field`](crate::PolarPoint::field);
+<a href=#4 id=4 data-nosnippet>4</a>//! [`Analysis::on_field`](crate::Analysis::on_field) hands out a snapshot of the run in flight every few hundred iterations, so a
+<a href=#5 id=5 data-nosnippet>5</a>//! caller can draw the shock and the wake as they form. Both are off unless asked for: on the 1.1 m example body a field of the coarse
+<a href=#6 id=6 data-nosnippet>6</a>//! viscous grid (21 216 cells) is about 0.5 MB and one of the medium grid (42 432 cells) about 1.1 MB.
+<a href=#7 id=7 data-nosnippet>7</a>//!
+<a href=#8 id=8 data-nosnippet>8</a>//! # The grid
+<a href=#9 id=9 data-nosnippet>9</a>//!
+<a href=#10 id=10 data-nosnippet>10</a>//! The grid is structured and body-fitted in the meridian plane `(x, r)`: `x` runs downstream from the nose tip, `r` away from the
+<a href=#11 id=11 data-nosnippet>11</a>//! axis, both in metres (in nose diameters for an analysis built with `Analysis::from_internal`). There are `ni` cells along `i`
+<a href=#12 id=12 data-nosnippet>12</a>//! (downstream) and `nj` along `j` (outwards). Node `(i, j)`, `0 &lt;= i &lt;= ni`, `0 &lt;= j &lt;= nj`, is stored at `j * (ni + 1) + i`; cell
+<a href=#13 id=13 data-nosnippet>13</a>//! `(i, j)` is the quad of the nodes `(i, j)`, `(i + 1, j)`, `(i + 1, j + 1)`, `(i, j + 1)` and is stored at `j * ni + i`.
+<a href=#14 id=14 data-nosnippet>14</a>//!
+<a href=#15 id=15 data-nosnippet>15</a>//! An analysis solves each point on one grid, the one of its wake treatment ([`Field::wake`]): the sting grid, whose row `j = 0`
+<a href=#16 id=16 data-nosnippet>16</a>//! follows the axis, the body surface and the sting, or the base-wake grid, whose rows below the body surface are blocked beside
+<a href=#17 id=17 data-nosnippet>17</a>//! the body (and inside a sting) and carry the wake behind the base. Blocked cells are flagged in [`Field::solid`]; they are not
+<a href=#18 id=18 data-nosnippet>18</a>//! part of the flow (their nodes lie inside the body) and hold the free stream. With
+<a href=#19 id=19 data-nosnippet>19</a>//! [`Analysis::estimate_uncertainty`](crate::Analysis::estimate_uncertainty) the point is also solved one grid level away: the kept
+<a href=#20 id=20 data-nosnippet>20</a>//! field is the one of the requested resolution, which the reported drag comes from.
+<a href=#21 id=21 data-nosnippet>21</a>//!
+<a href=#22 id=22 data-nosnippet>22</a>//! # The state
+<a href=#23 id=23 data-nosnippet>23</a>//!
+<a href=#24 id=24 data-nosnippet>24</a>//! Per cell, the primitive state in the solver's units: density over the free-stream density, the axial and radial velocity over
+<a href=#25 id=25 data-nosnippet>25</a>//! the free-stream speed of sound, and the pressure over `rho_inf c_inf^2`. The free stream is therefore
+<a href=#26 id=26 data-nosnippet>26</a>//! `[1, Mach, 0, 1 / GAMMA]` ([`Field::freestream`]), which is all that is needed to form the Mach number, the pressure
+<a href=#27 id=27 data-nosnippet>27</a>//! coefficient and the density gradient ([`Field::mach_numbers`], [`Field::pressure_coefficients`], [`Field::density_gradient`]).
+<a href=#28 id=28 data-nosnippet>28</a>//! Values are stored as `f32`: a snapshot is for looking at, the drag is integrated from the solver's own `f64` state.
+<a href=#29 id=29 data-nosnippet>29</a>
+<a href=#30 id=30 data-nosnippet>30</a></span><span class="kw">use </span><span class="kw">crate</span>::engine::meshing::Wake;
+<a href=#31 id=31 data-nosnippet>31</a><span class="kw">use </span>bowshock_cfd::gas::cons_to_prim;
+<a href=#32 id=32 data-nosnippet>32</a><span class="kw">use </span>bowshock_cfd::solver::Solver;
+<a href=#33 id=33 data-nosnippet>33</a><span class="kw">use </span>std::fmt;
+<a href=#34 id=34 data-nosnippet>34</a><span class="kw">use </span>std::sync::Arc;
+<a href=#35 id=35 data-nosnippet>35</a>
+<a href=#36 id=36 data-nosnippet>36</a><span class="doccomment">/// Ratio of specific heats of the gas the solver uses (air).
+<a href=#37 id=37 data-nosnippet>37</a></span><span class="kw">pub const </span>GAMMA: f64 = bowshock_cfd::gas3::GAMMA;
+<a href=#38 id=38 data-nosnippet>38</a>
+<a href=#39 id=39 data-nosnippet>39</a><span class="doccomment">/// Solver iterations between two snapshots that an interactive caller should ask [`Analysis::on_field`](crate::Analysis::on_field)
+<a href=#40 id=40 data-nosnippet>40</a>/// for (the cost of a snapshot is in the documentation of that method).
+<a href=#41 id=41 data-nosnippet>41</a></span><span class="kw">pub const </span>SNAPSHOT_INTERVAL: usize = <span class="number">500</span>;
+<a href=#42 id=42 data-nosnippet>42</a>
+<a href=#43 id=43 data-nosnippet>43</a><span class="doccomment">/// A snapshot of the flow field of one run (see the [module documentation](self) for the layout and the units).
+<a href=#44 id=44 data-nosnippet>44</a></span><span class="attr">#[derive(Clone, Debug, PartialEq)]
+<a href=#45 id=45 data-nosnippet>45</a>#[cfg_attr(feature = <span class="string">"serde"</span>, derive(serde::Serialize, serde::Deserialize))]
+<a href=#46 id=46 data-nosnippet>46</a></span><span class="kw">pub struct </span>Field {
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="doccomment">/// Free-stream Mach number of the run.
+<a href=#48 id=48 data-nosnippet>48</a>    </span><span class="kw">pub </span>mach: f64,
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="doccomment">/// Solver iterations done when the snapshot was taken (the iterations of the point for a final field).
+<a href=#50 id=50 data-nosnippet>50</a>    </span><span class="kw">pub </span>iteration: usize,
+<a href=#51 id=51 data-nosnippet>51</a>    <span class="doccomment">/// The grid of the run: the sting grid or the base-wake grid.
+<a href=#52 id=52 data-nosnippet>52</a>    </span><span class="kw">pub </span>wake: Wake,
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="doccomment">/// Cells along `i` (downstream).
+<a href=#54 id=54 data-nosnippet>54</a>    </span><span class="kw">pub </span>ni: usize,
+<a href=#55 id=55 data-nosnippet>55</a>    <span class="doccomment">/// Cells along `j` (away from the axis).
+<a href=#56 id=56 data-nosnippet>56</a>    </span><span class="kw">pub </span>nj: usize,
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="doccomment">/// Axial node coordinates from the nose tip, `(ni + 1) * (nj + 1)`.
+<a href=#58 id=58 data-nosnippet>58</a>    </span><span class="kw">pub </span>x: Vec&lt;f32&gt;,
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="doccomment">/// Radial node coordinates, `(ni + 1) * (nj + 1)`.
+<a href=#60 id=60 data-nosnippet>60</a>    </span><span class="kw">pub </span>r: Vec&lt;f32&gt;,
+<a href=#61 id=61 data-nosnippet>61</a>    <span class="doccomment">/// Per cell: the cell is blocked (inside the body or the sting), not part of the flow.
+<a href=#62 id=62 data-nosnippet>62</a>    </span><span class="kw">pub </span>solid: Vec&lt;bool&gt;,
+<a href=#63 id=63 data-nosnippet>63</a>    <span class="doccomment">/// Density per cell, over the free-stream density.
+<a href=#64 id=64 data-nosnippet>64</a>    </span><span class="kw">pub </span>rho: Vec&lt;f32&gt;,
+<a href=#65 id=65 data-nosnippet>65</a>    <span class="doccomment">/// Axial velocity per cell, over the free-stream speed of sound.
+<a href=#66 id=66 data-nosnippet>66</a>    </span><span class="kw">pub </span>u: Vec&lt;f32&gt;,
+<a href=#67 id=67 data-nosnippet>67</a>    <span class="doccomment">/// Radial velocity per cell, over the free-stream speed of sound.
+<a href=#68 id=68 data-nosnippet>68</a>    </span><span class="kw">pub </span>v: Vec&lt;f32&gt;,
+<a href=#69 id=69 data-nosnippet>69</a>    <span class="doccomment">/// Pressure per cell, over `rho_inf c_inf^2`.
+<a href=#70 id=70 data-nosnippet>70</a>    </span><span class="kw">pub </span>p: Vec&lt;f32&gt;,
+<a href=#71 id=71 data-nosnippet>71</a>    <span class="doccomment">/// The free stream `[rho, u, v, p]` in the same units: `[1, Mach, 0, 1 / GAMMA]`.
+<a href=#72 id=72 data-nosnippet>72</a>    </span><span class="kw">pub </span>freestream: [f64; <span class="number">4</span>],
+<a href=#73 id=73 data-nosnippet>73</a>}
+<a href=#74 id=74 data-nosnippet>74</a>
+<a href=#75 id=75 data-nosnippet>75</a><span class="kw">impl </span>Field {
+<a href=#76 id=76 data-nosnippet>76</a>    <span class="doccomment">/// The state of `s` after `iteration` iterations at free-stream Mach number `mach`, lengths multiplied by `scale`.
+<a href=#77 id=77 data-nosnippet>77</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>of_solver(s: <span class="kw-2">&amp;</span>Solver, mach: f64, iteration: usize, wake: Wake, scale: f64) -&gt; Field {
+<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw">let </span>g = <span class="kw-2">&amp;</span>s.grid;
+<a href=#79 id=79 data-nosnippet>79</a>        <span class="kw">let </span>(ni, nj) = (g.ni, g.nj);
+<a href=#80 id=80 data-nosnippet>80</a>        <span class="kw">let </span>fs = s.cfg.freestream;
+<a href=#81 id=81 data-nosnippet>81</a>        <span class="kw">let </span>block = s.block();
+<a href=#82 id=82 data-nosnippet>82</a>        <span class="kw">let </span>n = ni * nj;
+<a href=#83 id=83 data-nosnippet>83</a>        <span class="kw">let </span><span class="kw-2">mut </span>f = Field {
+<a href=#84 id=84 data-nosnippet>84</a>            mach,
+<a href=#85 id=85 data-nosnippet>85</a>            iteration,
+<a href=#86 id=86 data-nosnippet>86</a>            wake,
+<a href=#87 id=87 data-nosnippet>87</a>            ni,
+<a href=#88 id=88 data-nosnippet>88</a>            nj,
+<a href=#89 id=89 data-nosnippet>89</a>            x: g.x.iter().map(|x| (x * scale) <span class="kw">as </span>f32).collect(),
+<a href=#90 id=90 data-nosnippet>90</a>            r: g.r.iter().map(|r| (r * scale) <span class="kw">as </span>f32).collect(),
+<a href=#91 id=91 data-nosnippet>91</a>            solid: Vec::with_capacity(n),
+<a href=#92 id=92 data-nosnippet>92</a>            rho: Vec::with_capacity(n),
+<a href=#93 id=93 data-nosnippet>93</a>            u: Vec::with_capacity(n),
+<a href=#94 id=94 data-nosnippet>94</a>            v: Vec::with_capacity(n),
+<a href=#95 id=95 data-nosnippet>95</a>            p: Vec::with_capacity(n),
+<a href=#96 id=96 data-nosnippet>96</a>            freestream: fs,
+<a href=#97 id=97 data-nosnippet>97</a>        };
+<a href=#98 id=98 data-nosnippet>98</a>        <span class="kw">for </span>(c, q) <span class="kw">in </span>s.u.iter().enumerate() {
+<a href=#99 id=99 data-nosnippet>99</a>            <span class="kw">let </span>solid = block.is_some_and(|b| b.solid(c % ni, c / ni));
+<a href=#100 id=100 data-nosnippet>100</a>            <span class="kw">let </span>w = <span class="kw">if </span>solid { fs } <span class="kw">else </span>{ cons_to_prim(q) };
+<a href=#101 id=101 data-nosnippet>101</a>            f.solid.push(solid);
+<a href=#102 id=102 data-nosnippet>102</a>            f.rho.push(w[<span class="number">0</span>] <span class="kw">as </span>f32);
+<a href=#103 id=103 data-nosnippet>103</a>            f.u.push(w[<span class="number">1</span>] <span class="kw">as </span>f32);
+<a href=#104 id=104 data-nosnippet>104</a>            f.v.push(w[<span class="number">2</span>] <span class="kw">as </span>f32);
+<a href=#105 id=105 data-nosnippet>105</a>            f.p.push(w[<span class="number">3</span>] <span class="kw">as </span>f32);
+<a href=#106 id=106 data-nosnippet>106</a>        }
+<a href=#107 id=107 data-nosnippet>107</a>        f
+<a href=#108 id=108 data-nosnippet>108</a>    }
+<a href=#109 id=109 data-nosnippet>109</a>
+<a href=#110 id=110 data-nosnippet>110</a>    <span class="doccomment">/// Number of cells, `ni * nj`.
+<a href=#111 id=111 data-nosnippet>111</a>    </span><span class="kw">pub fn </span>cells(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="self">self</span>.ni * <span class="self">self</span>.nj
+<a href=#113 id=113 data-nosnippet>113</a>    }
+<a href=#114 id=114 data-nosnippet>114</a>
+<a href=#115 id=115 data-nosnippet>115</a>    <span class="doccomment">/// Coordinates `(x, r)` of node `(i, j)`.
+<a href=#116 id=116 data-nosnippet>116</a>    </span><span class="kw">pub fn </span>node(<span class="kw-2">&amp;</span><span class="self">self</span>, i: usize, j: usize) -&gt; (f32, f32) {
+<a href=#117 id=117 data-nosnippet>117</a>        <span class="kw">let </span>k = j * (<span class="self">self</span>.ni + <span class="number">1</span>) + i;
+<a href=#118 id=118 data-nosnippet>118</a>        (<span class="self">self</span>.x[k], <span class="self">self</span>.r[k])
+<a href=#119 id=119 data-nosnippet>119</a>    }
+<a href=#120 id=120 data-nosnippet>120</a>
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="doccomment">/// Centre `(x, r)` of cell `(i, j)`: the mean of its four nodes.
+<a href=#122 id=122 data-nosnippet>122</a>    </span><span class="kw">pub fn </span>centre(<span class="kw-2">&amp;</span><span class="self">self</span>, i: usize, j: usize) -&gt; (f32, f32) {
+<a href=#123 id=123 data-nosnippet>123</a>        <span class="kw">let </span>(a, b, c, d) = (<span class="self">self</span>.node(i, j), <span class="self">self</span>.node(i + <span class="number">1</span>, j), <span class="self">self</span>.node(i + <span class="number">1</span>, j + <span class="number">1</span>), <span class="self">self</span>.node(i, j + <span class="number">1</span>));
+<a href=#124 id=124 data-nosnippet>124</a>        (<span class="number">0.25 </span>* (a.<span class="number">0 </span>+ b.<span class="number">0 </span>+ c.<span class="number">0 </span>+ d.<span class="number">0</span>), <span class="number">0.25 </span>* (a.<span class="number">1 </span>+ b.<span class="number">1 </span>+ c.<span class="number">1 </span>+ d.<span class="number">1</span>))
+<a href=#125 id=125 data-nosnippet>125</a>    }
+<a href=#126 id=126 data-nosnippet>126</a>
+<a href=#127 id=127 data-nosnippet>127</a>    <span class="doccomment">/// Whether cell `(i, j)` is part of the flow (not blocked).
+<a href=#128 id=128 data-nosnippet>128</a>    </span><span class="kw">pub fn </span>is_fluid(<span class="kw-2">&amp;</span><span class="self">self</span>, i: usize, j: usize) -&gt; bool {
+<a href=#129 id=129 data-nosnippet>129</a>        !<span class="self">self</span>.solid[j * <span class="self">self</span>.ni + i]
+<a href=#130 id=130 data-nosnippet>130</a>    }
+<a href=#131 id=131 data-nosnippet>131</a>
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="doccomment">/// The first row of column `i` that is part of the flow (`nj` if the whole column is blocked).
+<a href=#133 id=133 data-nosnippet>133</a>    </span><span class="kw">pub fn </span>first_fluid_row(<span class="kw-2">&amp;</span><span class="self">self</span>, i: usize) -&gt; usize {
+<a href=#134 id=134 data-nosnippet>134</a>        (<span class="number">0</span>..<span class="self">self</span>.nj).find(|<span class="kw-2">&amp;</span>j| <span class="self">self</span>.is_fluid(i, j)).unwrap_or(<span class="self">self</span>.nj)
+<a href=#135 id=135 data-nosnippet>135</a>    }
+<a href=#136 id=136 data-nosnippet>136</a>
+<a href=#137 id=137 data-nosnippet>137</a>    <span class="doccomment">/// Mach number of cell `c` (`j * ni + i`).
+<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="kw">pub fn </span>mach_number(<span class="kw-2">&amp;</span><span class="self">self</span>, c: usize) -&gt; f32 {
+<a href=#139 id=139 data-nosnippet>139</a>        <span class="self">self</span>.u[c].hypot(<span class="self">self</span>.v[c]) / (GAMMA <span class="kw">as </span>f32 * <span class="self">self</span>.p[c] / <span class="self">self</span>.rho[c]).sqrt()
+<a href=#140 id=140 data-nosnippet>140</a>    }
+<a href=#141 id=141 data-nosnippet>141</a>
+<a href=#142 id=142 data-nosnippet>142</a>    <span class="doccomment">/// Pressure coefficient of cell `c`: `(p - p_inf) / (rho_inf u_inf^2 / 2)`.
+<a href=#143 id=143 data-nosnippet>143</a>    </span><span class="kw">pub fn </span>pressure_coefficient(<span class="kw-2">&amp;</span><span class="self">self</span>, c: usize) -&gt; f32 {
+<a href=#144 id=144 data-nosnippet>144</a>        <span class="kw">let </span>[rho, u, <span class="kw">_</span>, p] = <span class="self">self</span>.freestream;
+<a href=#145 id=145 data-nosnippet>145</a>        ((f64::from(<span class="self">self</span>.p[c]) - p) / (<span class="number">0.5 </span>* rho * u * u)) <span class="kw">as </span>f32
+<a href=#146 id=146 data-nosnippet>146</a>    }
+<a href=#147 id=147 data-nosnippet>147</a>
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="doccomment">/// Mach number per cell; NaN in blocked cells.
+<a href=#149 id=149 data-nosnippet>149</a>    </span><span class="kw">pub fn </span>mach_numbers(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;f32&gt; {
+<a href=#150 id=150 data-nosnippet>150</a>        (<span class="number">0</span>..<span class="self">self</span>.cells()).map(|c| <span class="kw">if </span><span class="self">self</span>.solid[c] { f32::NAN } <span class="kw">else </span>{ <span class="self">self</span>.mach_number(c) }).collect()
+<a href=#151 id=151 data-nosnippet>151</a>    }
+<a href=#152 id=152 data-nosnippet>152</a>
+<a href=#153 id=153 data-nosnippet>153</a>    <span class="doccomment">/// Pressure coefficient per cell; NaN in blocked cells.
+<a href=#154 id=154 data-nosnippet>154</a>    </span><span class="kw">pub fn </span>pressure_coefficients(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;f32&gt; {
+<a href=#155 id=155 data-nosnippet>155</a>        (<span class="number">0</span>..<span class="self">self</span>.cells()).map(|c| <span class="kw">if </span><span class="self">self</span>.solid[c] { f32::NAN } <span class="kw">else </span>{ <span class="self">self</span>.pressure_coefficient(c) }).collect()
+<a href=#156 id=156 data-nosnippet>156</a>    }
+<a href=#157 id=157 data-nosnippet>157</a>
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="doccomment">/// Magnitude of the gradient of the density (over the free-stream density) per cell, per unit of length of the grid (1/m): what
+<a href=#159 id=159 data-nosnippet>159</a>    /// a schlieren picture shows. From differences of the cell-centre values on the curvilinear grid: central along each grid
+<a href=#160 id=160 data-nosnippet>160</a>    /// direction, one-sided at the boundaries and beside blocked cells. NaN in blocked cells.
+<a href=#161 id=161 data-nosnippet>161</a>    </span><span class="kw">pub fn </span>density_gradient(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;f32&gt; {
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">let </span>(ni, nj) = (<span class="self">self</span>.ni, <span class="self">self</span>.nj);
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="kw">let </span>centres: Vec&lt;(f32, f32)&gt; = (<span class="number">0</span>..<span class="self">self</span>.cells()).map(|c| <span class="self">self</span>.centre(c % ni, c / ni)).collect();
+<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">let </span>fluid = |i: usize, j: usize| !<span class="self">self</span>.solid[j * ni + i];
+<a href=#165 id=165 data-nosnippet>165</a>        <span class="kw">let </span>rho_inf = <span class="self">self</span>.freestream[<span class="number">0</span>] <span class="kw">as </span>f32;
+<a href=#166 id=166 data-nosnippet>166</a>        <span class="kw">let </span><span class="kw-2">mut </span>out = <span class="macro">vec!</span>[f32::NAN; <span class="self">self</span>.cells()];
+<a href=#167 id=167 data-nosnippet>167</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..nj {
+<a href=#168 id=168 data-nosnippet>168</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..ni {
+<a href=#169 id=169 data-nosnippet>169</a>                <span class="kw">if </span>!fluid(i, j) {
+<a href=#170 id=170 data-nosnippet>170</a>                    <span class="kw">continue</span>;
+<a href=#171 id=171 data-nosnippet>171</a>                }
+<a href=#172 id=172 data-nosnippet>172</a>                <span class="kw">let </span>c = j * ni + i;
+<a href=#173 id=173 data-nosnippet>173</a>                <span class="comment">// the two ends of the difference along i and along j: the neighbours where they are flow cells, else the cell itself
+<a href=#174 id=174 data-nosnippet>174</a>                </span><span class="kw">let </span>a = <span class="kw">if </span>i &gt; <span class="number">0 </span>&amp;&amp; fluid(i - <span class="number">1</span>, j) { c - <span class="number">1 </span>} <span class="kw">else </span>{ c };
+<a href=#175 id=175 data-nosnippet>175</a>                <span class="kw">let </span>b = <span class="kw">if </span>i + <span class="number">1 </span>&lt; ni &amp;&amp; fluid(i + <span class="number">1</span>, j) { c + <span class="number">1 </span>} <span class="kw">else </span>{ c };
+<a href=#176 id=176 data-nosnippet>176</a>                <span class="kw">let </span>d = <span class="kw">if </span>j &gt; <span class="number">0 </span>&amp;&amp; fluid(i, j - <span class="number">1</span>) { c - ni } <span class="kw">else </span>{ c };
+<a href=#177 id=177 data-nosnippet>177</a>                <span class="kw">let </span>e = <span class="kw">if </span>j + <span class="number">1 </span>&lt; nj &amp;&amp; fluid(i, j + <span class="number">1</span>) { c + ni } <span class="kw">else </span>{ c };
+<a href=#178 id=178 data-nosnippet>178</a>                <span class="kw">let </span>diff = |hi: usize, lo: usize| (centres[hi].<span class="number">0 </span>- centres[lo].<span class="number">0</span>, centres[hi].<span class="number">1 </span>- centres[lo].<span class="number">1</span>, <span class="self">self</span>.rho[hi] - <span class="self">self</span>.rho[lo]);
+<a href=#179 id=179 data-nosnippet>179</a>                <span class="kw">let </span>(x_xi, r_xi, rho_xi) = diff(b, a);
+<a href=#180 id=180 data-nosnippet>180</a>                <span class="kw">let </span>(x_eta, r_eta, rho_eta) = diff(e, d);
+<a href=#181 id=181 data-nosnippet>181</a>                <span class="kw">let </span>det = x_xi * r_eta - r_xi * x_eta;
+<a href=#182 id=182 data-nosnippet>182</a>                out[c] = <span class="kw">if </span>det.abs() &gt; <span class="number">0.0 </span>{
+<a href=#183 id=183 data-nosnippet>183</a>                    <span class="kw">let </span>gx = (rho_xi * r_eta - rho_eta * r_xi) / det;
+<a href=#184 id=184 data-nosnippet>184</a>                    <span class="kw">let </span>gr = (rho_eta * x_xi - rho_xi * x_eta) / det;
+<a href=#185 id=185 data-nosnippet>185</a>                    gx.hypot(gr) / rho_inf
+<a href=#186 id=186 data-nosnippet>186</a>                } <span class="kw">else </span>{
+<a href=#187 id=187 data-nosnippet>187</a>                    <span class="comment">// a single row or column of flow cells: the gradient along the one direction that has a difference
+<a href=#188 id=188 data-nosnippet>188</a>                    </span><span class="kw">let </span>along = |dx: f32, dr: f32, drho: f32| <span class="kw">if </span>dx.hypot(dr) &gt; <span class="number">0.0 </span>{ drho.abs() / dx.hypot(dr) } <span class="kw">else </span>{ <span class="number">0.0 </span>};
+<a href=#189 id=189 data-nosnippet>189</a>                    along(x_xi, r_xi, rho_xi).max(along(x_eta, r_eta, rho_eta)) / rho_inf
+<a href=#190 id=190 data-nosnippet>190</a>                };
+<a href=#191 id=191 data-nosnippet>191</a>            }
+<a href=#192 id=192 data-nosnippet>192</a>        }
+<a href=#193 id=193 data-nosnippet>193</a>        out
+<a href=#194 id=194 data-nosnippet>194</a>    }
+<a href=#195 id=195 data-nosnippet>195</a>
+<a href=#196 id=196 data-nosnippet>196</a>    <span class="doccomment">/// Pressure coefficient along the body surface, in axial order: for each column whose lower face is a surface (not the axis, and
+<a href=#197 id=197 data-nosnippet>197</a>    /// downstream of the nose tip), the pressure of the first two flow cells extrapolated linearly to the face centre, the rule the
+<a href=#198 id=198 data-nosnippet>198</a>    /// reported wall Cp of a point uses. Behind the base this includes the sting of a sting grid, which the point's own wall list
+<a href=#199 id=199 data-nosnippet>199</a>    /// leaves out.
+<a href=#200 id=200 data-nosnippet>200</a>    </span><span class="kw">pub fn </span>wall(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;<span class="kw">crate</span>::analysis::WallCp&gt; {
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">let </span>ni = <span class="self">self</span>.ni;
+<a href=#202 id=202 data-nosnippet>202</a>        <span class="kw">let </span>dist = |i: usize, j: usize, at: (f32, f32)| {
+<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw">let </span>c = <span class="self">self</span>.centre(i, j);
+<a href=#204 id=204 data-nosnippet>204</a>            f64::from((c.<span class="number">0 </span>- at.<span class="number">0</span>).hypot(c.<span class="number">1 </span>- at.<span class="number">1</span>))
+<a href=#205 id=205 data-nosnippet>205</a>        };
+<a href=#206 id=206 data-nosnippet>206</a>        <span class="kw">let </span><span class="kw-2">mut </span>out = Vec::new();
+<a href=#207 id=207 data-nosnippet>207</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..ni {
+<a href=#208 id=208 data-nosnippet>208</a>            <span class="kw">let </span>j = <span class="self">self</span>.first_fluid_row(i);
+<a href=#209 id=209 data-nosnippet>209</a>            <span class="kw">if </span>j + <span class="number">1 </span>&gt;= <span class="self">self</span>.nj {
+<a href=#210 id=210 data-nosnippet>210</a>                <span class="kw">continue</span>;
+<a href=#211 id=211 data-nosnippet>211</a>            }
+<a href=#212 id=212 data-nosnippet>212</a>            <span class="kw">let </span>(a, b) = (<span class="self">self</span>.node(i, j), <span class="self">self</span>.node(i + <span class="number">1</span>, j));
+<a href=#213 id=213 data-nosnippet>213</a>            <span class="kw">let </span>mid = (<span class="number">0.5 </span>* (a.<span class="number">0 </span>+ b.<span class="number">0</span>), <span class="number">0.5 </span>* (a.<span class="number">1 </span>+ b.<span class="number">1</span>));
+<a href=#214 id=214 data-nosnippet>214</a>            <span class="kw">if </span>mid.<span class="number">0 </span>&lt;= <span class="number">0.0 </span>|| mid.<span class="number">1 </span>&lt;= <span class="number">0.0 </span>{
+<a href=#215 id=215 data-nosnippet>215</a>                <span class="kw">continue</span>;
+<a href=#216 id=216 data-nosnippet>216</a>            }
+<a href=#217 id=217 data-nosnippet>217</a>            <span class="kw">let </span>(d0, d1) = (dist(i, j, mid), dist(i, j + <span class="number">1</span>, mid));
+<a href=#218 id=218 data-nosnippet>218</a>            <span class="kw">let </span>(p0, p1) = (f64::from(<span class="self">self</span>.p[j * ni + i]), f64::from(<span class="self">self</span>.p[(j + <span class="number">1</span>) * ni + i]));
+<a href=#219 id=219 data-nosnippet>219</a>            <span class="kw">let </span>pw = <span class="kw">if </span>d1 &gt; d0 { p0 + (p0 - p1) * d0 / (d1 - d0) } <span class="kw">else </span>{ p0 };
+<a href=#220 id=220 data-nosnippet>220</a>            <span class="kw">let </span>[rho, u, <span class="kw">_</span>, p_inf] = <span class="self">self</span>.freestream;
+<a href=#221 id=221 data-nosnippet>221</a>            out.push(<span class="kw">crate</span>::analysis::WallCp { x: f64::from(mid.<span class="number">0</span>), r: f64::from(mid.<span class="number">1</span>), cp: (pw - p_inf) / (<span class="number">0.5 </span>* rho * u * u) });
+<a href=#222 id=222 data-nosnippet>222</a>        }
+<a href=#223 id=223 data-nosnippet>223</a>        out
+<a href=#224 id=224 data-nosnippet>224</a>    }
+<a href=#225 id=225 data-nosnippet>225</a>
+<a href=#226 id=226 data-nosnippet>226</a>    <span class="doccomment">/// The lower edge of the flow in the meridian plane, from the inflow plane to the outflow plane, as a polyline of `[x, r]`:
+<a href=#227 id=227 data-nosnippet>227</a>    /// the axis ahead of the nose tip, the body surface, the flat base (base-wake grid) and the sting or the axis behind it. The
+<a href=#228 id=228 data-nosnippet>228</a>    /// body is what lies between this line and the axis.
+<a href=#229 id=229 data-nosnippet>229</a>    </span><span class="kw">pub fn </span>surface(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;[f32; <span class="number">2</span>]&gt; {
+<a href=#230 id=230 data-nosnippet>230</a>        <span class="kw">let </span><span class="kw-2">mut </span>line: Vec&lt;[f32; <span class="number">2</span>]&gt; = Vec::with_capacity(<span class="self">self</span>.ni + <span class="number">3</span>);
+<a href=#231 id=231 data-nosnippet>231</a>        <span class="kw">let </span><span class="kw-2">mut </span>push = |p: (f32, f32)| {
+<a href=#232 id=232 data-nosnippet>232</a>            <span class="kw">if </span>line.last() != <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>[p.<span class="number">0</span>, p.<span class="number">1</span>]) {
+<a href=#233 id=233 data-nosnippet>233</a>                line.push([p.<span class="number">0</span>, p.<span class="number">1</span>]);
+<a href=#234 id=234 data-nosnippet>234</a>            }
+<a href=#235 id=235 data-nosnippet>235</a>        };
+<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..<span class="self">self</span>.ni {
+<a href=#237 id=237 data-nosnippet>237</a>            <span class="kw">let </span>j = <span class="self">self</span>.first_fluid_row(i);
+<a href=#238 id=238 data-nosnippet>238</a>            push(<span class="self">self</span>.node(i, j));
+<a href=#239 id=239 data-nosnippet>239</a>            push(<span class="self">self</span>.node(i + <span class="number">1</span>, j));
+<a href=#240 id=240 data-nosnippet>240</a>        }
+<a href=#241 id=241 data-nosnippet>241</a>        line
+<a href=#242 id=242 data-nosnippet>242</a>    }
+<a href=#243 id=243 data-nosnippet>243</a>}
+<a href=#244 id=244 data-nosnippet>244</a>
+<a href=#245 id=245 data-nosnippet>245</a><span class="doccomment">/// The receiver of [`Analysis::on_field`](crate::Analysis::on_field) and how often it is called.
+<a href=#246 id=246 data-nosnippet>246</a></span><span class="attr">#[derive(Clone)]
+<a href=#247 id=247 data-nosnippet>247</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>FieldSink {
+<a href=#248 id=248 data-nosnippet>248</a>    <span class="doccomment">/// Iterations between two snapshots: a multiple of the progress sampling interval.
+<a href=#249 id=249 data-nosnippet>249</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) every: usize,
+<a href=#250 id=250 data-nosnippet>250</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) call: Arc&lt;<span class="kw">dyn </span>Fn(Field) + Send + Sync&gt;,
+<a href=#251 id=251 data-nosnippet>251</a>}
+<a href=#252 id=252 data-nosnippet>252</a>
+<a href=#253 id=253 data-nosnippet>253</a><span class="kw">impl </span>FieldSink {
+<a href=#254 id=254 data-nosnippet>254</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>new(every: usize, f: <span class="kw">impl </span>Fn(Field) + Send + Sync + <span class="lifetime">'static</span>) -&gt; FieldSink {
+<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">let </span>step = <span class="kw">crate</span>::progress::SAMPLE_INTERVAL;
+<a href=#256 id=256 data-nosnippet>256</a>        FieldSink { every: every.max(<span class="number">1</span>).div_ceil(step) * step, call: Arc::new(f) }
+<a href=#257 id=257 data-nosnippet>257</a>    }
+<a href=#258 id=258 data-nosnippet>258</a>}
+<a href=#259 id=259 data-nosnippet>259</a>
+<a href=#260 id=260 data-nosnippet>260</a><span class="kw">impl </span>fmt::Debug <span class="kw">for </span>FieldSink {
+<a href=#261 id=261 data-nosnippet>261</a>    <span class="kw">fn </span>fmt(<span class="kw-2">&amp;</span><span class="self">self</span>, f: <span class="kw-2">&amp;mut </span>fmt::Formatter&lt;<span class="lifetime">'_</span>&gt;) -&gt; fmt::Result {
+<a href=#262 id=262 data-nosnippet>262</a>        f.debug_struct(<span class="string">"FieldSink"</span>).field(<span class="string">"every"</span>, <span class="kw-2">&amp;</span><span class="self">self</span>.every).finish()
+<a href=#263 id=263 data-nosnippet>263</a>    }
+<a href=#264 id=264 data-nosnippet>264</a>}
+<a href=#265 id=265 data-nosnippet>265</a>
+<a href=#266 id=266 data-nosnippet>266</a><span class="doccomment">/// What a run does with its flow field: carried by the solver case.
+<a href=#267 id=267 data-nosnippet>267</a></span><span class="attr">#[doc(hidden)]
+<a href=#268 id=268 data-nosnippet>268</a>#[derive(Clone)]
+<a href=#269 id=269 data-nosnippet>269</a></span><span class="kw">pub struct </span>FieldTap {
+<a href=#270 id=270 data-nosnippet>270</a>    <span class="doccomment">/// Length of one solver length unit (a nose diameter) in the unit of the field's coordinates.
+<a href=#271 id=271 data-nosnippet>271</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) scale: f64,
+<a href=#272 id=272 data-nosnippet>272</a>    <span class="doccomment">/// Keep the final field in the result.
+<a href=#273 id=273 data-nosnippet>273</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) keep: bool,
+<a href=#274 id=274 data-nosnippet>274</a>    <span class="doccomment">/// Snapshots of the run in flight.
+<a href=#275 id=275 data-nosnippet>275</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) live: <span class="prelude-ty">Option</span>&lt;FieldSink&gt;,
+<a href=#276 id=276 data-nosnippet>276</a>}
+<a href=#277 id=277 data-nosnippet>277</a>
+<a href=#278 id=278 data-nosnippet>278</a><span class="kw">impl </span>FieldTap {
+<a href=#279 id=279 data-nosnippet>279</a>    <span class="doccomment">/// Whether a snapshot is due after `iteration` iterations.
+<a href=#280 id=280 data-nosnippet>280</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>due(<span class="kw-2">&amp;</span><span class="self">self</span>, iteration: usize) -&gt; bool {
+<a href=#281 id=281 data-nosnippet>281</a>        <span class="self">self</span>.live.as_ref().is_some_and(|l| iteration.is_multiple_of(l.every))
+<a href=#282 id=282 data-nosnippet>282</a>    }
+<a href=#283 id=283 data-nosnippet>283</a>
+<a href=#284 id=284 data-nosnippet>284</a>    <span class="doccomment">/// Hands the state of `s` after `iteration` iterations to the receiver.
+<a href=#285 id=285 data-nosnippet>285</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>send(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;</span>Solver, mach: f64, iteration: usize, wake: Wake) {
+<a href=#286 id=286 data-nosnippet>286</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(l) = <span class="kw-2">&amp;</span><span class="self">self</span>.live {
+<a href=#287 id=287 data-nosnippet>287</a>            (l.call)(Field::of_solver(s, mach, iteration, wake, <span class="self">self</span>.scale));
+<a href=#288 id=288 data-nosnippet>288</a>        }
+<a href=#289 id=289 data-nosnippet>289</a>    }
+<a href=#290 id=290 data-nosnippet>290</a>
+<a href=#291 id=291 data-nosnippet>291</a>    <span class="doccomment">/// The final field of a run, if it is kept.
+<a href=#292 id=292 data-nosnippet>292</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>last(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;</span>Solver, mach: f64, iteration: usize, wake: Wake) -&gt; <span class="prelude-ty">Option</span>&lt;Field&gt; {
+<a href=#293 id=293 data-nosnippet>293</a>        <span class="self">self</span>.keep.then(|| Field::of_solver(s, mach, iteration, wake, <span class="self">self</span>.scale))
+<a href=#294 id=294 data-nosnippet>294</a>    }
+<a href=#295 id=295 data-nosnippet>295</a>}
+<a href=#296 id=296 data-nosnippet>296</a>
+<a href=#297 id=297 data-nosnippet>297</a><span class="kw">impl </span>fmt::Debug <span class="kw">for </span>FieldTap {
+<a href=#298 id=298 data-nosnippet>298</a>    <span class="kw">fn </span>fmt(<span class="kw-2">&amp;</span><span class="self">self</span>, f: <span class="kw-2">&amp;mut </span>fmt::Formatter&lt;<span class="lifetime">'_</span>&gt;) -&gt; fmt::Result {
+<a href=#299 id=299 data-nosnippet>299</a>        f.debug_struct(<span class="string">"FieldTap"</span>).field(<span class="string">"scale"</span>, <span class="kw-2">&amp;</span><span class="self">self</span>.scale).field(<span class="string">"keep"</span>, <span class="kw-2">&amp;</span><span class="self">self</span>.keep).field(<span class="string">"every"</span>, <span class="kw-2">&amp;</span><span class="self">self</span>.live.as_ref().map(|l| l.every)).finish()
+<a href=#300 id=300 data-nosnippet>300</a>    }
+<a href=#301 id=301 data-nosnippet>301</a>}
+<a href=#302 id=302 data-nosnippet>302</a>
+<a href=#303 id=303 data-nosnippet>303</a><span class="attr">#[cfg(test)]
+<a href=#304 id=304 data-nosnippet>304</a></span><span class="kw">mod </span>tests {
+<a href=#305 id=305 data-nosnippet>305</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#306 id=306 data-nosnippet>306</a>
+<a href=#307 id=307 data-nosnippet>307</a>    <span class="doccomment">/// A 3 x 2 grid of unit squares with the density `rho = 1 + 2 x + 3 r` at the cell centres and cell (0, 0) blocked.
+<a href=#308 id=308 data-nosnippet>308</a>    </span><span class="kw">fn </span>linear() -&gt; Field {
+<a href=#309 id=309 data-nosnippet>309</a>        <span class="kw">let </span>(ni, nj) = (<span class="number">3usize</span>, <span class="number">2usize</span>);
+<a href=#310 id=310 data-nosnippet>310</a>        <span class="kw">let </span>(<span class="kw-2">mut </span>x, <span class="kw-2">mut </span>r) = (Vec::new(), Vec::new());
+<a href=#311 id=311 data-nosnippet>311</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..=nj {
+<a href=#312 id=312 data-nosnippet>312</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=ni {
+<a href=#313 id=313 data-nosnippet>313</a>                x.push(i <span class="kw">as </span>f32);
+<a href=#314 id=314 data-nosnippet>314</a>                r.push(j <span class="kw">as </span>f32);
+<a href=#315 id=315 data-nosnippet>315</a>            }
+<a href=#316 id=316 data-nosnippet>316</a>        }
+<a href=#317 id=317 data-nosnippet>317</a>        <span class="kw">let </span>n = ni * nj;
+<a href=#318 id=318 data-nosnippet>318</a>        <span class="kw">let </span>rho = (<span class="number">0</span>..n).map(|c| <span class="number">1.0 </span>+ <span class="number">2.0 </span>* ((c % ni) <span class="kw">as </span>f32 + <span class="number">0.5</span>) + <span class="number">3.0 </span>* ((c / ni) <span class="kw">as </span>f32 + <span class="number">0.5</span>)).collect();
+<a href=#319 id=319 data-nosnippet>319</a>        <span class="kw">let </span><span class="kw-2">mut </span>solid = <span class="macro">vec!</span>[<span class="bool-val">false</span>; n];
+<a href=#320 id=320 data-nosnippet>320</a>        solid[<span class="number">0</span>] = <span class="bool-val">true</span>;
+<a href=#321 id=321 data-nosnippet>321</a>        Field {
+<a href=#322 id=322 data-nosnippet>322</a>            mach: <span class="number">2.0</span>,
+<a href=#323 id=323 data-nosnippet>323</a>            iteration: <span class="number">0</span>,
+<a href=#324 id=324 data-nosnippet>324</a>            wake: Wake::Base,
+<a href=#325 id=325 data-nosnippet>325</a>            ni,
+<a href=#326 id=326 data-nosnippet>326</a>            nj,
+<a href=#327 id=327 data-nosnippet>327</a>            x,
+<a href=#328 id=328 data-nosnippet>328</a>            r,
+<a href=#329 id=329 data-nosnippet>329</a>            solid,
+<a href=#330 id=330 data-nosnippet>330</a>            rho,
+<a href=#331 id=331 data-nosnippet>331</a>            u: <span class="macro">vec!</span>[<span class="number">2.0</span>; n],
+<a href=#332 id=332 data-nosnippet>332</a>            v: <span class="macro">vec!</span>[<span class="number">0.0</span>; n],
+<a href=#333 id=333 data-nosnippet>333</a>            p: <span class="macro">vec!</span>[(<span class="number">1.0 </span>/ GAMMA) <span class="kw">as </span>f32; n],
+<a href=#334 id=334 data-nosnippet>334</a>            freestream: [<span class="number">1.0</span>, <span class="number">2.0</span>, <span class="number">0.0</span>, <span class="number">1.0 </span>/ GAMMA],
+<a href=#335 id=335 data-nosnippet>335</a>        }
+<a href=#336 id=336 data-nosnippet>336</a>    }
+<a href=#337 id=337 data-nosnippet>337</a>
+<a href=#338 id=338 data-nosnippet>338</a>    <span class="attr">#[test]
+<a href=#339 id=339 data-nosnippet>339</a>    </span><span class="kw">fn </span>the_density_gradient_of_a_linear_field_is_exact_and_blocked_cells_have_none() {
+<a href=#340 id=340 data-nosnippet>340</a>        <span class="kw">let </span>f = linear();
+<a href=#341 id=341 data-nosnippet>341</a>        <span class="kw">let </span>g = f.density_gradient();
+<a href=#342 id=342 data-nosnippet>342</a>        <span class="macro">assert!</span>(g[<span class="number">0</span>].is_nan(), <span class="string">"the blocked cell"</span>);
+<a href=#343 id=343 data-nosnippet>343</a>        <span class="kw">let </span>exact = <span class="number">2f32</span>.hypot(<span class="number">3.0</span>);
+<a href=#344 id=344 data-nosnippet>344</a>        <span class="kw">for </span>(c, v) <span class="kw">in </span>g.iter().enumerate().skip(<span class="number">1</span>) {
+<a href=#345 id=345 data-nosnippet>345</a>            <span class="comment">// the cell above the blocked one has no flow cell to its other side along `j`: only the `i` difference is known
+<a href=#346 id=346 data-nosnippet>346</a>            </span><span class="kw">let </span>want = <span class="kw">if </span>c == <span class="number">3 </span>{ <span class="number">2.0 </span>} <span class="kw">else </span>{ exact };
+<a href=#347 id=347 data-nosnippet>347</a>            <span class="macro">assert!</span>((v - want).abs() &lt; <span class="number">1e-5</span>, <span class="string">"cell {c}: {v} against {want}"</span>);
+<a href=#348 id=348 data-nosnippet>348</a>        }
+<a href=#349 id=349 data-nosnippet>349</a>    }
+<a href=#350 id=350 data-nosnippet>350</a>
+<a href=#351 id=351 data-nosnippet>351</a>    <span class="attr">#[test]
+<a href=#352 id=352 data-nosnippet>352</a>    </span><span class="kw">fn </span>the_free_stream_has_its_mach_number_and_no_pressure_coefficient() {
+<a href=#353 id=353 data-nosnippet>353</a>        <span class="kw">let </span>f = linear();
+<a href=#354 id=354 data-nosnippet>354</a>        <span class="kw">let </span><span class="kw-2">mut </span>uniform = f.clone();
+<a href=#355 id=355 data-nosnippet>355</a>        uniform.rho = <span class="macro">vec!</span>[<span class="number">1.0</span>; f.cells()];
+<a href=#356 id=356 data-nosnippet>356</a>        <span class="macro">assert!</span>((uniform.mach_number(<span class="number">3</span>) - <span class="number">2.0</span>).abs() &lt; <span class="number">1e-6</span>);
+<a href=#357 id=357 data-nosnippet>357</a>        <span class="macro">assert!</span>(uniform.pressure_coefficient(<span class="number">3</span>).abs() &lt; <span class="number">1e-6</span>);
+<a href=#358 id=358 data-nosnippet>358</a>        <span class="macro">assert!</span>(uniform.mach_numbers()[<span class="number">0</span>].is_nan() &amp;&amp; uniform.pressure_coefficients()[<span class="number">0</span>].is_nan());
+<a href=#359 id=359 data-nosnippet>359</a>    }
+<a href=#360 id=360 data-nosnippet>360</a>
+<a href=#361 id=361 data-nosnippet>361</a>    <span class="attr">#[test]
+<a href=#362 id=362 data-nosnippet>362</a>    </span><span class="kw">fn </span>the_surface_steps_down_where_the_blocked_cells_end() {
+<a href=#363 id=363 data-nosnippet>363</a>        <span class="comment">// column 0 starts at row 1 (the blocked cell below it), the other columns at row 0
+<a href=#364 id=364 data-nosnippet>364</a>        </span><span class="macro">assert_eq!</span>(linear().surface(), <span class="macro">vec!</span>[[<span class="number">0.0</span>, <span class="number">1.0</span>], [<span class="number">1.0</span>, <span class="number">1.0</span>], [<span class="number">1.0</span>, <span class="number">0.0</span>], [<span class="number">2.0</span>, <span class="number">0.0</span>], [<span class="number">3.0</span>, <span class="number">0.0</span>]]);
+<a href=#365 id=365 data-nosnippet>365</a>    }
+<a href=#366 id=366 data-nosnippet>366</a>
+<a href=#367 id=367 data-nosnippet>367</a>    <span class="attr">#[test]
+<a href=#368 id=368 data-nosnippet>368</a>    </span><span class="kw">fn </span>the_snapshot_interval_is_rounded_up_to_the_sampling_interval() {
+<a href=#369 id=369 data-nosnippet>369</a>        <span class="kw">let </span>step = <span class="kw">crate</span>::progress::SAMPLE_INTERVAL;
+<a href=#370 id=370 data-nosnippet>370</a>        <span class="macro">assert_eq!</span>(FieldSink::new(<span class="number">1</span>, |<span class="kw">_</span>| {}).every, step);
+<a href=#371 id=371 data-nosnippet>371</a>        <span class="macro">assert_eq!</span>(FieldSink::new(step + <span class="number">1</span>, |<span class="kw">_</span>| {}).every, <span class="number">2 </span>* step);
+<a href=#372 id=372 data-nosnippet>372</a>        <span class="macro">assert_eq!</span>(FieldSink::new(<span class="number">500</span>, |<span class="kw">_</span>| {}).every, <span class="number">500</span>);
+<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">let </span>tap = FieldTap { scale: <span class="number">1.0</span>, keep: <span class="bool-val">false</span>, live: <span class="prelude-val">Some</span>(FieldSink::new(<span class="number">500</span>, |<span class="kw">_</span>| {})) };
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="macro">assert!</span>(tap.due(<span class="number">500</span>) &amp;&amp; tap.due(<span class="number">1000</span>) &amp;&amp; !tap.due(<span class="number">550</span>));
+<a href=#375 id=375 data-nosnippet>375</a>        <span class="macro">assert!</span>(!FieldTap { scale: <span class="number">1.0</span>, keep: <span class="bool-val">true</span>, live: <span class="prelude-val">None </span>}.due(<span class="number">500</span>));
+<a href=#376 id=376 data-nosnippet>376</a>    }
+<a href=#377 id=377 data-nosnippet>377</a>}
+</code></pre></div></section></main></body></html>

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Scheme3"],"struct":["Config3","Solver3"]};
+window.SIDEBAR_ITEMS = {"enum":["Scheme3"],"fn":["grid_wall_distance"],"struct":["Config3","JetState3","RansOpts3","Snapshot3","Solver3"]};

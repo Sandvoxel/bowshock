@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6894d04a.js";
+            window.path_to_searchindex_js = "searchindex-4be74b15.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-98b8035d.js"></script>
@@ -203,7 +203,9 @@ programmers who call the crate from their own code. The
 <ul>
 <li><strong>Axisymmetric bodies only.</strong> The body is a nose followed by tubes and conical transitions,
 ending in a flat base.</li>
-<li><strong>Zero lift.</strong> The angle of attack is always 0; <code>PolarPoint::alpha</code> is 0.0.</li>
+<li><strong>Zero lift, or the 3D Euler solver.</strong> <code>run(&amp;[0.5, 0.9])</code> is the zero-lift drag. A <code>Condition::new(mach, alpha_deg)</code> at an angle of attack
+(Mach 0.3 to 3, up to 15 degrees) is the 3D Euler solver: the normal force, the centre of pressure and the axial pressure force in
+<code>PolarPoint::forces</code>, but no drag (the total, the base and the friction are not given), see <a href="results.html">Results</a>.</li>
 <li><strong>Fully turbulent, smooth walls.</strong> Viscous analyses solve the Reynolds-averaged Navier-Stokes
 equations with the k-omega SST model; there is no transition model and no wall roughness.</li>
 <li><strong>Mach 0.1 to 3.</strong> Other values are an <code>InvalidInput</code> error.</li>

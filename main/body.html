@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6894d04a.js";
+            window.path_to_searchindex_js = "searchindex-4be74b15.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-98b8035d.js"></script>
@@ -197,7 +197,7 @@ assert_eq!(spec.reference_diameter(), 0.10);
 assert_eq!(spec.base_diameter(), 0.08);</code></pre>
 <h2 id="nose"><a class="header" href="#nose">Nose</a></h2>
 <p><code>NoseSpec { shape, length, diameter }</code>: <code>length</code> is the axial length of the nose [m], <code>diameter</code>
-the diameter at the nose base [m]. The tip is on the axis (sharp). The fineness ratio
+the diameter at the nose base [m]. The tip is on the axis (sharp, or a sphere with <code>Blunted</code>). The fineness ratio
 <code>length / diameter</code> must be in [0.5, 12].</p>
 <div class="table-wrapper">
 <table>
@@ -210,9 +210,13 @@ the diameter at the nose base [m]. The tip is on the axis (sharp). The fineness 
 <tr><td><code>Power { n }</code></td><td><code>r/R = (x/L)^n</code></td><td><code>n</code> in [0.5, 1]</td></tr>
 <tr><td><code>Parabolic { k }</code></td><td>parabolic series</td><td><code>k</code> in [0, 1] (0 cone, 1 tangent parabola)</td></tr>
 <tr><td><code>Haack { c }</code></td><td>Haack series</td><td><code>c</code> in [0, 1/3] (0 Von Karman, 1/3 LV-Haack)</td></tr>
+<tr><td><code>Blunted { base, tip_radius }</code></td><td>any of the shapes above (<code>SharpShape</code>) with its tip replaced by a sphere of radius <code>tip_radius</code> [m] tangent to the profile</td><td><code>tip_radius</code> at most 0.9 of the base radius, and a sphere that is tangent (a <code>Power</code> of <code>n = 0.5</code> takes none smaller than its tip’s radius of curvature <code>R^2 / (2 L)</code>)</td></tr>
 </tbody>
 </table>
 </div>
+<p>With <code>Blunted</code>, <code>length</code> is the length of the nose as built, from the sphere’s apex to the base: the sharp profile
+the sphere sits on is longer by the cut-off. The fineness limits apply to <code>length</code>, the cone half-angle limit to the
+sharp cone.</p>
 <h2 id="aft-sections"><a class="header" href="#aft-sections">Aft sections</a></h2>
 <p><code>aft</code> lists the sections behind the nose, in order; at least one is required.</p>
 <ul>
@@ -234,10 +238,11 @@ with the offending field:</p>
 <tr><td>fineness <code>nose.length / nose.diameter</code> in [0.5, 12]</td><td><code>nose.length</code></td></tr>
 <tr><td>cone half-angle &lt;= 30 deg</td><td><code>nose.shape</code></td></tr>
 <tr><td><code>Power::n</code>, <code>Parabolic::k</code>, <code>Haack::c</code> inside their ranges</td><td><code>nose.shape.n</code>, <code>nose.shape.k</code>, <code>nose.shape.c</code></td></tr>
+<tr><td><code>Blunted::tip_radius</code> in (0, 0.9 of the base radius] with a tangent sphere on the profile</td><td><code>nose.shape.tip_radius</code></td></tr>
 <tr><td><code>aft</code> not empty</td><td><code>aft</code></td></tr>
 <tr><td>every section <code>length</code> and <code>aft_diameter</code> finite and &gt; 0</td><td><code>aft[&lt;index&gt;].length</code>, <code>aft[&lt;index&gt;].aft_diameter</code></td></tr>
 <tr><td>transition half-angle &lt;= 30 deg</td><td><code>aft[&lt;index&gt;]</code></td></tr>
-<tr><td>total length (nose + sections) &lt;= 40 nose diameters</td><td><code>aft</code></td></tr>
+<tr><td>total length (nose + sections) &lt;= 100 nose diameters</td><td><code>aft</code></td></tr>
 </tbody>
 </table>
 </div>

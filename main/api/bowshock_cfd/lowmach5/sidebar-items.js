@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["abs_jacobian_pc3","eig_pc5","face_dis_pc5","lam_pc5","p_apply","precond_inverse5","precond_matrix5","precond_speeds","roe_eigs_pc5","spectral_pc3","tangents"],"struct":["LowMach","PcEig"]};

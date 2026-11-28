@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["GpuError","LumaError","Precision","Staging"],"mod":["df32s","f32s"],"struct":["GpuSolver","GpuSolver3"],"type":["Result"]};
+window.SIDEBAR_ITEMS = {"enum":["GpuError","LumaError","Precision","Staging"],"fn":["device_bytes3"],"mod":["df32s","f32s"],"struct":["GpuSolver","GpuSolver3","Snapshot3","TractionFace3","VisProbe","WallFace3"],"type":["Result"]};

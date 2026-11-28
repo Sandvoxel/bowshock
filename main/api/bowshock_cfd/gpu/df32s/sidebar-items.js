@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["cons_to_prim","cons_to_prim3","physical_flux"],"struct":["LazySolver","LazySolver3","Residuals"],"type":["A","Rec","Rec3","S","State","State3","Vec3"]};
+window.SIDEBAR_ITEMS = {"fn":["cons_to_prim","cons_to_prim3","physical_flux"],"struct":["Blend3","CellIn3","LazySolver","LazySolver3","Residuals","Snapshot3","Sst3","TurbProbe"],"trait":["TurbModel3"],"type":["A","Grad12","Rec","Rec3","S","State","State3","Vec3","Vec4"]};

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["revolve"],"struct":["Face3","Grid3","SolidBox"]};
+window.SIDEBAR_ITEMS = {"constant":["PART_DEAD","PART_FLUID"],"enum":["Part","Symmetry"],"fn":["polygon_scale","polygon_scale_where","revolve"],"struct":["AxisRun","Face3","Grid3","PartRoughness","SolidBox"]};
