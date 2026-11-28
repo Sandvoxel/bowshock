@@ -253,47 +253,91 @@ impl Sink {
         }
     }
 
-    /// A fin's fillet: two concave strips of quarter-circle section `radius` along the root from `z0` for `length`, one each
-    /// side of a plate `thickness` thick, on a surface of radius `base` at `angle` and canted like the plate (see [`plate`](Self::plate)).
-    pub fn fillet(&mut self, z0: f32, length: f32, base: f32, angle: f32, cant: f32, thickness: f32, radius: f32) {
+    /// A fin's fillet: a bead along each side of the root, from `z0` for `length`, one each side of a plate `thickness` thick,
+    /// on a tube of radius `base` at `angle` and canted like the plate (see [`plate`](Self::plate)). `curved` makes the section a
+    /// concave quarter circle of `radius`, otherwise a straight 45 degree chamfer with legs of `radius`.
+    ///
+    /// The foot follows the tube's curved surface (each section point's radial height is measured from the tube at its own
+    /// sideways offset) and sinks slightly into it, and the section shrinks to nothing over a short run at each end so the bead
+    /// runs out into the plate's leading and trailing root edges instead of ending in a flat cut.
+    pub fn fillet(&mut self, z0: f32, length: f32, base: f32, angle: f32, cant: f32, thickness: f32, radius: f32, curved: bool) {
         const SINK: f32 = 0.0005;
-        const STEPS: usize = 6;
-        if radius <= 0.0 || length <= 0.0 {
+        const ARC: usize = 12;
+        const RUN: usize = 7;
+        if radius <= 0.0 || length <= 0.0 || base <= 0.0 {
             return;
         }
         let (s, c) = angle.sin_cos();
         let (u, t) = (Vec3::new(s, c, 0.0), Vec3::new(c, -s, 0.0));
         let half = thickness / 2.0;
-        // The section in (sideways, height): from the plate's face up at `radius` round to the surface `radius` away.
-        let section: Vec<(f32, f32)> = (0..=STEPS)
-            .map(|k| {
-                let phi = std::f32::consts::PI + k as f32 / STEPS as f32 * std::f32::consts::FRAC_PI_2;
-                (half + radius + radius * phi.cos(), radius + radius * phi.sin())
-            })
-            .collect();
-        let at = |side: f32, z: f32, (lat, h): (f32, f32)| {
-            tilt_point(u * (base + h - if h <= 0.0 { SINK } else { 0.0 }) + t * (side * lat) + Vec3::Z * z, z0, angle, cant)
+        // Unit section from the plate's face (phi = pi) round to the tube (phi = 3 pi / 2) about the centre (1, 1): (lat, h, nx, ny).
+        let unit: Vec<(f32, f32, f32, f32)> = if curved {
+            (0..=ARC)
+                .map(|k| {
+                    let phi = std::f32::consts::PI + k as f32 / ARC as f32 * std::f32::consts::FRAC_PI_2;
+                    (1.0 + phi.cos(), 1.0 + phi.sin(), -phi.cos(), -phi.sin())
+                })
+                .collect()
+        } else {
+            let n = std::f32::consts::FRAC_1_SQRT_2;
+            vec![(0.0, 1.0, n, n), (1.0, 0.0, n, n)]
         };
+        // How big the section is at each station along the root: it ramps up over `run` at either end (a quarter-circle ease).
+        let run = (radius * 2.5).min(length / 2.0);
+        let mut stations: Vec<(f32, f32)> = Vec::new();
+        for k in 0..=RUN {
+            let q = k as f32 / RUN as f32;
+            stations.push((run * q, (q * std::f32::consts::FRAC_PI_2).sin()));
+        }
+        for k in (0..=RUN).rev() {
+            let q = k as f32 / RUN as f32;
+            stations.push((length - run * q, (q * std::f32::consts::FRAC_PI_2).sin()));
+        }
+        stations.dedup_by(|b, a| (a.0 - b.0).abs() < 1e-7);
         for side in [1.0f32, -1.0] {
-            let normal = |(lat, h): (f32, f32)| {
-                // Towards the centre of the circle the section is cut from.
-                let n = Vec2::new(half + radius - lat, radius - h).normalize_or_zero();
-                tilt_dir(t * (side * n.x) + u * n.y, angle, cant)
+            // A section point: sideways offset from the plate's centre plane, height above the tube at that offset, and the
+            // tube's slope there (the angle its surface leans away from the plate's tangent).
+            let at = |z: f32, scale: f32, &(lat, h, nx, ny): &(f32, f32, f32, f32)| {
+                let x = (half + radius * scale * lat).min(base * 0.95);
+                let rise = (base * base - x * x).sqrt();
+                let alpha = (x / base).asin();
+                let height = radius * scale * h - if h <= 0.0 { SINK } else { 0.0 };
+                let pos = u * (rise + height) + t * (side * x) + Vec3::Z * z;
+                // Surface frame: outward normal and the tangent running away from the plate.
+                let out = u * alpha.cos() + t * (side * alpha.sin());
+                let away = t * (side * alpha.cos()) - u * alpha.sin();
+                // The section's normal points to the circle's centre: sideways = away from the plate's face.
+                let n = tilt_dir(away * nx + out * ny, angle, cant);
+                (tilt_point(pos, z0, angle, cant), n)
             };
-            for k in 0..STEPS {
-                let (a, b) = (section[k], section[k + 1]);
-                let (p00, p01) = (at(side, z0, a), at(side, z0, b));
-                let (p10, p11) = (at(side, z0 + length, a), at(side, z0 + length, b));
-                let (na, nb) = (normal(a), normal(b));
-                self.tri([p00, p10, p11], [na, na, nb]);
-                self.tri([p00, p11, p01], [na, nb, nb]);
-            }
-            // The ends close the strip.
-            let mid = at(side, z0 + length / 2.0, (half + radius / 3.0, radius / 3.0));
-            for z in [z0, z0 + length] {
-                let mut ring: Vec<Vec3> = section.iter().map(|&q| at(side, z, q)).collect();
-                ring.push(at(side, z, (half, 0.0)));
-                self.face(&ring, mid);
+            for w in stations.windows(2) {
+                let ((za, sa), (zb, sb)) = (w[0], w[1]);
+                for k in 0..unit.len() - 1 {
+                    let (p00, n00) = at(z0 + za, sa, &unit[k]);
+                    let (p01, n01) = at(z0 + za, sa, &unit[k + 1]);
+                    let (p10, n10) = at(z0 + zb, sb, &unit[k]);
+                    let (p11, n11) = at(z0 + zb, sb, &unit[k + 1]);
+                    // A section shrunk to nothing makes a degenerate triangle: skip it.
+                    if (sa > 0.0 || sb > 0.0) && (p00 - p10).length_squared() + (p01 - p11).length_squared() > 0.0 {
+                        let flat = |a: Vec3, b: Vec3, c: Vec3, fallback: Vec3| {
+                            let n = (b - a).cross(c - a).normalize_or_zero();
+                            if n.dot(fallback) < 0.0 {
+                                -n
+                            } else {
+                                n
+                            }
+                        };
+                        if curved {
+                            self.tri([p00, p10, p11], [n00, n10, n11]);
+                            self.tri([p00, p11, p01], [n00, n11, n01]);
+                        } else {
+                            let m = n00 + n01 + n10 + n11;
+                            let n = flat(p00, p10, p11, m);
+                            self.tri([p00, p10, p11], [n; 3]);
+                            self.tri([p00, p11, p01], [n; 3]);
+                        }
+                    }
+                }
             }
         }
     }

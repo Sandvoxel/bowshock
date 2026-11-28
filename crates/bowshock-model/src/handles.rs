@@ -766,6 +766,20 @@ impl Rocket {
         }
     }
 
+    /// Sets the profile of the fillet of fin group `id`. Returns whether `id` is a fin.
+    pub fn set_fillet_shape(&mut self, id: PartId, shape: crate::FilletShape) -> bool {
+        if self.pod_index(id).is_some() {
+            return self.in_pod(id, |s| s.set_fillet_shape(id, shape)).unwrap_or(false);
+        }
+        match self.radials.iter_mut().find(|r| r.id == id && r.kind.is_fin()) {
+            Some(r) => {
+                r.fillet_shape = shape;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Sets what the fillet of fin group `id` is made of (a bulk material). Returns whether it was applied.
     pub fn set_fillet_material(&mut self, id: PartId, material: crate::MaterialId) -> bool {
         if self.pod_index(id).is_some() {

@@ -283,6 +283,10 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
+fn is_default_shape(s: &FilletShape) -> bool {
+    *s == FilletShape::default()
+}
+
 fn epoxy() -> MaterialId {
     MaterialId::EPOXY
 }
@@ -361,6 +365,26 @@ impl Part {
     /// Inner diameter of the shell at `z` from the fore face: the outer diameter less twice the wall, never negative.
     pub fn inner_diameter_at(&self, z: f64) -> f64 {
         (2.0 * (self.kind.radius_at(z) - self.thickness)).max(0.0)
+    }
+}
+
+/// The profile of a fin's fillet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FilletShape {
+    /// Concave quarter-circle of the fillet radius: the smooth bead a finger or a spoon leaves.
+    #[default]
+    Curved,
+    /// A straight 45 degree chamfer whose legs are the fillet radius.
+    Straight,
+}
+
+impl FilletShape {
+    /// Cross-section of one side's fillet (m^2) for legs of `radius`.
+    pub fn area(self, radius: f64) -> f64 {
+        match self {
+            FilletShape::Curved => radius * radius * (1.0 - std::f64::consts::FRAC_PI_4),
+            FilletShape::Straight => radius * radius / 2.0,
+        }
     }
 }
 
@@ -822,6 +846,9 @@ pub struct RadialPart {
     /// Mass only: the flight model ignores its aerodynamics (as Barrowman's does), and the sim bridge sees it through the part's mass.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub fillet_radius: f64,
+    /// The fillet's profile: curved (the default) or a straight chamfer.
+    #[serde(default, skip_serializing_if = "is_default_shape")]
+    pub fillet_shape: FilletShape,
     /// What the fillet is made of.
     #[serde(default = "epoxy", skip_serializing_if = "is_epoxy")]
     pub fillet_material: MaterialId,
@@ -862,6 +889,7 @@ impl RadialPart {
             instance_angles: None,
             letters: Vec::new(),
             fillet_radius: 0.0,
+            fillet_shape: FilletShape::default(),
             fillet_material: MaterialId::EPOXY,
             shear_modulus: None,
             tip_to_tip: false,

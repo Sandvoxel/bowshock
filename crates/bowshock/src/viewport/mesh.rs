@@ -594,6 +594,7 @@ impl Mesh {
                         at.cant,
                         own.kind.thickness().unwrap_or(0.0) as f32,
                         radial.fillet_radius as f32,
+                        radial.fillet_shape == bowshock_model::FilletShape::Curved,
                     );
                 }
                 b.bound(Some(radial.id), start, explode);
