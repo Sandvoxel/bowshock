@@ -41,8 +41,8 @@ const AXIAL_FADE_FROM: f32 = 0.7;
 const AXIAL_FADE_TO: f32 = 0.9;
 /// Space kept on each side of a stage's label inside its bracket, px.
 const STAGE_PAD: f32 = 8.0;
-/// Where the pinned stage strip's line sits, px above the viewport's foot (clear of the legend, the scale and the hint line).
-const STAGE_STRIP_FOOT: f32 = 84.0;
+/// Where the pinned stage strip ends, px in from the viewport's right edge (clear of the scale and the view cube).
+const STAGE_STRIP_EDGE: f32 = 24.0;
 
 /// What the markers draw, and the state they read.
 pub struct Markers<'a> {
@@ -130,44 +130,42 @@ pub struct BalanceMarks {
 pub fn balance_label_rects(rocket: &Rocket, camera: &Camera, size: Size, marks: &BalanceMarks, units: UnitSystem) -> Vec<Rectangle> {
     let axis = |z: f32| camera.project(Vec3::new(0.0, 0.0, z), size);
     let z = rocket.length() as f32 / 2.0;
-    let body = axis(z).distance(camera.project(Vec3::new(0.0, 0.0, z) + camera.up() * rmax_of(rocket).max(0.005), size));
+    let body = axis(z).distance(camera.project(Vec3::new(0.0, 0.0, z) + camera.right() * rmax_of(rocket).max(0.005), size));
     let glyph_row = body + if marks.staged { 78.0 } else { 40.0 };
-    let rect = |w: f32, x: f32, y_top: f32| Rectangle::new(Point::new(x, y_top), Size::new(w, TEXT_LABEL));
     let width = |s: &str| s.chars().count() as f32 * TEXT_LABEL * 0.6;
     let (a, b) = (axis(marks.cg as f32), axis(marks.cp as f32));
     let mut out = Vec::new();
     // The labels lean away from each other (see [`label_sides`]).
-    let (cg_right, cp_right) = label_sides(a, b);
-    for (zc, at, name, value, right) in [(marks.cg as f32, a, "CG", marks.cg, cg_right), (marks.cp as f32, b, "CP", marks.cp, cp_right)] {
+    let (cg_up, cp_up) = label_sides(a, b);
+    for (zc, at, name, value, up) in [(marks.cg as f32, a, "CG", marks.cg, cg_up), (marks.cp as f32, b, "CP", marks.cp, cp_up)] {
         if !(if name == "CG" { marks.show.0 } else { marks.show.1 }) {
             continue;
         }
         let text = format!("{name} {}", bare(value, Quantity::Length, units));
         let w = width(&text);
+        // Above the marker when it leans up, below when it leans down.
+        let lean = |y: f32| if up { y - TEXT_LABEL - 2.0 } else { y + 2.0 };
         if marks.staged {
-            let (x, y) = if right { (at.x - GLYPH_R - 5.0 - w, at.y + glyph_row) } else { (at.x + GLYPH_R + 5.0, at.y + glyph_row) };
-            out.push(rect(w, x, y - TEXT_LABEL / 2.0));
+            out.push(Rectangle::new(Point::new(at.x + glyph_row + GLYPH_R + 5.0, lean(at.y)), Size::new(w, TEXT_LABEL)));
         } else {
             let r = radius_at_of(rocket, zc).max(0.005);
-            let r_px = axis(zc).distance(camera.project(Vec3::new(0.0, 0.0, zc) + camera.up() * r, size)).max(body * 0.2);
-            let y = at.y - r_px - 24.0 - TEXT_LABEL;
-            let x = if right { at.x - 4.0 - w } else { at.x + 4.0 };
-            out.push(rect(w, x, y));
-            // The stem up to the label.
-            out.push(Rectangle::new(Point::new(at.x - 1.0, at.y - r_px - 22.0), Size::new(2.0, 22.0)));
+            let r_px = axis(zc).distance(camera.project(Vec3::new(0.0, 0.0, zc) + camera.right() * r, size)).max(body * 0.2);
+            out.push(Rectangle::new(Point::new(at.x - r_px - 24.0 - w, lean(at.y)), Size::new(w, TEXT_LABEL)));
+            // The stem out to the label.
+            out.push(Rectangle::new(Point::new(at.x - r_px - 22.0, at.y - 1.0), Size::new(22.0, 2.0)));
         }
     }
     if marks.show.0 && marks.show.1 {
         let text = format!("{:.2} cal", marks.margin);
         let w = width(&text);
-        let y = a.y.max(b.y) + glyph_row + 22.0;
-        out.push(rect(w, (a.x + b.x) / 2.0 - w / 2.0, y + 4.0));
-        out.push(Rectangle::new(Point::new(a.x.min(b.x) - 2.0, y - 5.0), Size::new((a.x - b.x).abs() + 4.0, 6.0)));
+        let x = a.x.max(b.x) + glyph_row + 22.0;
+        out.push(Rectangle::new(Point::new(x + 4.0, (a.y + b.y) / 2.0 - TEXT_LABEL / 2.0), Size::new(w, TEXT_LABEL)));
+        out.push(Rectangle::new(Point::new(x - 5.0, a.y.min(b.y) - 2.0), Size::new(6.0, (a.y - b.y).abs() + 4.0)));
     }
-    // The glyphs hang below the body.
+    // The glyphs stand to the right of the body.
     for (at, shown) in [(a, marks.show.0), (b, marks.show.1)] {
         if shown {
-            out.push(Rectangle::new(Point::new(at.x - GLYPH_R, at.y + glyph_row - GLYPH_R), Size::new(2.0 * GLYPH_R, 2.0 * GLYPH_R)));
+            out.push(Rectangle::new(Point::new(at.x + glyph_row - GLYPH_R, at.y - GLYPH_R), Size::new(2.0 * GLYPH_R, 2.0 * GLYPH_R)));
         }
     }
     out
@@ -191,7 +189,7 @@ impl Markers<'_> {
     /// Screen length of the airframe's outer radius, px.
     fn radius_px(&self, z: f32, size: Size) -> f32 {
         let p = Vec3::new(0.0, 0.0, z);
-        let (a, b) = (self.camera.project(p, size), self.camera.project(p + self.camera.up() * self.radius_at(z).max(0.005), size));
+        let (a, b) = (self.camera.project(p, size), self.camera.project(p + self.camera.right() * self.radius_at(z).max(0.005), size));
         a.distance(b)
     }
 
@@ -199,7 +197,7 @@ impl Markers<'_> {
     fn body_px(&self, size: Size) -> f32 {
         let z = self.rocket.length() as f32 / 2.0;
         let p = Vec3::new(0.0, 0.0, z);
-        self.camera.project(p, size).distance(self.camera.project(p + self.camera.up() * self.rmax().max(0.005), size))
+        self.camera.project(p, size).distance(self.camera.project(p + self.camera.right() * self.rmax().max(0.005), size))
     }
 
     /// Nearest eligible joint to the cursor `at` while a separation diamond is pressed: past the slop the drag is live, and
@@ -263,7 +261,7 @@ impl Markers<'_> {
             .map(|(id, _)| id)
     }
 
-    /// Where the stage brackets, CG/CP glyphs and margin bracket hang, px below the axis.
+    /// Where the stage brackets, CG/CP glyphs and margin bracket stand, px to the right of the axis.
     fn rows(&self, size: Size) -> (f32, f32) {
         let body = self.body_px(size);
         let staged = self.stages.len() > 1;
@@ -273,12 +271,12 @@ impl Markers<'_> {
     }
 }
 
-/// Which of the CG (`.0`) and CP (`.1`) value labels lean left of their marker: the marker further left leans left and the
-/// other right, so the two never run into each other however close they are or in which order; together (`a.x == b.x`) the CG
-/// leans left. `a` is the CG's screen point, `b` the CP's.
+/// Which of the CG (`.0`) and CP (`.1`) value labels lean up from their marker: the marker higher on screen leans up and the
+/// other down, so the two never run into each other however close they are or in which order; together (`a.y == b.y`) the CG
+/// leans up. `a` is the CG's screen point, `b` the CP's.
 fn label_sides(a: Point, b: Point) -> (bool, bool) {
-    let cg_left = a.x <= b.x;
-    (cg_left, !cg_left)
+    let cg_up = a.y <= b.y;
+    (cg_up, !cg_up)
 }
 
 pub(super) fn margin_color(t: &Tokens, bands: bowshock_model::StabilityBands, margin: f64) -> iced::Color {
@@ -431,7 +429,7 @@ impl canvas::Program<Message> for Markers<'_> {
         if self.explode > 0.01 {
             for l in &self.mesh.leaders {
                 let a = self.camera.project(l.origin + Vec3::new(0.0, 0.0, l.offset.z * self.explode), size);
-                let b = self.camera.project(l.origin + l.offset * self.explode + self.camera.up() * l.radius, size);
+                let b = self.camera.project(l.origin + l.offset * self.explode + self.camera.right() * l.radius, size);
                 frame.stroke(&Path::line(a, b), dotted(t.ink_faint.scale_alpha(self.explode)));
             }
         }
@@ -467,11 +465,11 @@ impl canvas::Program<Message> for Markers<'_> {
             let tag_color = if selected || seam.issue { color } else { t.ink_muted };
             let station = bare(f64::from(seam.station), Quantity::Length, self.units);
             let words = if seam.issue { format!("NO JOINT · {station}") } else { format!("SEPARATION · {station}") };
-            // On a plate of the ground: seen along the axis the body runs up through the label.
+            // To the left of the body on a plate of the ground, so the text stays clear of the stage brackets and balance marks.
             let w = words.chars().count() as f32 * TEXT_LABEL * 0.62 + 8.0;
-            let at = Point::new(c.x, c.y - body - 14.0);
-            frame.fill_rectangle(Point::new(at.x - w / 2.0, at.y - TEXT_LABEL - 3.0), Size::new(w, TEXT_LABEL + 5.0), t.bg_000.scale_alpha(0.82));
-            label(&mut frame, words, at, tag_color, alignment::Horizontal::Center, alignment::Vertical::Bottom);
+            let at = Point::new(c.x - body - 14.0, c.y);
+            frame.fill_rectangle(Point::new(at.x - w, at.y - TEXT_LABEL / 2.0 - 3.0), Size::new(w + 4.0, TEXT_LABEL + 6.0), t.bg_000.scale_alpha(0.82));
+            label(&mut frame, words, at, tag_color, alignment::Horizontal::Right, alignment::Vertical::Center);
             if !seam.issue {
                 if self.dragging == Some(seam.stage) {
                     // Every joint the separation can move to, as a hollow diamond.
@@ -502,61 +500,62 @@ impl canvas::Program<Message> for Markers<'_> {
                     (s.fore_station as f32, s.aft_station as f32, name)
                 })
                 .collect();
-            // Under the rocket while the view shows its length: every stage's span on screen must hold its own label. Turned
-            // towards the axis the spans shrink to nothing and the labels pile up, so the strip is then pinned to the foot of
-            // the viewport at a fixed size (nose end on the left), where it stays readable from any direction.
-            let label_w = |name: &str| name.chars().count() as f32 * TEXT_LABEL * 0.62 + 2.0 * STAGE_PAD;
-            let spans: Vec<(f32, f32)> = named.iter().map(|(fore, aft, _)| (self.axis(*fore, size).x, self.axis(*aft, size).x)).collect();
-            let tracked = named.iter().zip(&spans).all(|((_, _, name), (x0, x1))| x1 - x0 >= label_w(name));
-            // The line hangs below the lower end of the rocket, not the nose: in a tilted view the tail can sit well under the
+            // Beside the rocket while the view shows its length: every stage's span on screen must hold its own label height.
+            // Turned towards the axis the spans shrink to nothing and the labels pile up, so the strip is then pinned to the
+            // right edge of the viewport at a fixed size (nose end at the top), where it stays readable from any direction.
+            let label_w = |name: &str| name.chars().count() as f32 * TEXT_LABEL * 0.62 + STAGE_PAD;
+            let label_h = TEXT_LABEL + 2.0 * STAGE_PAD;
+            let spans: Vec<(f32, f32)> = named.iter().map(|(fore, aft, _)| (self.axis(*fore, size).y, self.axis(*aft, size).y)).collect();
+            let tracked = named.iter().zip(&spans).all(|(_, (y0, y1))| y1 - y0 >= label_h);
+            // The line stands right of the rightmost end of the rocket: in a tilted view the tail can sit well to one side of the
             // nose, and a line hung from the nose would run through the body.
-            let low = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).y).fold(f32::MIN, f32::max);
-            let (spans, y) = if tracked {
-                (spans, low + stage_row)
+            let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
+            let widest = named.iter().map(|(_, _, name)| label_w(name)).fold(0.0, f32::max);
+            let (spans, x) = if tracked {
+                (spans, right + stage_row)
             } else {
-                let widths: Vec<f32> = named.iter().map(|(_, _, name)| label_w(name)).collect();
-                let total: f32 = widths.iter().sum();
-                let mut x = (size.width - total) / 2.0;
+                let total = label_h * named.len() as f32;
+                let mut y = (size.height - total) / 2.0;
                 let mut order: Vec<usize> = (0..named.len()).collect();
                 order.sort_by(|a, b| named[*a].0.total_cmp(&named[*b].0));
                 let mut fixed = vec![(0.0, 0.0); named.len()];
                 for i in order {
-                    fixed[i] = (x, x + widths[i]);
-                    x += widths[i];
+                    fixed[i] = (y, y + label_h);
+                    y += label_h;
                 }
-                (fixed, size.height - STAGE_STRIP_FOOT)
+                (fixed, size.width - STAGE_STRIP_EDGE - widest)
             };
             if !tracked {
                 // The pinned strip can lie over the rocket: a plate of the ground keeps it readable.
-                let (left, right) = spans.iter().fold((f32::MAX, f32::MIN), |(l, r), (x0, x1)| (l.min(*x0), r.max(*x1)));
-                frame.fill_rectangle(Point::new(left - 6.0, y - 9.0), Size::new(right - left + 12.0, TEXT_LABEL + 22.0), t.bg_000.scale_alpha(0.82));
+                let (top, bottom) = spans.iter().fold((f32::MAX, f32::MIN), |(l, r), (y0, y1)| (l.min(*y0), r.max(*y1)));
+                frame.fill_rectangle(Point::new(x - 9.0, top - 6.0), Size::new(widest + 22.0, bottom - top + 12.0), t.bg_000.scale_alpha(0.82));
             }
-            for ((_, _, name), (x0, x1)) in named.into_iter().zip(spans) {
+            for ((_, _, name), (y0, y1)) in named.into_iter().zip(spans) {
                 let bracket = Path::new(|b| {
-                    b.move_to(Point::new(x0 + 1.0, y - 5.0));
-                    b.line_to(Point::new(x0 + 1.0, y));
-                    b.line_to(Point::new(x1 - 1.0, y));
-                    b.line_to(Point::new(x1 - 1.0, y - 5.0));
+                    b.move_to(Point::new(x - 5.0, y0 + 1.0));
+                    b.line_to(Point::new(x, y0 + 1.0));
+                    b.line_to(Point::new(x, y1 - 1.0));
+                    b.line_to(Point::new(x - 5.0, y1 - 1.0));
                 });
                 frame.stroke(&bracket, Stroke::default().with_color(t.ink_faint).with_width(1.0));
-                label(&mut frame, name, Point::new((x0 + x1) / 2.0, y + 5.0), t.ink_muted, alignment::Horizontal::Center, alignment::Vertical::Top);
+                label(&mut frame, name, Point::new(x + 7.0, (y0 + y1) / 2.0), t.ink_muted, alignment::Horizontal::Left, alignment::Vertical::Center);
             }
         }
 
-        // CG and CP: value labels above the body with a stem, glyphs below it, and the margin bracket between them.
+        // CG and CP: value labels left of the body with a stem, glyphs right of it, and the margin bracket between them.
         // They are meaningless looking down the axis (everything stacks at the centre): fade out as the view turns axial.
         let axial = self.camera.back().z.abs();
         let fade = 1.0 - ((axial - AXIAL_FADE_FROM) / (AXIAL_FADE_TO - AXIAL_FADE_FROM)).clamp(0.0, 1.0);
         if let Some((cg, cp, margin)) = self.balance.filter(|_| fade > 0.02) {
             let (zc, zp) = (cg as f32, cp as f32);
-            // The stage brackets hang below the rocket's lower end, which in a tilted view is not the CG's height: the glyph row
-            // never rises into them (their labels would collide with the value labels and the margin).
-            let low = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).y).fold(f32::MIN, f32::max);
-            let floor = if self.stages.len() > 1 && self.explode < 0.01 { low + stage_row + 24.0 + GLYPH_R } else { f32::MIN };
-            let glyph_y = |at: Point| (at.y + glyph_row).max(floor);
+            // The stage brackets stand right of the rocket's rightmost end, which in a tilted view is not the CG's: the glyph
+            // column never slides into them (their labels would collide with the value labels and the margin).
+            let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
+            let floor = if self.stages.len() > 1 && self.explode < 0.01 { right + stage_row + 24.0 + GLYPH_R } else { f32::MIN };
+            let glyph_x = |at: Point| (at.x + glyph_row).max(floor);
             let (a, b) = (self.axis(zc, size), self.axis(zp, size));
-            let side = |leans_left: bool| if leans_left { alignment::Horizontal::Right } else { alignment::Horizontal::Left };
-            let (cg_left, cp_left) = label_sides(a, b);
+            let side = |leans_up: bool| if leans_up { alignment::Vertical::Bottom } else { alignment::Vertical::Top };
+            let (cg_up, cp_up) = label_sides(a, b);
             if let Some((gcg, gcp)) = self.ghost {
                 for (z, now, color, show, cp) in [(gcg, cg, t.cg, self.show.0, false), (gcp, cp, t.cp, self.show.1, true)] {
                     if !show || (z - now).abs() < 1e-9 {
@@ -564,13 +563,13 @@ impl canvas::Program<Message> for Markers<'_> {
                     }
                     let (from, to) = (self.axis(z as f32, size), self.axis(now as f32, size));
                     let faint = color.scale_alpha(0.45 * fade);
-                    let (g0, g1) = (Point::new(from.x, glyph_y(from)), Point::new(to.x, glyph_y(to)));
+                    let (g0, g1) = (Point::new(glyph_x(from), from.y), Point::new(glyph_x(to), to.y));
                     let r = self.radius_px(z as f32, size).max(body * 0.2);
                     let thin = Stroke::default().with_color(faint).with_width(1.0);
-                    frame.stroke(&Path::line(Point::new(from.x, from.y + r), Point::new(from.x, g0.y - GLYPH_R)), thin);
+                    frame.stroke(&Path::line(Point::new(from.x + r, from.y), Point::new(g0.x - GLYPH_R, g0.y)), thin);
                     // From where it was to where it would be.
-                    let lead = GLYPH_R.copysign(g1.x - g0.x);
-                    frame.stroke(&Path::line(Point::new(g0.x + lead, g0.y), Point::new(g1.x - lead, g1.y)), thin);
+                    let lead = GLYPH_R.copysign(g1.y - g0.y);
+                    frame.stroke(&Path::line(Point::new(g0.x, g0.y + lead), Point::new(g1.x, g1.y - lead)), thin);
                     if cp {
                         cp_glyph(&mut frame, g0, faint, t.bg_000.scale_alpha(fade));
                     } else {
@@ -578,32 +577,27 @@ impl canvas::Program<Message> for Markers<'_> {
                     }
                 }
             }
-            for (z, at, color, name, value, dash, align) in
-                [(zc, a, t.cg.scale_alpha(fade), "CG", cg, false, side(cg_left)), (zp, b, t.cp.scale_alpha(fade), "CP", cp, true, side(cp_left))]
+            for (z, at, color, name, value, dash, up) in
+                [(zc, a, t.cg.scale_alpha(fade), "CG", cg, false, cg_up), (zp, b, t.cp.scale_alpha(fade), "CP", cp, true, cp_up)]
             {
                 if !(if name == "CG" { self.show.0 } else { self.show.1 }) {
                     continue;
                 }
                 let r = self.radius_px(z, size).max(body * 0.2);
                 let value = bare(value, Quantity::Length, self.units);
-                let top = at.y - r;
-                let g = Point::new(at.x, glyph_y(at));
+                let left = at.x - r;
+                let g = Point::new(glyph_x(at), at.y);
+                let dy = if up { -2.0 } else { 2.0 };
                 if self.stages.len() > 1 {
-                    // A staged rocket has the separation's tag above the body: the values sit beside the glyphs instead.
-                    let (dx, side) = if align == alignment::Horizontal::Right {
-                        (-GLYPH_R - 5.0, alignment::Horizontal::Right)
-                    } else {
-                        (GLYPH_R + 5.0, alignment::Horizontal::Left)
-                    };
-                    label(&mut frame, format!("{name} {value}"), Point::new(g.x + dx, g.y), color, side, alignment::Vertical::Center);
+                    // A staged rocket has the separation's tag left of the body: the values sit beside the glyphs instead.
+                    label(&mut frame, format!("{name} {value}"), Point::new(g.x + GLYPH_R + 5.0, g.y + dy), color, alignment::Horizontal::Left, side(up));
                 } else {
-                    let stem = Path::line(Point::new(at.x, top - 22.0), Point::new(at.x, top));
+                    let stem = Path::line(Point::new(left - 22.0, at.y), Point::new(left, at.y));
                     frame.stroke(&stem, if dash { dashed(color) } else { Stroke::default().with_color(color).with_width(1.0) });
-                    let dx = if align == alignment::Horizontal::Right { -4.0 } else { 4.0 };
-                    label(&mut frame, format!("{name} {value}"), Point::new(at.x + dx, top - 24.0), color, align, alignment::Vertical::Bottom);
+                    label(&mut frame, format!("{name} {value}"), Point::new(left - 24.0, at.y + dy), color, alignment::Horizontal::Right, side(up));
                 }
-                // The glyph hangs below the body on a thin stem.
-                frame.stroke(&Path::line(Point::new(at.x, at.y + r), Point::new(at.x, g.y - GLYPH_R)), dotted(color.scale_alpha(0.7)));
+                // The glyph stands right of the body on a thin stem.
+                frame.stroke(&Path::line(Point::new(at.x + r, at.y), Point::new(g.x - GLYPH_R, g.y)), dotted(color.scale_alpha(0.7)));
                 if dash {
                     cp_glyph(&mut frame, g, color, t.bg_000.scale_alpha(fade));
                 } else {
@@ -611,22 +605,22 @@ impl canvas::Program<Message> for Markers<'_> {
                 }
             }
             if self.show.0 && self.show.1 {
-                let y = glyph_y(a).max(glyph_y(b)) + 22.0;
+                let x = glyph_x(a).max(glyph_x(b)) + 22.0;
                 let color = margin_color(t, self.rocket.stability_bands(), margin).scale_alpha(fade);
                 let bracket = Path::new(|p| {
-                    p.move_to(Point::new(a.x, y - 5.0));
-                    p.line_to(Point::new(a.x, y));
-                    p.line_to(Point::new(b.x, y));
-                    p.line_to(Point::new(b.x, y - 5.0));
+                    p.move_to(Point::new(x - 5.0, a.y));
+                    p.line_to(Point::new(x, a.y));
+                    p.line_to(Point::new(x, b.y));
+                    p.line_to(Point::new(x - 5.0, b.y));
                 });
                 frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
                 label(
                     &mut frame,
                     format!("{margin:.2} cal"),
-                    Point::new((a.x + b.x) / 2.0, y + 4.0),
+                    Point::new(x + 4.0, (a.y + b.y) / 2.0),
                     color,
-                    alignment::Horizontal::Center,
-                    alignment::Vertical::Top,
+                    alignment::Horizontal::Left,
+                    alignment::Vertical::Center,
                 );
             }
         }
@@ -731,12 +725,12 @@ mod tests {
 
     #[test]
     fn the_cg_and_cp_labels_lean_away_from_each_other_in_either_order() {
-        // CG fore of the CP (a stable rocket): CG label to the left, CP label to the right.
-        assert_eq!(label_sides(Point::new(100.0, 0.0), Point::new(110.0, 0.0)), (true, false));
+        // CG fore of the CP (a stable rocket, nose up): CG label above, CP label below.
+        assert_eq!(label_sides(Point::new(0.0, 100.0), Point::new(0.0, 110.0)), (true, false));
         // CP fore of the CG (a preview of an unstable rocket, however far apart): the other way round, never towards each other.
-        assert_eq!(label_sides(Point::new(200.0, 0.0), Point::new(110.0, 0.0)), (false, true));
+        assert_eq!(label_sides(Point::new(0.0, 200.0), Point::new(0.0, 110.0)), (false, true));
         // Together: one each way.
-        let (cg, cp) = label_sides(Point::new(50.0, 0.0), Point::new(50.0, 0.0));
+        let (cg, cp) = label_sides(Point::new(0.0, 50.0), Point::new(0.0, 50.0));
         assert_ne!(cg, cp);
     }
 }

@@ -1,16 +1,15 @@
-//! The Build screen: a `pane_grid` of the parts bin on the left, the centre (the viewport over Station Lanes) and the inspector
-//! on the right. This module only composes; each pane is its own module with its own state and messages
-//! ([`parts_bin`], [`crate::viewport`], [`lanes`], [`inspector`]). Station Lanes has a fixed height ([`lanes::height`]), so it is
-//! stacked under the viewport rather than being a resizable pane.
+//! The Build screen: a `pane_grid` of the parts bin on the left, the viewport, Station Lanes (an upright column beside it, like the
+//! rocket) and the inspector on the right. This module only composes; each pane is its own module with its own state and messages
+//! ([`parts_bin`], [`crate::viewport`], [`lanes`], [`inspector`]).
 
 pub mod fin_trace;
 pub mod inspector;
 pub mod lanes;
 pub mod parts_bin;
 
-use iced::widget::column;
 use iced::widget::pane_grid::{self, Axis, Configuration, PaneGrid};
-use iced::{Element, Widget};
+use iced::widget::{container, row};
+use iced::{Element, Fill, Widget};
 
 use crate::app::{Ctx, Message};
 use crate::theme;
@@ -22,8 +21,10 @@ use crate::viewport;
 pub enum Pane {
     /// Rail and parts list.
     PartsBin,
-    /// The 3D viewport over Station Lanes.
-    Centre,
+    /// The 3D viewport.
+    Viewport,
+    /// Station Lanes.
+    Lanes,
     /// The inspector.
     Inspector,
 }
@@ -40,6 +41,7 @@ impl Layout {
         let width = 1280.0;
         let bin = (RAIL_W + BIN_W) / width;
         let inspector = RIGHT_PANEL_W / (width * (1.0 - bin));
+        let centre = width * (1.0 - bin) - RIGHT_PANEL_W;
         let layout = Configuration::Split {
             axis: Axis::Vertical,
             ratio: bin,
@@ -47,7 +49,12 @@ impl Layout {
             b: Box::new(Configuration::Split {
                 axis: Axis::Vertical,
                 ratio: 1.0 - inspector,
-                a: Box::new(Configuration::Pane(Pane::Centre)),
+                a: Box::new(Configuration::Split {
+                    axis: Axis::Vertical,
+                    ratio: 1.0 - lanes::DEFAULT_W / centre,
+                    a: Box::new(Configuration::Pane(Pane::Viewport)),
+                    b: Box::new(Configuration::Pane(Pane::Lanes)),
+                }),
                 b: Box::new(Configuration::Pane(Pane::Inspector)),
             }),
         };
@@ -59,7 +66,8 @@ impl Layout {
         self.panes.resize(event.split, event.ratio);
     }
 
-    /// Tab: hides (or brings back) the parts bin and the inspector, leaving the viewport and lanes the whole screen.
+    /// Tab: hides (or brings back) the parts bin and the inspector, leaving the viewport and lanes the whole screen (the lanes stay
+    /// on show).
     pub fn toggle_sides(&mut self) {
         self.sides_hidden = !self.sides_hidden;
     }
@@ -80,18 +88,23 @@ pub fn view<'a>(
     inspector: &'a inspector::State,
     ctx: &'a Ctx,
 ) -> Element<'a, Message> {
-    let centre = || column![viewport.view(ctx).map(Message::Viewport), lanes.view(ctx).map(Message::Lanes)];
-    // Tab: the parts bin and the inspector fold away and the centre fills the window.
+    // Tab: the parts bin and the inspector fold away and the viewport and the lanes fill the window.
     if layout.sides_hidden {
-        return centre().boxed();
+        return row![
+            container(viewport.view(ctx).map(Message::Viewport)).width(Fill).height(Fill),
+            container(lanes.view(ctx).map(Message::Lanes)).width(lanes::DEFAULT_W).height(Fill),
+        ]
+        .boxed();
     }
     PaneGrid::new(&layout.panes, |_, pane, _| {
         pane_grid::Content::new(match pane {
             Pane::PartsBin => parts_bin.view(ctx).map(Message::PartsBin).boxed(),
-            Pane::Centre => centre().boxed(),
+            Pane::Viewport => viewport.view(ctx).map(Message::Viewport).boxed(),
+            Pane::Lanes => lanes.view(ctx).map(Message::Lanes).boxed(),
             Pane::Inspector => inspector.view(ctx).map(Message::Inspector).boxed(),
         })
     })
+    .min_size(120)
     .on_resize(6, Message::Resized)
     .style(theme::panes)
     .boxed()

@@ -291,7 +291,7 @@ mod tests {
         let pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Bgra8UnormSrgb);
         for (w, h) in [(640u32, 360u32), (3840, 2160)] {
             let (capture, _pixels) = Capture::new(w, h, true, [0.0; 4], mesh.clone());
-            let camera = Camera { target: (mesh.min + mesh.max) / 2.0, scale: 600.0, ..Camera::default() };
+            let camera = Camera { target: (mesh.min + mesh.max) / 2.0, scale: 600.0, ..Camera::upright() };
             let scene = Scene {
                 camera,
                 tokens: crate::tokens::DARK,

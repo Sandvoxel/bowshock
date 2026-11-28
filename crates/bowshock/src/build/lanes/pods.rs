@@ -1,22 +1,18 @@
 //! The `Pod ×N` brackets of Station Lanes: every part standing in a pod is bracketed with the others of its pod in its own lane,
-//! and the bracket carries a tag (the link glyph and `Pod ×2`). The tag is never dropped: when something is in the way beside
-//! the bracket's ends it slides along the bracket into the first free gap, then to the first free row of the lane, and failing
-//! that opens a row of its own at the bottom of the lane ([`PodLayout::lanes`] is the scene's lanes with those rows added).
-//! Pure (pixels in, pixels out), so the layout is unit-tested.
+//! and the bracket carries a tag (a chip with the link glyph; hovering it says `Pod ×2`). The tag is never dropped: when
+//! something is in the way beside the bracket's ends it slides along the bracket into the first free gap, then to the first free
+//! row of the lane, and failing that opens a row of its own at the end of the lane ([`PodLayout::lanes`] is the scene's lanes
+//! with those rows added). Pure (pixels in, pixels out, in lane space: see `geometry`), so the layout is unit-tested.
 
 use bowshock_model::{PartId, System};
 
-use super::canvas::{mono_w, TEXT_SMALL};
 use super::geometry::{Axis, LaneBox, LABEL_W};
 use super::scene::{Lane, Scene};
 
-/// Height of a tag, px.
-pub const TAG_H: f32 = 14.0;
+/// Breadth of a tag across its lane (and, a chip being square, its extent along it), px.
+pub const TAG_H: f32 = 10.0;
 /// Air kept between a tag and what is beside it, px.
 const AIR: f32 = 3.0;
-/// Width of the link glyph with its padding, and the padding after the text, px.
-const GLYPH_W: f32 = 13.0;
-const PAD_W: f32 = 6.0;
 
 /// One pod's parts in one lane, as the bracket over them is drawn.
 #[derive(Clone, Debug, PartialEq)]
@@ -93,14 +89,12 @@ pub fn spans<'a>(scene: &'a Scene, axis: &Axis) -> Vec<PodSpan<'a>> {
     out
 }
 
-/// The horizontal extents, px, that something else covers in sub-row `row` of `system`: the bars (with the room their names take
-/// beside them when a name does not fit inside) and the tags already placed there.
-fn taken(scene: &Scene, axis: &Axis, name_w: &dyn Fn(&str) -> f32, placed: &[(System, PodTag)], system: System, row: usize) -> Vec<(f32, f32)> {
+/// The extents along the axis, px, that something else covers in sub-row `row` of `system`: the bars (with their warning mark) and
+/// the tags already placed there.
+fn taken(scene: &Scene, axis: &Axis, placed: &[(System, PodTag)], system: System, row: usize) -> Vec<(f32, f32)> {
     let bars = scene.bars.iter().filter(|b| !b.alt && b.system == system && b.sub == row).map(|b| {
         let (a, z) = axis.span(b.start, b.end);
-        // A block too short for its name has it beside it, so that space is taken too.
-        let reach = if b.thin || z - a < name_w(&b.name) + 8.0 { mono_w(b.name.chars().count(), TEXT_SMALL) + 10.0 } else { 0.0 };
-        (a, z + reach + if b.warn { 9.0 } else { 0.0 })
+        (a, z + if b.warn { 9.0 } else { 0.0 })
     });
     let tags = placed.iter().filter(|(s, t)| *s == system && t.row == row).map(|(_, t)| (t.x, t.x + t.w));
     bars.chain(tags).collect()
@@ -111,9 +105,8 @@ fn clear(taken: &[(f32, f32)], x: f32, w: f32) -> bool {
     taken.iter().all(|&(a, b)| x + w + 1.0 <= a || b <= x - 1.0)
 }
 
-/// Places the tag of every pod bracket in a panel `width` px wide (see the module docs for the order of tries). `name_w` measures
-/// a bar's name in the bar font.
-pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32, name_w: &dyn Fn(&str) -> f32) -> PodLayout<'a> {
+/// Places the tag of every pod bracket in a panel `width` px long (see the module docs for the order of tries).
+pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32) -> PodLayout<'a> {
     let mut lanes = scene.lanes.clone();
     let mut spans = spans(scene, axis);
     spans.retain(|s| s.x1 >= LABEL_W && s.x0 <= width);
@@ -121,7 +114,7 @@ pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32, name_w: &dyn Fn(&st
     let mut placed: Vec<(System, PodTag)> = Vec::new();
     let mut pods = Vec::new();
     for span in spans {
-        let w = GLYPH_W + mono_w(span.label.chars().count(), TEXT_SMALL) + PAD_W;
+        let w = TAG_H;
         let Some(lane) = lanes.iter().position(|l| l.system == span.system) else { continue };
         let subs = lanes[lane].subs;
         let on_view = |x: f32| x >= LABEL_W && x + w <= width;
@@ -129,7 +122,7 @@ pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32, name_w: &dyn Fn(&st
         // Beside the bracket's ends, then in the gaps along it, in its own row first and then in the others.
         let mut rows = std::iter::once(span.row).chain((0..subs).filter(|&r| r != span.row));
         let found = rows.find_map(|row| {
-            let busy = taken(scene, axis, name_w, &placed, span.system, row);
+            let busy = taken(scene, axis, &placed, span.system, row);
             let mut gaps: Vec<f32> = std::iter::once(span.x0.max(LABEL_W)).chain(busy.iter().flat_map(|&(a, b)| [b + AIR, a - AIR - w])).collect();
             gaps.retain(|&x| x + w > span.x0 && x < span.x1);
             gaps.sort_by(f32::total_cmp);
@@ -141,7 +134,7 @@ pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32, name_w: &dyn Fn(&st
             None => {
                 let mut row = subs;
                 loop {
-                    let busy = taken(scene, axis, name_w, &placed, span.system, row);
+                    let busy = taken(scene, axis, &placed, span.system, row);
                     let first = span.x0.clamp(LABEL_W, (width - w).max(LABEL_W));
                     let gaps = busy.iter().map(|&(_, b)| b + AIR);
                     let fit = std::iter::once(first).chain(gaps).chain(std::iter::once(LABEL_W)).find(|&x| clear(&busy, x, w));
@@ -170,10 +163,6 @@ mod tests {
     use bowshock_sim::from_model::Phase;
     use iced::Rectangle;
 
-    fn name_w(text: &str) -> f32 {
-        text.chars().count() as f32 * 6.2
-    }
-
     fn build(rocket: &Rocket) -> Scene {
         let db = MotorDb::bundled();
         let stages = rocket.stages();
@@ -193,6 +182,11 @@ mod tests {
 
     fn ballast(r: &mut Rocket, parent: PartId, at: f64) -> PartId {
         r.attach_internal(parent, at, InternalKind::MassComponent { mass: 0.1, length: 0.05, diameter: None, role: MassRole::Ballast }).unwrap()
+    }
+
+    /// A short block (a ring's worth) in `parent`: it never opens a row, so it only takes room along its own.
+    fn block(r: &mut Rocket, parent: PartId, at: f64) -> PartId {
+        r.attach_internal(parent, at, InternalKind::MassComponent { mass: 0.01, length: 0.01, diameter: None, role: MassRole::Ballast }).unwrap()
     }
 
     /// Nothing but its own pod's bracket touches a tag: no bar (of its lane, in its row) and no other tag.
@@ -225,7 +219,7 @@ mod tests {
         let b = ballast(&mut r, tube, 0.1);
         let scene = build(&r);
         let axis = Axis::fit(1100.0, scene.length);
-        let layout = layout(&scene, &axis, 1100.0, &name_w);
+        let layout = layout(&scene, &axis, 1100.0);
         let (span, tag) = layout.pods.iter().find(|(s, _)| s.system == System::Avionics).expect("the avionics bracket");
         let bar = scene.part_bar(b).unwrap();
         assert_eq!((span.label, tag.row, bar.sub), ("Pod ×2", bar.sub, 0));
@@ -239,15 +233,16 @@ mod tests {
         let (mut r, core, tube) = core_with_pod();
         let b = ballast(&mut r, tube, 0.1);
         let (a, _) = r.part_span(b).unwrap();
-        // A core avionics part touching the pod's ballast on its fore side, and the ballast's own name beside it on the other (too
-        // short a bar for it inside): no room beside the bracket, none inside it, one row in the lane.
+        // A core avionics part touching the pod's ballast on its fore side, another close behind it on the other: no room beside the
+        // bracket, none inside it, one row in the lane.
         let before = ballast(&mut r, core, a - 0.05 - 0.2);
+        let after = block(&mut r, core, a + 0.05 + 0.005 - 0.2);
         let scene = build(&r);
-        for id in [b, before] {
+        for id in [b, before, after] {
             assert_eq!((scene.part_bar(id).unwrap().system, scene.part_bar(id).unwrap().sub), (System::Avionics, 0));
         }
         let axis = Axis::fit(1100.0, scene.length);
-        let layout = layout(&scene, &axis, 1100.0, &name_w);
+        let layout = layout(&scene, &axis, 1100.0);
         let tags: Vec<_> = layout.pods.iter().filter(|(s, _)| s.system == System::Avionics).collect();
         assert_eq!(tags.len(), 1, "the tag is in the scene");
         assert_eq!(tags[0].1.row, 1, "in a row the lane gained");
@@ -255,7 +250,7 @@ mod tests {
         assert_clear(&scene, &layout, &axis, 1100.0);
         // Squeezed to a quarter of the width, the same holds.
         let axis = Axis::fit(420.0, scene.length);
-        let layout = super::layout(&scene, &axis, 420.0, &name_w);
+        let layout = super::layout(&scene, &axis, 420.0);
         assert_eq!(layout.pods.iter().filter(|(s, _)| s.system == System::Avionics).count(), 1);
         assert_clear(&scene, &layout, &axis, 420.0);
     }
@@ -267,10 +262,11 @@ mod tests {
         let second = ballast(&mut r, tube, 0.35);
         let (a, _) = r.part_span(first).unwrap();
         ballast(&mut r, core, a - 0.05 - 0.2);
-        let _ = second;
+        let (_, z) = r.part_span(second).unwrap();
+        block(&mut r, core, z + 0.005 - 0.2);
         let scene = build(&r);
         let axis = Axis::fit(1100.0, scene.length);
-        let layout = layout(&scene, &axis, 1100.0, &name_w);
+        let layout = layout(&scene, &axis, 1100.0);
         let (span, tag) = layout.pods.iter().find(|(s, _)| s.system == System::Avionics).unwrap();
         assert_eq!(tag.row, span.row, "still in the bracket's own row");
         let (g0, g1) = (axis.px(r.part_span(first).unwrap().1), axis.px(r.part_span(second).unwrap().0));
@@ -291,7 +287,7 @@ mod tests {
         let scene = build(&r);
         assert!(scene.bars.iter().any(|b| matches!(b.key, BarKey::Motor { .. }) && b.pod.is_some()));
         let axis = Axis::fit(1100.0, scene.length);
-        let layout = layout(&scene, &axis, 1100.0, &name_w);
+        let layout = layout(&scene, &axis, 1100.0);
         assert_eq!(layout.pods.iter().filter(|(s, _)| s.system == System::Propulsion).count(), 1);
         assert_clear(&scene, &layout, &axis, 1100.0);
     }
@@ -303,7 +299,7 @@ mod tests {
         let pod = r.pods().next().unwrap().id;
         let scene = build(&r);
         let axis = Axis::fit(1100.0, scene.length);
-        let layout = layout(&scene, &axis, 1100.0, &name_w);
+        let layout = layout(&scene, &axis, 1100.0);
         let rows = geometry::rows(&layout.lanes, 800.0, 28.0);
         let (span, tag) = layout.pods.iter().find(|(s, _)| s.system == System::Avionics).unwrap();
         let lane = rows.iter().find(|l| l.lane.system == System::Avionics).unwrap();

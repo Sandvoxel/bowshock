@@ -75,14 +75,16 @@ impl Camera {
     /// this camera's `project` gives its place in the world, and rays and directions follow. Scale and projection are kept.
     pub fn in_frame(&self, pose: Pose) -> Camera {
         let (right, back) = (pose.dir_to_local(self.right()), pose.dir_to_local(self.back()));
-        let pitch = back.y.clamp(-1.0, 1.0).asin();
+        let like = |v: Vec3| Camera { upright: self.upright, ..Camera::default() }.in_turntable(v);
+        let back_t = like(back);
+        let pitch = back_t.y.clamp(-1.0, 1.0).asin();
         // Straight up or down the yaw is free; keep the camera's own.
-        let yaw = if pitch.cos().abs() > 1e-6 { back.x.atan2(back.z) } else { self.yaw };
+        let yaw = if pitch.cos().abs() > 1e-6 { back_t.x.atan2(back_t.z) } else { self.yaw };
         let (sy, cy) = yaw.sin_cos();
-        let r0 = Vec3::new(cy, 0.0, -sy);
+        let r0 = Camera { upright: self.upright, ..Camera::default() }.turntable_to_world(Vec3::new(cy, 0.0, -sy));
         let u0 = back.cross(r0);
         let roll = right.dot(u0).atan2(right.dot(r0));
-        Camera { target: pose.to_local(self.target), yaw, pitch, roll, scale: self.scale, ortho_blend: self.ortho_blend }
+        Camera { target: pose.to_local(self.target), yaw, pitch, roll, scale: self.scale, ortho_blend: self.ortho_blend, upright: self.upright }
     }
 }
 
@@ -227,10 +229,18 @@ mod tests {
     #[test]
     fn a_camera_in_the_pods_frame_projects_to_the_same_pixels() {
         let cameras = [
-            Camera { target: Vec3::new(0.1, -0.2, 0.5), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0 },
-            Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0 },
-            Camera { target: Vec3::new(0.0, 0.0, 0.3), yaw: 2.0, pitch: 1.2, roll: -0.3, scale: 400.0, ortho_blend: 0.4 },
-            Camera { target: Vec3::ZERO, yaw: 0.3, pitch: std::f32::consts::FRAC_PI_2, roll: 0.2, scale: 400.0, ortho_blend: 0.0 },
+            Camera { target: Vec3::new(0.1, -0.2, 0.5), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true },
+            Camera {
+                target: Vec3::new(0.0, 0.0, 0.5),
+                yaw: -std::f32::consts::FRAC_PI_2,
+                pitch: 0.0,
+                roll: 0.0,
+                scale: 1000.0,
+                ortho_blend: 1.0,
+                upright: true,
+            },
+            Camera { target: Vec3::new(0.0, 0.0, 0.3), yaw: 2.0, pitch: 1.2, roll: -0.3, scale: 400.0, ortho_blend: 0.4, upright: true },
+            Camera { target: Vec3::ZERO, yaw: 0.3, pitch: std::f32::consts::FRAC_PI_2, roll: 0.2, scale: 400.0, ortho_blend: 0.0, upright: true },
         ];
         for pose in [Pose { z0: 0.6, axis: 0.075, angle: 1.0 }, Pose { z0: 0.1, axis: 0.05, angle: 4.0 }, Pose { z0: 0.0, axis: 0.0, angle: 0.0 }] {
             for camera in cameras {
@@ -287,7 +297,7 @@ mod tests {
 
     /// Side-on and orthographic: the nose points left, +Z runs right, +Y is up.
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.8), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0 }
+        Camera { target: Vec3::new(0.0, 0.0, 0.8), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true }
     }
 
     #[test]
@@ -334,13 +344,13 @@ mod tests {
         let placed = handles::place(&cx, pod);
         let dims: Vec<Dim> = placed.iter().map(|h| h.spec.dim).collect();
         assert_eq!(dims, vec![Dim::Position, Dim::Gap, Dim::Angle]);
-        // Dragging the gap handle 20 px up (at 800 px/m) moves the pod 25 mm out from the core.
+        // Dragging the gap handle 20 px to the right (at 800 px/m) moves the pod 25 mm out from the core.
         let gap = placed.iter().find(|h| h.spec.dim == Dim::Gap).unwrap();
-        let v = handles::value_after(gap, 0.0, gap.at, gap.at + Vector::new(0.0, -20.0));
+        let v = handles::value_after(gap, 0.0, gap.at, gap.at + Vector::new(20.0, 0.0));
         assert!((v - 0.025).abs() < 1e-3, "{v}");
         // The position handle slides along the core.
         let position = placed.iter().find(|h| h.spec.dim == Dim::Position).unwrap();
-        let v = handles::value_after(position, 0.3, position.at, position.at + Vector::new(80.0, 0.0));
+        let v = handles::value_after(position, 0.3, position.at, position.at + Vector::new(0.0, 80.0));
         assert!((v - 0.4).abs() < 1e-3, "{v}");
     }
 }

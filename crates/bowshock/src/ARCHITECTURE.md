@@ -30,7 +30,7 @@ build/inspector.rs       inspector
 build/lanes.rs + lanes/     Station Lanes: `scene` (bars, sub-rows, stages, mass), `geometry` (stations <-> px, ruler, hit tests), `edit`
                            (move / resize / landing / snap on the Rocket), `canvas` (drawing + mouse), `menu` ("Add here…").
                            The lanes always fit the whole rocket (zoom/pan by hand, reset returns); they do not follow the viewport camera.
-                           The Build screen's centre pane is the viewport over the fixed-height lanes (`lanes::height`), not a pane_grid pane.
+                           The Build screen is a pane_grid of parts bin | viewport | Station Lanes (an upright column, default `lanes::DEFAULT_W`) | inspector.
 viewport/                3D viewport (View = state, Message) + overlays (assembly, surface)
 viewport/manipulate/     selection / handle overlay: `mod` (state, Edit), `query` (hit tests, drag math), `paint` (labels, shapes), `program` (canvas::Program), `draw` (overlay painters)
 viewport/capture.rs      One-shot offscreen render of the model at a chosen pixel size (image export): `Capture` request, read back in `Primitive::prepare`, pixels returned on a oneshot channel.

@@ -333,13 +333,13 @@ pub struct View {
 impl View {
     /// An empty view. The camera looks at about where a rocket of typical size will appear until the first fit.
     pub fn new() -> Self {
-        let camera = home(Camera { target: Vec3::new(0.0, 0.0, 0.4), scale: 500.0, ..Camera::default() });
+        let camera = home(Camera { target: Vec3::new(0.0, 0.0, 0.4), scale: 500.0, ..Camera::upright() });
         View {
             camera,
             anim: None,
             profile: false,
             mesh: Arc::new(Mesh::from_rocket(&bowshock_model::Rocket::default(), Marks::default())),
-            size: Size::new(860.0, 560.0),
+            size: Size::new(450.0, 724.0),
             origin: Point::ORIGIN,
             sized: false,
             projection: Projection::ThreeD,
@@ -832,7 +832,7 @@ impl View {
             }
         }
         let mut to = self.goal();
-        (to.yaw, to.pitch, to.roll) = if aft_on { (0.0, 0.0, 0.0) } else { (-FRAC_PI_2, 0.0, 0.0) };
+        (to.yaw, to.pitch, to.roll) = if aft_on { (0.0, -FRAC_PI_2, 0.0) } else { (-FRAC_PI_2, 0.0, 0.0) };
         to.ortho_blend = 1.0;
         // Leave room around the part so its neighbours stay in view, and never zoom in more than `FOCUS_MAX_ZOOM`× the
         // whole-rocket fit: a small part (a rail button, a ring) would otherwise fill the screen with no context.
@@ -897,10 +897,12 @@ impl View {
                 }
             }
             Message::Resized(bounds) => {
+                let changed = bounds.size() != self.size;
                 (self.size, self.origin) = (bounds.size(), bounds.position());
-                // The first report is the initial fit.
-                if !self.sized {
-                    self.fit(animate);
+                // The first report is the initial fit; until the camera is moved by hand, a new size (the panes settling, a window or
+                // pane resize) frames the rocket again, so the upright rocket keeps filling the height.
+                if !self.sized || (changed && !self.navigated) {
+                    self.fit(false);
                 }
             }
             Message::Capture(capture) => self.capture = capture,
@@ -1007,7 +1009,8 @@ impl View {
         }
     }
 
-    /// The view toolbar: 3D / 2D, the inside views, the snap step, and the focus tag with its way back.
+    /// The view toolbar: 3D / 2D and the snap step on one row, the inside views on a second (the upright rocket leaves the viewport
+    /// narrow, and one long row would run under the ViewCube), and the focus tag with its way back.
     fn toolbar<'a>(&'a self, units: crate::units::UnitSystem) -> Element<'a, Message> {
         let mut cells = toolbar::group(
             &[(Projection::ThreeD, Some(Glyph::Cube), "3D"), (Projection::Profile, Some(Glyph::Profile), "2D")],
@@ -1015,7 +1018,15 @@ impl View {
             Message::Projection,
         );
         cells.push(toolbar::rule());
-        cells.extend(toolbar::group(
+        // The snap step: a magnet and the flat select, one cell.
+        let choices: Vec<GridChoice> = GridStep::ALL.iter().map(|s| GridChoice(*s, units)).collect();
+        let step = toolbar::flat_select(choices, GridChoice(GridStep(self.snap_step), units), |c| Message::Step(c.0));
+        cells.push(
+            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(76)]
+                .align_y(alignment::Vertical::Center)
+                .boxed(),
+        );
+        let inside = toolbar::group(
             &[
                 (InsideView::Solid, None, "Solid"),
                 (InsideView::Cutaway, None, "Cutaway"),
@@ -1024,17 +1035,8 @@ impl View {
             ],
             self.inside,
             Message::InsideView,
-        ));
-        cells.push(toolbar::rule());
-        // The snap step: a magnet and the flat select, one cell.
-        let choices: Vec<GridChoice> = GridStep::ALL.iter().map(|s| GridChoice(*s, units)).collect();
-        let step = toolbar::flat_select(choices, GridChoice(GridStep(self.snap_step), units), |c| Message::Step(c.0));
-        cells.push(
-            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(70)]
-                .align_y(alignment::Vertical::Center)
-                .boxed(),
         );
-        let toolbar = toolbar::frame(cells);
+        let toolbar: Element<'a, Message> = column![toolbar::frame(cells), toolbar::frame(inside)].spacing(SPACE_1).boxed();
         let Some(focus) = &self.focus else {
             return toolbar;
         };
@@ -1282,7 +1284,7 @@ impl View {
 
 /// The home view: three-quarter from above, forward and the left side, like Fusion's home, in perspective.
 fn home(camera: Camera) -> Camera {
-    let (yaw, pitch) = camera.facing(Vec3::new(-1.0, 0.45, -0.55));
+    let (yaw, pitch) = camera.facing(Vec3::new(-1.0, 0.55, -0.3));
     Camera { yaw, pitch, roll: 0.0, ortho_blend: 0.0, ..camera }
 }
 

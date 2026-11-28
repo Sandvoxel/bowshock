@@ -248,7 +248,7 @@ mod tests {
 
     /// Side-on (the nose points left, +Z runs right) at 1000 px/m.
     fn camera() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0 }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
     }
 
     /// A nose and a tube (Ø0.1), with the fin set picked up off the tube (it is out of the rocket, as while dragged).

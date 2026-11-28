@@ -29,13 +29,14 @@ struct Face {
 }
 
 const FACES: [Face; 6] = [
-    // Named views, as a pilot would: the rocket flies nose first (-Z) with +Y up, so -X is its port side and +X its starboard.
-    Face { n: IVec3::NEG_X, u: IVec3::Z, v: IVec3::Y, label: "PORT" },
-    Face { n: IVec3::X, u: IVec3::NEG_Z, v: IVec3::Y, label: "STBD" },
-    Face { n: IVec3::NEG_Z, u: IVec3::NEG_X, v: IVec3::Y, label: "NOSE" },
-    Face { n: IVec3::Z, u: IVec3::X, v: IVec3::Y, label: "TAIL" },
-    Face { n: IVec3::Y, u: IVec3::Z, v: IVec3::X, label: "TOP" },
-    Face { n: IVec3::NEG_Y, u: IVec3::Z, v: IVec3::NEG_X, label: "BOTTOM" },
+    // Named views, as a pilot would: the rocket flies nose first (-Z) and stands nose up here, so -X is its port side and +X its
+    // starboard, and the faces' text stands as the default side-on camera sees them.
+    Face { n: IVec3::NEG_X, u: IVec3::Y, v: IVec3::NEG_Z, label: "PORT" },
+    Face { n: IVec3::X, u: IVec3::NEG_Y, v: IVec3::NEG_Z, label: "STBD" },
+    Face { n: IVec3::NEG_Z, u: IVec3::Y, v: IVec3::X, label: "NOSE" },
+    Face { n: IVec3::Z, u: IVec3::Y, v: IVec3::NEG_X, label: "TAIL" },
+    Face { n: IVec3::Y, u: IVec3::X, v: IVec3::NEG_Z, label: "TOP" },
+    Face { n: IVec3::NEG_Y, u: IVec3::NEG_X, v: IVec3::NEG_Z, label: "BOTTOM" },
 ];
 
 /// The region a face's cell `(i, j)` selects.
@@ -477,10 +478,10 @@ mod tests {
     #[test]
     fn roll_zero_corner_by_270_and_nose() {
         let top = FACES.iter().find(|f| f.label == "TOP").unwrap();
-        // i runs along +Z (tail), j along +X (starboard): the port/nose corner is (-1, -1).
-        assert_eq!(region(top, -1, -1), IVec3::new(-1, 1, -1));
+        // i runs along +X (starboard), j up the screen towards the nose (-Z): the port/nose corner is (-1, 1).
+        assert_eq!(region(top, -1, 1), IVec3::new(-1, 1, -1));
         assert_eq!(region(top, 0, 0), IVec3::Y);
-        assert_eq!(region(top, 0, 1), IVec3::new(1, 1, 0));
+        assert_eq!(region(top, 1, 0), IVec3::new(1, 1, 0));
     }
 
     #[test]

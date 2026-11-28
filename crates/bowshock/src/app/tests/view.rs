@@ -47,9 +47,11 @@ fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_n
     use crate::widgets::pinch::Phase as GesturePhase;
     let (app, _) = app();
     let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
-    sim.point_at(Point::new(640.0, 400.0));
+    // Over the viewport (the pane between the parts bin and Station Lanes).
+    let over = Point::new(430.0, 400.0);
+    sim.point_at(over);
     // The viewport's first event only reports its size.
-    let _ = sim.simulate([iced::Event::Mouse(mouse::Event::CursorMoved { position: Point::new(640.0, 400.0) })]);
+    let _ = sim.simulate([iced::Event::Mouse(mouse::Event::CursorMoved { position: over })]);
     let _ = sim.drain().count();
     let pinch = |delta| iced::Event::Mouse(mouse::Event::PinchGesture { delta, phase: GesturePhase::Moved });
     let _ = sim.simulate([pinch(0.25), pinch(-0.25)]);

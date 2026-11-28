@@ -65,14 +65,15 @@ const BOTTOM_BAR: f32 = 60.0;
 /// Top of the first free row under the view toolbar, px.
 const TOOLBAR_BOTTOM: f32 = 80.0;
 
-/// The world direction perpendicular to the axis that points most nearly up the screen: where the diameter handles sit.
+/// The world direction perpendicular to the axis that points most nearly to the right on screen (the rocket stands upright, so
+/// across it): where the diameter handles sit.
 pub fn radial_up(camera: &Camera) -> Vec3 {
-    let up = camera.up();
-    let flat = up - Vec3::Z * up.z;
+    let right = camera.right();
+    let flat = right - Vec3::Z * right.z;
     if flat.length() > 1e-4 {
         flat.normalize()
     } else {
-        camera.right()
+        camera.up()
     }
 }
 
@@ -437,7 +438,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0 }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
     }
 
     const SIZE: Size = Size::new(800.0, 600.0);
@@ -472,12 +473,12 @@ mod tests {
         let end = cam.project(Vec3::new(0.0, 0.0, 0.7), SIZE);
         assert!((length.at.x - end.x).abs() < 1e-2 && (length.at.y - end.y).abs() < 1e-2);
         // 100 px along the axis at 1000 px/m is 0.1 m.
-        let v = value_after(length, 0.5, length.at, length.at + Vector::new(100.0, 9.0));
+        let v = value_after(length, 0.5, length.at, length.at + Vector::new(9.0, 100.0));
         assert!((v - 0.6).abs() < 1e-4);
-        // The diameter handle is 50 px above the axis; 20 px up makes the radius 20 mm bigger: the diameter 40 mm.
+        // The diameter handle is 50 px right of the axis; 20 px further right makes the radius 20 mm bigger: the diameter 40 mm.
         let dia = hs.iter().find(|h| h.spec.dim == Dim::Diameter).unwrap();
-        assert!((end.y - dia.at.y - 50.0).abs() < 1e-2);
-        assert!((value_after(dia, 0.1, dia.at, dia.at + Vector::new(0.0, -20.0)) - 0.14).abs() < 1e-4);
+        assert!((dia.at.x - end.x - 50.0).abs() < 1e-2);
+        assert!((value_after(dia, 0.1, dia.at, dia.at + Vector::new(20.0, 0.0)) - 0.14).abs() < 1e-4);
     }
 
     #[test]
@@ -489,9 +490,9 @@ mod tests {
         for d in [Dim::Span, Dim::RootChord, Dim::TipChord, Dim::Sweep, Dim::Position, Dim::Thickness, Dim::Cant, Dim::Angle] {
             assert!(dims.contains(&d), "{d:?}");
         }
-        // The upward fin (angle 0) is seen side-on: the span handle moves straight up the screen.
+        // The upward fin (angle 0) is seen side-on: the span handle moves straight across the screen.
         let span = hs.iter().find(|h| h.spec.dim == Dim::Span).unwrap();
-        assert!((value_after(span, 0.05, span.at, span.at + Vector::new(0.0, -30.0)) - 0.08).abs() < 1e-4);
+        assert!((value_after(span, 0.05, span.at, span.at + Vector::new(30.0, 0.0)) - 0.08).abs() < 1e-4);
         let ins = inset(&cx(&r, &cam), fin).unwrap();
         // Dragging the angle handle a quarter turn about the axis adds 90 degrees.
         let angle = hs.iter().find(|h| h.spec.dim == Dim::Angle).unwrap();
@@ -508,7 +509,7 @@ mod tests {
         let cam = side();
         let hs = place(&cx(&r, &cam), id);
         let v = hs.iter().find(|h| h.spec.dim == Dim::Vertex(1)).unwrap();
-        let (z, h) = vertex_after(v, (0.02, 0.05), v.at, v.at + Vector::new(10.0, -10.0));
+        let (z, h) = vertex_after(v, (0.02, 0.05), v.at, v.at + Vector::new(10.0, 10.0));
         assert!((z - 0.03).abs() < 1e-4 && (h - 0.06).abs() < 1e-4, "{z} {h}");
     }
 

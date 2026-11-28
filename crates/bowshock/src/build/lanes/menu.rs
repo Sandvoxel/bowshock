@@ -3,7 +3,7 @@
 
 use bowshock_model::{InternalKind, PartKind, RadialKind, System};
 use iced::widget::{button, column, container, text};
-use iced::{Element, Fill, Padding, Point, Widget};
+use iced::{Element, Fill, Padding, Point, Size, Widget};
 
 use super::edit;
 use super::Message;
@@ -28,8 +28,8 @@ pub struct Open {
     pub system: System,
     /// The station clicked.
     pub station: f64,
-    /// Width of the pane.
-    pub width: f32,
+    /// Size of the pane.
+    pub size: Size,
 }
 
 /// What an entry adds.
@@ -126,8 +126,8 @@ pub fn view<'a>(open: &Open, ctx: &Ctx) -> Element<'a, Message> {
     });
     let content = column![container(heading).padding([4.0, 8.0])].extend(rows);
     let height = 24.0 + ROW * entries(open.system).len() as f32;
-    let x = open.at.x.min((open.width - WIDTH - 4.0).max(0.0));
-    let y = open.at.y.min((super::height(false) - height - 2.0).max(0.0));
+    let x = open.at.x.min((open.size.width - WIDTH - 4.0).max(0.0));
+    let y = open.at.y.min((open.size.height - height - 2.0).max(0.0));
     container(container(content).width(WIDTH).style(theme::overlay))
         .width(Fill)
         .height(Fill)

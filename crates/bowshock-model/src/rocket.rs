@@ -584,12 +584,33 @@ impl Rocket {
         if std::mem::discriminant(&part.kind) != std::mem::discriminant(&kind) {
             return false;
         }
-        let offset = self.internal_offset(part.parent, part.offset, &kind).unwrap_or(0.0);
+        // A coupler centred on its tube (an av-bay coupler under a switch band) stays centred: a new length stretches both ends.
+        let asked = match self.part(part.parent) {
+            Some(tube) if matches!(kind, InternalKind::Coupler { .. }) && self.coupler_centred(part.parent, part.offset, &part.kind) => {
+                (tube.kind.length() - kind.extent()) / 2.0
+            }
+            _ => part.offset,
+        };
+        let offset = self.internal_offset(part.parent, asked, &kind).unwrap_or(0.0);
         if let Some(part) = self.internals.iter_mut().find(|p| p.id == id) {
             (part.kind, part.offset) = (kind, offset);
         }
         self.prune_configs();
         true
+    }
+
+    /// Whether a coupler of `kind` at `offset` in `parent` is centred on it (to a micrometre).
+    pub fn coupler_centred(&self, parent: PartId, offset: f64, kind: &InternalKind) -> bool {
+        matches!(kind, InternalKind::Coupler { .. })
+            && self.part(parent).is_some_and(|tube| (offset + kind.extent() / 2.0 - tube.kind.length() / 2.0).abs() < 1e-6)
+    }
+
+    /// Where Shift snaps a coupler of `kind` in `parent`: straddling the fore end, centred on the tube, straddling the aft end
+    /// (offsets of its fore edge).
+    pub fn coupler_snaps(&self, parent: PartId, kind: &InternalKind) -> Vec<f64> {
+        let (Some(tube), InternalKind::Coupler { .. }) = (self.part(parent), kind) else { return Vec::new() };
+        let (length, extent) = (tube.kind.length(), kind.extent());
+        vec![-extent / 2.0, (length - extent) / 2.0, length - extent / 2.0]
     }
 
     /// Removes internal part `id`, returning it. Motors configured for it are dropped from every configuration. An instance of an
@@ -1498,6 +1519,15 @@ mod tests {
         let length = r.part(wide).unwrap().kind.length();
         assert_eq!(r.new_internal_offset(wide, 0.01, &short), Some(-0.05));
         assert_eq!(r.new_internal_offset(wide, length, &short), Some(length - 0.05));
+        // Centred on the tube, a longer coupler stretches both ends (a switch band with the coupler through it).
+        let id = r.attach_internal(wide, 0.0, short.clone()).unwrap();
+        r.move_internal(id, wide, (length - 0.1) / 2.0).unwrap();
+        assert!(r.coupler_centred(wide, r.internal(id).unwrap().offset, &short));
+        let long = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: length + 0.2 };
+        assert!(r.set_internal_kind(id, long.clone()));
+        assert!((r.internal(id).unwrap().offset + 0.1).abs() < 1e-9, "{}", r.internal(id).unwrap().offset);
+        assert_eq!(r.coupler_snaps(wide, &short), vec![-0.05, (length - 0.1) / 2.0, length - 0.05]);
+        r.remove_internal(id);
         // Moved, it slides past either end as long as a tenth of it stays inside.
         assert!((r.internal_offset(wide, length, &short).unwrap() - (length - 0.01)).abs() < 1e-12);
         assert!((r.internal_offset(wide, -1.0, &short).unwrap() + 0.09).abs() < 1e-12);
