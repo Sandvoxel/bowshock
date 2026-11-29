@@ -48,6 +48,8 @@ pub enum Field {
     MassValue,
     /// The altitude a recovery device waits for, in the active configuration.
     DeployAltitude,
+    /// The altitude at which the joint aft of the selected airframe part separates with no canopy (drogueless dual deploy).
+    SeparationAltitude,
     /// The air speed below which a recovery device deploys on descent, in the active configuration.
     DeploySpeed,
     /// The tilt from vertical past which a recovery device deploys, in the active configuration.
@@ -99,6 +101,7 @@ impl Field {
             Field::MassValue | Field::MassOverride => "mass".into(),
             Field::CdOverride => "drag".into(),
             Field::DeployAltitude => "deploy altitude".into(),
+            Field::SeparationAltitude => "separation altitude".into(),
             Field::DeployDelay => "deploy delay".into(),
             Field::DeploySpeed => "deploy speed".into(),
             Field::DeployTilt => "deploy tilt".into(),
@@ -234,6 +237,10 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
         Field::StageDelay(stage, kind) => Applied::flag(edit_stage_event(r, stage, kind, |e| e.delay = value.max(0.0))),
         Field::StageAltitude(stage, kind) => Applied::flag(edit_stage_event(r, stage, kind, |e| e.trigger = StageTrigger::Altitude(value.max(0.0)))),
         Field::DeployAltitude => Applied::flag(edit_deployment(r, id, |d| d.event = DeployEvent::Altitude(value.max(0.0)))),
+        Field::SeparationAltitude => {
+            let next = r.index_of(id).and_then(|i| r.parts().get(i + 1)).map(|p| p.id);
+            Applied::flag(next.is_some_and(|next| r.set_joint_separation(next, Some(DeployEvent::Altitude(value.max(0.0))))))
+        }
         Field::DeployDelay => Applied::flag(edit_deployment(r, id, |d| d.delay = value.max(0.0))),
         Field::DeploySpeed => Applied::flag(edit_deployment(r, id, |d| d.event = DeployEvent::SpeedBelow(value.max(0.0)))),
         Field::DeployTilt => Applied::flag(edit_deployment(r, id, |d| d.event = DeployEvent::TiltAbove(value.clamp(0.0, std::f64::consts::PI)))),
@@ -684,6 +691,18 @@ mod tests {
         assert!(!set_auto_diameter(&mut r, nose, Some(0.03)));
         assert!(apply(&mut r, ring, Field::Dim(Dim::InnerDiameter), 0.03).done);
         assert!(reset_inner_diameter(&mut r, ring) && r.resolved(ring).unwrap().inner_auto);
+    }
+
+    #[test]
+    fn a_joint_separates_at_a_typed_altitude() {
+        let (mut r, ..) = rocket();
+        let nose = r.parts()[0].id;
+        let next = r.parts()[1].id;
+        assert!(apply(&mut r, nose, Field::SeparationAltitude, 240.0).done);
+        assert_eq!(r.joint_separation(next), Some(DeployEvent::Altitude(240.0)));
+        // The last airframe part has no joint aft of it: nothing to set.
+        let last = r.parts().last().unwrap().id;
+        assert!(!apply(&mut r, last, Field::SeparationAltitude, 240.0).done);
     }
 
     #[test]

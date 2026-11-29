@@ -16,7 +16,11 @@ use crate::tokens::{SPACE_4, TEXT_BODY, TEXT_LABEL};
 /// The label under the registration marks.
 const LABEL: &str = "VON KÁRMÁN NOSE · DETACHED SHOCK · M 2.4";
 /// The hint under the figure.
-const HINT: &str = "Drag a nose cone from the parts bin · Ctrl E opens the example";
+const HINT: &str = if cfg!(target_os = "macos") {
+    "Drag a nose cone from the parts bin · ⌘E opens the example"
+} else {
+    "Drag a nose cone from the parts bin · Ctrl+E opens the example"
+};
 
 /// The figure's nose: tip at 6.6, 26 u long (longer than the logo's 14), 4 u radius.
 const NOSE: (f32, f32, f32) = (6.6, 26.0, 4.0);

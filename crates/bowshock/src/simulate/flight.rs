@@ -22,7 +22,8 @@ pub type FlightId = u64;
 
 /// Rail exit speed (m/s) a flight should have to be stable off the rail (the kit's `ok` chip, "≥ 15").
 pub const MIN_RAIL_EXIT: f64 = 15.0;
-/// Ground-hit speed (m/s) a landing must stay under (20 ft/s, the kit's "< 6.1").
+/// Ground-hit speed (m/s) a landing must stay under: 20 ft/s, the design kit's "< 6.1". A common hobby rule of thumb (mains are
+/// usually sized for 15-20 ft/s), not a figure of the NAR or Tripoli safety codes, which ask only for a safe descent.
 pub const MAX_GROUND_HIT: f64 = 6.1;
 /// Kinetic energy (J) a body may land with: 75 ft-lbf, the limit the NASA Student Launch handbook puts on every section of a
 /// recovered rocket.
