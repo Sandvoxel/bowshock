@@ -121,15 +121,17 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             cells.push(container(Space::new()).width(1).height(CONTROL_H - 2.0).style(theme::hairline).boxed());
         }
         let active = m == state.method;
-        let b = button(text(m.name()).size(TEXT_BODY))
+        // Every option an equal share of the strip, whichever are offered (CFD table only with CFD on).
+        let b = button(text(m.name()).size(TEXT_BODY).width(Fill).align_x(iced::Center))
+            .width(Fill)
             .height(CONTROL_H - 4.0)
             .padding([0.0, SPACE_3])
             .style(move |theme: &Theme, status| theme::segment(active)(theme, status))
             .on_press(Message::Method(m));
-        let cell = column![b, container(Space::new()).width(Fill).height(2).style(theme::underline(active))];
+        let cell = column![b, container(Space::new()).width(Fill).height(2).style(theme::underline(active))].width(Fill);
         cells.push(tooltip(cell, bubble(m.tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());
     }
-    let strip = container(row(cells)).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
+    let strip = container(row(cells).width(Fill)).width(Fill).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
 
     let cfd_line = ctx.cfd_enabled() && state.method == Method::CfdTable && super::uses_cfd(state.analysis);
     let mut lines: Vec<Element<'_, Message>> = Vec::new();

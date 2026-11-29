@@ -229,3 +229,13 @@ fn run_starts_a_report_and_simulate_clears_it() {
     let _ = app.update(Message::Mode(crate::app::Mode::Simulate));
     assert!(app.ctx().run.is_none());
 }
+
+#[test]
+fn cmd_e_opens_the_example_and_the_lanes_show_it() {
+    let mut app = App::new();
+    assert!(app.ctx.doc.rocket().parts().is_empty());
+    app.update(Message::Key(KeyPress { key: keyboard::Key::Character("e".into()), modifiers: keyboard::Modifiers::COMMAND, captured: false }));
+    assert!(!app.ctx.doc.rocket().parts().is_empty(), "the example is loaded");
+    let names = app.lanes.debug_names(&app.ctx);
+    assert!(names.iter().any(|n| n == "Nose cone"), "the lanes list the example's parts: {names:?}");
+}

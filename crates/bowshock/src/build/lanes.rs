@@ -257,6 +257,12 @@ impl State {
         cache.cgs.clone()
     }
 
+    /// The names of the bars the lanes would draw now (tests).
+    #[cfg(test)]
+    pub fn debug_names(&self, ctx: &Ctx) -> Vec<String> {
+        self.scene(ctx, None).bars.iter().map(|b| b.name.clone()).collect()
+    }
+
     /// The scene on show: the document's bars with the physics cache's marks.
     fn scene(&self, ctx: &Ctx, carry: Option<&Carry>) -> Scene {
         let rocket = ctx.doc.rocket();

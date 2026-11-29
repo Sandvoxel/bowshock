@@ -84,16 +84,25 @@ pub fn joint_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     let rocket = p.rocket;
     let Some(next) = rocket.index_of(id).and_then(|i| rocket.parts().get(i + 1)).map(|n| n.id) else { return Vec::new() };
     let plan = rocket.recovery_plan();
+    let current = rocket.joint_separation(next);
+    // At altitude keeps the altitude it has, else starts at the main's usual 152.4 m (500 ft); the field below sets it.
+    let altitude = match current {
+        Some(DeployEvent::Altitude(h)) => h,
+        _ => super::edit::DEFAULT_DEPLOY_ALTITUDE,
+    };
     let mut options: Vec<(Option<DeployEvent>, String)> = vec![
         (None, "Stays together".to_string()),
         (Some(DeployEvent::Apogee), "At apogee".to_string()),
         (Some(DeployEvent::Ejection), "On ejection".to_string()),
+        (Some(DeployEvent::Altitude(altitude)), "At altitude".to_string()),
     ];
-    let current = rocket.joint_separation(next);
     if let Some(e) = current.filter(|e| !options.iter().any(|(o, _)| *o == Some(*e))) {
         options.push((Some(e), words::event_word(e, p.form.ctx.units)));
     }
     let mut rows = vec![head("RECOVERY"), labeled("Aft joint", choose(options, &current, move |e| Message::JointSeparation(next, e)))];
+    if let Some(DeployEvent::Altitude(h)) = current {
+        rows.push(p.form.num("Altitude", h, crate::units::Quantity::Altitude, super::edit::Field::SeparationAltitude));
+    }
     if let Some(open) = plan.joint_by_aft(next).filter(|j| !j.opened_by.is_empty()) {
         let by: Vec<String> = open.opened_by.iter().map(|d| name(rocket, *d)).collect();
         rows.push(text_row("Opened by", format!("{} · {}", by.join(", "), words::when(open.trigger, p.form.ctx.units))));

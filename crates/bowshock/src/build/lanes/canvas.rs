@@ -1619,7 +1619,8 @@ impl Lanes<'_> {
                     let ink = if lit || self.parts.contains(&joint.select) { t.ink } else { t.ink_muted };
                     recovery_glyph_at(f, Point::new(n.at, names.col + 4.0), t.sys_recovery);
                     let room = avail - 2.0;
-                    let full = if text_w(&joint.label, TEXT_BAR, SANS) <= room { &joint.label } else { &joint.short };
+                    // The longest wording that fits whole: `Separates · apogee (Drogue)`, `apogee · Drogue`, `apogee`.
+                    let full = [&joint.label, &joint.short].into_iter().find(|w| text_w(w, TEXT_BAR, SANS) <= room).unwrap_or(&joint.tiny);
                     let text = clipped(full, room, TEXT_BAR, SANS);
                     put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
                 }

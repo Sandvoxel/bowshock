@@ -218,6 +218,8 @@ pub struct JointMark {
     pub label: String,
     /// The same in less room: `apogee · Drogue`.
     pub short: String,
+    /// The least: when it opens, `apogee` (the device is in the hover).
+    pub tiny: String,
     /// What hovering it says.
     pub tip: String,
 }
@@ -605,6 +607,7 @@ impl Scene {
                     tethered: j.tethered,
                     label: super::super::recovery::joint_label(&plan, j, units),
                     short: super::super::recovery::joint_short(&plan, j, units),
+                    tiny: super::super::recovery::when(j.trigger, units),
                     tip: super::super::recovery::joint_tip(&plan, j, units),
                 })
                 .collect()
