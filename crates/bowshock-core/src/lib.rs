@@ -63,31 +63,29 @@ pub use spec::FinOutline;
 pub use spec::{AftSpec, BodySpec, FinProfile, FinSpec, MotorSpec, NoseShape, NoseSpec, SharpShape};
 pub use uncertainty::Band;
 
-/// Compiles and runs the code blocks of the user guide (`guide/src/*.md`) as doctests.
+/// Compiles and runs the code blocks of the library chapters of the guide (`guide/src/library/*.md`) as doctests.
 #[cfg(doctest)]
 mod guide {
-    #[doc = include_str!("../../../guide/src/introduction.md")]
+    #[doc = include_str!("../../../guide/src/library/index.md")]
     pub mod introduction {}
-    #[doc = include_str!("../../../guide/src/getting-started.md")]
+    #[doc = include_str!("../../../guide/src/library/getting-started.md")]
     pub mod getting_started {}
-    #[doc = include_str!("../../../guide/src/body.md")]
+    #[doc = include_str!("../../../guide/src/library/body.md")]
     pub mod body {}
-    #[doc = include_str!("../../../guide/src/fins.md")]
+    #[doc = include_str!("../../../guide/src/library/fins.md")]
     pub mod fins {}
-    #[doc = include_str!("../../../guide/src/flight.md")]
+    #[doc = include_str!("../../../guide/src/library/flight.md")]
     pub mod flight {}
-    #[doc = include_str!("../../../guide/src/sweeps.md")]
+    #[doc = include_str!("../../../guide/src/library/sweeps.md")]
     pub mod sweeps {}
-    #[doc = include_str!("../../../guide/src/motor.md")]
+    #[doc = include_str!("../../../guide/src/library/motor.md")]
     pub mod motor {}
-    #[doc = include_str!("../../../guide/src/results.md")]
+    #[doc = include_str!("../../../guide/src/library/results.md")]
     pub mod results {}
-    #[doc = include_str!("../../../guide/src/validation.md")]
+    #[doc = include_str!("../../../guide/src/library/validation.md")]
     pub mod validation {}
-    #[doc = include_str!("../../../guide/src/performance.md")]
+    #[doc = include_str!("../../../guide/src/library/performance.md")]
     pub mod performance {}
-    #[doc = include_str!("../../../guide/src/faq.md")]
+    #[doc = include_str!("../../../guide/src/library/faq.md")]
     pub mod faq {}
-    #[doc = include_str!("../../../README.md")]
-    pub mod readme {}
 }

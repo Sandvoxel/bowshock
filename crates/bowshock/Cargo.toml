@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "Bowshock desktop app: the rocket builder UI (iced)"
+description = "Bowshock desktop app: build, simulate and analyze rockets (iced)"
 
 [[bin]]
 name = "bowshock"

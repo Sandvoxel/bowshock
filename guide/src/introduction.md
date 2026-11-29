@@ -1,59 +1,46 @@
 # Introduction
 
-bowshock computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
-from Mach 0.1 to 3. You describe the body in metres, optionally add fins, flight conditions and a
-motor, and get one drag coefficient per Mach number, split into
+Bowshock is a desktop app for designing a rocket, flying it and checking whether it will be stable and where it will land. It is
+aimed at model, high-power and sounding-rocket builders who want a parts-bin workflow and a physics model they can inspect.
 
-- **forebody pressure drag**: nose and aft sections, from an axisymmetric Euler or RANS solution,
-- **skin friction**: from the RANS solution (viscous analyses only),
-- **base drag**: from the solver's base wake (viscous analyses), or from an empirical correlation,
-- **fin drag**: friction plus leading/trailing-edge and wave pressure drag, from an empirical model.
+The app has three screens, switched from the top bar (or the **View** menu):
 
-The flow solver is a finite-volume code on structured grids. It runs on the GPU through
-[Luma](https://github.com/flipnoteman/Luma) (wgpu, Vulkan) and falls back to the CPU when no GPU is
-available. All of it is reached through a small Rust API: [`BodySpec`](body.md) describes the body,
-[`Analysis`](sweeps.md) is a builder that you configure and run, and [`Polar`](results.md) is the
-result. There is no command-line tool and no file format; the guide is written for Rust
-programmers who call the crate from their own code. The
-[API reference](api/bowshock_core/index.html) lists every item.
+| Screen | What you do there |
+| --- | --- |
+| **Build** | Drag parts from the parts bin onto a live 3D rocket, edit every dimension with handles or the inspector, line parts up in Station Lanes, set up recovery, motors and configurations. CG, CP and the stability margin are always on screen. |
+| **Simulate** | Fly the rocket: launch conditions, wind (constant, layered or a forecast), flights you can compare, results and a ground track. |
+| **Analyze** | Sweep the rocket: aerodynamics and stability against Mach and angle of attack, drag breakdown, fin flutter, and a Monte Carlo dispersion study. |
 
-## Limits
+A rocket is one document (`.bowshock`). It holds the parts, materials, motor configurations, recovery plan, stored flights and
+plot layouts. Undo and redo cover every edit. An OpenRocket design (`.ork`) can be imported ([Import and export](import-export.md)).
 
-Read these before trusting a number:
+## What is under it
 
-- **Axisymmetric bodies only.** The body is a nose followed by tubes and conical transitions,
-  ending in a flat base.
-- **Zero lift, or the 3D Euler solver.** `run(&[0.5, 0.9])` is the zero-lift drag. A `Condition::new(mach, alpha_deg)` at an angle of attack
-  (Mach 0.3 to 3, up to 15 degrees) is the 3D Euler solver: the normal force, the centre of pressure and the axial pressure force in
-  `PolarPoint::forces`, but no drag (the total, the base and the friction are not given), see [Results](results.md).
-- **Fully turbulent, smooth walls.** Viscous analyses solve the Reynolds-averaged Navier-Stokes
-  equations with the k-omega SST model; there is no transition model and no wall roughness.
-- **Mach 0.1 to 3.** Other values are an `InvalidInput` error.
-- **Fins are an empirical model.** Fin drag follows Niskanen (2009, M.Sc. thesis).
-  Fin-body interference drag is neglected, and the fins do not enter the flow
-  solution. On the Arcas wind-tunnel model the fin drag increment is under-predicted by 16-65 %
-  (Mach 0.6-3.0); the fins-on total is 16-25 % low at Mach 0.9-1.8 (see
-  [Validation](validation.md#arcas-sounding-rocket-d1)).
-- **The motor jet is a cold-air model, and motor-on base pressure is not validated.** The jet is
-  air with gamma = 1.4 leaving the nozzle exit at a uniform supersonic state; there is no real-gas
-  exhaust and no nozzle lip angle. Against strongly under-expanded jets (NASA TP-2005) the base
-  pressure is 0.2-1.0 p_inf too low and does not rise with the jet (see
-  [Validation](validation.md#motor-on-base-pressure-nasa-tp-2005-d2)). Treat power-on base drag
-  as qualitative.
-- **Inviscid base drag is a correlation.** The Euler equations give no physical base pressure,
-  so Euler analyses add a Mach-only free-flight correlation.
+The app is a shell over a set of Rust libraries: the document model, a Barrowman aerodynamics and rigid-body flight
+simulation, a motor database, and (experimental, optional) a CFD solver. They are described in [the developer
+section](library/index.md) and the repository's [README](https://github.com/Sandvoxel/bowshock#readme).
 
-3-D CFD with resolved fins and angle of attack is planned.
+## How far to trust it
+
+Aerodynamics are the engineering models of Barrowman (1967) and Niskanen (2009), extended with body lift and induced drag; they
+are not a wind-tunnel substitute. Against OpenRocket on the same designs the differences are small in stability and larger in drag;
+the measured comparison is in
+[docs/openrocket-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md). The CFD
+solver is experimental and off by default ([CFD](cfd.md)). Descent and drift modelling is simpler than ascent; its known gaps are
+listed in [docs/research/descent-and-drift.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md).
 
 ## Where to go
 
 | If you want to | Read |
 | --- | --- |
-| add the crate and run a first analysis | [Getting started](getting-started.md) |
-| describe your rocket | [The body](body.md), [Fins](fins.md) |
-| set altitude or wind-tunnel conditions | [Flight conditions](flight.md) |
-| choose resolution, backend, Euler or RANS | [Mach sweeps](sweeps.md) |
-| compute drag with the motor running | [Motor-on base flow](motor.md) |
-| interpret a `Polar` | [Results](results.md) |
-| see how far to trust the numbers | [Validation](validation.md) |
-| know how long a sweep takes | [Performance](performance.md) |
+| install and open the app | [Getting started](getting-started.md) |
+| build a rocket | [Building a rocket](building.md) |
+| reuse a bay, a stage or a fin set | [Assemblies and the library](assemblies.md) |
+| set up parachutes and where the rocket splits | [Recovery](recovery.md) |
+| fly it | [Simulating flights](simulating.md) |
+| sweep stability, drag, flutter, dispersion | [Analysis](analyzing.md) |
+| use the CFD solver | [CFD (experimental)](cfd.md) |
+| bring in an OpenRocket design, export a model or print templates | [Import and export](import-export.md) |
+| change units, theme or how parts are placed | [Preferences](preferences.md) |
+| find a key | [Keyboard shortcuts](shortcuts.md) |
+| something is wrong | [FAQ and troubleshooting](faq.md) |

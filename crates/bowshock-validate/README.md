@@ -3,7 +3,7 @@
 The user-facing introduction is the [root README](../../README.md) and the [guide](https://sandvoxel.github.io/bowshock/).
 This page is for working on bowshock itself: what the solvers cover, the validation drivers and the workspace layout.
 
-Open-source rocket aerodynamics CFD in Rust. Bowshock has a CPU f64 reference solver and a GPU solver built on
+The CFD engine under the Bowshock app: rocket aerodynamics CFD in Rust. Bowshock has a CPU f64 reference solver and a GPU solver built on
 Luma/wgpu. Both solve the 2D axisymmetric Euler equations (cell-centred finite volume, MUSCL + HLLC blended with Rusanov
 in shocks, SSP-RK3 with local time stepping or a line-implicit scheme) and, for viscous drag, the Reynolds-averaged
 Navier-Stokes equations with the k-omega SST turbulence model. The solvers are validated against Taylor-Maccoll cone
@@ -26,7 +26,7 @@ Current:
 - Inviscid robustness matrix (3 bodies x 10 Mach numbers from 0.3 to 2.5, Coarse, GPU): 30 of 30 points Converged or Stationary, about 20 s in total.
 
 Known limits:
-- Zero angle of attack only: `alpha` is reported in every result and is always 0.
+- The axisymmetric drag solves are at zero angle of attack: `alpha` is 0 in every drag result. Angle of attack, normal force and centre of pressure come from the separate 3D Euler solver (`Condition::new(mach, alpha_deg)`, described below and in the guide's library chapters).
 - Axisymmetric bodies only; fins are an empirical drag model (`FinSpec`), not part of the flow solution.
 - Inviscid runs model base drag with a Mach-only correlation; the inviscid wake gives no physical base pressure.
 - RANS is steady and fully turbulent (no transition model). It is validated on flat plates (laminar against Blasius, SST against a turbulent correlation) and against the Fox TM X-2439 wall and base pressures, not against total-drag measurements. Body check (tangent ogive 0.30 x 0.10 m + 0.60 m tube, ISA sea level, Mach 0.5, Coarse): friction drag 0.0900 (0.964 of the flat-plate estimate over the wetted area), base Cp -0.123, total CD 0.213, y+ max 0.65, about 27 s on the CPU.
@@ -35,7 +35,7 @@ Known limits:
 - Subsonic/transonic residuals stall ~3–4 orders down; runs stop when CD is stationary (≤0.4 % change vs 80k-iteration runs).
 - Sharp shoulders (cone-cylinder) are not grid-converged below M ≈ 1.05.
 
-Roadmap: see `ROADMAP.md`; 3-D CFD with resolved fins and angle of attack is the next planned stage.
+Roadmap: see `ROADMAP.md`. The desktop app (`crates/bowshock`) uses this solver through `bowshock-core` for its experimental CFD table.
 
 ## Quick start
 
