@@ -8,7 +8,7 @@ click "Simulate"
 screenshot SimulateScreen-empty.png
 
 # Run the selected flight (Nominal) on a worker thread; the result lands before the next step.
-click "Run selected"
+click "Run"
 screenshot SimulateScreen-dark.png
 
 # Hover: one crosshair across the plots, a dot on the ground track.
@@ -34,18 +34,20 @@ screenshot SimulateScreen-seek.png
 # Plot freedom: a second y axis (`+ right axis` on the hovered altitude plot), saved as a named view, then plotted against any
 # source (`Other…`).
 move (700, 380)
-click (776, 278)
+click (854, 181)
 type "total"
 click "Total velocity"
 click (531, 171)
 type "Speed check"
 type enter
 screenshot SimulatePlots-right-axis.png
+click "Time"
 click "Other…"
 type "dynamic"
 click "Dynamic pressure"
 screenshot SimulatePlots-x-source.png
 click "Flight profile"
+click "Dynamic pressure"
 click "Time"
 
 # The other centre views: the map at full size, the phase table.
@@ -72,7 +74,7 @@ click (15, 269)
 click "Plots"
 
 # Run all four flights, then tick three of them (colours follow the tick order).
-click "Run all"
+click "Run"
 click (17, 94)
 click (17, 138)
 click (17, 226)

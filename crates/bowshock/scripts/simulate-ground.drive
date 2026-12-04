@@ -4,21 +4,24 @@ viewport 1280x1100
 
 click "Simulate"
 click "Map"
-click "Run selected"
+click "Run"
 screenshot GroundTrack-dark.png
 
 # Windy is the flight that lands farthest out: select it and put it on the map alone (untick Nominal, tick Windy), then fly it 100
-# times with wind, launch angle and thrust varied. Run dispersion studies the flight the map shows.
+# times with wind, launch angle and thrust varied. "Dispersion in Analyze" opens the study of the flight the map shows.
 click "Windy"
 click (17, 94)
 click (17, 138)
-click "Run selected"
-click "Run dispersion"
+click "Run"
+click "Dispersion in Analyze →"
+click "Dispersion"
 move (1100, 800)
-screenshot GroundTrack-dispersion.png
+screenshot Dispersion-from-map.png
+click "Simulate"
+click "Map"
 
 # Compare: every ticked flight's track (Windy with its study), the dots at the crosshair's moment.
-click "Run all"
+click "Run"
 click (17, 226)
 move (500, 300)
 move (510, 300)

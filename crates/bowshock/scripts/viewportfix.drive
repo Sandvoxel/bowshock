@@ -7,10 +7,12 @@ click "2D"
 click (918, 275)
 screenshot fin-2d-dark.png
 click (600, 500)
+click "Solid"
 click "Cutaway"
 screenshot cutaway-2d-dark.png
 click "3D"
 screenshot cutaway-3d-dark.png
+click "Cutaway"
 click "Solid"
 click "2D"
 click (906, 624)
@@ -23,8 +25,10 @@ screenshot side-light.png
 click (918, 275)
 screenshot fin-2d-light.png
 click (600, 500)
+click "Solid"
 click "Cutaway"
 screenshot cutaway-2d-light.png
+click "Cutaway"
 click "Solid"
 click "3D"
 screenshot home-light.png

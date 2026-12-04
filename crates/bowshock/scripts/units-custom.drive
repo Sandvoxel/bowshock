@@ -23,5 +23,5 @@ screenshot units-build.png
 
 # Simulate in the same set.
 click "Simulate"
-click "Run selected"
+click "Run"
 screenshot units-simulate.png

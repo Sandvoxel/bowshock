@@ -22,6 +22,21 @@ ui-smoke:
     ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate.drive target/drive-smoke/simulate
     ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/unsaved-modal.drive target/drive-smoke/unsaved
 
+ui-all:
+    #!/usr/bin/env bash
+    set -u
+    failed=()
+    for script in crates/bowshock/scripts/*.drive; do
+        name=$(basename "$script" .drive)
+        case "$name" in cfd*|flow*|*-3d*|optimize|remote-compute|share-compute) continue ;; esac
+        flag=""
+        head -4 "$script" | grep -q -- '--example' && flag="--example"
+        example=""
+        grep -q 'BOWSHOCK_EXAMPLE=two_stage' "$script" && example=two_stage
+        BOWSHOCK_EXAMPLE=$example ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive $flag "$script" "target/drive-all/$name" || failed+=("$name")
+    done
+    if [ ${#failed[@]} -gt 0 ]; then echo "failed: ${failed[*]}"; exit 1; fi
+
 ci: lint test test-cfd ui-smoke
 
 run:

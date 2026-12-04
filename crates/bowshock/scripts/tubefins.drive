@@ -5,7 +5,7 @@
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/tubefins.drive out/tubefins
 viewport 1280x800
 click (142, 705)
-press "Body tube"
+press (132, 129)
 move (300, 560)
 move (500, 400)
 move (700, 300)
