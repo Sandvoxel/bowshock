@@ -84,7 +84,7 @@ impl Camera {
         let r0 = Camera { upright: self.upright, ..Camera::default() }.turntable_to_world(Vec3::new(cy, 0.0, -sy));
         let u0 = back.cross(r0);
         let roll = right.dot(u0).atan2(right.dot(r0));
-        Camera { target: pose.to_local(self.target), yaw, pitch, roll, scale: self.scale, ortho_blend: self.ortho_blend, upright: self.upright }
+        Camera { target: pose.to_local(self.target), yaw, pitch, roll, scale: self.scale, ortho_blend: self.ortho_blend, upright: self.upright, ..*self }
     }
 }
 
@@ -117,7 +117,8 @@ impl PodView {
 }
 
 /// Appends the meshes of the rocket's pods (and the ghost of a pod being dragged in, or of a part being dragged into one) to
-/// `outer`, each copy carried to its place. `parent_z` gives a core part's station and exploded-view shift as drawn.
+/// `outer`, each copy carried to its place. `parent_z` gives a core part's station, exploded-view shift and index in the drawn
+/// stack as drawn: the pod's vertices belong to the core part it stands on ([`super::solids::GpuVertex::owner`]).
 ///
 /// A pod is drawn as the radial layer: whole in every view (not cut with the core's wedge), its own cut faces and internals
 /// left out.
@@ -126,10 +127,10 @@ pub(super) fn append(
     parts: &mut Vec<PartBox>,
     rocket: &Rocket,
     marks: &Marks,
-    parent_z: &dyn Fn(PartId) -> Option<(f64, f32)>,
+    parent_z: &dyn Fn(PartId) -> Option<(f64, f32, f32)>,
 ) {
     let mut carry = |pod: &RadialPart, body: Option<&bowshock_model::PodBody>, ghost: bool| {
-        let Some((parent_z, parent_dz)) = parent_z(pod.parent) else {
+        let Some((parent_z, parent_dz, owner)) = parent_z(pod.parent) else {
             return;
         };
         let Some(frame) = rocket.pod_frame(pod) else {
@@ -166,6 +167,7 @@ pub(super) fn append(
                     w.normal = pose.dir_to_world(Vec3::from(v.normal)).to_array();
                     w.explode = (pose.dir_to_world(Vec3::from(v.explode)) + pull).to_array();
                     w.layer = LAYER_RADIAL;
+                    w.owner = owner;
                     if ghost {
                         w.state = GHOST;
                     }
@@ -229,7 +231,7 @@ mod tests {
     #[test]
     fn a_camera_in_the_pods_frame_projects_to_the_same_pixels() {
         let cameras = [
-            Camera { target: Vec3::new(0.1, -0.2, 0.5), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true },
+            Camera { target: Vec3::new(0.1, -0.2, 0.5), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true, ..Camera::default() },
             Camera {
                 target: Vec3::new(0.0, 0.0, 0.5),
                 yaw: -std::f32::consts::FRAC_PI_2,
@@ -238,9 +240,10 @@ mod tests {
                 scale: 1000.0,
                 ortho_blend: 1.0,
                 upright: true,
+                ..Camera::default()
             },
-            Camera { target: Vec3::new(0.0, 0.0, 0.3), yaw: 2.0, pitch: 1.2, roll: -0.3, scale: 400.0, ortho_blend: 0.4, upright: true },
-            Camera { target: Vec3::ZERO, yaw: 0.3, pitch: std::f32::consts::FRAC_PI_2, roll: 0.2, scale: 400.0, ortho_blend: 0.0, upright: true },
+            Camera { target: Vec3::new(0.0, 0.0, 0.3), yaw: 2.0, pitch: 1.2, roll: -0.3, scale: 400.0, ortho_blend: 0.4, upright: true, ..Camera::default() },
+            Camera { target: Vec3::ZERO, yaw: 0.3, pitch: std::f32::consts::FRAC_PI_2, roll: 0.2, scale: 400.0, ortho_blend: 0.0, upright: true, ..Camera::default() },
         ];
         for pose in [Pose { z0: 0.6, axis: 0.075, angle: 1.0 }, Pose { z0: 0.1, axis: 0.05, angle: 4.0 }, Pose { z0: 0.0, axis: 0.0, angle: 0.0 }] {
             for camera in cameras {
@@ -297,7 +300,7 @@ mod tests {
 
     /// Side-on and orthographic: the nose points left, +Z runs right, +Y is up.
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.8), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.8), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     #[test]

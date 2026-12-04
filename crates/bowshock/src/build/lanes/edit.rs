@@ -48,7 +48,8 @@ pub fn refusal(rocket: &Rocket, id: PartId, start: f64) -> Option<&'static str> 
 }
 
 /// Moves part `id` (radial or internal; axial parts reorder through the viewport's drag path) so its fore edge is at `start`.
-/// An internal part stops at the walls of the tube it is in; a radial one may go on to the next tube. A pod set moves along its
+/// An internal part stops at the walls of the tube it is in (a coupler or an inner tube may hang out past them, see
+/// `Rocket::internal_offset`); a radial one may go on to the next tube. A pod set moves along its
 /// parent; a part of a pod moves along the pod's parts and stays in the pod (see [`refusal`]: an axial part of a pod does not
 /// move). Returns whether anything was applied.
 pub fn move_part(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
@@ -110,7 +111,7 @@ fn internal_with_extent(kind: &InternalKind, extent: f64) -> Option<InternalKind
         InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } | InternalKind::MassComponent { length, .. } => *length = extent,
         InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => *packed_length = extent,
         InternalKind::Streamer { width, .. } => *width = extent,
-        InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } => return None,
+        InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } | InternalKind::EjectionCharge { .. } => return None,
     }
     Some(out)
 }
@@ -150,11 +151,12 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
         let (parent, kind) = (part.parent, part.kind.clone());
         let (Some(fore), Some((tube_fore, tube_aft))) = (fore_of(rocket, id), rocket.part_span(parent)) else { return false };
         let aft = fore + kind.extent();
-        // A coupler may run past the tube's ends (it joins the next section); anything else stops at the walls.
-        let coupler = matches!(kind, InternalKind::Coupler { .. });
+        // A coupler may run past the tube's ends (it joins the next section) and so may an inner tube (a motor mount sticking out
+        // of the back, or up into the section ahead); anything else stops at the walls.
+        let spans = kind.may_overhang();
         let (new_fore, new_aft) = match end {
-            End::Aft if coupler => (fore, station.max(fore + MIN_EXTENT)),
-            End::Fore if coupler => (station.min(aft - MIN_EXTENT), aft),
+            End::Aft if spans => (fore, station.max(fore + MIN_EXTENT)),
+            End::Fore if spans => (station.min(aft - MIN_EXTENT), aft),
             End::Aft => (fore, station.clamp(fore + MIN_EXTENT, tube_aft.max(fore + MIN_EXTENT))),
             End::Fore => (station.clamp(tube_fore, aft - MIN_EXTENT), aft),
         };
@@ -167,23 +169,42 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
 }
 
 /// Where Shift snaps a part spanning `[start, start + extent]`: the shift that brings either of its faces onto the nearest
-/// face in `faces` that is within `tolerance` metres, else `start` unchanged.
-pub fn snap_span(start: f64, extent: f64, faces: &[f64], tolerance: f64) -> f64 {
-    let mut best: Option<f64> = None;
-    for &face in faces {
-        for edge in [start, start + extent] {
-            let d = face - edge;
-            if d.abs() <= tolerance && best.is_none_or(|b| d.abs() < b.abs()) {
-                best = Some(d);
+/// face in `faces` that is within `tolerance` metres, else `start` unchanged. A face of `flush` (the ends of the tube a motor
+/// mount is in) within `tolerance` wins over any other face, however near.
+pub fn snap_span(start: f64, extent: f64, flush: &[f64], faces: &[f64], tolerance: f64) -> f64 {
+    let nearest = |faces: &[f64]| {
+        let mut best: Option<f64> = None;
+        for &face in faces {
+            for edge in [start, start + extent] {
+                let d = face - edge;
+                if d.abs() <= tolerance && best.is_none_or(|b| d.abs() < b.abs()) {
+                    best = Some(d);
+                }
             }
         }
-    }
-    start + best.unwrap_or(0.0)
+        best
+    };
+    start + nearest(flush).or_else(|| nearest(faces)).unwrap_or(0.0)
 }
 
-/// Snaps one dragged edge at `station` to the nearest of `faces` within `tolerance`.
-pub fn snap_edge(station: f64, faces: &[f64], tolerance: f64) -> f64 {
-    faces.iter().copied().filter(|f| (f - station).abs() <= tolerance).min_by(|a, b| (a - station).abs().total_cmp(&(b - station).abs())).unwrap_or(station)
+/// Snaps one dragged edge at `station` to the nearest of `faces` within `tolerance`; a face of `flush` within `tolerance` wins
+/// over any other.
+pub fn snap_edge(station: f64, flush: &[f64], faces: &[f64], tolerance: f64) -> f64 {
+    let nearest = |faces: &[f64]| faces.iter().copied().filter(|f| (f - station).abs() <= tolerance).min_by(|a, b| (a - station).abs().total_cmp(&(b - station).abs()));
+    nearest(flush).or_else(|| nearest(faces)).unwrap_or(station)
+}
+
+/// The ends of the tube internal part `id` is in when it is a motor mount (an inner tube): the stations Shift sets its ends
+/// flush with. Empty for any other part.
+pub fn flush_ends(rocket: &Rocket, id: PartId) -> Vec<f64> {
+    let Some(part) = rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::InnerTube { .. })) else { return Vec::new() };
+    rocket.part_span(part.parent).map(|(a, b)| vec![a, b]).unwrap_or_default()
+}
+
+/// The ends of the tube (the middle of the part decides) a motor mount `extent` long with its fore edge at `start` would land in:
+/// as [`flush_ends`], for a mount still being carried.
+pub fn flush_ends_at(rocket: &Rocket, extent: f64, start: f64) -> Vec<f64> {
+    tube_at(rocket, start + extent / 2.0).and_then(|t| rocket.part_span(t)).map(|(a, b)| vec![a, b]).unwrap_or_default()
 }
 
 /// The attach node `kind` would land on with its fore edge near `start`: the nearest valid node. `None` if there is none.
@@ -200,7 +221,7 @@ pub fn radial_landing(rocket: &Rocket, kind: &RadialKind, start: f64) -> Option<
 }
 
 /// Where an internal part of `kind` lands with its fore edge at `start`: the tube it is over (its middle decides) and the offset in
-/// it, limited to the tube's walls (a coupler straddles the tube's nearer end, see `Rocket::internal_offset`).
+/// it, limited to the tube's walls (a coupler or an inner tube may hang out past either end, see `Rocket::internal_offset`).
 pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Option<(PartId, f64)> {
     let parent = tube_at(rocket, start + kind.extent() / 2.0)?;
     let offset = rocket.internal_offset(parent, start - fore_of(rocket, parent)?, kind)?;
@@ -286,7 +307,7 @@ mod tests {
     fn resizing_an_internal_part_keeps_it_in_its_tube_and_either_end_works() {
         let (mut r, _, a, _) = rocket();
         let id = r
-            .attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.05, thickness: 0.002, length: 0.1, motor_mount: false, overhang: 0.0 })
+            .attach_internal(a, 0.1, InternalKind::MassComponent { mass: 0.1, length: 0.1, diameter: None, role: bowshock_model::MassRole::Ballast })
             .unwrap();
         // Aft end out past the tube's end stops at the wall (station 0.7).
         assert!(resize_part(&mut r, id, End::Aft, 5.0));
@@ -298,6 +319,29 @@ mod tests {
         // A disc has no length to drag.
         let disc = r.attach_internal(a, 0.2, ring()).unwrap();
         assert!(!resize_part(&mut r, disc, End::Aft, 0.6));
+    }
+
+    #[test]
+    fn a_motor_mount_can_be_moved_and_resized_out_of_either_end_of_its_tube() {
+        let (mut r, _, a, _) = rocket();
+        let id = r
+            .attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.05, thickness: 0.002, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        // Dragged 40 mm past the tube's aft end (station 0.7): its fore edge at 0.54.
+        assert!(move_part(&mut r, id, 0.54));
+        let (fore, aft) = r.part_span(id).unwrap();
+        assert!((fore - 0.54).abs() < 1e-9 && (aft - 0.74).abs() < 1e-9, "{fore} {aft}");
+        assert_eq!(r.internal(id).unwrap().parent, a);
+        // Its aft end drags on out of the back, and a tenth of the part always stays in.
+        assert!(resize_part(&mut r, id, End::Aft, 0.8));
+        assert!((r.part_span(id).unwrap().1 - 0.8).abs() < 1e-9);
+        assert!(move_part(&mut r, id, 5.0));
+        assert!((r.part_station(id).unwrap() - (0.7 - 0.026)).abs() < 1e-9, "{:?}", r.part_span(id));
+        // Dragged up past the front of the tube (station 0.2) into the nose.
+        assert!(move_part(&mut r, id, 0.1));
+        assert!(r.part_station(id).unwrap() < 0.2);
+        assert!(resize_part(&mut r, id, End::Fore, 0.05));
+        assert!((r.part_station(id).unwrap() - 0.05).abs() < 1e-9);
     }
 
     #[test]
@@ -316,13 +360,36 @@ mod tests {
     fn shift_snaps_either_face_to_a_neighbouring_face() {
         let faces = [0.2, 0.7];
         // Fore edge 3 mm ahead of the face at 0.2.
-        assert!((snap_span(0.197, 0.1, &faces, 0.005) - 0.2).abs() < 1e-12);
+        assert!((snap_span(0.197, 0.1, &[], &faces, 0.005) - 0.2).abs() < 1e-12);
         // The aft edge (0.69 + 0.0104) lands on 0.7.
-        assert!((snap_span(0.6, 0.1004, &faces, 0.005) - 0.5996).abs() < 1e-9);
+        assert!((snap_span(0.6, 0.1004, &[], &faces, 0.005) - 0.5996).abs() < 1e-9);
         // Nothing near: unchanged.
-        assert_eq!(snap_span(0.4, 0.05, &faces, 0.005), 0.4);
-        assert_eq!(snap_edge(0.698, &faces, 0.005), 0.7);
-        assert_eq!(snap_edge(0.5, &faces, 0.005), 0.5);
+        assert_eq!(snap_span(0.4, 0.05, &[], &faces, 0.005), 0.4);
+        assert_eq!(snap_edge(0.698, &[], &faces, 0.005), 0.7);
+        assert_eq!(snap_edge(0.5, &[], &faces, 0.005), 0.5);
+    }
+
+    #[test]
+    fn a_motor_mount_snaps_flush_with_the_tube_ends_before_any_other_face() {
+        let (mut r, _, a, _) = rocket();
+        let mount = r.attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        let ring = r.attach_internal(a, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        assert_eq!(flush_ends(&r, mount), vec![0.2, 0.7]);
+        assert!(flush_ends(&r, ring).is_empty());
+        assert_eq!(flush_ends_at(&r, 0.3, 0.3), vec![0.2, 0.7]);
+        let flush = flush_ends(&r, mount);
+        // Aft flush: the mount (0.3 long) at 0.403 ends 3 mm behind the tube's aft end (0.7), though a face is 0.5 mm from its fore edge.
+        assert!((snap_span(0.403, 0.3, &flush, &[0.4025], 0.005) - 0.4).abs() < 1e-12);
+        assert!((snap_span(0.403, 0.3, &[], &[0.4025], 0.005) - 0.4025).abs() < 1e-12);
+        // Fore flush: its fore edge 2 mm aft of the tube's fore end (0.2), another face 0.5 mm from it.
+        assert!((snap_span(0.202, 0.3, &flush, &[0.2015], 0.005) - 0.2).abs() < 1e-12);
+        // Hanging out of the back (aft edge 4 mm beyond the tube) it comes back flush.
+        assert!((snap_span(0.404, 0.3, &flush, &[0.4035], 0.005) - 0.4).abs() < 1e-12);
+        // Resizing an end: the aft edge snaps to the tube's aft end, the fore edge to its fore end, ahead of a nearer face.
+        assert_eq!(snap_edge(0.703, &flush, &[0.7025], 0.005), 0.7);
+        assert_eq!(snap_edge(0.203, &flush, &[0.2025], 0.005), 0.2);
+        // Without the tube's ends the nearer face wins.
+        assert_eq!(snap_edge(0.703, &[], &[0.7025], 0.005), 0.7025);
     }
 
     #[test]

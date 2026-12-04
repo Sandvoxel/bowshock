@@ -18,8 +18,11 @@
 
 use super::branch::push;
 use super::run::{pointing, tilt};
-use super::{Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Launch, Mode, Raw, SimInput, Slope, State};
-use super::{Trajectory, Tweaks, HANGING_CD};
+use super::{
+    clearance, steady, touchdown, Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Fidelity, Launch, Mode, Raw, SimInput,
+    Slope,
+};
+use super::{State, Trajectory, Tweaks, HANGING_CD};
 use crate::aero::Aero;
 use crate::attitude::{dot, Quat, Vec3};
 use crate::rng::Rng;
@@ -33,9 +36,24 @@ pub(super) struct Group {
 }
 
 impl Descent {
+    /// How many sections the stages still flying have once the lowest `nsep` stages are dropped: the fore-most ones.
+    pub(super) fn attached(&self, nsep: usize) -> usize {
+        self.sections.iter().take_while(|s| s.stage >= nsep).count()
+    }
+
+    /// The section holding stage `stage`'s motor mount, or the aft-most section still flying with it when it has none.
+    pub(super) fn motor_section(&self, stage: usize) -> usize {
+        self.motor_sections.get(stage).copied().unwrap_or_else(|| self.attached(stage).saturating_sub(1))
+    }
+
+    /// The lowest stage `sections` belong to: the stages below it are no part of a body made of them.
+    pub(super) fn floor(&self, sections: &[usize]) -> usize {
+        sections.iter().map(|&s| self.sections[s].stage).min().unwrap_or(0)
+    }
+
     /// The section recovery device `device` hangs from.
     pub(super) fn hang(&self, device: usize) -> usize {
-        self.hangs.get(device).copied().flatten().unwrap_or(self.motor_section).min(self.sections.len().saturating_sub(1))
+        self.hangs.get(device).copied().flatten().unwrap_or_else(|| self.motor_section(0)).min(self.sections.len().saturating_sub(1))
     }
 
     /// Which joints are open once the devices flagged in `deployed` have deployed.
@@ -43,9 +61,16 @@ impl Descent {
         self.joints.iter().map(|j| j.opened_by.iter().any(|&d| deployed.get(d).copied().unwrap_or(false))).collect()
     }
 
-    /// The bodies once the devices flagged in `deployed` have deployed: a closed or tethered joint ties its two sides.
-    pub(super) fn groups(&self, deployed: &[bool]) -> Vec<Group> {
-        let n = self.sections.len();
+    /// Whether a joint of the stages still flying once `nsep` are dropped is open after the devices flagged in `deployed`.
+    pub(super) fn any_open(&self, deployed: &[bool], nsep: usize) -> bool {
+        let n = self.attached(nsep);
+        self.open(deployed).iter().zip(&self.joints).any(|(o, j)| *o && j.fore + 1 < n)
+    }
+
+    /// The bodies of the stages still flying once `nsep` are dropped, after the devices flagged in `deployed` have deployed: a
+    /// closed or tethered joint ties its two sides, and so does the separation of two stages still together.
+    pub(super) fn groups(&self, deployed: &[bool], nsep: usize) -> Vec<Group> {
+        let n = self.attached(nsep);
         let mut root: Vec<usize> = (0..n).collect();
         fn find(root: &mut [usize], mut i: usize) -> usize {
             while root[i] != i {
@@ -55,11 +80,12 @@ impl Descent {
             i
         }
         let open = self.open(deployed);
-        for (j, o) in self.joints.iter().zip(&open) {
-            if (!*o || j.tethered) && j.fore + 1 < n {
-                let (a, b) = (find(&mut root, j.fore), find(&mut root, j.fore + 1));
-                root[b] = a;
-            }
+        let stage_joints = (1..n).filter(|&s| self.sections[s - 1].stage != self.sections[s].stage).map(|s| s - 1);
+        let ties: Vec<usize> =
+            self.joints.iter().zip(&open).filter(|(j, o)| (!**o || j.tethered) && j.fore + 1 < n).map(|(j, _)| j.fore).chain(stage_joints).collect();
+        for fore in ties {
+            let (a, b) = (find(&mut root, fore), find(&mut root, fore + 1));
+            root[b] = a;
         }
         let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
         for s in 0..n {
@@ -72,9 +98,11 @@ impl Descent {
         groups.into_iter().map(|(_, sections)| Group { sections }).collect()
     }
 
-    /// The group that goes on as the primary track: the one holding the motor mount.
-    pub(super) fn primary<'a>(&self, groups: &'a [Group]) -> &'a Group {
-        groups.iter().find(|g| g.sections.contains(&self.motor_section)).unwrap_or(&groups[0])
+    /// The group that goes on as the primary track once `nsep` stages are dropped: the one holding the motor mount of the
+    /// aft-most stage still flying.
+    pub(super) fn primary<'a>(&self, groups: &'a [Group], nsep: usize) -> &'a Group {
+        let motor = self.motor_section(nsep);
+        groups.iter().find(|g| g.sections.contains(&motor)).unwrap_or(&groups[0])
     }
 
     /// Dry mass of `sections` (kg).
@@ -88,7 +116,7 @@ impl Descent {
         let names: Vec<&str> = sections.iter().map(|&s| self.sections[s].name.as_str()).collect();
         let mut out = match names.len() {
             0 => "Body".to_string(),
-            _ if sections.len() == self.sections.len() => "Rocket".to_string(),
+            _ if sections.len() == self.attached(self.floor(sections)) => "Rocket".to_string(),
             1 => names[0].to_string(),
             _ => format!("{} to {}", names[0].split(" to ").next().unwrap_or(names[0]), names[names.len() - 1].rsplit(" to ").next().unwrap_or("")),
         };
@@ -113,21 +141,22 @@ pub(super) struct Body {
     pub tumble: f64,
     /// Drag area of the sections hanging in line under a canopy (m^2).
     pub hang: f64,
-    /// Every section is in it (nothing let go): the mass is the whole stack's, and the zero-lift build-up of the airframe is the
-    /// drag the canopies' fill fades out.
+    /// Every section of the stages still flying is in it (nothing let go): the mass is the whole stack's, and the zero-lift
+    /// build-up of the airframe is the drag the canopies' fill fades out.
     pub whole: bool,
     /// A joint has opened: with no canopy the airframe tumbles, however it is tied.
     pub opened: bool,
 }
 
 impl Body {
-    pub(super) fn of(desc: &Descent, sections: &[usize], opened: bool) -> Body {
+    /// The body of `sections` once the lowest `nsep` stages are dropped.
+    pub(super) fn of(desc: &Descent, sections: &[usize], opened: bool, nsep: usize) -> Body {
         Body {
             dry: desc.dry_mass(sections),
-            motor: sections.contains(&desc.motor_section),
+            motor: sections.contains(&desc.motor_section(nsep)),
             tumble: sections.iter().map(|&s| desc.sections[s].tumble_cda).sum(),
             hang: sections.iter().map(|&s| HANGING_CD * desc.sections[s].frontal_area).sum(),
-            whole: sections.len() == desc.sections.len(),
+            whole: sections.len() == desc.attached(nsep),
             opened,
         }
     }
@@ -171,8 +200,8 @@ pub(super) fn canopy_label(parent: &SimInput, open: impl DoubleEndedIterator<Ite
     open.rev().find(|&i| parent.recovery[i].cd_area > 0.0).map_or_else(|| "Tumble".to_string(), |i| parent.recovery[i].name.clone())
 }
 
-/// Flies the body of `start` to the ground, then the bodies it let go on the way.
-pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], start: BodyStart, out: &mut Vec<Branch>) {
+/// Flies the body of `start` to the ground with `fidelity`, then the bodies it let go on the way.
+pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], start: BodyStart, fidelity: Fidelity, out: &mut Vec<Branch>) {
     let Some(desc) = parent.descent.as_ref() else { return };
     let ctx = Ctx::build(parent, launch, tw, aeros, start.sched.clone());
     let axis = ctx.axis;
@@ -182,7 +211,9 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
     let tau_gust = 1.5;
 
     let mut sections = start.sections.clone();
-    let mut body = Body::of(desc, &sections, true);
+    // The stages below the body's own are none of its business.
+    let floor = desc.floor(&sections);
+    let mut body = Body::of(desc, &sections, true, floor);
     let mut deployed = start.deployed.clone();
     let mut deploy_at = start.deploy_at.clone();
     let mut step_times = start.step_times.clone();
@@ -213,7 +244,15 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
         raws.push(Raw { t, pos, vel, nsep: 0, d: d0 });
         // Step: the descent rules of the primary track.
         let fine = t - last_event_t < 0.05;
-        let mut dt = if fine || chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+        let pending = parent.recovery.iter().enumerate().filter(|&(i, _)| !deployed[i] && deploy_at[i].is_none() && mine(i, &sections)).map(|(_, d)| &d.deploy);
+        let mut dt = if fine {
+            parent.dt.max(0.005)
+        } else if let Some(step) = {
+            let (above, rise) = clearance(parent, pos, vel);
+            steady(fidelity, Mode::Point, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
+        } {
+            parent.dt.max(step)
+        } else if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
             parent.dt.max(0.005)
         } else if !chutes.is_empty() {
             parent.dt.max(0.02)
@@ -323,7 +362,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
         }
         if opened {
             // A joint of the body may have opened: the heaviest piece goes on, the others are let go.
-            let groups: Vec<Group> = desc.groups(&deployed).into_iter().filter(|g| sections.contains(&g.sections[0])).collect();
+            let groups: Vec<Group> = desc.groups(&deployed, floor).into_iter().filter(|g| sections.contains(&g.sections[0])).collect();
             if groups.len() > 1 {
                 let keep = groups
                     .iter()
@@ -352,7 +391,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
                     }
                 }
                 sections = keep;
-                body = Body::of(desc, &sections, true);
+                body = Body::of(desc, &sections, true, floor);
                 let keep_chutes: Vec<(Chute, usize)> =
                     chutes.iter().zip(&chute_device).filter(|(_, &i)| sections.contains(&desc.hang(i))).map(|(c, &i)| (*c, i)).collect();
                 chutes = keep_chutes.iter().map(|(c, _)| *c).collect();
@@ -365,15 +404,14 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
             }
         }
 
-        if pos[2] <= 0.0 {
-            let f = if pos0[2] > pos[2] { pos0[2] / (pos0[2] - pos[2]) } else { 1.0 };
+        if let Some(f) = touchdown(parent, pos0, pos) {
             let tl = t0 + f * dt;
             let (mut lp, mut lv) = ([0.0; 3], [0.0; 3]);
             for i in 0..3 {
                 lp[i] = pos0[i] + f * (pos[i] - pos0[i]);
                 lv[i] = vel0[i] + f * (vel[i] - vel0[i]);
             }
-            lp[2] = 0.0;
+            lp[2] = parent.ground(lp[0], lp[1]);
             t = tl;
             (pos, vel) = (lp, lv);
             ground_hit = dot(lv, lv).sqrt();
@@ -385,7 +423,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
             landed = true;
             let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, 0, Mode::Point, &chutes, Some(&body));
             final_raw = Some(Raw { t, pos, vel, nsep: 0, d: Diag { thrust: 0.0, ..d } });
-            push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: 0.0, stage: None });
+            push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: lp[2], stage: None });
             break;
         }
     }
@@ -410,7 +448,10 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
         landing: (ground_xy[0].hypot(ground_xy[1]), bearing),
         landing_position: ground_xy,
     };
-    let samples = super::record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude);
+    let samples = match fidelity {
+        Fidelity::Full => super::record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude),
+        Fidelity::Summary => Vec::new(),
+    };
     let canopies = chute_device.iter().filter(|&&i| parent.recovery[i].cd_area > 0.0).map(|&i| parent.recovery[i].name.clone()).collect();
     out.push(Branch {
         kind: BranchKind::Body,
@@ -422,7 +463,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
         summary,
     });
     for c in children {
-        fly_body(parent, launch, tw, aeros, c, out);
+        fly_body(parent, launch, tw, aeros, c, fidelity, out);
     }
 }
 
@@ -432,7 +473,7 @@ mod tests {
     use super::*;
 
     fn section(name: &str, mass: f64) -> DescentSection {
-        DescentSection { name: name.to_string(), mass, tumble_cda: 0.01 * mass, frontal_area: 0.004 }
+        DescentSection { name: name.to_string(), stage: 0, mass, tumble_cda: 0.01 * mass, frontal_area: 0.004 }
     }
 
     fn device(name: &str, cd_area: f64) -> RecoveryDevice {
@@ -448,34 +489,69 @@ mod tests {
                 DescentJoint { fore: 1, opened_by: vec![0], tethered: tethered[1] },
             ],
             hangs: vec![Some(2), Some(1)],
-            motor_section: 2,
+            motor_sections: vec![2],
         }
     }
 
     #[test]
     fn bodies_are_the_sections_a_closed_or_tethered_joint_ties() {
         let d = descent([false, true]);
-        assert_eq!(d.groups(&[false, false]).len(), 1, "nothing deployed: one body");
+        assert_eq!(d.groups(&[false, false], 0).len(), 1, "nothing deployed: one body");
         // The drogue opens a tethered joint: still one body.
-        assert_eq!(d.groups(&[true, false]).len(), 1);
+        assert_eq!(d.groups(&[true, false], 0).len(), 1);
         // The main opens an untethered one: the nose is let go, the rest stay tied.
-        let g = d.groups(&[true, true]);
+        let g = d.groups(&[true, true], 0);
         assert_eq!(g.iter().map(|g| g.sections.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1, 2]]);
-        assert_eq!(d.primary(&g).sections, vec![1, 2], "the body holding the motor mount");
+        assert_eq!(d.primary(&g, 0).sections, vec![1, 2], "the body holding the motor mount");
         // Untether both and everything parts.
-        assert_eq!(descent([false, false]).groups(&[true, true]).len(), 3);
+        assert_eq!(descent([false, false]).groups(&[true, true], 0).len(), 3);
         assert_eq!(d.open(&[false, true]), vec![true, false]);
+    }
+
+    /// Sustainer (stage 1): nose | body (motor); booster (stage 0): band | tube (motor). Device 0 opens the sustainer's joint
+    /// (untethered), device 1 the booster's.
+    fn staged() -> Descent {
+        let mut sections = vec![section("Nose cone", 0.1), section("Body", 0.4), section("Band", 0.1), section("Tube", 0.5)];
+        sections[0].stage = 1;
+        sections[1].stage = 1;
+        Descent {
+            sections,
+            joints: vec![DescentJoint { fore: 0, opened_by: vec![0], tethered: false }, DescentJoint { fore: 2, opened_by: vec![1], tethered: true }],
+            hangs: vec![Some(1), Some(3)],
+            motor_sections: vec![3, 1],
+        }
+    }
+
+    #[test]
+    fn the_stages_hold_together_until_one_is_dropped() {
+        let d = staged();
+        assert_eq!((d.attached(0), d.attached(1)), (4, 2));
+        // Both stages on: the separation ties them, so the stack is one body until a joint opens.
+        let g = d.groups(&[false, false], 0);
+        assert_eq!(g.len(), 1);
+        assert_eq!(d.primary(&g, 0).sections, vec![0, 1, 2, 3]);
+        // The booster dropped: only the sustainer's sections, and its motor section leads.
+        let g = d.groups(&[true, true], 1);
+        assert_eq!(g.iter().map(|g| g.sections.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1]]);
+        assert_eq!(d.primary(&g, 1).sections, vec![1]);
+        // The booster's own joint opening is nothing to the sustainer.
+        assert!(!d.any_open(&[false, true], 1) && d.any_open(&[false, true], 0) && d.any_open(&[true, false], 1));
+        let b = Body::of(&d, &[0, 1], false, 1);
+        assert!(b.whole && b.motor);
+        assert!(!Body::of(&d, &[0, 1], false, 0).whole);
+        assert_eq!(d.name(&[0, 1], &[device("Drogue", 0.05), device("Main", 0.5)]), "Rocket + Drogue");
+        assert_eq!(d.floor(&[1, 2]), 0);
     }
 
     #[test]
     fn a_body_is_the_mass_and_drag_area_of_its_sections_and_is_named_by_them_and_their_canopies() {
         let d = descent([false, true]);
-        let b = Body::of(&d, &[1, 2], true);
+        let b = Body::of(&d, &[1, 2], true, 0);
         assert!((b.dry - 0.8).abs() < 1e-12 && b.motor && !b.whole && b.opened);
         assert!((b.tumble - 0.008).abs() < 1e-12);
         assert!((b.hang - 2.0 * crate::flight::HANGING_CD * 0.004).abs() < 1e-12);
-        assert!(!Body::of(&d, &[0], true).motor);
-        assert!(Body::of(&d, &[0, 1, 2], false).whole);
+        assert!(!Body::of(&d, &[0], true, 0).motor);
+        assert!(Body::of(&d, &[0, 1, 2], false, 0).whole);
         let recovery = vec![device("Drogue", 0.05), device("Main", 0.5), device("Separation", 0.0)];
         assert_eq!(d.name(&[0], &recovery), "Nose cone");
         assert_eq!(d.name(&[1, 2], &recovery), "Middle to Booster + Drogue + Main");

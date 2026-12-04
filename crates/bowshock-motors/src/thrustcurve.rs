@@ -176,6 +176,8 @@ pub struct RemoteMotor {
     pub delays: String,
     /// Reload case.
     pub case_info: String,
+    /// Whether the listed delays are one delay element drilled shorter (ThrustCurve's `delayAdjustable`).
+    pub delay_adjustable: bool,
     /// Propellant name.
     pub propellant: String,
     /// `regular`, `occasional` or `OOP`.
@@ -203,6 +205,7 @@ impl RemoteMotor {
             availability: self.availability.clone(),
             data_source: file.source.clone().unwrap_or_default(),
             case_info: self.case_info.clone(),
+            delay_adjustable: self.delay_adjustable,
             propellant: self.propellant.clone(),
             listed_impulse: self.total_impulse,
             listed_average_thrust: self.average_thrust,
@@ -249,6 +252,7 @@ struct RawResult {
     prop_weight_g: Option<f64>,
     delays: Option<String>,
     case_info: Option<String>,
+    delay_adjustable: Option<bool>,
     prop_info: Option<String>,
     availability: Option<String>,
     updated_on: Option<String>,
@@ -276,6 +280,7 @@ impl From<RawResult> for RemoteMotor {
             propellant_mass: r.prop_weight_g.unwrap_or(0.0) / 1000.0,
             delays: r.delays.unwrap_or_default(),
             case_info: r.case_info.unwrap_or_default(),
+            delay_adjustable: r.delay_adjustable.unwrap_or(false),
             propellant: r.prop_info.unwrap_or_default(),
             availability: r.availability.unwrap_or_default(),
             updated_on: r.updated_on.unwrap_or_default(),
@@ -662,6 +667,16 @@ mod tests {
         // No usable file at all: the motor is left out.
         let empty = r#"{"results":[{"motorId":"abc","format":"RockSim","samples":[]}]}"#;
         assert!(parse_download(empty, &[meta]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_listing_says_whether_the_delay_is_adjustable() {
+        let json = r#"{"results":[
+            {"motorId":"a","designation":"J1265T","type":"SU","delays":"6,8,10,12,14","delayAdjustable":true},
+            {"motorId":"b","designation":"H128W","type":"reload","delays":"4,6,8,10","delayAdjustable":false},
+            {"motorId":"c","designation":"B6","type":"SU","delays":"2,4,6"}]}"#;
+        let found = parse_search(json).unwrap();
+        assert_eq!(found.iter().map(|m| m.delay_adjustable).collect::<Vec<_>>(), vec![true, false, false]);
     }
 
     #[test]

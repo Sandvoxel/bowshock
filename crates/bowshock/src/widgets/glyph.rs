@@ -89,6 +89,12 @@ pub enum Mark {
     Close,
     /// A pencil (rename, edit in place).
     Pencil,
+    /// A left-pointing chevron (collapse a side panel to the right).
+    ChevronLeft,
+    /// A right-pointing chevron.
+    ChevronRight,
+    /// Two upright bars (pause playback).
+    Pause,
 }
 
 struct Drawing {
@@ -245,6 +251,19 @@ impl<M> canvas::Program<M> for Drawing {
                 });
                 frame.stroke(&body, thin);
                 frame.stroke(&Path::line(at(8.0, 3.5), at(10.5, 6.0)), thin);
+            }
+            Mark::ChevronLeft | Mark::ChevronRight => {
+                let (tip, back) = if self.mark == Mark::ChevronLeft { (5.0, 9.0) } else { (9.0, 5.0) };
+                let chevron = Path::new(|b| {
+                    b.move_to(at(back, 3.0));
+                    b.line_to(at(tip, 7.0));
+                    b.line_to(at(back, 11.0));
+                });
+                frame.stroke(&chevron, thin);
+            }
+            Mark::Pause => {
+                frame.fill(&Path::rectangle(at(3.5, 2.5), iced::Size::new(2.5 * u, 9.0 * u)), color);
+                frame.fill(&Path::rectangle(at(8.0, 2.5), iced::Size::new(2.5 * u, 9.0 * u)), color);
             }
         }
         vec![frame.into_geometry()]

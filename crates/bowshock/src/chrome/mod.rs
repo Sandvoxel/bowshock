@@ -1,5 +1,5 @@
 //! The window chrome shared by every mode: the [`top_bar`], the [`status_strip`] and the overlays that open from them (the
-//! configuration menu over the foot of the parts bin, the issues list over the strip's right end, the motor picker modal).
+//! configuration menu over the foot of the parts bin, the issues list over the strip's right end, the motor chooser modal).
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the chrome's own state (which menu is open, the rename buffer, the
 //! picker), [`Message`] its messages; the top bar's buttons send `app::Message` directly (undo, mode, run, the File / Edit / View
@@ -70,6 +70,9 @@ pub enum Message {
     SelectConfig(ConfigId),
     /// Copy the current configuration (timing and motors) and make the copy current.
     DuplicateConfig,
+    /// Edit this configuration in place: it becomes current and the motor picker opens on its motors, delays and name (an
+    /// *Edit* on its row of the configuration menu, or in the Rocket inspector).
+    EditConfig(ConfigId),
     /// Delete this configuration (right-click on its row); the last one stays.
     DeleteConfig(ConfigId),
     /// "Compare all in lanes".
@@ -104,12 +107,34 @@ pub struct State {
     /// The name being typed while renaming the current configuration.
     rename: Option<String>,
     picker: Option<config_picker::Picker>,
+    /// What the motor chooser keeps between openings: the motors used lately and the quick flights done.
+    session: config_picker::Session,
 }
 
 impl State {
     /// Everything closed.
     pub fn new() -> Self {
-        State { menu: Menu::Closed, rename: None, picker: None }
+        State { menu: Menu::Closed, rename: None, picker: None, session: config_picker::Session::default() }
+    }
+
+    /// Whether the motor chooser is up (it takes the keyboard and every click).
+    pub fn picker_open(&self) -> bool {
+        self.picker.is_some()
+    }
+
+    /// Opens `picker` over the session's memory and starts what it asks for.
+    fn open_picker(&mut self, mut picker: config_picker::Picker, ctx: &Ctx) -> Task<app::Message> {
+        picker.resume(ctx, std::mem::take(&mut self.session));
+        let effects = picker.take_effects();
+        self.picker = Some(picker);
+        effect_tasks(effects, ctx)
+    }
+
+    /// Closes the motor chooser, keeping what it remembers for the next opening.
+    fn close_picker(&mut self) {
+        if let Some(picker) = self.picker.take() {
+            self.session = picker.into_session();
+        }
     }
 
     /// Whether the configuration menu is open (the CONFIG cell lights its caret).
@@ -121,10 +146,10 @@ impl State {
     pub fn dismiss(&mut self) {
         self.menu = Menu::Closed;
         self.rename = None;
-        self.picker = None;
+        self.close_picker();
     }
 
-    /// Whether the chrome needs frames: the motor picker is waiting on ThrustCurve.org (its spinner turns).
+    /// Whether the chrome needs frames: the motor chooser is waiting on ThrustCurve.org or on its quick flights (its spinners turn).
     pub fn animating(&self) -> bool {
         self.picker.as_ref().is_some_and(config_picker::Picker::busy)
     }
@@ -159,6 +184,13 @@ impl State {
                 });
                 self.dismiss();
             }
+            Message::EditConfig(id) => {
+                self.dismiss();
+                match config_picker::Picker::edit(ctx, id) {
+                    Ok(picker) => return self.open_picker(picker, ctx),
+                    Err(why) => ctx.notify(why),
+                }
+            }
             Message::DeleteConfig(id) => {
                 if let Err(e) = ctx.doc.edit("Delete configuration", |r| r.remove_configuration(id).map(|_| ())) {
                     ctx.notify(format!("Cannot delete: {e}"));
@@ -181,7 +213,7 @@ impl State {
             Message::NewConfiguration => {
                 self.dismiss();
                 match config_picker::Picker::open(ctx) {
-                    Ok(picker) => self.picker = Some(picker),
+                    Ok(picker) => return self.open_picker(picker, ctx),
                     Err(why) => ctx.notify(why),
                 }
             }
@@ -198,14 +230,12 @@ impl State {
             }
             Message::Picker(m) => {
                 if let Some(picker) = self.picker.as_mut() {
-                    match picker.update(m, ctx) {
-                        config_picker::Outcome::Close => self.picker = None,
-                        config_picker::Outcome::Stay => {}
-                        config_picker::Outcome::LoadFiles => return pick_motor_files(),
-                        config_picker::Outcome::Debounce(generation) => return config_picker::debounce(generation),
-                        config_picker::Outcome::Search(generation, text) => return config_picker::search(generation, text, ctx.env.thrustcurve_api.clone()),
-                        config_picker::Outcome::Download(motor) => return config_picker::download(motor, ctx.env.thrustcurve_api.clone()),
+                    let outcome = picker.update(m, ctx);
+                    let effects = picker.take_effects();
+                    if outcome == config_picker::Outcome::Close {
+                        self.close_picker();
                     }
+                    return effect_tasks(effects, ctx);
                 }
             }
             Message::MotorFiles(paths) => {
@@ -214,6 +244,7 @@ impl State {
                     ctx.notify(notice);
                     if let Some(picker) = self.picker.as_mut() {
                         picker.refresh(ctx);
+                        return effect_tasks(picker.take_effects(), ctx);
                     }
                 }
             }
@@ -224,7 +255,7 @@ impl State {
         Task::none()
     }
 
-    /// What floats over the screen: the motor picker, the configuration menu or the issues list; `None` when all are closed.
+    /// What floats over the screen: the motor chooser, the configuration menu or the issues list; `None` when all are closed.
     pub fn overlay<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, app::Message>> {
         let overlay: Element<'a, Message> = if let Some(picker) = &self.picker {
             picker.view(ctx)
@@ -264,8 +295,13 @@ impl State {
             };
             let line = row![text(name).size(MENU_SIZE), Space::new().width(Fill), ballast, Space::new().width(SPACE_3), margin].align_y(Center);
             let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(current, false)).on_press(Message::SelectConfig(id));
-            // Deleting is on the row's right-click menu.
-            rows = rows.push(mouse_area(item).on_right_press(Message::DeleteConfig(id)).boxed());
+            // Editing is a button on the row's end; deleting is on the row's right-click menu.
+            let edit = button(container(text("Edit").size(MENU_HINT).style(theme::muted)).center_y(Fill))
+                .height(ROW_H)
+                .padding([0.0, MENU_PAD])
+                .style(menu_item(current, false))
+                .on_press(Message::EditConfig(id));
+            rows = rows.push(mouse_area(row![item, edit]).on_right_press(Message::DeleteConfig(id)).boxed());
             rows = rows.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
         }
 
@@ -388,4 +424,17 @@ fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
 /// The "Load .eng / .rse…" dialog (multi-select); the answer arrives as [`Message::MotorFiles`].
 fn pick_motor_files() -> Task<app::Message> {
     app::dialogs::pick_files("Load motor files", ("RASP or RockSim motor file", &["eng", "rse"]), |paths| app::Message::Chrome(Message::MotorFiles(paths)))
+}
+
+/// The tasks for the work the motor chooser asked of the app (see [`config_picker::Effect`]).
+fn effect_tasks(effects: Vec<config_picker::Effect>, ctx: &Ctx) -> Task<app::Message> {
+    use config_picker::Effect;
+    Task::batch(effects.into_iter().map(|effect| match effect {
+        Effect::LoadFiles => pick_motor_files(),
+        Effect::FocusSearch => config_picker::focus_search(),
+        Effect::ScrollTo(offset) => config_picker::scroll_table(offset),
+        Effect::Search(generation, text) => config_picker::search(generation, text, ctx.env.thrustcurve_api.clone()),
+        Effect::Download(motor) => config_picker::download(motor, ctx.env.thrustcurve_api.clone()),
+        Effect::Quick(batch) => config_picker::quick_task(batch),
+    }))
 }

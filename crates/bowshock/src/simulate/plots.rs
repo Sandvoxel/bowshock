@@ -3,14 +3,15 @@
 //! (GroundTrack).
 
 use bowshock_model::{PlotLayout, PlotX};
-use bowshock_sim::{Branch, BranchKind, EventKind, FlightResult, Sample};
+use bowshock_sim::{Branch, Event, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
 use super::flight::{Dispersed, Run, Spec};
 use crate::units::UnitSystem;
 use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
 use crate::widgets::plot::{
-    Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PanelEditor, Phase, PlotGroup, Series, SeriesColor, StripRow,
+    Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PanelEditor, Phase, PlotGroup, RightAxis, Series, SeriesColor,
+    StripRow,
 };
 
 /// The line style of the first, second, third and fourth source of a plot: the flight is the colour, the source is the style.
@@ -60,15 +61,20 @@ pub fn events(result: &FlightResult) -> Vec<EventMark> {
 /// deployment to landing.
 pub fn phases(result: &FlightResult) -> Vec<Phase> {
     let ev = &result.trajectory.events;
+    phase_bars(ev, 0.0, ev.iter().find(|e| e.kind == EventKind::Landing).map_or(result.summary.flight_time, |e| e.t))
+}
+
+/// The phase bars of a body flying from `start` to `end` with the events `ev`: propulsion from `start` to the last burnout,
+/// recovery from the first deployment to `end`.
+fn phase_bars(ev: &[Event], start: f64, end: f64) -> Vec<Phase> {
     let burnout = ev.iter().filter(|e| e.kind == EventKind::Burnout).map(|e| e.t).fold(f64::NAN, f64::max);
     let deploy = ev.iter().filter(|e| matches!(e.kind, EventKind::Deploy(_))).map(|e| e.t).fold(f64::NAN, f64::min);
-    let landing = ev.iter().find(|e| e.kind == EventKind::Landing).map_or(result.summary.flight_time, |e| e.t);
     let mut bars = Vec::new();
     if burnout.is_finite() {
-        bars.push(Phase { from: 0.0, to: burnout, color: SeriesColor::Propulsion });
+        bars.push(Phase { from: start, to: burnout, color: SeriesColor::Propulsion });
     }
     if deploy.is_finite() {
-        bars.push(Phase { from: deploy, to: landing, color: SeriesColor::Recovery });
+        bars.push(Phase { from: deploy, to: end, color: SeriesColor::Recovery });
     }
     bars
 }
@@ -93,13 +99,27 @@ pub fn x_label(x: PlotX) -> &'static str {
     }
 }
 
-/// The shared x axis for `x` in `units` (time in s, Mach bare, lengths in the altitude family's unit).
-fn x_axis(x: PlotX, units: UnitSystem) -> Axis {
-    match x_channel(x) {
+/// The channel the plots of `layout` read along x: its [`PlotLayout::x_key`] when that is a known source, else the [`PlotX`]
+/// choice's (`None` for time).
+pub fn x_source(layout: &PlotLayout) -> Option<&'static Channel> {
+    match &layout.x_key {
+        Some(key) => channels::find(key),
+        None => x_channel(layout.x),
+    }
+}
+
+/// The shared x axis of `layout` in `units` (time in s, Mach bare, lengths in the altitude family's unit, any other source by its
+/// name in its own unit).
+fn x_axis(layout: &PlotLayout, units: UnitSystem) -> Axis {
+    match x_source(layout) {
         None => Axis::time(),
-        Some(_) if x == PlotX::Mach => Axis::mach(),
+        Some(c) if c.key == "mach" => Axis::mach(),
         Some(c) => {
-            let label = if x == PlotX::Altitude { "Altitude" } else { "Distance" };
+            let label = match (&layout.x_key, layout.x) {
+                (Some(_), _) => c.label,
+                (None, PlotX::Altitude) => "Altitude",
+                (None, _) => "Distance",
+            };
             Axis { label: label.into(), unit: c.unit(units).symbol.to_string(), prefix: String::new(), decimals: 0 }
         }
     }
@@ -217,39 +237,44 @@ fn phase_key(panel: &Panel) -> Option<Vec<(LineStyle, String)>> {
 /// With `dropped` the dropped stages of the flights (their [`bowshock_sim::Branch`]es) are drawn or, off, left out of
 /// the plots, the events strip and the time axis. Each dropped stage is drawn on every panel from its separation to its
 /// landing in its flight's colour, dashed (a solid source), named at its end; on the events strip it is a thin row of its own
-/// with its own deployments and landing (the reference flight's only).
+/// in its flight's colour with its separation, apogee, deployments and landing, every compared flight's (by flight, then stage;
+/// named `Windy · Booster` in a comparison).
 pub fn group_with(entries: &[Entry], reference: usize, system: UnitSystem, layout: &PlotLayout, min_margin: f64, dropped: bool) -> Option<PlotGroup> {
     let reference = entries.get(reference).or(entries.first())?;
     let compare = entries.len() > 1;
     // Ticked flights carry their slot colour even alone; a lone `Ink` entry is drawn in the sources' own colours.
     let by_flight = compare || entries.iter().any(|e| e.color != SeriesColor::Ink);
     let count = layout.panels.len();
-    let x_source = x_channel(layout.x);
+    let x_source = x_source(layout);
     let x_unit = x_source.map(|c| c.unit(system));
     let x_of = x_source.zip(x_unit.as_ref());
 
-    let mut group = PlotGroup::new(x_axis(layout.x, system));
+    let mut group = PlotGroup::new(x_axis(layout, system));
     for (index, def) in layout.panels.iter().enumerate() {
         let mut sources: Vec<&Channel> = def.sources.iter().filter_map(|key| channels::find(key)).collect();
+        let mut right: Vec<&Channel> = def.right.iter().filter_map(|key| channels::find(key)).collect();
         // A source equal to the x quantity is a straight line against itself: it is dropped, and a panel left empty by that is
         // not drawn rather than standing in some other quantity.
         if let Some(xc) = x_source {
             sources.retain(|c| c.key != xc.key);
+            right.retain(|c| c.key != xc.key);
         }
         let Some(primary) = sources.first() else { continue };
         let multi = sources.len() > 1;
         let unit = primary.unit(system);
         let title = if multi { primary.dim.title() } else { primary.label };
+        // The right axis's sources take the line styles after the left ones'.
+        let right_styles = STYLES.iter().cycle().skip(sources.len()).copied();
+        let legend_item = |c: &&Channel, style: LineStyle, text: String| LegendItem { style, color: if by_flight { SeriesColor::Muted } else { c.color }, text };
+        let mut legend: Vec<LegendItem> = sources.iter().zip(STYLES).map(|(c, style)| legend_item(c, style, c.label.to_string())).collect();
+        legend.extend(right.iter().zip(right_styles.clone()).map(|(c, style)| legend_item(c, style, format!("{} (right)", c.label))));
         let mut panel = Panel::new(title, unit.symbol).editable(PanelEditor {
             can_add: sources.len() < bowshock_model::MAX_PANEL_SOURCES,
+            can_add_right: right.len() < bowshock_model::MAX_PANEL_SOURCES,
             can_up: index > 0,
             can_down: index + 1 < count,
             can_remove: count > 1,
-            legend: sources
-                .iter()
-                .zip(STYLES)
-                .map(|(c, style)| LegendItem { style, color: if by_flight { SeriesColor::Muted } else { c.color }, text: c.label.to_string() })
-                .collect(),
+            legend,
         });
         if primary.key == "altitude" {
             panel = panel.weight(1.2);
@@ -305,10 +330,40 @@ pub fn group_with(entries: &[Entry], reference: usize, system: UnitSystem, layou
                 }
             }
         }
-        if x_of.is_some() && !compare && sources.len() == 1 {
+        // The key shares the title row with the legend, which a right axis brings: then the legend alone.
+        if x_of.is_some() && !compare && sources.len() == 1 && right.is_empty() {
             if let Some(key) = phase_key(&panel) {
                 panel = panel.key(key);
             }
+        }
+        // The second axis at the right: the flights' own lines of its sources (not the dropped stages), unlabelled.
+        if let Some(first) = right.first() {
+            let r_unit = first.unit(system);
+            let r_title = if right.len() > 1 { first.dim.title() } else { first.label };
+            let mut axis = RightAxis::new(r_title, r_unit.symbol);
+            if right.iter().all(|c| c.zero_based) {
+                axis = axis.zero_based();
+            }
+            for e in entries {
+                let samples = &e.run.result.trajectory.samples;
+                let events = &e.run.result.trajectory.events;
+                let apogee = events.iter().find(|ev| ev.kind == EventKind::Apogee).map_or(f64::INFINITY, |ev| ev.t);
+                let burnout = events.iter().filter(|ev| ev.kind == EventKind::Burnout).map(|ev| ev.t).fold(0.0, f64::max);
+                for (c, style) in right.iter().zip(right_styles.clone()) {
+                    let name = if compare { format!("{} · {}", e.name, c.label) } else { c.label.to_string() };
+                    let color = if by_flight { e.color } else { c.color };
+                    let Some((xc, xu)) = x_of else {
+                        axis = axis.with(Series::new(name, c.series(samples, &r_unit)).color(color).style(style));
+                        continue;
+                    };
+                    let curve: Vec<(f64, f64, f64)> = samples.iter().map(|s| (s.t, xu.from_si(xc.si(s)), r_unit.from_si(c.si(s)))).collect();
+                    for run in monotone_runs(&curve, burnout, apogee) {
+                        let style = if run.descent && style == LineStyle::Solid { LineStyle::Dashed } else { style };
+                        axis = axis.with(Series::new(format!("{name} · {}", run.phase), run.points).color(color).style(style));
+                    }
+                }
+            }
+            panel = panel.right(axis);
         }
         // The dropped stages, after the flights' own lines (the key above names those only): the same sources, from the
         // separation to the landing, dashed where the source is solid.
@@ -364,10 +419,10 @@ pub fn group_with(entries: &[Entry], reference: usize, system: UnitSystem, layou
         for m in &mut group.events {
             let height = format!("{:.*} {}", alt_unit.decimals, x_at(samples, Some((altitude, &alt_unit)), m.x).max(0.0), alt_unit.symbol);
             let time = format!("{:.1} s", m.x);
-            m.detail = Some(match layout.x {
-                PlotX::Time => height,
-                PlotX::Altitude => time,
-                PlotX::Mach | PlotX::Distance => format!("{time} · {height}"),
+            m.detail = Some(match x_source.map(|c| c.key) {
+                None => height,
+                Some("altitude") => time,
+                Some(_) => format!("{time} · {height}"),
             });
         }
     }
@@ -394,21 +449,24 @@ pub fn group_with(entries: &[Entry], reference: usize, system: UnitSystem, layou
         }
     }
     group.x_range = (end > 0.0).then_some((0.0, end));
+    // A row per dropped stage of every flight, by flight then stage, in its flight's colour (named by flight in a comparison).
     if dropped {
-        let color = if by_flight { reference.color } else { SeriesColor::Muted };
-        group.rows = reference
-            .run
-            .result
-            .branches
-            .iter()
-            .map(|b| StripRow {
-                name: b.name.clone(),
-                from: b.start,
-                to: b.trajectory.samples.last().map_or(b.start, |s| s.t),
-                color,
-                events: branch_events(b),
-            })
-            .collect();
+        for e in entries {
+            let color = if by_flight { e.color } else { SeriesColor::Muted };
+            let marks = events(&e.run.result);
+            for b in &e.run.result.branches {
+                let to = b.trajectory.samples.last().map_or(b.start, |s| s.t);
+                let landing = b.trajectory.events.iter().find(|ev| ev.kind == EventKind::Landing).map_or(to, |ev| ev.t);
+                group.rows.push(StripRow {
+                    name: if compare { format!("{} · {}", e.name, b.name) } else { b.name.clone() },
+                    from: b.start,
+                    to,
+                    color,
+                    phases: phase_bars(&b.trajectory.events, b.start, landing),
+                    events: branch_events(b, &marks),
+                });
+            }
+        }
     }
     Some(group)
 }
@@ -418,19 +476,29 @@ pub fn wind(spec: &Spec) -> Wind {
     Wind { speed: spec.wind_speed, from_deg: spec.wind_from.to_degrees().rem_euclid(360.0) }
 }
 
-/// The marks of a dropped stage's row of the events strip: a burnout that comes after the separation, the deployments (named by
-/// the device) and the landing. The separation is where the row starts.
-fn branch_events(b: &Branch) -> Vec<EventMark> {
-    b.trajectory
-        .events
-        .iter()
-        .filter_map(|e| match &e.kind {
-            EventKind::Burnout => Some(EventMark::new(e.t, "Burnout").role(EventRole::Burnout)),
-            EventKind::Deploy(name) => Some(EventMark::new(e.t, name.clone()).role(EventRole::Deploy)),
-            EventKind::Landing => Some(EventMark::new(e.t, "Landing").role(EventRole::Landing)),
-            _ => None,
-        })
-        .collect()
+/// The marks of a dropped stage's row of the events strip, in time order: its separation at the row's start (named as the
+/// flight's strip names it, `Separation 1`), a burnout that comes after it, its own apogee (when it climbs after the separation),
+/// the deployments (named by the device) and the landing. `main` is the flight's own marks ([`events`]).
+fn branch_events(b: &Branch, main: &[EventMark]) -> Vec<EventMark> {
+    let separation =
+        main.iter().find(|m| m.role == EventRole::Separation && (m.x - b.start).abs() < 1e-3).map_or_else(|| "Separation".to_string(), |m| m.label.clone());
+    let mut marks = vec![EventMark::new(b.start, separation).role(EventRole::Separation)];
+    // The stage's apogee: its event, else its highest sample when that is past the separation and before the landing (a body
+    // released on the way down has none).
+    let samples = &b.trajectory.samples;
+    let apogee = b.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).map(|e| e.t).or_else(|| {
+        let top = samples.iter().max_by(|x, y| x.altitude.total_cmp(&y.altitude))?;
+        (top.t > b.start + 1e-6 && samples.last().is_some_and(|l| top.t < l.t)).then_some(top.t)
+    });
+    marks.extend(apogee.map(|t| EventMark::new(t, "Apogee").role(EventRole::Apogee)));
+    marks.extend(b.trajectory.events.iter().filter_map(|e| match &e.kind {
+        EventKind::Burnout => Some(EventMark::new(e.t, "Burnout").role(EventRole::Burnout)),
+        EventKind::Deploy(name) => Some(EventMark::new(e.t, name.clone()).role(EventRole::Deploy)),
+        EventKind::Landing => Some(EventMark::new(e.t, "Landing").role(EventRole::Landing)),
+        _ => None,
+    }));
+    marks.sort_by(|a, b| a.x.total_cmp(&b.x));
+    marks
 }
 
 /// The ground tracks of `entries` (metres from the pad), north up, with the reference flight's wind and field radius: one per
@@ -453,8 +521,8 @@ pub fn ground(entries: &[Entry], reference: usize, units: UnitSystem) -> GroundT
     for (i, e) in entries.iter().enumerate() {
         for b in &e.run.result.branches {
             let track = Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i);
-            // A released body's landings in the dispersion study, with their own ellipse.
-            let own = e.scatter.and_then(|d| d.bodies.iter().find(|(n, _)| *n == b.name)).filter(|_| b.kind == BranchKind::Body);
+            // A dropped stage's or released body's landings in the dispersion study, with their own ellipse.
+            let own = e.scatter.and_then(|d| d.bodies.iter().find(|(n, _)| *n == b.name));
             tracks.push(match own {
                 Some((_, landings)) => track.with_scatter(landings.clone()),
                 None => track,
@@ -519,6 +587,7 @@ mod tests {
         Run {
             spec: Spec::default(),
             revision: 0,
+            flat_ground: false,
             result: Arc::new(result),
             took: Duration::ZERO,
             dt: 0.001,
@@ -782,11 +851,22 @@ mod tests {
         assert_eq!((series[1].label, series[1].label_text.as_deref()), (Some(LabelAt::End), Some("Booster")));
         assert!(series[0].label.is_none());
         assert_eq!(series[1].points[0], (1.6, 100.0));
-        // The strip carries a thin row of its own from the separation to the landing, with its deployment and its landing.
+        // The strip carries a thin row of its own from the separation to the landing, with its separation, its own apogee (its
+        // highest point, 150 m at 4 s), its deployment and its landing, and its recovery phase bar.
         assert_eq!(g.rows.len(), 1);
         let row = &g.rows[0];
         assert_eq!((row.name.as_str(), row.from, row.to), ("Booster", 1.6, 8.0));
-        assert_eq!(row.events.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["Booster chute", "Landing"]);
+        let marks: Vec<_> = row.events.iter().map(|m| (m.label.as_str(), m.x, m.role)).collect();
+        assert_eq!(
+            marks,
+            [
+                ("Separation", 1.6, EventRole::Separation),
+                ("Apogee", 4.0, EventRole::Apogee),
+                ("Booster chute", 5.0, EventRole::Deploy),
+                ("Landing", 8.0, EventRole::Landing)
+            ]
+        );
+        assert_eq!(row.phases.iter().map(|p| (p.from, p.to, p.color)).collect::<Vec<_>>(), [(5.0, 8.0, SeriesColor::Recovery)]);
         // Hidden, the plots are what they were without it.
         let off = group_with(&e, 0, UnitSystem::MM_G_S, &panels, 1.0, false).unwrap();
         assert_eq!(off.panels[0].series.len(), 1);
@@ -794,7 +874,28 @@ mod tests {
     }
 
     #[test]
-    fn a_released_body_has_its_own_scatter_and_ellipse_on_the_ground_track() {
+    fn a_tumbling_boosters_row_names_its_separation_as_the_flights_strip_does_and_has_no_recovery_bar() {
+        let mut r = staged_run();
+        let mut result = (*r.result).clone();
+        // A two-stage flight: the booster burns out, separates at 1.6 s and the sustainer burns out later.
+        let event = |t, kind, stage| Event { t, kind, altitude: 0.0, stage };
+        result.trajectory.events.push(event(1.6, EventKind::Separation, Some(0)));
+        result.trajectory.events.push(event(3.0, EventKind::Burnout, Some(1)));
+        result.trajectory.events.sort_by(|a, b| a.t.total_cmp(&b.t));
+        result.branches[0].trajectory.events.retain(|e| !matches!(e.kind, EventKind::Deploy(_)));
+        r.result = Arc::new(result);
+        let e = [Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r, scatter: None }];
+        let g = group(&e, 0, UnitSystem::MM_G_S, &layout(&[&["altitude"]]), 1.0).unwrap();
+        assert!(g.events.iter().any(|m| m.label == "Separation 1"));
+        let row = &g.rows[0];
+        assert_eq!(row.events.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["Separation 1", "Apogee", "Landing"]);
+        // Its bar is its flight's colour from the separation to the landing, with no phase over it.
+        assert_eq!((row.color, row.from, row.to), (SeriesColor::Series(1), 1.6, 8.0));
+        assert!(row.phases.is_empty());
+    }
+
+    #[test]
+    fn released_bodies_and_dropped_stages_have_their_own_scatter_and_ellipse_on_the_ground_track() {
         let mut r = staged_run();
         let mut result = (*r.result).clone();
         result.branches[0].kind = bowshock_sim::BranchKind::Body;
@@ -817,13 +918,14 @@ mod tests {
         // The body's landings are the ones keyed by its name, with an ellipse around them.
         assert_eq!(g.tracks[1].scatter, study.bodies[0].1);
         assert!(g.tracks[1].ellipse.is_some_and(|e| (e.centre.0 - 30.0).abs() < 3.0));
-        // A dropped stage (not a released body) takes no scatter.
-        let mut staged = staged_run();
-        let mut result = (*staged.result).clone();
-        result.branches[0].name = "Nose cone".into();
-        staged.result = Arc::new(result);
+        // A dropped stage gets its own scatter and ellipse the same way, keyed by its name.
+        let staged = staged_run();
+        let booster = staged.result.branches[0].name.clone();
+        let study = Dispersed { bodies: vec![(booster, ring((-40.0, 60.0), 40))], ..study };
         let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &staged, scatter: Some(&study) }];
-        assert!(ground(&e, 0, UnitSystem::MM_G_S).tracks[1].scatter.is_empty());
+        let g = ground(&e, 0, UnitSystem::MM_G_S);
+        assert_eq!(g.tracks[1].scatter, study.bodies[0].1);
+        assert!(g.tracks[1].ellipse.is_some_and(|e| (e.centre.0 + 40.0).abs() < 3.0));
     }
 
     #[test]
@@ -843,8 +945,10 @@ mod tests {
             ]
         );
         assert!(g.panels[0].series.iter().all(|s| s.label.is_none()));
-        // The strip row is the reference flight's.
-        assert_eq!(g.rows.len(), 1);
+        // Every flight's dropped stage has a strip row, by flight, named by flight and in its flight's colour.
+        let rows: Vec<_> = g.rows.iter().map(|r| (r.name.as_str(), r.color)).collect();
+        assert_eq!(rows, [("Nominal · Booster", SeriesColor::Series(1)), ("Windy · Booster", SeriesColor::Series(2))]);
+        assert!(g.rows.iter().all(|r| r.events.first().is_some_and(|m| m.role == EventRole::Separation)));
     }
 
     #[test]

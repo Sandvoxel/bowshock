@@ -237,6 +237,8 @@ pub struct Run {
     pub spec: Spec,
     /// The document revision it flew.
     pub revision: u64,
+    /// Flown over flat ground although its site has a location and terrain is on: the terrain had not arrived yet.
+    pub flat_ground: bool,
     /// The trajectory and summary.
     pub result: Arc<FlightResult>,
     /// Wall-clock time the simulation took.
@@ -467,6 +469,22 @@ pub fn effective_delay(ctx: &Ctx, spec: &Spec) -> f64 {
     first_mount(ctx).and_then(|m| config?.slot(m.id)).map_or(0.0, |s| s.delay)
 }
 
+/// How the delay `spec` flies was drilled, when the motor in the first mount has a recorded supplied delay (the motor
+/// inspector's *Shipped delay*) longer than it: `14 s as supplied, 4 s drilled off`. `None` for a delay that is not shorter
+/// than the supplied one, a plugged motor or a slot with no supplied delay.
+pub fn drill_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
+    let rocket = ctx.doc.rocket();
+    let config = match &spec.motor {
+        MotorChoice::Config(id) => rocket.configuration(*id),
+        _ => Some(rocket.active_configuration()),
+    }?;
+    let shipped = first_mount(ctx).and_then(|m| config.slot(m.id))?.shipped.filter(|s| s.is_finite())?;
+    let delay = effective_delay(ctx, spec);
+    let off = shipped - delay;
+    let whole = |v: f64| if (v - v.round()).abs() < 0.05 { format!("{:.0}", v.round()) } else { format!("{v:.1}") };
+    (off > 1e-9 && delay.is_finite()).then(|| format!("{} s as supplied, {} s drilled off", whole(shipped), whole(off)))
+}
+
 /// The designations the flight burns, in firing order (`H128W`, `I284W → H128W`), or `No motor`.
 pub fn motor_label(ctx: &Ctx, spec: &Spec) -> String {
     let rocket = ctx.doc.rocket();
@@ -633,6 +651,7 @@ mod tests {
         f.run = Some(Run {
             spec: f.spec.clone(),
             revision: 3,
+            flat_ground: false,
             result: Arc::new(FlightResult::default()),
             took: Duration::ZERO,
             dt: 0.001,

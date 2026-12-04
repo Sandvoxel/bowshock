@@ -1,5 +1,6 @@
 //! Preferences > Storage: where Bowshock keeps things on this computer, how much room each takes, and `Open folder` for each. The
-//! caches (the motors downloaded from ThrustCurve.org, the GPU kernel cache of Luma) also have `Clear`, behind a confirmation.
+//! caches (the motors downloaded from ThrustCurve.org, the satellite imagery of the Simulate map, the GPU kernel cache of Luma) also
+//! have `Clear`, behind a confirmation.
 //! Sizes are measured on a worker thread (a kernel cache can hold thousands of files), so the page opens at once and the numbers
 //! fill in.
 
@@ -24,16 +25,19 @@ pub enum Kind {
     Motors,
     /// Luma's GPU kernel cache: compiled programs per graphics card and driver.
     Gpu,
+    /// The satellite imagery tiles downloaded for the Simulate map and 3D replay.
+    Imagery,
 }
 
 impl Kind {
-    const ALL: [Kind; 3] = [Kind::Settings, Kind::Motors, Kind::Gpu];
+    const ALL: [Kind; 4] = [Kind::Settings, Kind::Motors, Kind::Imagery, Kind::Gpu];
 
     fn title(self) -> &'static str {
         match self {
             Kind::Settings => "Settings",
             Kind::Motors => "Downloaded motors",
             Kind::Gpu => "GPU kernel cache",
+            Kind::Imagery => "Satellite imagery and terrain",
         }
     }
 
@@ -42,6 +46,7 @@ impl Kind {
             Kind::Settings => "These preferences: the unit set, theme and where solves run.",
             Kind::Motors => "Motors fetched from ThrustCurve.org and kept for offline use. A rocket that uses one needs it fetched again after clearing.",
             Kind::Gpu => "Compiled GPU programs for your graphics card. They are rebuilt on the next solve, which then starts a few seconds slower.",
+            Kind::Imagery => "Map tiles and elevation of the launch sites you simulated, kept for offline use. They are downloaded again when next needed.",
         }
     }
 
@@ -220,6 +225,7 @@ fn path_of(kind: Kind, ctx: &Ctx) -> Option<PathBuf> {
         Kind::Settings => ctx.settings_file.clone(),
         Kind::Motors => ctx.env.motors_dir.clone(),
         Kind::Gpu => luma_cache_dir(),
+        Kind::Imagery => ctx.env.imagery_cache.clone(),
     }
 }
 
@@ -371,8 +377,8 @@ mod tests {
         let mut ctx = Ctx::new();
         let mut state = State::default();
         let _ = state.refresh(&ctx);
-        // The GPU kernel cache is listed only while CFD is on.
-        assert_eq!(state.entries.len(), if ctx.cfd_enabled() { 3 } else { 2 });
+        // The GPU kernel cache is listed only while CFD is on; the imagery cache always.
+        assert_eq!(state.entries.len(), if ctx.cfd_enabled() { 4 } else { 3 });
         assert_eq!(state.confirm, None);
         let _ = state.update(Message::Ask(Kind::Settings), &mut ctx);
         assert_eq!(state.confirm, Some(Kind::Settings));

@@ -78,6 +78,29 @@ fn single_stage_balance_is_stable_and_light() {
 }
 
 #[test]
+fn a_motor_mount_sticking_out_of_the_back_moves_the_mass_and_the_motor_but_not_the_airframe() {
+    // The aerodynamics (like OpenRocket's) are the airframe's: its length, CP and base stay where the body tubes end. What hangs
+    // out of the back is mass (the mount, and the motor in it, moved 40 mm aft with it).
+    let (flush, mount_id) = single_stage();
+    let mut out = flush.clone();
+    out.move_internal(mount_id, out.parts()[2].id, 0.05 + 0.04).unwrap();
+    let db = MotorDb::bundled();
+    let (a, b) = (balance(&flush, &db, Phase::Full, 0.3, 0.0, true).unwrap(), balance(&out, &db, Phase::Full, 0.3, 0.0, true).unwrap());
+    // (The rings that sat on the mount become solid discs where it left them, so the mass is not compared.)
+    assert!((a.length - b.length).abs() < 1e-12 && a.cp == b.cp && a.cn_alpha == b.cn_alpha, "{a:?} vs {b:?}");
+    assert!(b.cg > a.cg && b.margin_cal < a.margin_cal, "CG {} -> {}", a.cg, b.cg);
+    let m = vehicle(&out, &db, Phase::Full).unwrap().stages[0].motor.clone().unwrap();
+    assert!((m.mount_aft_station - (NOSE + 0.9 + 0.04)).abs() < 1e-9);
+    let v = vehicle(&flush, &db, Phase::Full).unwrap();
+    let w = vehicle(&out, &db, Phase::Full).unwrap();
+    assert_eq!(v.body.len(), w.body.len());
+    assert!(v.body.iter().zip(&w.body).all(|(p, q)| p.station == q.station && p.length == q.length));
+    // It still flies.
+    let apogee = simulate(&sim_input(&out, &db, Phase::Full, Launch::default()).unwrap()).summary.apogee;
+    assert!(apogee > 100.0, "{apogee}");
+}
+
+#[test]
 fn single_stage_vehicle_maps_geometry() {
     let (r, mount_id) = single_stage();
     let db = MotorDb::bundled();

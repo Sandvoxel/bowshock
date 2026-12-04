@@ -1,8 +1,8 @@
 //! Triangle emitters for the viewport mesh: surfaces of revolution, tubes, discs, boxes, thin segments and extruded fin plates.
 //!
-//! Every emitter appends [`GpuVertex`]es carrying the part's [`Tag`] (state, system, layer, exploded-view offset) so the shader
-//! can colour by system and the view modes can treat the layers differently. Winding is counter-clockwise seen from the side
-//! the normals point to.
+//! Every emitter appends [`GpuVertex`]es carrying the part's [`Tag`] (state, system, layer, exploded-view offset, owning airframe
+//! part) so the shader can colour by system and the view modes can treat the layers differently. Winding is counter-clockwise
+//! seen from the side the normals point to.
 
 use std::f32::consts::TAU;
 
@@ -31,6 +31,11 @@ pub struct GpuVertex {
     pub system: f32,
     /// One of the `LAYER_*` constants.
     pub layer: f32,
+    /// Index in the drawn stack (the rocket's airframe parts, fore to aft) of the airframe part the vertex's part belongs to: its
+    /// own for an airframe part (shoulders included), the one it stands on or sits in for a radial, internal or pod part, the
+    /// mount's for a loaded motor. A drawing of the mesh draws a run of them (the Simulate replay's bodies, each its own sections'
+    /// parts with everything mounted in them).
+    pub owner: f32,
 }
 
 /// Airframe skin: nose, tubes, transitions. Cut away in Cutaway, a faint shell in X-ray.
@@ -45,6 +50,9 @@ pub const LAYER_CAP: f32 = 3.0;
 pub const LAYER_FILL: f32 = 4.0;
 /// Shock cord: internal but never cut (too thin to cap).
 pub const LAYER_CORD: f32 = 5.0;
+/// An internal part that is part of the airframe's skin, a coupler: drawn exactly like the shell (body colour, cut away in
+/// Cutaway, a faint shell in X-ray, ghosted with it) but kept apart from it so an export without internals leaves it out.
+pub const LAYER_SKIN: f32 = 6.0;
 
 /// A far distance: no edge line.
 const NO_EDGE: [f32; 2] = [1.0e3, 1.0e3];
@@ -57,6 +65,8 @@ pub struct Tag {
     pub system: f32,
     pub layer: f32,
     pub explode: Vec3,
+    /// See [`GpuVertex::owner`].
+    pub owner: f32,
 }
 
 /// A growing triangle list with the current [`Tag`].
@@ -68,7 +78,7 @@ pub struct Sink {
 
 impl Sink {
     fn tag(&self) -> Tag {
-        self.tag.unwrap_or(Tag { state: 0.0, material: 0.0, system: 0.0, layer: LAYER_SHELL, explode: Vec3::ZERO })
+        self.tag.unwrap_or(Tag { state: 0.0, material: 0.0, system: 0.0, layer: LAYER_SHELL, explode: Vec3::ZERO, owner: 0.0 })
     }
 
     fn vertex(&self, p: Vec3, n: Vec3, edge: [f32; 2]) -> GpuVertex {
@@ -82,6 +92,7 @@ impl Sink {
             material: t.material,
             system: t.system,
             layer: t.layer,
+            owner: t.owner,
         }
     }
 

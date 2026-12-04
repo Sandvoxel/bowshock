@@ -14,7 +14,7 @@ fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
     let started = Instant::now();
     let result = Arc::new(bowshock_sim::simulate(&input));
     let revision = state.stamp(ctx, &spec);
-    state.finished(Done { flight: id, ticket, spec, revision, delay, dt: input.dt, outcome: Ok((result, started.elapsed())) });
+    state.finished(Done { flight: id, ticket, spec, revision, flat_ground: false, delay, dt: input.dt, outcome: Ok((result, started.elapsed())) });
 }
 
 fn named<'a>(state: &'a State, name: &str) -> &'a Flight {
@@ -42,7 +42,7 @@ fn run_report_fills_as_flights_land() {
         let (input, delay) = flight::prepare(app.ctx(), &spec).expect("the example flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         let revision = state.stamp(app.ctx(), &spec);
-        let done = Done { flight: *id, ticket, spec, revision, delay, dt: input.dt, outcome: Ok((result, Duration::ZERO)) };
+        let done = Done { flight: *id, ticket, spec, revision, flat_ground: false, delay, dt: input.dt, outcome: Ok((result, Duration::ZERO)) };
         state.update(Message::Done(Box::new(done)), app.ctx_mut());
         let report = app.ctx().run.as_ref().unwrap();
         assert_eq!(report.pending, ids.len() - n - 1);
@@ -172,8 +172,16 @@ fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
     let _ = state.launch(id, app.ctx());
     let spec = state.flight(id).unwrap().spec.clone();
     let (input, delay) = flight::prepare(app.ctx(), &spec).unwrap();
-    let late =
-        Done { flight: id, ticket: old, spec, revision: 0, delay, dt: input.dt, outcome: Ok((Arc::new(bowshock_sim::simulate(&input)), Duration::ZERO)) };
+    let late = Done {
+        flight: id,
+        ticket: old,
+        spec,
+        revision: 0,
+        flat_ground: false,
+        delay,
+        dt: input.dt,
+        outcome: Ok((Arc::new(bowshock_sim::simulate(&input)), Duration::ZERO)),
+    };
     state.finished(late);
     assert!(state.flight(id).unwrap().run.is_none() && state.flight(id).unwrap().running);
 
@@ -280,6 +288,84 @@ fn a_dispersion_study_scatters_landings_around_the_run_and_hides_when_the_run_ch
     fly(&mut state, app.ctx(), id);
     assert!(state.flight(id).unwrap().dispersion_of_run().is_none());
     assert!(state.shown.ground.tracks[0].scatter.is_empty());
+}
+
+/// Flies the dispersion study [`State::launch_dispersion`] started for flight `id` synchronously, the way the worker thread does,
+/// and delivers it.
+fn finish_study(state: &mut State, ctx: &Ctx, id: FlightId) {
+    let f = state.flight(id).unwrap();
+    let (ticket, spec) = (f.dispersion_ticket, f.spec.clone());
+    let (input, _) = flight::prepare(ctx, &spec).expect("the example flies");
+    let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
+    let revision = state.stamp(ctx, &spec);
+    state.dispersed(DispersionDone { flight: id, ticket, spec, revision, outcome: Ok(scatter_of(&study)) });
+}
+
+/// Run dispersion on a result that has gone stale flies the flight again with the study: a study only shows with the run it
+/// varies, so one flown on the new conditions around the old track was never drawn (the button seemed to do nothing).
+#[test]
+fn run_dispersion_flies_a_stale_result_again_so_the_study_is_drawn() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.primary();
+    state.update(Message::View(CentreView::Map), app.ctx_mut());
+    fly(&mut state, app.ctx(), id);
+    state.update(Message::Edit(Edit::Wind(6.0)), app.ctx_mut());
+
+    let _task = state.update(Message::Disperse, app.ctx_mut());
+    let f = state.flight(id).unwrap();
+    assert!(f.running && f.dispersing, "the stale result flies again with the study");
+    assert!(state.animating(), "the map's busy spinner turns while the study flies");
+
+    // The study lands first: it waits for the run it varies.
+    finish_study(&mut state, app.ctx(), id);
+    assert!(state.shown.ground.tracks[0].scatter.is_empty());
+    assert!(!state.animating());
+    fly(&mut state, app.ctx(), id);
+    assert!(state.flight(id).unwrap().dispersion_of_run().is_some());
+    assert_eq!(state.shown.ground.tracks[0].scatter.len(), flight::DISPERSION_RUNS);
+}
+
+/// The Map's Run dispersion studies the flight the map shows (the reference of the ticked flights): a selected flight that is
+/// not ticked is not on the map, so its study was never drawn.
+#[test]
+fn run_dispersion_studies_the_flight_on_the_map() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let (nominal, windy) = (named(&state, "Nominal").id, named(&state, "Windy").id);
+    fly(&mut state, app.ctx(), nominal);
+    state.update(Message::Click(windy), app.ctx_mut());
+    fly(&mut state, app.ctx(), windy);
+    assert_eq!((state.primary(), state.shown.ids.clone()), (windy, vec![nominal]), "Windy is selected, the map shows Nominal");
+
+    let _task = state.update(Message::Disperse, app.ctx_mut());
+    assert!(named(&state, "Nominal").dispersing && !named(&state, "Windy").dispersing);
+    finish_study(&mut state, app.ctx(), nominal);
+    assert_eq!(state.shown.ground.tracks[0].scatter.len(), flight::DISPERSION_RUNS);
+}
+
+/// A single click on a flight's name selects its row, and a double click still renames it: the name's double-click area used to
+/// take every press, so only a click beside the name selected the flight.
+#[test]
+fn a_click_on_a_flights_name_selects_it_and_a_double_click_renames_it() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let windy = named(&state, "Windy").id;
+    // What clicking Windy's name `n` times in a row publishes.
+    let clicks = |n: usize| -> Vec<Message> {
+        let mut ui = iced_test::simulator(left::view(&state, app.ctx()));
+        for _ in 0..n {
+            ui.click("Windy").expect("Windy's name is in the list");
+        }
+        ui.into_messages().collect()
+    };
+    let (once, twice) = (clicks(1), clicks(2));
+    assert!(matches!(once.as_slice(), [Message::Click(id)] if *id == windy), "{once:?}");
+    assert!(twice.iter().any(|m| matches!(m, Message::StartRename(id) if *id == windy)), "{twice:?}");
+    for message in once {
+        state.update(message, app.ctx_mut());
+    }
+    assert_eq!(state.primary(), windy);
 }
 
 #[test]
@@ -470,19 +556,19 @@ fn a_series_joins_only_with_the_same_unit_and_a_refusal_says_why() {
     assert_eq!(state.picker.as_ref().unwrap().mode, Mode::Add);
 
     // Ground distance is a length like altitude: it overlays.
-    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "ground_distance")), app.ctx_mut());
+    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "ground_distance", layout::Side::Left)), app.ctx_mut());
     assert_eq!(sources(&state)[0], ["altitude", "ground_distance"]);
     let group = state.shown.group.as_ref().unwrap();
     assert_eq!(group.panels[0].title, "Distance");
     // A speed does not: nothing changes, nothing is written, and the status strip says why.
     let revision = app.ctx().doc.revision();
-    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "vertical_velocity")), app.ctx_mut());
+    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "vertical_velocity", layout::Side::Left)), app.ctx_mut());
     assert_eq!(sources(&state)[0], ["altitude", "ground_distance"]);
     assert_eq!(app.ctx().doc.revision(), revision);
     let notice = app.ctx().notice.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
     assert!(notice.contains("Vertical velocity") && notice.contains("one y-axis"), "{notice}");
     // Toggling a source that is on the plot takes it off again.
-    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "ground_distance")), app.ctx_mut());
+    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "ground_distance", layout::Side::Left)), app.ctx_mut());
     assert_eq!(sources(&state)[0], ["altitude"]);
 }
 
@@ -559,7 +645,7 @@ fn the_layout_is_saved_with_the_file_and_loaded_back() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
     state.update(Message::Layout(LayoutEdit::Preset(Preset::Stability)), app.ctx_mut());
-    state.update(Message::Layout(LayoutEdit::ToggleSource(1, "stability_margin")), app.ctx_mut());
+    state.update(Message::Layout(LayoutEdit::ToggleSource(1, "stability_margin", layout::Side::Left)), app.ctx_mut());
     state.update(Message::Layout(LayoutEdit::AddPanel), app.ctx_mut());
     let layout = state.layout.clone();
 
@@ -610,7 +696,7 @@ fn undoing_closes_the_picker_and_a_flight_can_be_overlaid_with_several_sources()
     fly(&mut state, app.ctx(), windy);
     // Nominal starts ticked; tick Windy too.
     state.update(Message::Tick(windy), app.ctx_mut());
-    state.update(Message::Layout(LayoutEdit::ToggleSource(1, "air_speed")), app.ctx_mut());
+    state.update(Message::Layout(LayoutEdit::ToggleSource(1, "air_speed", layout::Side::Left)), app.ctx_mut());
     assert_eq!(sources(&state)[1], ["vertical_velocity", "air_speed"]);
     // Two flights and two sources: four lines, colour by flight, style by source.
     let group = state.shown.group.as_ref().unwrap();
@@ -1155,4 +1241,243 @@ fn a_dropped_stage_is_drawn_with_its_flight_and_the_header_toggle_hides_it() {
     state.select_only(ids_of(&state)[1]);
     state.update(Message::Ground(GroundMessage::Select(1)), app.ctx_mut());
     assert_eq!(state.selected_id(), id);
+}
+
+#[test]
+fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_cards_fold_and_unfold() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    assert_eq!(state.view, CentreView::Plots);
+    state.update(Message::View(CentreView::Map), app.ctx_mut());
+    let id = state.flights[0].id;
+    fly(&mut state, app.ctx(), id);
+    assert_eq!(state.view, CentreView::Map);
+    // Undo and redo (an outside change of the document) keep it too.
+    state.update(Message::AddFlight, app.ctx_mut());
+    app.ctx_mut().doc.undo();
+    state.sync(app.ctx(), false);
+    assert_eq!(state.view, CentreView::Map);
+
+    state.update(Message::ToggleCard(Card::Ascent), app.ctx_mut());
+    assert!(state.cards_closed.contains(&Card::Ascent));
+    state.update(Message::ToggleCard(Card::Ascent), app.ctx_mut());
+    assert!(state.cards_closed.is_empty());
+
+    state.update(Message::ConditionsOpen(false), app.ctx_mut());
+    state.update(Message::SummaryOpen(false), app.ctx_mut());
+    assert!(!state.conditions_open && !state.summary_open);
+}
+
+#[test]
+fn any_source_can_be_the_x_axis_and_a_right_axis_takes_another_unit() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.flights[0].id;
+    fly(&mut state, app.ctx(), id);
+    state.update(Message::Layout(LayoutEdit::XKey("total_velocity")), app.ctx_mut());
+    assert_eq!(app.ctx().doc.rocket().plot_layout().x_key.as_deref(), Some("total_velocity"));
+    assert_eq!(app.ctx().doc.undo_label(), Some("Set plot x axis"));
+    assert_eq!(state.shown.group.as_ref().unwrap().x.title(), "Total velocity · m/s");
+    // A preset keeps the x source; a PlotX choice replaces it.
+    state.update(Message::Layout(LayoutEdit::X(PlotX::Mach)), app.ctx_mut());
+    assert_eq!((state.layout.x, state.layout.x_key.clone()), (PlotX::Mach, None));
+    state.update(Message::Layout(LayoutEdit::X(PlotX::Time)), app.ctx_mut());
+
+    // A speed on the right of the altitude plot: a second axis, one undo step.
+    state.update(Message::Layout(LayoutEdit::ToggleSource(0, "total_velocity", layout::Side::Right)), app.ctx_mut());
+    assert_eq!(state.layout.panels[0].right, ["total_velocity"]);
+    let panel = &state.shown.group.as_ref().unwrap().panels[0];
+    let right = panel.right.as_ref().expect("a right axis");
+    assert_eq!((right.unit.as_str(), right.series.len()), ("m/s", 1));
+    app.ctx_mut().doc.undo();
+    state.sync(app.ctx(), false);
+    assert!(state.shown.group.as_ref().unwrap().panels[0].right.is_none());
+}
+
+#[test]
+fn plot_views_are_saved_in_the_document_applied_and_undone() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    state.update(Message::Layout(LayoutEdit::Preset(Preset::Forces)), app.ctx_mut());
+    let forces = state.layout.clone();
+    state.update(Message::StartSaveView, app.ctx_mut());
+    state.update(Message::ViewName("  Forces view ".into()), app.ctx_mut());
+    state.update(Message::CommitSaveView, app.ctx_mut());
+    assert!(state.naming_view.is_none());
+    let views = app.ctx().doc.rocket().plot_views().to_vec();
+    assert_eq!((views.len(), views[0].name.as_str()), (1, "Forces view"));
+    assert_eq!(app.ctx().doc.undo_label(), Some("Save plot view"));
+    // An empty name saves nothing.
+    state.update(Message::StartSaveView, app.ctx_mut());
+    state.update(Message::CommitSaveView, app.ctx_mut());
+    assert_eq!(app.ctx().doc.rocket().plot_views().len(), 1);
+
+    state.update(Message::Layout(LayoutEdit::Preset(Preset::Aerodynamics)), app.ctx_mut());
+    assert_ne!(state.layout, forces);
+    state.update(Message::ApplyView(0), app.ctx_mut());
+    assert_eq!(state.layout, forces);
+    assert_eq!(app.ctx().doc.undo_label(), Some("Apply plot view"));
+    app.ctx_mut().doc.undo();
+    state.sync(app.ctx(), false);
+    assert_ne!(state.layout, forces);
+
+    state.update(Message::DeleteView(0), app.ctx_mut());
+    assert!(app.ctx().doc.rocket().plot_views().is_empty());
+    app.ctx_mut().doc.undo();
+    assert_eq!(app.ctx().doc.rocket().plot_views().len(), 1);
+}
+
+#[test]
+fn the_replay_opens_at_its_own_time_and_steps_finely_and_by_event() {
+    use super::replay::ReplayMsg;
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.flights[0].id;
+    fly(&mut state, app.ctx(), id);
+    // A seek on the plots does not carry into a 3D view that is not showing.
+    state.update(Message::Seek(30.0), app.ctx_mut());
+    state.update(Message::View(CentreView::ThreeD), app.ctx_mut());
+    state.sync(app.ctx(), false);
+    assert_eq!(state.replay.t, 0.0);
+    // While it shows, a result number moves it.
+    state.update(Message::Seek(5.0), app.ctx_mut());
+    assert_eq!(state.replay.t, 5.0);
+    // The keys: a fine step, a coarse one, the next and previous event, home.
+    let key = |state: &State, ctx: &Ctx, named, shift| {
+        let modifiers = if shift { keyboard::Modifiers::SHIFT } else { keyboard::Modifiers::empty() };
+        state.on_key(&keyboard::Key::Named(named), modifiers, ctx)
+    };
+    use keyboard::key::Named;
+    let step = key(&state, app.ctx(), Named::ArrowRight, false).expect("a step");
+    state.update(step, app.ctx_mut());
+    assert!((state.replay.t - 5.1).abs() < 1e-9);
+    let back = key(&state, app.ctx(), Named::ArrowLeft, true).expect("a step back");
+    state.update(back, app.ctx_mut());
+    assert!((state.replay.t - 4.1).abs() < 1e-9);
+    let apogee = state.flights[0].run.as_ref().unwrap().result.summary.time_to_apogee;
+    state.update(Message::Replay(ReplayMsg::Event(true)), app.ctx_mut());
+    assert!((state.replay.t - apogee).abs() < 1e-6, "{} vs apogee {apogee}", state.replay.t);
+    state.update(Message::Replay(ReplayMsg::Event(false)), app.ctx_mut());
+    assert!(state.replay.t < apogee && state.replay.t > 0.0, "the burnout before it");
+    let home = key(&state, app.ctx(), Named::Home, false).expect("home");
+    state.update(home, app.ctx_mut());
+    assert_eq!(state.replay.t, 0.0);
+    // Away from the 3D view the keys are not the replay's.
+    state.update(Message::View(CentreView::Plots), app.ctx_mut());
+    assert!(key(&state, app.ctx(), Named::ArrowRight, false).is_none());
+}
+
+/// Satellite imagery follows the site and the setting: none in a session that neither downloads nor keeps a cache (tests, a
+/// headless drive), none at a site without a location or with Preferences > Satellite imagery off. A tile delivered as fetched
+/// lands under the map with its credit; a fetch for an earlier site is dropped. Nothing here touches the network.
+#[test]
+fn satellite_imagery_follows_the_site_and_the_setting() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    state.update(Message::View(CentreView::Map), app.ctx_mut());
+    let _ = state.refresh(app.ctx());
+    assert!(!state.imagery.is_on(), "a test session has no imagery");
+    // A session with a cache (as the windowed app has) but no location: still none.
+    app.ctx_mut().env.imagery_cache = Some(std::env::temp_dir().join(format!("bowshock-imagery-state-{}", std::process::id())));
+    state.update(Message::Edit(Edit::Latitude(None)), app.ctx_mut());
+    state.sync(app.ctx(), false);
+    let _ = state.refresh(app.ctx());
+    assert!(!state.imagery.is_on() && state.imagery_note(None).is_none());
+    // Cape Canaveral: the map asks for its tiles.
+    state.update(Message::Edit(Edit::Latitude(Some(28.61))), app.ctx_mut());
+    state.update(Message::Edit(Edit::Longitude(Some(-80.60))), app.ctx_mut());
+    state.sync(app.ctx(), false);
+    let _ = state.refresh(app.ctx());
+    assert!(state.imagery.is_on());
+    assert_eq!(state.imagery_note(None).as_deref(), Some("Loading satellite imagery…"));
+    let (x, y) = imagery::tile_xy(28.61, -80.60, 15);
+    let key = imagery::TileKey { z: 15, x: x as u32, y: y as u32 };
+    let tile = imagery::Outcome::Tile(imagery::Source::Usgs, imagery::Pixels(vec![90; (imagery::TILE_PX * imagery::TILE_PX * 4) as usize]));
+    state.update(Message::Imagery(state.imagery.serial() - 1, key, Some(tile.clone())), app.ctx_mut());
+    assert!(state.imagery.map_tiles().is_empty(), "a tile fetched for an earlier site is dropped");
+    state.update(Message::Imagery(state.imagery.serial(), key, Some(tile)), app.ctx_mut());
+    assert_eq!(state.imagery.map_tiles().len(), 1);
+    assert!(state.imagery_note(None).is_some_and(|n| n.starts_with("Imagery: USGS")));
+    // The map reports what it shows; the 3D view drapes the same site.
+    let region = ground_track::initial_region(&state.shown.ground, iced::Size::new(400.0, 300.0));
+    state.update(Message::Ground(GroundMessage::Region(region)), app.ctx_mut());
+    assert_eq!(state.imagery.map_region(), Some(region));
+    state.update(Message::View(CentreView::ThreeD), app.ctx_mut());
+    let _ = state.refresh(app.ctx());
+    assert!(state.imagery.ground().is_some());
+    // Switched off in Preferences: gone.
+    app.ctx_mut().satellite_imagery = false;
+    let _ = state.refresh(app.ctx());
+    assert!(!state.imagery.is_on() && state.imagery.map_tiles().is_empty() && state.imagery.ground().is_none());
+}
+
+/// A flight at a site with a location flies over its terrain once that has arrived, over flat ground before;
+/// the terrain's arrival makes a flat run stale; the flight lands on the terrain; `From terrain` takes the pad's height as the
+/// site altitude; the 3D replay lands its rig on the same ground. Terrain off brings flat ground back. No network.
+#[test]
+fn flights_land_on_the_sites_terrain_once_it_has_arrived() {
+    use bowshock_sim::terrain::Terrain;
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    app.ctx_mut().env.imagery_cache = Some(std::env::temp_dir().join(format!("bowshock-terrain-state-{}", std::process::id())));
+    let site = bowshock_model::Location { latitude: 39.75, longitude: -105.2 };
+    state.update(Message::Edit(Edit::Latitude(Some(site.latitude))), app.ctx_mut());
+    state.update(Message::Edit(Edit::Longitude(Some(site.longitude))), app.ctx_mut());
+    state.sync(app.ctx(), false);
+    let _ = state.refresh(app.ctx());
+    let id = state.selected_id();
+    let spec = state.flight(id).unwrap().spec.clone();
+    assert!(matches!(state.terrain_for(app.ctx(), &spec), (None, true)), "waiting for the terrain: flat ground for now");
+    fly(&mut state, app.ctx(), id);
+    let flat_stamp = state.stamp(app.ctx(), &spec);
+    assert!(!state.flight(id).unwrap().is_stale(flat_stamp));
+
+    // The terrain arrives: a slope rising 0.2 m per metre to the east, on a pad 1888 m up.
+    let slope = Arc::new(Terrain::sampled(1888.0, 20_000.0, |e, _| 0.2 * e));
+    state.update(Message::TerrainBuilt(terrain::site_key(site), Some(slope.clone())), app.ctx_mut());
+    assert!(state.flight(id).unwrap().is_stale(state.stamp(app.ctx(), &spec)), "a flat run goes stale when the terrain lands");
+    let (terrain, waiting) = state.terrain_for(app.ctx(), &spec);
+    assert!(!waiting && terrain.as_ref().is_some_and(|t| t.id() == slope.id()));
+
+    // Flown again it lands on the slope.
+    let (mut input, _) = flight::prepare(app.ctx(), &spec).unwrap();
+    input.terrain = terrain;
+    let result = bowshock_sim::simulate(&input);
+    let last = result.trajectory.samples.last().unwrap();
+    assert!((last.position[2] - 0.2 * last.position[0]).abs() < 0.01, "on the slope: {:?}", last.position);
+    let flat = state.flight(id).unwrap().run.as_ref().unwrap().result.summary.flight_time;
+    assert_ne!(result.summary.flight_time, flat);
+
+    // `From terrain`: the site altitude becomes the pad's height above sea level.
+    state.update(Message::SiteFromTerrain, app.ctx_mut());
+    state.sync(app.ctx(), false);
+    assert_eq!(state.flight(id).unwrap().spec.site_altitude, 1888.0);
+
+    // The 3D replay lands its rig on the same ground.
+    state.update(Message::View(CentreView::ThreeD), app.ctx_mut());
+    state.sync(app.ctx(), false);
+    assert_eq!(state.replay_terrain(app.ctx()).map(|t| t.id()), Some(slope.id()));
+    assert!(state.terrain_line(app.ctx()).is_some_and(|l| l.starts_with("Terrain: Mapzen")));
+
+    // Terrain off: flat ground again.
+    app.ctx_mut().terrain = false;
+    let spec = state.flight(id).unwrap().spec.clone();
+    assert!(matches!(state.terrain_for(app.ctx(), &spec), (None, false)));
+    assert!(state.replay_terrain(app.ctx()).is_none() && state.terrain_line(app.ctx()).is_none());
+}
+
+/// The load on each joint that opens in a run is worked out once and kept, and the summary has two rows for each (the charge, and
+/// what it asks of the pins).
+#[test]
+fn a_run_has_the_load_on_each_joint_that_opens_and_the_summary_shows_it() {
+    let app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.flight_ids()[0];
+    fly(&mut state, app.ctx(), id);
+    let run = state.flight(id).unwrap().run.as_ref().unwrap();
+    let loads = ejection::loads(run, app.ctx());
+    assert!(!loads.is_empty(), "the example's chute opens a joint");
+    assert!(loads.iter().all(|r| r.open_at > 0.0 && r.load.peak.is_finite() && r.load.peak >= 0.0));
+    assert!(std::rc::Rc::ptr_eq(&loads, &ejection::loads(run, app.ctx())), "kept for as long as the run lives");
+    assert_eq!(results::ejection_rows(run, app.ctx()).len(), 2 * loads.len());
 }

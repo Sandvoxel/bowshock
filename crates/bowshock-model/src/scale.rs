@@ -163,6 +163,7 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
             diameter: scale_opt(*diameter, f),
             role: *role,
         },
+        InternalKind::EjectionCharge { .. } => k.clone(),
     }
 }
 

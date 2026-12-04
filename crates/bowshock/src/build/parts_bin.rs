@@ -8,7 +8,9 @@
 //!   one that does not is a click: it attaches the part aft of the selection or at the best node ([`items`]). A second click on
 //!   the same row within [`DOUBLE_CLICK`] does not add another part: it focuses the inspector's first field
 //!   ([`INSPECTOR_FIRST_FIELD`]).
-//! * Motor rows list the motors that fit the selected (else first) motor mount; a click sets the active configuration's motor.
+//! * Motor rows list the motors that fit the selected (else first) motor mount that ThrustCurve.org still lists, ranked by what
+//!   the search text matches (`bowshock_motors::search`); a click sets the active configuration's motor. Every other filter, the
+//!   other sizes and the motor's curve and numbers are in the motor chooser, which the tab's *Open motor chooser…* button opens.
 //!   Preset rows add a saved assembly ([`presets`]); a right click on a user preset deletes it.
 //! * Keys: `/` focuses search, `X` / `Shift+X` cycle the symmetry count, and `1` to `7` switch category **only while the cursor is
 //!   over the bin**, so the viewport keeps `1` to `4` for its inside views everywhere else.
@@ -21,6 +23,7 @@ pub mod shelf;
 use std::time::{Duration, Instant};
 
 use bowshock_model::{AssemblyId, InternalKind, PartKind};
+use bowshock_motors::search::{self as motor_search, Filter, Query, Sort};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, canvas as canvas_widget, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Space};
 use iced::{keyboard, mouse, Background, Element, Fill, Point, Rectangle, Renderer, Task, Theme, Widget};
@@ -122,6 +125,8 @@ pub enum Message {
     AngleSnap(u8),
     /// The search text changed.
     Search(String),
+    /// The Motors tab's *Open motor chooser…* button: the chooser on the active configuration.
+    OpenChooser,
     /// `/`: focus the search field.
     FocusSearch,
     /// "Size to selection" toggled.
@@ -245,11 +250,21 @@ impl State {
             Category::Internal => from(structure_catalogue()),
             Category::Recovery => from(recovery_catalogue()),
             Category::Mass => from(mass_catalogue()),
-            Category::Motors => items::motor_mount(ctx.doc.rocket(), ctx.selection)
-                .map(|mount| items::fitting_motors(ctx.physics.motors(), &mount).into_iter().map(Item::Motor).collect())
-                .unwrap_or_default(),
+            Category::Motors => self.motors(ctx).into_iter().map(Item::Motor).collect(),
             Category::Presets => (0..self.presets.len()).map(Item::Preset).collect(),
         }
+    }
+
+    /// The motors of the Motors tab, best match of the search text first: the ones of the mount's bore that are still in production,
+    /// by impulse. (A search from another tab lists them the same way.)
+    fn motors(&self, ctx: &Ctx) -> Vec<usize> {
+        let Some(mount) = items::motor_mount(ctx.doc.rocket(), ctx.selection) else {
+            return Vec::new();
+        };
+        let db = ctx.physics.motors();
+        let candidates = items::candidate_motors(db, &mount, false);
+        let filter = Filter { hide_discontinued: true, ..Filter::default() };
+        motor_search::search(&db.motors, candidates, &Query::parse(&self.search), &filter, Sort::Impulse, |_| 0)
     }
 
     fn item(&self, id: RowId, ctx: &Ctx) -> Option<Item> {
@@ -282,7 +297,9 @@ impl State {
             }
             Item::Radial(..) => rocket.parts().is_empty().then(|| "Needs an airframe part to attach to".into()),
             Item::Internal(_, kind) => items::host_for(rocket, ctx.selection, items::zone_of(kind)).is_none().then(|| "Needs a body tube to go in".into()),
-            Item::Motor(_) => None,
+            Item::Motor(i) => {
+                items::motor_mount(rocket, ctx.selection).and_then(|mount| items::motor_problem(&ctx.physics.motors().motors[*i], &mount)).map(Into::into)
+            }
             Item::Preset(i) => self.presets[*i].preset.unavailable(rocket, ctx.selection).map(Into::into),
         }
     }
@@ -371,6 +388,7 @@ impl State {
                 }
             }
             Message::Search(s) => self.search = s,
+            Message::OpenChooser => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
             Message::FocusSearch => return iced::widget::operation::focus(SEARCH_ID),
             Message::SizeToSelection(on) => self.size_to_selection = on,
             Message::RowPress(_) | Message::BinPress if ctx.click_to_place && ctx.drag.in_hand() => {
@@ -522,10 +540,14 @@ impl State {
                 current = items::motor_mount(rocket, ctx.selection)
                     .and_then(|mount| rocket.active_configuration().slot(mount.id).and_then(|s| s.motor.as_ref()))
                     .is_some_and(|r| bowshock_sim::from_model::find_motor_index(ctx.physics.motors(), r) == Some(*i));
-                let whole = |metres: f64| num_scaled(metres, Quantity::Length, ctx.units, 0).0;
-                let (dia, length) = (whole(m.diameter), whole(m.length));
                 let impulse = with_unit_scaled(m.total_impulse(), Quantity::Impulse, ctx.units, 0);
-                (format!("Ø{dia} × {length} · {impulse}"), rows::motor_outline(), None)
+                let thrust = with_unit_scaled(m.average_thrust(), Quantity::Force, ctx.units, 0);
+                let mut line = format!("{impulse} · {thrust} · {:.1} s", m.burn_time());
+                // A motor not of the mount's bore (the tab lists every size, or a search found it) says what it is.
+                if items::motor_mount(rocket, ctx.selection).is_some_and(|mount| (m.diameter - mount.inner_diameter).abs() > 0.0006) {
+                    line = format!("Ø{} · {line}", num_scaled(m.diameter, Quantity::Length, ctx.units, 0).0);
+                }
+                (line, rows::motor_outline(), None)
             }
             Item::Preset(i) => {
                 let entry = &self.presets[*i];
@@ -550,7 +572,14 @@ impl State {
         } else {
             RowState::Idle
         };
-        RowView { id, name: self.name_of(item, ctx), size, sil, state, reason: reason.unwrap_or_default(), deletable }
+        let name = match item {
+            Item::Motor(i) => {
+                let m = &ctx.physics.motors().motors[*i];
+                format!("{} · {}", m.designation, m.manufacturer)
+            }
+            _ => self.name_of(item, ctx),
+        };
+        RowView { id, name, size, sil, state, reason: reason.unwrap_or_default(), deletable }
     }
 
     /// The rows to list: the category's, or with a search text every category's rows whose name matches.
@@ -560,8 +589,14 @@ impl State {
         categories
             .iter()
             .flat_map(|&c| self.items(c, ctx).into_iter().enumerate().map(move |(i, item)| (RowId::new(c, i), item)))
-            .filter(|(_, item)| needle.is_empty() || self.name_of(item, ctx).to_lowercase().contains(&needle))
+            // Motors were matched (and ranked) by the motor search already.
+            .filter(|(_, item)| needle.is_empty() || matches!(item, Item::Motor(_)) || self.name_of(item, ctx).to_lowercase().contains(&needle))
             .collect()
+    }
+
+    /// The Motors tab's one control under the search field: the button that opens the motor chooser (every filter, size and curve).
+    fn motor_controls<'a>() -> Element<'a, Message> {
+        button(text("Open motor chooser…").size(TEXT_LABEL).style(theme::colored(|t| t.accent))).padding([2.0, 0.0]).style(theme::ghost).on_press(Message::OpenChooser).boxed()
     }
 
     /// The bin: rail, header, the list, symmetry footer.
@@ -595,7 +630,7 @@ impl State {
                 ..iced::Padding::ZERO
             }),
         ];
-        let sizing = row![
+        let size_row = row![
             checkbox(self.size_to_selection)
                 .label("Size to selection")
                 .size(12)
@@ -607,6 +642,7 @@ impl State {
         ]
         .spacing(SPACE_1)
         .align_y(iced::Center);
+        let sizing: Element<'_, Message> = if self.category == Category::Motors { Self::motor_controls() } else { size_row.boxed() };
         let controls = container(column![search, sizing].spacing(SPACE_2)).padding([SPACE_1, theme::PAD_PANEL]);
 
         let mut rows: Vec<Element<'_, Message>> = Vec::new();
@@ -621,10 +657,11 @@ impl State {
             );
         }
         let empty = listed.is_empty().then(|| match self.category {
+            Category::Motors if items::motor_mount(rocket, ctx.selection).is_none() => "No motor mount. Add one under Internal.".to_string(),
             _ if searching => "No part matches".to_string(),
             Category::Motors => match items::motor_mount(rocket, ctx.selection) {
-                None => "No motor mount. Add one under Internal.".to_string(),
-                Some(m) => format!("No bundled motor fits Ø{} {}.", len(m.inner_diameter, ctx.units), len_unit(ctx.units)),
+                Some(m) => format!("No motor of Ø{} {} matches. The motor chooser lists other sizes.", len(m.inner_diameter, ctx.units), len_unit(ctx.units)),
+                None => String::new(),
             },
             _ => String::new(),
         });
@@ -863,6 +900,10 @@ fn internal_size(kind: &InternalKind, inner: Option<f64>, u: UnitSystem) -> Stri
         InternalKind::Streamer { length, width, .. } => format!("{} × {}", len(width, u), len(length, u)),
         InternalKind::ShockCord { length, .. } => format!("{} long", len(length, u)),
         InternalKind::MassComponent { mass, length, .. } => format!("{} · {}", with_unit_scaled(mass, Quantity::Mass, u, 0), len(length, u)),
+        InternalKind::EjectionCharge { ref setup } => {
+            let charge = setup.charge.map_or("auto".to_string(), |c| with_unit_scaled(c, Quantity::Mass, u, 1));
+            format!("{charge} · {}", setup.role.name().to_lowercase())
+        }
     }
 }
 
@@ -931,5 +972,67 @@ mod tests {
         // In a mixed set the lengths are inches and the mass kilograms in the same row.
         let mixed = u.with(crate::units::Family::Length, "in").with(crate::units::Family::Mass, "kg");
         assert_eq!(internal_size(&mass_catalogue()[4].1, None, mixed), "0.100 kg · 1.18");
+        // A charge says its grams (or auto) and its role.
+        let charge = recovery_catalogue().pop().unwrap().1;
+        assert_eq!(internal_size(&charge, None, u), "auto · primary");
+        let set = InternalKind::EjectionCharge { setup: bowshock_model::ChargeSetup { charge: Some(0.0026), ..Default::default() } };
+        assert_eq!(internal_size(&set, None, u), "2.6 g · primary");
+    }
+
+    #[test]
+    fn the_bin_offers_an_ejection_charge_that_goes_at_the_fore_end_of_the_forward_tube() {
+        let (name, kind) = recovery_catalogue().into_iter().last().unwrap();
+        assert_eq!(name, "Ejection charge");
+        assert!(matches!(&kind, InternalKind::EjectionCharge { setup } if *setup == bowshock_model::ChargeSetup::default()));
+        let mut r = bowshock_model::Rocket::default();
+        r.insert(0, axial_catalogue()[0].1.clone()).unwrap();
+        let tube = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let host = items::host_for(&r, crate::app::Selection::None, items::zone_of(&kind)).unwrap();
+        assert_eq!(host, tube);
+        let first = items::default_offset(&r, host, &kind);
+        assert_eq!(first, 0.0);
+        let id = r.attach_internal(host, first, kind.clone()).unwrap();
+        assert!(r.charge_setup(id).is_some());
+        assert!((items::default_offset(&r, host, &kind) - (0.6 - bowshock_model::CHARGE_LENGTH)).abs() < 1e-9, "the second goes aft");
+    }
+
+    /// An app with a rocket with a 38 mm motor mount, and a bin on its Motors tab.
+    fn motor_tab() -> (crate::app::App, State) {
+        use bowshock_model::NoseShape;
+        let mut app = crate::app::App::new();
+        app.ctx_mut().doc.edit("Build", |r| {
+            r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+            let tube = r.insert(1, PartKind::BodyTube { length: 0.9, diameter: 0.0762 }).unwrap();
+            r.attach_internal(tube, 0.5, InternalKind::InnerTube { outer_diameter: 0.040, thickness: 0.001, length: 0.34, motor_mount: true, overhang: 0.0 })
+                .unwrap();
+        });
+        app.sync();
+        let mut bin = State::from_env(&app.ctx().env);
+        let _ = bin.update(Message::Category(Category::Motors), app.ctx_mut());
+        (app, bin)
+    }
+
+    #[test]
+    fn the_motors_tab_ranks_a_search_and_lists_only_current_motors_of_the_bore() {
+        let (mut app, mut bin) = motor_tab();
+        let designations = |app: &crate::app::App, bin: &State| -> Vec<String> {
+            let db = app.ctx().physics.motors();
+            bin.motors(app.ctx()).into_iter().map(|i| db.motors[i].designation.clone()).collect()
+        };
+        assert!(!designations(&app, &bin).is_empty());
+        // By impulse, only motors of the bore that are still made.
+        let db = app.ctx().physics.motors().clone();
+        let rows = bin.motors(app.ctx());
+        assert!(rows.iter().all(|&i| (db.motors[i].diameter - 0.038).abs() < 0.001 && !db.motors[i].discontinued()));
+        assert!(rows.windows(2).all(|w| db.motors[w[0]].total_impulse() <= db.motors[w[1]].total_impulse()));
+        // A loosely typed designation of a motor of this bore is first; the 29 mm H128W does not fit a 38 mm bore.
+        let _ = bin.update(Message::Search("at j350".into()), app.ctx_mut());
+        assert_eq!(designations(&app, &bin).first().map(String::as_str), Some("J350W"));
+        let _ = bin.update(Message::Search("h128".into()), app.ctx_mut());
+        assert!(designations(&app, &bin).is_empty());
+        // The chooser is one click away, on the active configuration.
+        let active = app.ctx().doc.rocket().active_config_id();
+        let _ = bin.update(Message::OpenChooser, app.ctx_mut());
+        assert!(app.ctx().doc.rocket().configuration(active).is_some());
     }
 }

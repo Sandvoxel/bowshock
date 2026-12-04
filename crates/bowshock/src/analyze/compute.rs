@@ -317,6 +317,70 @@ pub struct Scatter {
     pub stats: MonteCarloStats,
     /// The nominal flight's landing (m).
     pub nominal_landing: [f64; 2],
+    /// Every other piece's dispersion (dropped stages, bodies released under recovery), in the order the runs first name them.
+    pub bodies: Vec<BodyScatter>,
+}
+
+/// The Monte Carlo of one piece that lands on its own: a dropped stage (`Booster`) or a body released under recovery.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BodyScatter {
+    /// The piece's name, as the flight names its branch.
+    pub name: String,
+    /// The nominal flight's branch of that name, `(t, east, north, altitude)` from its separation; empty when the nominal flight
+    /// has none.
+    pub nominal: Vec<(f64, f64, f64, f64)>,
+    /// Landing points `[east, north]` (m) of the runs that flew the piece.
+    pub landings: Vec<[f64; 2]>,
+    /// The landings' spread.
+    pub spread: Spread,
+}
+
+/// The spread of landing points, computed the way `bowshock_sim::monte_carlo` computes [`MonteCarloStats`]' landing fields.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Spread {
+    /// Mean landing point `[east, north]` (m).
+    pub mean: [f64; 2],
+    /// Standard deviations `[east, north]` (m).
+    pub std: [f64; 2],
+    /// 1-sigma ellipse semi-major axis (m).
+    pub ellipse_major: f64,
+    /// 1-sigma ellipse semi-minor axis (m).
+    pub ellipse_minor: f64,
+    /// Median distance of the landings from their mean (m), the circular error probable.
+    pub cep50: f64,
+}
+
+impl Spread {
+    /// The spread of `landings` (`[east, north]`, m); all zero for none.
+    pub fn of(landings: &[[f64; 2]]) -> Self {
+        if landings.is_empty() {
+            return Spread::default();
+        }
+        let n = landings.len() as f64;
+        let mean = |f: &dyn Fn(&[f64; 2]) -> f64| landings.iter().map(f).sum::<f64>() / n;
+        let mx = mean(&|l| l[0]);
+        let my = mean(&|l| l[1]);
+        let sxx = mean(&|l| (l[0] - mx).powi(2));
+        let syy = mean(&|l| (l[1] - my).powi(2));
+        let sxy = mean(&|l| (l[0] - mx) * (l[1] - my));
+        let half = 0.5 * (sxx + syy);
+        let rad = (0.25 * (sxx - syy).powi(2) + sxy * sxy).sqrt();
+        let mut dists: Vec<f64> = landings.iter().map(|l| (l[0] - mx).hypot(l[1] - my)).collect();
+        dists.sort_by(f64::total_cmp);
+        Spread {
+            mean: [mx, my],
+            std: [sxx.sqrt(), syy.sqrt()],
+            ellipse_major: (half + rad).max(0.0).sqrt(),
+            ellipse_minor: (half - rad).max(0.0).sqrt(),
+            cep50: dists[dists.len() / 2],
+        }
+    }
+}
+
+impl From<&MonteCarloStats> for Spread {
+    fn from(s: &MonteCarloStats) -> Self {
+        Spread { mean: s.landing_mean, std: s.landing_std, ellipse_major: s.ellipse_major, ellipse_minor: s.ellipse_minor, cep50: s.cep50 }
+    }
 }
 
 /// The result of one configuration.
@@ -548,12 +612,30 @@ fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, drag_tables: &
     }
     let nominal = simulate(&input);
     let mc = monte_carlo(&input, cond.runs.max(2), &dispersion());
+    let track = |samples: &[bowshock_sim::Sample]| -> Vec<(f64, f64, f64, f64)> { samples.iter().map(|s| (s.t, s.position[0], s.position[1], s.altitude)).collect() };
+    // Each other piece, grouped by name in the order the runs first name it.
+    let mut bodies: Vec<BodyScatter> = Vec::new();
+    for (name, landing) in mc.runs.iter().flat_map(|r| &r.bodies) {
+        match bodies.iter_mut().find(|b| &b.name == name) {
+            Some(b) => b.landings.push(*landing),
+            None => bodies.push(BodyScatter {
+                name: name.clone(),
+                nominal: nominal.branches.iter().find(|b| &b.name == name).map_or_else(Vec::new, |b| track(&b.trajectory.samples)),
+                landings: vec![*landing],
+                spread: Spread::default(),
+            }),
+        }
+    }
+    for b in &mut bodies {
+        b.spread = Spread::of(&b.landings);
+    }
     Some(Scatter {
-        nominal: nominal.trajectory.samples.iter().map(|s| (s.t, s.position[0], s.position[1], s.altitude)).collect(),
+        nominal: track(&nominal.trajectory.samples),
         nominal_landing: nominal.summary.landing_position,
         landings: mc.runs.iter().map(|r| r.landing).collect(),
         apogees: mc.runs.iter().map(|r| r.apogee).collect(),
         stats: mc.stats,
+        bodies,
     })
 }
 
@@ -1019,6 +1101,27 @@ mod tests {
         assert!(d.stats.apogee_mean > 500.0, "{}", d.stats.apogee_mean);
         assert!(d.apogees.iter().all(|a| (*a - d.stats.apogee_mean).abs() < 0.3 * d.stats.apogee_mean));
         assert!(!d.nominal.is_empty());
+        assert!(d.bodies.is_empty(), "the single-stage example releases no body: {:?}", d.bodies.iter().map(|b| &b.name).collect::<Vec<_>>());
+        // The spread of the main landings computed here is the simulator's.
+        let (ours, sim) = (Spread::of(&d.landings), Spread::from(&d.stats));
+        for (a, b) in [(ours.mean[0], sim.mean[0]), (ours.std[1], sim.std[1]), (ours.ellipse_major, sim.ellipse_major), (ours.cep50, sim.cep50)] {
+            assert!((a - b).abs() < 1e-9, "{a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn monte_carlo_of_a_two_stage_rocket_scatters_the_booster() {
+        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/two_stage.bowshock")).unwrap();
+        let jobs = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0;
+        let conditions = Conditions { runs: 12, ..Conditions::default() };
+        let out = compute(&Request { analysis: Analysis::Dispersion, method: Method::Extended, conditions, jobs, bands: Default::default(), cfd: None, drag_tables: Vec::new() });
+        let Data::Dispersion(Some(d)) = &out.runs[0].data else { panic!("the two-stage example flies") };
+        let booster = d.bodies.iter().find(|b| b.name == "Booster").unwrap_or_else(|| panic!("{:?}", d.bodies.iter().map(|b| &b.name).collect::<Vec<_>>()));
+        assert_eq!(booster.landings.len(), 12);
+        assert!(!booster.nominal.is_empty(), "the nominal flight drops the booster too");
+        let s = booster.spread;
+        assert!([s.mean[0], s.mean[1], s.std[0], s.std[1], s.ellipse_major, s.ellipse_minor, s.cep50].iter().all(|v| v.is_finite()), "{s:?}");
+        assert!(s.ellipse_major >= s.ellipse_minor && s.cep50 > 0.0, "{s:?}");
     }
 
     #[test]

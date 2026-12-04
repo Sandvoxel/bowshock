@@ -571,43 +571,49 @@ fn dispersion(run: &Run, d: Option<&super::compute::Scatter>, units: UnitSystem)
         let (v, u) = ui::readout(m, Quantity::Altitude, units);
         (v, u.to_string())
     };
-    let [e, n] = d.stats.landing_mean;
-    let dist = e.hypot(n);
-    let bearing = n.atan2(e).to_degrees();
-    let bearing = (90.0 - bearing).rem_euclid(360.0);
-    let (dv, du) = len(dist);
-    let (cep, cu) = len(d.stats.cep50);
-    let (major, mu) = len(d.stats.ellipse_major);
-    let (minor, _) = len(d.stats.ellipse_minor);
     let (am, au) = len(d.stats.apogee_mean);
     let (asd, _) = len(d.stats.apogee_std);
     let (amin, _) = len(d.stats.apogee_min);
     let (amax, _) = len(d.stats.apogee_max);
-    let (sde, _) = len(d.stats.landing_std[0]);
-    let (sdn, _) = len(d.stats.landing_std[1]);
-    Readout {
-        cursor: format!("{} runs", d.landings.len()),
-        sections: vec![
-            Section {
-                title: format!("Landing · {}", run.name),
-                rows: vec![
-                    Row::new("Mean distance", dv, du).big(),
-                    Row::new("Bearing", format!("{bearing:.0}"), "°"),
-                    Row::new("CEP 50 %", cep, cu),
-                    Row::new("Ellipse major", major, mu.clone()),
-                    Row::new("Ellipse minor", minor, mu),
-                    Row::new("σ east / north", format!("{sde} / {sdn}"), ""),
-                ],
-            },
-            Section {
-                title: "Apogee".into(),
-                rows: vec![
-                    Row::new("Mean", am, au.clone()).big(),
-                    Row::new("σ", asd, au.clone()),
-                    Row::new("Min", amin, au.clone()),
-                    Row::new("Max", amax, au),
-                ],
-            },
+    // The main flight's landing, then each other piece's.
+    let mut sections = vec![landing(format!("Landing · {}", run.name), &(&d.stats).into(), units)];
+    sections.extend(d.bodies.iter().map(|b| landing(format!("Landing · {}", b.name), &b.spread, units)));
+    sections.push(Section {
+        title: "Apogee".into(),
+        rows: vec![
+            Row::new("Mean", am, au.clone()).big(),
+            Row::new("σ", asd, au.clone()),
+            Row::new("Min", amin, au.clone()),
+            Row::new("Max", amax, au),
+        ],
+    });
+    Readout { cursor: format!("{} runs", d.landings.len()), sections }
+}
+
+/// The section `title` of a landing spread: mean distance and bearing from the pad, CEP, the 1-sigma ellipse and the
+/// east / north deviations, in `units`.
+fn landing(title: String, s: &super::compute::Spread, units: UnitSystem) -> Section {
+    let len = |m: f64| {
+        let (v, u) = ui::readout(m, Quantity::Altitude, units);
+        (v, u.to_string())
+    };
+    let [e, n] = s.mean;
+    let bearing = (90.0 - n.atan2(e).to_degrees()).rem_euclid(360.0);
+    let (dv, du) = len(e.hypot(n));
+    let (cep, cu) = len(s.cep50);
+    let (major, mu) = len(s.ellipse_major);
+    let (minor, _) = len(s.ellipse_minor);
+    let (sde, _) = len(s.std[0]);
+    let (sdn, _) = len(s.std[1]);
+    Section {
+        title,
+        rows: vec![
+            Row::new("Mean distance", dv, du).big(),
+            Row::new("Bearing", format!("{bearing:.0}"), "°"),
+            Row::new("CEP 50 %", cep, cu),
+            Row::new("Ellipse major", major, mu.clone()),
+            Row::new("Ellipse minor", minor, mu),
+            Row::new("σ east / north", format!("{sde} / {sdn}"), ""),
         ],
     }
 }

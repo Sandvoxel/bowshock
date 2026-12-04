@@ -201,6 +201,22 @@ fn configuration_commands_undo_and_the_status_values_follow_the_document() {
     assert!(app.ctx.notice.is_some());
 }
 
+/// *Edit* on a configuration makes it current and opens the motor picker on it; Escape closes the picker.
+#[test]
+fn edit_on_a_configuration_makes_it_current_and_opens_the_picker_on_it() {
+    use crate::chrome::Message as Chrome;
+    let mut app = App::with_example();
+    let first = app.ctx.doc.rocket().active_config_id();
+    app.update(Message::Chrome(Chrome::DuplicateConfig));
+    assert_ne!(app.ctx.doc.rocket().active_config_id(), first);
+    app.update(Message::Chrome(Chrome::EditConfig(first)));
+    assert_eq!(app.ctx.doc.rocket().active_config_id(), first);
+    assert!(app.chrome.overlay(&app.ctx).is_some(), "the motor picker is showing");
+    // Escape is the app's Cancel; the open chooser takes the screen and closes on it.
+    app.update(Message::Cancel);
+    assert!(app.chrome.overlay(&app.ctx).is_none());
+}
+
 /// The Simulate button (and F5) flies every flight, not just the selected one, and leaves the screen where it was.
 #[test]
 fn run_flies_every_flight() {

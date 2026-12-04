@@ -228,6 +228,32 @@ fn a_stage_override_with_subcomponents_sets_the_stage_total() {
 }
 
 #[test]
+fn a_generic_mass_named_as_avionics_is_the_flight_computer() {
+    let mass = |name: &str, kind: &str| {
+        format!("<masscomponent><name>{name}</name><packedlength>0.05</packedlength><mass>0.3</mass><masscomponenttype>{kind}</masscomponenttype></masscomponent>")
+    };
+    let body = format!(
+        "{NOSE}<bodytube><name>t</name><length>0.5</length><radius>auto</radius><thickness>0.002</thickness><subcomponents>{}{}{}{}</subcomponents></bodytube>",
+        mass("Mass Component (Avionics)", "masscomponent"),
+        mass("Altimeter sled", "masscomponent"),
+        mass("Payload", "masscomponent"),
+        mass("Avionics battery", "battery"),
+    );
+    let imp = doc(&body);
+    let roles: Vec<crate::MassRole> = imp
+        .rocket
+        .internals()
+        .iter()
+        .filter_map(|p| match p.kind {
+            InternalKind::MassComponent { role, .. } => Some(role),
+            _ => None,
+        })
+        .collect();
+    use crate::MassRole::{Altimeter, Battery, Generic};
+    assert_eq!(roles, vec![Altimeter, Altimeter, Generic, Battery], "the type wins over the name");
+}
+
+#[test]
 fn a_drag_override_is_imported() {
     let xml = format!(
         "<openrocket><rocket><name>t</name><subcomponents><stage><name>s</name><subcomponents>{NOSE}\
@@ -470,6 +496,25 @@ fn a_motor_reaching_past_a_stage_joint_is_tucked_in() {
     let upper = imp.rocket.motor_mounts()[0];
     close(upper.motor_aft_station, imp.rocket.stations()[2], 1e-9);
     assert!(imp.warnings.iter().any(|w| w.contains("3.0 mm past a stage joint")), "{:?}", imp.warnings);
+}
+
+#[test]
+fn a_motor_mount_sticking_out_of_the_tube_keeps_its_place() {
+    // OpenRocket allows an inner tube past the ends of its parent: placed from the bottom with +40 mm it hangs out of the back, and
+    // from the top with -30 mm it runs up out of the front.
+    let xml = format!(
+        "<openrocket><rocket><name>t</name><subcomponents><stage><name>s</name><subcomponents>{NOSE}\
+         <bodytube><name>a</name><length>0.5</length><radius>auto</radius><thickness>0.001</thickness><subcomponents>\
+         <innertube><name>out the back</name><axialoffset method=\"bottom\">0.04</axialoffset><length>0.2</length><outerradius>0.015</outerradius><thickness>0.001</thickness><motormount><overhang>0.0</overhang></motormount></innertube>\
+         <innertube><name>out the front</name><axialoffset method=\"top\">-0.03</axialoffset><length>0.1</length><outerradius>0.01</outerradius><thickness>0.001</thickness></innertube>\
+         </subcomponents></bodytube></subcomponents></stage></subcomponents></rocket></openrocket>"
+    );
+    let r = import(xml.as_bytes()).unwrap().rocket;
+    let (tube_fore, tube_aft) = r.part_span(part_id(&r, "a")).unwrap();
+    let (back, front) = (part_id(&r, "out the back"), part_id(&r, "out the front"));
+    close(r.part_span(back).unwrap().1, tube_aft + 0.04, 1e-12);
+    close(r.part_span(front).unwrap().0, tube_fore - 0.03, 1e-12);
+    close(r.motor_mounts()[0].aft_station, tube_aft + 0.04, 1e-12);
 }
 
 #[test]

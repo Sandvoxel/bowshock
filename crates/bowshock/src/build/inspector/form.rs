@@ -17,7 +17,7 @@ use crate::widgets::field::{labeled, select, LABEL_W};
 use crate::widgets::unit_input::{unit_input, Badge, State, UnitInput};
 use bowshock_model::{Dim, FieldRef};
 use iced::widget::Id;
-use iced::widget::{column, container, mouse_area, row, text, tooltip, Space};
+use iced::widget::{column, container, row, text, tooltip, Space};
 use iced::{Element, Fill, Widget};
 
 /// An option of a select: the value and what the menu shows.
@@ -214,7 +214,7 @@ impl<'a> Form<'a> {
     }
 
     /// A value that follows its parent until typed: `AUTO` while it does, a plain field otherwise. Right-click on an explicit
-    /// value puts it back to automatic (`reset`).
+    /// value keeps an inactive `AUTO` badge; clicking it puts the field back to automatic (`reset`).
     pub fn auto_or(&self, label: &'static str, value: f64, quantity: Quantity, field: Field, auto: bool, reset: Message) -> Element<'a, Message> {
         let input = self.base(label, value, quantity, field);
         if auto {
@@ -222,14 +222,13 @@ impl<'a> Form<'a> {
             let input = if self.is_pick_target(field) { input } else { input.state(State::Auto) };
             self.finish(input, field)
         } else {
-            let element: Element<'a, Message> = self.finish(input.hint("Right-click for auto"), field);
-            mouse_area(element).on_right_press(reset).boxed()
+            self.finish(input.state(State::AutoOff).on_badge(reset), field)
         }
     }
 
-    /// An overridden value: `warn` with `OVR`.
+    /// An overridden value: `warn` with `OVR`; clicking the badge clears the override.
     pub fn overridden(&self, label: &'static str, value: f64, quantity: Quantity, field: Field) -> Element<'a, Message> {
-        self.base(label, value, quantity, field).state(State::Override).into()
+        self.base(label, value, quantity, field).state(State::Override).on_badge(Message::ClearOverride(field)).into()
     }
 
     /// A field stored per configuration: the `PER CONFIG` badge.

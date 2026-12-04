@@ -147,7 +147,7 @@ impl Overlay<'_> {
 
     pub(super) fn hover_at(&self, at: Point, size: Size, modifiers: keyboard::Modifiers) -> Hover {
         if let Some(h) = self.handle_at(at, size, modifiers) {
-            return Hover::Handle(h.spec.dim);
+            return Hover::Handle(h.spec.dim, handles::cursor(&h));
         }
         pick::pick_inside(self.rocket, &self.camera, at, size, self.shown_inside()).map_or(Hover::None, |p| Hover::Part(p.id()))
     }

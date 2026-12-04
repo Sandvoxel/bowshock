@@ -1,9 +1,9 @@
 use super::super::handles::{self, Placed};
-use super::{BRACKET, BRACKET_GAP, CIRCLE, GLYPH_EM, SQUARE};
+use super::{BRACKET, BRACKET_GAP, CHEVRON, CHEVRON_GAP, CIRCLE, GLYPH_EM, SQUARE};
 use crate::theme::MONO;
 use crate::tokens::{Tokens, TEXT_LABEL};
 use bowshock_model::Dim;
-use iced::widget::canvas::{Frame, LineDash, Path, Stroke, Text};
+use iced::widget::canvas::{Frame, LineCap, LineDash, LineJoin, Path, Stroke, Text};
 use iced::{alignment, Color, Point, Rectangle, Size, Vector};
 
 pub(super) fn bounds(points: &[Point]) -> Rectangle {
@@ -150,6 +150,8 @@ pub(super) fn dashed(frame: &mut Frame, a: Point, b: Point, color: Color, dotted
     frame.stroke(&Path::line(a, b), Stroke { line_dash: LineDash { segments, offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) });
 }
 
+/// A handle: its square or circle with a chevron beyond each side along every direction it drags, so the way it moves on screen
+/// (the projected axis of its dimension in this camera) reads at a glance.
 pub(super) fn handle_shape(frame: &mut Frame, t: &Tokens, p: &Placed, active: bool, hovered: bool) {
     let stroke = Stroke::default().with_color(t.accent).with_width(1.5);
     let fill = if active {
@@ -159,7 +161,13 @@ pub(super) fn handle_shape(frame: &mut Frame, t: &Tokens, p: &Placed, active: bo
     } else {
         t.bg_000
     };
-    if handles::is_circle(p.spec.kind) {
+    let circle = handles::is_circle(p.spec.kind);
+    for dir in handles::drag_dirs(p).into_iter().flatten() {
+        for sign in [1.0, -1.0] {
+            chevron(frame, t, p.at, dir * sign, circle);
+        }
+    }
+    if circle {
         let path = Path::circle(p.at, CIRCLE / 2.0);
         frame.fill(&path, fill);
         frame.stroke(&path, stroke);
@@ -168,6 +176,23 @@ pub(super) fn handle_shape(frame: &mut Frame, t: &Tokens, p: &Placed, active: bo
         frame.fill_rectangle(corner, Size::new(SQUARE, SQUARE), fill);
         frame.stroke_rectangle(corner, Size::new(SQUARE, SQUARE), stroke);
     }
+}
+
+/// One chevron just outside a handle centred on `at`, pointing along unit `dir` (a right-angle head of [`CHEVRON`] px legs, on a
+/// panel-coloured halo so it reads over the model).
+fn chevron(frame: &mut Frame, t: &Tokens, at: Point, dir: Vector, circle: bool) {
+    // Distance from the centre to the handle's edge along `dir`: the radius, or where the ray leaves the square.
+    let edge = if circle { CIRCLE / 2.0 } else { SQUARE / 2.0 / dir.x.abs().max(dir.y.abs()).max(1e-3) };
+    let tip = at + dir * (edge + CHEVRON_GAP + CHEVRON);
+    let side = Vector::new(-dir.y, dir.x);
+    let head = Path::new(|p| {
+        p.move_to(tip - dir * CHEVRON + side * CHEVRON);
+        p.line_to(tip);
+        p.line_to(tip - dir * CHEVRON - side * CHEVRON);
+    });
+    let round = |s: Stroke<'static>| Stroke { line_cap: LineCap::Round, line_join: LineJoin::Round, ..s };
+    frame.stroke(&head, round(Stroke::default().with_color(t.bg_000.scale_alpha(0.85)).with_width(3.5)));
+    frame.stroke(&head, round(Stroke::default().with_color(t.accent).with_width(1.5)));
 }
 
 /// An arrowhead at `tip` pointing along unit `dir`.

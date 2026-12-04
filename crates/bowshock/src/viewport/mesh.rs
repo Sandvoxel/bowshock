@@ -10,14 +10,14 @@ use std::f32::consts::PI;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bowshock_model::{AssemblyDef, InternalKind, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System};
+use bowshock_model::{AssemblyDef, InternalKind, InternalPart, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System, CHARGE_LENGTH};
 use bowshock_motors::MotorDb;
 use glam::{Vec2, Vec3};
 
 use super::assembly::{self, Origin};
 use super::radial::{self, Placement};
 use super::scene::{GHOST, HOVERED, NORMAL, SELECTED};
-use super::solids::{GpuVertex, Sink, Tag, LAYER_CAP, LAYER_CORD, LAYER_FILL, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
+use super::solids::{GpuVertex, Sink, Tag, LAYER_CAP, LAYER_CORD, LAYER_FILL, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
 /// Segments around the axis of the airframe's surfaces.
 const SEGMENTS: usize = 64;
@@ -31,6 +31,12 @@ const MIN_WALL: f32 = 0.0005;
 /// How far (metres) a part's end faces are set inside its ends, so the faces of stacked parts and of whatever sits flush
 /// with an end never share a plane.
 const END_SET: f32 = 0.00015;
+/// Half-height of an avionics, battery or tracker box, as a fraction of its half-width (the part's drawn radius).
+const BOX_ASPECT: f32 = 0.6;
+/// How far the packed shock cord's zigzag swings either side of the axis, as a fraction of the part's drawn radius.
+const CORD_SWING: f32 = 0.7;
+/// Radius (metres) of the shock cord's strands.
+const CORD_RADIUS: f32 = 0.0015;
 
 /// The part of the cutaway that is removed: a wedge about the axis, `span` wide, centred on direction `centre` in the XY plane
 /// (an angle from +X towards +Y). The default is the left half, which faces the home view and the side-on profile: the cut
@@ -260,6 +266,7 @@ impl Builder {
             system,
             layer: if structure { LAYER_CAP } else { LAYER_FILL },
             explode: self.caps.tag.map_or(Vec3::ZERO, |t| t.explode),
+            owner: self.caps.tag.map_or(0.0, |t| t.owner),
         });
         for (e, n) in self.cap_planes() {
             let (t0, t1) = section.range(e);
@@ -273,7 +280,8 @@ impl Builder {
 
     /// Cap faces of a shell part: the wall between its outer and inner profile.
     fn cap_shell(&mut self, profile: &[(f32, f32)], inner: &[f32], state: f32) {
-        self.caps.tag = Some(Tag { state, material: 0.0, system: 0.0, layer: LAYER_CAP, explode: self.caps.tag.map_or(Vec3::ZERO, |t| t.explode) });
+        let (explode, owner) = self.caps.tag.map_or((Vec3::ZERO, 0.0), |t| (t.explode, t.owner));
+        self.caps.tag = Some(Tag { state, material: 0.0, system: 0.0, layer: LAYER_CAP, explode, owner });
         for (e, n) in self.cap_planes() {
             let p = |z: f32, t: f32| Vec3::new(e.x * t, e.y * t, z);
             for i in 0..profile.len().saturating_sub(1) {
@@ -366,6 +374,18 @@ pub fn exploded_rows(items: &[ExplodedItem], rmax: f32) -> Vec<f32> {
     y
 }
 
+/// The radii `(outer, inner)` internal part `part` of `rocket` is drawn with: its resolved ones, held a hair inside the
+/// parent's bore. `None` if it is not an internal part of `rocket`.
+fn drawn_radii(rocket: &Rocket, part: &InternalPart) -> Option<(f32, f32)> {
+    let res = rocket.resolved(part.id)?;
+    let (od, id_) = (res.outer_diameter as f32, res.inner_diameter as f32);
+    // Drawn a hair inside the parent's bore as it is drawn: a part as wide as the bore (a body tube that is its own motor mount,
+    // a coupler) would share the shell's surface and flicker against it.
+    let bore = rocket.part(part.parent).map_or(f32::INFINITY, |p| p.kind.radius_at(part.offset) as f32 - (p.thickness as f32).max(MIN_WALL));
+    let ro = (od / 2.0).min((bore - INSET).max(0.0));
+    Some((ro, (id_ / 2.0).min(ro)))
+}
+
 /// What an internal part is drawn as: `(length along the axis, outer radius of the drawn body, bore radius)`; `ro`/`ri` are its
 /// resolved outer and inner radii.
 fn drawn_extent(kind: &InternalKind, ro: f32, ri: f32) -> (f32, f32, f32) {
@@ -375,12 +395,38 @@ fn drawn_extent(kind: &InternalKind, ro: f32, ri: f32) -> (f32, f32, f32) {
         InternalKind::Bulkhead { thickness, .. } => (*thickness as f32, ro, 0.0),
         InternalKind::Coupler { length, .. } => (*length as f32, ro, ri),
         InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => (*packed_length as f32, ro, 0.0),
+        InternalKind::EjectionCharge { .. } => (CHARGE_LENGTH as f32, ro, 0.0),
         InternalKind::Streamer { width, .. } => (*width as f32, ro, 0.0),
         InternalKind::MassComponent { role, length, .. } => match role {
-            MassRole::Altimeter | MassRole::Battery | MassRole::Tracker => (*length as f32, ro * 0.6, 0.0),
+            MassRole::Altimeter | MassRole::Battery | MassRole::Tracker => (*length as f32, ro * BOX_ASPECT, 0.0),
             _ => (*length as f32, ro, 0.0),
         },
     }
+}
+
+/// The solid an internal part fills as it is drawn, in its own frame (its fore face at `z = 0`, on the axis), for picking it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum InternalShape {
+    /// A tube `length` long of radius `outer` with a hole of radius `bore` down it (0: a solid cylinder). The packed shock cord
+    /// is the cylinder its zigzag swings in.
+    Tube { length: f32, outer: f32, bore: f32 },
+    /// A box `length` long, `half_w` either side of the axis along X and `half_h` along Y (avionics, batteries, trackers).
+    Box { length: f32, half_w: f32, half_h: f32 },
+}
+
+/// The solid internal part `part` of `rocket` fills as it is drawn. An inner tube counts as solid: a loaded motor down its bore
+/// is drawn as part of it. `None` if it is not an internal part of `rocket`.
+pub(super) fn internal_shape(rocket: &Rocket, part: &InternalPart) -> Option<InternalShape> {
+    let (ro, ri) = drawn_radii(rocket, part)?;
+    let (length, top, bore) = drawn_extent(&part.kind, ro, ri);
+    Some(match part.kind {
+        InternalKind::ShockCord { .. } => InternalShape::Tube { length, outer: ro * CORD_SWING + CORD_RADIUS, bore: 0.0 },
+        InternalKind::MassComponent { role: MassRole::Altimeter | MassRole::Battery | MassRole::Tracker, .. } => {
+            InternalShape::Box { length, half_w: ro, half_h: top }
+        }
+        InternalKind::InnerTube { .. } => InternalShape::Tube { length, outer: top, bore: 0.0 },
+        _ => InternalShape::Tube { length, outer: top, bore },
+    })
 }
 
 impl Mesh {
@@ -491,14 +537,16 @@ impl Mesh {
             cut: marks.cut,
             lift: marks.flash.map(|(id, _, lift)| (id, lift)).filter(|&(_, lift)| lift > 0.0),
         };
-        // (id, station, explode dz, shell thickness) of each axial part as drawn (a ghost shifts the parts behind it).
-        let mut axial: Vec<(PartId, f64, f32)> = Vec::new();
+        // (id, station, explode dz, index in the stack: the owner of everything on and in it) of each axial part as drawn (a
+        // ghost shifts the parts behind it).
+        let mut axial: Vec<(PartId, f64, f32, f32)> = Vec::new();
         let mut z = 0.0f64;
         for (i, (id, kind, state)) in stack.iter().enumerate() {
             let explode = Vec3::new(0.0, 0.0, dz(i));
             let z0 = z as f32;
             let z1 = z0 + kind.length() as f32;
-            let tag = Tag { state: *state, material: 0.0, system: 0.0, layer: LAYER_SHELL, explode };
+            let owner = i as f32;
+            let tag = Tag { state: *state, material: 0.0, system: 0.0, layer: LAYER_SHELL, explode, owner };
             b.outer.tag = Some(tag);
             b.caps.tag = Some(tag);
             let start = b.marks();
@@ -541,21 +589,21 @@ impl Mesh {
                         // Set a hair inside the tube it enters, whose bore is now drawn.
                         let ro = ro - INSET;
                         let (za, zb) = if aft { (z1, z1 + len) } else { (z0 - len, z0) };
-                        b.inner.tag = Some(Tag { state: *state, material: 0.0, system: 0.0, layer: LAYER_INTERNAL, explode });
+                        b.inner.tag = Some(Tag { state: *state, material: 0.0, system: 0.0, layer: LAYER_INTERNAL, explode, owner });
                         b.inner.tube(ro, ri, za, zb, INNER_SEGMENTS);
                         b.cap_section(Section::Tube { outer: ro, inner: ri }, za, zb, 0.0, *state);
                     }
                 }
-                axial.push((*id, z, explode.z));
+                axial.push((*id, z, explode.z, owner));
             }
             b.bound(*id, start, explode);
             z += kind.length();
         }
-        let z_of = |id: PartId| axial.iter().find(|(a, ..)| *a == id).map(|&(_, z, dz)| (z, dz));
+        let z_of = |id: PartId| axial.iter().find(|(a, ..)| *a == id).map(|&(_, z, dz, owner)| (z, dz, owner));
 
         // Radial parts.
         let place = |b: &mut Builder, radial: &RadialPart, state: f32| {
-            let (Some((parent_z, parent_dz)), Some(base)) = (z_of(radial.parent), rocket.radial_base_radius(radial)) else {
+            let (Some((parent_z, parent_dz, owner)), Some(base)) = (z_of(radial.parent), rocket.radial_base_radius(radial)) else {
                 return;
             };
             let pull = if radial.kind.is_fin() { radial.kind.fin_span().unwrap_or(0.04) as f32 * 0.6 } else { 0.03 };
@@ -564,7 +612,7 @@ impl Mesh {
                 let own = radial.effective(index);
                 let (u, _) = radial::dirs(angle as f32);
                 let explode = Vec3::Z * parent_dz + u * pull;
-                b.outer.tag = Some(Tag { state, material: 1.0, system: 1.0, layer: LAYER_RADIAL, explode });
+                b.outer.tag = Some(Tag { state, material: 1.0, system: 1.0, layer: LAYER_RADIAL, explode, owner });
                 let at = Placement { z0: (parent_z + radial.offset) as f32, base: base as f32, angle: angle as f32, cant: own.cant as f32 };
                 let start = b.marks();
                 match &own.kind {
@@ -615,6 +663,8 @@ impl Mesh {
         struct Placed<'a> {
             part: &'a bowshock_model::InternalPart,
             parent_dz: f32,
+            /// See [`GpuVertex::owner`]: the parent's.
+            owner: f32,
             z0: f32,
             ro: f32,
             ri: f32,
@@ -626,22 +676,18 @@ impl Mesh {
             .internals()
             .iter()
             .filter_map(|part| {
-                let ((parent_z, parent_dz), res) = (z_of(part.parent)?, rocket.resolved(part.id)?);
+                let ((parent_z, parent_dz, owner), (ro, ri)) = (z_of(part.parent)?, drawn_radii(rocket, part)?);
                 let z0 = (parent_z + part.offset) as f32;
-                let (od, id_) = (res.outer_diameter as f32, res.inner_diameter as f32);
-                // Drawn a hair inside the parent's bore as it is drawn: a part as wide as the bore (a body tube that is its own
-                // motor mount, a coupler) would share the shell's surface and flicker against it.
-                let bore = rocket.part(part.parent).map_or(f32::INFINITY, |p| p.kind.radius_at(part.offset) as f32 - (p.thickness as f32).max(MIN_WALL));
-                let ro = (od / 2.0).min((bore - INSET).max(0.0));
-                let ri = (id_ / 2.0).min(ro);
                 let (len, top, hollow) = drawn_extent(&part.kind, ro, ri);
-                Some(Placed { part, parent_dz, z0, ro, ri, len, top, inner: hollow })
+                Some(Placed { part, parent_dz, owner, z0, ro, ri, len, top, inner: hollow })
             })
             .collect();
         struct Loaded {
             mount: PartId,
             parent: PartId,
             parent_dz: f32,
+            /// See [`GpuVertex::owner`]: the mount's parent's.
+            owner: f32,
             fore: f32,
             aft: f32,
             radius: f32,
@@ -652,7 +698,7 @@ impl Mesh {
                 let (Some(motor_ref), Some(mount)) = (&slot.motor, rocket.internal(slot.mount)) else {
                     continue;
                 };
-                let (Some(motor), Some((parent_z, parent_dz)), InternalKind::InnerTube { length, overhang, outer_diameter, thickness, .. }) =
+                let (Some(motor), Some((parent_z, parent_dz, owner)), InternalKind::InnerTube { length, overhang, outer_diameter, thickness, .. }) =
                     (bowshock_sim::from_model::find_motor(db, motor_ref), z_of(mount.parent), &mount.kind)
                 else {
                     continue;
@@ -660,7 +706,7 @@ impl Mesh {
                 let bore = (outer_diameter - 2.0 * thickness).max(0.0);
                 let radius = (motor.diameter.min(if bore > 0.0 { bore } else { motor.diameter }) / 2.0) as f32;
                 let aft = (parent_z + mount.offset + length + overhang) as f32;
-                loaded.push(Loaded { mount: mount.id, parent: mount.parent, parent_dz, fore: aft - motor.length as f32, aft, radius });
+                loaded.push(Loaded { mount: mount.id, parent: mount.parent, parent_dz, owner, fore: aft - motor.length as f32, aft, radius });
             }
         }
         let items: Vec<ExplodedItem> = placed
@@ -687,15 +733,18 @@ impl Mesh {
         let ys = exploded_rows(&items, rmax);
 
         for (p, &y) in placed.iter().zip(&ys) {
-            let Placed { part, parent_dz, z0, ro, ri, len, .. } = *p;
+            let Placed { part, parent_dz, owner, z0, ro, ri, len, .. } = *p;
             let state = state_of(part.id);
             let sys = system_slot(part.kind.system());
+            // Skin (a coupler) goes with the airframe's surfaces, drawn last and see-through in X-ray; every other internal part
+            // with the internal solids.
             let put = |b: &mut Builder, layer: f32, radius: f32, f: &dyn Fn(&mut Sink), section: Option<(Section, f32, f32)>| {
                 let explode = Vec3::new(0.0, y, parent_dz);
-                b.inner.tag = Some(Tag { state, material: 0.0, system: sys, layer, explode });
-                b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode });
+                b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode, owner });
                 let start = b.marks();
-                f(&mut b.inner);
+                let sink = if layer == LAYER_SKIN { &mut b.outer } else { &mut b.inner };
+                sink.tag = Some(Tag { state, material: 0.0, system: sys, layer, explode, owner });
+                f(sink);
                 if let Some((section, a, c)) = section {
                     b.cap_section(section, a, c, sys, state);
                 }
@@ -737,12 +786,25 @@ impl Mesh {
                     put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, z0, z0 + t, INNER_SEGMENTS), Some((Section::Cylinder(ro), z0, z0 + t)));
                 }
                 InternalKind::Coupler { length, .. } => {
-                    let l = *length as f32;
+                    // Part of the body: a shell like the tubes it joins (its wall, its bore, its end faces), cut away in
+                    // Cutaway and see-through in X-ray.
+                    let (l, outer, inner) = (*length as f32, ro - INSET, ri + INSET);
                     put(
                         &mut b,
-                        LAYER_INTERNAL,
+                        LAYER_SKIN,
                         ro,
-                        &|s| s.tube(ro - INSET, ri + INSET, z0, z0 + l, INNER_SEGMENTS),
+                        &|s| {
+                            let faces = Some((z0, z0 + l));
+                            s.revolve(&[(z0, outer), (z0 + l, outer)], SEGMENTS, faces);
+                            if inner > 0.0 {
+                                let wall = s.tag;
+                                s.tag = wall.map(|t| Tag { material: 2.0, ..t });
+                                s.revolve(&[(z0 + l, inner), (z0, inner)], SEGMENTS, None);
+                                s.tag = wall;
+                            }
+                            s.annulus(inner.max(0.0), outer, z0 + END_SET, false, SEGMENTS, None);
+                            s.annulus(inner.max(0.0), outer, z0 + l - END_SET, true, SEGMENTS, None);
+                        },
                         Some((Section::Tube { outer: ro, inner: ri }, z0, z0 + l)),
                     );
                 }
@@ -756,7 +818,7 @@ impl Mesh {
                 }
                 InternalKind::ShockCord { packed_length, .. } => {
                     let l = *packed_length as f32;
-                    let amp = ro * 0.7;
+                    let amp = ro * CORD_SWING;
                     put(
                         &mut b,
                         LAYER_CORD,
@@ -765,7 +827,7 @@ impl Mesh {
                             const ZIGS: usize = 16;
                             let pt = |i: usize| Vec3::new(0.0, if i.is_multiple_of(2) { -amp } else { amp }, z0 + l * i as f32 / ZIGS as f32);
                             for i in 0..ZIGS {
-                                s.segment(pt(i), pt(i + 1), 0.0015);
+                                s.segment(pt(i), pt(i + 1), CORD_RADIUS);
                             }
                         },
                         None,
@@ -775,22 +837,37 @@ impl Mesh {
                     let l = *length as f32;
                     match role {
                         MassRole::Altimeter | MassRole::Battery | MassRole::Tracker => {
-                            let (hw, hh) = (ro, ro * 0.6);
+                            let (hw, hh) = (ro, ro * BOX_ASPECT);
                             put(&mut b, LAYER_INTERNAL, hh, &|s| s.cuboid(hw, hh, z0, z0 + l), Some((Section::Box { half_w: hw, half_h: hh }, z0, z0 + l)));
                         }
                         _ => put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, z0, z0 + l, INNER_SEGMENTS), Some((Section::Cylinder(ro), z0, z0 + l))),
                     }
+                }
+                InternalKind::EjectionCharge { .. } => {
+                    // A short canister (its diameter already capped to the bore by `drawn_radii`) with a thin wire stub off its aft end.
+                    let l = CHARGE_LENGTH as f32;
+                    let stub = ro * 0.2;
+                    put(
+                        &mut b,
+                        LAYER_INTERNAL,
+                        ro,
+                        &|s| {
+                            s.tube(ro, 0.0, z0, z0 + l, INNER_SEGMENTS);
+                            s.segment(Vec3::new(0.0, 0.0, z0 + l), Vec3::new(0.0, 0.0, z0 + l + stub), CORD_RADIUS);
+                        },
+                        Some((Section::Cylinder(ro), z0, z0 + l)),
+                    );
                 }
             }
         }
 
         // The loaded motors of the active configuration.
         for (m, &y) in loaded.iter().zip(&ys[placed.len()..]) {
-            let Loaded { mount, parent_dz, fore, aft, radius, .. } = *m;
+            let Loaded { mount, parent_dz, owner, fore, aft, radius, .. } = *m;
             let state = state_of(mount);
             let explode = Vec3::new(0.0, y, parent_dz);
-            b.inner.tag = Some(Tag { state, material: 0.0, system: 2.0, layer: LAYER_INTERNAL, explode });
-            b.caps.tag = Some(Tag { state, material: 0.0, system: 2.0, layer: LAYER_FILL, explode });
+            b.inner.tag = Some(Tag { state, material: 0.0, system: 2.0, layer: LAYER_INTERNAL, explode, owner });
+            b.caps.tag = Some(Tag { state, material: 0.0, system: 2.0, layer: LAYER_FILL, explode, owner });
             // The case sits a hair inside the bore, set back from both ends, so it shares no surface with the mount or its
             // rings.
             b.inner.tube(radius - INSET, 0.0, fore + END_SET, aft - END_SET, INNER_SEGMENTS);
@@ -998,6 +1075,42 @@ mod tests {
     }
 
     #[test]
+    fn an_ejection_charge_is_a_recovery_canister_inside_its_parents_bore() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, tube()).unwrap();
+        let charge = rocket.attach_internal(tube_id, 0.1, InternalKind::EjectionCharge { setup: Default::default() }).unwrap();
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let b = mesh.part_bounds(charge).expect("meshed");
+        assert!(b.max.y > 0.0 && b.max.y <= 0.0081 && b.max.y < 0.05, "{b:?}");
+        let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
+        assert!(inner.iter().any(|v| v.system == 3.0));
+        assert!(inner.iter().all(|v| Vec3::new(v.position[0], v.position[1], 0.0).length() <= 0.05 + 1e-6));
+    }
+
+    #[test]
+    fn a_coupler_is_skin_drawn_with_the_airframe() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, tube()).unwrap();
+        let coupler = rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
+        assert!(inner.iter().all(|v| v.layer != LAYER_SKIN), "not among the internal solids");
+        let skin: Vec<&GpuVertex> = shell(&mesh).iter().filter(|v| v.layer == LAYER_SKIN).collect();
+        assert!(!skin.is_empty(), "with the airframe's surfaces, see-through in X-ray");
+        // Its wall, its bore (material 2) like a tube's, and edge lines at its ends; inside the tube's bore, at its stations.
+        assert!(skin.iter().any(|v| v.material == 2.0) && skin.iter().any(|v| v.edge[0] < 1e-6));
+        let r = skin.iter().map(|v| Vec3::new(v.position[0], v.position[1], 0.0).length()).fold(0.0f32, f32::max);
+        assert!(r < 0.05 - MIN_WALL + 1e-6, "{r}");
+        let (b, (fore, aft)) = (mesh.part_bounds(coupler).unwrap(), rocket.part_span(coupler).unwrap());
+        assert!((f64::from(b.min.z) - fore).abs() < 1e-4 && (f64::from(b.max.z) - aft).abs() < 1e-4, "{b:?} vs {fore}..{aft}");
+        // Its cut faces are hatched wall, like the shell's.
+        let caps = &mesh.vertices[mesh.caps.start as usize..mesh.caps.end as usize];
+        assert!(caps.iter().all(|v| v.layer == LAYER_CAP));
+    }
+
+    #[test]
     fn the_loaded_motor_fills_its_mount_and_sticks_out_by_the_overhang() {
         let mut rocket = Rocket::default();
         rocket.insert(0, nose()).unwrap();
@@ -1019,6 +1132,28 @@ mod tests {
         assert!((with.max.z - 0.72).abs() < 1e-5 && (without.max.z - 0.70).abs() < 1e-5);
         let case = with.vertices.iter().filter(|v| v.system == 2.0 && v.layer == LAYER_INTERNAL).map(|v| v.position[2]).fold(f32::MAX, f32::min);
         assert!(case <= 0.72 - motor.length as f32 + 1e-5);
+    }
+
+    #[test]
+    fn a_motor_mount_sticking_out_of_its_tube_is_drawn_beyond_it() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
+        let mount = rocket
+            .attach_internal(tube_id, 0.2, InternalKind::InnerTube { outer_diameter: 0.0545, thickness: 0.002, length: 0.28, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let (fore, aft) = (rocket.stations()[1], rocket.stations()[2]);
+        let inside = Mesh::from_rocket(&rocket, Marks::default());
+        assert!((f64::from(inside.part_bounds(mount).unwrap().max.z) - (fore + 0.48)).abs() < 1e-5);
+        // Out of the back by 40 mm: the part's bounds, and the mesh's, reach 40 mm behind the airframe.
+        rocket.move_internal(mount, tube_id, 0.5 - 0.28 + 0.04).unwrap();
+        let out = Mesh::from_rocket(&rocket, Marks::default());
+        let b = out.part_bounds(mount).unwrap();
+        assert!((f64::from(b.max.z) - (aft + 0.04)).abs() < 1e-5 && f64::from(out.max.z) > aft + 0.039, "{b:?} {:?}", out.max);
+        // Up out of the front by 60 mm, into the section ahead (the nose cone's base).
+        rocket.move_internal(mount, tube_id, -0.06).unwrap();
+        let up = Mesh::from_rocket(&rocket, Marks::default());
+        assert!((f64::from(up.part_bounds(mount).unwrap().min.z) - (fore - 0.06)).abs() < 1e-5);
     }
 
     #[test]

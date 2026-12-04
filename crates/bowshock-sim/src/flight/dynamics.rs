@@ -2,7 +2,7 @@ use super::descent::Body;
 use super::input::wind_in;
 use super::{Chute, Ctx, Diag, Flow, Mode, Props, State};
 use crate::aero::{axial_drag_multiplier, DragBreakdown, BODY_CROSSFLOW_CD};
-use crate::attitude::{dot, rotate, rotate_inv};
+use crate::attitude::{dot, from_axis, rotate, rotate_inv};
 use crate::roll::pitch_frequency;
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -28,7 +28,7 @@ impl Ctx<'_> {
     /// as it burns. Everything is moved to the common CG with the parallel-axis theorem.
     pub(super) fn mass_props(&self, t: f64, nsep: usize) -> Props {
         let (mut m, mut mx, mut mx2, mut i_long, mut i_rot) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        let (mut thrust, mut burning) = (0.0, false);
+        let (mut thrust, mut burning, mut left) = (0.0, false, 0.0);
         // Propellant flow `mdot` and its moments about the nozzle exit stations: sums of mdot, mdot x, mdot x^2.
         let (mut d0, mut d1, mut d2) = (0.0, 0.0, 0.0);
         for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
@@ -42,7 +42,9 @@ impl Ctx<'_> {
                 // A motor that has not lit (yet, or ever) is a full dead weight.
                 let tau = self.sched.ignition[k].map_or(-1.0, |ign| t - ign);
                 let c = &mo.curve;
-                let mm = c.mass(tau);
+                let burn = &self.burns[k];
+                let mm = burn.mass(c, tau);
+                left += (mm - (c.total_mass - c.propellant_mass)).max(0.0);
                 let xm = mo.cg_station();
                 m += mm;
                 mx += mm * xm;
@@ -57,7 +59,7 @@ impl Ctx<'_> {
                     burning = true;
                     thrust += raw * self.tw.thrust;
                 }
-                let impulse = c.total_impulse();
+                let impulse = burn.total;
                 if raw > 0.0 && impulse > 0.0 {
                     // Propellant burns in proportion to the impulse delivered (see `ThrustCurve::mass`).
                     let mdot = c.propellant_mass * raw / impulse;
@@ -69,7 +71,7 @@ impl Ctx<'_> {
             }
         }
         if m < 1e-3 {
-            return Props { mass: 1e-3, cg: 0.0, thrust, burning, i_long: 1e-9, i_rot: 1e-12, jet: 0.0 };
+            return Props { mass: 1e-3, cg: 0.0, thrust, burning, i_long: 1e-9, i_rot: 1e-12, jet: 0.0, propellant: left };
         }
         let cg = mx / m;
         // Parts that carry no inertia data fall back to a uniform rod over the flying stack and a solid cylinder of the reference
@@ -84,24 +86,12 @@ impl Ctx<'_> {
             }
         };
         let i_rot = if i_rot > 1e-12 { i_rot } else { 0.5 * m * (0.5 * self.input.vehicle.reference_diameter).powi(2) }.max(1e-12);
-        Props { mass: m, cg, thrust, burning, i_long, i_rot, jet: (d2 - 2.0 * cg * d1 + cg * cg * d0).max(0.0) }
+        Props { mass: m, cg, thrust, burning, i_long, i_rot, jet: (d2 - 2.0 * cg * d1 + cg * cg * d0).max(0.0), propellant: left }
     }
 
     /// Dry mass of the stages still flying with `nsep` dropped (kg), Monte Carlo scale included.
     pub(super) fn dry_total(&self, nsep: usize) -> f64 {
         self.input.vehicle.stages.iter().skip(nsep).map(|st| st.dry.mass * self.tw.mass).sum()
-    }
-
-    /// Propellant left in the motors of the stages still flying at time `t`.
-    pub(super) fn propellant(&self, t: f64, nsep: usize) -> f64 {
-        let mut left = 0.0;
-        for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
-            if let Some(mo) = &st.motor {
-                let tau = self.sched.ignition[k].map_or(-1.0, |ign| t - ign);
-                left += (mo.curve.mass(tau) - (mo.curve.total_mass - mo.curve.propellant_mass)).max(0.0);
-            }
-        }
-        left
     }
 
     /// Length of the stack that is still flying (m): the vehicle, cut at the aft end of stage `nsep` once stages are dropped.
@@ -139,7 +129,7 @@ impl Ctx<'_> {
                 *a += ci;
             }
         }
-        Diag { propellant: self.propellant(t, nsep), reynolds: flow.re_per_m * self.stack_length(nsep), ..d }
+        Diag { propellant: flow.p.propellant, reynolds: flow.re_per_m * self.stack_length(nsep), ..d }
     }
 
     /// Point mass: the axis follows the relative wind (or the rail), drag opposes the relative velocity.
@@ -229,6 +219,7 @@ impl Ctx<'_> {
             omega: [0.0; 3],
             stiff: 0.0,
             pitch_freq: 0.0,
+            q: from_axis(dir),
         }
     }
 
@@ -317,6 +308,7 @@ impl Ctx<'_> {
             omega: st.w,
             stiff,
             pitch_freq,
+            q: st.q,
         }
     }
 }

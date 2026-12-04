@@ -5,6 +5,7 @@ use crate::atmosphere::Atmosphere;
 use crate::flight::{build_aeros, run_with_bodies, Deploy, Launch, RecoveryDevice, SimInput, Tweaks, WindPoint};
 use crate::rng::Rng;
 use crate::vehicle::Vehicle;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// One point of a Mach sweep.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,7 +127,8 @@ pub struct MonteCarloRun {
     pub flight_time: f64,
     /// Ground-hit speed (m/s).
     pub ground_hit_velocity: f64,
-    /// Where each body released under recovery landed (see [`crate::flight::BranchKind::Body`]), by its name: `[east, north]` (m).
+    /// Where every other piece landed, by its name: each dropped stage ([`crate::flight::BranchKind::Stage`]) and each body
+    /// released under recovery ([`crate::flight::BranchKind::Body`]), `[east, north]` (m).
     pub bodies: Vec<(String, [f64; 2])>,
 }
 
@@ -215,18 +217,23 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
         })
         .collect();
 
+    // The runs are handed out one at a time, so the cores that finish first (the performance cores of a mixed CPU, or runs that
+    // land sooner) take more of them; every run is fixed by its case, so the result does not depend on who flew it.
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len().max(1));
-    let chunk = cases.len().div_ceil(threads).max(1);
-    let results: Vec<MonteCarloRun> = std::thread::scope(|s| {
-        let handles: Vec<_> = cases
-            .chunks(chunk)
-            .map(|part| {
-                let aeros = &aeros;
+    let next = AtomicUsize::new(0);
+    let mut flown: Vec<(usize, MonteCarloRun)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let (aeros, cases, next) = (&aeros, &cases, &next);
                 s.spawn(move || {
-                    part.iter()
-                        .map(|(launch, tw, recovery)| {
-                            let varied = SimInput { recovery: recovery.clone(), ..input.clone() };
-                            let r = run_with_bodies(&varied, launch, *tw, aeros);
+                    let (mut done, mut varied) = (Vec::new(), input.clone());
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some((launch, tw, recovery)) = cases.get(i) else { break };
+                        varied.recovery.clone_from(recovery);
+                        let r = run_with_bodies(&varied, launch, *tw, aeros);
+                        done.push((
+                            i,
                             MonteCarloRun {
                                 bodies: r.branches.iter().map(|b| (b.name.clone(), b.summary.landing_position)).collect(),
                                 landing: r.summary.landing_position,
@@ -234,14 +241,17 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                                 max_velocity: r.summary.max_velocity,
                                 flight_time: r.summary.flight_time,
                                 ground_hit_velocity: r.summary.ground_hit_velocity,
-                            }
-                        })
-                        .collect::<Vec<_>>()
+                            },
+                        ));
+                    }
+                    done
                 })
             })
             .collect();
         handles.into_iter().flat_map(|h| h.join().expect("monte carlo worker panicked")).collect()
     });
+    flown.sort_by_key(|(i, _)| *i);
+    let results: Vec<MonteCarloRun> = flown.into_iter().map(|(_, r)| r).collect();
     let stats = statistics(&results);
     MonteCarlo { runs: results, stats }
 }

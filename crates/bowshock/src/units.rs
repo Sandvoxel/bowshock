@@ -49,6 +49,8 @@ pub enum Quantity {
     Calibers,
     /// A plain number with no physical unit (drag coefficient, counts, exponents).
     Scalar,
+    /// A whole number (pin count, line count, run count): shown and committed as an integer, scrubbed in steps of one.
+    Count,
 }
 
 /// A display unit of a quantity: `si = value * to_si + offset`.
@@ -292,10 +294,11 @@ static ALTITUDE: [Unit; 4] = [unit("m", 1.0, 0), unit("ft", FOOT, 0), unit("km",
 static PERCENTAGE: [Unit; 1] = [unit("%", 0.01, 1)];
 static CALIBERS: [Unit; 1] = [unit("cal", 1.0, 2)];
 static SCALAR: [Unit; 1] = [unit("·", 1.0, 2)];
+static COUNT: [Unit; 1] = [unit("·", 1.0, 0)];
 static PRESSURE: [Unit; 2] = [unit("kPa", 1000.0, 2), unit("psi", 6_894.757_293_168, 2)];
 
 /// The number of [`Quantity`] variants (the size of the per-quantity override table).
-const QUANTITY_COUNT: usize = Quantity::Scalar as usize + 1;
+const QUANTITY_COUNT: usize = Quantity::Count as usize + 1;
 
 thread_local! {
     /// The unit the user picked for a quantity across the whole project (right-click on a unit chip), by `Quantity as usize`.
@@ -350,6 +353,7 @@ impl Quantity {
             Quantity::Percentage => &PERCENTAGE,
             Quantity::Calibers => &CALIBERS,
             Quantity::Scalar => &SCALAR,
+            Quantity::Count => &COUNT,
         }
     }
 
@@ -372,7 +376,7 @@ impl Quantity {
         let index = match self {
             Quantity::Area => [0, 1, 2, 3, 3][system.index(Family::Length)],
             Quantity::Roughness => usize::from(system.index(Family::Length) >= 3),
-            Quantity::Angle | Quantity::Time | Quantity::Percentage | Quantity::Calibers | Quantity::Scalar => 0,
+            Quantity::Angle | Quantity::Time | Quantity::Percentage | Quantity::Calibers | Quantity::Scalar | Quantity::Count => 0,
             _ => self.family().map_or(0, |f| system.index(f)),
         };
         &units[index.min(units.len() - 1)]
@@ -426,7 +430,7 @@ impl Quantity {
             Quantity::Pressure => &[("kpa", 0), ("PSI", 1)],
             Quantity::Percentage => &[("pct", 0)],
             Quantity::Calibers => &[("cals", 0), ("caliber", 0), ("calibers", 0)],
-            Quantity::Scalar => &[],
+            Quantity::Scalar | Quantity::Count => &[],
         }
     }
 }
@@ -945,7 +949,7 @@ pub fn formula_kind(quantity: Quantity) -> Option<bowshock_model::Kind> {
     match quantity {
         Quantity::Length => Some(bowshock_model::Kind::Length),
         Quantity::Angle => Some(bowshock_model::Kind::Angle),
-        Quantity::Scalar => Some(bowshock_model::Kind::Scalar),
+        Quantity::Scalar | Quantity::Count => Some(bowshock_model::Kind::Scalar),
         _ => None,
     }
 }

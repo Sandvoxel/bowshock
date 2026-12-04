@@ -29,6 +29,7 @@ mod db;
 mod motor;
 mod rasp;
 mod rse;
+pub mod search;
 mod store;
 pub mod thrustcurve;
 

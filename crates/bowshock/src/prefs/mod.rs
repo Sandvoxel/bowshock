@@ -126,6 +126,10 @@ pub enum Message {
     Select(Section),
     /// Appearance: dark (`true`) or light.
     Theme(bool),
+    /// Appearance: satellite imagery on (`true`) or off.
+    Imagery(bool),
+    /// Appearance: terrain on (`true`) or off.
+    Terrain(bool),
     /// Editor: parts are placed by clicking (`true`) or by dragging and dropping.
     Placing(bool),
     /// Units: the unit set.
@@ -209,6 +213,8 @@ impl State {
             Message::Select(section) => return self.go(section, ctx),
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::Placing(click) => ctx.set_click_to_place(click),
+            Message::Imagery(on) => ctx.set_satellite_imagery(on),
+            Message::Terrain(on) => ctx.set_terrain(on),
             Message::Units(units) => ctx.set_units(units),
             #[cfg(feature = "cfd")]
             Message::Solver(solver) => {

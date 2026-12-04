@@ -21,7 +21,7 @@ pub struct Target {
     pub label: String,
     /// The part it matches, if it is another part (the dotted guide runs to it).
     pub source: Option<PartId>,
-    /// 1 (other parts) to 4 (calibres); lower wins ties.
+    /// 0 (a motor mount flush with the ends of the tube it is in: always wins) or 1 (other parts) to 4 (calibres); lower wins ties.
     pub priority: u8,
 }
 
@@ -102,6 +102,15 @@ impl Rocket {
                         out.add(length, label, src, 1);
                     }
                 });
+                // A motor mount's end goes flush with the tube's end before anything else.
+                if let PartRef::Internal(p) = part {
+                    if let (true, Some((a, b))) = (matches!(p.kind, InternalKind::InnerTube { .. }), self.part_span(p.parent)) {
+                        let (flush, label) = if dim == Dim::ForeLength { (aft - a, "flush with tube fore") } else { (b - fore, "flush with tube aft") };
+                        if flush > 0.0 && matches!(dim, Dim::Length | Dim::ForeLength) {
+                            out.add(flush, label, Some(p.parent), 0);
+                        }
+                    }
+                }
                 if let PartRef::Internal(p) = part {
                     for o in self.internals_of(p.parent).filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
                         out.add(o.kind.extent(), format!("= {} length", o.display_name().to_lowercase()), Some(o.id), 2);
@@ -121,6 +130,13 @@ impl Rocket {
                     out.add(station - base, label.clone(), src, 1);
                     out.add(station - base - extent, label, src, 1);
                 });
+                // A motor mount sits flush with either end of its tube before it catches anything else.
+                if let (PartRef::Internal(p), Some(tube)) = (part, self.part(parent)) {
+                    if matches!(p.kind, InternalKind::InnerTube { .. }) {
+                        out.add(0.0, "flush with tube fore", Some(parent), 0);
+                        out.add(tube.kind.length() - extent, "flush with tube aft", Some(parent), 0);
+                    }
+                }
             }
             (Dim::Diameter | Dim::ForeDiameter, PartRef::Axial(_)) => {
                 let i = self.index_of(id).unwrap_or(0);
@@ -347,6 +363,26 @@ mod tests {
         let nose = r.parts()[0].id;
         let t = r.snap_targets(nose, Dim::Length);
         assert!(t.iter().any(|t| (t.value - 0.3).abs() < 1e-9 && t.label == "3 CAL" && t.priority == 4));
+    }
+
+    #[test]
+    fn a_motor_mount_has_flush_targets_at_both_tube_ends_that_come_first() {
+        let (mut r, booster, _, _) = rocket();
+        let mount = r
+            .attach_internal(booster, 0.05, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let flush = |dim| r.snap_targets(mount, dim).into_iter().filter(|t| t.priority == 0).map(|t| (t.value, t.label)).collect::<Vec<_>>();
+        // Position: fore edge on the tube's fore end (0), aft edge on its aft end (0.4 - 0.2).
+        let p = flush(Dim::Position);
+        assert!(p.iter().any(|(v, l)| v.abs() < 1e-12 && l.contains("tube fore")), "{p:?}");
+        assert!(p.iter().any(|(v, l)| (v - 0.2).abs() < 1e-12 && l.contains("tube aft")), "{p:?}");
+        assert_eq!(r.snap_targets(mount, Dim::Position)[0].priority, 0);
+        // Resizing: the aft end out to the tube's aft end (0.4 - 0.05), the fore end back to its fore end (0.25).
+        assert!(flush(Dim::Length).iter().any(|(v, _)| (v - 0.35).abs() < 1e-9));
+        assert!(flush(Dim::ForeLength).iter().any(|(v, _)| (v - 0.25).abs() < 1e-9));
+        // A ring is not a mount: no priority-0 targets.
+        let ring = r.attach_internal(booster, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        assert!(r.snap_targets(ring, Dim::Position).iter().all(|t| t.priority > 0));
     }
 
     #[test]

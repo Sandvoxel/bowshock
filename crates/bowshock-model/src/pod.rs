@@ -141,6 +141,7 @@ impl Rocket {
             formulas: Vec::new(),
             bands: crate::bands::StabilityBands::default(),
             plots: crate::flights::PlotLayout::default(),
+            plot_views: Vec::new(),
             cfd: crate::cfd::CfdStore::default(),
             separation_joints: std::collections::BTreeMap::new(),
             recovery: crate::recovery::RecoveryChoices::default(),

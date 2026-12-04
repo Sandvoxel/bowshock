@@ -234,18 +234,22 @@ pub const MAX_PLOT_PANELS: usize = 8;
 pub const MAX_PANEL_SOURCES: usize = 4;
 
 /// One plot of the Simulate screen: the data sources it draws, by stable key (`"altitude"`, `"mach"`, ...). The keys belong to the
-/// app's channel table; the model only stores them. The first source names the panel; every source of a panel has the same unit,
-/// because a plot has one y axis.
+/// app's channel table; the model only stores them. The first source names the panel; every source on one side of a panel has the
+/// same unit, because each side has one y axis: `sources` on the left, `right` (optional) on a second axis at the right.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlotPanel {
     /// Source keys, first is the panel's primary source. Never empty, never repeated, at most [`MAX_PANEL_SOURCES`].
     pub sources: Vec<String>,
+    /// Source keys drawn against a second y axis at the right. Never repeated, never one of `sources`, at most
+    /// [`MAX_PANEL_SOURCES`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub right: Vec<String>,
 }
 
 impl PlotPanel {
     /// A panel drawing `sources`.
     pub fn new<S: AsRef<str>>(sources: &[S]) -> PlotPanel {
-        PlotPanel { sources: sources.iter().map(|s| s.as_ref().to_string()).collect() }
+        PlotPanel { sources: sources.iter().map(|s| s.as_ref().to_string()).collect(), right: Vec::new() }
     }
 }
 
@@ -283,6 +287,9 @@ pub struct PlotLayout {
     /// What every panel draws along x (absent from files written before the choice existed: time).
     #[serde(default, skip_serializing_if = "PlotX::is_time")]
     pub x: PlotX,
+    /// Any data source (by key) along x instead of `x`; `None` plots against `x`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_key: Option<String>,
 }
 
 impl Default for PlotLayout {
@@ -290,6 +297,7 @@ impl Default for PlotLayout {
         PlotLayout {
             panels: vec![PlotPanel::new(&["altitude"]), PlotPanel::new(&["vertical_velocity"]), PlotPanel::new(&["vertical_acceleration"])],
             x: PlotX::Time,
+            x_key: None,
         }
     }
 }
@@ -302,6 +310,9 @@ impl PlotLayout {
             let mut seen = std::collections::HashSet::new();
             panel.sources.retain(|s| seen.insert(s.clone()));
             panel.sources.truncate(MAX_PANEL_SOURCES);
+            let mut seen: std::collections::HashSet<String> = panel.sources.iter().cloned().collect();
+            panel.right.retain(|s| seen.insert(s.clone()));
+            panel.right.truncate(MAX_PANEL_SOURCES);
         }
         self.panels.retain(|p| !p.sources.is_empty());
         self.panels.truncate(MAX_PLOT_PANELS);
@@ -312,6 +323,16 @@ impl PlotLayout {
         }
     }
 }
+
+/// A named plot layout the user saved to come back to (the Simulate plots' `Views` menu), stored in the document.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlotView {
+    pub name: String,
+    pub layout: PlotLayout,
+}
+
+/// Most saved plot views a document keeps.
+pub const MAX_PLOT_VIEWS: usize = 32;
 
 /// Whether `layout` is the default, so it need not be written to the file.
 pub(crate) fn plots_are_default(layout: &PlotLayout) -> bool {
@@ -329,9 +350,35 @@ impl Rocket {
         self.plots = layout.sanitized();
     }
 
-    /// Makes the plot layout valid (see [`PlotLayout::sanitized`]).
+    /// The saved plot views, in the order they were saved.
+    pub fn plot_views(&self) -> &[PlotView] {
+        &self.plot_views
+    }
+
+    /// Replaces the saved plot views: names are trimmed, a view without a name is dropped, of two with the same name the later
+    /// one is kept (in the earlier one's place), layouts are repaired, and at most [`MAX_PLOT_VIEWS`] are kept.
+    pub fn set_plot_views(&mut self, views: Vec<PlotView>) {
+        let mut kept: Vec<PlotView> = Vec::with_capacity(views.len());
+        for view in views {
+            let name = view.name.trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let view = PlotView { name, layout: view.layout.sanitized() };
+            match kept.iter_mut().find(|v| v.name == view.name) {
+                Some(earlier) => *earlier = view,
+                None => kept.push(view),
+            }
+        }
+        kept.truncate(MAX_PLOT_VIEWS);
+        self.plot_views = kept;
+    }
+
+    /// Makes the plot layout and the saved views valid (see [`PlotLayout::sanitized`], [`Rocket::set_plot_views`]).
     pub(crate) fn repair_plots(&mut self) {
         self.plots = std::mem::take(&mut self.plots).sanitized();
+        let views = std::mem::take(&mut self.plot_views);
+        self.set_plot_views(views);
     }
 
     /// The stored flights, in list order. Never empty.
@@ -492,16 +539,44 @@ mod tests {
     #[test]
     fn a_custom_plot_layout_round_trips() {
         let mut r = Rocket::default();
-        let layout = PlotLayout {
+        let mut layout = PlotLayout {
             panels: vec![PlotPanel::new(&["mach"]), PlotPanel::new(&["thrust", "drag", "weight"]), PlotPanel::new(&["cg_station", "cp_station"])],
             x: PlotX::Mach,
+            x_key: None,
         };
+        layout.panels[1].right = vec!["mass".into()];
         r.set_plot_layout(layout.clone());
         let text = crate::format::cbor_text(&r);
         assert!(text.contains("plots") && text.contains("cp_station"));
         let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
         assert_eq!(back.plot_layout(), &layout);
         assert_eq!(back, r);
+        // Any source along x round-trips too.
+        layout.x_key = Some("speed".into());
+        r.set_plot_layout(layout.clone());
+        assert_eq!(Rocket::from_bytes(&r.to_bytes()).unwrap().plot_layout(), &layout);
+    }
+
+    #[test]
+    fn a_default_layout_writes_neither_the_x_source_nor_a_right_axis() {
+        let text = serde_json::to_string(&PlotLayout { x: PlotX::Mach, ..PlotLayout::default() }).unwrap();
+        assert!(!text.contains("x_key") && !text.contains("right"), "{text}");
+    }
+
+    #[test]
+    fn saved_plot_views_round_trip_and_are_repaired() {
+        let mut r = Rocket::default();
+        assert!(r.plot_views().is_empty());
+        assert!(!crate::format::cbor_text(&r).contains("plot_views"));
+        let view = |name: &str, x: PlotX| PlotView { name: name.into(), layout: PlotLayout { x, ..PlotLayout::default() } };
+        r.set_plot_views(vec![view(" Ascent ", PlotX::Time), view("", PlotX::Time), view("Drift", PlotX::Distance), view("Ascent", PlotX::Mach)]);
+        let names: Vec<&str> = r.plot_views().iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["Ascent", "Drift"]);
+        assert_eq!(r.plot_views()[0].layout.x, PlotX::Mach);
+        let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
+        assert_eq!(back.plot_views(), r.plot_views());
+        r.set_plot_views((0..40).map(|i| view(&format!("v{i}"), PlotX::Time)).collect());
+        assert_eq!(r.plot_views().len(), MAX_PLOT_VIEWS);
     }
 
     #[test]
@@ -509,15 +584,16 @@ mod tests {
         let mut r = Rocket::default();
         // Repeats, empty panels and too many sources or panels are cleaned; nothing left means the default.
         r.set_plot_layout(PlotLayout {
-            panels: vec![PlotPanel::new(&["a", "a", "b", "c", "d", "e"]), PlotPanel { sources: Vec::new() }, PlotPanel::new(&["f"])],
+            panels: vec![PlotPanel::new(&["a", "a", "b", "c", "d", "e"]), PlotPanel::new::<&str>(&[]), PlotPanel::new(&["f"])],
             x: PlotX::Time,
+            x_key: None,
         });
         let panels = &r.plot_layout().panels;
         assert_eq!(panels.len(), 2);
         assert_eq!(panels[0].sources, ["a", "b", "c", "d"]);
-        r.set_plot_layout(PlotLayout { panels: (0..20).map(|i| PlotPanel::new(&[format!("s{i}")])).collect(), x: PlotX::Time });
+        r.set_plot_layout(PlotLayout { panels: (0..20).map(|i| PlotPanel::new(&[format!("s{i}")])).collect(), ..PlotLayout::default() });
         assert_eq!(r.plot_layout().panels.len(), MAX_PLOT_PANELS);
-        r.set_plot_layout(PlotLayout { panels: Vec::new(), x: PlotX::Time });
+        r.set_plot_layout(PlotLayout { panels: Vec::new(), ..PlotLayout::default() });
         assert_eq!(r.plot_layout(), &PlotLayout::default());
         // The same repair runs on load.
         let mut value = crate::format::to_value(&Rocket::default());

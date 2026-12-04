@@ -32,17 +32,27 @@
 //!   The layout is stored in the document (`Rocket::plot_layout`), so it saves, loads and undoes; [`State::edit_layout`] writes it.
 
 mod channels;
+mod ejection;
 pub(crate) mod flight;
 mod forecast;
 mod format;
+mod imagery;
 mod keys;
 mod layout;
 mod left;
+mod map;
+mod phases;
 mod picker;
 mod plots;
+mod replay;
 mod results;
+mod rig;
+mod ropesim;
 pub(crate) mod sites;
+mod table;
+mod terrain;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -56,21 +66,58 @@ use crate::app::{self, Ctx};
 use crate::theme::{self, MONO};
 use crate::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::UnitSystem;
-use crate::widgets::button::icon_button;
+use crate::widgets::button::{button as push_button, icon_button, Weight};
 use crate::widgets::chip::{chip, Severity};
 use crate::widgets::glyph::Mark;
-use crate::widgets::ground_track::{GroundMessage, GroundTrack};
+use crate::widgets::ground_track::{self, GroundMessage, GroundTrack};
 use crate::widgets::plot::{header_parts, legend, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, SeriesColor};
 use crate::widgets::segmented::{segmented_dense, Dense};
 
-use bowshock_model::{FlightDef, PlotLayout, PlotX, Rocket, StabilityBands};
+use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
 use flight::{Dispersed, Flight, FlightId, MotorChoice, Run, Spec, Times};
-use layout::Preset;
+use layout::{Preset, Side};
 use picker::{Mode, Picker};
 use plots::Entry;
 
+/// The widget id of the saved-view name field.
+const VIEW_NAME_ID: &str = "plot-view-name";
+
+/// A saved plot view in the views menu: its index and name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ViewChoice(usize, String);
+
+impl std::fmt::Display for ViewChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+
 /// Most flights that can be overlaid.
 pub const MAX_COMPARED: usize = 4;
+
+/// What the big centre view shows (the switcher above it); it stays as chosen when a run lands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CentreView {
+    /// The linked plots.
+    #[default]
+    Plots,
+    /// The full-size ground track.
+    Map,
+    /// The 3D replay of the flight.
+    ThreeD,
+    /// The per-phase breakdown (or, comparing, the difference table).
+    Table,
+}
+
+/// A collapsible card of the summary panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Card {
+    Apogee,
+    Ascent,
+    Recovery,
+    /// The section of dropped stage `i`.
+    Branch(usize),
+}
 
 /// An edit of the selected flight's conditions.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,9 +210,11 @@ pub enum LayoutEdit {
     /// Make the source (by key) the panel's primary one.
     SetPrimary(usize, &'static str),
     /// Add the source to the panel, or remove it from there.
-    ToggleSource(usize, &'static str),
+    ToggleSource(usize, &'static str, Side),
     /// Plot every panel against this (time, altitude, Mach, ground distance).
     X(PlotX),
+    /// Plot every panel against any source (by key).
+    XKey(&'static str),
 }
 
 /// A finished simulation, as the worker thread reports it.
@@ -175,6 +224,8 @@ pub struct Done {
     ticket: u64,
     spec: Spec,
     revision: u64,
+    /// Flown over flat ground although the site has a location and terrain is on: its terrain had not arrived yet.
+    flat_ground: bool,
     delay: f64,
     dt: f64,
     outcome: Result<(Arc<FlightResult>, Duration), String>,
@@ -221,7 +272,8 @@ pub enum Message {
     RemoveFlight,
     /// One flight per motor configuration of the document, ticked and run.
     PerConfiguration,
-    /// Fly the selected flight many times with its conditions varied and show where the landings scatter.
+    /// Fly the flight the Map shows ([`State::map_flight`]) many times with its conditions varied and show where the landings
+    /// scatter; a stale result is flown again with the study, which only shows with the run it varies.
     Disperse,
     /// A dispersion study finished on its worker thread.
     Dispersed(Box<DispersionDone>),
@@ -231,6 +283,8 @@ pub enum Message {
     Plot(PlotMessage),
     /// The ground track: hover, click on a landing.
     Ground(GroundMessage),
+    /// The Map view's imagery backdrop was changed.
+    Backdrop(map::Backdrop),
     /// A result number was clicked: move the crosshair to that moment.
     Seek(f64),
     /// Double-click on a flight's name: edit it in place.
@@ -271,6 +325,38 @@ pub enum Message {
     ForecastFetch,
     /// The forecast arrived (or why it did not).
     ForecastDone(Result<forecast::Forecast, String>),
+    /// Show this in the centre.
+    View(CentreView),
+    /// Open (`true`) or close the Conditions drawer.
+    ConditionsOpen(bool),
+    /// Show (`true`) or collapse the summary panel on the right.
+    SummaryOpen(bool),
+    /// Collapse an open summary card, or open a collapsed one.
+    ToggleCard(Card),
+    /// Open the source picker to choose what the plots are drawn against.
+    PickX,
+    /// Set the plots to saved view `i`.
+    ApplyView(usize),
+    /// Start naming a new saved view of the current plots.
+    StartSaveView,
+    /// The name typed for the new view.
+    ViewName(String),
+    /// Enter in the view name: save the plots under it (an existing view of that name is replaced).
+    CommitSaveView,
+    /// Esc in the view name.
+    CancelSaveView,
+    /// Delete saved view `i`.
+    DeleteView(usize),
+    /// The 3D replay: playback, scrubbing, camera.
+    Replay(replay::ReplayMsg),
+    /// A satellite tile fetched for the site of the serial (see [`imagery::Imagery::arrived`]); `None` when its worker died.
+    Imagery(u64, imagery::TileKey, Option<imagery::Outcome>),
+    /// An elevation tile fetched for a site (see [`terrain::Terrains::arrived`]); `None` when its worker died.
+    Terrain(terrain::SiteKey, imagery::TileKey, Option<terrain::Outcome>),
+    /// A site's terrain was built (`None` when its worker died).
+    TerrainBuilt(terrain::SiteKey, Option<Arc<bowshock_sim::terrain::Terrain>>),
+    /// `From terrain`: set the selected flights' site altitude to the terrain's height at the pad.
+    SiteFromTerrain,
 }
 
 /// What the plots and the ground track show: derived from the flights whenever a run lands or the ticks change.
@@ -338,6 +424,24 @@ pub struct State {
     forecast: Option<ForecastRow>,
     /// Whether the plots draw the dropped stages (`Dropped stages` in the plots header, on by default).
     dropped: bool,
+    /// What the centre shows.
+    view: CentreView,
+    /// Whether the Conditions drawer under the flights is open.
+    conditions_open: bool,
+    /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
+    summary_open: bool,
+    /// The summary cards collapsed.
+    cards_closed: HashSet<Card>,
+    /// The name being typed for a new saved plot view, while the field is open.
+    naming_view: Option<String>,
+    /// The 3D replay of the reference flight.
+    replay: replay::Replay,
+    /// The satellite imagery of the site under the Map view and the 3D replay's ground.
+    imagery: imagery::Imagery,
+    /// How much of the satellite imagery the Map view shows (per session).
+    backdrop: map::Backdrop,
+    /// The terrain of the flights' launch sites.
+    terrains: terrain::Terrains,
 }
 
 impl Default for State {
@@ -377,6 +481,15 @@ impl State {
             wind_level: None,
             coord_text: [String::new(), String::new()],
             coord_editing: None,
+            view: CentreView::Plots,
+            conditions_open: true,
+            summary_open: true,
+            cards_closed: HashSet::new(),
+            naming_view: None,
+            replay: replay::Replay::new(),
+            imagery: imagery::Imagery::default(),
+            backdrop: map::Backdrop::default(),
+            terrains: terrain::Terrains::default(),
             forecast: None,
             dropped: true,
         };
@@ -392,9 +505,22 @@ impl State {
         let rocket = ctx.doc.rocket();
         let (defs, layout, bands) = (rocket.flights(), rocket.plot_layout(), rocket.stability_bands());
         if reloaded {
+            // The screen's own arrangement (centre view, drawer, panels) survives a new document.
             let modifiers = self.modifiers;
+            let view = self.view;
+            let (conditions_open, summary_open) = (self.conditions_open, self.summary_open);
+            let cards_closed = std::mem::take(&mut self.cards_closed);
+            // Tiles of the same site are kept; a new site drops them at the next refresh.
+            let imagery = std::mem::take(&mut self.imagery);
+            let terrains = std::mem::take(&mut self.terrains);
             *self = State::of(defs, layout, bands);
+            self.imagery = imagery;
+            self.terrains = terrains;
             self.modifiers = modifiers;
+            self.view = view;
+            self.conditions_open = conditions_open;
+            self.summary_open = summary_open;
+            self.cards_closed = cards_closed;
             self.units = ctx.units;
             self.rebuild();
             self.refresh_coords();
@@ -415,6 +541,139 @@ impl State {
             self.adopt_layout(layout);
         }
         self.refresh_coords();
+        self.sync_replay(ctx);
+    }
+
+    /// Keeps the replay's rocket mesh and rig in step with the document while the 3D view shows (they are not built otherwise),
+    /// lands the rig on the site's terrain (what the replay draws), frames flights it has not shown yet and brings the rope and
+    /// cloth frames to the time shown.
+    fn sync_replay(&mut self, ctx: &Ctx) {
+        if self.view == CentreView::ThreeD {
+            self.replay.sync_mesh(ctx.doc.rocket(), ctx.doc.revision());
+            self.replay.set_ground(self.replay_terrain(ctx));
+            let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
+            self.replay.refit_if_new(&flights, reference);
+            self.replay.refresh(&flights, reference);
+        }
+    }
+
+    /// Starts the background work the screen lacks (the app calls it after every message): the satellite tiles the Map view or
+    /// the 3D replay needs, the elevation tiles of the flights' sites and the building of their terrain, and the rope and cloth
+    /// simulations of the 3D replay's shown flights, each on a worker thread. A simulation starts only while the 3D view shows
+    /// and a shown flight has neither a bake for the current rig nor one on the way, so each bake starts once.
+    pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+        let maps = self.fetch_maps(ctx);
+        if self.view != CentreView::ThreeD {
+            return maps;
+        }
+        let (flights, _) = replayed(&self.flights, &self.shown, self.primary());
+        let requests = self.replay.bake_requests(&flights);
+        let bakes = requests.into_iter().map(|(key, rig, result)| {
+            crate::app::worker::perform(
+                move || ropesim::RigSim::bake(&rig, &result),
+                move |baked| app::Message::Simulate(Message::Replay(replay::ReplayMsg::Baked(key, baked.map(Arc::new)))),
+            )
+        });
+        Task::batch(bakes.chain([maps]))
+    }
+
+    /// The launch site under the Map view and the 3D replay: the map's flight's (the reference of the flights on show, else the
+    /// selected flight's) latitude and longitude, `None` when it has none.
+    fn site(&self) -> Option<bowshock_model::Location> {
+        self.map_flight().unwrap_or(self.selected_flight()).spec.location
+    }
+
+    /// Whether downloaded map data can be had in this session: it downloads, or it has a cache to read (a headless drive or a test
+    /// has neither).
+    fn maps_available(ctx: &Ctx) -> bool {
+        ctx.env.fetch_imagery || ctx.env.imagery_cache.is_some()
+    }
+
+    /// The terrain a flight with `spec` flies over now, and whether it flies over flat ground only because that terrain has not
+    /// arrived yet. `None` and `false` without a location or with terrain off.
+    fn terrain_for(&self, ctx: &Ctx, spec: &Spec) -> (Option<Arc<bowshock_sim::terrain::Terrain>>, bool) {
+        match Self::terrain_site(ctx, spec.location) {
+            Some(site) => {
+                let terrain = self.terrains.of(site);
+                let waiting = terrain.is_none();
+                (terrain, waiting)
+            }
+            None => (None, false),
+        }
+    }
+
+    /// `site`, when flights there fly over its terrain: terrain on, a session that downloads or has a cache, and a site the
+    /// elevation tiles cover.
+    fn terrain_site(ctx: &Ctx, site: Option<bowshock_model::Location>) -> Option<bowshock_model::Location> {
+        site.filter(|s| ctx.terrain && Self::maps_available(ctx) && terrain::covers(*s))
+    }
+
+    /// The terrain the 3D replay draws: its site's, when terrain is on and has arrived.
+    fn replay_terrain(&self, ctx: &Ctx) -> Option<Arc<bowshock_sim::terrain::Terrain>> {
+        Self::terrain_site(ctx, self.site()).and_then(|s| self.terrains.of(s))
+    }
+
+    /// Starts fetching the satellite tiles the Map view or the 3D replay lacks and the elevation tiles of every flight's site (on
+    /// worker threads, a few at a time, all kinds together), and builds the terrain of each site whose tiles are all in. Imagery
+    /// needs Preferences > Appearance > Satellite imagery and terrain > Terrain, both a session that downloads or has a cache, and
+    /// a site with a location.
+    fn fetch_maps(&mut self, ctx: &Ctx) -> Task<app::Message> {
+        let on = ctx.satellite_imagery && Self::maps_available(ctx);
+        self.imagery.set_site(self.site().filter(|_| on));
+        // Until the map reports the region it shows, the region its first frame shows in a typical centre pane.
+        let map = (self.view == CentreView::Map)
+            .then(|| self.imagery.map_region().unwrap_or_else(|| ground_track::initial_region(&self.shown.ground, iced::Size::new(900.0, 600.0))));
+        let ground = (self.view == CentreView::ThreeD).then(|| {
+            let (w, s, e, n) = self.shown.ground.extent();
+            w.abs().max(s.abs()).max(e.abs()).max(n.abs())
+        });
+        let serial = self.imagery.serial();
+        let (cache, network) = (ctx.env.imagery_cache.clone(), ctx.env.fetch_imagery);
+        let mut tasks: Vec<Task<app::Message>> = self
+            .imagery
+            .request(map, ground, self.terrains.in_flight())
+            .into_iter()
+            .map(|key| {
+                let cache = cache.clone();
+                crate::app::worker::perform(
+                    move || imagery::fetch(key, cache.as_deref(), network),
+                    move |outcome| app::Message::Simulate(Message::Imagery(serial, key, outcome)),
+                )
+            })
+            .collect();
+        // Every flight's site, the map's first.
+        let mut sites: Vec<bowshock_model::Location> = Vec::new();
+        for site in self.site().into_iter().chain(self.flights.iter().filter_map(|f| f.spec.location)) {
+            if let Some(site) = Self::terrain_site(ctx, Some(site)).filter(|s| !sites.contains(s)) {
+                sites.push(site);
+            }
+        }
+        for (site, key) in self.terrains.request(&sites, self.imagery.in_flight()) {
+            let cache = cache.clone();
+            tasks.push(crate::app::worker::perform(
+                move || terrain::fetch(key, cache.as_deref(), network),
+                move |outcome| app::Message::Simulate(Message::Terrain(site, key, outcome)),
+            ));
+        }
+        for (site, location, tiles) in self.terrains.ready_to_build() {
+            tasks.push(crate::app::worker::perform(
+                move || terrain::build(location, &tiles),
+                move |built| app::Message::Simulate(Message::TerrainBuilt(site, built.map(Arc::new))),
+            ));
+        }
+        Task::batch(tasks)
+    }
+
+    /// A paused replay follows the plots' crosshair while the plots are against time.
+    fn replay_follows_crosshair(&mut self) {
+        // Only while the replay shows: a cursor left on the plots earlier must not set the time the 3D view opens at.
+        let time_x = self.layout.x == PlotX::Time && self.layout.x_key.is_none();
+        if self.view != CentreView::ThreeD {
+            return;
+        }
+        if let (false, true, Some(t)) = (self.replay.playing, time_x, self.plot.hover_x()) {
+            self.replay.set_time(t);
+        }
     }
 
     /// Shows the edit selection's launch location in the coordinate fields (blank when they have none or differ), unless one
@@ -446,12 +705,17 @@ impl State {
         let (label, outcome): (&str, Result<(), String>) = match edit {
             LayoutEdit::Preset(Preset::Custom) if Preset::of(&next) == Preset::Custom => ("Set plots", Ok(())),
             LayoutEdit::Preset(preset) => {
-                next = PlotLayout { x: next.x, ..preset.layout() };
+                next = PlotLayout { x: next.x, x_key: next.x_key.clone(), ..preset.layout() };
                 ("Set plots", Ok(()))
             }
             LayoutEdit::X(x) => {
                 next.x = x;
+                next.x_key = None;
                 ("Plot against", Ok(()))
+            }
+            LayoutEdit::XKey(key) => {
+                next.x_key = Some(key.to_string());
+                ("Set plot x axis", Ok(()))
             }
             LayoutEdit::AddPanel => ("Add plot", if layout::add_panel(&mut next) { Ok(()) } else { Err("The plots hold at most 8 panels".to_string()) }),
             LayoutEdit::RemovePanel(i) => {
@@ -464,7 +728,7 @@ impl State {
                 layout::set_primary(&mut next, i, key);
                 ("Change plot source", Ok(()))
             }
-            LayoutEdit::ToggleSource(i, key) => ("Edit plot sources", layout::toggle_source(&mut next, i, key, ctx.units)),
+            LayoutEdit::ToggleSource(i, key, side) => ("Edit plot sources", layout::toggle_source(&mut next, i, key, side, ctx.units)),
         };
         self.picker = None;
         if let Err(reason) = outcome {
@@ -472,6 +736,12 @@ impl State {
             return;
         }
         layout::repair(&mut next);
+        self.commit_layout(next, label, ctx);
+    }
+
+    /// Writes `next` to the document as the plots' layout (one undo step `label`) unless it is the current one, and adopts what the
+    /// document kept.
+    fn commit_layout(&mut self, next: PlotLayout, label: &str, ctx: &mut Ctx) {
         if next == self.layout {
             return;
         }
@@ -482,11 +752,27 @@ impl State {
         self.adopt_layout(&kept);
     }
 
+    /// Writes the saved plot views to the document as one undo step `label`.
+    fn commit_views(&mut self, views: Vec<SavedView>, label: &str, ctx: &mut Ctx) {
+        if views.as_slice() == ctx.doc.rocket().plot_views() {
+            return;
+        }
+        let before = ctx.doc.revision();
+        ctx.doc.edit(label, |rocket| rocket.set_plot_views(views));
+        self.own_edits += ctx.doc.revision() - before;
+    }
+
+    /// The saved view showing the current plots, if one does.
+    fn current_view<'a>(&self, ctx: &'a Ctx) -> Option<(usize, &'a SavedView)> {
+        ctx.doc.rocket().plot_views().iter().enumerate().find(|(_, v)| repaired(&v.layout) == self.layout)
+    }
+
     /// A click on an editable panel's chrome: the title and `+ series` open the source picker at the chip, the rest edit the layout.
     fn panel_action(&mut self, panel: usize, action: PanelAction, chip: Rectangle, ctx: &mut Ctx) -> Task<app::Message> {
         let mode = match action {
             PanelAction::Pick => Mode::Primary,
             PanelAction::AddSeries => Mode::Add,
+            PanelAction::AddRight => Mode::AddRight,
             PanelAction::MoveUp => {
                 self.edit_layout(LayoutEdit::Move(panel, true), ctx);
                 return Task::none();
@@ -558,19 +844,23 @@ impl State {
         ctx.doc.revision().saturating_sub(self.own_edits)
     }
 
-    /// What a result of a flight with `spec` is compared with: the [`State::revision`], and for a flight on the CFD table the keys of
-    /// the tables it flies on (storing a table is not a document revision), so a new solve makes that flight stale.
+    /// What a result of a flight with `spec` is compared with: the [`State::revision`]; for a flight on the CFD table the keys of
+    /// the tables it flies on (storing a table is not a document revision), so a new solve makes that flight stale; and the
+    /// terrain it would fly over now, so the arrival of its site's terrain (or terrain switched on or off) makes it stale.
     fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
-        let base = self.revision(ctx);
-        if spec.drag != bowshock_model::DragSource::CfdTable || !ctx.cfd_enabled() {
-            return base;
+        let mut stamp = self.revision(ctx);
+        if spec.drag == bowshock_model::DragSource::CfdTable && ctx.cfd_enabled() {
+            let rocket = ctx.doc.rocket();
+            let keys = (1..=rocket.stages().len().max(1)).fold(0xcbf2_9ce4_8422_2325u64, |h, stage| {
+                let key = rocket.cfd_table(stage as u32).map_or(0, |t| t.key);
+                (h ^ key).wrapping_mul(0x0000_0100_0000_01b3)
+            });
+            stamp = stamp.wrapping_add(keys | 1);
         }
-        let rocket = ctx.doc.rocket();
-        let keys = (1..=rocket.stages().len().max(1)).fold(0xcbf2_9ce4_8422_2325u64, |h, stage| {
-            let key = rocket.cfd_table(stage as u32).map_or(0, |t| t.key);
-            (h ^ key).wrapping_mul(0x0000_0100_0000_01b3)
-        });
-        base.wrapping_add(keys | 1)
+        if let (Some(terrain), _) = self.terrain_for(ctx, spec) {
+            stamp = stamp.wrapping_add(terrain.id().wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        }
+        stamp
     }
 
     fn flight(&self, id: FlightId) -> Option<&Flight> {
@@ -590,6 +880,12 @@ impl State {
 
     fn selected_flight(&self) -> &Flight {
         self.flight(self.primary()).unwrap_or(&self.flights[0])
+    }
+
+    /// The flight the Map view's dispersion study is about: the reference of the flights on show (a selected flight that is not
+    /// ticked is not on the map, so its study would not be drawn). `None` with nothing on show.
+    fn map_flight(&self) -> Option<&Flight> {
+        self.shown.ids.get(self.shown.reference).and_then(|id| self.flight(*id))
     }
 
     /// The flights the Conditions panel edits: the selected one and those selected with it, in list order.
@@ -692,8 +988,9 @@ impl State {
     fn launch(&mut self, id: FlightId, ctx: &Ctx) -> Task<app::Message> {
         let Some(spec) = self.flight(id).map(|f| f.spec.clone()) else { return Task::none() };
         let revision = self.stamp(ctx, &spec);
+        let (terrain, flat_ground) = self.terrain_for(ctx, &spec);
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return Task::none() };
-        let (input, delay) = match flight::prepare(ctx, &spec) {
+        let (mut input, delay) = match flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
                 flight.error = Some(message);
@@ -705,8 +1002,9 @@ impl State {
         flight.running = true;
         flight.error = None;
         let (ticket, dt) = (flight.ticket, input.dt);
+        input.terrain = terrain;
         Task::perform(compute(input), move |outcome| {
-            app::Message::Simulate(Message::Done(Box::new(Done { flight: id, ticket, spec: spec.clone(), revision, delay, dt, outcome })))
+            app::Message::Simulate(Message::Done(Box::new(Done { flight: id, ticket, spec: spec.clone(), revision, flat_ground, delay, dt, outcome })))
         })
     }
 
@@ -784,10 +1082,17 @@ impl State {
             }
             Message::PerConfiguration => return self.per_configuration(ctx),
             Message::Disperse => {
-                let id = self.primary();
-                let task = self.launch_dispersion(id, ctx);
+                let Some(id) = self.map_flight().map(|f| f.id) else { return Task::none() };
+                // The study is drawn only around the run it varies: a result whose conditions or rocket changed since flies again
+                // with it.
+                let stale = self.flight(id).is_some_and(|f| f.is_stale(self.stamp(ctx, &f.spec)));
+                let run = if stale { self.launch(id, ctx) } else { Task::none() };
+                let study = self.launch_dispersion(id, ctx);
+                if let Some(f) = self.flight(id).filter(|f| !f.dispersing) {
+                    ctx.notify(f.error.clone().unwrap_or_default());
+                }
                 self.rebuild();
-                return task;
+                return Task::batch([run, study]);
             }
             Message::Dispersed(done) => self.dispersed(*done),
             Message::Edit(edit) => {
@@ -806,7 +1111,16 @@ impl State {
                 self.commit(ctx, &label, Some(&key));
             }
             Message::Plot(PlotMessage::Panel(panel, action, chip)) => return self.panel_action(panel, action, chip, ctx),
-            Message::Plot(m) => self.plot.update(m),
+            Message::Plot(m) => {
+                self.plot.update(m);
+                self.replay_follows_crosshair();
+            }
+            Message::Replay(m) => {
+                let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
+                if let Some(t) = self.replay.update(m, &flights, reference) {
+                    self.plot.set_hover(Some(t));
+                }
+            }
             Message::Layout(edit) => self.edit_layout(edit, ctx),
             Message::PickerQuery(query) => {
                 if let Some(picker) = &mut self.picker {
@@ -863,7 +1177,75 @@ impl State {
                     Err(e) => row.error = Some(e),
                 }
             }
-            Message::Ground(GroundMessage::Hover(t)) => self.plot.set_hover(t),
+            Message::Ground(GroundMessage::Region(region)) => self.imagery.set_map_region(region),
+            Message::Backdrop(backdrop) => self.backdrop = backdrop,
+            Message::Terrain(site, key, outcome) => self.terrains.arrived(site, key, outcome),
+            Message::TerrainBuilt(site, terrain) => self.terrains.built(site, terrain),
+            Message::SiteFromTerrain => {
+                let base = self.selected_flight().spec.location.and_then(|s| self.terrains.of(s)).map(|t| t.base());
+                if let Some(base) = base {
+                    return self.update(Message::Edit(Edit::SiteAltitude(base.round())), ctx);
+                }
+            }
+            Message::Imagery(serial, key, outcome) => self.imagery.arrived(serial, key, outcome),
+            Message::Ground(GroundMessage::Hover(t)) => {
+                self.plot.set_hover(t);
+                self.replay_follows_crosshair();
+            }
+            Message::View(view) => {
+                if view != CentreView::ThreeD {
+                    self.replay.pause();
+                }
+                self.view = view;
+                self.sync_replay(ctx);
+            }
+            Message::ConditionsOpen(open) => self.conditions_open = open,
+            Message::SummaryOpen(open) => self.summary_open = open,
+            Message::ToggleCard(card) => {
+                if !self.cards_closed.remove(&card) {
+                    self.cards_closed.insert(card);
+                }
+            }
+            Message::PickX => {
+                self.picker = Some(Picker { panel: 0, mode: Mode::X, at: Point::new(8.0, 8.0), query: String::new() });
+                return iced::widget::operation::focus(picker::SEARCH_ID);
+            }
+            Message::ApplyView(i) => {
+                if let Some(view) = ctx.doc.rocket().plot_views().get(i) {
+                    let next = repaired(&view.layout);
+                    self.picker = None;
+                    self.commit_layout(next, "Apply plot view", ctx);
+                }
+            }
+            Message::StartSaveView => {
+                self.naming_view = Some(String::new());
+                return iced::widget::operation::focus(VIEW_NAME_ID);
+            }
+            Message::ViewName(name) => {
+                if let Some(buffer) = &mut self.naming_view {
+                    *buffer = name;
+                }
+            }
+            Message::CancelSaveView => self.naming_view = None,
+            Message::CommitSaveView => {
+                let name = self.naming_view.take().map(|n| n.trim().to_string()).unwrap_or_default();
+                if !name.is_empty() {
+                    let mut views = ctx.doc.rocket().plot_views().to_vec();
+                    let view = SavedView { name, layout: self.stored_layout.clone() };
+                    match views.iter_mut().find(|v| v.name == view.name) {
+                        Some(existing) => *existing = view,
+                        None => views.push(view),
+                    }
+                    self.commit_views(views, "Save plot view", ctx);
+                }
+            }
+            Message::DeleteView(i) => {
+                let mut views = ctx.doc.rocket().plot_views().to_vec();
+                if i < views.len() {
+                    views.remove(i);
+                    self.commit_views(views, "Delete plot view", ctx);
+                }
+            }
             Message::Ground(GroundMessage::Select(i)) => {
                 // The landing of a dropped stage selects the flight it was dropped from.
                 let flight = self.shown.ground.tracks.get(i).and_then(|t| t.dropped.as_ref()).map_or(i, |d| d.of);
@@ -872,7 +1254,10 @@ impl State {
                     self.rebuild();
                 }
             }
-            Message::Seek(t) => self.plot.set_hover(Some(t)),
+            Message::Seek(t) => {
+                self.plot.set_hover(Some(t));
+                self.replay_follows_crosshair();
+            }
             Message::StartRename(id) => {
                 if let Some(flight) = self.flight(id) {
                     self.renaming = Some((id, flight.name.clone()));
@@ -920,14 +1305,16 @@ impl State {
     fn launch_dispersion(&mut self, id: FlightId, ctx: &Ctx) -> Task<app::Message> {
         let Some(spec) = self.flight(id).map(|f| f.spec.clone()) else { return Task::none() };
         let revision = self.stamp(ctx, &spec);
+        let terrain = self.terrain_for(ctx, &spec).0;
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return Task::none() };
-        let input = match flight::prepare(ctx, &spec) {
+        let mut input = match flight::prepare(ctx, &spec) {
             Ok((input, _)) => input,
             Err(message) => {
                 flight.error = Some(message);
                 return Task::none();
             }
         };
+        input.terrain = terrain;
         flight.dispersion_ticket += 1;
         flight.dispersing = true;
         let ticket = flight.dispersion_ticket;
@@ -951,7 +1338,16 @@ impl State {
                 let s = &result.summary;
                 let summary = app::RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
                 let times = Times::of(&result);
-                flight.run = Some(Run { spec: done.spec, revision: done.revision, result, took, dt: done.dt, delay: done.delay, times });
+                flight.run = Some(Run {
+                    spec: done.spec,
+                    revision: done.revision,
+                    flat_ground: done.flat_ground,
+                    result,
+                    took,
+                    dt: done.dt,
+                    delay: done.delay,
+                    times,
+                });
                 flight.error = None;
                 Ok(summary)
             }
@@ -1083,6 +1479,9 @@ impl State {
     /// The shortcut `key` maps to on this screen, if any. Only called for keys no widget handled. `F5` and `Esc` are global; the
     /// plots take `Enter` and `Esc` themselves while the cursor is over them, and `Enter` zooms to the band from anywhere else.
     pub fn on_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers, _ctx: &Ctx) -> Option<Message> {
+        if self.naming_view.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
+            return Some(Message::CancelSaveView);
+        }
         if self.renaming.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
             return Some(Message::CancelRename);
         }
@@ -1092,51 +1491,139 @@ impl State {
                 return Some(Message::SelectAll);
             }
         }
+        if let Some(m) = self.replay_key(key, modifiers) {
+            return Some(Message::Replay(m));
+        }
         let enter = matches!(key, keyboard::Key::Named(keyboard::key::Named::Enter));
         (enter && modifiers.is_empty() && self.plot.can_zoom_in()).then_some(Message::Plot(PlotMessage::ZoomIn))
     }
 
-    /// Advances animations (called on frame ticks while [`animating`](Self::animating)).
-    pub fn tick(&mut self, _now: Instant) {}
+    /// The 3D replay's keys, while it shows: Space plays or pauses, ←/→ step 0.1 s (1 s with Shift), Page Up/Down jump to the
+    /// previous/next event, Home/End go to the launch/the end.
+    fn replay_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Option<replay::ReplayMsg> {
+        use keyboard::key::Named;
+        use replay::ReplayMsg;
+        if self.view != CentreView::ThreeD || modifiers.command() || modifiers.alt() || modifiers.control() {
+            return None;
+        }
+        let step = if modifiers.shift() { 1.0 } else { 0.1 };
+        let keyboard::Key::Named(named) = key else { return None };
+        Some(match named {
+            Named::Space => ReplayMsg::Play(!self.replay.playing),
+            Named::ArrowLeft => ReplayMsg::Step(-step),
+            Named::ArrowRight => ReplayMsg::Step(step),
+            Named::PageUp => ReplayMsg::Event(false),
+            Named::PageDown => ReplayMsg::Event(true),
+            Named::Home => ReplayMsg::Seek(0.0),
+            Named::End => ReplayMsg::Seek(f64::MAX),
+            _ => return None,
+        })
+    }
 
-    /// Whether the screen needs frame ticks.
+    /// Advances animations (called on frame ticks while [`animating`](Self::animating)): the replay's playback, which carries
+    /// the plots' crosshair and the map's marker with it.
+    pub fn tick(&mut self, now: Instant) {
+        if self.view != CentreView::ThreeD {
+            return;
+        }
+        let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
+        if let Some(t) = self.replay.tick(now, &flights, reference) {
+            self.plot.set_hover(Some(t));
+        }
+    }
+
+    /// Whether the screen needs frame ticks: while the replay plays, and while the Map's busy spinner turns over a dispersion study.
     pub fn animating(&self) -> bool {
-        false
+        (self.view == CentreView::ThreeD && self.replay.playing) || (self.view == CentreView::Map && self.flights.iter().any(|f| f.dispersing))
     }
 
-    /// The screen: flights and conditions | plots | results and ground track.
+    /// The screen: flights and conditions | key numbers, the view switcher and the big view | the summary.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        let left = left::view(self, ctx);
-        let right = results::view(self, ctx);
-        row![
-            container(left).width(RAIL_W + BIN_W).height(Fill).style(theme::panel),
-            container(self.centre(ctx)).width(Fill).height(Fill).style(crate::widgets::plot::surface),
-            container(right).width(RIGHT_PANEL_W).height(Fill).style(theme::panel),
-        ]
-        .height(Fill)
-        .boxed()
+        let left = container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel);
+        let centre = container(column![results::key_strip(self, ctx), self.switcher(), self.centre_view(ctx)].height(Fill))
+            .width(Fill)
+            .height(Fill)
+            .style(crate::widgets::plot::surface);
+        let right: Element<'a, Message> = if self.summary_open {
+            container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed()
+        } else {
+            let show: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(Message::SummaryOpen(true)).width(24).into();
+            container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
+        };
+        row![left, centre, right].height(Fill).boxed()
     }
 
-    /// The centre column: the PlotZoom header, the presets row, the legend of a comparison, the plots (with the source picker over
+    /// `Plots | Map | 3D | Table`: which view fills the centre.
+    fn switcher(&self) -> Element<'_, Message> {
+        let options = [(CentreView::Plots, "Plots"), (CentreView::Map, "Map"), (CentreView::ThreeD, "3D"), (CentreView::Table, "Table")];
+        let views = segmented_dense(&options, self.view, Message::View, Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
+        container(views).padding([SPACE_2, SPACE_3]).boxed()
+    }
+
+    /// The big centre view the switcher chose. With nothing run only the map has something to show (the wind and the field).
+    fn centre_view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        if self.shown.group.is_none() && self.view != CentreView::Map {
+            return self.placeholder();
+        }
+        match self.view {
+            CentreView::Plots => self.plots_view(ctx),
+            CentreView::Map => map::view(self, ctx),
+            CentreView::Table => table::view(self, ctx),
+            CentreView::ThreeD => {
+                let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
+                if flights.is_empty() {
+                    self.placeholder()
+                } else {
+                    let note = self.imagery_note(self.terrain_line(ctx));
+                    self.replay.view(&flights, reference, self.imagery.ground(), note, ctx).map(Message::Replay).boxed()
+                }
+            }
+        }
+    }
+
+    /// The satellite imagery's credit, `terrain` (the terrain's credit or how it is doing) and how the imagery's loading is going,
+    /// one per line, for the views they lie under.
+    fn imagery_note(&self, terrain: Option<String>) -> Option<String> {
+        let lines: Vec<String> = [self.imagery.credit(), terrain, self.imagery.status()].into_iter().flatten().collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+
+    /// The 3D replay's line on its terrain: the credit when it draws the site's terrain, else how loading it is going; `None`
+    /// with terrain off or no location.
+    fn terrain_line(&self, ctx: &Ctx) -> Option<String> {
+        let site = Self::terrain_site(ctx, self.site())?;
+        match self.terrains.of(site) {
+            Some(_) => Some(imagery::Source::Terrarium.credit().to_string()),
+            None => self.terrains.status(site),
+        }
+    }
+
+    /// The legend of a comparison (each flight's colour and name) and which flight is the reference; `None` showing one flight.
+    fn compare_legend(&self) -> Option<Element<'_, Message>> {
+        if !self.shown.compare {
+            return None;
+        }
+        let items: Vec<(SeriesColor, String)> =
+            self.shown.ids.iter().filter_map(|id| self.flight(*id)).map(|f| (SeriesColor::Series(f.slot.unwrap_or(1)), f.name.clone())).collect();
+        let reference = self.shown.ids.get(self.shown.reference).and_then(|id| self.flight(*id)).map_or("", |f| f.name.as_str());
+        let note = text(format!("events and timeline: {reference} (reference)")).font(MONO).size(TEXT_LABEL).style(theme::faint);
+        Some(container(row![legend(&items), Space::new().width(Fill), note].align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed())
+    }
+
+    /// The plots view: the PlotZoom header, the presets row, the legend of a comparison, the plots (with the source picker over
     /// them while it is open).
-    fn centre<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    fn plots_view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let Some(group) = self.shown.group.as_ref() else { return self.placeholder() };
         let bar = |e: Element<'a, Message>| container(e).padding([SPACE_2, SPACE_3]).boxed();
         let (crumbs, hint) = header_parts(group, &self.plot, true);
         // One row: the zoom breadcrumb, the plot presets, then the hints; it wraps onto a second line in a narrow window instead of
         // running off the pane.
         let mut items: Vec<Element<'a, Message>> = vec![crumbs.map(Message::Plot).boxed()];
-        items.extend(self.presets());
+        items.extend(self.presets(ctx));
         items.push(hint.map(Message::Plot).boxed());
         let head = iced::widget::Row::with_children(items).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_2);
         let mut parts: Vec<Element<'a, Message>> = vec![bar(head.boxed())];
-        if self.shown.compare {
-            let items: Vec<(SeriesColor, String)> =
-                self.shown.ids.iter().filter_map(|id| self.flight(*id)).map(|f| (SeriesColor::Series(f.slot.unwrap_or(1)), f.name.clone())).collect();
-            let reference = self.shown.ids.get(self.shown.reference).and_then(|id| self.flight(*id)).map_or("", |f| f.name.as_str());
-            let note = text(format!("events and timeline: {reference} (reference)")).font(MONO).size(TEXT_LABEL).style(theme::faint);
-            parts.push(bar(row![legend(&items), Space::new().width(Fill), note].align_y(iced::Center).boxed()));
-        }
+        parts.extend(self.compare_legend());
         let canvas = container(PlotView::new(group, &self.plot).pinned(self.picker.is_some()).selection_chip(true).element().map(Message::Plot))
             .width(Fill)
             .height(Fill);
@@ -1147,8 +1634,8 @@ impl State {
         column(parts).boxed()
     }
 
-    /// The presets row: which layout the plots follow, and a button to add a plot.
-    fn presets(&self) -> Vec<Element<'_, Message>> {
+    /// The presets row: which layout the plots follow, a button to add a plot, what they are drawn against and the saved views.
+    fn presets<'a>(&'a self, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let options: Vec<(Preset, &str)> = Preset::ALL.iter().map(|p| (*p, p.label())).collect();
         let strip = segmented_dense(
             &options,
@@ -1163,12 +1650,58 @@ impl State {
         } else {
             add = add.on_press(Message::Layout(LayoutEdit::AddPanel));
         }
-        let against: Vec<(PlotX, &str)> = PlotX::ALL.iter().map(|x| (*x, plots::x_label(*x))).collect();
-        let x = segmented_dense(&against, self.layout.x, |x| Message::Layout(LayoutEdit::X(x)), Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
-        let mut items = vec![strip, add.into(), crate::app::ui::label("VS"), x];
+        // A source chosen with `Other…` lights no segment.
+        let against: Vec<(Option<PlotX>, &str)> = PlotX::ALL.iter().map(|x| (Some(*x), plots::x_label(*x))).collect();
+        let lit = if self.layout.x_key.is_some() { None } else { Some(self.layout.x) };
+        let dense = Dense { height: 24.0, pad: 6.0, size: 12.0 };
+        let x = segmented_dense(&against, lit, |x| Message::Layout(LayoutEdit::X(x.unwrap_or_default())), dense, false);
+        let other_label = plots::x_source(&self.layout).filter(|_| self.layout.x_key.is_some()).map_or("Other\u{2026}", |c| c.label);
+        let other: Element<'a, Message> =
+            push_button(other_label, Weight::Ghost).tooltip("Plot against any source").on_press(Message::PickX).into();
+        let mut items = vec![strip, add.into(), crate::app::ui::label("VS"), x, other];
+        items.extend(self.saved_views(ctx));
         // A flight with a dropped stage (a booster flown on its own) offers to hide those lines.
         if self.shown.has_dropped {
             items.push(crate::widgets::field::checkbox("Separated bodies", self.dropped, Message::Dropped));
+        }
+        items
+    }
+
+    /// The saved views: a menu of them (the one showing lit), `+` to save the current plots as one (a name field while naming)
+    /// and `×` to delete the one showing.
+    fn saved_views<'a>(&'a self, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
+        let views = ctx.doc.rocket().plot_views();
+        let current = self.current_view(ctx);
+        let mut items: Vec<Element<'a, Message>> = Vec::new();
+        if !views.is_empty() {
+            let choices: Vec<ViewChoice> = views.iter().enumerate().map(|(i, v)| ViewChoice(i, v.name.clone())).collect();
+            let selected = current.map(|(i, v)| ViewChoice(i, v.name.clone()));
+            let menu = iced::widget::pick_list(selected, choices, ToString::to_string)
+                .placeholder("Views")
+                .on_select(|c: ViewChoice| Message::ApplyView(c.0))
+                .width(140)
+                .text_size(TEXT_LABEL + 1.0)
+                .padding([3.0, SPACE_2])
+                .style(theme::select)
+                .menu_style(theme::select_menu);
+            items.push(menu.boxed());
+        }
+        match &self.naming_view {
+            Some(name) => items.push(
+                iced::widget::text_input("View name", name)
+                    .id(VIEW_NAME_ID)
+                    .on_input(Message::ViewName)
+                    .on_submit(Message::CommitSaveView)
+                    .size(TEXT_BODY)
+                    .padding([2.0, SPACE_2])
+                    .width(140)
+                    .style(theme::input)
+                    .boxed(),
+            ),
+            None => items.push(icon_button(Mark::Plus, "Save these plots as a view").on_press(Message::StartSaveView).into()),
+        }
+        if let Some((i, view)) = current {
+            items.push(icon_button(Mark::Close, format!("Delete view {}", view.name)).on_press(Message::DeleteView(i)).into());
         }
         items
     }
@@ -1267,6 +1800,30 @@ impl State {
             |result| app::Message::Simulate(Message::ForecastDone(result.ok_or_else(|| STOPPED.to_string()).and_then(|r| r))),
         )
     }
+}
+
+/// The flights the 3D replay shows and the index of the one its camera follows: comparing, every ticked flight with a run in slot
+/// order (the reference followed), else the selected flight (`primary`) when it has run.
+fn replayed<'a>(flights: &'a [Flight], shown: &Shown, primary: FlightId) -> (Vec<replay::ShownFlight<'a>>, usize) {
+    let of = |f: &'a Flight| {
+        let run = f.run.as_ref()?;
+        Some(replay::ShownFlight { name: &f.name, color: SeriesColor::Series(f.slot.unwrap_or(1)), result: &run.result })
+    };
+    let find = |id: FlightId| flights.iter().find(|f| f.id == id);
+    if !shown.compare {
+        let flight = find(primary).or(flights.first());
+        return (flight.and_then(of).into_iter().collect(), 0);
+    }
+    let mut out = Vec::with_capacity(shown.ids.len());
+    let mut reference = 0;
+    for (i, id) in shown.ids.iter().enumerate() {
+        let Some(flight) = find(*id).and_then(of) else { continue };
+        if i == shown.reference {
+            reference = out.len();
+        }
+        out.push(flight);
+    }
+    (out, reference)
 }
 
 #[cfg(test)]

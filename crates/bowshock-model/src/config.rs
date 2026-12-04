@@ -126,17 +126,30 @@ pub struct MotorSlot {
     /// Ejection charge delay in seconds after burnout; `f64::INFINITY` is a plugged motor (no ejection charge).
     #[serde(with = "plugged_delay")]
     pub delay: f64,
+    /// The delay the motor was supplied with, s, when the flyer drills it shorter (an adjustable-delay motor such as an
+    /// AeroTech DMS or RMS, or a Cesaroni Pro-X). [`delay`](Self::delay) stays the delay the ejection charge fires after, the
+    /// one the simulation flies; what was drilled off is [`drilled`](Self::drilled), `shipped - delay`. `None` when no
+    /// supplied delay was recorded (the delay is simply what it is).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shipped: Option<f64>,
 }
 
 impl MotorSlot {
     /// An empty slot on `mount` with no delay.
     pub fn empty(mount: PartId) -> MotorSlot {
-        MotorSlot { mount, motor: None, delay: 0.0 }
+        MotorSlot { mount, motor: None, delay: 0.0, shipped: None }
     }
 
     /// Whether the ejection charge is blocked.
     pub fn is_plugged(&self) -> bool {
         self.delay.is_infinite()
+    }
+
+    /// Seconds drilled off the supplied delay (`shipped - delay`); `None` without a recorded supplied delay, for a plugged
+    /// motor and when the delay is not shorter than the supplied one.
+    pub fn drilled(&self) -> Option<f64> {
+        let shipped = self.shipped.filter(|s| s.is_finite())?;
+        (self.delay.is_finite() && self.delay < shipped - 1e-9).then_some(shipped - self.delay)
     }
 }
 
@@ -347,15 +360,28 @@ impl Rocket {
         Ok(&mut c.motors[i])
     }
 
-    /// Puts `motor` (or none) in `mount` for configuration `config`.
+    /// Puts `motor` (or none) in `mount` for configuration `config`. Another motor forgets the supplied delay recorded for the
+    /// last one (see [`MotorSlot::shipped`]).
     pub fn set_motor(&mut self, config: ConfigId, mount: PartId, motor: Option<MotorRef>) -> Result<(), ConfigError> {
-        self.slot_mut(config, mount)?.motor = motor;
+        let slot = self.slot_mut(config, mount)?;
+        if slot.motor != motor {
+            slot.shipped = None;
+        }
+        slot.motor = motor;
         Ok(())
     }
 
-    /// Sets the ejection delay of the motor in `mount` (`f64::INFINITY` plugs it).
+    /// Sets the ejection delay of the motor in `mount` (`f64::INFINITY` plugs it). The supplied delay is kept, so the drilled
+    /// amount follows ([`MotorSlot::drilled`]).
     pub fn set_motor_delay(&mut self, config: ConfigId, mount: PartId, delay: f64) -> Result<(), ConfigError> {
         self.slot_mut(config, mount)?.delay = delay;
+        Ok(())
+    }
+
+    /// Records the delay (s) the motor in `mount` was supplied with, which the delay is drilled down from; `None`, or a value
+    /// that is not a positive finite number, forgets it (see [`MotorSlot::shipped`]). The firing delay does not change.
+    pub fn set_motor_shipped(&mut self, config: ConfigId, mount: PartId, shipped: Option<f64>) -> Result<(), ConfigError> {
+        self.slot_mut(config, mount)?.shipped = shipped.filter(|s| s.is_finite() && *s > 0.0);
         Ok(())
     }
 
@@ -552,6 +578,36 @@ mod tests {
         assert!((m[0].aft_station - 0.5).abs() < 1e-12);
         assert!((m[0].motor_aft_station - 0.51).abs() < 1e-12);
         assert!((m[0].inner_diameter - 0.0508).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_drilled_delay_is_the_supplied_one_less_what_was_removed_and_round_trips() {
+        let (mut r, mount) = rocket_with_mount();
+        let id = r.active_config_id();
+        r.set_motor(id, mount, Some(MotorRef::new("H128W", "Aerotech"))).unwrap();
+        r.set_motor_delay(id, mount, 10.0).unwrap();
+        let slot = |r: &Rocket| r.active_configuration().slot(mount).unwrap().clone();
+        assert_eq!(slot(&r).drilled(), None, "no supplied delay recorded");
+        assert!(!serde_json::to_string(&slot(&r)).unwrap().contains("shipped"), "an additive field: absent when unset");
+        r.set_motor_shipped(id, mount, Some(14.0)).unwrap();
+        assert_eq!((slot(&r).delay, slot(&r).shipped, slot(&r).drilled()), (10.0, Some(14.0), Some(4.0)));
+        // Saved and reloaded.
+        let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
+        assert_eq!(back.active_configuration().slot(mount), Some(&slot(&r)));
+        // Not shorter than the supplied delay, or plugged: nothing was drilled.
+        r.set_motor_shipped(id, mount, Some(8.0)).unwrap();
+        assert_eq!(slot(&r).drilled(), None);
+        r.set_motor_shipped(id, mount, Some(14.0)).unwrap();
+        r.set_motor_delay(id, mount, f64::INFINITY).unwrap();
+        assert_eq!(slot(&r).drilled(), None);
+        // Nonsense is not recorded, and another motor forgets the supplied delay.
+        r.set_motor_shipped(id, mount, Some(f64::NAN)).unwrap();
+        assert_eq!(slot(&r).shipped, None);
+        r.set_motor_shipped(id, mount, Some(14.0)).unwrap();
+        r.set_motor(id, mount, Some(MotorRef::new("H128W", "Aerotech"))).unwrap();
+        assert_eq!(slot(&r).shipped, Some(14.0), "the same motor keeps it");
+        r.set_motor(id, mount, Some(MotorRef::new("I284W", "Aerotech"))).unwrap();
+        assert_eq!(slot(&r).shipped, None);
     }
 
     #[test]

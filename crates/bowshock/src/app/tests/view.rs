@@ -45,7 +45,9 @@ fn after_the_user_zoomed_an_edit_leaves_the_view_alone_offers_fit_and_zooming_ou
 #[test]
 fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_not() {
     use crate::widgets::pinch::Phase as GesturePhase;
-    let (app, _) = app();
+    let (mut app, _) = app();
+    // Two-finger scroll orbits in 3D (the viewport starts in 2D, where orbiting is locked).
+    land(&mut app, Vp::Projection(crate::viewport::Projection::ThreeD));
     let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
     // Over the viewport (the pane between the parts bin and Station Lanes).
     let over = Point::new(430.0, 400.0);

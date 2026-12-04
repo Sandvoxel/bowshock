@@ -6,11 +6,13 @@ use std::rc::Rc;
 
 use bowshock_model::{
     materials_of_kind, DeployEvent, Dim, EventKind, FinSection, Finish, InternalKind, InternalPart, MassRole, Material, MaterialKind, Part, PartId, PartKind,
-    PartRef, PodBody, RadialKind, RadialPart, Rocket,
+    MotorSlot, PartRef, PodBody, RadialKind, RadialPart, Rocket,
 };
+use bowshock_motors::Motor;
 use iced::widget::{button as plain_button, column, container, mouse_area, row, text, text_input, Space};
 use iced::{mouse, Element, Fill, Padding, Widget};
 
+use super::drill::{Limit, Tool};
 use super::edit::{Field, Trigger};
 use super::form::{choose, text_row, value_row, with_tip, Form};
 use super::health::{self, Flight};
@@ -136,8 +138,19 @@ fn axial<'a>(p: &Params<'a>, part: &Part) -> Vec<Element<'a, Message>> {
         rows.push(f.auto_or(diameter, resolved, Quantity::Length, dim(dims.1), s.diameter <= 0.0, Message::ResetAuto(dim(dims.1))));
         rows.push(f.num(wall, s.thickness, Quantity::Length, dim(dims.2)));
     }
+    rows.extend(super::ejection::vent_rows(p, part.id));
     rows.extend(super::recovery::joint_rows(p, part.id));
     rows
+}
+
+/// The rail-button guidance as one small muted line (where this button is against the common placement rules and what to do);
+/// nothing for a button on a pod or a rocket with no body.
+fn rail_hint<'a>(p: &Params<'a>, radial: &RadialPart, diameter: f64) -> Option<Element<'a, Message>> {
+    p.rocket.radials().iter().find(|r| r.id == radial.id)?;
+    let cg = p.form.ctx.shown().now.map(|b| b.cg);
+    let site = crate::build::rail::Site::of(p.rocket, cg, Some(radial.id))?;
+    let tip = crate::build::rail::Tip::new(&site, p.rocket.radial_station(radial)? + diameter / 2.0, p.form.ctx.units);
+    Some(text(tip.headline()).size(TEXT_LABEL).style(theme::muted).width(Fill).boxed())
 }
 
 fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
@@ -175,6 +188,7 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
         RadialKind::RailButton { height, diameter } => {
             rows.push(linked(p, "Height", *height, Quantity::Length, Dim::Height));
             rows.push(linked(p, "Head Ø", *diameter, Quantity::Length, Dim::Diameter));
+            rows.extend(rail_hint(p, radial, *diameter));
         }
         RadialKind::Pod { gap, body } => {
             rows.push(f.num("Gap to core", *gap, Quantity::Length, dim(Dim::Gap)));
@@ -308,11 +322,12 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(auto_outer("Outer Ø"));
             rows.push(f.num("Wall", *thickness, Quantity::Length, dim(Dim::Wall)));
             rows.push(f.derived("Inner Ø", inner, Quantity::Length, Field::BoreDiameter));
+            rows.extend(super::ejection::vent_rows(p, part.id));
         }
         InternalKind::Parachute { diameter, cd, line_count, line_length, packed_length, .. } => {
             rows.push(f.num("Canopy Ø", *diameter, Quantity::Length, Field::CanopyDiameter));
             rows.push(f.num("Drag coeff.", *cd, Quantity::Scalar, Field::Cd));
-            rows.push(f.num("Lines", f64::from(*line_count), Quantity::Scalar, Field::LineCount));
+            rows.push(f.num("Lines", f64::from(*line_count), Quantity::Count, Field::LineCount));
             rows.push(f.num("Line length", *line_length, Quantity::Length, Field::LineLength));
             rows.push(f.num("Packed length", *packed_length, Quantity::Length, dim(Dim::PackedLength)));
             rows.push(auto_outer("Packed Ø"));
@@ -335,6 +350,9 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(f.num("Mass", *mass, Quantity::Mass, Field::MassValue));
             rows.push(f.num("Length", *length, Quantity::Length, dim(Dim::Length)));
             rows.push(auto_outer("Diameter"));
+        }
+        InternalKind::EjectionCharge { .. } => {
+            rows.extend(super::ejection::rows(p, part.id));
         }
     }
     rows
@@ -378,10 +396,25 @@ fn motor_rows<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         }
         return rows;
     };
-    rows.push(labeled("Ejection", crate::widgets::field::checkbox("Plugged (no charge)", slot.is_plugged(), Message::Plug)));
-    if !slot.is_plugged() {
-        rows.push(f.per_config("Ejection delay", slot.delay, Quantity::Time, Field::EjectionDelay));
-        rows.extend(delay_tip_rows(p, slot.delay, &designation));
+    let ctx = p.form.ctx;
+    let motor = slot.motor.as_ref().and_then(|m| bowshock_sim::from_model::find_motor(ctx.physics.motors(), m));
+    // A motor that lists no delays comes plugged: it has no ejection charge to set, plug or drill.
+    let plugged_motor = motor.is_some_and(|m| m.delays.is_empty());
+    if plugged_motor {
+        rows.push(text_row("Ejection", "None (plugged motor)".to_string()));
+    } else {
+        rows.push(labeled("Ejection", crate::widgets::field::checkbox("Plugged (no charge)", slot.is_plugged(), Message::Plug)));
+    }
+    if !slot.is_plugged() && !plugged_motor {
+        let tool = motor.and_then(|m| Tool::of(m, slot.shipped));
+        match (motor, &tool) {
+            (Some(motor), Some(tool)) => rows.extend(drill_rows(p, slot, motor, tool)),
+            _ => {
+                rows.push(f.per_config("Ejection delay", slot.delay, Quantity::Time, Field::EjectionDelay));
+                rows.extend(fixed_delay_note(motor, slot.delay));
+            }
+        }
+        rows.extend(delay_tip_rows(p, slot.delay, motor, tool.as_ref()));
     }
     let stage = p.state.stage_of_mount(p.rocket, p.id);
     if pod_copies.is_some() {
@@ -393,23 +426,81 @@ fn motor_rows<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     rows
 }
 
+/// A time as the drilling rows show it: whole seconds when it is whole (`4 s`), else one decimal.
+fn secs(v: f64) -> String {
+    if (v - v.round()).abs() < 0.05 {
+        format!("{:.0} s", v.round())
+    } else {
+        format!("{v:.1} s")
+    }
+}
+
+/// The rows of an adjustable-delay motor, for the delay it ships with and the cuts its drilling tool makes (see [`drill`]):
+/// `Shipped delay` (the database's, `AUTO` until typed), `Drill off` (a stepper over the tool's stops) and `Fires at` (the
+/// ejection delay the simulation flies, still typeable), with a muted note when it is not one of the tool's stops.
+fn drill_rows<'a>(p: &Params<'a>, slot: &MotorSlot, motor: &Motor, tool: &Tool) -> Vec<Element<'a, Message>> {
+    let f = &p.form;
+    let delay = slot.delay;
+    let shipped = tool.shipped;
+    let supplied = motor.shipped_delay().unwrap_or(shipped);
+    let auto = slot.shipped.is_none_or(|s| (s - supplied).abs() < 1e-9);
+    let mut rows = vec![f.auto_or("Shipped delay", shipped, Quantity::Time, Field::ShippedDelay, auto, Message::ResetAuto(Field::ShippedDelay))];
+    let step = |label: &'static str, tip: &'static str, to: Option<f64>| -> Element<'a, Message> {
+        let mut b = button(label, Weight::Ghost).tooltip(tip);
+        if let Some(to) = to {
+            b = b.on_press(Message::Drill(shipped, to));
+        }
+        b.into()
+    };
+    let on_stop = tool.off(delay).is_some();
+    let drilled = (delay - shipped < 1e-9).then(|| (shipped - delay).max(0.0));
+    let value = text(drilled.map_or_else(|| "\u{2014}".to_string(), secs)).font(MONO).size(TEXT_BODY);
+    let value = if on_stop { value.style(theme::ink) } else { value.style(theme::muted) };
+    let max = text(format!("max {}", secs(tool.max_off()))).size(TEXT_LABEL).style(theme::faint).wrapping(iced::widget::text::Wrapping::None);
+    let stepper = row![
+        step("\u{2212}", "Drill less: a longer delay", tool.step(delay, false)),
+        container(value).center_x(36),
+        step("+", "Drill more: a shorter delay", tool.step(delay, true)),
+        max,
+    ]
+    .spacing(SPACE_2)
+    .align_y(iced::Center);
+    rows.push(labeled("Drill off", stepper.boxed()));
+    rows.push(f.per_config("Fires at", delay, Quantity::Time, Field::EjectionDelay));
+    if !on_stop {
+        let note = format!("Not a drill step: the tool sets {} to {}", secs(tool.shortest()), secs(shipped));
+        rows.push(text(note).size(TEXT_LABEL).style(theme::muted).boxed());
+    }
+    rows
+}
+
+/// For a motor with fixed delays, the note that it cannot be drilled when the set delay is not one it comes with (`Not
+/// adjustable: comes in 5, 7 s`); nothing for a delay it does come with, an unknown motor or one with no delays at all.
+fn fixed_delay_note<'a>(motor: Option<&Motor>, delay: f64) -> Option<Element<'a, Message>> {
+    let motor = motor.filter(|m| !m.delays.is_empty() && !m.delays.iter().any(|d| (d - delay).abs() < 1e-9))?;
+    let listed: Vec<String> = motor.delays.iter().map(|d| secs(*d).trim_end_matches(" s").to_string()).collect();
+    Some(text(format!("Not adjustable: comes in {} s", listed.join(", "))).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed())
+}
+
 /// The tip under the ejection delay: the optimum (burnout to apogee of the live flight) with a chip for how far the set delay is
-/// off, and the nearest delay the motor lists with a one-click button. Empty without a flight, for a stage whose ejection
-/// separates it (only the last stage's delay fires at apogee) and for a delay set to infinity.
-fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, designation: &str) -> Vec<Element<'a, Message>> {
+/// off; then, for an adjustable motor, the drill that gets closest ([`Tool::suggest`]) with an Apply button, else the nearest
+/// delay the motor lists with a one-click button. Empty without a flight, for a stage whose ejection separates it (only the
+/// last stage's delay fires at apogee) and for a delay set to infinity.
+fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Option<&Tool>) -> Vec<Element<'a, Message>> {
     let stage = p.state.stage_of_mount(p.rocket, p.id);
     let Some(optimum) = p.flight.as_ref().and_then(|f| f.optimum_delay).filter(|_| stage == p.rocket.stages().len()) else {
         return Vec::new();
     };
     let ctx = p.form.ctx;
-    let delays = ctx.physics.motors().find(designation).map(|m| m.delays.as_slice());
-    let tip = health::delay_tip(optimum, set, delays);
+    let tip = health::delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()));
     let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
     let (severity, label) = tip.chip.clone();
     let chip: Element<'a, Message> = chip(severity, label).into();
     let head = row![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink), chip].spacing(SPACE_2).align_y(iced::Center);
     let mut rows = vec![labeled("Optimum", head.boxed())];
-    if tip.plugged_only {
+    if let Some(tool) = tool {
+        rows.push(suggestion_row(set, optimum, tool));
+    } else if tip.plugged_only {
         rows.push(labeled("Delays", text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed()));
     } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
         let use_it = plain_button(text(format!("Use {}", seconds(nearest))).size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
@@ -422,6 +513,36 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, designation: &str) -> Vec<Elemen
         ));
     }
     rows
+}
+
+/// `Drill off 4 s → 10 s (optimum 9.6 s, 0.4 s late)` with an Apply button (hidden once it is what is set), or the warning
+/// when the tool cannot reach the optimum: it would take more off than the tool removes, or the motor is too short even
+/// undrilled.
+fn suggestion_row<'a>(set: f64, optimum: f64, tool: &Tool) -> Element<'a, Message> {
+    let s = tool.suggest(optimum);
+    let how = if s.early.abs() < 0.05 {
+        "on time".to_string()
+    } else if s.early > 0.0 {
+        format!("{:.1} s early", s.early)
+    } else {
+        format!("{:.1} s late", -s.early)
+    };
+    let (line, warn) = match s.limit {
+        Limit::None if s.off < 1e-9 => (format!("Leave undrilled: {} (optimum {optimum:.1} s, {how})", secs(s.fires)), false),
+        Limit::None => (format!("Drill off {} \u{2192} {} (optimum {optimum:.1} s, {how})", secs(s.off), secs(s.fires)), false),
+        Limit::NeedsMore { needs } => {
+            (format!("Optimum {optimum:.1} s needs {} off, the tool takes {} max: shortest is {} ({how})", secs(needs), secs(s.off), secs(s.fires)), true)
+        }
+        Limit::TooShort => (format!("Optimum {optimum:.1} s is past the {} supplied ({how}): pick a longer-delay motor", secs(s.fires)), true),
+    };
+    let line = text(line).size(TEXT_LABEL).width(Fill);
+    let line = if warn { line.style(theme::colored(|t| t.warn)) } else { line.style(theme::muted) };
+    let mut parts: Vec<Element<'a, Message>> = vec![line.boxed()];
+    if s.limit != Limit::TooShort && (s.fires - set).abs() > 1e-6 {
+        let tip = format!("Fire at {}: drill {} off the {} delay", secs(s.fires), secs(s.off), secs(tool.shipped));
+        parts.push(button("Apply", Weight::Secondary).tooltip(tip).on_press(Message::Drill(tool.shipped, s.fires)).into());
+    }
+    row(parts).spacing(SPACE_2).align_y(iced::Center).boxed()
 }
 
 /// The parts inside a pod, each a link that selects it.
@@ -680,6 +801,7 @@ pub fn first_field(rocket: &Rocket, id: u64) -> Option<Field> {
             InternalKind::Streamer { .. } => Field::StreamerLength,
             InternalKind::ShockCord { .. } => Field::CordLength,
             InternalKind::MassComponent { .. } => Field::MassValue,
+            InternalKind::EjectionCharge { .. } => return None,
         },
     })
 }

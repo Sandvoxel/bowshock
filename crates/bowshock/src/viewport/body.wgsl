@@ -1,5 +1,8 @@
 // The model shader. One uniform block decides the view mode (solid, cutaway, X-ray, exploded); vertices say which layer and
-// system they belong to. Output is premultiplied alpha so the translucent shell of X-ray composites over the internals.
+// system they belong to. Output is premultiplied alpha so the translucent shell of X-ray composites over the internals. Layer 6
+// (a coupler: internal, but part of the body) is drawn exactly like the shell, layer 0.
+// The mesh is drawn once per instance (group 1, at a dynamic offset): each places it, draws a run of its airframe parts (each with
+// everything on and in it) and tints it.
 
 struct Uniforms {
     view_proj: mat4x4<f32>,
@@ -15,9 +18,31 @@ struct Uniforms {
     screen: vec4<f32>,
     // body, fin, accent, structure, aero, propulsion, recovery, avionics, cut-face, cut-interior, bg-000 (linear).
     colors: array<vec4<f32>, 11>,
+    // The environment's view rays (environment.wgsl): screen right in world space, w the half-width (tangent of the half angle
+    // in perspective, metres when orthographic); screen up likewise; drawn, linear output, ground z, unused.
+    sky_right: vec4<f32>,
+    sky_up: vec4<f32>,
+    sky: vec4<f32>,
+    // Where the scene's coordinates are measured from in the environment's frame (the replay draws about the rocket it follows
+    // so its coordinates stay small); w unused.
+    origin: vec4<f32>,
+    // The ground's satellite imagery (environment.wgsl): half the side of the finest level (m), how many levels (0: none), how
+    // many times wider each level is than the one inside it; and the radius (m) of the terrain mesh over the ground (0: none).
+    imagery: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
+
+struct Instance {
+    // Places the mesh in the world (identity in Build; a body's flight pose in the Simulate replay).
+    model: mat4x4<f32>,
+    // Airframe parts drawn: fragments whose owning part (the vertex's index in the drawn stack) is outside [x, y] are discarded.
+    parts: vec4<f32>,
+    // Colour mixed over the shaded surface, w the mix (0 = the materials' own colours).
+    tint: vec4<f32>,
+};
+
+@group(1) @binding(0) var<uniform> inst: Instance;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -28,6 +53,10 @@ struct VsOut {
     @location(4) material: f32,
     @location(5) system: f32,
     @location(6) layer: f32,
+    // The mesh-frame position (before `model`): the cut wedge and the dropped-stage fade test against it.
+    @location(7) local: vec3<f32>,
+    // The airframe part (index in the drawn stack) the vertex's part belongs to; one per triangle.
+    @location(8) @interpolate(flat) owner: f32,
 };
 
 @vertex
@@ -40,17 +69,22 @@ fn vs_main(
     @location(5) material: f32,
     @location(6) system: f32,
     @location(7) layer: f32,
+    @location(8) owner: f32,
 ) -> VsOut {
     var out: VsOut;
-    let world = position + explode * u.params.z;
+    let local = position + explode * u.params.z;
+    let world = (inst.model * vec4<f32>(local, 1.0)).xyz;
     out.clip = u.view_proj * vec4<f32>(world, 1.0);
-    out.normal = normal;
+    // The fragment shader normalises it (a zero edge normal stays zero here, not NaN).
+    out.normal = (inst.model * vec4<f32>(normal, 0.0)).xyz;
     out.world = world;
+    out.local = local;
     out.edge = edge;
     out.state = state;
     out.material = material;
     out.system = system;
     out.layer = layer;
+    out.owner = owner;
     return out;
 }
 
@@ -66,15 +100,25 @@ const BG = 10;
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let mode = i32(u.params.x + 0.5);
     let reveal = u.params.y > 0.5;
-    let layer = i32(in.layer + 0.5);
+    // Skin (6) is shaded as shell (0).
+    var layer = i32(in.layer + 0.5);
+    if layer == 6 {
+        layer = 0;
+    }
     let sys = i32(in.system + 0.5);
     let ghosted = mode == 2 || (reveal && mode == 0);
     let accent = u.colors[ACCENT].rgb;
 
+    // A body of the replay's recovery rig draws only its own parts of the shared mesh, with everything mounted in them (an
+    // avionics bay's coupler shoulders reach into the tubes either side).
+    if in.owner < inst.parts.x - 0.5 || in.owner > inst.parts.y + 0.5 {
+        discard;
+    }
+
     // Cutaway: the wedge is removed from the airframe and the internals (fins and cord stay).
     if mode == 1 && u.cut.w > 0.5 && (layer == 0 || layer == 2) {
-        let l = length(in.world.xy);
-        if l > 1.0e-6 && dot(in.world.xy / l, u.cut.xy) > u.cut.z {
+        let l = length(in.local.xy);
+        if l > 1.0e-6 && dot(in.local.xy / l, u.cut.xy) > u.cut.z {
             discard;
         }
     }
@@ -186,14 +230,17 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         alpha = max(0.34, k);
     }
 
-    // A thin bg-000 line (50 %) where stacked parts meet.
+    // A thin bg-000 line (50 %) where stacked parts meet. The edge distances are mesh metres: the instance's scale (the replay
+    // draws a far-off rocket larger than life) turns them into world metres before the pixels per metre do.
     if layer == 0 && front && !ghosted {
-        let e = min(in.edge.x, in.edge.y) * u.screen.x;
+        let e = min(in.edge.x, in.edge.y) * length(inst.model[0].xyz) * u.screen.x;
         let line = 1.0 - smoothstep(0.6, 1.4, e);
         c = mix(c, u.colors[BG].rgb, 0.5 * line);
     }
+    // The instance's tint (a compared flight's colour), over the lit surface.
+    c = mix(c, inst.tint.rgb, inst.tint.w);
     // Stages that have dropped away in the phase on show (aft of `params.w`) are faint.
-    if in.world.z > u.params.w {
+    if in.local.z > u.params.w {
         alpha = alpha * 0.18;
     }
     return vec4<f32>(c * alpha, alpha);

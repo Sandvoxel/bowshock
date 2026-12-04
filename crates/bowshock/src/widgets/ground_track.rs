@@ -14,9 +14,14 @@ use crate::units::{Quantity, Unit, UnitSystem};
 
 use std::time::{Duration, Instant};
 
+use iced::advanced::image;
+use iced::advanced::layout::{self, Layout};
+use iced::advanced::renderer;
 use iced::advanced::text::Alignment;
+use iced::advanced::widget::{self, Meta, Tree};
+use iced::advanced::Shell;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineCap, LineDash, Path, Stroke, Text};
-use iced::{alignment, mouse, Color, Element, Fill, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
+use iced::{alignment, mouse, window, Background, Color, Element, Fill, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
 
 use super::plot::SeriesColor;
 use crate::theme::{self, MONO};
@@ -32,6 +37,8 @@ const LANDING_HIT_PX: f32 = 10.0;
 const RING_MIN_PX: f32 = 60.0;
 /// 95 % of a 2-D normal lies inside the ellipse whose squared Mahalanobis radius is the χ² quantile with 2 dof, 5.991.
 const CHI2_95_2DOF: f64 = 5.991;
+/// A halo's extra width in px: each side of a line or dot gets this much of the surface colour around it.
+const HALO_PX: f32 = 2.5;
 
 /// One sample of a track: time since ignition (s), metres east and north of the pad, altitude (m).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -292,23 +299,168 @@ pub enum GroundMessage {
     Hover(Option<f64>),
     /// A landing marker was clicked: select that flight (index into [`GroundTrack::tracks`]).
     Select(usize),
+    /// The ground the view shows now (it was panned, zoomed or resized): sent only by a view with imagery
+    /// ([`GroundTrackView::imagery`]), so the app can fetch the tiles it needs.
+    Region(Region),
+}
+
+/// The ground a view shows: its edges in metres east and north of the pad, and how many metres one pixel spans.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Region {
+    /// The west edge (m east of the pad).
+    pub west: f64,
+    /// The south edge (m north of the pad).
+    pub south: f64,
+    /// The east edge.
+    pub east: f64,
+    /// The north edge.
+    pub north: f64,
+    /// Metres per pixel.
+    pub metres_per_px: f64,
+}
+
+/// One satellite image tile under the tracks: its edges in metres east and north of the pad and the image.
+#[derive(Debug, Clone)]
+pub struct MapTile {
+    /// The west edge (m east of the pad).
+    pub west: f64,
+    /// The south edge (m north of the pad).
+    pub south: f64,
+    /// The east edge.
+    pub east: f64,
+    /// The north edge.
+    pub north: f64,
+    /// The tile's pixels.
+    pub handle: image::Handle,
 }
 
 /// The ground track canvas.
 pub struct GroundTrackView<'a> {
     data: &'a GroundTrack,
     hover_time: Option<f64>,
+    /// The satellite tiles drawn under everything (coarse first), the region the app last heard of and the opacity of the ground
+    /// colour laid over them, when imagery is on.
+    imagery: Option<(&'a [MapTile], Option<Region>, f32)>,
 }
 
 impl<'a> GroundTrackView<'a> {
     /// A view of `data`, with a dot on each track at `hover_time` (the time plots' crosshair), if any.
     pub fn new(data: &'a GroundTrack, hover_time: Option<f64>) -> Self {
-        GroundTrackView { data, hover_time }
+        GroundTrackView { data, hover_time, imagery: None }
     }
 
-    /// The canvas filling its space; `.map` it into the app's message.
+    /// Draws `tiles` (coarse first, each over the ones before) under a `scrim` of the ground colour (0 to 1: how much of the
+    /// photograph is hidden) beneath the tracks, and sends [`GroundMessage::Region`] whenever the ground shown differs from
+    /// `reported`, the region the app holds. Marks drawn over imagery carry a halo of the ground colour so they stay legible on it.
+    pub fn imagery(mut self, tiles: &'a [MapTile], reported: Option<Region>, scrim: f32) -> Self {
+        self.imagery = Some((tiles, reported, scrim));
+        self
+    }
+
+    /// The canvas filling its space (over its imagery, when it has some); `.map` it into the app's message.
     pub fn element(self) -> Element<'a, GroundMessage> {
-        canvas::Canvas::new(self).width(Fill).height(Fill).boxed()
+        let (data, imagery) = (self.data, self.imagery);
+        let canvas = canvas::Canvas::new(self).width(Fill).height(Fill).boxed();
+        match imagery {
+            Some((tiles, reported, scrim)) => Imagery { canvas, data, tiles, reported, scrim }.boxed(),
+            None => canvas,
+        }
+    }
+}
+
+/// The region `data` shows in a view `size` px across at the canvas' first zoom and pan (before any gesture): what the app
+/// fetches for until the view reports its own.
+pub fn initial_region(data: &GroundTrack, size: Size) -> Region {
+    Xf::new(data, size, &View::default()).region(size)
+}
+
+/// Satellite tiles under a ground track canvas. The canvas draws its marks as meshes, which a renderer puts under any image in the
+/// same layer, so the tiles are drawn here first and the canvas in a layer over them; they follow the canvas' own pan and zoom.
+struct Imagery<'a> {
+    canvas: Element<'a, GroundMessage>,
+    data: &'a GroundTrack,
+    tiles: &'a [MapTile],
+    reported: Option<Region>,
+    scrim: f32,
+}
+
+impl Imagery<'_> {
+    /// The canvas' pan and zoom (its widget state) as a transform for a view `size` px across.
+    fn xf(&self, tree: &Tree, size: Size) -> Xf {
+        let view = tree.children.first().map(|c| c.state.downcast_ref::<View>());
+        Xf::new(self.data, size, view.unwrap_or(&View::default()))
+    }
+}
+
+impl Meta for Imagery<'_> {}
+
+impl widget::Widget<GroundMessage, Theme, Renderer> for Imagery<'_> {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Fill)
+    }
+
+    fn diff(&mut self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_mut(&mut self.canvas));
+    }
+
+    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        let canvas = &mut self.canvas;
+        layout::contained(tree, limits, Length::Fill, Length::Fill, |child, limits| {
+            canvas.layout(child, renderer, limits);
+            child.size
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        shell: &mut Shell<'_, GroundMessage>,
+        viewport: &Rectangle,
+    ) {
+        if let Some((child_layout, child)) = layout.iter_mut(&mut tree.children).next() {
+            self.canvas.update(child, event, child_layout, cursor, renderer, shell, viewport);
+        }
+        // Every frame drawn: tell the app when the ground shown has changed.
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            let size = layout.bounds().size();
+            let region = self.xf(tree, size).region(size);
+            if size.width > 0.0 && size.height > 0.0 && self.reported != Some(region) {
+                shell.publish(GroundMessage::Region(region));
+            }
+        }
+    }
+
+    fn mouse_interaction(&self, tree: &Tree, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
+        layout.iter(&tree.children).next().map_or(mouse::Interaction::default(), |(l, child)| self.canvas.mouse_interaction(child, l, cursor, viewport, renderer))
+    }
+
+    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle) {
+        use iced::advanced::image::Renderer as _;
+        use iced::advanced::Renderer as _;
+        let t = theme::tokens(theme);
+        let bounds = layout.bounds();
+        let quad = |renderer: &mut Renderer, color: Color| {
+            renderer.fill_quad(renderer::Quad { bounds, ..renderer::Quad::default() }, Background::Color(color));
+        };
+        quad(renderer, t.bg_200);
+        let xf = self.xf(tree, bounds.size());
+        for tile in self.tiles {
+            let (a, b) = (xf.to_screen(tile.west, tile.north), xf.to_screen(tile.east, tile.south));
+            // Half a pixel more each way, so neighbouring tiles never leave a seam between them.
+            let rect = Rectangle::new(Point::new(bounds.x + a.x - 0.5, bounds.y + a.y - 0.5), Size::new(b.x - a.x + 1.0, b.y - a.y + 1.0));
+            if rect.width >= 1.5 && rect.intersects(&bounds) {
+                renderer.draw_image(image::Image::new(tile.handle.clone()), rect, bounds);
+            }
+        }
+        // The scrim keeps the tracks, rings and labels readable over the photograph.
+        quad(renderer, Color { a: self.scrim, ..t.bg_200 });
+        if let Some((child_layout, child)) = layout.iter(&tree.children).next() {
+            renderer.with_layer(bounds, |renderer| self.canvas.draw(child, renderer, theme, style, child_layout, cursor, viewport));
+        }
     }
 }
 
@@ -356,6 +508,18 @@ impl Xf {
 
     fn pad(&self) -> Point {
         self.to_screen(0.0, 0.0)
+    }
+
+    /// The ground a view `size` px across shows.
+    fn region(&self, size: Size) -> Region {
+        let scale = f64::from(self.scale);
+        Region {
+            west: self.centre.0 - f64::from(self.origin.x) / scale,
+            east: self.centre.0 + f64::from(size.width - self.origin.x) / scale,
+            north: self.centre.1 + f64::from(self.origin.y) / scale,
+            south: self.centre.1 - f64::from(size.height - self.origin.y) / scale,
+            metres_per_px: 1.0 / scale,
+        }
     }
 }
 
@@ -454,13 +618,19 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         let t = theme::tokens(theme);
         let size = bounds.size();
         let mut f = Frame::new(renderer, size);
-        f.fill_rectangle(Point::ORIGIN, size, t.bg_200);
+        // Over imagery the layer under the canvas has drawn the ground already, and every mark carries a halo of the ground colour.
+        let cased = self.imagery.is_some();
+        if self.imagery.is_none() {
+            f.fill_rectangle(Point::ORIGIN, size, t.bg_200);
+        }
+        let halo = |a: f32| cased.then_some(Color { a, ..t.bg_200 });
         let xf = Xf::new(self.data, size, st);
         let pad = xf.pad();
         let colour = |c: SeriesColor| c.resolve(t);
 
         // Axes through the pad and range rings, labelled along the clearest cardinal spoke (south first).
-        let faint = |f: &mut Frame, a: Point, b: Point| f.stroke(&Path::line(a, b), Stroke::default().with_color(t.line_100).with_width(1.0));
+        let guide = if cased { Color { a: 0.6, ..t.ink_muted } } else { t.line_100 };
+        let faint = |f: &mut Frame, a: Point, b: Point| stroke_haloed(f, &Path::line(a, b), Stroke::default().with_color(guide).with_width(1.0), halo(0.5));
         faint(&mut f, Point::new(0.0, pad.y.floor() + 0.5), Point::new(size.width, pad.y.floor() + 0.5));
         faint(&mut f, Point::new(pad.x.floor() + 0.5, 0.0), Point::new(pad.x.floor() + 0.5, size.height));
         let dist = self.data.dist();
@@ -473,24 +643,24 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         let mut ring_items: Vec<(f32, String)> = Vec::with_capacity(rings);
         for k in 1..=rings {
             let r = (spacing * dist.to_si * k as f64) as f32 * xf.scale;
-            f.stroke(&Path::circle(pad, r), Stroke::default().with_color(t.line_100).with_width(1.0));
+            stroke_haloed(&mut f, &Path::circle(pad, r), Stroke::default().with_color(guide).with_width(1.0), halo(0.5));
             ring_items.push((r, format!("{} {}", fmt_m(spacing * k as f64), dist.symbol)));
         }
 
         // Field radius: the dashed circle; its name is in the bottom-left corner (`corner_marks`), clear of everything else.
         if let Some(radius) = self.data.field_radius {
             let r = radius as f32 * xf.scale;
-            f.stroke(
+            stroke_haloed(
+                &mut f,
                 &Path::circle(pad, r),
-                Stroke { line_dash: LineDash { segments: &[6.0, 4.0], offset: 0 }, ..Stroke::default().with_color(t.warn).with_width(1.0) },
+                Stroke { line_dash: LineDash { segments: &[6.0, 4.0], offset: 0 }, ..Stroke::default().with_color(t.warn).with_width(if cased { 1.5 } else { 1.0 }) },
+                halo(0.85),
             );
         }
 
         let label_h = TEXT_LABEL + 2.0;
-        let pad_w = text_w("PAD", 10.0);
         let mut reserved = corner_rects(size, self.data.wind, self.data.field_label().as_deref(), self.data.speed().symbol);
-        reserved.push(Rectangle::new(Point::new(pad.x - 3.0 - pad_w - 2.0, pad.y - 7.0 - 12.0), Size::new(pad_w + 4.0, 14.0)));
-        reserved.push(Rectangle::new(Point::new(pad.x - 7.0, pad.y - 7.0), Size::new(14.0, 14.0)));
+        reserved.extend(pad_rects(pad));
         let mut samples: Vec<Point> = Vec::new();
         for track in &self.data.tracks {
             let screen: Vec<Point> = track.points.iter().map(|p| xf.to_screen(p.east, p.north)).collect();
@@ -519,16 +689,29 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         let label_bounds = Size::new((size.width - 10.0).max(0.0), size.height);
         let (_, ring_labels) = place_ring_labels(label_bounds, pad, &ring_items, &ring_obstacles, &reserved);
         for (rect, label) in &ring_labels {
-            f.fill_rectangle(rect.position(), rect.size(), Color { a: 0.85, ..t.bg_200 });
-            put(&mut f, label, Point::new(rect.x + 2.0, rect.y + 1.0), t.ink_faint, 10.0, Alignment::Left, alignment::Vertical::Top);
+            f.fill_rectangle(rect.position(), rect.size(), Color { a: if cased { 0.9 } else { 0.85 }, ..t.bg_200 });
+            put(&mut f, label, Point::new(rect.x + 2.0, rect.y + 1.0), if cased { t.ink_muted } else { t.ink_faint }, 10.0, Alignment::Left, alignment::Vertical::Top);
             reserved.push(*rect);
         }
 
-        // Dispersion: dots and the 95 % ellipse.
+        // Dispersion: dots and the 95 % ellipse. A dropped stage's are fainter (hollow dots, a dotted lighter ellipse), so the
+        // whole flight's cloud reads first where they overlap near the pad.
         for track in &self.data.tracks {
             let c = colour(track.color);
+            let dropped = track.dropped.is_some();
             for s in &track.scatter {
-                f.fill(&Path::circle(xf.to_screen(s.0, s.1), 1.8), Color { a: 0.45, ..c });
+                let at = xf.to_screen(s.0, s.1);
+                if dropped {
+                    if let Some(h) = halo(0.85) {
+                        f.stroke(&Path::circle(at, 1.5), Stroke::default().with_color(h).with_width(0.75 + HALO_PX));
+                    }
+                    f.stroke(&Path::circle(at, 1.5), Stroke::default().with_color(Color { a: if cased { 0.9 } else { 0.5 }, ..c }).with_width(if cased { 1.25 } else { 0.75 }));
+                } else if let Some(h) = halo(0.85) {
+                    f.fill(&Path::circle(at, 2.2 + HALO_PX / 2.0), h);
+                    f.fill(&Path::circle(at, 2.2), Color { a: 0.95, ..c });
+                } else {
+                    f.fill(&Path::circle(at, 1.8), Color { a: 0.45, ..c });
+                }
             }
             if let Some(e) = &track.ellipse {
                 let path = Path::new(|b| {
@@ -542,21 +725,37 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
                         }
                     }
                 });
-                f.stroke(&path, Stroke { line_dash: LineDash { segments: &[5.0, 3.0], offset: 0 }, ..Stroke::default().with_color(c).with_width(1.0) });
+                // Over imagery a whole flight's ellipse is also tinted, so the area it encloses reads as one shape.
+                if cased && !dropped {
+                    f.fill(&path, Color { a: 0.14, ..c });
+                }
+                let width = if cased { 2.0 } else { 1.0 };
+                let stroke = if dropped {
+                    Stroke { line_dash: LineDash { segments: &[2.0, 3.0], offset: 0 }, ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.7 }, ..c }).with_width(width) }
+                } else {
+                    Stroke { line_dash: LineDash { segments: &[5.0, 3.0], offset: 0 }, ..Stroke::default().with_color(c).with_width(width) }
+                };
+                stroke_haloed(&mut f, &path, stroke, halo(0.85));
             }
         }
 
         // Pad.
         for (a, b) in [((-6.0, 0.0), (6.0, 0.0)), ((0.0, -6.0), (0.0, 6.0))] {
-            f.stroke(
+            stroke_haloed(
+                &mut f,
                 &Path::line(Point::new(pad.x + a.0, pad.y + a.1), Point::new(pad.x + b.0, pad.y + b.1)),
                 Stroke::default().with_color(t.ink).with_width(1.5),
+                halo(0.85),
             );
+        }
+        if cased {
+            let r = pad_rects(pad)[0];
+            f.fill_rectangle(r.position(), r.size(), Color { a: 0.85, ..t.bg_200 });
         }
         put(&mut f, "PAD", Point::new(pad.x - 3.0, pad.y - 7.0), t.ink, 10.0, Alignment::Right, alignment::Vertical::Bottom);
 
-        // Tracks, thinned to about one vertex per 2 px.
-        for track in &self.data.tracks {
+        // Tracks, thinned to about one vertex per 2 px; dropped stages first, so the whole flights' paths lie over them.
+        for track in self.data.tracks.iter().filter(|t| t.dropped.is_some()).chain(self.data.tracks.iter().filter(|t| t.dropped.is_none())) {
             let c = colour(track.color);
             let mut last: Option<Point> = None;
             let path = Path::new(|b| {
@@ -574,9 +773,13 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
                     last = Some(at);
                 }
             });
-            let stroke = Stroke::default().with_color(c).with_width(2.0).with_line_cap(LineCap::Round);
-            let stroke = if track.dropped.is_some() { Stroke { line_dash: LineDash { segments: &[6.0, 4.0], offset: 0 }, ..stroke } } else { stroke };
-            f.stroke(&path, stroke);
+            // A dropped stage: a long dash, thinner and lighter than a whole flight's solid 2 px line.
+            let stroke = if track.dropped.is_some() {
+                Stroke { line_dash: LineDash { segments: &[8.0, 5.0], offset: 0 }, ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.75 }, ..c }).with_width(if cased { 1.75 } else { 1.25 }) }
+            } else {
+                Stroke::default().with_color(c).with_width(2.0).with_line_cap(LineCap::Round)
+            };
+            stroke_haloed(&mut f, &path, stroke, halo(0.85));
         }
         // Landing labels: each on the first free spot around its marker (see `place_landing_labels`), joined to the marker by a
         // leader line when it had to move away.
@@ -600,11 +803,11 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         for ((at, label, c), rect) in landings.iter().zip(&rects) {
             let near = Point::new(at.x.clamp(rect.x, rect.x + rect.width), at.y.clamp(rect.y, rect.y + rect.height));
             if near.distance(*at) > 14.0 {
-                f.stroke(&Path::line(*at, near), Stroke::default().with_color(Color { a: 0.7, ..*c }).with_width(1.0));
+                stroke_haloed(&mut f, &Path::line(*at, near), Stroke::default().with_color(Color { a: 0.7, ..*c }).with_width(1.0), halo(0.7));
             }
             // On a backing, so a ring or the field circle never strikes through the text.
-            f.fill_rectangle(rect.position(), rect.size(), Color { a: 0.85, ..t.bg_200 });
-            put(&mut f, label, Point::new(rect.x, rect.y + 1.0), t.ink_muted, TEXT_LABEL, Alignment::Left, alignment::Vertical::Top);
+            f.fill_rectangle(rect.position(), rect.size(), Color { a: if cased { 0.92 } else { 0.85 }, ..t.bg_200 });
+            put(&mut f, label, Point::new(rect.x, rect.y + 1.0), if cased { t.ink } else { t.ink_muted }, TEXT_LABEL, Alignment::Left, alignment::Vertical::Top);
         }
         for track in &self.data.tracks {
             let c = colour(track.color);
@@ -640,7 +843,7 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         }
 
         let field = self.data.field_label();
-        corner_marks(&mut f, t, size, self.data.wind, field.as_deref(), xf.scale, &self.data.dist(), &self.data.speed());
+        corner_marks(&mut f, t, size, self.data.wind, field.as_deref(), xf.scale, &self.data.dist(), &self.data.speed(), cased);
 
         // Hovering a track: a tooltip with time, altitude and distance from the pad.
         if let Some(p) = cursor.position_in(bounds) {
@@ -682,6 +885,14 @@ fn put(f: &mut Frame, content: &str, at: Point, color: Color, size: f32, ax: Ali
     f.fill_text(Text { content: content.to_string(), position: at, color, size: Pixels(size), font: MONO, align_x: ax, align_y: ay, ..Text::default() });
 }
 
+/// Strokes `path` with `stroke`, on a solid `halo` colour [`HALO_PX`] wider when there is one (marks over imagery).
+fn stroke_haloed(f: &mut Frame, path: &Path, stroke: Stroke, halo: Option<Color>) {
+    if let Some(h) = halo {
+        f.stroke(path, Stroke::default().with_color(h).with_width(stroke.width + HALO_PX).with_line_cap(stroke.line_cap));
+    }
+    f.stroke(path, stroke);
+}
+
 fn tooltip(f: &mut Frame, t: &Tokens, size: Size, at: Point, text: &str) {
     let w = text_w(text, TEXT_LABEL) + 12.0;
     let h = 20.0;
@@ -708,6 +919,12 @@ fn corner_rects(size: Size, wind: Option<Wind>, field: Option<&str>, speed_symbo
         out.push(Rectangle::new(Point::new(0.0, size.height - 24.0), Size::new(text_w(label, 10.0) + 38.0, 24.0)));
     }
     out
+}
+
+/// The pad's own marks, which landing labels keep out of: the `PAD` label above left of the cross, and the cross itself.
+fn pad_rects(pad: Point) -> [Rectangle; 2] {
+    let pad_w = text_w("PAD", 10.0);
+    [Rectangle::new(Point::new(pad.x - 3.0 - pad_w - 2.0, pad.y - 7.0 - 12.0), Size::new(pad_w + 4.0, 14.0)), Rectangle::new(Point::new(pad.x - 7.0, pad.y - 7.0), Size::new(14.0, 14.0))]
 }
 
 /// Places a label `(marker, width)` per landing, `height` tall, as rectangles inside `size`: on the first of the positions around
@@ -821,10 +1038,12 @@ fn place_ring_labels(size: Size, pad: Point, rings: &[(f32, String)], obstacles:
         .map_or((Spoke::South, Vec::new()), |(_, best)| best)
 }
 
-/// Wind readout (top left), north arrow (top right), field-radius key (bottom left) and scale bar (bottom right).
-fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field: Option<&str>, px_per_m: f32, dist: &Unit, speed: &Unit) {
-    // Only the text corners get a backing, so a ring or the field circle never strikes through them.
-    for r in corner_rects(size, wind, field, speed.symbol).into_iter().skip(2) {
+/// Wind readout (top left), north arrow (top right), field-radius key (bottom left) and scale bar (bottom right); `cased`
+/// (over imagery) puts every corner on a backing and sets its text in a stronger ink.
+fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field: Option<&str>, px_per_m: f32, dist: &Unit, speed: &Unit, cased: bool) {
+    // Only the text corners get a backing, so a ring or the field circle never strikes through them; over imagery all do.
+    let faint = if cased { t.ink_muted } else { t.ink_faint };
+    for r in corner_rects(size, wind, field, speed.symbol).into_iter().skip(if cased { 0 } else { 2 }) {
         f.fill_rectangle(r.position(), r.size(), Color { a: 0.85, ..t.bg_200 });
     }
     if let Some(label) = field {
@@ -836,7 +1055,7 @@ fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field
         put(f, label, Point::new(36.0, y), t.warn, 10.0, Alignment::Left, alignment::Vertical::Center);
     }
     if let Some(w) = wind {
-        put(f, "WIND", Point::new(10.0, 8.0), t.ink_faint, 10.0, Alignment::Left, alignment::Vertical::Top);
+        put(f, "WIND", Point::new(10.0, 8.0), faint, 10.0, Alignment::Left, alignment::Vertical::Top);
         put(
             f,
             &format!("{:.1} {} · {:03.0}°", speed.from_si(w.speed), speed.symbol, w.from_deg.rem_euclid(360.0)),
@@ -871,7 +1090,7 @@ fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field
         }),
         t.ink_muted,
     );
-    put(f, "N", Point::new(n.x, n.y + 13.0), t.ink_faint, 10.0, Alignment::Center, alignment::Vertical::Top);
+    put(f, "N", Point::new(n.x, n.y + 13.0), faint, 10.0, Alignment::Center, alignment::Vertical::Top);
 
     // Scale bar: the longest 1-2-5 length that fits in 50–120 px.
     let px_per_unit = px_per_m * dist.to_si as f32;
@@ -885,7 +1104,7 @@ fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field
         for x in [x0, x1] {
             f.stroke(&Path::line(Point::new(x, y - 3.0), Point::new(x, y + 3.0)), s());
         }
-        put(f, &format!("{} {}", fmt_m(spacing), dist.symbol), Point::new(x1, y - 6.0), t.ink_faint, 10.0, Alignment::Right, alignment::Vertical::Bottom);
+        put(f, &format!("{} {}", fmt_m(spacing), dist.symbol), Point::new(x1, y - 6.0), faint, 10.0, Alignment::Right, alignment::Vertical::Bottom);
     }
 }
 
@@ -930,6 +1149,23 @@ mod tests {
         assert!(!rects[0].intersects(&rects[1]));
         for r in &rects {
             assert!(reserved.iter().all(|c| !r.intersects(c)), "{r:?} on a corner mark");
+            assert!(markers.iter().all(|m| !r.contains(*m)), "{r:?} covers a marker");
+        }
+    }
+
+    #[test]
+    fn a_booster_and_a_flight_landing_beside_the_pad_get_labels_clear_of_the_pad_and_each_other() {
+        // The booster lands 8 px from the pad, the sustainer's landing a few px further: three labels' worth of text in one spot.
+        let size = Size::new(600.0, 400.0);
+        let pad = Point::new(200.0, 250.0);
+        let mut reserved = corner_rects(size, Some(Wind { speed: 2.2, from_deg: 250.0 }), Some("FIELD 300 m"), "m/s");
+        reserved.extend(pad_rects(pad));
+        let markers = [Point::new(192.0, 254.0), Point::new(206.0, 246.0)];
+        let items = [(markers[0], text_w("Booster 52 m · 250°", TEXT_LABEL)), (markers[1], text_w("27 m · 070°", TEXT_LABEL))];
+        let rects = place_landing_labels(size, &items, TEXT_LABEL + 2.0, &[], &reserved);
+        assert!(!rects[0].intersects(&rects[1]), "labels overlap: {rects:?}");
+        for r in &rects {
+            assert!(pad_rects(pad).iter().all(|p| !r.intersects(p)), "{r:?} on the pad or its label");
             assert!(markers.iter().all(|m| !r.contains(*m)), "{r:?} covers a marker");
         }
     }
