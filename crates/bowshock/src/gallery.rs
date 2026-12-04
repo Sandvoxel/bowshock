@@ -192,10 +192,6 @@ impl Gallery {
             vec![
                 status::config("H128W", false, Some(Message::Noop)),
                 status::readout("MASS", "1.284 kg", Some(Message::Noop)),
-                status::readout("LEN", "1142.0 mm", Some(Message::Noop)),
-                status::readout("Ø REF", "76.2 mm", Some(Message::Noop)),
-                status::cg("712.4", true, Some(Message::Noop)),
-                status::cp("858.7", true, Some(Message::Noop)),
                 status::stability(&self.gauge, &Bands::default(), Some(Message::Noop)),
             ],
             vec![chip(Severity::Warn, "1 warning").on_press(Message::Noop).into()],

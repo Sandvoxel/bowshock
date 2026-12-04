@@ -106,10 +106,6 @@ pub struct Ctx {
     pub dark: bool,
     /// "Compare all in lanes": the lanes draw every configuration's motor and CG.
     pub compare_configs: bool,
-    /// Whether the viewport and the lanes draw the CG marker (the status strip's CG cell toggles it).
-    pub show_cg: bool,
-    /// Whether the viewport and the lanes draw the CP marker (the status strip's CP cell toggles it).
-    pub show_cp: bool,
     /// A transient status message and when it expires.
     pub notice: Option<(String, Instant)>,
     /// What an OpenRocket import could not carry over exactly, one line each (the warnings chip lists them); cleared on every load.
@@ -201,8 +197,6 @@ impl Ctx {
             mode: Mode::Build,
             dark: true,
             compare_configs: false,
-            show_cg: true,
-            show_cp: true,
             notice: None,
             import_notes: Vec::new(),
             recent: files::Recent::default(),
