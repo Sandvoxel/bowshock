@@ -280,7 +280,7 @@ mod tests {
         let mut ctx = Ctx::new();
         ctx.doc.replace(rocket(refs), None);
         ctx.loaded();
-        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units);
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
         ctx
     }
 
@@ -295,7 +295,7 @@ mod tests {
         assert!(unknown(&ctx));
         let ticket = ctx.load_ticket;
         apply(&mut ctx, ticket, vec![(MotorRef::new("X999Q", "AeroTech"), Ok(motor("X999Q", "tc:1")))]);
-        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units);
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
         assert!(!unknown(&ctx));
         assert_eq!(notice(&ctx), "Fetched X999Q from ThrustCurve.org");
     }

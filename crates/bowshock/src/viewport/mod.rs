@@ -1412,10 +1412,10 @@ mod phase_tests {
     fn the_phase_recomputes_for_the_remaining_stack_only() {
         let rocket = two_stage();
         let mut physics = crate::app::physics::Physics::new();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S);
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
         let full = *physics.balance().expect("balance");
         physics.set_phase(Phase::UpperFrom(2));
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S);
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
         let upper = *physics.balance().expect("balance");
         let joint = physics.stages()[0].fore_station;
         assert!(upper.mass < full.mass && upper.length < full.length, "only the sustainer remains");

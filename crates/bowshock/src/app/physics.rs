@@ -327,10 +327,14 @@ impl Physics {
         self.phase = phase;
     }
 
-    /// Recomputes if `revision`, the phase or the units changed since the last time. Returns whether it did.
-    pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: crate::units::UnitSystem) -> bool {
+    /// Recomputes if `revision`, the phase or the units changed since the last time. Returns whether it did. With `live` (an
+    /// interaction may be changing the rocket every frame) the flight behind
+    /// [`flight_issues`](Self::issues) is not reflown (its issues stay those of the last flight); the first sync after the
+    /// release flies it.
+    pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: crate::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
-        if geom_same && self.cfd_units == Some(units) {
+        let fly = !live && self.flight_for != Some(revision);
+        if geom_same && !fly && self.cfd_units == Some(units) {
             return false;
         }
         if !geom_same {
@@ -342,11 +346,9 @@ impl Physics {
             self.compute(rocket, stages);
             self.computed_for = Some((revision, self.phase));
         }
-        if !geom_same || self.flight_for != Some(revision) {
-            if self.flight_for != Some(revision) {
-                self.flight = health::fly(rocket, &self.motors).map(Rc::new);
-                self.flight_for = Some(revision);
-            }
+        if fly {
+            self.flight = health::fly(rocket, &self.motors).map(Rc::new);
+            self.flight_for = Some(revision);
             self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f)).unwrap_or_default();
         }
         self.cfd_plans = (1..=self.stages.len().max(1))
@@ -522,20 +524,36 @@ mod tests {
     fn sync_recomputes_only_when_the_revision_or_phase_changes() {
         let mut physics = Physics::new();
         let rocket = finned();
-        assert!(physics.sync(&Rocket::default(), 0, crate::units::UnitSystem::MM_G_S));
+        assert!(physics.sync(&Rocket::default(), 0, crate::units::UnitSystem::MM_G_S, false));
         assert!(physics.balance().is_none() && physics.error() == Some(&BridgeError::EmptyRocket));
-        assert!(physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S));
-        assert!(!physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S));
+        assert!(physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false));
+        assert!(!physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false));
         let balance = *physics.balance().unwrap();
         // A finned rocket: CP aft of CG, positive margin, length and diameter from the geometry.
         assert!(balance.cp > balance.cg && balance.margin_cal > 0.0);
         assert!((balance.length - 1.1286).abs() < 1e-9 && (balance.reference_diameter - 0.0762).abs() < 1e-9);
         // Burnout has no more mass than liftoff.
         assert!(physics.burnout().unwrap().mass <= balance.mass);
-        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S));
+        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
         // The only configuration's margin is the strip's.
         assert_eq!(physics.config_margin(rocket.active_config_id()), Some(balance.margin_cal));
         assert!(!physics.is_staged());
+    }
+
+    #[test]
+    fn a_live_interaction_defers_the_flight_to_its_release() {
+        let mut physics = Physics::new();
+        let rocket = finned();
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        assert_eq!(physics.flight_for, Some(1));
+        // A scrub changes the revision every frame: the balance follows, the flight waits.
+        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, true));
+        assert_eq!(physics.computed_for, Some((2, Phase::Full)));
+        assert_eq!(physics.flight_for, Some(1));
+        // The release (same revision, no longer live) flies once.
+        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
+        assert_eq!(physics.flight_for, Some(2));
+        assert!(!physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
     }
 
     #[test]
@@ -544,7 +562,7 @@ mod tests {
         let mut rocket = finned();
         // The bare airframe is far over the default 3 cal scale; this test is about Ok readings, so widen the document's band.
         rocket.set_stability_bands(bowshock_model::StabilityBands { over: 20.0, ..Default::default() });
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S);
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
         // No motor and no recovery: warnings, but no errors; the stability reading is Ok and is not counted.
         assert!(physics.warnings().iter().any(|w| w.level == Level::Ok));
         assert!(physics.issues().count() >= 2 && physics.issues().all(|w| w.level != Level::Ok));

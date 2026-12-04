@@ -834,7 +834,7 @@ mod menu_tests {
             assert_eq!(ctx.physics.motor_origin(index), super::super::physics::MotorOrigin::File);
         }
         assert!(super::super::motor_fetch::missing(rocket, db).is_empty());
-        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units);
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
         assert!(!ctx.physics.warnings().iter().any(|w| w.message.contains("not in the motor database")), "{:?}", ctx.physics.warnings());
         assert!(ctx.import_notes.iter().any(|n| n == "3 motors use thrust curves stored in the file (Q33N, Q32N, Q34N)"), "{:?}", ctx.import_notes);
         let _ = super::super::motor_fetch::start(&mut ctx);
