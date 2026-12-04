@@ -34,6 +34,7 @@ use bowshock_sim::from_model::{self, Phase};
 use iced::widget::{canvas as canvas_widget, container, stack};
 use iced::{keyboard, Element, Fill, Point, Size, Task, Widget};
 
+use super::rail;
 use crate::app::drag;
 use crate::app::physics::BALANCE_MACH;
 use crate::app::symmetry::Rejoin;
@@ -43,7 +44,7 @@ use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use canvas::{Carry, Lanes};
 pub use edit::End;
-use geometry::Zoom;
+use geometry::{Framing, Zoom};
 pub use scene::BarKey;
 use scene::{Inputs, Marks, OtherCg, Scene};
 
@@ -101,7 +102,7 @@ pub enum Message {
         /// The group whose bar it was dropped on.
         group: PartId,
     },
-    /// The user zoomed or panned the lanes (the new zoom of the whole-rocket fit).
+    /// The user zoomed or panned the lanes (the new zoom of the whole-rocket fit). It stays until the viewport's camera next moves.
     SetZoom(Zoom),
     /// Back to the whole rocket.
     ResetView,
@@ -118,7 +119,7 @@ pub enum Message {
     },
     /// An entry of the add menu.
     Add(usize),
-    /// A click on a legend entry: hides or shows that system (`true`: Shift held, show only it).
+    /// A click on a legend entry: hides or shows that system (`true`: a double-click or Shift held, show only it).
     Legend(System, bool),
     /// `L`: collapse to the ruler / expand.
     ToggleCollapsed,
@@ -140,8 +141,10 @@ pub struct State {
     pinned: bool,
     /// Which systems the legend has hidden.
     filter: filter::Filter,
-    /// The user's zoom and pan of the whole-rocket fit.
-    zoom: Zoom,
+    /// What the lanes show: the user's zoom and pan of the whole-rocket fit, or the stretch of the rocket the viewport shows.
+    framing: Framing,
+    /// The viewport's camera and size the lanes last followed ([`State::follow`]).
+    followed: Option<(viewport::Camera, Size)>,
     menu: Option<menu::Open>,
     others: RefCell<OtherCache>,
 }
@@ -193,8 +196,8 @@ impl State {
                     ctx.symmetry.rejoin = Some(Rejoin { part, group });
                 }
             }
-            Message::SetZoom(zoom) => self.zoom = zoom,
-            Message::ResetView => self.zoom = Zoom::default(),
+            Message::SetZoom(zoom) => self.framing = Framing::Zoom(zoom),
+            Message::ResetView => self.framing = Framing::default(),
             Message::PartMenu(key) => {
                 let part = key.part();
                 if !ctx.selected_parts().contains(&part) {
@@ -232,6 +235,22 @@ impl State {
             "l" | "L" => Some(Message::ToggleCollapsed),
             "m" | "M" => Some(Message::TogglePinned),
             _ => None,
+        }
+    }
+
+    /// Follows the viewport's zoom and pan: when its camera or size changed since the last call, the lanes show the stretch of
+    /// the rocket's axis the viewport shows (the whole rocket while the viewport frames it as a fit left it). A view looking
+    /// nearly along the axis shows no stretch of it and leaves the lanes as they are, as does a camera that has not moved, so a
+    /// zoom of the lanes' own stays until the viewport's camera next moves. The app calls this after every message.
+    pub fn follow(&mut self, view: &viewport::View) {
+        let key = (view.camera(), view.size());
+        if self.followed.replace(key) == Some(key) {
+            return;
+        }
+        if view.framed() {
+            self.framing = Framing::default();
+        } else if let Some((fore, aft)) = key.0.axis_stations(key.1) {
+            self.framing = Framing::Stations { fore, aft };
         }
     }
 
@@ -286,14 +305,14 @@ impl State {
         scene
     }
 
-    /// The lanes pane. It always shows the whole rocket (nose tip to aft end) until the user zooms or pans it.
+    /// The lanes pane: the whole rocket (nose tip to aft end), the stretch of it the viewport shows, or the lanes' own zoom.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let carry = carry_of(ctx);
         let scene = self.scene(ctx, carry.as_ref());
         let lanes = Lanes {
             scene,
             rocket: ctx.doc.rocket(),
-            zoom: self.zoom,
+            framing: self.framing,
             units: ctx.units,
             selection: ctx.selection,
             parts: ctx.selected_parts(),
@@ -323,17 +342,29 @@ fn carry_of(ctx: &Ctx) -> Option<Carry> {
     let margin = ctx.shown().now.map(|b| b.margin_cal).filter(|_| drag.landing().is_some());
     if let Some(d) = &drag.axial {
         let landing = d.snap.and_then(|n| rocket.stations().get(n).copied());
-        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.length(), landing, margin });
+        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.length(), mount: false, landing, margin, rail: None, aims: Vec::new() });
     }
     if let Some(d) = &drag.radial {
         let landing = d.target.and_then(|t| Some(rocket.part_station(t.parent)? + t.offset));
-        return Some(Carry { name: d.kind.name().to_string(), system: d.kind.system(), extent: d.kind.extent(), landing, margin });
+        let (rail, aims) = rail_of(ctx, &d.kind, landing);
+        return Some(Carry { name: d.kind.name().to_string(), system: d.kind.system(), extent: d.kind.extent(), mount: false, landing, margin, rail, aims });
     }
     if let Some(d) = &drag.internal {
         let landing = d.target.and_then(|t| Some(rocket.part_station(t.parent)? + t.offset));
-        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.extent(), landing, margin });
+        let mount = matches!(d.kind, bowshock_model::InternalKind::InnerTube { .. });
+        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.extent(), mount, landing, margin, rail: None, aims: Vec::new() });
     }
     None
+}
+
+/// The rail-button guidance for a radial part of `kind` carried over the lanes with its fore edge at `landing` (if it would
+/// land): the tip for that place and the stations to aim at. Nothing for any other kind of part.
+fn rail_of(ctx: &Ctx, kind: &bowshock_model::RadialKind, landing: Option<f64>) -> (Option<rail::Tip>, Vec<f64>) {
+    if !matches!(kind, bowshock_model::RadialKind::RailButton { .. }) {
+        return (None, Vec::new());
+    }
+    let Some(site) = rail::Site::of(ctx.doc.rocket(), ctx.shown().now.map(|b| b.cg), None) else { return (None, Vec::new()) };
+    (landing.map(|at| rail::Tip::new(&site, at + kind.extent() / 2.0, ctx.units)), site.aims())
 }
 
 /// A carried part is over the lanes with its fore edge at `start`: sets where it would land.
@@ -524,26 +555,57 @@ mod tests {
     }
 
     #[test]
-    fn the_lanes_show_the_whole_rocket_whatever_the_viewport_does_and_a_reset_returns_to_it() {
+    fn the_lanes_show_the_whole_rocket_until_zoomed_and_a_reset_returns_to_it() {
         let mut state = State::new();
         let mut app = App::with_example();
-        // Whatever the viewport camera is doing, the lanes' axis is the whole rocket's fit.
         let scene = state.scene(app.ctx(), None);
         let fit = Axis::fit(700.0, scene.length);
         assert!(scene.length >= app.ctx().doc.rocket().length());
-        let axis_of = |state: &State| state.zoom.apply(fit);
+        let axis_of = |state: &State| state.framing.axis(700.0, scene.length);
         assert_eq!(axis_of(&state), fit);
         let zoomed = Zoom::between(fit, fit.zoomed(2.0, 300.0, fit.ppm, fit.ppm * 40.0));
         state.update(Message::SetZoom(zoomed), app.ctx_mut());
-        assert_eq!(state.zoom, zoomed);
+        assert_eq!(state.framing, Framing::Zoom(zoomed));
         assert!(axis_of(&state).ppm > fit.ppm);
         state.update(Message::ResetView, app.ctx_mut());
-        assert_eq!(state.zoom, Zoom::default());
+        assert_eq!(state.framing, Framing::default());
         assert_eq!(axis_of(&state), fit);
         state.update(Message::ToggleCollapsed, app.ctx_mut());
         assert!(state.collapsed);
         state.update(Message::TogglePinned, app.ctx_mut());
         assert!(state.pinned);
+    }
+
+    #[test]
+    fn the_lanes_follow_the_viewports_zoom_and_pan_until_they_are_zoomed_themselves() {
+        use crate::viewport::Message as Vp;
+        use iced::{Rectangle, Vector};
+        let mut app = App::with_example();
+        let size = Size::new(450.0, 724.0);
+        app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
+        let length = app.lanes().scene(app.ctx(), None).length;
+        let fit = Axis::fit(size.height, length);
+        let axis_of = |app: &App| app.lanes().framing.axis(size.height, length);
+        // The fitted viewport shows the whole rocket, and so do the lanes.
+        assert_eq!(app.lanes().framing, Framing::default());
+        // Zoomed 2× on the middle: the lanes zoom in about as far, on the middle of the rocket.
+        app.update(App_::Viewport(Vp::Zoom { factor: 2.0, offset: Vector::ZERO }));
+        let Framing::Stations { fore, aft } = app.lanes().framing else { panic!("the lanes follow: {:?}", app.lanes().framing) };
+        assert!(fore > 0.0 && aft < length && fore < aft, "{fore}..{aft} of {length}");
+        let k = axis_of(&app).ppm / fit.ppm;
+        assert!((1.6..2.5).contains(&k), "zoomed {k}×");
+        // The lanes' own zoom stays while the camera does not move, then the viewport's next move takes over again.
+        let own = Zoom { factor: 5.0, offset: -1000.0 };
+        app.update(App_::Lanes(Message::SetZoom(own)));
+        app.update(App_::Lanes(Message::TogglePinned));
+        assert_eq!(app.lanes().framing, Framing::Zoom(own));
+        app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
+        let Framing::Stations { fore: panned, .. } = app.lanes().framing else { panic!("the pan is followed") };
+        assert!(panned < fore, "panning the model down shows stations further forward");
+        // Fit (the animation landed): the whole rocket again.
+        app.update(App_::Viewport(Vp::Fit(size)));
+        app.update(App_::Frame(std::time::Instant::now() + std::time::Duration::from_secs(5)));
+        assert_eq!(app.lanes().framing, Framing::default());
     }
 
     /// The example with a pod set of two on its first body tube, 0.1 m along it: the app, the pod, its tube and its fins.

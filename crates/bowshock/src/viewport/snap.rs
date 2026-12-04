@@ -49,13 +49,15 @@ pub fn quantize(value: f64, step: f64) -> f64 {
 }
 
 /// The index of the target that catches `raw`: the nearest within [`CATCH_PX`], where `px_per_unit` converts a value
-/// difference to screen px; ties (within half a pixel) go to the higher priority.
+/// difference to screen px; ties (within half a pixel) go to the higher priority. A priority-0 target (a motor mount flush
+/// with its tube's end) within reach beats every other, however near.
 pub fn catch(targets: &[Target], raw: f64, px_per_unit: f32) -> Option<usize> {
     let px = |t: &Target| ((t.value - raw).abs() * f64::from(px_per_unit.abs())) as f32;
+    let flush = targets.iter().any(|t| t.priority == 0 && px(t) <= CATCH_PX);
     targets
         .iter()
         .enumerate()
-        .filter(|(_, t)| px(t) <= CATCH_PX)
+        .filter(|(_, t)| px(t) <= CATCH_PX && (!flush || t.priority == 0))
         .min_by(|(_, a), (_, b)| {
             let (pa, pb) = (px(a), px(b));
             if (pa - pb).abs() < 0.5 {
@@ -134,6 +136,16 @@ mod tests {
         // A clearly nearer target of lower priority still wins.
         let targets = [t(0.6000, 3), t(0.6060, 1)];
         assert_eq!(catch(&targets, 0.6001, 1000.0), Some(0));
+    }
+
+    #[test]
+    fn a_flush_target_beats_a_nearer_one_of_any_priority() {
+        // 6 px from the flush target (priority 0), 1 px from another face: the flush one still catches.
+        let targets = [t(0.600, 1), t(0.605, 0)];
+        assert_eq!(catch(&targets, 0.599, 1000.0), Some(1));
+        // Out of reach (20 px) it does not hold the others back.
+        let targets = [t(0.600, 1), t(0.620, 0)];
+        assert_eq!(catch(&targets, 0.599, 1000.0), Some(0));
     }
 
     #[test]

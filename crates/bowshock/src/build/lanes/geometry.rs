@@ -35,6 +35,8 @@ pub const BAR_GAP: f32 = 2.0;
 pub const MIN_BAR_W: f32 = 6.0;
 /// Width of the grab zone at either end of a bar.
 pub const EDGE_W: f32 = 5.0;
+/// The most the lanes zoom in, times the whole-rocket fit.
+pub const MAX_ZOOM: f32 = 400.0;
 
 /// Stations to lane-space pixels: `x = x0 + ppm * station`. `ppm` is negative when the viewport looks at the rocket from the other side.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +80,18 @@ impl Axis {
         Axis { x0: self.x0 + dx, ..self }
     }
 
+    /// The axis that shows stations `fore..aft` across `width` px, `fore` at the top edge (as the viewport beside the lanes, the
+    /// same height, shows them), centred, but never further out than `fit` (a longer stretch shows the whole rocket's fit) nor
+    /// further in than [`MAX_ZOOM`] times it.
+    pub fn showing(fore: f64, aft: f64, width: f32, fit: Axis) -> Axis {
+        let ppm = width / (aft - fore) as f32;
+        if !(ppm.is_finite() && ppm > fit.ppm.abs()) {
+            return fit;
+        }
+        let ppm = ppm.min(fit.ppm.abs() * MAX_ZOOM);
+        Axis { x0: width / 2.0 - ppm * ((fore + aft) / 2.0) as f32, ppm }
+    }
+
     /// The pixel span of a bar `[start, end]`, left to right and at least [`MIN_BAR_W`] wide.
     pub fn span(&self, start: f64, end: f64) -> (f32, f32) {
         let (a, b) = (self.px(start), self.px(end));
@@ -111,6 +125,38 @@ impl Zoom {
     pub fn between(fit: Axis, axis: Axis) -> Zoom {
         let factor = axis.ppm / fit.ppm;
         Zoom { factor, offset: axis.x0 - factor * fit.x0 }
+    }
+}
+
+/// What the lanes show along the axis: the user's zoom of the whole-rocket fit, or the stretch of the rocket the viewport beside
+/// them shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Framing {
+    /// The user's zoom and pan (the default zoom: the whole rocket).
+    Zoom(Zoom),
+    /// The stations from `fore` to `aft` (metres) across the panel, as the viewport shows them ([`Axis::showing`]).
+    Stations {
+        /// Station at the top edge.
+        fore: f64,
+        /// Station at the bottom edge.
+        aft: f64,
+    },
+}
+
+impl Default for Framing {
+    fn default() -> Self {
+        Framing::Zoom(Zoom::default())
+    }
+}
+
+impl Framing {
+    /// The axis across a panel `width` px along the stations, for a rocket `length` long.
+    pub fn axis(&self, width: f32, length: f64) -> Axis {
+        let fit = Axis::fit(width, length);
+        match *self {
+            Framing::Zoom(zoom) => zoom.apply(fit),
+            Framing::Stations { fore, aft } => Axis::showing(fore, aft, width, fit),
+        }
     }
 }
 

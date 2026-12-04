@@ -18,7 +18,7 @@ mod edit_tests {
     const SIZE: Size = Size::new(900.0, 600.0);
 
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.4), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.4), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
@@ -161,6 +161,55 @@ mod edit_tests {
         o.drag_to(&mut drag, near, keyboard::Modifiers::SHIFT);
         assert!(drag.live.caught.is_some());
         assert!((drag.live.value - stock).abs() < 1e-9);
+    }
+
+    #[test]
+    fn shift_drags_a_motor_mount_flush_with_its_tube_ahead_of_a_nearer_face() {
+        let (mut r, tube, _, _) = rocket();
+        // The 0.5 m tube (stations 0.2 to 0.7) with a 0.3 m mount at 0.1 and a ring whose face is 1 mm from the aft-flush place.
+        let kind = InternalKind::InnerTube { outer_diameter: 0.06, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 };
+        let mount = r.attach_internal(tube, 0.1, kind).unwrap();
+        r.attach_internal(tube, 0.201, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.002 }).unwrap();
+        let o = Overlay {
+            rocket: &r,
+            camera: side(),
+            selected: Some(mount),
+            also: Vec::new(),
+            instance: 0,
+            hover: Hover::None,
+            cursor: None,
+            snap_step: 0.001,
+            inside: InsideView::Cutaway,
+            profile: false,
+            units: UnitSystem::default(),
+            drive_modifiers: keyboard::Modifiers::empty(),
+            pod: None,
+            balance: None,
+            hand: Hand::default(),
+        };
+        let i = r.index_of(tube).unwrap();
+        let bounds = pick::screen_bounds(&side(), SIZE, r.stations()[i], &r.parts()[i].kind);
+        let v = visible(&Context { rocket: &r, camera: &side(), size: SIZE, instance: 0, bounds, cube: false, avoid: Vec::new() }, mount, false, InsideView::Cutaway);
+        let h = v.placed.iter().find(|p| p.spec.dim == Dim::Position).copied().unwrap();
+        let mut drag = Drag {
+            id: mount,
+            placed: h,
+            base: 0.1,
+            base_vertex: (0.0, 0.0),
+            from: h.at,
+            targets: r.snap_targets(mount, Dim::Position),
+            typed: String::new(),
+            last: None,
+            live: Live::default(),
+        };
+        // The first target is the tube's own end. 83 px at 800 px/m moves it 104 mm: 0.2038, 3.8 mm (3 px) off the aft-flush place
+        // 0.2 (the ring's aft face, 0.203, is 1 px away).
+        assert_eq!(drag.targets[0].priority, 0);
+        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, 83.0), keyboard::Modifiers::SHIFT) else { panic!("a position edit") };
+        assert!((value - 0.2).abs() < 1e-9, "{value}");
+        // The fore end: back to 0 from 4 px short of it.
+        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, -77.0), keyboard::Modifiers::SHIFT) else { panic!("a position edit") };
+        assert!(value.abs() < 1e-9, "{value}");
     }
 }
 
@@ -318,7 +367,7 @@ mod carry_tests {
     const BOUNDS: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 900.0, height: 600.0 };
 
     fn camera() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.55), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.55), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     /// Nose (0 to 0.2), a recovery bay (to 0.7), a booster (to 1.1) with a Ø40 mount in it at stations 0.8 to 1.0.
@@ -474,5 +523,151 @@ mod carry_tests {
         // The bay runs 0.2 to 0.7: pressed at 0.35 it is 0.15 behind the fore face.
         let held = send(&o, &mut state, Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), at(0.35, 0.01));
         assert!(matches!(held, Some(Message::Held(id, hold)) if id == bay && (hold - 0.15).abs() < 1e-4), "{held:?}");
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    use bowshock_model::{NoseShape, PartKind, RadialKind};
+    use mouse::Interaction as I;
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+
+    const SIZE: Size = Size::new(900.0, 600.0);
+
+    fn camera(yaw: f32, pitch: f32, roll: f32, ortho: f32) -> Camera {
+        Camera { target: Vec3::new(0.0, 0.0, 0.4), yaw, pitch, roll, scale: 800.0, ortho_blend: ortho, upright: true, ..Camera::default() }
+    }
+
+    /// The side-on profile: the rocket stands upright on screen.
+    fn side(roll: f32) -> Camera {
+        camera(-FRAC_PI_2, 0.0, roll, 1.0)
+    }
+
+    /// A nose, a 500 mm tube starting at 200 mm and a fin set on it.
+    fn rocket() -> (Rocket, PartId, PartId) {
+        let mut r = Rocket::default();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::Haack(1.0 / 3.0), length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+        let tube = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let fins =
+            r.attach_radial(tube, 0.4, 0.0, 3, RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.04, thickness: 0.003 }).unwrap();
+        (r, tube, fins)
+    }
+
+    /// The cursor over each handle of `id` (all of them: the 2D profile shows every handle), found as the viewport finds it: by
+    /// hovering the handle's own position.
+    fn cursors(r: &Rocket, id: PartId, camera: Camera) -> Vec<(Dim, I)> {
+        let o = Overlay {
+            rocket: r,
+            camera,
+            selected: Some(id),
+            also: Vec::new(),
+            instance: 0,
+            hover: Hover::None,
+            cursor: None,
+            snap_step: 0.001,
+            inside: InsideView::Solid,
+            profile: true,
+            units: UnitSystem::default(),
+            drive_modifiers: keyboard::Modifiers::empty(),
+            pod: None,
+            balance: None,
+            hand: Hand::default(),
+        };
+        let none = keyboard::Modifiers::empty();
+        o.visible(SIZE, none)
+            .placed
+            .iter()
+            .map(|p| {
+                let hover = o.hover_at(p.at, SIZE, none);
+                assert_eq!(hover.handle(), Some(p.spec.dim), "hovering the {:?} handle finds it", p.spec.dim);
+                (p.spec.dim, hover.interaction())
+            })
+            .collect()
+    }
+
+    fn of(list: &[(Dim, I)], dim: Dim) -> I {
+        list.iter().find(|(d, _)| *d == dim).unwrap_or_else(|| panic!("no {dim:?} handle")).1
+    }
+
+    #[test]
+    fn a_drag_direction_picks_the_resize_cursor_along_it() {
+        let v = |x: f32, y: f32| handles::resize_cursor(Vector::new(x, y));
+        assert_eq!(v(1.0, 0.0), I::ResizingHorizontally);
+        assert_eq!(v(-1.0, 0.0), I::ResizingHorizontally);
+        assert_eq!(v(0.0, 1.0), I::ResizingVertically);
+        assert_eq!(v(0.0, -1.0), I::ResizingVertically);
+        // Rising to the right is the up diagonal, falling to the right the down one, whichever way the drag points.
+        assert_eq!(v(1.0, -1.0), I::ResizingDiagonallyUp);
+        assert_eq!(v(-1.0, 1.0), I::ResizingDiagonallyUp);
+        assert_eq!(v(1.0, 1.0), I::ResizingDiagonallyDown);
+        assert_eq!(v(-1.0, -1.0), I::ResizingDiagonallyDown);
+        // Within 22.5 degrees of an axis is still that axis.
+        assert_eq!(v(1.0, 0.3), I::ResizingHorizontally);
+        assert_eq!(v(0.3, -1.0), I::ResizingVertically);
+        assert_eq!(v(1.0, -0.5), I::ResizingDiagonallyUp);
+    }
+
+    #[test]
+    fn side_on_lengths_resize_vertically_and_widths_horizontally() {
+        let (r, tube, fins) = rocket();
+        let t = cursors(&r, tube, side(0.0));
+        // The rocket stands upright on screen: a length moves up and down, a diameter across.
+        assert_eq!(of(&t, Dim::Length), I::ResizingVertically);
+        assert_eq!(of(&t, Dim::Diameter), I::ResizingHorizontally);
+        let f = cursors(&r, fins, side(0.0));
+        for dim in [Dim::RootChord, Dim::TipChord, Dim::Sweep, Dim::Position] {
+            assert_eq!(of(&f, dim), I::ResizingVertically, "{dim:?}");
+        }
+        assert_eq!(of(&f, Dim::Span), I::ResizingHorizontally);
+    }
+
+    #[test]
+    fn a_rolled_view_turns_the_cursors_with_the_drag_directions() {
+        let (r, tube, fins) = rocket();
+        // Positive roll turns the picture clockwise: the axis leans up to the right, the diameter down to the right.
+        let t = cursors(&r, tube, side(FRAC_PI_4));
+        assert_eq!(of(&t, Dim::Length), I::ResizingDiagonallyUp);
+        assert_eq!(of(&t, Dim::Diameter), I::ResizingDiagonallyDown);
+        let t = cursors(&r, tube, side(-FRAC_PI_4));
+        assert_eq!(of(&t, Dim::Length), I::ResizingDiagonallyDown);
+        assert_eq!(of(&t, Dim::Diameter), I::ResizingDiagonallyUp);
+        let f = cursors(&r, fins, side(FRAC_PI_4));
+        assert_eq!(of(&f, Dim::RootChord), I::ResizingDiagonallyUp);
+        assert_eq!(of(&f, Dim::Span), I::ResizingDiagonallyDown);
+        // A quarter turn swaps the two.
+        let t = cursors(&r, tube, side(FRAC_PI_2));
+        assert_eq!(of(&t, Dim::Length), I::ResizingHorizontally);
+        assert_eq!(of(&t, Dim::Diameter), I::ResizingVertically);
+    }
+
+    #[test]
+    fn in_3d_the_cursor_follows_the_projected_axis() {
+        let (r, tube, _) = rocket();
+        for (yaw, pitch, roll) in [(0.7, 0.5, 0.0), (2.2, -0.4, 0.3), (-0.6, 0.9, -0.5), (-FRAC_PI_2 + 0.3, 0.2, 0.0)] {
+            let cam = camera(yaw, pitch, roll, 0.0);
+            // The length handle is on the axis at the tube's aft end (0.2 m + 0.5 m): its drag runs along the projected axis.
+            let (a, b) = (cam.project(Vec3::Z * 0.7, SIZE), cam.project(Vec3::Z * 0.71, SIZE));
+            let expected = handles::resize_cursor(Vector::new(b.x - a.x, b.y - a.y));
+            assert_eq!(of(&cursors(&r, tube, cam), Dim::Length), expected, "yaw {yaw} pitch {pitch} roll {roll}");
+        }
+    }
+
+    #[test]
+    fn a_handle_that_moves_in_a_plane_shows_the_move_cursor_and_an_angle_its_tangent() {
+        use super::super::super::handles::{Axis, Placed};
+        use bowshock_model::{HandleKind, HandleSpec, HandleView};
+        let spec = |dim, kind| HandleSpec { dim, kind, primary: true, view: HandleView::Side };
+        let vertex = Placed {
+            spec: spec(Dim::Vertex(0), HandleKind::Linear),
+            at: Point::new(10.0, 10.0),
+            axis: Axis::Plane { z: Vector::new(0.0, 800.0), h: Vector::new(800.0, 0.0) },
+        };
+        assert_eq!(handles::cursor(&vertex), I::Move);
+        // On the right of its centre an angular handle travels up and down; below it, side to side.
+        let angle = |at: Point| Placed { spec: spec(Dim::Angle, HandleKind::Angular), at, axis: Axis::Arc { centre: Point::new(100.0, 100.0) } };
+        assert_eq!(handles::cursor(&angle(Point::new(130.0, 100.0))), I::ResizingVertically);
+        assert_eq!(handles::cursor(&angle(Point::new(100.0, 130.0))), I::ResizingHorizontally);
+        assert_eq!(handles::cursor(&angle(Point::new(130.0, 130.0))), I::ResizingDiagonallyUp);
     }
 }

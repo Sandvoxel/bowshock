@@ -6,6 +6,7 @@ pub mod fin_trace;
 pub mod inspector;
 pub mod lanes;
 pub mod parts_bin;
+pub mod rail;
 pub mod recovery;
 
 use iced::widget::pane_grid::{self, Axis, Configuration, PaneGrid};

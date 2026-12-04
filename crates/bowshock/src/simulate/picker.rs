@@ -11,7 +11,7 @@ use iced::widget::{button, column, container, mouse_area, responsive, row, scrol
 use iced::{Border, Element, Fill, Padding, Point, Theme, Widget};
 
 use super::channels::{self, Channel, Group};
-use super::layout::panel_dim;
+use super::layout::{panel_dim, right_dim, Side};
 use super::{LayoutEdit, Message};
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
@@ -39,6 +39,10 @@ pub enum Mode {
     Primary,
     /// `+ series`: the choice joins the panel, or leaves it when it is already there.
     Add,
+    /// `+ right axis`: the choice joins the panel's second axis, or leaves it.
+    AddRight,
+    /// The plots' `Other…` x button: every panel is plotted against the choice.
+    X,
 }
 
 /// The menu while it is open.
@@ -65,15 +69,28 @@ enum Row {
 impl Picker {
     /// A closed-form description of every row for `layout`: the groups that have a match, each with its rows.
     fn rows(&self, layout: &PlotLayout, units: UnitSystem) -> Vec<(Group, Vec<Row>)> {
-        let Some(panel) = layout.panels.get(self.panel) else { return Vec::new() };
-        let dim = panel_dim(panel);
+        let panel = layout.panels.get(self.panel);
+        if panel.is_none() && self.mode != Mode::X {
+            return Vec::new();
+        }
+        let dim = panel.and_then(panel_dim);
+        let rdim = panel.and_then(right_dim);
+        let toggle = |key: &'static str, side: Side| Message::Layout(LayoutEdit::ToggleSource(self.panel, key, side));
         let mut out = Vec::new();
         for group in Group::ALL {
             let rows: Vec<Row> = channels::in_group(group)
                 .filter(|c| c.matches(&self.query))
-                .map(|c| {
+                .filter_map(|c| {
+                    if self.mode == Mode::X {
+                        let current = layout.x_key.as_deref() == Some(c.key);
+                        return Some(Row::Open { channel: c, current, on: current, message: Message::Layout(LayoutEdit::XKey(c.key)) });
+                    }
+                    let panel = panel?;
                     let on = panel.sources.iter().any(|k| k == c.key);
-                    match self.mode {
+                    let on_right = panel.right.iter().any(|k| k == c.key);
+                    Some(match self.mode {
+                        // Its rows are the plain list above.
+                        Mode::X => return None,
                         Mode::Primary => Row::Open {
                             channel: c,
                             current: panel.sources.first().is_some_and(|k| k == c.key),
@@ -81,15 +98,25 @@ impl Picker {
                             message: Message::Layout(LayoutEdit::SetPrimary(self.panel, c.key)),
                         },
                         Mode::Add if on && panel.sources.len() == 1 => Row::Disabled { channel: c, on, reason: "A plot needs at least one source".to_string() },
-                        Mode::Add if on => Row::Open { channel: c, current: true, on, message: Message::Layout(LayoutEdit::ToggleSource(self.panel, c.key)) },
+                        Mode::Add if on => Row::Open { channel: c, current: true, on, message: toggle(c.key, Side::Left) },
+                        Mode::Add if on_right => Row::Disabled { channel: c, on, reason: "Already on the right axis".to_string() },
                         Mode::Add => match dim.and_then(|d| c.refusal(d, units)) {
                             Some(reason) => Row::Disabled { channel: c, on, reason },
                             None if panel.sources.len() >= MAX_PANEL_SOURCES => {
                                 Row::Disabled { channel: c, on, reason: format!("A plot holds at most {MAX_PANEL_SOURCES} sources") }
                             }
-                            None => Row::Open { channel: c, current: false, on, message: Message::Layout(LayoutEdit::ToggleSource(self.panel, c.key)) },
+                            None => Row::Open { channel: c, current: false, on, message: toggle(c.key, Side::Left) },
                         },
-                    }
+                        Mode::AddRight if on_right => Row::Open { channel: c, current: true, on: true, message: toggle(c.key, Side::Right) },
+                        Mode::AddRight if on => Row::Disabled { channel: c, on, reason: "Already on the left axis".to_string() },
+                        Mode::AddRight => match rdim.filter(|d| !c.joins(*d)) {
+                            Some(d) => Row::Disabled { channel: c, on, reason: format!("The right axis shows {}", d.noun()) },
+                            None if panel.right.len() >= MAX_PANEL_SOURCES => {
+                                Row::Disabled { channel: c, on, reason: format!("An axis holds at most {MAX_PANEL_SOURCES} sources") }
+                            }
+                            None => Row::Open { channel: c, current: false, on, message: toggle(c.key, Side::Right) },
+                        },
+                    })
                 })
                 .collect();
             if !rows.is_empty() {
@@ -121,10 +148,13 @@ impl Picker {
         let title = match self.mode {
             Mode::Primary => format!("PLOT {} · SOURCE", self.panel + 1),
             Mode::Add => format!("PLOT {} · ADD SERIES", self.panel + 1),
+            Mode::AddRight => format!("PLOT {} · RIGHT AXIS", self.panel + 1),
+            Mode::X => "PLOT AGAINST".to_string(),
         };
         let hint = match self.mode {
-            Mode::Primary => "choose".to_string(),
+            Mode::Primary | Mode::X => "choose".to_string(),
             Mode::Add => layout.panels.get(self.panel).map_or(String::new(), |p| format!("{}/{MAX_PANEL_SOURCES}", p.sources.len())),
+            Mode::AddRight => layout.panels.get(self.panel).map_or(String::new(), |p| format!("{}/{MAX_PANEL_SOURCES}", p.right.len())),
         };
         let head = row![
             text(title).font(MONO).size(TEXT_LABEL).style(theme::faint),

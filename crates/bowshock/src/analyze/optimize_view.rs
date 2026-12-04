@@ -642,7 +642,7 @@ impl State {
             });
         }
 
-        let evaluations = unit_input("Evaluations", self.evaluations as f64, Quantity::Scalar, units)
+        let evaluations = unit_input("Evaluations", self.evaluations as f64, Quantity::Count, units)
             .label_width(LABEL_W + 14.0)
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 

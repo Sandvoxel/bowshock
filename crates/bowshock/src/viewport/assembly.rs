@@ -734,6 +734,35 @@ pub fn tag_with(frame: &mut Frame, cursor: Point, indent: f32, label: &str, suff
     }
 }
 
+/// The rail-button guidance box ([`crate::build::rail::Tip`]): the verdict line in `ink` and the aim line in `ink-muted` on a
+/// two-line frame, edged in `ok` when the placement is good and `warn` when it is not. Its top-left corner is `preferred`; one
+/// that would run off the bottom of the frame is lifted so its bottom edge is at `flip_y`, and it is kept inside the frame
+/// sideways. Returns its size, so a caller can stack something beside it.
+pub fn tip_box(frame: &mut Frame, preferred: Point, flip_y: f32, tip: &crate::build::rail::Tip, t: &crate::tokens::Tokens) -> Size {
+    let size = frame.size();
+    let line_h = TEXT_LABEL + 3.0;
+    let headline = tip.headline();
+    let chars = headline.chars().count().max(tip.detail.chars().count());
+    let (w, h) = (chars as f32 * TEXT_LABEL * GLYPH_EM + 2.0 * TAG_PAD, 2.0 * line_h + 2.0 * TAG_PAD - 4.0);
+    let x = preferred.x.clamp(4.0, (size.width - w - 4.0).max(4.0));
+    let y = if preferred.y + h > size.height - 4.0 { flip_y - h } else { preferred.y };
+    let origin = Point::new(x, y.max(4.0));
+    frame.fill_rectangle(origin, Size::new(w, h), t.bg_200);
+    frame.stroke_rectangle(origin, Size::new(w, h), Stroke::default().with_color(if tip.good { t.ok } else { t.warn }).with_width(1.0));
+    for (i, (content, color)) in [(&headline, t.ink), (&tip.detail, t.ink_muted)].into_iter().enumerate() {
+        frame.fill_text(Text {
+            content: content.clone(),
+            position: Point::new(origin.x + TAG_PAD, origin.y + TAG_PAD - 2.0 + (i as f32 + 0.5) * line_h),
+            color,
+            size: TEXT_LABEL.into(),
+            font: MONO,
+            align_y: alignment::Vertical::Center,
+            ..Text::default()
+        });
+    }
+    Size::new(w, h)
+}
+
 /// A ⊘ glyph with its top-left at `at`: a ring crossed by a slash, in `color`.
 pub fn no_entry(frame: &mut Frame, at: Point, color: Color) {
     let r = 6.0;

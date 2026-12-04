@@ -147,6 +147,19 @@ fn h128_flight_is_plausible_and_ordered() {
 }
 
 #[test]
+fn the_summary_flight_matches_the_full_flights_numbers() {
+    let input = input();
+    let full = simulate(&input).summary;
+    let quick = simulate_summary(&input);
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-4 * b.abs().max(1.0);
+    assert!(close(quick.apogee, full.apogee), "apogee {} vs {}", quick.apogee, full.apogee);
+    assert!(close(quick.max_velocity, full.max_velocity));
+    assert!(close(quick.rail_exit_velocity, full.rail_exit_velocity));
+    assert!(close(quick.stability_off_rail_cal, full.stability_off_rail_cal));
+    assert!(close(quick.optimum_delay, full.optimum_delay));
+}
+
+#[test]
 fn runs_fast() {
     let inp = input();
     let t0 = std::time::Instant::now();
@@ -675,14 +688,18 @@ fn the_booster_branch_starts_at_the_separation_state_with_the_booster_mass() {
     assert!((b.start - t_sep).abs() < 1e-9);
     assert_eq!(b.trajectory.events[0].kind, EventKind::Separation);
 
-    // Position and velocity continue the rocket's own at the separation.
+    // Position and velocity continue the rocket's own at the separation, at the booster's own CG: aft of the sustainer's (the
+    // rocket's track goes on from its own) along the axis by the difference of their CG stations; the rocket hardly turns, so
+    // the velocity barely changes.
     let at = r.trajectory.samples.iter().find(|s| (s.t - b.start).abs() < 1e-12).expect("the separation instant is always a sample");
     let first = &b.trajectory.samples[0];
     assert!((first.t - b.start).abs() < 1e-12);
+    let own_cg = cg_moved(at, first);
     for i in 0..3 {
-        assert!((first.position[i] - at.position[i]).abs() < 1e-9, "position {i}");
-        assert!((first.velocity[i] - at.velocity[i]).abs() < 1e-9, "velocity {i}");
+        assert!((first.position[i] - own_cg[i]).abs() < 1e-9, "position {i}: {:?} vs {own_cg:?}", first.position);
+        assert!((first.velocity[i] - at.velocity[i]).abs() < 0.1, "velocity {i}");
     }
+    assert!((first.cg - at.cg) > 0.1, "the booster's CG is aft of the sustainer's");
     // The mass is the booster's alone: its dry mass and what is left of its motor.
     let ignition = event_of(&r, EventKind::Ignition, 0).0;
     let expected = 0.4 + h128().mass(b.start - ignition);
@@ -732,7 +749,90 @@ fn each_separation_of_a_three_stage_rocket_drops_its_own_branch() {
     assert!(r.branches[0].start < r.branches[1].start);
     for b in &r.branches {
         let at = r.trajectory.samples.iter().find(|s| (s.t - b.start).abs() < 1e-12).expect("a sample at the separation");
-        assert!((0..3).all(|i| (b.trajectory.samples[0].position[i] - at.position[i]).abs() < 1e-9));
+        let own_cg = cg_moved(at, &b.trajectory.samples[0]);
+        assert!((0..3).all(|i| (b.trajectory.samples[0].position[i] - own_cg[i]).abs() < 1e-9));
         assert!(b.trajectory.events.last().is_some_and(|e| e.kind == EventKind::Landing), "{} lands", b.name);
+    }
+}
+
+/// Where the CG of the stage whose first sample is `first` was at the separation, from the rocket's sample `at` then (the stack
+/// left flying, at its own CG): that position moved aft along the axis to the stage's CG station.
+fn cg_moved(at: &Sample, first: &Sample) -> [f64; 3] {
+    let [w, x, y, z] = at.attitude;
+    let nose = [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)];
+    let back = at.cg - first.cg;
+    [at.position[0] + nose[0] * back, at.position[1] + nose[1] * back, at.position[2] + nose[2] * back]
+}
+
+/// A plane through the pad rising `slope` metres per metre towards `towards` (`[east, north]`, any length).
+fn ramp(slope: f64, towards: [f64; 2]) -> std::sync::Arc<terrain::Terrain> {
+    let len = towards[0].hypot(towards[1]);
+    let (ux, uy) = (towards[0] / len, towards[1] / len);
+    std::sync::Arc::new(terrain::Terrain::sampled(0.0, 20_000.0, move |e, n| slope * (e * ux + n * uy)))
+}
+
+#[test]
+fn over_rising_ground_the_rocket_lands_sooner_and_nearer_and_over_falling_ground_later_and_farther() {
+    let flat = simulate(&input());
+    let to = flat.summary.landing_position;
+    let (t_flat, d_flat) = (flat.summary.flight_time, flat.summary.landing.0);
+    assert!(d_flat > 20.0, "the wind carries it off the pad: {d_flat} m");
+    for slope in [0.15, -0.15] {
+        let mut input = input();
+        input.terrain = Some(ramp(slope, to));
+        let r = simulate(&input);
+        let s = &r.summary;
+        let last = r.trajectory.samples.last().unwrap();
+        let ground = input.ground(last.position[0], last.position[1]);
+        // It touches down exactly on the ground under the landing point, at the landing time, and says so.
+        assert!((last.position[2] - ground).abs() < 1e-9, "{} vs ground {ground}", last.position[2]);
+        let landing = r.trajectory.events.iter().find(|e| e.kind == EventKind::Landing).unwrap();
+        assert!((landing.t - last.t).abs() < 1e-12 && (landing.altitude - ground).abs() < 1e-9);
+        assert!((s.landing_position[0] - last.position[0]).abs() < 1e-9 && (s.landing_position[1] - last.position[1]).abs() < 1e-9);
+        // Under the main it sinks at about 5 m/s and drifts at about the wind speed: the ground it meets, `slope` times as far out
+        // as it lands, changes the flight time by about that height over the sink rate, and the distance with it.
+        let height = ground;
+        let sink = s.descent_rates.last().unwrap().1;
+        let expected = -height / sink;
+        let dt = s.flight_time - t_flat;
+        assert!((dt - expected).abs() < 0.25 * expected.abs() + 0.5, "slope {slope}: {dt:.2} s vs {expected:.2} s");
+        if slope > 0.0 {
+            assert!(height > 1.0 && s.flight_time < t_flat && s.landing.0 < d_flat, "rising: {height} m, {} s, {} m", s.flight_time, s.landing.0);
+        } else {
+            assert!(height < -1.0 && s.flight_time > t_flat && s.landing.0 > d_flat, "falling: {height} m, {} s, {} m", s.flight_time, s.landing.0);
+        }
+        // The climb and apogee are flown above the same pad: unchanged.
+        assert_eq!(s.apogee, flat.summary.apogee);
+    }
+}
+
+#[test]
+fn flat_terrain_flies_the_flight_of_flat_ground_and_the_pieces_and_runs_land_on_terrain() {
+    // A terrain of zero height is flat ground: the same flight, to the bit.
+    let mut level = input();
+    level.terrain = Some(std::sync::Arc::new(terrain::Terrain::sampled(0.0, 20_000.0, |_, _| 0.0)));
+    let (a, b) = (simulate(&input()), simulate(&level));
+    assert_eq!(a.summary.flight_time, b.summary.flight_time);
+    assert_eq!(a.summary.landing_position, b.summary.landing_position);
+
+    // A dropped booster comes down on the terrain too.
+    let launch = Launch { rail_length: 2.0, wind_speed: 3.0, wind_from: 1.0, ..Launch::default() };
+    let rec = vec![RecoveryDevice { name: "Main".into(), stage: 1, cd_area: 0.9, deploy: Deploy::Ejection, delay: 0.0 }];
+    let mut staged = SimInput::new(two_stage(Timing::new(Trigger::Burnout, 1.0), Timing::BURNOUT), launch, rec);
+    staged.terrain = Some(ramp(0.3, [1.0, 0.0]));
+    let r = simulate(&staged);
+    assert!(!r.branches.is_empty());
+    for b in &r.branches {
+        let last = b.trajectory.samples.last().unwrap();
+        assert!((last.position[2] - staged.ground(last.position[0], last.position[1])).abs() < 1e-9, "{} lands on the terrain", b.name);
+    }
+
+    // So does every Monte Carlo run: its landing time is the flight's over the same terrain when nothing is varied.
+    let mut over = input();
+    over.terrain = Some(ramp(0.15, simulate(&input()).summary.landing_position));
+    let nominal = simulate(&over).summary;
+    let mc = monte_carlo(&over, 2, &Dispersion::default());
+    for run in &mc.runs {
+        assert!((run.flight_time - nominal.flight_time).abs() < 0.1, "{} vs {}", run.flight_time, nominal.flight_time);
     }
 }

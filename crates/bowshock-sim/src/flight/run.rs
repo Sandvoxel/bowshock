@@ -2,8 +2,8 @@ use super::branch::{self, Handoff};
 use super::descent::{self, canopy_label, phase_label, Body, BodyStart};
 use super::record;
 use super::{
-    build_aeros, normal_gravity, Branch, Chute, Ctx, Deploy, Diag, Event, EventKind, FlightModel, FlightResult, Launch, Mode, Raw, SimInput, Slope, State,
-    Summary, Trajectory, Tweaks, EARTH_RATE,
+    build_aeros, clearance, normal_gravity, steady, touchdown, Branch, Burn, Chute, Ctx, Deploy, Diag, Event, EventKind, Fidelity, FlightModel, FlightResult,
+    Launch, Mode, Raw, SimInput, Slope, State, Summary, Trajectory, Tweaks, EARTH_RATE,
 };
 use crate::aero::Aero;
 use crate::atmosphere::Atmosphere;
@@ -18,30 +18,40 @@ use crate::G0;
 /// each separation ([`FlightResult::branches`]).
 pub fn simulate(input: &SimInput) -> FlightResult {
     let aeros = build_aeros(input);
-    let (mut result, handoffs, bodies) = track(input, &input.launch, Tweaks::NOMINAL, &aeros);
-    result.branches = handoffs.iter().filter_map(|h| branch::fly(input, &input.launch, Tweaks::NOMINAL, h)).collect();
-    result.branches.extend(fly_bodies(input, &input.launch, Tweaks::NOMINAL, &aeros, bodies));
+    let (mut result, handoffs, bodies) = track(input, &input.launch, Tweaks::NOMINAL, &aeros, Fidelity::Full);
+    result.branches = handoffs.iter().flat_map(|h| branch::fly(input, &input.launch, Tweaks::NOMINAL, h, Fidelity::Full)).collect();
+    result.branches.extend(fly_bodies(input, &input.launch, Tweaks::NOMINAL, &aeros, bodies, Fidelity::Full));
     result
 }
 
-/// The upper stack's flight alone, without the dropped stages (what the staging timeline needs).
-pub(crate) fn run(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
-    track(input, launch, tw, aeros).0
+/// Flies `input` once, nominally, for the summary of the upper stack alone ([`Fidelity::Summary`]): no samples, no dropped stages
+/// and no released bodies flown. What a quick look at a design wants (a list of candidate motors, each flown in a few
+/// milliseconds): its apogee, speeds, stability and optimum delay match [`simulate`]'s within 1e-5.
+pub fn simulate_summary(input: &SimInput) -> Summary {
+    let aeros = build_aeros(input);
+    run(input, &input.launch, Tweaks::NOMINAL, &aeros).summary
 }
 
-/// The upper stack's flight and the bodies released under recovery flown to the ground (what a Monte Carlo run needs), without
-/// the dropped stages.
+/// The upper stack's flight alone, without the dropped stages (what the staging timeline needs): its summary and events, no samples.
+pub(crate) fn run(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
+    track(input, launch, tw, aeros, Fidelity::Summary).0
+}
+
+/// The upper stack's flight with everything else that comes down on its own flown to the ground: the dropped stages after each
+/// separation and the bodies released under recovery (what a Monte Carlo run needs, so each piece gets its own scatter). Flown for
+/// the summaries alone ([`Fidelity::Summary`]): no samples are recorded.
 pub(crate) fn run_with_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
-    let (mut result, _, bodies) = track(input, launch, tw, aeros);
-    result.branches = fly_bodies(input, launch, tw, aeros, bodies);
+    let (mut result, handoffs, bodies) = track(input, launch, tw, aeros, Fidelity::Summary);
+    result.branches = handoffs.iter().flat_map(|h| branch::fly(input, launch, tw, h, Fidelity::Summary)).collect();
+    result.branches.extend(fly_bodies(input, launch, tw, aeros, bodies, Fidelity::Summary));
     result
 }
 
 /// The bodies let go under recovery, each flown on its own (and the bodies they let go), in order of release.
-fn fly_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], starts: Vec<BodyStart>) -> Vec<Branch> {
+fn fly_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], starts: Vec<BodyStart>, fidelity: Fidelity) -> Vec<Branch> {
     let mut out = Vec::new();
     for s in starts {
-        descent::fly_body(input, launch, tw, aeros, s, &mut out);
+        descent::fly_body(input, launch, tw, aeros, s, fidelity, &mut out);
     }
     out.sort_by(|a, b| a.start.total_cmp(&b.start));
     out
@@ -68,7 +78,7 @@ pub(super) fn tilt(dir: [f64; 3]) -> f64 {
 }
 
 /// The flight of the upper stack, and the state of the rocket at every separation (the start of each dropped stage's own flight).
-fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (FlightResult, Vec<Handoff>, Vec<BodyStart>) {
+fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity: Fidelity) -> (FlightResult, Vec<Handoff>, Vec<BodyStart>) {
     let v = &input.vehicle;
     let n = v.stages.len();
     let atm = Atmosphere::new(launch.site_altitude, launch.ground_temperature);
@@ -90,6 +100,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         a_ref: v.reference_area().max(1e-12),
         g_surface,
         omega,
+        burns: Burn::of_stages(v),
     };
 
     // Altitude triggers that have fired (the time they fired, before their delay), and which staging events are on record.
@@ -106,6 +117,8 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
     let mut released: Vec<BodyStart> = Vec::new();
     let mut released_sections: Vec<Vec<usize>> = Vec::new();
     let mut primary_sections: Vec<usize> = Vec::new();
+    // The stages dropped when `body` was last worked out.
+    let mut body_nsep = 0;
 
     let mut rng = Rng::new(launch.seed ^ 0xA5A5_5A5A_1234_5678);
     // Gusts scale with the mean wind where the rocket is (see the gust update below).
@@ -210,6 +223,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
             last_event_t = t;
             // The stage that separates is flown on its own from this state (see `branch`).
             if let (EventKind::Separation, Some(stage)) = (&e.kind, e.stage) {
+                let whole = ctx.mass_props(t, stage).cg;
                 handoffs.push(Handoff {
                     stage,
                     t,
@@ -218,10 +232,20 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
                     att,
                     spin,
                     gust,
+                    cg: whole,
                     sched: ctx.sched.clone(),
                     chutes: chutes.iter().zip(&chute_device).filter(|(_, &i)| input.recovery[i].stage == stage).map(|(c, &i)| (i, *c)).collect(),
                     deployed: deployed.clone(),
                 });
+                // The state is the CG's: the stack left flying goes on from its own CG, forward of the whole rocket's along the
+                // axis, at the rocket's velocity there (`v + w × r`), as the stage does from its own (see `branch`).
+                let along = whole - ctx.mass_props(t, stage + 1).cg;
+                let offset = rotate(att, [along, 0.0, 0.0]);
+                let turn = rotate(att, [0.0, spin[2] * along, -spin[1] * along]);
+                for i in 0..3 {
+                    pos[i] += offset[i];
+                    vel[i] += turn[i];
+                }
             }
             push_event(&mut events, &mut event_idx, &raws, e);
         }
@@ -236,6 +260,14 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
             if d.stage < nsep {
                 deployed[i] = true;
             }
+        }
+        // A stage dropped once the airframe has come apart: the body goes on without the stage's sections.
+        if let (Some(desc), true) = (input.descent.as_ref(), body.is_some() && nsep != body_nsep) {
+            let groups = desc.groups(&deployed, nsep);
+            let mine = desc.primary(&groups, nsep).clone();
+            body = Some(Body::of(desc, &mine.sections, desc.any_open(&deployed, nsep), nsep));
+            primary_sections.clone_from(&mine.sections);
+            body_nsep = nsep;
         }
         let mode = mode_of(on_rail, &chutes, &body);
         let d0 = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode, &chutes, body.as_ref());
@@ -253,9 +285,17 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
 
         // Step size.
         let burning = d0.thrust > 0.0;
-        let fine = on_rail || burning || t - last_event_t < 0.05;
-        let mut dt = if fine {
+        let recent = t - last_event_t < 0.05;
+        let pending = input.recovery.iter().enumerate().filter(|&(i, _)| !deployed[i] && !skip[i] && deploy_at[i].is_none()).map(|(_, d)| &d.deploy);
+        let mut dt = if on_rail || recent {
             input.dt
+        } else if burning {
+            fidelity.burn_dt(input.dt)
+        } else if let Some(step) = {
+            let (above, rise) = clearance(input, pos, vel);
+            steady(fidelity, mode, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
+        } {
+            input.dt.max(step)
         } else if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
             // Step finely through canopy inflation.
             input.dt.max(0.005)
@@ -434,10 +474,10 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         // The airframe after the deployments: nothing opens (one body, the whole rocket) or it comes apart, and the body holding the
         // motor mount goes on here while the others are let go.
         if let (true, Some(desc)) = (opened, input.descent.as_ref()) {
-            let groups = desc.groups(&deployed);
-            let mine = desc.primary(&groups).clone();
-            let opened = desc.open(&deployed).iter().any(|o| *o);
-            body = Some(Body::of(desc, &mine.sections, opened));
+            let groups = desc.groups(&deployed, nsep);
+            let mine = desc.primary(&groups, nsep).clone();
+            body = Some(Body::of(desc, &mine.sections, desc.any_open(&deployed, nsep), nsep));
+            body_nsep = nsep;
             primary_sections.clone_from(&mine.sections);
             let new_groups: Vec<&descent::Group> = groups.iter().filter(|g| g.sections != mine.sections && !released_sections.contains(&g.sections)).collect();
             for g in new_groups {
@@ -495,8 +535,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
         }
 
         // Landing.
-        if pos[2] <= 0.0 {
-            let f = if pos0[2] > pos[2] { pos0[2] / (pos0[2] - pos[2]) } else { 1.0 };
+        if let Some(f) = touchdown(input, pos0, pos) {
             let tl = t0 + f * dt;
             let mut lp = [0.0; 3];
             let mut lv = [0.0; 3];
@@ -504,7 +543,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
                 lp[i] = pos0[i] + f * (pos[i] - pos0[i]);
                 lv[i] = vel0[i] + f * (vel[i] - vel0[i]);
             }
-            lp[2] = 0.0;
+            lp[2] = input.ground(lp[0], lp[1]);
             t = tl;
             pos = lp;
             vel = lv;
@@ -516,7 +555,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
             landed = true;
             let d = ctx.eval(t, &State { pos, vel, q: att, w: spin }, gust, nsep, mode_of(false, &chutes, &body), &chutes, body.as_ref());
             final_raw = Some(Raw { t, pos, vel, nsep, d: Diag { thrust: 0.0, ..d } });
-            push_event(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: 0.0, stage: None });
+            push_event(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: lp[2], stage: None });
             break;
         }
     }
@@ -576,6 +615,9 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> (Flig
     };
 
     // Decimate.
-    let samples = record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude);
+    let samples = match fidelity {
+        Fidelity::Full => record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude),
+        Fidelity::Summary => Vec::new(),
+    };
     (FlightResult { trajectory: Trajectory { samples, events }, summary, branches: Vec::new() }, handoffs, released)
 }

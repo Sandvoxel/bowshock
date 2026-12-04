@@ -23,6 +23,7 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
         snap_step: 0.001,
         cursor: None,
         margin: None,
+        cg: None,
         units: Default::default(),
         click: false,
     };

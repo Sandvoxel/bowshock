@@ -13,7 +13,8 @@
 //!
 //! Interaction (PlotZoom): drag along x to select a full-height band, `Enter` zooms to it (y re-fits to the data in view),
 //! `Esc` steps back (band first, then one level), `Shift+Esc` or a double-click returns to the full range. The wheel zooms
-//! around the cursor, middle-drag or `Space`+drag pans, and the overview strip pans or recentres the window.
+//! around the cursor, middle-drag or `Space`+drag pans, and the overview strip pans or recentres the window. A click on a count
+//! chip (event tags folded together where they crowd) zooms to the events it holds, one level that `Esc` steps back from.
 
 use iced::widget::{button, container, row, text, Space};
 use iced::{Border, Color, Element, Length, Rectangle, Theme, Widget};
@@ -250,6 +251,8 @@ pub enum PanelAction {
     Pick,
     /// `+ series`: overlay another source.
     AddSeries,
+    /// `+ right axis`: plot another source against a second y axis.
+    AddRight,
     /// Move the panel up one place.
     MoveUp,
     /// Move the panel down one place.
@@ -282,6 +285,8 @@ pub struct PanelEditor {
     pub can_down: bool,
     /// The panel can be removed.
     pub can_remove: bool,
+    /// `+ right axis` is available.
+    pub can_add_right: bool,
     /// Names of the panel's sources with their line styles (drawn only when there are two or more).
     pub legend: Vec<LegendItem>,
 }
@@ -313,6 +318,8 @@ pub struct Panel {
     /// Names of the panel's series, right-aligned in its title row (a colour square, or the stroke of a dashed line, and the
     /// name). What does not fit folds into `+N`. Empty by default; a panel that sets it keeps its labels out of the right margin.
     pub legend: Vec<LegendItem>,
+    /// A second y axis at the right, with its own lines and range.
+    pub right: Option<RightAxis>,
 }
 
 impl Panel {
@@ -330,6 +337,7 @@ impl Panel {
             editor: None,
             key: Vec::new(),
             legend: Vec::new(),
+            right: None,
         }
     }
 
@@ -454,30 +462,88 @@ impl Panel {
     /// above the top (and below the bottom), so the range always contains the data, the peak never sits on the edge and the top
     /// tick label is at or above the highest value. y re-fits when x zooms (PlotZoom). Zero-based panels keep y = 0 at the bottom.
     pub fn y_range(&self, w0: f64, w1: f64) -> (f64, f64) {
-        let Some((mut lo, mut hi)) = self.y_extent(w0, w1) else { return (0.0, 1.0) };
-        let anchored = self.zero_base || self.is_stacked();
-        if anchored && lo >= 0.0 {
-            lo = 0.0;
+        fit_y(self.y_extent(w0, w1), self.zero_base || self.is_stacked(), self.is_stacked())
+    }
+
+    /// Adds a second y axis at the right of the panel.
+    pub fn right(mut self, axis: RightAxis) -> Self {
+        self.right = Some(axis);
+        self
+    }
+}
+
+/// Fits a drawn y range around `extent` (see [`Panel::y_range`]): headroom, then out to the next nice tick. `anchored` keeps
+/// y = 0 at the bottom for non-negative data; `stacked` uses the stacked headroom.
+fn fit_y(extent: Option<(f64, f64)>, anchored: bool, stacked: bool) -> (f64, f64) {
+    let Some((mut lo, mut hi)) = extent else { return (0.0, 1.0) };
+    if anchored && lo >= 0.0 {
+        lo = 0.0;
+    }
+    if hi - lo < 1e-12 * hi.abs().max(1.0) {
+        let e = if hi == 0.0 { 1.0 } else { hi.abs() * 0.1 };
+        hi += e;
+        if !(anchored && lo == 0.0) {
+            lo -= e;
         }
-        if hi - lo < 1e-12 * hi.abs().max(1.0) {
-            let e = if hi == 0.0 { 1.0 } else { hi.abs() * 0.1 };
-            hi += e;
-            if !(anchored && lo == 0.0) {
-                lo -= e;
+    }
+    let floor_at_zero = anchored && lo == 0.0;
+    let pad = if stacked { STACKED_HEADROOM } else { HEADROOM } * (hi - lo);
+    hi += pad;
+    if !floor_at_zero {
+        lo -= pad;
+    }
+    let step = ticks::nice_step(hi - lo, 5);
+    hi = (hi / step - 1e-9).ceil() * step;
+    if !floor_at_zero {
+        lo = (lo / step + 1e-9).floor() * step;
+    }
+    (lo, hi)
+}
+
+/// A second y axis at the right of a panel: its own lines, unit and range, with tick labels in the right gutter.
+#[derive(Debug, Clone)]
+pub struct RightAxis {
+    /// Axis name, drawn upper-case at the bottom right inside the plot (`SPEED · m/s`).
+    pub title: String,
+    /// Unit of the axis values.
+    pub unit: String,
+    /// Lines drawn against this axis (no stacked fills).
+    pub series: Vec<Series>,
+    /// Anchor y = 0 at the bottom for non-negative data.
+    pub zero_base: bool,
+}
+
+impl RightAxis {
+    /// An empty right axis titled `title` in `unit`.
+    pub fn new(title: impl Into<String>, unit: impl Into<String>) -> Self {
+        RightAxis { title: title.into(), unit: unit.into(), series: Vec::new(), zero_base: false }
+    }
+
+    /// Adds a line.
+    pub fn with(mut self, series: Series) -> Self {
+        self.series.push(series);
+        self
+    }
+
+    /// Anchors y = 0 at the bottom.
+    pub fn zero_based(mut self) -> Self {
+        self.zero_base = true;
+        self
+    }
+
+    /// The y range to draw for the window `[w0, w1]`, fitted like [`Panel::y_range`].
+    pub fn y_range(&self, w0: f64, w1: f64) -> (f64, f64) {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for s in &self.series {
+            for (_, y) in window_points(&s.points, w0, w1) {
+                if y.is_finite() {
+                    lo = lo.min(y);
+                    hi = hi.max(y);
+                }
             }
         }
-        let floor_at_zero = anchored && lo == 0.0;
-        let pad = if self.is_stacked() { STACKED_HEADROOM } else { HEADROOM } * (hi - lo);
-        hi += pad;
-        if !floor_at_zero {
-            lo -= pad;
-        }
-        let step = ticks::nice_step(hi - lo, 5);
-        hi = (hi / step - 1e-9).ceil() * step;
-        if !floor_at_zero {
-            lo = (lo / step + 1e-9).floor() * step;
-        }
-        (lo, hi)
+        fit_y((lo <= hi).then_some((lo, hi)), self.zero_base, false)
     }
 }
 
@@ -582,17 +648,19 @@ pub struct Phase {
 }
 
 /// A thin row of the events strip under the main one: a dropped stage's own flight from its separation to its landing, with the
-/// events of that flight (a deployment, the landing). Drawn only with [`PlotGroup::timeline`].
+/// events of that flight (the separation, its apogee, a deployment, the landing). Drawn only with [`PlotGroup::timeline`].
 #[derive(Debug, Clone)]
 pub struct StripRow {
-    /// The row's name (`Booster`), written upper-case at the left of the strip.
+    /// The row's name (`Booster`, `Windy · Booster` in a comparison), written upper-case at the left of the strip.
     pub name: String,
     /// Start (the separation) on the x axis.
     pub from: f64,
     /// End (the landing) on the x axis.
     pub to: f64,
-    /// Bar colour role.
+    /// Bar colour role (the flight's).
     pub color: SeriesColor,
+    /// The row's own phase bars (burning, under canopy), coloured over its bar as the events strip colours the flight's.
+    pub phases: Vec<Phase>,
     /// The row's own events: a tick each in the event's colour, named beside it.
     pub events: Vec<EventMark>,
 }
@@ -821,6 +889,9 @@ pub enum PlotMessage {
     Pinch((f64, f64)),
     /// The pinch gesture ended: a level equal to the one below (or the full range) is dropped again.
     PinchEnd,
+    /// A click on a count chip of folded events: zoom to this range (clamped to the full one) and push a level, so Esc steps
+    /// back.
+    ZoomTo((f64, f64)),
     /// A click on an editable panel's chrome: the panel's index, what was clicked and the chip's rectangle in the plot canvas.
     Panel(usize, PanelAction, Rectangle),
 }
@@ -924,6 +995,13 @@ impl PlotState {
             PlotMessage::Jump(level) => {
                 self.band = None;
                 self.stack.truncate(level.saturating_add(1).clamp(1, self.stack.len()));
+            }
+            PlotMessage::ZoomTo(w) => {
+                let w = self.clamp_window(w);
+                if (w.1 - w.0) < (self.full.1 - self.full.0) - self.min_span() {
+                    self.band = None;
+                    self.stack.push(w);
+                }
             }
             PlotMessage::Window(w) => {
                 let w = self.clamp_window(w);
@@ -1218,6 +1296,16 @@ mod tests {
         assert_eq!((lo, hi), (0.0, 1.0));
     }
 
+    #[test]
+    fn a_right_axis_fits_its_own_range_and_leaves_the_left_alone() {
+        let speed = Series::new("speed", (0..=10).map(|i| (f64::from(i), 50.0 * f64::from(i))).collect());
+        let axis = RightAxis::new("Speed", "m/s").with(speed);
+        let (lo, hi) = axis.y_range(0.0, 10.0);
+        assert!(lo <= 0.0 && hi >= 500.0, "{lo}..{hi}");
+        let left = Panel::new("Alt", "m").with(ramp());
+        assert_eq!(left.clone().right(axis).y_range(0.0, 10.0), left.y_range(0.0, 10.0));
+    }
+
     fn stacked() -> Panel {
         let xs = [0.0, 1.0, 2.0];
         Panel::new("Cd", "")
@@ -1275,6 +1363,18 @@ mod tests {
         s.update(PlotMessage::ZoomIn);
         s.update(PlotMessage::Reset);
         assert_eq!((s.depth(), s.band()), (1, None));
+    }
+
+    #[test]
+    fn zoom_to_pushes_a_clamped_level_that_esc_pops() {
+        let mut s = PlotState::new((0.0, 96.0));
+        s.update(PlotMessage::ZoomTo((-1.0, 5.0)));
+        assert_eq!(s.levels(), &[(0.0, 96.0), (0.0, 6.0)]);
+        s.update(PlotMessage::Back);
+        assert_eq!(s.depth(), 1);
+        // A range as wide as the full one adds no level.
+        s.update(PlotMessage::ZoomTo((-10.0, 200.0)));
+        assert_eq!(s.depth(), 1);
     }
 
     #[test]

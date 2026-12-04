@@ -355,7 +355,10 @@ impl Showcase {
             ShowMessage::SimulateGround(GroundMessage::Hover(t)) => self.simulate.1.set_hover(t),
             ShowMessage::CompareGround(GroundMessage::Hover(t)) => self.compare.1.set_hover(t),
             ShowMessage::CompareGround(GroundMessage::Select(i)) => self.selected = i,
-            ShowMessage::SimulateGround(GroundMessage::Select(_)) | ShowMessage::DispersionGround => {}
+            // The demo's maps have no imagery, so they never report a region.
+            ShowMessage::SimulateGround(GroundMessage::Select(_) | GroundMessage::Region(_))
+            | ShowMessage::CompareGround(GroundMessage::Region(_))
+            | ShowMessage::DispersionGround => {}
         }
     }
 

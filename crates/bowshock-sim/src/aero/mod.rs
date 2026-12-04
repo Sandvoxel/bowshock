@@ -259,6 +259,9 @@ pub struct Aero {
     fins: Vec<FinCalc>,
     tube_fins: Vec<TubeFinCalc>,
     prots: Vec<ProtCalc>,
+    /// The roughness-limited skin friction `0.032 (eps/L)^0.2` of each body segment, fin set and tube fin set, in that order, before
+    /// its Mach correction: it depends on the geometry alone, so it is worked out once rather than at every drag evaluation.
+    rough_limits: Vec<f64>,
     /// Names, source parts and drag overrides of the components (see [`Labels`]).
     labels: Labels,
     /// CFD drag table flown instead of the build-up, which then supplies the corrections.

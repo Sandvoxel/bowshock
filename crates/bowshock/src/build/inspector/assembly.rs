@@ -58,6 +58,9 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::SeparationJoint(..)
             | Message::JointTether(..)
             | Message::JointSeparation(..)
+            | Message::Charge(..)
+            | Message::Vent(..)
+            | Message::AddCharge(..)
             | Message::SplitTube(..)
             | Message::ScaleRocket
     )

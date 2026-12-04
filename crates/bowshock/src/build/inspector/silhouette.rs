@@ -88,6 +88,7 @@ pub fn shapes(rocket: &Rocket, id: PartId) -> (Vec<Shape>, System) {
             }
             InternalKind::Streamer { .. } => vec![poly(&[(0.08, 0.35), (0.45, 0.45), (0.92, 0.3), (0.92, 0.6), (0.45, 0.75), (0.08, 0.65)], true)],
             InternalKind::ShockCord { .. } => vec![line(&[(0.08, 0.7), (0.3, 0.3), (0.5, 0.7), (0.7, 0.3), (0.92, 0.7)])],
+            InternalKind::EjectionCharge { .. } => vec![rect(0.25, 0.3, 0.75, 0.7, true), line(&[(0.75, 0.5), (0.92, 0.5)])],
             InternalKind::MassComponent { role, .. } => match role {
                 MassRole::Ballast => vec![poly(&[(0.2, 0.8), (0.3, 0.3), (0.7, 0.3), (0.8, 0.8)], true)],
                 _ => vec![rect(0.12, 0.25, 0.88, 0.75, true)],

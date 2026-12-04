@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use bowshock_model::{ConfigId, MotorMount, PartId, Rocket, Stage};
+use bowshock_model::{ConfigId, MotorMount, Rocket, Stage};
 use bowshock_motors::{Motor, MotorDb, FILE_ID_PREFIX};
 use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning};
 
@@ -449,53 +449,6 @@ impl Physics {
         self.config_margins.iter().find(|(c, _)| *c == id).and_then(|(_, m)| *m)
     }
 
-    /// The margin the whole stack would have at liftoff with `motor` in `mount` of the active configuration (every other
-    /// mount as configured). The motor picker's "With this motor" column.
-    pub fn margin_with_motor(&self, rocket: &Rocket, mount: PartId, motor: &Motor) -> Option<f64> {
-        let mut copy = rocket.clone();
-        let config = copy.active_config_id();
-        copy.set_motor(config, mount, Some(from_model::motor_ref(motor))).ok()?;
-        from_model::balance(&copy, &self.motors, Phase::Full, BALANCE_MACH, 0.0, true).ok().map(|b| b.margin_cal)
-    }
-
-    /// [`margin_with_motor`](Self::margin_with_motor) for many motors (indices into the database) at once, as the picker's
-    /// table needs it for a catalogue of a thousand motors. CP does not depend on the motor, so the rocket is balanced once
-    /// with `mount` empty and each motor's mass is added at its CG station, exactly as the bridge places it. When emptying the
-    /// mount would let another core mount of its stage fly instead (the bridge flies a stage's first loaded core mount), it
-    /// falls back to the full computation per motor.
-    pub fn margins_with_motors(&self, rocket: &Rocket, mount: &MotorMount, indices: &[usize]) -> Vec<Option<f64>> {
-        let config = rocket.active_configuration();
-        let other_core_loaded = mount.pod.is_none()
-            && self.stages.iter().find(|s| s.mounts.contains(&mount.id)).is_some_and(|s| {
-                let mounts = rocket.motor_mounts();
-                s.mounts
-                    .iter()
-                    .filter(|&&id| id != mount.id)
-                    .any(|&id| mounts.iter().any(|m| m.id == id && m.pod.is_none()) && config.slot(id).is_some_and(|slot| slot.motor.is_some()))
-            });
-        let empty = (!other_core_loaded)
-            .then(|| {
-                let mut copy = rocket.clone();
-                let id = copy.active_config_id();
-                copy.set_motor(id, mount.id, None).ok()?;
-                from_model::balance(&copy, &self.motors, Phase::Full, BALANCE_MACH, 0.0, true).ok()
-            })
-            .flatten();
-        indices
-            .iter()
-            .map(|&i| {
-                let motor = self.motors.motors.get(i)?;
-                let Some(b) = &empty else {
-                    return self.margin_with_motor(rocket, mount.id, motor);
-                };
-                let added = f64::from(mount.copies.max(1)) * motor.total_mass;
-                let mass = b.mass + added;
-                let cg = if mass > 0.0 { (b.mass * b.cg + added * (mount.motor_aft_station - 0.5 * motor.length)) / mass } else { 0.0 };
-                Some(if b.reference_diameter > 0.0 { (b.cp - cg) / b.reference_diameter } else { 0.0 })
-            })
-            .collect()
-    }
-
     /// The motor mounts of `rocket` that belong to model stage `stage` (from 1), fore to aft.
     pub fn mounts_of_stage(&self, rocket: &Rocket, stage: usize) -> Vec<MotorMount> {
         let Some(stage) = self.stages.iter().find(|s| s.index == stage) else {
@@ -692,29 +645,6 @@ mod tests {
         assert!(physics.add_embedded(odd.clone()).is_some());
         assert!(physics.motors().get(&odd.id).is_some());
         let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn batch_margins_match_the_full_computation() {
-        let mut physics = Physics::new();
-        let mut rocket = finned();
-        let tube = rocket.parts().iter().find(|p| matches!(p.kind, bowshock_model::PartKind::BodyTube { .. })).map(|p| p.id).unwrap();
-        rocket
-            .attach_internal(
-                tube,
-                0.6,
-                bowshock_model::InternalKind::InnerTube { outer_diameter: 0.031, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 },
-            )
-            .unwrap();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S);
-        let mount = physics.mounts_of_stage(&rocket, 1).remove(0);
-        let indices: Vec<usize> = (0..physics.motors().len()).filter(|&i| (physics.motors().motors[i].diameter - 0.029).abs() < 1e-3).take(40).collect();
-        assert!(indices.len() >= 20);
-        let fast = physics.margins_with_motors(&rocket, &mount, &indices);
-        for (&i, fast) in indices.iter().zip(fast) {
-            let full = physics.margin_with_motor(&rocket, mount.id, &physics.motors().motors[i]);
-            assert!((fast.unwrap() - full.unwrap()).abs() < 1e-9, "{}: {fast:?} vs {full:?}", physics.motors().motors[i].designation);
-        }
     }
 
     #[test]

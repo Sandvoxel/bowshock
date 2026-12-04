@@ -76,6 +76,9 @@ pub enum Field {
     WedgeLength,
     /// The active configuration's ejection delay of a motor mount.
     EjectionDelay,
+    /// The delay the active configuration's motor in a mount was supplied with (what is drilled down from); resetting it goes
+    /// back to the motor database's.
+    ShippedDelay,
     /// The active configuration's delay after the trigger of a staging event: the separation of stage `n` or the ignition of
     /// stage `n` (`Stage::index`).
     StageDelay(usize, EventKind),
@@ -113,6 +116,7 @@ impl Field {
             Field::TabPosition => "tab position".into(),
             Field::WedgeLength => "wedge length".into(),
             Field::EjectionDelay => "ejection delay".into(),
+            Field::ShippedDelay => "supplied delay".into(),
             Field::StageDelay(_, EventKind::Separation) => "separation delay".into(),
             Field::StageDelay(_, EventKind::Ignition) => "ignition delay".into(),
             Field::StageAltitude(_, EventKind::Separation) => "separation altitude".into(),
@@ -233,6 +237,10 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
         Field::EjectionDelay => {
             let config = r.active_config_id();
             Applied::flag(r.set_motor_delay(config, id, value.max(0.0)).is_ok())
+        }
+        Field::ShippedDelay => {
+            let config = r.active_config_id();
+            Applied::flag(value > 0.0 && r.set_motor_shipped(config, id, Some(value)).is_ok())
         }
         Field::StageDelay(stage, kind) => Applied::flag(edit_stage_event(r, stage, kind, |e| e.delay = value.max(0.0))),
         Field::StageAltitude(stage, kind) => Applied::flag(edit_stage_event(r, stage, kind, |e| e.trigger = StageTrigger::Altitude(value.max(0.0)))),
