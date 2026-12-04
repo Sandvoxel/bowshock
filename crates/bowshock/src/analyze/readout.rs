@@ -331,13 +331,16 @@ fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, ou
     let burnout = out.conditions.burnout;
     let lift = if out.lift_3d() { super::cfd::LIFT_LABEL } else { "" };
     let (cg, _) = length(run.cg(burnout), units);
-    let mut rows = vec![Row::new(format!("Static margin{lift}"), cal(p.margin), "cal").big()];
+    // With several configurations each has its margin in a row of its own (swatched); a headline would print the active one's twice.
+    let mut rows = Vec::new();
     if out.runs.len() > 1 {
         for (i, r) in out.runs.iter().enumerate() {
             if let Some(v) = per_run_margin(r, p.x) {
                 rows.push(Row::new(r.name.clone(), cal(v), "cal").swatch(config_color(i)));
             }
         }
+    } else {
+        rows.push(Row::new(format!("Static margin{lift}"), cal(p.margin), "cal").big());
     }
     if let Some(bound) = margin_bound(out, p.margin) {
         rows.push(Row::new("Margin lower bound", cal(bound), "cal").muted());
@@ -538,9 +541,12 @@ fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, 
     rows.push(Row::new("at time", format!("{:.1}", worst.t), "s"));
     rows.push(Row::new("at altitude", alt, au));
     rows.push(Row::new("Mach", format!("{:.2}", worst.mach), ""));
+    let mut sections = vec![Section::new("margin", named("Lowest margin", out, run), format!("{margin:.2}× lowest"), rows).tone(tone_of(verdict))];
+    // The cursor's own values are a section of their own, so the lowest margin's time and Mach are not read as the cursor's.
     if let Some((vf, v)) = f.at_time(t) {
         let local = if v > 1.0 { format!("{:.2}", vf / v) } else { "—".into() };
         let (speed, flutter_speed) = (Row::new("Rocket speed V", vel(v).0, vu), Row::new("Flutter speed V_f", vel(vf).0, vu));
+        let mut rows = Vec::new();
         if single {
             rows.push(speed.swatch(SeriesColor::Ink));
             rows.push(flutter_speed.swatch(SeriesColor::Ok));
@@ -548,9 +554,9 @@ fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, 
             rows.push(speed);
             rows.push(flutter_speed);
         }
-        rows.push(Row::new("Margin here", local, "×"));
+        rows.push(Row::new("Margin here", local.clone(), "×"));
+        sections.push(Section::new("cursor", format!("At cursor · {t:.1} s"), format!("{local}× here"), rows));
     }
-    let mut sections = vec![Section::new("margin", named("Flutter margin", out, run), format!("{margin:.2}× lowest"), rows).tone(tone_of(verdict))];
     if let Some(i) = f.inputs() {
         let gov = f.governing();
         let (dn, dn_unit) = ui::readout(i.denominator_constant, Quantity::Pressure, units);
@@ -843,13 +849,15 @@ mod tests {
         let (o, id) = out(Analysis::Flutter);
         let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
         let ids: Vec<&str> = r.sections.iter().map(|s| s.id).collect();
-        assert_eq!(ids[..3], ["margin", "inputs", "moves"]);
+        assert_eq!(ids[..4], ["margin", "cursor", "inputs", "moves"]);
         assert!(!r.sections.iter().any(|s| s.title == "Method"), "the method is said once, behind the `i`");
         // The lowest margin is printed once, and the speeds are the cursor's (the cursor starts at the lowest margin).
         let rows: Vec<&str> = r.sections[0].rows.iter().map(|row| row.label.as_str()).collect();
-        assert_eq!(rows, ["Lowest margin", "at time", "at altitude", "Mach", "Rocket speed V", "Flutter speed V_f", "Margin here"]);
+        assert_eq!(rows, ["Lowest margin", "at time", "at altitude", "Mach"]);
+        let cursor: Vec<&str> = r.sections[1].rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(cursor, ["Rocket speed V", "Flutter speed V_f", "Margin here"]);
         // One fin set: its name is "Fin set" and is not printed as a row whose label is its value.
-        assert!(r.sections[1].rows.iter().all(|row| row.label != "Fin set" && row.label != "Governing fin set"));
+        assert!(r.sections[2].rows.iter().all(|row| row.label != "Fin set" && row.label != "Governing fin set"));
     }
 
     #[test]

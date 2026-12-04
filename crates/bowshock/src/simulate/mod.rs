@@ -62,7 +62,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bowshock_sim::{FlightResult, Turbulence};
-use iced::widget::{column, container, mouse_area, row, stack, text, Space};
+use iced::widget::{column, container, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Point, Rectangle, Task, Widget};
 
 use crate::app::selection_set::{MultiSet, PickMode};
@@ -325,6 +325,9 @@ pub enum Message {
     Disclose(&'static str),
     /// The ground track's link: open Analyze on its Dispersion study.
     OpenDispersion,
+    /// The results' optimum delay: open the first stage's motor mount in Build, at its Motor and ejection disclosure (the one
+    /// place the ejection delay is edited).
+    OpenDelay,
     /// The empty state's action: go to Build to fix what stops the flight.
     GoBuild,
     /// Open the source picker to choose what the plots are drawn against.
@@ -1076,6 +1079,13 @@ impl State {
                     Task::done(app::Message::Analyze(crate::analyze::Message::Select(crate::analyze::Analysis::Dispersion))),
                 ]);
             }
+            Message::OpenDelay => {
+                let Some(mount) = flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
+                return Task::batch([
+                    Task::done(app::Message::Chrome(crate::chrome::Message::SelectIssue(Some(mount.id), None))),
+                    Task::done(app::Message::Inspector(crate::build::inspector::Message::RevealMotor)),
+                ]);
+            }
             Message::GoBuild => return Task::done(app::Message::Mode(app::Mode::Build)),
             Message::Edit(edit) => {
                 // One undo step per field and selection: scrubbing the wind is one step, changing the motor afterwards another.
@@ -1475,17 +1485,7 @@ impl State {
             container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
         };
         let screen = row![left, centre, right].height(Fill);
-        // The wind profile's editor floats beside the Conditions column; a press anywhere outside the column closes it.
-        match left::wind_card(self, ctx) {
-            Some(card) => {
-                let edge = RAIL_W + BIN_W;
-                let backdrop = container(mouse_area(Space::new().width(Fill).height(Fill)).on_press(Message::WindTable(false)))
-                    .padding(iced::Padding { left: edge, ..iced::Padding::ZERO });
-                let card = container(card).padding(iced::Padding { left: edge + SPACE_2, top: 120.0, ..iced::Padding::ZERO });
-                stack![screen, backdrop, card].boxed()
-            }
-            None => screen.boxed(),
-        }
+        screen.boxed()
     }
 
     /// `Plots | Map | 3D | Table`: which view fills the centre, and at the right whether what it shows is out of date.
