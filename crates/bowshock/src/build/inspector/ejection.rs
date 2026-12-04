@@ -27,6 +27,7 @@ use crate::units::{self, Quantity, UnitSystem};
 use crate::widgets::button::{button, Weight};
 use crate::widgets::chip::{chip, Severity};
 use crate::widgets::field::{checkbox, labeled};
+use crate::widgets::tip;
 use crate::widgets::unit_input::{unit_input, State};
 
 /// One change to an ejection charge's [`ChargeSetup`], from a field of the inspector.
@@ -541,9 +542,12 @@ pub fn hint<'a>(p: &Params<'a>, device: PartId, aft: PartId) -> Vec<Element<'a, 
     }
     let Some(e) = p.rocket.joint_ejection(aft) else { return Vec::new() };
     let system = p.form.ctx.units;
-    let words = format!("Add an ejection charge: ~{} at {}", grams(e.recommended, system), units::with_unit_scaled(e.sized_pressure, Quantity::Pressure, system, 0));
-    let add = button("Add", Weight::Ghost).small().tooltip("Place a charge in the tube at this joint").on_press(Message::AddCharge(device));
-    vec![row![text(words).size(TEXT_LABEL).style(theme::muted).width(Fill), Element::from(add)].spacing(SPACE_2).align_y(iced::Center).boxed()]
+    let words = format!(
+        "Add an ejection charge: ~{} at {}. Places a charge in the tube at this joint.",
+        grams(e.recommended, system),
+        units::with_unit_scaled(e.sized_pressure, Quantity::Pressure, system, 0)
+    );
+    vec![Element::from(button("Add ejection charge", Weight::Ghost).small().tooltip(words).on_press(Message::AddCharge(device)))]
 }
 
 /// The compact vent row of a charge's bay `tube`: the checkbox, the chip for what the holes do, the count and diameter while
@@ -583,31 +587,39 @@ fn vent_inline<'a>(p: &Params<'a>, tube: PartId, aft: PartId, fit: JointFit, lea
         units::with_unit(report.suggested_diameter, Quantity::Length, system),
         volume_text(report.volume, system)
     );
-    rows.push(suggestion(rule, tube, report));
     let leak_diameter = (4.0 * leak_area / std::f64::consts::PI).sqrt();
-    rows.push(muted(format!("Joint leak ({} fit): like one Ø{} hole", fit.name(), units::with_unit_scaled(leak_diameter, Quantity::Length, system, 1))));
+    let mut facts =
+        vec![rule.clone(), format!("Joint leak ({} fit): like one Ø{} hole", fit.name(), units::with_unit_scaled(leak_diameter, Quantity::Length, system, 1))];
     let bay = p.flight.as_ref().and_then(|f| f.joints.iter().find(|j| j.aft == aft)).and_then(|j| j.bay);
     if let Some(holes) = bay.map(|b| (b.holes_for_limit, b.hole_diameter)) {
         let limit = units::with_unit_scaled(bowshock_sim::joint_load::BAY_LIMIT, Quantity::Pressure, system, 1);
-        rows.push(muted(match holes {
+        facts.push(match holes {
             (Some(0), _) => format!("Over-pressure under {limit}: the joint's own leak is enough"),
             (Some(n), d) => format!("Over-pressure under {limit}: {n} × {} at this size", units::with_unit(d, Quantity::Length, system)),
             (None, _) => format!("Over-pressure under {limit}: not with {VENT_MAX_COUNT} holes of this size, use bigger ones"),
-        }));
+        });
+    }
+    // The rule, the joint's leak and the bay's over-pressure limit are the checkbox row's hover; only the fix stays on the page.
+    rows[0] = tip::hover(std::mem::replace(&mut rows[0], Space::new().boxed()), facts.join("\n"));
+    if !report.vented {
+        rows.push(suggestion(short_rule(&report, system), rule, tube, report));
     }
     rows
 }
 
-/// A muted rule line with, while the bay is not vented, a button that applies the rule's suggestion to `tube`.
-fn suggestion<'a>(rule: String, tube: PartId, report: bowshock_model::VentReport) -> Element<'a, Message> {
-    let line = text(rule).size(TEXT_LABEL).style(theme::muted).width(Fill);
-    if report.vented {
-        return line.boxed();
-    }
-    let apply = button("Apply suggested", Weight::Ghost)
-        .small()
-        .tooltip("Set the holes to the rule's size for this bay")
-        .on_press(Message::Vent(tube, VentEdit::Suggested(report.count), false));
+/// The rule's suggestion in a few words: `Suggested: 2 × 4.0 mm`.
+fn short_rule(report: &bowshock_model::VentReport, system: UnitSystem) -> String {
+    format!("Suggested: {} × {}", report.count, units::with_unit(report.suggested_diameter, Quantity::Length, system))
+}
+
+/// The suggestion line with a button that applies it to `tube`; the rule it comes from is the line's hover.
+fn suggestion<'a>(line: String, rule: String, tube: PartId, report: bowshock_model::VentReport) -> Element<'a, Message> {
+    let apply = button("Apply suggested", Weight::Ghost).small().tooltip("Set the holes to the rule's size for this bay").on_press(Message::Vent(
+        tube,
+        VentEdit::Suggested(report.count),
+        false,
+    ));
+    let line = tip::hover(text(line).size(TEXT_LABEL).style(theme::muted).width(Fill).boxed(), rule);
     row![line, Element::from(apply)].spacing(SPACE_2).align_y(iced::Center).boxed()
 }
 
@@ -641,9 +653,11 @@ pub fn vent_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
             let (severity, words) =
                 if report.vented { (Severity::Ok, "vented") } else { (Severity::Warn, "undersized: counts as sealed") };
             rows.push(labeled("Bay", Element::from(chip(severity, words))));
-            rows.push(suggestion(rule, id, report));
+            if !report.vented {
+                rows.push(suggestion(short_rule(&report, system), rule, id, report));
+            }
         }
-        None => rows.push(suggestion(format!("{rule}. No holes: counts as sealed."), id, report)),
+        None => rows.push(suggestion(short_rule(&report, system), format!("{rule}. No holes: counts as sealed."), id, report)),
     }
     rows
 }

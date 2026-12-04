@@ -365,12 +365,12 @@ impl Lanes<'_> {
         Some(match state.over? {
             Over::Bar(hit) => {
                 let bar = self.scene.bar(hit.key)?;
-                let d = describe(bar, self.rocket, self.units);
+                let d = describe(bar, self.rocket);
                 let mut tip = HoverTip::new(title(&d.name)).line(line(&d.what));
                 if let Some(group) = self.scene.groups.iter().find(|g| g.members.contains(&bar.part())) {
                     tip = tip.line(line(&format!("In {}", group.label())));
                 }
-                tip.row("Station", d.station).row("Length", d.length)
+                tip
             }
             Over::Pod(id) => {
                 let (span, _) = pods.pods.iter().find(|(s, _)| s.id == id)?;
@@ -795,7 +795,7 @@ impl canvas::Program<Message> for Lanes<'_> {
         column.fill_rectangle(Point::ORIGIN, Size::new(LABEL_W, size.height), t.bg_100);
         column.fill_rectangle(Point::new(LABEL_W - 1.0, 0.0), Size::new(1.0, size.height), t.line_100);
         column.fill_rectangle(Point::new(0.0, RULER_H - 1.0), Size::new(size.width, 1.0), t.line_100);
-        let heading = if busy { "MASS".to_string() } else { unit.symbol.to_uppercase() };
+        let heading = unit.symbol.to_uppercase();
         put(&mut column, &heading, Point::new(LABEL_W / 2.0, RULER_H / 2.0), t.ink_faint, 10.0, MONO, Alignment::Center, alignment::Vertical::Center);
         if let Some(name) = self.selection_name() {
             let room = size.height - RULER_H - 8.0;
@@ -1085,6 +1085,8 @@ impl Lanes<'_> {
             vline(f, cp_x, RULER_H, line_end, dotted(t.cp));
             let (left, right) = (cg_x.min(cp_x), cg_x.max(cp_x));
             let margin = if state.over == Some(Over::Margin) { MARGIN_BAR + 2.0 } else { MARGIN_BAR };
+            // A margin that runs off the plot (a CP far aft or fore) stops at the plot's edges, clear of the name header.
+            let (left, right) = (left.max(LABEL_W), right.min(size.width));
             f.fill_rectangle(Point::new(left, mid - margin / 2.0), Size::new((right - left).max(1.0), margin), self.margin_color(t, marks.margin));
             let size = |over: Over| if state.over == Some(over) { MARK_R + 1.5 } else { MARK_R };
             f.screen().fill(&Path::circle(swap(Point::new(cg_x, mid)), size(Over::Cg)), t.cg);
@@ -1296,7 +1298,7 @@ impl Lanes<'_> {
     }
 
     fn move_tag_text(&self, bar: &Bar) -> String {
-        let len = |m: f64| ui::bare(m, Quantity::Length, self.units);
+        let len = |m: f64| ui::with_unit(m, Quantity::Length, self.units);
         let mut text = format!("{} from tip", len(bar.start));
         if let Some((fore, aft)) = bar.container {
             let (to_fore, to_aft) = (bar.start - fore, aft - bar.end);
@@ -1345,7 +1347,7 @@ impl Lanes<'_> {
     /// The ghost's station tag: its station and, where the landing is known, the margin it would give.
     fn ghost_tag_text(&self, carry: &Carry, axis: &Axis, rect: Rectangle) -> String {
         let start = carry.landing.unwrap_or_else(|| axis.station(rect.x));
-        let station = ui::bare(start, Quantity::Length, self.units);
+        let station = ui::with_unit(start, Quantity::Length, self.units);
         match carry.margin {
             Some(margin) => format!("{station} · {margin:.2} cal"),
             None => station,
@@ -1459,13 +1461,10 @@ mod tests {
         let axis = l.axis(SIZE.width);
         let pods = l.pod_layout(&axis, SIZE.width);
         let bar = l.scene.bars.iter().find(|b| b.name == "Body tube" && !b.alt).expect("the example has a body tube");
-        let d = describe(bar, &rocket, UnitSystem::MM_G_S);
+        let d = describe(bar, &rocket);
         assert_eq!(d.what, "Structure");
         let state = Interaction { over: Some(Over::Bar(Hit { key: bar.key, zone: Zone::Body })), ..Interaction::default() };
-        assert_eq!(
-            l.hover_tip(&state, &pods, SIZE.height - TIP_ROOM),
-            Some(HoverTip::new("Body tube").line("Structure").row("Station", d.station).row("Length", d.length))
-        );
+        assert_eq!(l.hover_tip(&state, &pods, SIZE.height - TIP_ROOM), Some(HoverTip::new("Body tube").line("Structure")));
     }
 
     #[test]

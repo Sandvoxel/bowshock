@@ -39,6 +39,7 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::Jump(_)
             | Message::SelectPart(_)
             | Message::StartRename
+            | Message::SelectRename
             | Message::RenameInput(_)
             | Message::RenameCommit
             | Message::RenameCancel

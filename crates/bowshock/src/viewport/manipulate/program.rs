@@ -1,5 +1,6 @@
 use super::super::assembly::tag;
 use super::super::carry::Carry;
+use super::super::handles;
 use super::super::labels::Request;
 use super::super::pick::{self, Pick};
 use super::super::Message;
@@ -303,12 +304,19 @@ impl canvas::Program<Message> for Overlay<'_> {
         let vis = self.visible(size, state.modifiers.unwrap_or(self.drive_modifiers));
         let hovered = self.hover.handle().filter(|dim| state.drag.is_none() && vis.placed.iter().any(|p| p.spec.dim == *dim));
         let plan = self.plan(id, &tag_text, b, size, &vis, hovered);
-        label_in(&mut frame, t, &tag_text, plan.tag, t.accent);
-        if let Some(ins) = &vis.inset {
+        // The selection's name and the aft-view inset show only while the part or one of its handles is hovered or dragged (or Alt is
+        // held): selecting a part does not cover the model with text.
+        let engaged = state.drag.is_some() || self.hover.handle().is_some() || self.hover.part() == Some(id) || cursor.is_some_and(|c| b.contains(c));
+        if engaged {
+            label_in(&mut frame, t, &tag_text, plan.tag, t.accent);
+        }
+        let inset =
+            vis.inset.as_ref().filter(|ins| engaged || state.modifiers.unwrap_or(self.drive_modifiers).alt() || cursor.is_some_and(|c| ins.panel.contains(c)));
+        if let Some(ins) = inset {
             self.draw_inset(&mut frame, t, id, ins, &vis, &plan.inset);
         }
         let active = state.drag.as_ref().map(|d| d.placed.spec.dim);
-        for p in &vis.placed {
+        for p in vis.placed.iter().filter(|p| inset.is_some() || !handles::in_inset(&p.spec)) {
             let live = active == Some(p.spec.dim);
             handle_shape(&mut frame, t, p, live, self.hover.handle() == Some(p.spec.dim));
         }
@@ -319,12 +327,8 @@ impl canvas::Program<Message> for Overlay<'_> {
             label_in(&mut frame, t, &l.text, l.rect, t.ink_muted);
         }
         // Without Alt a fin set's cant, thickness and angle handles are in the aft-view inset, which nothing on screen mentions.
-        if state.drag.is_none() {
-            if let Some(note) = plan.note(vis.crowded) {
-                draw_note(&mut frame, t, size, &note, "Zoom in for more");
-            } else if !all && self.rocket.radial(id).is_some_and(|r| r.kind.is_fin()) {
-                draw_note(&mut frame, t, size, "Hold Alt for the aft view · fin cant", "Hold Alt for aft view");
-            }
+        if state.drag.is_none() && !all && self.rocket.radial(id).is_some_and(|r| r.kind.is_fin()) {
+            draw_note(&mut frame, t, size, "Hold Alt for the aft view · fin cant", "Hold Alt for aft view");
         }
 
         if let Some(drag) = &state.drag {

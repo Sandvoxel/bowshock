@@ -759,17 +759,13 @@ fn mass_profile(rocket: &Rocket, bars: &[Bar], length: f64) -> Vec<f32> {
     bins.iter().map(|&m| m as f32).collect()
 }
 
-/// What hovering a bar says: its name, what it is and where (the canvas turns it into a tip).
+/// What hovering a bar says: its name and what it is (its station and length are the Inspector's) (the canvas turns it into a tip).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Description {
     /// `Body tube`, `Fins ×3`, `H128W`.
     pub name: String,
     /// Its lane and what kind of part it is, and the pod it is in: `Aero · fin set · in Pod ×2`.
     pub what: String,
-    /// Station of its fore edge, with the unit.
-    pub station: String,
-    /// Its length along the axis, with the unit.
-    pub length: String,
 }
 
 /// The lane's name: what a hover calls a system.
@@ -784,7 +780,7 @@ fn system_name(system: System) -> &'static str {
 }
 
 /// What `bar` is, for the hover tip.
-pub fn describe(bar: &Bar, rocket: &Rocket, units: UnitSystem) -> Description {
+pub fn describe(bar: &Bar, rocket: &Rocket) -> Description {
     let kind = match bar.key {
         BarKey::Part(id) => rocket.kind_of(id).map_or("", |p: PartRef<'_>| p.kind_name()),
         BarKey::Motor { .. } => "Motor",
@@ -796,12 +792,7 @@ pub fn describe(bar: &Bar, rocket: &Rocket, units: UnitSystem) -> Description {
     if let Some(pod) = &bar.pod {
         what.push(format!("in {}", pod.label));
     }
-    Description {
-        name: bar.name.clone(),
-        what: what.join(" · "),
-        station: ui::with_unit(bar.start, Quantity::Length, units),
-        length: ui::with_unit(bar.extent(), Quantity::Length, units),
-    }
+    Description { name: bar.name.clone(), what: what.join(" · ") }
 }
 
 /// The letters of the copies left in a group that lost one, as ` (B, C)`: each copy keeps the letter it had when the group was
@@ -1051,7 +1042,7 @@ mod pod_tests {
         let n = rocket.ids().len();
         assert_eq!(scene.bars.iter().filter(|b| matches!(b.key, BarKey::Part(_)) && !b.shoulder).count(), n);
         // Hovering names the pod.
-        assert!(describe(fin_bar, &rocket, UnitSystem::MM_G_S).what.ends_with("in Pod ×2"));
+        assert!(describe(fin_bar, &rocket).what.ends_with("in Pod ×2"));
         // The pod's mass is on the mass shading.
         assert!(scene.mass.iter().sum::<f32>() > 0.0);
     }
@@ -1116,7 +1107,7 @@ mod pod_tests {
         let plain = motors.iter().find(|b| b.part() == core_mount).unwrap();
         assert_eq!((plain.name.as_str(), plain.count, plain.pod.is_none()), ("I284W", 1, true));
         // Hovering names the motor and its pod.
-        assert!(describe(bar, &rocket, UnitSystem::MM_G_S).what.ends_with("in Pod ×2"));
+        assert!(describe(bar, &rocket).what.ends_with("in Pod ×2"));
         // The pod's mount is not a stage: the core's one mount is the only one the stage lists.
         let stages = rocket.stages();
         assert_eq!(stages.len(), 1);

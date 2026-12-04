@@ -84,8 +84,6 @@ pub(super) struct Plan {
     pub(super) side: Vec<Labelled>,
     /// Labels beside the handles in the aft-view inset (inside its panel).
     pub(super) inset: Vec<Labelled>,
-    /// Names of the labels that found no free spot.
-    pub(super) hidden: Vec<String>,
 }
 
 /// A label placed beside one handle.
@@ -94,21 +92,6 @@ pub(super) struct Labelled {
     pub(super) handle: usize,
     pub(super) text: String,
     pub(super) rect: Rectangle,
-}
-
-impl Plan {
-    /// The note for the key-hint spot when handles were left out: some hidden for crowding (`crowded`) or labels dropped
-    /// for want of room. `None` when nothing was left out.
-    pub(super) fn note(&self, crowded: bool) -> Option<String> {
-        if !crowded && self.hidden.is_empty() {
-            return None;
-        }
-        let mut note = "Zoom in for more handles".to_string();
-        if !self.hidden.is_empty() {
-            note.push_str(&format!(" · labels hidden: {}", self.hidden.join(", ").to_lowercase()));
-        }
-        Some(note)
-    }
 }
 
 /// The size of the backing rectangle of a label (`label` and `label_in` draw the same one).
@@ -129,7 +112,7 @@ pub(super) fn label_in(frame: &mut Frame, t: &Tokens, content: &str, rect: Recta
 }
 
 /// A note in the viewport's bottom row, framed like the key-hint bar and centred in the free band between the left margin and the
-/// scale bar: the handles left out (`Zoom in for more handles`) or the way to the hidden aft view of a fin set. The words after a
+/// scale bar: the way to the hidden aft view of a fin set. The words after a
 /// ` · ` are dropped, then the note shortens to `shortest`, until it fits.
 pub(super) fn draw_note(frame: &mut Frame, t: &Tokens, size: Size, note: &str, shortest: &str) {
     let (left, right) = (BAR_LEFT, size.width - BAR_RIGHT);
