@@ -724,7 +724,7 @@ impl State {
     /// The right panel's sections: the best design against the current one, the goal, the constraints and why it stopped.
     pub fn readout(&self, ctx: &Ctx) -> Vec<Section> {
         let Some(run) = &self.run else {
-            return vec![Section { title: "Result".into(), rows: vec![plain("No search yet", "", "")] }];
+            return vec![Section::new("optimize", "Result", "", vec![plain("No search yet", "", "")])];
         };
         let units = ctx.units;
         let best = run.best();
@@ -740,7 +740,7 @@ impl State {
             r.tag = Some(Tag::Chip(severity, text.to_string()));
             result.push(r);
         }
-        let mut sections = vec![Section { title: "Result".into(), rows: result }];
+        let mut sections = vec![Section::new("optimize", "Result", "", result)];
         if let Some(b) = best {
             let mut rows = Vec::new();
             for (i, (name, q)) in run.names.iter().enumerate() {
@@ -749,7 +749,7 @@ impl State {
                 r.share = Some(format!("was {}", ui::readout(run.base[i], *q, units).0));
                 rows.push(r);
             }
-            sections.push(Section { title: "Variables · best vs current".into(), rows });
+            sections.push(Section::new("optimize", "Variables · best vs current", "", rows));
             if let Some(m) = &b.metrics {
                 let (q, label) = run.goal_kind.quantity();
                 let (value, unit) = ui::readout(run.goal_kind_value(m), q, units);
@@ -762,7 +762,7 @@ impl State {
                     let (value, unit) = ui::readout(target, tq, units);
                     goal.push(plain("Target", value, unit));
                 }
-                sections.push(Section { title: "Goal at best".into(), rows: goal });
+                sections.push(Section::new("optimize", "Goal at best", "", goal));
                 let mut rows = Vec::new();
                 for l in Limit::ALL {
                     let limit = match l {
@@ -782,7 +782,7 @@ impl State {
                 if rows.is_empty() {
                     rows.push(plain("None set", "", ""));
                 }
-                sections.push(Section { title: "Constraints at best".into(), rows });
+                sections.push(Section::new("optimize", "Constraints at best", "", rows));
             }
         }
         sections

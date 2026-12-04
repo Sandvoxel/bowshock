@@ -24,6 +24,8 @@ use iced::{keyboard, Element, Task};
 
 use crate::app::{self, Ctx};
 use crate::units::UnitSystem;
+use crate::widgets::accordion::{self, Accordion};
+use crate::widgets::info::{self, Infos};
 use crate::widgets::plot::{PlotMessage, PlotState};
 
 pub mod cfd;
@@ -89,6 +91,18 @@ pub enum Message {
     Wind(f64),
     /// From the plots (hover, zoom).
     Plot(PlotMessage),
+    /// A press on a head of the right panel's accordion.
+    Section(accordion::Message),
+    /// A press on an info mark.
+    Info(info::Message),
+    /// Show or hide the CP and CG curves under the margin plot (an overlay: the margin is their difference).
+    CpCg(bool),
+    /// Open or close the `Export` menu.
+    ExportMenu,
+    /// A press landed outside the open menu (`Export`, `Compare`): close it.
+    CloseMenus,
+    /// Leave for Build (the one action of the empty state).
+    GoToBuild,
     /// Nothing to do (messages of widgets that only display).
     Ignore,
     /// Switch between plots and the table view.
@@ -169,10 +183,20 @@ pub struct State {
     pub(crate) done: Option<Arc<compute::Output>>,
     pub(crate) computed_at: Option<Instant>,
     generation: u64,
-    built_for: Option<(u64, UnitSystem, u64)>,
+    built_for: Option<(u64, UnitSystem, u64, bool)>,
     pub(crate) built: Option<plots::Built>,
     pub(crate) table: Option<compute::Table>,
     pub(crate) show_table: bool,
+    /// Whether the CP and CG curves are drawn under the margin plot.
+    pub(crate) show_cpcg: bool,
+    /// Which section of the right panel is open, per analysis.
+    pub(crate) accordion: Accordion,
+    /// Which info popover is open.
+    pub(crate) infos: Infos,
+    /// Whether the `Export` menu is open.
+    pub(crate) export_open: bool,
+    /// The right panel's rows at the crosshair, rebuilt by [`State::refresh`] after every message.
+    pub(crate) readout: Option<readout::Readout>,
     pub(crate) plot: PlotState,
     /// Where the crosshair rests when the pointer is not over the plots, in the plots' x units.
     default_x: Option<f64>,
@@ -234,6 +258,11 @@ impl State {
             built: None,
             table: None,
             show_table: false,
+            show_cpcg: false,
+            accordion: Accordion::default(),
+            infos: Infos::default(),
+            export_open: false,
+            readout: None,
             plot: PlotState::new((0.0, 1.0)),
             default_x: None,
             compare: env.compare_file.as_deref().and_then(compare_from_path),
@@ -282,6 +311,8 @@ impl State {
             Message::Select(a) => {
                 self.analysis = a;
                 self.show_table = false;
+                self.export_open = false;
+                self.compare_open = false;
                 self.flow.open = false;
                 self.plot.set_hover(None);
             }
@@ -309,12 +340,23 @@ impl State {
             Message::Wind(w) => self.cond.wind = w.clamp(0.0, 25.0),
             Message::Plot(PlotMessage::Hover(None)) => self.plot.set_hover(self.default_x),
             Message::Plot(m) => self.plot.update(m),
+            Message::Section(m) => self.accordion.update(m),
+            Message::Info(m) => self.infos.update(m),
+            Message::CpCg(on) => self.show_cpcg = on,
+            Message::ExportMenu => {
+                self.export_open = !self.export_open;
+                self.compare_open = false;
+            }
+            Message::CloseMenus => {
+                self.export_open = false;
+                self.compare_open = false;
+            }
+            Message::GoToBuild => return Task::done(app::Message::Mode(app::Mode::Build)),
             Message::Ignore => {}
+            // The view switch: Plots (false) and Table (true) both leave the Flow field view.
             Message::Table(on) => {
                 self.show_table = on;
-                if on {
-                    self.flow.open = false;
-                }
+                self.flow.open = false;
             }
             Message::Flow(m) => {
                 if matches!(m, flow_view::Msg::Open(true)) {
@@ -322,8 +364,14 @@ impl State {
                 }
                 self.flow.update(m);
             }
-            Message::ExportCsv => return self.export(ctx),
-            Message::ExportOpenRocket => return self.export_openrocket(ctx),
+            Message::ExportCsv => {
+                self.export_open = false;
+                return self.export(ctx);
+            }
+            Message::ExportOpenRocket => {
+                self.export_open = false;
+                return self.export_openrocket(ctx);
+            }
             Message::ExportedOpenRocket(result) => match result {
                 Ok(Some(paths)) => ctx.notify(format!("Wrote {}", paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" and "))),
                 Ok(None) => {}
@@ -348,7 +396,10 @@ impl State {
                     }
                 }
             }
-            Message::CompareMenu => self.compare_open = !self.compare_open,
+            Message::CompareMenu => {
+                self.compare_open = !self.compare_open;
+                self.export_open = false;
+            }
             Message::CompareWith(m) => {
                 self.compare_open = false;
                 self.compare = Some(Comparison::Method(m));
@@ -832,9 +883,11 @@ impl State {
 
     fn sync_view(&mut self, ctx: &Ctx) {
         let Some(out) = self.done.clone() else {
+            self.readout = None;
             return;
         };
-        if self.built_for != Some((self.generation, ctx.units, self.compare_rev)) {
+        let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg);
+        if self.built_for != Some(stamp) {
             let active = ctx.doc.rocket().active_config_id();
             self.overlay = match &self.compare {
                 Some(Comparison::File { data, .. }) => Some(data.overlay(out.conditions.alpha, out.conditions.mach_fixed)),
@@ -843,22 +896,34 @@ impl State {
                 }
                 None => None,
             };
-            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active);
+            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg);
             self.plot.set_full(built.group.x_extent());
             self.table = Some(out.table(ctx.units));
             self.built = Some(built);
-            self.built_for = Some((self.generation, ctx.units, self.compare_rev));
+            self.built_for = Some(stamp);
         }
-        let (Some(built), true) = (&self.built, out.analysis == self.analysis) else {
+        let (Some(scale), true) = (self.built.as_ref().map(|b| b.scale), out.analysis == self.analysis) else {
+            self.readout = None;
             return;
         };
         // The crosshair starts at the cursor's default (the flight's maximum Mach) and returns there when the pointer leaves.
         let active = ctx.doc.rocket().active_config_id();
         let previous = self.default_x;
-        self.default_x = (out.analysis != Analysis::Dispersion).then(|| readout::default_cursor(&out, active) / built.scale.x_si);
+        self.default_x = (out.analysis != Analysis::Dispersion).then(|| readout::default_cursor(&out, active) / scale.x_si);
         if self.plot.hover_x().is_none() || self.plot.hover_x() == previous {
             self.plot.set_hover(self.default_x);
         }
+        // The right panel's rows at the crosshair, and the comparison's beside them.
+        let hover = self.plot.hover_x().map(|x| scale.to_si(x));
+        let mut readout = readout::readout(&out, hover, active, ctx.units, self.show_cpcg);
+        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(&out, o, hover, active, ctx.units)));
+        // What was open is gone (the comparison ended, another configuration's sections): the first section opens.
+        let key = accordion_key(self.analysis);
+        let first = readout.sections.first().map(|s| s.id);
+        if self.accordion.open(key, first).is_some_and(|id| !readout.sections.iter().any(|s| s.id == id)) {
+            self.accordion.update(accordion::Message::Set { key, open: first });
+        }
+        self.readout = Some(readout);
     }
 
     /// The shortcut `key` maps to on this screen, if any. Only called for keys no widget handled.
@@ -1053,6 +1118,28 @@ pub(crate) struct Stopped {
 /// Whether the analysis uses the CFD table when the method is `CFD table` (the others do not use the method).
 fn uses_cfd(analysis: Analysis) -> bool {
     matches!(analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability | Analysis::Dispersion)
+}
+
+/// Whether the analysis has a method to choose, and so a Compare with another one: the curves have Barrowman, Extended and the CFD
+/// table; the Monte Carlo has the CFD table only (it flies on Extended otherwise); fin flutter has none.
+fn has_method(analysis: Analysis, cfd: bool) -> bool {
+    match analysis {
+        Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability => true,
+        Analysis::Dispersion => cfd,
+        Analysis::Flutter | Analysis::Optimize => false,
+    }
+}
+
+/// The name the right panel's accordion remembers its open section under, one per analysis.
+fn accordion_key(analysis: Analysis) -> &'static str {
+    match analysis {
+        Analysis::Aerodynamics => "analyze_aerodynamics",
+        Analysis::Stability => "analyze_stability",
+        Analysis::Drag => "analyze_drag",
+        Analysis::Flutter => "analyze_flutter",
+        Analysis::Dispersion => "analyze_dispersion",
+        Analysis::Optimize => "analyze_optimize",
+    }
 }
 
 /// Seconds between the worker's beats.
