@@ -324,9 +324,6 @@ fn drilling_the_example_motor_records_the_supplied_delay_and_is_one_undoable_ste
     let drilled = slot(&fx);
     assert_eq!((drilled.delay, drilled.shipped, drilled.drilled()), (10.0, Some(14.0), Some(4.0)));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Drill ejection delay"));
-    // Simulate's Conditions say so under the Delay field.
-    let spec = crate::simulate::flight::Spec::default();
-    assert_eq!(crate::simulate::flight::drill_note(fx.app.ctx(), &spec).as_deref(), Some("14 s as supplied, 4 s drilled off"));
     // Typing the delay directly is the same as the drill when it is a step: 14 - 6 = 8.
     fx.send(Message::Edit(Field::EjectionDelay, 8.0, false));
     assert_eq!(slot(&fx).drilled(), Some(6.0));

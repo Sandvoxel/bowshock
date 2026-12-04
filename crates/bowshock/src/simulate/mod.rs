@@ -8,17 +8,23 @@
 //!   saved in the `.bowshock` file, loaded back, edited through `ctx.doc` (dirty dot, undo) and a new document has one, `Nominal`.
 //!   Results are never saved: they are re-run. A flight is flown against the rocket *as it is when you press Run*. [`State::sync`]
 //!   (called by the app after every message) mirrors the document's list; [`State::commit`] writes edits back.
-//! * **Run all** ([`Message::RunAll`], the top bar's Simulate button and `F5`) flies every flight with
-//!   [`bowshock_sim::from_model::sim_input`] on worker threads and shows each result when it lands; **Run selected**
-//!   ([`Message::Run`]) flies only the flights selected for editing.
-//!   A result whose conditions or document have changed since is *stale* and is drawn in `ink-faint` until it is run again.
+//! * **Run** is the top bar's (`F5`): [`Message::RunAll`] flies every flight with [`bowshock_sim::from_model::sim_input`] on worker
+//!   threads and shows each result when it lands; [`Message::Run`] (its menu's *Run selected*) flies only the flights selected for
+//!   editing. This screen has no Run buttons of its own, and a flight that cannot fly says why once, in the centre. The motor and
+//!   its delay are the configuration's (the status strip's picker), not Conditions'.
+//!   A result whose conditions or document have changed since is *stale*: faint, marked `run again` on its row and in the panel.
 //! * **Edit selection**: a click selects one flight, Cmd/Ctrl-click toggles one, Shift-click selects a range (`PickMode`); Cmd/Ctrl+A
 //!   selects all. With several selected the Conditions panel edits all of them at once: fields they agree on show the value, the
 //!   others the mixed `—`, and an edit sets that field on every selected flight as one undo step. The compare ticks are separate.
 //! * **Compare**: ticking two or more flights (up to four, colours `series-1…4` that stay with the flight) overlays them on every
-//!   plot and turns the results into a comparison against the reference (the selected flight when ticked).
-//! * The plots are [`widgets::plot`](crate::widgets::plot) groups with PlotZoom (drag a band, `Enter` zooms, `Esc` steps back); the
-//!   ground track shares the plots' crosshair; every result number moves it to the moment it happened.
+//!   plot and turns the results into one table of differences against the reference (the selected flight when ticked). The Flights
+//!   list is the legend (the tick boxes carry the colours, `REF` marks the reference); with nothing compared the plots follow the
+//!   selected flight, so they are never another flight's than the panels beside them.
+//! * The plots are [`widgets::plot`](crate::widgets::plot) groups with PlotZoom (drag a band, `Enter` zooms, `Esc` steps back; the
+//!   zoom range shows only while zoomed); one tooltip, in the panel under the pointer; events are dotted lines and the events strip,
+//!   named on hover. The ground track (the Map view, shown after a run) shares the plots' crosshair, carries no text the Conditions
+//!   hold, names a landing on hover and links to Analyze's Dispersion study; every result number moves the crosshair to the
+//!   moment it happened.
 //! * **Dropped stages**: a staged flight's result holds a [`bowshock_sim::Branch`] per separation, the dropped stage flown on its own
 //!   to the ground. They are drawn with their flight: dashed lines from the separation on every plot, a thin row each under the
 //!   events strip, a dashed ground track with a hollow landing square, and a results section each after the recovery. The
@@ -52,29 +58,30 @@ pub(crate) mod sites;
 mod table;
 mod terrain;
 
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bowshock_motors::MotorDb;
 use bowshock_sim::{FlightResult, Turbulence};
-use iced::widget::{column, container, row, stack, text, Space};
+use iced::widget::{column, container, mouse_area, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Point, Rectangle, Task, Widget};
 
 use crate::app::selection_set::{MultiSet, PickMode};
 use crate::app::{self, Ctx};
-use crate::theme::{self, MONO};
+use crate::theme;
 use crate::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::UnitSystem;
-use crate::widgets::button::{button as push_button, icon_button, Weight};
+use crate::widgets::accordion::{self, Accordion};
+use crate::widgets::button::icon_button;
 use crate::widgets::chip::{chip, Severity};
-use crate::widgets::glyph::Mark;
+use crate::widgets::disclosure::Disclosed;
+use crate::widgets::empty::empty;
+use crate::widgets::glyph::{Mark, Tone};
 use crate::widgets::ground_track::{self, GroundMessage, GroundTrack};
-use crate::widgets::plot::{header_parts, legend, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, SeriesColor};
+use crate::widgets::plot::{zoom_crumbs, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, Readout, SeriesColor};
 use crate::widgets::segmented::{segmented_dense, Dense};
 
 use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
-use flight::{Dispersed, Flight, FlightId, MotorChoice, Run, Spec, Times};
+use flight::{Flight, FlightId, MotorChoice, Run, Spec, Times};
 use layout::{Preset, Side};
 use picker::{Mode, Picker};
 use plots::Entry;
@@ -89,6 +96,25 @@ struct ViewChoice(usize, String);
 impl std::fmt::Display for ViewChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.1)
+    }
+}
+
+/// What the plots are drawn against, in the menu of the presets row: one of the common axes, the source chosen with `Other…`
+/// (shown while it is in use), or `Other…` itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum XChoice {
+    Axis(PlotX),
+    Source(&'static str),
+    Other,
+}
+
+impl std::fmt::Display for XChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            XChoice::Axis(x) => f.write_str(plots::x_label(*x)),
+            XChoice::Source(label) => f.write_str(label),
+            XChoice::Other => f.write_str("Other\u{2026}"),
+        }
     }
 }
 
@@ -109,23 +135,9 @@ pub enum CentreView {
     Table,
 }
 
-/// A collapsible card of the summary panel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Card {
-    Apogee,
-    Ascent,
-    Recovery,
-    /// The section of dropped stage `i`.
-    Branch(usize),
-}
-
 /// An edit of the selected flight's conditions.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
-    /// The motor.
-    Motor(MotorChoice),
-    /// Ejection delay (s).
-    Delay(f64),
     /// Rail length (m).
     RailLength(f64),
     /// Rail tilt from vertical (rad).
@@ -163,8 +175,6 @@ impl Edit {
     /// What the edit changes, in the words of the undo step (`Set rail length on 3 flights`).
     fn label(&self) -> &'static str {
         match self {
-            Edit::Motor(_) => "motor",
-            Edit::Delay(_) => "delay",
             Edit::RailLength(_) => "rail length",
             Edit::LaunchAngle(_) => "launch angle",
             Edit::Wind(_) => "wind",
@@ -231,23 +241,6 @@ pub struct Done {
     outcome: Result<(Arc<FlightResult>, Duration), String>,
 }
 
-/// A finished dispersion study, as the worker thread reports it.
-#[derive(Debug, Clone)]
-pub struct DispersionDone {
-    flight: FlightId,
-    ticket: u64,
-    spec: Spec,
-    revision: u64,
-    outcome: Result<Scatter, String>,
-}
-
-/// The landings of a dispersion study: the flight's own, and each released body's by name.
-#[derive(Debug, Clone, Default)]
-pub struct Scatter {
-    landings: Vec<(f64, f64)>,
-    bodies: Vec<(String, Vec<(f64, f64)>)>,
-}
-
 /// The Simulate screen's messages.
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -272,11 +265,6 @@ pub enum Message {
     RemoveFlight,
     /// One flight per motor configuration of the document, ticked and run.
     PerConfiguration,
-    /// Fly the flight the Map shows ([`State::map_flight`]) many times with its conditions varied and show where the landings
-    /// scatter; a stale result is flown again with the study, which only shows with the run it varies.
-    Disperse,
-    /// A dispersion study finished on its worker thread.
-    Dispersed(Box<DispersionDone>),
     /// Edit the selected flight's conditions.
     Edit(Edit),
     /// The linked plots: hover, band, zoom.
@@ -331,8 +319,14 @@ pub enum Message {
     ConditionsOpen(bool),
     /// Show (`true`) or collapse the summary panel on the right.
     SummaryOpen(bool),
-    /// Collapse an open summary card, or open a collapsed one.
-    ToggleCard(Card),
+    /// A section head of the results panel was pressed.
+    Section(accordion::Message),
+    /// A disclosure row of the Conditions was pressed.
+    Disclose(&'static str),
+    /// The ground track's link: open Analyze on its Dispersion study.
+    OpenDispersion,
+    /// The empty state's action: go to Build to fix what stops the flight.
+    GoBuild,
     /// Open the source picker to choose what the plots are drawn against.
     PickX,
     /// Set the plots to saved view `i`.
@@ -430,8 +424,10 @@ pub struct State {
     conditions_open: bool,
     /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
     summary_open: bool,
-    /// The summary cards collapsed.
-    cards_closed: HashSet<Card>,
+    /// Which section of the results panel is open (one at a time, remembered).
+    results: Accordion,
+    /// Which disclosure rows of the Conditions are open.
+    disclosed: Disclosed,
     /// The name being typed for a new saved plot view, while the field is open.
     naming_view: Option<String>,
     /// The 3D replay of the reference flight.
@@ -484,7 +480,8 @@ impl State {
             view: CentreView::Plots,
             conditions_open: true,
             summary_open: true,
-            cards_closed: HashSet::new(),
+            results: Accordion::default(),
+            disclosed: Disclosed::default(),
             naming_view: None,
             replay: replay::Replay::new(),
             imagery: imagery::Imagery::default(),
@@ -509,7 +506,7 @@ impl State {
             let modifiers = self.modifiers;
             let view = self.view;
             let (conditions_open, summary_open) = (self.conditions_open, self.summary_open);
-            let cards_closed = std::mem::take(&mut self.cards_closed);
+            let (results, disclosed) = (std::mem::take(&mut self.results), std::mem::take(&mut self.disclosed));
             // Tiles of the same site are kept; a new site drops them at the next refresh.
             let imagery = std::mem::take(&mut self.imagery);
             let terrains = std::mem::take(&mut self.terrains);
@@ -520,7 +517,8 @@ impl State {
             self.view = view;
             self.conditions_open = conditions_open;
             self.summary_open = summary_open;
-            self.cards_closed = cards_closed;
+            self.results = results;
+            self.disclosed = disclosed;
             self.units = ctx.units;
             self.rebuild();
             self.refresh_coords();
@@ -947,9 +945,15 @@ impl State {
 
     /// Recomputes what the plots and ground track show.
     fn rebuild(&mut self) {
-        // The plots show the ticked flights (one or more), each in its slot's colour; nothing is shown with none ticked.
+        // Comparing, the plots show every ticked flight that has run; otherwise the selected one, so they are never another
+        // flight's than the one the panels beside them are about.
         let compare = self.ticked() >= 2;
-        let mut order: Vec<&Flight> = self.flights.iter().filter(|f| f.slot.is_some() && f.run.is_some()).collect();
+        let primary = self.primary();
+        let mut order: Vec<&Flight> = if compare {
+            self.flights.iter().filter(|f| f.slot.is_some() && f.run.is_some()).collect()
+        } else {
+            self.flights.iter().filter(|f| f.id == primary && f.run.is_some()).collect()
+        };
         order.sort_by_key(|f| f.slot);
         order.truncate(MAX_COMPARED);
         let entries: Vec<Entry> = order
@@ -957,7 +961,7 @@ impl State {
             .filter_map(|f| {
                 let run = f.run.as_ref()?;
                 let color = SeriesColor::Series(f.slot.unwrap_or(1));
-                Some(Entry { name: &f.name, color, run, scatter: f.dispersion_of_run() })
+                Some(Entry { name: &f.name, color, run })
             })
             .collect();
         let ids: Vec<FlightId> = order.iter().map(|f| f.id).collect();
@@ -965,16 +969,8 @@ impl State {
         let reference = ids.iter().position(|id| *id == self.primary()).unwrap_or(0);
 
         let group = plots::group_with(&entries, reference, self.units, &self.layout, self.bands.stable, self.dropped);
-        let ground = if entries.is_empty() {
-            GroundTrack {
-                tracks: Vec::new(),
-                wind: Some(plots::wind(&self.selected_flight().spec)),
-                field_radius: Some(self.selected_flight().spec.field_radius),
-                units: self.units,
-            }
-        } else {
-            plots::ground(&entries, reference, self.units)
-        };
+        let ground =
+            if entries.is_empty() { GroundTrack { units: self.units, ..GroundTrack::default() } } else { plots::ground(&entries, reference, self.units) };
         if let Some(g) = group.as_ref() {
             self.plot.set_full(g.x_extent());
         }
@@ -1023,24 +1019,16 @@ impl State {
     /// Handles one of the screen's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
         match message {
+            // A flight that cannot fly says why in the centre (and in the run toast away from this screen), once.
             Message::Run => {
                 let ids = self.edit_ids();
-                let task = self.launch_all(ids.clone(), ctx);
-                let failed = ids.iter().filter_map(|id| self.flight(*id)).find_map(|f| f.error.clone().map(|e| (f.name.clone(), e)));
-                match failed {
-                    Some((_, error)) if ids.len() == 1 => ctx.notify(error),
-                    Some((name, error)) => ctx.notify(format!("{name}: {error}")),
-                    None => {}
-                }
+                let task = self.launch_all(ids, ctx);
                 self.rebuild();
                 return task;
             }
             Message::RunAll => {
                 let ids = self.flights.iter().map(|f| f.id).collect();
                 let task = self.launch_all(ids, ctx);
-                if let Some(f) = self.flights.iter().find(|f| f.error.is_some()) {
-                    ctx.notify(format!("{}: {}", f.name, f.error.clone().unwrap_or_default()));
-                }
                 self.rebuild();
                 return task;
             }
@@ -1081,20 +1069,14 @@ impl State {
                 }
             }
             Message::PerConfiguration => return self.per_configuration(ctx),
-            Message::Disperse => {
-                let Some(id) = self.map_flight().map(|f| f.id) else { return Task::none() };
-                // The study is drawn only around the run it varies: a result whose conditions or rocket changed since flies again
-                // with it.
-                let stale = self.flight(id).is_some_and(|f| f.is_stale(self.stamp(ctx, &f.spec)));
-                let run = if stale { self.launch(id, ctx) } else { Task::none() };
-                let study = self.launch_dispersion(id, ctx);
-                if let Some(f) = self.flight(id).filter(|f| !f.dispersing) {
-                    ctx.notify(f.error.clone().unwrap_or_default());
-                }
-                self.rebuild();
-                return Task::batch([run, study]);
+            // Dispersion is Analyze's: the ground track links there.
+            Message::OpenDispersion => {
+                return Task::batch([
+                    Task::done(app::Message::Mode(app::Mode::Analyze)),
+                    Task::done(app::Message::Analyze(crate::analyze::Message::Select(crate::analyze::Analysis::Dispersion))),
+                ]);
             }
-            Message::Dispersed(done) => self.dispersed(*done),
+            Message::GoBuild => return Task::done(app::Message::Mode(app::Mode::Build)),
             Message::Edit(edit) => {
                 // One undo step per field and selection: scrubbing the wind is one step, changing the motor afterwards another.
                 // With several flights selected the edit sets the field on every one of them.
@@ -1107,7 +1089,7 @@ impl State {
                         (format!("Set {} on {} flights", edit.label(), ids.len()), format!("flights:{}:{}", joined.join(","), edit.label()))
                     }
                 };
-                self.edit(edit, &ids, ctx.physics.motors());
+                self.edit(edit, &ids);
                 self.commit(ctx, &label, Some(&key));
             }
             Message::Plot(PlotMessage::Panel(panel, action, chip)) => return self.panel_action(panel, action, chip, ctx),
@@ -1201,11 +1183,8 @@ impl State {
             }
             Message::ConditionsOpen(open) => self.conditions_open = open,
             Message::SummaryOpen(open) => self.summary_open = open,
-            Message::ToggleCard(card) => {
-                if !self.cards_closed.remove(&card) {
-                    self.cards_closed.insert(card);
-                }
-            }
+            Message::Section(m) => self.results.update(m),
+            Message::Disclose(key) => self.disclosed.toggle(key),
             Message::PickX => {
                 self.picker = Some(Picker { panel: 0, mode: Mode::X, at: Point::new(8.0, 8.0), query: String::new() });
                 return iced::widget::operation::focus(picker::SEARCH_ID);
@@ -1285,45 +1264,6 @@ impl State {
         Task::none()
     }
 
-    fn dispersed(&mut self, done: DispersionDone) {
-        let Some(flight) = self.flights.iter_mut().find(|f| f.id == done.flight) else { return };
-        if flight.dispersion_ticket != done.ticket {
-            return;
-        }
-        flight.dispersing = false;
-        match done.outcome {
-            Ok(Scatter { landings, bodies }) => {
-                flight.dispersion = Some(Dispersed { spec: done.spec, revision: done.revision, landings, bodies });
-                flight.error = None;
-            }
-            Err(message) => flight.error = Some(message),
-        }
-        self.rebuild();
-    }
-
-    /// Starts a dispersion study of flight `id`: the flight flown [`flight::DISPERSION_RUNS`] times with its conditions varied.
-    fn launch_dispersion(&mut self, id: FlightId, ctx: &Ctx) -> Task<app::Message> {
-        let Some(spec) = self.flight(id).map(|f| f.spec.clone()) else { return Task::none() };
-        let revision = self.stamp(ctx, &spec);
-        let terrain = self.terrain_for(ctx, &spec).0;
-        let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return Task::none() };
-        let mut input = match flight::prepare(ctx, &spec) {
-            Ok((input, _)) => input,
-            Err(message) => {
-                flight.error = Some(message);
-                return Task::none();
-            }
-        };
-        input.terrain = terrain;
-        flight.dispersion_ticket += 1;
-        flight.dispersing = true;
-        let ticket = flight.dispersion_ticket;
-        let sent = spec.clone();
-        Task::perform(disperse(input, spec), move |outcome| {
-            app::Message::Simulate(Message::Dispersed(Box::new(DispersionDone { flight: id, ticket, spec: sent.clone(), revision, outcome })))
-        })
-    }
-
     /// Stores a finished run. Returns the flight and how it ended for the run report, or `None` when the result is stale.
     fn finished(&mut self, done: Done) -> Option<(FlightId, Result<app::RunSummary, String>)> {
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == done.flight) else {
@@ -1338,16 +1278,8 @@ impl State {
                 let s = &result.summary;
                 let summary = app::RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
                 let times = Times::of(&result);
-                flight.run = Some(Run {
-                    spec: done.spec,
-                    revision: done.revision,
-                    flat_ground: done.flat_ground,
-                    result,
-                    took,
-                    dt: done.dt,
-                    delay: done.delay,
-                    times,
-                });
+                flight.run =
+                    Some(Run { spec: done.spec, revision: done.revision, flat_ground: done.flat_ground, result, took, dt: done.dt, delay: done.delay, times });
                 flight.error = None;
                 Ok(summary)
             }
@@ -1414,22 +1346,10 @@ impl State {
     }
 
     /// Applies `edit` to the conditions of every flight in `ids`.
-    fn edit(&mut self, edit: Edit, ids: &[FlightId], motors: &MotorDb) {
+    fn edit(&mut self, edit: Edit, ids: &[FlightId]) {
         for flight in self.flights.iter_mut().filter(|f| ids.contains(&f.id)) {
             let spec = &mut flight.spec;
             match &edit {
-                Edit::Motor(choice) => {
-                    spec.delay = match (choice, spec.delay) {
-                        // Keep a typed delay when it is one the new motor comes with, else the nearest it offers.
-                        (MotorChoice::Motor(m), Some(d)) => match bowshock_sim::from_model::find_motor(motors, m) {
-                            Some(motor) if !motor.delays.is_empty() => motor.delays.iter().copied().min_by(|a, b| (a - d).abs().total_cmp(&(b - d).abs())),
-                            _ => Some(d),
-                        },
-                        _ => None,
-                    };
-                    spec.motor = choice.clone();
-                }
-                Edit::Delay(v) => spec.delay = Some(v.max(0.0)),
                 Edit::RailLength(v) => spec.rail_length = v.max(0.05),
                 Edit::LaunchAngle(v) => spec.launch_angle = v.clamp(0.0, 70f64.to_radians()),
                 Edit::Wind(v) => spec.wind_speed = v.max(0.0),
@@ -1532,38 +1452,59 @@ impl State {
         }
     }
 
-    /// Whether the screen needs frame ticks: while the replay plays, and while the Map's busy spinner turns over a dispersion study.
+    /// Whether the screen needs frame ticks: while the replay plays.
     pub fn animating(&self) -> bool {
-        (self.view == CentreView::ThreeD && self.replay.playing) || (self.view == CentreView::Map && self.flights.iter().any(|f| f.dispersing))
+        self.view == CentreView::ThreeD && self.replay.playing
     }
 
-    /// The screen: flights and conditions | key numbers, the view switcher and the big view | the summary.
+    /// The screen: flights and conditions | the view switcher and the big view | the summary. The key numbers strip over the
+    /// centre shows only while the summary is hidden: with it open, the summary is where each number is.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let left = container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel);
-        let centre = container(column![results::key_strip(self, ctx), self.switcher(), self.centre_view(ctx)].height(Fill))
-            .width(Fill)
-            .height(Fill)
-            .style(crate::widgets::plot::surface);
+        let mut over: Vec<Element<'a, Message>> = Vec::new();
+        if !self.summary_open {
+            over.push(results::key_strip(self, ctx));
+        }
+        over.push(self.switcher(ctx));
+        over.push(self.centre_view(ctx));
+        let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(crate::widgets::plot::surface);
         let right: Element<'a, Message> = if self.summary_open {
             container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed()
         } else {
             let show: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(Message::SummaryOpen(true)).width(24).into();
             container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
         };
-        row![left, centre, right].height(Fill).boxed()
+        let screen = row![left, centre, right].height(Fill);
+        // The wind profile's editor floats beside the Conditions column; a press anywhere outside the column closes it.
+        match left::wind_card(self, ctx) {
+            Some(card) => {
+                let edge = RAIL_W + BIN_W;
+                let backdrop = container(mouse_area(Space::new().width(Fill).height(Fill)).on_press(Message::WindTable(false)))
+                    .padding(iced::Padding { left: edge, ..iced::Padding::ZERO });
+                let card = container(card).padding(iced::Padding { left: edge + SPACE_2, top: 120.0, ..iced::Padding::ZERO });
+                stack![screen, backdrop, card].boxed()
+            }
+            None => screen.boxed(),
+        }
     }
 
-    /// `Plots | Map | 3D | Table`: which view fills the centre.
-    fn switcher(&self) -> Element<'_, Message> {
+    /// `Plots | Map | 3D | Table`: which view fills the centre, and at the right whether what it shows is out of date.
+    fn switcher<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let options = [(CentreView::Plots, "Plots"), (CentreView::Map, "Map"), (CentreView::ThreeD, "3D"), (CentreView::Table, "Table")];
         let views = segmented_dense(&options, self.view, Message::View, Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
-        container(views).padding([SPACE_2, SPACE_3]).boxed()
+        let mut items: Vec<Element<'a, Message>> = vec![views, Space::new().width(Fill).boxed()];
+        // With the summary open its head says it (and the row of the flight); the note is for the centre alone.
+        if !self.summary_open {
+            items.extend(self.stale_note(ctx));
+        }
+        container(row(items).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed()
     }
 
-    /// The big centre view the switcher chose. With nothing run only the map has something to show (the wind and the field).
+    /// The big centre view the switcher chose. Nothing is drawn before the selected flight has run (the map included: its
+    /// wind arrow and field ring say nothing a run has not made).
     fn centre_view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        if self.shown.group.is_none() && self.view != CentreView::Map {
-            return self.placeholder();
+        if self.shown.group.is_none() {
+            return self.placeholder(ctx);
         }
         match self.view {
             CentreView::Plots => self.plots_view(ctx),
@@ -1572,7 +1513,7 @@ impl State {
             CentreView::ThreeD => {
                 let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
                 if flights.is_empty() {
-                    self.placeholder()
+                    self.placeholder(ctx)
                 } else {
                     let note = self.imagery_note(self.terrain_line(ctx));
                     self.replay.view(&flights, reference, self.imagery.ground(), note, ctx).map(Message::Replay).boxed()
@@ -1598,35 +1539,30 @@ impl State {
         }
     }
 
-    /// The legend of a comparison (each flight's colour and name) and which flight is the reference; `None` showing one flight.
-    fn compare_legend(&self) -> Option<Element<'_, Message>> {
-        if !self.shown.compare {
-            return None;
-        }
-        let items: Vec<(SeriesColor, String)> =
-            self.shown.ids.iter().filter_map(|id| self.flight(*id)).map(|f| (SeriesColor::Series(f.slot.unwrap_or(1)), f.name.clone())).collect();
-        let reference = self.shown.ids.get(self.shown.reference).and_then(|id| self.flight(*id)).map_or("", |f| f.name.as_str());
-        let note = text(format!("events and timeline: {reference} (reference)")).font(MONO).size(TEXT_LABEL).style(theme::faint);
-        Some(container(row![legend(&items), Space::new().width(Fill), note].align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed())
+    /// The note over the centre when a result shown no longer matches its conditions: which flights, and what to do.
+    fn stale_note<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
+        let stale: Vec<&Flight> = self.shown.ids.iter().filter_map(|id| self.flight(*id)).filter(|f| f.is_stale(self.stamp(ctx, &f.spec))).collect();
+        let label = match stale.as_slice() {
+            [] => return None,
+            [one] => format!("{} changed · run again", one.name),
+            many => format!("{} flights changed · run again", many.len()),
+        };
+        Some(chip(Severity::Warn, label).into())
     }
 
-    /// The plots view: the PlotZoom header, the presets row, the legend of a comparison, the plots (with the source picker over
-    /// them while it is open).
+    /// The plots view: the zoom range (only while zoomed), the presets row and the plots (with the source picker over them while
+    /// it is open). One tooltip, in the panel under the pointer; the events are named on hover, not boxed over the plots.
     fn plots_view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        let Some(group) = self.shown.group.as_ref() else { return self.placeholder() };
+        let Some(group) = self.shown.group.as_ref() else { return self.placeholder(ctx) };
         let bar = |e: Element<'a, Message>| container(e).padding([SPACE_2, SPACE_3]).boxed();
-        let (crumbs, hint) = header_parts(group, &self.plot, true);
-        // One row: the zoom breadcrumb, the plot presets, then the hints; it wraps onto a second line in a narrow window instead of
-        // running off the pane.
-        let mut items: Vec<Element<'a, Message>> = vec![crumbs.map(Message::Plot).boxed()];
+        // One row; it wraps onto a second line in a narrow window instead of running off the pane.
+        let mut items: Vec<Element<'a, Message>> = Vec::new();
+        items.extend(zoom_crumbs(group, &self.plot).map(|c| c.map(Message::Plot).boxed()));
         items.extend(self.presets(ctx));
-        items.push(hint.map(Message::Plot).boxed());
         let head = iced::widget::Row::with_children(items).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_2);
         let mut parts: Vec<Element<'a, Message>> = vec![bar(head.boxed())];
-        parts.extend(self.compare_legend());
-        let canvas = container(PlotView::new(group, &self.plot).pinned(self.picker.is_some()).selection_chip(true).element().map(Message::Plot))
-            .width(Fill)
-            .height(Fill);
+        let plots = PlotView::new(group, &self.plot).pinned(self.picker.is_some()).selection_chip(true).readout(Readout::Hovered).event_tags(false);
+        let canvas = container(plots.element().map(Message::Plot)).width(Fill).height(Fill);
         parts.push(match &self.picker {
             Some(picker) => stack![canvas, picker.view(&self.layout, ctx.units)].boxed(),
             None => canvas.boxed(),
@@ -1650,15 +1586,28 @@ impl State {
         } else {
             add = add.on_press(Message::Layout(LayoutEdit::AddPanel));
         }
-        // A source chosen with `Other…` lights no segment.
-        let against: Vec<(Option<PlotX>, &str)> = PlotX::ALL.iter().map(|x| (Some(*x), plots::x_label(*x))).collect();
-        let lit = if self.layout.x_key.is_some() { None } else { Some(self.layout.x) };
-        let dense = Dense { height: 24.0, pad: 6.0, size: 12.0 };
-        let x = segmented_dense(&against, lit, |x| Message::Layout(LayoutEdit::X(x.unwrap_or_default())), dense, false);
-        let other_label = plots::x_source(&self.layout).filter(|_| self.layout.x_key.is_some()).map_or("Other\u{2026}", |c| c.label);
-        let other: Element<'a, Message> =
-            push_button(other_label, Weight::Ghost).tooltip("Plot against any source").on_press(Message::PickX).into();
-        let mut items = vec![strip, add.into(), crate::app::ui::label("VS"), x, other];
+        // What every panel is drawn against: one menu (the four common axes, `Other…` for any source) instead of a second tab row.
+        let mut choices: Vec<XChoice> = PlotX::ALL.iter().map(|x| XChoice::Axis(*x)).collect();
+        let selected = match (&self.layout.x_key, plots::x_source(&self.layout)) {
+            (Some(_), Some(c)) => {
+                choices.push(XChoice::Source(c.label));
+                XChoice::Source(c.label)
+            }
+            _ => XChoice::Axis(self.layout.x),
+        };
+        choices.push(XChoice::Other);
+        let against = iced::widget::pick_list(Some(selected), choices, ToString::to_string)
+            .on_select(|c: XChoice| match c {
+                XChoice::Axis(x) => Message::Layout(LayoutEdit::X(x)),
+                XChoice::Source(_) | XChoice::Other => Message::PickX,
+            })
+            .width(110)
+            .text_size(TEXT_LABEL + 1.0)
+            .padding([3.0, SPACE_2])
+            .style(theme::select)
+            .menu_style(theme::select_menu);
+        let against = crate::widgets::tip::hover(against.boxed(), "Plot every panel against time, altitude, Mach, distance or any source");
+        let mut items = vec![strip, add.into(), against];
         items.extend(self.saved_views(ctx));
         // A flight with a dropped stage (a booster flown on its own) offers to hide those lines.
         if self.shown.has_dropped {
@@ -1706,21 +1655,24 @@ impl State {
         items
     }
 
-    /// What the centre shows before the selected flight has run.
-    fn placeholder<'a>(&'a self) -> Element<'a, Message> {
+    /// What the centre shows before the selected flight has run: one message (the reason, with the way to fix it, when the flight
+    /// cannot fly), and nothing else on the screen repeats it.
+    fn placeholder<'a>(&'a self, ctx: &Ctx) -> Element<'a, Message> {
         let flight = self.selected_flight();
-        let status: Element<'a, Message> = if flight.running {
-            text("Running…").size(TEXT_BODY).style(theme::muted).boxed()
-        } else if let Some(error) = &flight.error {
-            chip(Severity::Err, error.clone()).into()
-        } else {
-            let what = match self.edit_ids().len() {
-                1 => flight.name.clone(),
-                n => format!("{n} flights"),
-            };
-            text(format!("Press Run (F5) to fly {what}")).size(TEXT_BODY).style(theme::muted).boxed()
+        if ctx.doc.rocket().parts().is_empty() && !flight.running {
+            return empty("The rocket has no parts.").action("Go to Build", Message::GoBuild).into();
+        }
+        if flight.running {
+            return container(text("Running…").size(TEXT_BODY).style(theme::muted)).center(Fill).boxed();
+        }
+        if let Some(error) = &flight.error {
+            return empty(error.as_str()).tone(Tone::Err).mark(Mark::Error).action("Go to Build", Message::GoBuild).into();
+        }
+        let what = match self.edit_ids().len() {
+            1 => flight.name.clone(),
+            n => format!("{n} flights"),
         };
-        container(column![crate::app::ui::label("NO RESULT YET"), status].spacing(SPACE_3).align_x(iced::Center)).center(Fill).boxed()
+        empty(format!("Press Run (F5) to fly {what}")).into()
     }
 }
 
@@ -1740,30 +1692,6 @@ async fn compute(input: bowshock_sim::SimInput) -> Result<(Arc<FlightResult>, Du
     })
     .await
     .ok_or_else(|| STOPPED.to_string())
-}
-
-/// Flies a dispersion study of `input` (see [`flight::tolerances`]) on a worker thread (the study itself fans out over cores).
-async fn disperse(input: bowshock_sim::SimInput, spec: Spec) -> Result<Scatter, String> {
-    crate::app::worker::offload(move || {
-        let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
-        scatter_of(&study)
-    })
-    .await
-    .ok_or_else(|| STOPPED.to_string())
-}
-
-/// The landings of `study`, the released bodies' grouped by name in the order they first appear.
-fn scatter_of(study: &bowshock_sim::MonteCarlo) -> Scatter {
-    let mut bodies: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
-    for run in &study.runs {
-        for (name, at) in &run.bodies {
-            match bodies.iter_mut().find(|(n, _)| n == name) {
-                Some((_, v)) => v.push((at[0], at[1])),
-                None => bodies.push((name.clone(), vec![(at[0], at[1])])),
-            }
-        }
-    }
-    Scatter { landings: study.runs.iter().map(|r| (r.landing[0], r.landing[1])).collect(), bodies }
 }
 
 /// What a dead worker thread reports.

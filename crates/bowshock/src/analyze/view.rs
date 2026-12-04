@@ -27,7 +27,7 @@ use crate::widgets::empty::empty;
 use crate::widgets::field::{self, rule};
 use crate::widgets::glyph::Tone;
 use crate::widgets::ground_track::GroundTrackView;
-use crate::widgets::plot::{self, PlotView, SeriesColor};
+use crate::widgets::plot::{self, PlotView, Readout, SeriesColor};
 use crate::widgets::segmented::{segmented_dense_tips, Dense};
 use crate::widgets::tip::Tip;
 use crate::widgets::unit_input::unit_input;
@@ -544,7 +544,18 @@ fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     } else if out.analysis == Analysis::Dispersion {
         dispersion(state, built)
     } else {
-        container(PlotView::new(&built.group, &state.plot).selection_chip(true).element().map(Message::Plot)).width(Fill).height(Fill).boxed()
+        container(
+            PlotView::new(&built.group, &state.plot)
+                .selection_chip(true)
+                .readout(Readout::Off)
+                .names_on_hover(true)
+                .last_x_labels_only(true)
+                .element()
+                .map(Message::Plot),
+        )
+        .width(Fill)
+        .height(Fill)
+        .boxed()
     };
     column![bar(state, ctx, out, built), body].height(Fill).boxed()
 }
@@ -614,17 +625,27 @@ fn help_mark<'a>(state: &State, out: &Output, built: &Built) -> Element<'a, Mess
 
 fn dispersion<'a>(state: &'a State, built: &'a Built) -> Element<'a, Message> {
     let map: Element<'a, Message> = match &built.ground {
-        Some(ground) => framed(GroundTrackView::new(ground, None).element().map(|_| Message::Ignore).boxed()),
+        Some(ground) => {
+            framed(GroundTrackView::new(ground, None).ring_labels(false).scale_bar(true).names_on_hover(true).element().map(|_| Message::Ignore).boxed())
+        }
         None => Space::new().boxed(),
     };
     let caption = |s: &'static str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, SPACE_3]).boxed() };
     column![
         caption("LANDING SCATTER · 95 % ELLIPSE · PAD AT CENTRE"),
         container(map).padding([0.0, SPACE_3]).height(Length::FillPortion(3)),
-        container(PlotView::new(&built.group, &state.plot).selection_chip(true).element().map(Message::Plot))
-            .padding([SPACE_2, 0.0])
-            .width(Fill)
-            .height(Length::FillPortion(2)),
+        container(
+            PlotView::new(&built.group, &state.plot)
+                .selection_chip(true)
+                .readout(Readout::Off)
+                .names_on_hover(true)
+                .last_x_labels_only(true)
+                .element()
+                .map(Message::Plot)
+        )
+        .padding([SPACE_2, 0.0])
+        .width(Fill)
+        .height(Length::FillPortion(2)),
     ]
     .height(Fill)
     .boxed()

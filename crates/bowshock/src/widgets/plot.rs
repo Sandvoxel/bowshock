@@ -244,6 +244,18 @@ pub enum Tag {
     Off,
 }
 
+/// Where [`PlotView::readout`] writes the value of the line under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Readout {
+    /// In every panel, as each panel's [`Tag`] says.
+    #[default]
+    Each,
+    /// In the panel under the pointer only; the other panels get their dots.
+    Hovered,
+    /// Nowhere: the guide line and the dots alone (the screen prints the numbers in its own panel).
+    Off,
+}
+
 /// What a click on a panel's chrome asks for (see [`PanelEditor`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelAction {
@@ -1161,6 +1173,12 @@ pub fn header_parts<'a>(group: &PlotGroup, state: &PlotState, compact: bool) -> 
     let crumbs = row(crumbs).spacing(tokens::SPACE_2).align_y(iced::Center).boxed();
     let hint = row(hint).spacing(tokens::SPACE_2).align_y(iced::Center).boxed();
     (crumbs, hint)
+}
+
+/// The zoom breadcrumb, only while the plots are zoomed: at full range the range is the screen's own condition and a chip for it
+/// would repeat it.
+pub fn zoom_crumbs<'a>(group: &PlotGroup, state: &PlotState) -> Option<Element<'a, PlotMessage>> {
+    state.is_zoomed().then(|| header_parts(group, state, true).0)
 }
 
 /// A legend row: a filled colour square and the name, per item, in text colours (never the series colour).

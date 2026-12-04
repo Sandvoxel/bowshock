@@ -265,6 +265,11 @@ impl GroundTrack {
                 }
             }
         }
+        // The field ring is part of what the view shows: fitted to it, it never runs off the card.
+        if let Some(r) = self.field_radius {
+            take(-r, -r);
+            take(r, r);
+        }
         if b.2 - b.0 < 1.0 && b.3 - b.1 < 1.0 {
             let r = self.field_radius.unwrap_or(150.0);
             b = (-r, -r, r, r);
@@ -334,6 +339,16 @@ pub struct MapTile {
     pub handle: image::Handle,
 }
 
+/// Which of the canvas' notes are drawn: all but [`Marks::names_on_hover`] by default.
+#[derive(Clone, Copy)]
+struct Marks {
+    wind_note: bool,
+    field_note: bool,
+    ring_labels: bool,
+    scale_bar: bool,
+    names_on_hover: bool,
+}
+
 /// The ground track canvas.
 pub struct GroundTrackView<'a> {
     data: &'a GroundTrack,
@@ -341,12 +356,44 @@ pub struct GroundTrackView<'a> {
     /// The satellite tiles drawn under everything (coarse first), the region the app last heard of and the opacity of the ground
     /// colour laid over them, when imagery is on.
     imagery: Option<(&'a [MapTile], Option<Region>, f32)>,
+    marks: Marks,
 }
 
 impl<'a> GroundTrackView<'a> {
     /// A view of `data`, with a dot on each track at `hover_time` (the time plots' crosshair), if any.
     pub fn new(data: &'a GroundTrack, hover_time: Option<f64>) -> Self {
-        GroundTrackView { data, hover_time, imagery: None }
+        let marks = Marks { wind_note: true, field_note: true, ring_labels: true, scale_bar: true, names_on_hover: false };
+        GroundTrackView { data, hover_time, imagery: None, marks }
+    }
+
+    /// `false` draws the wind arrow without its `WIND 2.2 m/s · 250°` text (the screen's conditions already say it).
+    pub fn wind_note(mut self, on: bool) -> Self {
+        self.marks.wind_note = on;
+        self
+    }
+
+    /// `false` draws the field ring without its `FIELD 300 m` key.
+    pub fn field_note(mut self, on: bool) -> Self {
+        self.marks.field_note = on;
+        self
+    }
+
+    /// `false` draws the range rings without their distance labels (the scale bar says the scale).
+    pub fn ring_labels(mut self, on: bool) -> Self {
+        self.marks.ring_labels = on;
+        self
+    }
+
+    /// `false` leaves out the scale bar at the bottom right (the ring labels say the scale).
+    pub fn scale_bar(mut self, on: bool) -> Self {
+        self.marks.scale_bar = on;
+        self
+    }
+
+    /// Writes a landing's label only while the pointer is over its marker.
+    pub fn names_on_hover(mut self, on: bool) -> Self {
+        self.marks.names_on_hover = on;
+        self
     }
 
     /// Draws `tiles` (coarse first, each over the ones before) under a `scrim` of the ground colour (0 to 1: how much of the
@@ -435,7 +482,10 @@ impl widget::Widget<GroundMessage, Theme, Renderer> for Imagery<'_> {
     }
 
     fn mouse_interaction(&self, tree: &Tree, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
-        layout.iter(&tree.children).next().map_or(mouse::Interaction::default(), |(l, child)| self.canvas.mouse_interaction(child, l, cursor, viewport, renderer))
+        layout
+            .iter(&tree.children)
+            .next()
+            .map_or(mouse::Interaction::default(), |(l, child)| self.canvas.mouse_interaction(child, l, cursor, viewport, renderer))
     }
 
     fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle) {
@@ -653,13 +703,20 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
             stroke_haloed(
                 &mut f,
                 &Path::circle(pad, r),
-                Stroke { line_dash: LineDash { segments: &[6.0, 4.0], offset: 0 }, ..Stroke::default().with_color(t.warn).with_width(if cased { 1.5 } else { 1.0 }) },
+                Stroke {
+                    line_dash: LineDash { segments: &[6.0, 4.0], offset: 0 },
+                    ..Stroke::default().with_color(t.warn).with_width(if cased { 1.5 } else { 1.0 })
+                },
                 halo(0.85),
             );
         }
 
         let label_h = TEXT_LABEL + 2.0;
-        let mut reserved = corner_rects(size, self.data.wind, self.data.field_label().as_deref(), self.data.speed().symbol);
+        let field = self.data.field_label().filter(|_| self.marks.field_note);
+        let mut reserved = corner_rects(size, self.data.wind.filter(|_| self.marks.wind_note), field.as_deref(), self.data.speed().symbol);
+        if self.data.wind.is_some() && !self.marks.wind_note {
+            reserved.push(Rectangle::new(Point::ORIGIN, Size::new(60.0, 50.0)));
+        }
         reserved.extend(pad_rects(pad));
         let mut samples: Vec<Point> = Vec::new();
         for track in &self.data.tracks {
@@ -687,11 +744,21 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
             }
         }
         let label_bounds = Size::new((size.width - 10.0).max(0.0), size.height);
-        let (_, ring_labels) = place_ring_labels(label_bounds, pad, &ring_items, &ring_obstacles, &reserved);
-        for (rect, label) in &ring_labels {
-            f.fill_rectangle(rect.position(), rect.size(), Color { a: if cased { 0.9 } else { 0.85 }, ..t.bg_200 });
-            put(&mut f, label, Point::new(rect.x + 2.0, rect.y + 1.0), if cased { t.ink_muted } else { t.ink_faint }, 10.0, Alignment::Left, alignment::Vertical::Top);
-            reserved.push(*rect);
+        if self.marks.ring_labels {
+            let (_, ring_labels) = place_ring_labels(label_bounds, pad, &ring_items, &ring_obstacles, &reserved);
+            for (rect, label) in &ring_labels {
+                f.fill_rectangle(rect.position(), rect.size(), Color { a: if cased { 0.9 } else { 0.85 }, ..t.bg_200 });
+                put(
+                    &mut f,
+                    label,
+                    Point::new(rect.x + 2.0, rect.y + 1.0),
+                    if cased { t.ink_muted } else { t.ink_faint },
+                    10.0,
+                    Alignment::Left,
+                    alignment::Vertical::Top,
+                );
+                reserved.push(*rect);
+            }
         }
 
         // Dispersion: dots and the 95 % ellipse. A dropped stage's are fainter (hollow dots, a dotted lighter ellipse), so the
@@ -705,7 +772,10 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
                     if let Some(h) = halo(0.85) {
                         f.stroke(&Path::circle(at, 1.5), Stroke::default().with_color(h).with_width(0.75 + HALO_PX));
                     }
-                    f.stroke(&Path::circle(at, 1.5), Stroke::default().with_color(Color { a: if cased { 0.9 } else { 0.5 }, ..c }).with_width(if cased { 1.25 } else { 0.75 }));
+                    f.stroke(
+                        &Path::circle(at, 1.5),
+                        Stroke::default().with_color(Color { a: if cased { 0.9 } else { 0.5 }, ..c }).with_width(if cased { 1.25 } else { 0.75 }),
+                    );
                 } else if let Some(h) = halo(0.85) {
                     f.fill(&Path::circle(at, 2.2 + HALO_PX / 2.0), h);
                     f.fill(&Path::circle(at, 2.2), Color { a: 0.95, ..c });
@@ -731,7 +801,10 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
                 }
                 let width = if cased { 2.0 } else { 1.0 };
                 let stroke = if dropped {
-                    Stroke { line_dash: LineDash { segments: &[2.0, 3.0], offset: 0 }, ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.7 }, ..c }).with_width(width) }
+                    Stroke {
+                        line_dash: LineDash { segments: &[2.0, 3.0], offset: 0 },
+                        ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.7 }, ..c }).with_width(width)
+                    }
                 } else {
                     Stroke { line_dash: LineDash { segments: &[5.0, 3.0], offset: 0 }, ..Stroke::default().with_color(c).with_width(width) }
                 };
@@ -775,7 +848,10 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
             });
             // A dropped stage: a long dash, thinner and lighter than a whole flight's solid 2 px line.
             let stroke = if track.dropped.is_some() {
-                Stroke { line_dash: LineDash { segments: &[8.0, 5.0], offset: 0 }, ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.75 }, ..c }).with_width(if cased { 1.75 } else { 1.25 }) }
+                Stroke {
+                    line_dash: LineDash { segments: &[8.0, 5.0], offset: 0 },
+                    ..Stroke::default().with_color(Color { a: if cased { 0.95 } else { 0.75 }, ..c }).with_width(if cased { 1.75 } else { 1.25 })
+                }
             } else {
                 Stroke::default().with_color(c).with_width(2.0).with_line_cap(LineCap::Round)
             };
@@ -783,7 +859,8 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
         }
         // Landing labels: each on the first free spot around its marker (see `place_landing_labels`), joined to the marker by a
         // leader line when it had to move away.
-        let landings: Vec<(Point, String, Color)> = self
+        let pointer = cursor.position_in(bounds);
+        let mut landings: Vec<(Point, String, Color)> = self
             .data
             .tracks
             .iter()
@@ -797,6 +874,9 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
                 Some((xf.to_screen(l.east, l.north), label, colour(track.color)))
             })
             .collect();
+        if self.marks.names_on_hover {
+            landings.retain(|(at, ..)| pointer.is_some_and(|p| p.distance(*at) <= HIT_PX));
+        }
         let items: Vec<(Point, f32)> = landings.iter().map(|(at, label, _)| (*at, text_w(label, TEXT_LABEL))).collect();
         // A margin at the right edge, where the results column's scrollbar overlays the map.
         let rects = place_landing_labels(label_bounds, &items, label_h, &samples, &reserved);
@@ -807,7 +887,15 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
             }
             // On a backing, so a ring or the field circle never strikes through the text.
             f.fill_rectangle(rect.position(), rect.size(), Color { a: if cased { 0.92 } else { 0.85 }, ..t.bg_200 });
-            put(&mut f, label, Point::new(rect.x, rect.y + 1.0), if cased { t.ink } else { t.ink_muted }, TEXT_LABEL, Alignment::Left, alignment::Vertical::Top);
+            put(
+                &mut f,
+                label,
+                Point::new(rect.x, rect.y + 1.0),
+                if cased { t.ink } else { t.ink_muted },
+                TEXT_LABEL,
+                Alignment::Left,
+                alignment::Vertical::Top,
+            );
         }
         for track in &self.data.tracks {
             let c = colour(track.color);
@@ -842,8 +930,7 @@ impl canvas::Program<GroundMessage> for GroundTrackView<'_> {
             }
         }
 
-        let field = self.data.field_label();
-        corner_marks(&mut f, t, size, self.data.wind, field.as_deref(), xf.scale, &self.data.dist(), &self.data.speed(), cased);
+        corner_marks(&mut f, t, size, self.data.wind, field.as_deref(), xf.scale, &self.data.dist(), &self.data.speed(), cased, self.marks);
 
         // Hovering a track: a tooltip with time, altitude and distance from the pad.
         if let Some(p) = cursor.position_in(bounds) {
@@ -924,7 +1011,10 @@ fn corner_rects(size: Size, wind: Option<Wind>, field: Option<&str>, speed_symbo
 /// The pad's own marks, which landing labels keep out of: the `PAD` label above left of the cross, and the cross itself.
 fn pad_rects(pad: Point) -> [Rectangle; 2] {
     let pad_w = text_w("PAD", 10.0);
-    [Rectangle::new(Point::new(pad.x - 3.0 - pad_w - 2.0, pad.y - 7.0 - 12.0), Size::new(pad_w + 4.0, 14.0)), Rectangle::new(Point::new(pad.x - 7.0, pad.y - 7.0), Size::new(14.0, 14.0))]
+    [
+        Rectangle::new(Point::new(pad.x - 3.0 - pad_w - 2.0, pad.y - 7.0 - 12.0), Size::new(pad_w + 4.0, 14.0)),
+        Rectangle::new(Point::new(pad.x - 7.0, pad.y - 7.0), Size::new(14.0, 14.0)),
+    ]
 }
 
 /// Places a label `(marker, width)` per landing, `height` tall, as rectangles inside `size`: on the first of the positions around
@@ -1040,10 +1130,23 @@ fn place_ring_labels(size: Size, pad: Point, rings: &[(f32, String)], obstacles:
 
 /// Wind readout (top left), north arrow (top right), field-radius key (bottom left) and scale bar (bottom right); `cased`
 /// (over imagery) puts every corner on a backing and sets its text in a stronger ink.
-fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field: Option<&str>, px_per_m: f32, dist: &Unit, speed: &Unit, cased: bool) {
+#[allow(clippy::too_many_arguments)]
+fn corner_marks(
+    f: &mut Frame,
+    t: &Tokens,
+    size: Size,
+    wind: Option<Wind>,
+    field: Option<&str>,
+    px_per_m: f32,
+    dist: &Unit,
+    speed: &Unit,
+    cased: bool,
+    marks: Marks,
+) {
     // Only the text corners get a backing, so a ring or the field circle never strikes through them; over imagery all do.
     let faint = if cased { t.ink_muted } else { t.ink_faint };
-    for r in corner_rects(size, wind, field, speed.symbol).into_iter().skip(if cased { 0 } else { 2 }) {
+    let corners = corner_rects(size, wind.filter(|_| marks.wind_note), field, speed.symbol);
+    for r in corners.into_iter().skip(if cased { 0 } else { 2 }) {
         f.fill_rectangle(r.position(), r.size(), Color { a: 0.85, ..t.bg_200 });
     }
     if let Some(label) = field {
@@ -1055,20 +1158,22 @@ fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field
         put(f, label, Point::new(36.0, y), t.warn, 10.0, Alignment::Left, alignment::Vertical::Center);
     }
     if let Some(w) = wind {
-        put(f, "WIND", Point::new(10.0, 8.0), faint, 10.0, Alignment::Left, alignment::Vertical::Top);
-        put(
-            f,
-            &format!("{:.1} {} · {:03.0}°", speed.from_si(w.speed), speed.symbol, w.from_deg.rem_euclid(360.0)),
-            Point::new(10.0, 21.0),
-            t.ink,
-            TEXT_LABEL,
-            Alignment::Left,
-            alignment::Vertical::Top,
-        );
+        if marks.wind_note {
+            put(f, "WIND", Point::new(10.0, 8.0), faint, 10.0, Alignment::Left, alignment::Vertical::Top);
+            put(
+                f,
+                &format!("{:.1} {} · {:03.0}°", speed.from_si(w.speed), speed.symbol, w.from_deg.rem_euclid(360.0)),
+                Point::new(10.0, 21.0),
+                t.ink,
+                TEXT_LABEL,
+                Alignment::Left,
+                alignment::Vertical::Top,
+            );
+        }
         // An arrow pointing the way the wind blows.
         let (e, n) = w.toward();
         let (dx, dy) = (e as f32, -(n as f32));
-        let mid = Point::new(28.0, 50.0);
+        let mid = if marks.wind_note { Point::new(28.0, 50.0) } else { Point::new(28.0, 28.0) };
         let (tail, head) = (Point::new(mid.x - dx * 14.0, mid.y - dy * 14.0), Point::new(mid.x + dx * 14.0, mid.y + dy * 14.0));
         let stroke = || Stroke::default().with_color(t.ink_muted).with_width(1.5);
         f.stroke(&Path::line(tail, head), stroke());
@@ -1096,7 +1201,7 @@ fn corner_marks(f: &mut Frame, t: &Tokens, size: Size, wind: Option<Wind>, field
     let px_per_unit = px_per_m * dist.to_si as f32;
     let spacing = ring_spacing(px_per_unit, 50.0);
     let px = spacing as f32 * px_per_unit;
-    if px <= 120.0 * 1.25 {
+    if marks.scale_bar && px <= 120.0 * 1.25 {
         let (x1, y) = (size.width - 12.0, size.height - 14.0);
         let x0 = x1 - px;
         let s = || Stroke::default().with_color(t.ink_muted).with_width(1.0);
@@ -1264,10 +1369,13 @@ mod tests {
 
     #[test]
     fn extent_covers_pad_and_tracks_and_has_a_default() {
-        let g = GroundTrack { tracks: vec![track()], wind: None, field_radius: Some(300.0), units: UnitSystem::default() };
+        let g = GroundTrack { tracks: vec![track()], wind: None, field_radius: None, units: UnitSystem::default() };
         assert_eq!(g.extent(), (-20.0, -8.0, 96.0, 38.0));
         let empty = GroundTrack { field_radius: Some(300.0), ..GroundTrack::default() };
         assert_eq!(empty.extent(), (-300.0, -300.0, 300.0, 300.0));
+        // The field ring is part of what is shown: a short flight inside it is fitted to the ring, never the ring to the flight.
+        let ringed = GroundTrack { tracks: vec![track()], field_radius: Some(300.0), ..GroundTrack::default() };
+        assert_eq!(ringed.extent(), (-300.0, -300.0, 300.0, 300.0));
     }
 
     #[test]

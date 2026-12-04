@@ -86,21 +86,23 @@ fn the_example_flies_the_kit_flights() {
 }
 
 #[test]
-fn the_ticked_flights_are_shown_in_colour_and_none_ticked_shows_nothing() {
+fn with_nothing_compared_the_plots_follow_the_selected_flight_and_an_unrun_one_shows_nothing() {
     let app = App::with_example();
     let mut state = state_for(&app);
     let [nominal, windy, ..] = ids_of(&state);
     fly(&mut state, app.ctx(), nominal);
     fly(&mut state, app.ctx(), windy);
-    // The first flight starts ticked and is drawn alone, in its slot colour.
+    // The first flight starts ticked and is drawn alone.
     assert_eq!(state.shown.ids, vec![nominal]);
     let colour = |state: &State| state.shown.group.as_ref().unwrap().panels[0].series[0].color;
     assert_eq!(colour(&state), SeriesColor::Series(1));
-    // Selecting another flight does not change what is drawn; unticking the last shows nothing.
+    // With nothing to compare the plots follow the selected flight, so they never show another flight's than the panels beside
+    // them; a flight that has not run shows nothing.
     state.select_only(windy);
     state.rebuild();
-    assert_eq!(state.shown.ids, vec![nominal]);
-    state.flights.iter_mut().for_each(|f| f.slot = None);
+    assert_eq!(state.shown.ids, vec![windy]);
+    let [_, _, hot, _] = ids_of(&state);
+    state.select_only(hot);
     state.rebuild();
     assert!(state.shown.ids.is_empty() && state.shown.group.is_none());
 }
@@ -194,21 +196,6 @@ fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
 }
 
 #[test]
-fn choosing_a_motor_keeps_a_valid_delay_and_follow_the_configuration_otherwise() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    state.update(Message::Edit(Edit::Delay(12.0)), app.ctx_mut());
-    assert_eq!(state.selected_flight().spec.delay, Some(12.0));
-    let j350 = MotorChoice::Motor(bowshock_model::MotorRef::new("I218R", "AeroTech"));
-    state.update(Message::Edit(Edit::Motor(j350.clone())), app.ctx_mut());
-    let delays = &app.ctx().physics.motors().find("I218R").unwrap().delays;
-    let chosen = state.selected_flight().spec.delay.unwrap();
-    assert!(delays.contains(&chosen), "{chosen} not in {delays:?}");
-    state.update(Message::Edit(Edit::Motor(MotorChoice::Active)), app.ctx_mut());
-    assert_eq!(state.selected_flight().spec.delay, None);
-}
-
-#[test]
 fn adding_and_removing_flights() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
@@ -252,96 +239,6 @@ fn clicking_a_number_moves_the_crosshair() {
     assert_eq!(state.plot.hover_x(), Some(4.2));
     state.update(Message::Ground(GroundMessage::Hover(None)), app.ctx_mut());
     assert_eq!(state.plot.hover_x(), None);
-}
-
-#[test]
-fn a_dispersion_study_scatters_landings_around_the_run_and_hides_when_the_run_changes() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    let id = state.primary();
-    fly(&mut state, app.ctx(), id);
-
-    let _task = state.launch_dispersion(id, app.ctx());
-    let flight = state.flight(id).unwrap();
-    assert!(flight.dispersing);
-    let (ticket, spec) = (flight.dispersion_ticket, flight.spec.clone());
-    let (input, _) = flight::prepare(app.ctx(), &spec).unwrap();
-    let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
-    state.dispersed(DispersionDone { flight: id, ticket, spec, revision: state.revision(app.ctx()), outcome: Ok(scatter_of(&study)) });
-
-    let flight = state.flight(id).unwrap();
-    assert!(!flight.dispersing);
-    let d = flight.dispersion_of_run().expect("the study matches the run");
-    assert_eq!(d.landings.len(), flight::DISPERSION_RUNS);
-    assert!(d.outside(0.0) == d.landings.len() && d.outside(1.0e9) == 0);
-    // The track carries the scatter and its 95 % ellipse.
-    let track = &state.shown.ground.tracks[0];
-    assert_eq!(track.scatter.len(), flight::DISPERSION_RUNS);
-    let ellipse = track.ellipse.expect("an ellipse around 100 landings");
-    assert!(ellipse.semi_major >= ellipse.semi_minor && ellipse.semi_minor > 0.0);
-
-    // A superseded study is ignored; a re-run with other conditions hides the old one.
-    let late = DispersionDone { flight: id, ticket: ticket - 1, spec: Spec::default(), revision: 0, outcome: Ok(Scatter::default()) };
-    state.dispersed(late);
-    assert_eq!(state.flight(id).unwrap().dispersion.as_ref().unwrap().landings.len(), flight::DISPERSION_RUNS);
-    state.update(Message::Edit(Edit::Wind(6.0)), app.ctx_mut());
-    fly(&mut state, app.ctx(), id);
-    assert!(state.flight(id).unwrap().dispersion_of_run().is_none());
-    assert!(state.shown.ground.tracks[0].scatter.is_empty());
-}
-
-/// Flies the dispersion study [`State::launch_dispersion`] started for flight `id` synchronously, the way the worker thread does,
-/// and delivers it.
-fn finish_study(state: &mut State, ctx: &Ctx, id: FlightId) {
-    let f = state.flight(id).unwrap();
-    let (ticket, spec) = (f.dispersion_ticket, f.spec.clone());
-    let (input, _) = flight::prepare(ctx, &spec).expect("the example flies");
-    let study = bowshock_sim::monte_carlo(&input, flight::DISPERSION_RUNS, &flight::tolerances(&spec));
-    let revision = state.stamp(ctx, &spec);
-    state.dispersed(DispersionDone { flight: id, ticket, spec, revision, outcome: Ok(scatter_of(&study)) });
-}
-
-/// Run dispersion on a result that has gone stale flies the flight again with the study: a study only shows with the run it
-/// varies, so one flown on the new conditions around the old track was never drawn (the button seemed to do nothing).
-#[test]
-fn run_dispersion_flies_a_stale_result_again_so_the_study_is_drawn() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    let id = state.primary();
-    state.update(Message::View(CentreView::Map), app.ctx_mut());
-    fly(&mut state, app.ctx(), id);
-    state.update(Message::Edit(Edit::Wind(6.0)), app.ctx_mut());
-
-    let _task = state.update(Message::Disperse, app.ctx_mut());
-    let f = state.flight(id).unwrap();
-    assert!(f.running && f.dispersing, "the stale result flies again with the study");
-    assert!(state.animating(), "the map's busy spinner turns while the study flies");
-
-    // The study lands first: it waits for the run it varies.
-    finish_study(&mut state, app.ctx(), id);
-    assert!(state.shown.ground.tracks[0].scatter.is_empty());
-    assert!(!state.animating());
-    fly(&mut state, app.ctx(), id);
-    assert!(state.flight(id).unwrap().dispersion_of_run().is_some());
-    assert_eq!(state.shown.ground.tracks[0].scatter.len(), flight::DISPERSION_RUNS);
-}
-
-/// The Map's Run dispersion studies the flight the map shows (the reference of the ticked flights): a selected flight that is
-/// not ticked is not on the map, so its study was never drawn.
-#[test]
-fn run_dispersion_studies_the_flight_on_the_map() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    let (nominal, windy) = (named(&state, "Nominal").id, named(&state, "Windy").id);
-    fly(&mut state, app.ctx(), nominal);
-    state.update(Message::Click(windy), app.ctx_mut());
-    fly(&mut state, app.ctx(), windy);
-    assert_eq!((state.primary(), state.shown.ids.clone()), (windy, vec![nominal]), "Windy is selected, the map shows Nominal");
-
-    let _task = state.update(Message::Disperse, app.ctx_mut());
-    assert!(named(&state, "Nominal").dispersing && !named(&state, "Windy").dispersing);
-    finish_study(&mut state, app.ctx(), nominal);
-    assert_eq!(state.shown.ground.tracks[0].scatter.len(), flight::DISPERSION_RUNS);
 }
 
 /// A single click on a flight's name selects its row, and a double click still renames it: the name's double-click area used to
@@ -429,8 +326,6 @@ fn flights_are_saved_with_the_file_and_loaded_back_without_results() {
     fly(&mut state, app.ctx(), hot);
     state.update(Message::Click(hot), app.ctx_mut());
     state.update(Message::Edit(Edit::Temperature(300.0)), app.ctx_mut());
-    state.update(Message::Edit(Edit::Motor(MotorChoice::Motor(bowshock_model::MotorRef::new("I218R", "AeroTech")))), app.ctx_mut());
-    state.update(Message::Edit(Edit::Delay(9.0)), app.ctx_mut());
     state.update(Message::AddFlight, app.ctx_mut());
     state.update(Message::Edit(Edit::Turbulence(bowshock_sim::Turbulence::High)), app.ctx_mut());
 
@@ -450,8 +345,7 @@ fn flights_are_saved_with_the_file_and_loaded_back_without_results() {
     assert_eq!(names, ["Nominal", "Windy", "Hot day", "Bigger motor", "Flight 5"]);
     let spec = &named(&loaded, "Hot day").spec;
     assert_eq!(spec.temperature, 300.0);
-    assert_eq!(spec.delay, Some(9.0));
-    assert_eq!(spec.motor, MotorChoice::Motor(bowshock_model::MotorRef::new("I218R", "AeroTech")));
+    assert_eq!(named(&loaded, "Bigger motor").spec.motor, MotorChoice::Motor(bowshock_model::MotorRef::new("I284W", "AeroTech")));
     assert_eq!(named(&loaded, "Flight 5").spec.turbulence, bowshock_sim::Turbulence::High);
     assert!(loaded.flights.iter().all(|f| f.run.is_none()), "results are not saved: run again");
     assert_eq!(loaded.primary(), loaded.flights[0].id);
@@ -789,11 +683,11 @@ fn conditions_the_flights_share_show_their_value_and_the_others_are_mixed() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
     let [nominal, _, hot, _] = ids_of(&state);
-    let shared = |state: &State, app: &App| flight::Shared::of(app.ctx(), &state.edit_flights());
+    let shared = |state: &State, _app: &App| flight::Shared::of(&state.edit_flights());
 
     // One flight: everything is its own.
     let one = shared(&state, &app);
-    assert_eq!((one.wind_speed, one.temperature, one.motor.clone()), (Some(2.2), Some(288.15), Some(MotorChoice::Active)));
+    assert_eq!((one.wind_speed, one.temperature), (Some(2.2), Some(288.15)));
 
     // Nominal and Hot day differ in the temperature alone.
     click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
@@ -801,18 +695,15 @@ fn conditions_the_flights_share_show_their_value_and_the_others_are_mixed() {
     let pair = shared(&state, &app);
     assert_eq!((pair.temperature, pair.wind_speed, pair.rail_length), (None, Some(2.2), Some(Spec::default().rail_length)));
 
-    // All four: wind (Windy), temperature (Hot day) and motor (Bigger motor) are mixed, the rest agree.
+    // All four: wind (Windy) and temperature (Hot day) are mixed, the rest agree.
     state.update(Message::SelectAll, app.ctx_mut());
     let all = shared(&state, &app);
-    assert_eq!((all.wind_speed, all.temperature, all.motor), (None, None, None));
+    assert_eq!((all.wind_speed, all.temperature), (None, None));
     let spec = Spec::default();
     assert_eq!(
         (all.rail_length, all.launch_angle, all.wind_from, all.turbulence, all.site_altitude, all.field_radius),
         (Some(spec.rail_length), Some(spec.launch_angle), Some(spec.wind_from), Some(spec.turbulence), Some(spec.site_altitude), Some(spec.field_radius))
     );
-    // The delay is what each flight flies: Bigger motor's own differs from the configuration's.
-    let delays: Vec<f64> = state.flights.iter().map(|f| flight::effective_delay(app.ctx(), &f.spec)).collect();
-    assert_eq!(all.delay.is_some(), delays.windows(2).all(|w| w[0] == w[1]));
 
     // Setting the mixed field on every flight makes it shared.
     state.update(Message::Edit(Edit::Wind(4.0)), app.ctx_mut());
@@ -852,19 +743,6 @@ fn editing_with_several_selected_sets_the_field_on_each_in_one_undo_step() {
     assert!(app.ctx_mut().doc.redo().is_some());
     state.sync(app.ctx(), false);
     assert_eq!(rail(&state, windy), 2.4);
-
-    // The motor picker sets the same motor on every selected flight (and the delay each keeps is one the motor offers).
-    state.update(Message::Edit(Edit::Delay(12.0)), app.ctx_mut());
-    let choice = MotorChoice::Motor(bowshock_model::MotorRef::new("I218R", "AeroTech"));
-    state.update(Message::Edit(Edit::Motor(choice.clone())), app.ctx_mut());
-    let delays = &app.ctx().physics.motors().find("I218R").unwrap().delays;
-    for id in [nominal, windy, hot] {
-        let spec = &state.flight(id).unwrap().spec;
-        assert_eq!(spec.motor, choice);
-        assert!(delays.contains(&spec.delay.unwrap()));
-    }
-    assert_eq!(state.flight(bigger).unwrap().spec.motor, MotorChoice::Motor(bowshock_model::MotorRef::new("I284W", "AeroTech")));
-    assert_eq!(app.ctx().doc.undo_label(), Some("Set motor on 3 flights"));
 
     // One flight keeps the single-flight label.
     click_flight(&mut state, &mut app, bigger, keyboard::Modifiers::empty());
@@ -1244,7 +1122,7 @@ fn a_dropped_stage_is_drawn_with_its_flight_and_the_header_toggle_hides_it() {
 }
 
 #[test]
-fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_cards_fold_and_unfold() {
+fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_the_panels_remember_their_sections() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
     assert_eq!(state.view, CentreView::Plots);
@@ -1258,10 +1136,12 @@ fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_cards_fold_and_unfold()
     state.sync(app.ctx(), false);
     assert_eq!(state.view, CentreView::Map);
 
-    state.update(Message::ToggleCard(Card::Ascent), app.ctx_mut());
-    assert!(state.cards_closed.contains(&Card::Ascent));
-    state.update(Message::ToggleCard(Card::Ascent), app.ctx_mut());
-    assert!(state.cards_closed.is_empty());
+    // The results are an accordion: the first section is open until another is chosen, and that one stays.
+    assert_eq!(state.results.open("results", Some("apogee")), Some("apogee"));
+    state.update(Message::Section(crate::widgets::accordion::Message::Set { key: "results", open: Some("ascent") }), app.ctx_mut());
+    assert_eq!(state.results.open("results", Some("apogee")), Some("ascent"));
+    state.update(Message::Disclose("launch"), app.ctx_mut());
+    assert!(state.disclosed.is_open("launch") && !state.disclosed.is_open("site"));
 
     state.update(Message::ConditionsOpen(false), app.ctx_mut());
     state.update(Message::SummaryOpen(false), app.ctx_mut());

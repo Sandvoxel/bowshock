@@ -1,8 +1,8 @@
-//! The summary panel on the right of the Simulate screen: the results of the selected flight (01 APOGEE, 02 ASCENT, 03 RECOVERY,
-//! collapsible cards) or, with several flights ticked, the comparison against the reference (SimulateCompare); and the key-numbers
-//! strip at the top of the centre. Every number is a button that moves the plots' crosshair to the moment it happened.
-
-use std::collections::HashSet;
+//! The summary panel on the right of the Simulate screen: the results of the selected flight (an accordion: 01 APOGEE, 02 ASCENT,
+//! 03 RECOVERY, one section open at a time, each closed one a line of its own summary) or, with several flights ticked, the
+//! comparison against the reference (SimulateCompare: one table, a colour square a flight, the Flights list is the legend); and
+//! the key-numbers strip at the top of the centre, shown only while this panel is hidden. Every number is a button that moves the
+//! plots' crosshair to the moment it happened. A flight that has not run, or cannot fly, shows nothing here: the centre says so.
 
 use bowshock_sim::roll::MIN_SPIN_RATE;
 use bowshock_sim::EventKind;
@@ -10,16 +10,18 @@ use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
 use iced::{font, mouse, Element, Fill, Theme, Widget};
 
 use super::flight::{lands_hard, Flight, Run, DELAY_TOLERANCE, MAX_GROUND_HIT, MAX_LANDING_ENERGY, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
-use super::{format, Card, Message, State};
+use super::{format, Message, State};
 use crate::app::Ctx;
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
 use crate::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::{self, Quantity};
+use crate::widgets::accordion::Section;
 use crate::widgets::button::icon_button;
 use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::{card, rule, section};
-use crate::widgets::glyph::Mark;
+use crate::widgets::field::rule;
+use crate::widgets::glyph::{Mark, Tone};
 use crate::widgets::plot::SeriesColor;
+use crate::widgets::tip;
 
 /// Height of a result row.
 const ROW_H: f32 = 22.0;
@@ -37,7 +39,7 @@ fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Messag
 /// The whole panel.
 pub(super) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let flight = state.selected_flight();
-    let parts = if state.shown.compare { compare(state, ctx) } else { single(ctx, flight, state.stamp(ctx, &flight.spec), &state.cards_closed) };
+    let parts = if state.shown.compare { compare(state, ctx) } else { single(state, ctx, flight) };
     scrollable(column(parts).width(Fill)).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill).boxed()
 }
 
@@ -69,7 +71,8 @@ impl KeyCell {
 fn key_cells(run: &Run, sys: units::UnitSystem) -> Vec<KeyCell> {
     let (s, t) = (&run.result.summary, &run.times);
     let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
-    let cell = |label: &str, (value, unit): (String, &'static str), seek: Option<f64>, keep: u8| KeyCell { label: label.into(), value, unit, seek, warn: false, keep };
+    let cell =
+        |label: &str, (value, unit): (String, &'static str), seek: Option<f64>, keep: u8| KeyCell { label: label.into(), value, unit, seek, warn: false, keep };
     let mut cells = vec![
         cell("Apogee", units::num_scaled(s.apogee, Quantity::Altitude, sys, 0), Some(t.apogee), u8::MAX),
         cell("Max v", vel(s.max_velocity, 0), Some(t.max_speed), 3),
@@ -114,9 +117,10 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
     } else {
         state.selected_flight()
     };
-    let strip = |cells: Element<'a, Message>| column![container(cells).height(STRIP_H).padding([SPACE_2, SPACE_3]).center_y(STRIP_H).clip(true), rule()].boxed();
+    let strip =
+        |cells: Element<'a, Message>| column![container(cells).height(STRIP_H).padding([SPACE_2, SPACE_3]).center_y(STRIP_H).clip(true), rule()].boxed();
     let Some(run) = &flight.run else {
-        return strip(text("No result yet").size(TEXT_BODY).style(theme::muted).boxed());
+        return Space::new().height(0).boxed();
     };
     let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
     let cells = key_cells(run, ctx.units);
@@ -134,7 +138,16 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
                     let warn = c.warn;
                     let style = move |th: &Theme| {
                         let tk = theme::tokens(th);
-                        text::Style { color: Some(if stale { tk.ink_faint } else if warn { tk.warn } else { tk.ink }), selection: None }
+                        text::Style {
+                            color: Some(if stale {
+                                tk.ink_faint
+                            } else if warn {
+                                tk.warn
+                            } else {
+                                tk.ink
+                            }),
+                            selection: None,
+                        }
                     };
                     let cells = row![
                         text(c.label.clone()).size(TEXT_LABEL).style(theme::muted).wrapping(text::Wrapping::None),
@@ -147,7 +160,9 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
                 })
                 .collect();
             if let Some(suffix) = &suffix {
-                items.push(text(suffix.clone()).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).width(Fill).boxed());
+                items.push(
+                    text(suffix.clone()).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).width(Fill).boxed(),
+                );
             }
             row(items).spacing(SPACE_3).align_y(iced::Center).boxed()
         })
@@ -156,11 +171,16 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
 }
 
 /// A panel head: the title, a note at the right and the button that collapses the panel.
-fn header<'a>(title: impl text::IntoFragment<'a>, aside: Element<'a, Message>) -> Element<'a, Message> {
+fn header<'a>(title: Element<'a, Message>, aside: Option<Element<'a, Message>>) -> Element<'a, Message> {
     let hide: Element<'a, Message> = icon_button(Mark::ChevronRight, "Hide summary").on_press(Message::SummaryOpen(false)).width(22).into();
-    container(row![text(title).font(SANS_SEMIBOLD).size(scale::UI_TITLE.size), Space::new().width(Fill), aside, hide].spacing(SPACE_2).align_y(iced::Center))
-        .padding([SPACE_3, SPACE_3])
-        .boxed()
+    let mut cells: Vec<Element<'a, Message>> = vec![title, Space::new().width(Fill).boxed()];
+    cells.extend(aside);
+    cells.push(hide);
+    container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_3, SPACE_3]).boxed()
+}
+
+fn title<'a>(name: impl text::IntoFragment<'a>) -> Element<'a, Message> {
+    text(name).font(SANS_SEMIBOLD).size(scale::UI_TITLE.size).boxed()
 }
 
 fn aside<'a>(s: String) -> Element<'a, Message> {
@@ -215,42 +235,172 @@ fn headline<'a>(value: String, unit: &'a str, stale: bool, seek: f64) -> Element
     pointer(cells.boxed(), Some(seek))
 }
 
-/// What the screen says when the selected flight has no result: the reason or the way to get one.
-fn waiting<'a>(flight: &'a Flight) -> Element<'a, Message> {
-    let body: Element<'a, Message> = if flight.running {
-        text("Running…").size(TEXT_BODY).style(theme::muted).boxed()
-    } else if let Some(error) = &flight.error {
-        badge(Severity::Err, error.clone())
+/// The selected flight's results: its name (hover for the solver's numbers), whether the result is out of date, and the accordion.
+/// Before a run, or when the flight cannot fly, only the head: the centre says which.
+fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element<'a, Message>> {
+    let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
+    let name = match &flight.run {
+        Some(run) => {
+            let solver = format!(
+                "Flown in {:.2} s · RK4 · {} ms step{}",
+                run.took.as_secs_f64(),
+                trim(run.dt * 1000.0),
+                if run.flat_ground { " · flat ground (terrain had not arrived)" } else { "" }
+            );
+            tip::hover(title(flight.name.as_str()), solver)
+        }
+        None => title(flight.name.as_str()),
+    };
+    let aside: Option<Element<'a, Message>> = if flight.running {
+        Some(aside("running…".to_string()))
+    } else if stale {
+        Some(badge(Severity::Warn, "Changed · run again"))
     } else {
-        text("Press Run (F5) to see this flight's apogee, ascent and recovery.").size(TEXT_BODY).style(theme::muted).boxed()
+        None
     };
-    container(body).padding(SPACE_3).boxed()
-}
-
-fn single<'a>(ctx: &'a Ctx, flight: &'a Flight, revision: u64, closed: &HashSet<Card>) -> Vec<Element<'a, Message>> {
-    let info = match (&flight.run, flight.running) {
-        (_, true) => aside("running…".to_string()),
-        // A run flown before its site's terrain arrived says so (it goes stale when the terrain lands).
-        (Some(run), _) => aside(format!(
-            "run {:.2} s · RK4 · {} ms{}",
-            run.took.as_secs_f64(),
-            trim(run.dt * 1000.0),
-            if run.flat_ground { " · flat ground" } else { "" }
-        )),
-        _ => aside(String::new()),
-    };
-    let mut parts = vec![header(flight.name.as_str(), info), rule()];
-    let Some(run) = &flight.run else {
-        parts.push(waiting(flight));
-        return parts;
-    };
-    let stale = flight.is_stale(revision);
-    parts.extend(sections(run, ctx, stale, closed));
-    parts.extend(branch_sections(run, ctx, stale, 4, closed));
+    let mut parts = vec![header(name, aside), rule()];
+    let Some(run) = &flight.run else { return parts };
+    let mut sections = vec![apogee_section(run, ctx, stale), ascent_section(run, ctx, stale), recovery_section(run, ctx, stale)];
+    sections.extend(branch_sections(run, ctx, stale));
+    parts.push(state.results.view("results", Some("apogee"), sections, Message::Section));
     if let Some(error) = &flight.error {
         parts.push(container(badge(Severity::Err, error.clone())).padding([0.0, SPACE_3]).boxed());
     }
     parts
+}
+
+/// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
+fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+    let s = &run.result.summary;
+    let sys = ctx.units;
+    let off = run.delay - s.optimum_delay;
+    let tone = if run.delay.is_finite() && off.abs() > DELAY_TOLERANCE { Tone::Warn } else { Tone::Faint };
+    let summary = units::with_unit_scaled(s.apogee, Quantity::Altitude, sys, 0);
+    Section::new("apogee", "Apogee", summary, move || {
+        let t = &run.times;
+        let (alt, alt_unit) = units::num_scaled(s.apogee, Quantity::Altitude, sys, 0);
+        let delay_chip = if !run.delay.is_finite() {
+            None
+        } else if off > DELAY_TOLERANCE {
+            Some(badge(Severity::Warn, format!("{off:.1} s late")))
+        } else if off < -DELAY_TOLERANCE {
+            Some(badge(Severity::Warn, format!("{:.1} s early", -off)))
+        } else {
+            None
+        };
+        vec![
+            headline(alt, alt_unit, stale, t.apogee),
+            line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)),
+            line("Opt. delay", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, Some(t.apogee)),
+        ]
+    })
+    .tone(tone)
+}
+
+/// 02 ASCENT: the fastest it flew, the rail exit and the stability off the rail, and the spin of a rocket with canted fins.
+fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+    let s = &run.result.summary;
+    let sys = ctx.units;
+    let stable = s.stability_off_rail_cal >= MIN_OFF_RAIL_CAL;
+    let rail_ok = s.rail_exit_velocity >= MIN_RAIL_EXIT;
+    let tone = if !stable {
+        Tone::Err
+    } else if !rail_ok {
+        Tone::Warn
+    } else {
+        Tone::Faint
+    };
+    let summary = format!("{} · {:.2} cal off rail", units::with_unit_scaled(s.max_velocity, Quantity::Velocity, sys, 0), s.stability_off_rail_cal);
+    Section::new("ascent", "Ascent", summary, move || {
+        let t = &run.times;
+        let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
+        let (max_v, v_unit) = vel(s.max_velocity, 0);
+        let (rail, rail_unit) = vel(s.rail_exit_velocity, 1);
+        let rail_chip = badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(MIN_RAIL_EXIT, 0).0));
+        let stab_chip = badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {MIN_OFF_RAIL_CAL:.1}", if stable { "≥" } else { "<" }));
+        let mut rows = vec![
+            line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed)),
+            line("Max Mach", None, format!("{:.2}", s.max_mach), "", stale, Some(t.max_mach)),
+            line("Max accel", None, format!("{:.1}", s.max_acceleration_g), "g", stale, Some(t.max_accel)),
+            line("Rail exit", Some(rail_chip), rail, rail_unit, stale, Some(t.rail_exit)),
+            line("Stability off rail", Some(stab_chip), format!("{:.2}", s.stability_off_rail_cal), "cal", stale, Some(t.rail_exit)),
+        ];
+        // Canted fins: how fast the rocket spins, and whether the spin meets its pitch frequency on the way.
+        if let Some(spin) = Spin::of(s) {
+            let peak = badge(Severity::Info, format!("{:.0} rpm {}", spin.max_rpm, spin.sense));
+            rows.push(line("Max spin", Some(peak), format!("{:.1}", spin.max_hz), "Hz", stale, Some(t.max_roll)));
+            rows.push(line("Spin at burnout", None, format!("{:.1}", spin.burnout_hz), "Hz", stale, Some(t.burnout)));
+            rows.push(line("Spin at apogee", None, format!("{:.1}", spin.apogee_hz), "Hz", stale, Some(t.apogee)));
+            if let Some(r) = &spin.resonance {
+                let chip = badge(Severity::Warn, r.chip.clone());
+                rows.push(line(r.label, Some(chip), format!("{:.1}", r.time), "s", stale, Some(r.time)));
+            }
+        }
+        rows
+    })
+    .tone(tone)
+}
+
+/// 03 RECOVERY: how it came down (one row where the descent rate is the ground hit), where it lands and the bodies' table.
+fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+    let s = &run.result.summary;
+    let sys = ctx.units;
+    let tone = if s.ground_hit_velocity > MAX_GROUND_HIT || !run.in_field() { Tone::Warn } else { Tone::Faint };
+    let summary =
+        format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
+    Section::new("recovery", "Recovery", summary, move || {
+        let t = &run.times;
+        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale);
+        rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
+        let lands = badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" });
+        rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
+        if let Some(at) = run.spec.location {
+            let (lat, lon) = landing_coordinates(at, s.landing_position);
+            rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
+        }
+        if run.result.summary.descent_rates.len() > 1 || !run.result.branches.is_empty() {
+            rows.extend(bodies_table(run, ctx, stale));
+        }
+        if !stale {
+            rows.extend(ejection_rows(run, ctx));
+        }
+        rows
+    })
+    .tone(tone)
+}
+
+/// How a body came down: a row per descent phase and the ground hit against the safe speed. A body with one phase whose rate is
+/// the speed it hits the ground at has one row (`Parachute descent`, with the chip), not two that read the same number.
+/// `fallback` is the rate of a body with no recovery device, which falls at one speed.
+fn descent_rows<'a>(
+    rates: &'a [(String, f64)],
+    fallback: Option<f64>,
+    hit: f64,
+    deploy: Option<f64>,
+    landing: f64,
+    sys: units::UnitSystem,
+    stale: bool,
+) -> Vec<Element<'a, Message>> {
+    let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
+    let hard = hit > MAX_GROUND_HIT;
+    let hit_chip = || badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(MAX_GROUND_HIT).0));
+    let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    if rates.is_empty() {
+        if let Some(rate) = fallback {
+            let (n, u) = vel(rate);
+            rows.push(line("Descent rate", None, n, u, stale, Some(landing)));
+        }
+    }
+    for (name, rate) in rates {
+        let (n, u) = vel(*rate);
+        rows.push(line(descent_label(name), merged.then(hit_chip), n, u, stale, deploy));
+    }
+    if !merged {
+        let (n, u) = vel(hit);
+        rows.push(line("Ground hit", Some(hit_chip()), n, u, stale, Some(landing)));
+    }
+    rows
 }
 
 /// A millisecond count without a trailing `.0`.
@@ -260,92 +410,6 @@ fn trim(ms: f64) -> String {
     } else {
         format!("{ms}")
     }
-}
-
-/// 01 APOGEE, 02 ASCENT, 03 RECOVERY of one run.
-fn sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, closed: &HashSet<Card>) -> Vec<Element<'a, Message>> {
-    let s = &run.result.summary;
-    let t = &run.times;
-    let sys = ctx.units;
-    let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
-
-    // 01 APOGEE
-    let (alt, alt_unit) = units::num_scaled(s.apogee, Quantity::Altitude, sys, 0);
-    let off = run.delay - s.optimum_delay;
-    let delay_chip = if !run.delay.is_finite() {
-        None
-    } else if off > DELAY_TOLERANCE {
-        Some(badge(Severity::Warn, format!("{off:.1} s late")))
-    } else if off < -DELAY_TOLERANCE {
-        Some(badge(Severity::Warn, format!("{:.1} s early", -off)))
-    } else {
-        None
-    };
-    let apogee = card(
-        1,
-        "Apogee",
-        !closed.contains(&Card::Apogee),
-        Message::ToggleCard(Card::Apogee),
-        vec![
-            headline(alt, alt_unit, stale, t.apogee),
-            line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)),
-            line("Opt. delay", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, Some(t.apogee)),
-        ],
-    );
-
-    // 02 ASCENT
-    let (max_v, v_unit) = vel(s.max_velocity, 0);
-    let (rail, rail_unit) = vel(s.rail_exit_velocity, 1);
-    let rail_ok = s.rail_exit_velocity >= MIN_RAIL_EXIT;
-    let rail_chip = badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(MIN_RAIL_EXIT, 0).0));
-    let stable = s.stability_off_rail_cal >= MIN_OFF_RAIL_CAL;
-    let stab_chip = badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {MIN_OFF_RAIL_CAL:.1}", if stable { "≥" } else { "<" }));
-    let mut ascent_rows = vec![
-        line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed)),
-        line("Max Mach", None, format!("{:.2}", s.max_mach), "", stale, Some(t.max_mach)),
-        line("Max accel", None, format!("{:.1}", s.max_acceleration_g), "g", stale, Some(t.max_accel)),
-        line("Rail exit", Some(rail_chip), rail, rail_unit, stale, Some(t.rail_exit)),
-        line("Stability off rail", Some(stab_chip), format!("{:.2}", s.stability_off_rail_cal), "cal", stale, Some(t.rail_exit)),
-    ];
-    // Canted fins: how fast the rocket spins, and whether the spin meets its pitch frequency on the way.
-    if let Some(spin) = Spin::of(s) {
-        let peak = badge(Severity::Info, format!("{:.0} rpm {}", spin.max_rpm, spin.sense));
-        ascent_rows.push(line("Max spin", Some(peak), format!("{:.1}", spin.max_hz), "Hz", stale, Some(t.max_roll)));
-        ascent_rows.push(line("Spin at burnout", None, format!("{:.1}", spin.burnout_hz), "Hz", stale, Some(t.burnout)));
-        ascent_rows.push(line("Spin at apogee", None, format!("{:.1}", spin.apogee_hz), "Hz", stale, Some(t.apogee)));
-        if let Some(r) = &spin.resonance {
-            let chip = badge(Severity::Warn, r.chip.clone());
-            ascent_rows.push(line(r.label, Some(chip), format!("{:.1}", r.time), "s", stale, Some(r.time)));
-        }
-    }
-    let ascent = card(2, "Ascent", !closed.contains(&Card::Ascent), Message::ToggleCard(Card::Ascent), ascent_rows);
-
-    // 03 RECOVERY
-    let mut rows: Vec<Element<'a, Message>> = Vec::new();
-    for (name, rate) in &s.descent_rates {
-        let (n, u) = vel(*rate, 1);
-        rows.push(line(descent_label(name), None, n, u, stale, t.deploy));
-    }
-    let (hit, hit_unit) = vel(s.ground_hit_velocity, 1);
-    let hard = s.ground_hit_velocity > MAX_GROUND_HIT;
-    let hit_chip = badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(MAX_GROUND_HIT, 1).0));
-    rows.push(line("Ground hit", Some(hit_chip), hit, hit_unit, stale, Some(t.landing)));
-    rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
-    let lands = badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" });
-    rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
-    if let Some(at) = run.spec.location {
-        let (lat, lon) = landing_coordinates(at, s.landing_position);
-        rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
-    }
-    if run.result.summary.descent_rates.len() > 1 || !run.result.branches.is_empty() {
-        rows.extend(bodies_table(run, ctx, stale));
-    }
-    if !stale {
-        rows.extend(ejection_rows(run, ctx));
-    }
-    let recovery = card(3, "Recovery", !closed.contains(&Card::Recovery), Message::ToggleCard(Card::Recovery), rows);
-
-    vec![apogee, rule(), ascent, rule(), recovery]
 }
 
 /// One row per joint that opened in the run: the charge that opens it (its own mass, or the suggested one where the joint has no
@@ -469,47 +533,44 @@ fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, 
     out
 }
 
-/// One section per dropped stage of the run, numbered from `first`, after the sustainer's recovery: the separation, the fastest
-/// the stage flew, how it came down (the canopy's descent rate, or the vertical speed of a stage with no device), the ground hit
-/// with the same safe-speed chip as the main recovery, the time of the landing and where it lands with the in-field chip. Every
-/// number moves the plots' crosshair to its moment.
-fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, first: usize, closed: &HashSet<Card>) -> Vec<Element<'a, Message>> {
+/// The ids of the sections of dropped stages (an accordion's ids are static); a ninth stage shares the last.
+const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "branch5", "branch6", "branch7", "branch8"];
+
+/// One section per dropped stage of the run, after the sustainer's recovery: the separation, the fastest the stage flew, how it came
+/// down (the canopy's descent rate, or the vertical speed of a stage with no device), the ground hit with the same safe-speed chip as
+/// the main recovery, the time of the landing and where it lands with the in-field chip. Every number moves the plots' crosshair to
+/// its moment.
+fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
     let sys = ctx.units;
-    let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
     run.result
         .branches
         .iter()
         .enumerate()
         .map(|(i, b)| {
             let s = &b.summary;
-            let landing_t = s.flight_time;
-            let fastest = b.trajectory.samples.iter().max_by(|x, y| x.speed.total_cmp(&y.speed)).map_or(b.start, |p| p.t);
-            let deploy = b.trajectory.events.iter().find(|e| matches!(e.kind, EventKind::Deploy(_))).map(|e| e.t);
-            let mut rows: Vec<Element<'a, Message>> = vec![line("Separation", None, format!("{:.1}", b.start), "s", stale, Some(b.start))];
-            let (max_v, v_unit) = vel(s.max_velocity, 0);
-            rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
-            if s.descent_rates.is_empty() {
-                let (n, u) = vel(s.descent_rate, 1);
-                rows.push(line("Descent rate", None, n, u, stale, Some(landing_t)));
-            }
-            for (name, rate) in &s.descent_rates {
-                let (n, u) = vel(*rate, 1);
-                rows.push(line(descent_label(name), None, n, u, stale, deploy));
-            }
-            let (hit, hit_unit) = vel(s.ground_hit_velocity, 1);
-            let hard = s.ground_hit_velocity > MAX_GROUND_HIT;
-            let hit_chip = badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(MAX_GROUND_HIT, 1).0));
-            rows.push(line("Ground hit", Some(hit_chip), hit, hit_unit, stale, Some(landing_t)));
-            rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
             let in_field = s.landing.0 <= run.spec.field_radius;
-            let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
-            rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
-            if let Some(at) = run.spec.location {
-                let (lat, lon) = landing_coordinates(at, s.landing_position);
-                rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(landing_t)));
-            }
-            let open = !closed.contains(&Card::Branch(i));
-            column![rule(), card(first + i, &b.name, open, Message::ToggleCard(Card::Branch(i)), rows)].boxed()
+            let summary =
+                format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
+            let tone = if s.ground_hit_velocity > MAX_GROUND_HIT || !in_field { Tone::Warn } else { Tone::Faint };
+            Section::new(BRANCH_IDS[i.min(BRANCH_IDS.len() - 1)], b.name.as_str(), summary, move || {
+                let landing_t = s.flight_time;
+                let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
+                let fastest = b.trajectory.samples.iter().max_by(|x, y| x.speed.total_cmp(&y.speed)).map_or(b.start, |p| p.t);
+                let deploy = b.trajectory.events.iter().find(|e| matches!(e.kind, EventKind::Deploy(_))).map(|e| e.t);
+                let mut rows: Vec<Element<'a, Message>> = vec![line("Separation", None, format!("{:.1}", b.start), "s", stale, Some(b.start))];
+                let (max_v, v_unit) = vel(s.max_velocity, 0);
+                rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
+                rows.extend(descent_rows(&s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, sys, stale));
+                rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
+                let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
+                rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
+                if let Some(at) = run.spec.location {
+                    let (lat, lon) = landing_coordinates(at, s.landing_position);
+                    rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(landing_t)));
+                }
+                rows
+            })
+            .tone(tone)
         })
         .collect()
 }
@@ -576,64 +637,94 @@ impl Spin {
     }
 }
 
-/// A key result of the comparison table: its title, quantity, decimals, the number in SI and when it happened.
-struct Table {
-    title: &'static str,
-    quantity: Quantity,
-    decimals: usize,
-    value: fn(&Run) -> f64,
-    time: fn(&Run) -> f64,
-}
+/// Width of a column of the comparison table.
+const CELL_W: f32 = 62.0;
 
-/// The comparison: one row per flight with its colour square, value and difference from the reference.
+/// The comparison: one table against the reference, a row per flight. The flights are named once, in the Flights list (whose
+/// colour squares these are; hovering one names it): the reference's row has the numbers, every other row the difference from it.
 fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
     let flights: Vec<&Flight> = state.shown.ids.iter().filter_map(|id| state.flight(*id)).collect();
-    let Some(reference) = flights.get(state.shown.reference).copied() else { return vec![waiting(state.selected_flight())] };
-    let ref_run = reference.run.as_ref();
+    let Some(reference) = flights.get(state.shown.reference).copied() else { return Vec::new() };
+    let Some(ref_run) = reference.run.as_ref() else { return Vec::new() };
+    let stale = flights.iter().any(|f| f.is_stale(state.stamp(ctx, &f.spec)));
 
-    let mut parts = vec![header("Compare", aside(format!("Δ against {}", reference.name))), rule()];
+    let aside = Some(aside(format!("Δ against {}", reference.name)));
+    let mut parts = vec![header(title("Compare"), aside), rule()];
 
-    let tables = [
-        Table { title: "Apogee", quantity: Quantity::Altitude, decimals: 0, value: |r| r.result.summary.apogee, time: |r| r.times.apogee },
-        Table { title: "Max velocity", quantity: Quantity::Velocity, decimals: 0, value: |r| r.result.summary.max_velocity, time: |r| r.times.max_speed },
-    ];
-    for (i, table) in tables.iter().enumerate() {
-        let unit = table.quantity.unit_for(sys);
-        let rows = flights
-            .iter()
-            .filter_map(|f| {
-                let run = f.run.as_ref()?;
-                let (n, u) = units::num_scaled((table.value)(run), table.quantity, sys, table.decimals);
-                let diff = match ref_run {
-                    _ if f.id == reference.id => "ref".to_string(),
-                    Some(r) => units::signed(unit.from_si((table.value)(run)) - unit.from_si((table.value)(r)), table.decimals),
-                    None => String::new(),
-                };
-                Some(compare_row(f, n, diff, u, f.is_stale(state.stamp(ctx, &f.spec)), Some((table.time)(run))))
-            })
-            .collect();
-        parts.push(section(i + 1, table.title, i > 0, rows));
+    let altitude = Quantity::Altitude.unit_for(sys);
+    let velocity = Quantity::Velocity.unit_for(sys);
+    let column_head = |label: &str, unit: &str| -> Element<'a, Message> {
+        container(text(format!("{label} {unit}")).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None))
+            .width(CELL_W)
+            .align_right(CELL_W)
+            .boxed()
+    };
+    let head = row![
+        Space::new().width(8.0 + SPACE_2),
+        column_head("APOGEE", altitude.symbol),
+        column_head("MAX V", velocity.symbol),
+        column_head("LANDS", altitude.symbol)
+    ]
+    .spacing(SPACE_2)
+    .align_y(iced::Center);
+    let mut rows: Vec<Element<'a, Message>> = vec![head.boxed()];
+    for f in &flights {
+        let Some(run) = f.run.as_ref() else { continue };
+        let faded = f.is_stale(state.stamp(ctx, &f.spec));
+        let is_ref = f.id == reference.id;
+        // The reference's value, then each other flight's difference from it.
+        let cell = |value: String, seek: f64, diff: bool| -> Element<'a, Message> {
+            let style = if faded || diff { theme::muted } else { theme::ink };
+            let text = text(value).font(MONO).size(scale::NUM_BODY.size).style(style).wrapping(text::Wrapping::None);
+            pointer(container(text).width(CELL_W).align_right(CELL_W).boxed(), Some(seek))
+        };
+        let measured = |q: Quantity, value: fn(&Run) -> f64, decimals: usize| -> (String, bool) {
+            let unit = q.unit_for(sys);
+            if is_ref {
+                (units::num_scaled(value(run), q, sys, decimals).0, false)
+            } else {
+                (units::signed(unit.from_si(value(run)) - unit.from_si(value(ref_run)), decimals), true)
+            }
+        };
+        let (apogee, apogee_diff) = measured(Quantity::Altitude, |r| r.result.summary.apogee, 0);
+        let (max_v, max_v_diff) = measured(Quantity::Velocity, |r| r.result.summary.max_velocity, 0);
+        let (lands, lands_diff) = measured(Quantity::Altitude, |r| r.result.summary.landing.0, 0);
+        let lands_cell = {
+            // A landing outside the field gets a `!` after the number: the number worth a second look, without a colour that
+            // is some flight's.
+            let outside = !run.in_field();
+            let style = if faded {
+                theme::faint
+            } else if lands_diff {
+                theme::muted
+            } else {
+                theme::ink
+            };
+            let value = text(lands).font(MONO).size(scale::NUM_BODY.size).style(style).wrapping(text::Wrapping::None);
+            let mut parts: Vec<Element<'a, Message>> = vec![value.boxed()];
+            if outside {
+                parts.push(tip::hover(text("!").font(MONO).size(scale::NUM_BODY.size).style(theme::colored(|t| t.warn)).boxed(), "Outside the field radius"));
+            }
+            let cell = container(row(parts).spacing(2).align_y(iced::Center)).width(CELL_W).align_right(CELL_W);
+            pointer(cell.boxed(), Some(run.times.landing))
+        };
+        let cells = row![
+            tip::hover(swatch(f), if is_ref { format!("{} · reference", f.name) } else { f.name.clone() }),
+            Space::new().width(SPACE_2),
+            cell(apogee, run.times.apogee, apogee_diff),
+            cell(max_v, run.times.max_speed, max_v_diff),
+            lands_cell,
+        ]
+        .spacing(SPACE_2)
+        .align_y(iced::Center)
+        .height(ROW_H);
+        rows.push(cells.boxed());
     }
-
-    let landing = flights
-        .iter()
-        .filter_map(|f| {
-            let run = f.run.as_ref()?;
-            let stale = f.is_stale(state.stamp(ctx, &f.spec));
-            let verdict = badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in" } else { "out" });
-            let value = text(format::landing(run.result.summary.landing.0, run.result.summary.landing.1, sys))
-                .font(MONO)
-                .size(scale::NUM_BODY.size)
-                .style(if stale { theme::faint } else { theme::ink });
-            let cells = row![swatch(f), text(f.name.as_str()).size(TEXT_BODY).width(Fill).wrapping(text::Wrapping::None), value, verdict]
-                .spacing(SPACE_2)
-                .align_y(iced::Center)
-                .height(ROW_H);
-            Some(pointer(cells.boxed(), Some(run.times.landing)))
-        })
-        .collect();
-    parts.push(section(3, "Landing", true, landing));
+    if stale {
+        rows.push(badge(Severity::Warn, "Changed · run again"));
+    }
+    parts.push(container(column(rows).spacing(SPACE_1)).padding([SPACE_2, SPACE_3]).boxed());
     parts
 }
 
@@ -648,21 +739,6 @@ fn swatch<'a>(flight: &Flight) -> Element<'a, Message> {
             ..container::Style::default()
         })
         .boxed()
-}
-
-fn compare_row<'a>(flight: &'a Flight, value: String, diff: String, unit: &'a str, stale: bool, seek: Option<f64>) -> Element<'a, Message> {
-    let value = text(value).font(MONO).size(scale::NUM_BODY.size).style(if stale { theme::faint } else { theme::ink });
-    let cells = row![
-        swatch(flight),
-        text(flight.name.as_str()).size(TEXT_BODY).width(Fill).wrapping(text::Wrapping::None),
-        container(value).width(VALUE_W).align_right(VALUE_W),
-        container(text(diff).font(MONO).size(scale::NUM_BODY.size).style(theme::muted)).width(VALUE_W).align_right(VALUE_W),
-        container(text(unit).font(MONO).size(TEXT_LABEL).style(theme::faint)).width(UNIT_W),
-    ]
-    .spacing(SPACE_2)
-    .align_y(iced::Center)
-    .height(ROW_H);
-    pointer(cells.boxed(), seek)
 }
 
 /// `<device> descent` as a row label: an imported device can carry a sentence for a name, and the row has one line beside its
@@ -747,11 +823,23 @@ mod tests {
     #[test]
     fn a_dropped_stage_gets_a_section_after_the_recovery_and_a_single_stage_flight_none() {
         let app = crate::app::App::with_example();
-        let none = HashSet::new();
-        assert!(branch_sections(&run_with(0), app.ctx(), false, 4, &none).is_empty());
-        assert_eq!(branch_sections(&run_with(1), app.ctx(), false, 4, &none).len(), 1);
-        // One section per separation, numbered on from the recovery.
-        assert_eq!(branch_sections(&run_with(2), app.ctx(), true, 4, &none).len(), 2);
+        assert!(branch_sections(&run_with(0), app.ctx(), false).is_empty());
+        assert_eq!(branch_sections(&run_with(1), app.ctx(), false).len(), 1);
+        // One section per separation, after the recovery.
+        assert_eq!(branch_sections(&run_with(2), app.ctx(), true).len(), 2);
+    }
+
+    #[test]
+    fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
+        let rates = [("Parachute".to_string(), 5.3)];
+        // Descent and ground hit are one number: one row; a drogue then main, or a different hit, keep the ground hit apart.
+        assert_eq!(descent_rows(&rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false).len(), 1);
+        assert_eq!(descent_rows(&rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false).len(), 2);
+        let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
+        assert_eq!(descent_rows(&two, None, 5.3, None, 100.0, units::UnitSystem::default(), false).len(), 3);
+        // Nothing to descend under: the ground hit alone, or with the fallback rate of a tumbling stage.
+        assert_eq!(descent_rows(&[], None, 22.0, None, 9.0, units::UnitSystem::default(), false).len(), 1);
+        assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false).len(), 2);
     }
 
     #[test]
@@ -797,7 +885,11 @@ mod strip_tests {
     /// A two-stage run: the sustainer lands softly, the booster tumbles in at 37 m/s.
     fn staged() -> Run {
         let mut run = super::tests::run_with(0);
-        let booster = Branch { name: "Booster".into(), summary: BranchSummary { ground_hit_velocity: 37.2, landing_mass: 0.5, flight_time: 29.0, ..BranchSummary::default() }, ..Branch::default() };
+        let booster = Branch {
+            name: "Booster".into(),
+            summary: BranchSummary { ground_hit_velocity: 37.2, landing_mass: 0.5, flight_time: 29.0, ..BranchSummary::default() },
+            ..Branch::default()
+        };
         let nose = Branch { kind: BranchKind::Body, name: "Nose".into(), ..Branch::default() };
         let summary = Summary { ground_hit_velocity: 5.5, landing_mass: 0.7, max_mach: 0.89, flight_time: 170.1, ..Summary::default() };
         run.result = std::sync::Arc::new(FlightResult { summary, branches: vec![booster, nose], ..FlightResult::default() });

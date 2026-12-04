@@ -300,77 +300,12 @@ pub struct Flight {
     pub error: Option<String>,
     /// Bumped on every launch so a superseded run's result is ignored.
     pub ticket: u64,
-    /// The last dispersion study.
-    pub dispersion: Option<Dispersed>,
-    /// A dispersion study is in flight on a worker thread.
-    pub dispersing: bool,
-    /// Bumped on every dispersion launch so a superseded study is ignored.
-    pub dispersion_ticket: u64,
-}
-
-/// Landings of a dispersion study (GroundTrack, "Dispersion"): the flight flown many times with its conditions varied within
-/// tolerances.
-#[derive(Debug, Clone)]
-pub struct Dispersed {
-    /// The conditions the study varied around.
-    pub spec: Spec,
-    /// The document revision it flew.
-    pub revision: u64,
-    /// Where each run landed, `(east, north)` metres from the pad.
-    pub landings: Vec<(f64, f64)>,
-    /// Where each body released under recovery landed in the runs that released it, by the body's name.
-    pub bodies: Vec<(String, Vec<(f64, f64)>)>,
-}
-
-impl Dispersed {
-    /// How many runs landed farther than `radius` from the pad.
-    pub fn outside(&self, radius: f64) -> usize {
-        self.landings.iter().filter(|(e, n)| e.hypot(*n) > radius).count()
-    }
-}
-
-/// Runs of a dispersion study.
-pub const DISPERSION_RUNS: usize = 100;
-
-/// The tolerances a dispersion study varies `spec` within (1σ): wind speed a quarter of the mean plus 0.3 m/s of gustiness, wind
-/// direction 10°, rail angle 1°, motor impulse 3 %, drag 5 % and dry mass 2 %; and for the descent each canopy's drag area 10 %
-/// (Box, Bishop & Hunt 2011 use 0.1 on the parachute Cd; vendors quote up to 20 %) and an altitude deployment 10 m (a barometric
-/// altimeter is good to about 10-15 m).
-pub fn tolerances(spec: &Spec) -> bowshock_sim::Dispersion {
-    bowshock_sim::Dispersion {
-        wind_speed: 0.25 * spec.wind_speed + 0.3,
-        wind_dir: 10f64.to_radians(),
-        launch_angle: 1f64.to_radians(),
-        thrust_scale: 0.03,
-        cd_scale: 0.05,
-        mass: 0.02,
-        canopy_cda: 0.10,
-        deploy_altitude: 10.0,
-    }
 }
 
 impl Flight {
     /// A flight that has not run.
     pub fn new(id: FlightId, name: impl Into<String>, spec: Spec) -> Flight {
-        Flight {
-            id,
-            name: name.into(),
-            spec,
-            slot: None,
-            run: None,
-            running: false,
-            error: None,
-            ticket: 0,
-            dispersion: None,
-            dispersing: false,
-            dispersion_ticket: 0,
-        }
-    }
-
-    /// The dispersion study of the current run, if there is one and it still matches the run.
-    pub fn dispersion_of_run(&self) -> Option<&Dispersed> {
-        let (run, d) = (self.run.as_ref()?, self.dispersion.as_ref()?);
-        (d.spec == run.spec && d.revision == run.revision).then_some(d)
+        Flight { id, name: name.into(), spec, slot: None, run: None, running: false, error: None, ticket: 0 }
     }
 
     /// Whether its result no longer matches its conditions or the document.
@@ -399,10 +334,6 @@ fn agree<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
 /// flight agrees, `None` where they differ, which the panel shows as the kit's mixed `—` until the field is edited.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shared {
-    /// The motor.
-    pub motor: Option<MotorChoice>,
-    /// The ejection delay each flight flies (s), see [`effective_delay`].
-    pub delay: Option<f64>,
     /// Launch rail length (m).
     pub rail_length: Option<f64>,
     /// Rail tilt from vertical (rad).
@@ -429,11 +360,9 @@ pub struct Shared {
 
 impl Shared {
     /// What `flights` have in common. An empty set agrees on nothing.
-    pub fn of(ctx: &Ctx, flights: &[&Flight]) -> Shared {
+    pub fn of(flights: &[&Flight]) -> Shared {
         let specs = || flights.iter().map(|f| &f.spec);
         Shared {
-            motor: agree(specs().map(|s| s.motor.clone())),
-            delay: agree(specs().map(|s| effective_delay(ctx, s))),
             rail_length: agree(specs().map(|s| s.rail_length)),
             launch_angle: agree(specs().map(|s| s.launch_angle)),
             wind_speed: agree(specs().map(|s| s.wind_speed)),
@@ -447,42 +376,6 @@ impl Shared {
             air_start: agree(specs().map(|s| s.air_start)),
         }
     }
-}
-
-/// The first motor mount of the first stage (a cluster flies its first motor), else any mount.
-pub fn first_mount(ctx: &Ctx) -> Option<MotorMount> {
-    let rocket = ctx.doc.rocket();
-    ctx.physics.mounts_of_stage(rocket, 1).into_iter().next().or_else(|| rocket.motor_mounts().into_iter().next())
-}
-
-/// The ejection delay (s) `spec` flies, without building the run: its own, else the one the configuration has in the first
-/// mount (0 with no mount or no slot).
-pub fn effective_delay(ctx: &Ctx, spec: &Spec) -> f64 {
-    if let Some(delay) = spec.delay {
-        return delay;
-    }
-    let rocket = ctx.doc.rocket();
-    let config = match &spec.motor {
-        MotorChoice::Config(id) => rocket.configuration(*id),
-        _ => Some(rocket.active_configuration()),
-    };
-    first_mount(ctx).and_then(|m| config?.slot(m.id)).map_or(0.0, |s| s.delay)
-}
-
-/// How the delay `spec` flies was drilled, when the motor in the first mount has a recorded supplied delay (the motor
-/// inspector's *Shipped delay*) longer than it: `14 s as supplied, 4 s drilled off`. `None` for a delay that is not shorter
-/// than the supplied one, a plugged motor or a slot with no supplied delay.
-pub fn drill_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
-    let rocket = ctx.doc.rocket();
-    let config = match &spec.motor {
-        MotorChoice::Config(id) => rocket.configuration(*id),
-        _ => Some(rocket.active_configuration()),
-    }?;
-    let shipped = first_mount(ctx).and_then(|m| config.slot(m.id))?.shipped.filter(|s| s.is_finite())?;
-    let delay = effective_delay(ctx, spec);
-    let off = shipped - delay;
-    let whole = |v: f64| if (v - v.round()).abs() < 0.05 { format!("{:.0}", v.round()) } else { format!("{v:.1}") };
-    (off > 1e-9 && delay.is_finite()).then(|| format!("{} s as supplied, {} s drilled off", whole(shipped), whole(off)))
 }
 
 /// The designations the flight burns, in firing order (`H128W`, `I284W → H128W`), or `No motor`.

@@ -134,7 +134,7 @@ impl Message {
             self,
             Message::MotorsFetched(..)
                 | Message::Analyze(Analyze::Cfd(..) | Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
-                | Message::Simulate(Simulate::Done(_) | Simulate::Dispersed(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
+                | Message::Simulate(Simulate::Done(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
         )
     }
 }
