@@ -32,7 +32,7 @@ pub fn view(ctx: &Ctx) -> Element<'_, Message> {
     let imagery = segmented(&[(true, "On"), (false, "Off")], ctx.satellite_imagery, Message::Imagery);
     let terrain = segmented(&[(true, "On"), (false, "Off")], ctx.terrain, Message::Terrain);
     column![
-        group("THEME", tiles.boxed(), Some("Kept for every rocket and every run.")),
+        group("THEME", tiles.boxed(), None),
         group("MAPS", card(vec![setting("Satellite imagery", Some(IMAGERY_NOTE), imagery), setting("Terrain", Some(TERRAIN_NOTE), terrain)]), None),
     ]
     .spacing(SPACE_3 + 4.0)

@@ -16,7 +16,6 @@ use iced::{Element, Fill, Task, Widget};
 
 use crate::app::{self, Ctx};
 use crate::export::file_name;
-use crate::theme;
 use crate::tokens::{SPACE_2, TEXT_BODY};
 use crate::units::Quantity;
 use crate::widgets::button::{button, Weight};
@@ -75,6 +74,8 @@ pub enum Message {
     Close,
     /// A click inside the card.
     Nothing,
+    /// An info mark was pressed.
+    Info(crate::widgets::info::Message),
     /// A checkbox.
     Toggle(Section, bool),
     /// The paper size.
@@ -93,12 +94,13 @@ pub struct State {
     options: Options,
     size: PageSize,
     working: bool,
+    infos: crate::widgets::info::Infos,
 }
 
 impl State {
     /// Closed, everything on, Letter.
     pub fn new() -> State {
-        State { open: false, options: Options::default(), size: PageSize::Letter, working: false }
+        State { open: false, options: Options::default(), size: PageSize::Letter, working: false, infos: Default::default() }
     }
 
     /// Whether the dialog is up.
@@ -126,7 +128,11 @@ impl State {
                     self.open = true;
                 }
             }
-            Message::Close => self.open = false,
+            Message::Close => {
+                self.open = false;
+                self.infos.update(crate::widgets::info::Message::Close);
+            }
+            Message::Info(m) => self.infos.update(m),
             Message::Nothing => {}
             Message::Toggle(section, on) => match section {
                 Section::Report => self.options.report = on,
@@ -192,11 +198,20 @@ impl State {
             box_("Rings & bulkheads", o.rings, Section::Rings),
             box_("Cone & transition wraps", o.wraps, Section::Wraps),
             box_("Fin marking guide", o.marking, Section::Marking),
-            labeled("Paper", sizes),
-            text("Templates print at full size: set the printer to 100 % (no scaling). Pages with a 25 mm and a 1 in square check it.")
-                .size(TEXT_BODY)
-                .style(theme::muted)
-                .boxed(),
+            labeled(
+                "Paper",
+                row![
+                    sizes,
+                    self.infos.view(
+                        "print_scale",
+                        "Templates print at full size: set the printer to 100 % (no scaling). Pages with a 25 mm and a 1 in square check it.",
+                        Message::Info
+                    )
+                ]
+                .spacing(SPACE_2)
+                .align_y(iced::Center)
+                .boxed()
+            ),
         ]
         .spacing(SPACE_2 + 2.0)
         .boxed();

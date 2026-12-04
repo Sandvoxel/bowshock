@@ -69,7 +69,7 @@ fn sample<'a>(units: UnitSystem) -> Element<'a, Message> {
 /// The page body.
 pub fn view(ctx: &Ctx) -> Element<'_, Message> {
     let select = container(units_select(ctx.units)).width(220);
-    let set = card(vec![setting("Unit set", Some("Kept for every rocket and every run."), select.boxed()), sample(ctx.units)]);
+    let set = card(vec![setting("Unit set", None, select.boxed()), sample(ctx.units)]);
     column![
         group("UNIT SET", set, None),
         group("PER QUANTITY", unit_rows(ctx.units), Some("Areas and roughness follow length; angles are degrees, time is seconds.")),
