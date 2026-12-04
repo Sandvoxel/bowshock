@@ -1,30 +1,43 @@
-# The assemblies library: the shelf with its `This rocket` and `Library` sections, a Library tile carried into the rocket (the rocket
+# env: BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/asm-lib BOWSHOCK_IMPORT_FILE=crates/bowshock/scripts/fixtures/asm-import.bowasm
+# The assemblies library (needs --example): the shelf with its `This rocket` and `Library` sections, a Library tile carried into the rocket (the rocket
 # gets the definition with the placement, one undo step), a newer library version marking the tile `update`, the tile menu with
 # Update, Update itself, the Import assemblies window, and an assembly opened as a document of its own (the in-process route a headless
 # run takes; the windowed app starts a second Bowshock on the file instead). The light theme for the mark and the menu.
 #
-# The library folder must be filled first (assembly-library-fill.drive: two assemblies, `Payload section` and `Nose`) and the import
-# window answered from a file (`BOWSHOCK_IMPORT_FILE`: an `.bowasm` or a rocket file holding assemblies; a library file such as
-# `<library>/payload-section-*.bowasm` works):
-#   rm -rf /tmp/asm-lib
-#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/asm-lib target/debug/bowshock drive --example crates/bowshock/scripts/assembly-library-fill.drive /tmp/asm-fill
-#   cp /tmp/asm-lib/payload-section-*.bowasm /tmp/asm-import.bowasm
-#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/asm-lib BOWSHOCK_IMPORT_FILE=/tmp/asm-import.bowasm \
-#     target/debug/bowshock drive --example crates/bowshock/scripts/assembly-library.drive /tmp/asm-library
-# 2D profile so the coordinates are the same every run (1280x800, the example rocket). The headless app only draws for a screenshot, so a
-# right click that needs the bin's bounds (where the menu opens) comes after one.
+# Self-contained: the first block fills the library (groups the example's body tube and nose cone, which saves each to the library
+# folder, `target/drive-fixtures/asm-lib`, and names them `Payload section` and `Nose`), and the last block deletes both Library
+# tiles again, so a run starts from and leaves an empty folder. If a run aborts midway, `rm -rf target/drive-fixtures/asm-lib`.
+# The import window is answered from `fixtures/asm-import.bowasm` (a library file of a `Payload section` assembly; BOWSHOCK_IMPORT_FILE).
+#   target/debug/bowshock drive --example crates/bowshock/scripts/assembly-library.drive target/drive-all/assembly-library
+# 2D profile so the layout is the same every run (1280x800, the example rocket).
 viewport 1280x800
 scale 1
 click "2D"
 move (640, 300)
 click "SAVED"
 
-# ---- 1. The shelf: `This rocket` has nothing yet, `Library` has the two assemblies saved by the first run.
+# ---- 0. Fill the library: group the body tube and the nose cone (the Edit menu's Group), name them from their tiles.
+click lane "Body tube"
+click "Edit"
+click "Group"
+click lane "Nose cone"
+click "Edit"
+click "Group"
+click right shelf "Assembly 1"
+click "Rename"
+type "Payload section"
+type enter
+click right shelf "Assembly 2"
+click "Rename"
+type "Nose"
+type enter
+
+# ---- 1. The shelf: both assemblies are under `This rocket` (grouped there) and under `Library` (saved by the grouping).
 screenshot 0-shelf.png
 
 # ---- 2. A Library tile carried into the rocket: the ghost snaps like a part's; letting go places it. The rocket gets the definition
 # with the placement (`Place Payload section` is one undo step) and the tile appears under `This rocket` too.
-press (150, 745)
+press library "Payload section"
 move (200, 600)
 move (700, 250)
 move (546, 300)
@@ -35,8 +48,8 @@ screenshot 2-placed.png
 
 # ---- 3. The library's copy moves on (here: renamed on the Library tile, which acts on the library only): the rocket's tile shows
 # the update mark, and its menu has Update at the top.
-move (150, 745)
-click right (150, 745)
+move library "Payload section"
+click right library "Payload section"
 screenshot 3-library-menu.png
 click "Rename"
 screenshot 4-library-rename.png
@@ -45,8 +58,8 @@ type enter
 screenshot 5-update-mark.png
 
 # ---- 4. The rocket's tile menu: Update at its top, then Update itself (every instance in this rocket, one undo step).
-move (140, 630)
-click right (140, 630)
+move shelf "Payload section"
+click right shelf "Payload section"
 screenshot 6-menu-with-update.png
 click "Update"
 screenshot 8-updated.png
@@ -58,8 +71,8 @@ click "Preferences…"
 click "Appearance"
 click "Light"
 click "Done"
-move (150, 745)
-click right (150, 745)
+move library "Payload bay"
+click right library "Payload bay"
 screenshot 7-light-menu.png
 click (1000, 100)
 click "Edit"
@@ -76,10 +89,11 @@ screenshot 10-import-window.png
 click "Cancel"
 
 # ---- 7. Edit: the assembly opens as a document of its own. The rocket has unsaved changes, so this window asks first.
-move (150, 745)
-click right (150, 745)
+move library "Payload bay"
+click right library "Payload bay"
 screenshot 11-library-menu.png
-click "Edit"
+# (the menu's Edit row, by position: the text "Edit" is also the top bar's Edit menu)
+click (302, 692)
 screenshot 12-unsaved-modal.png
 click "Don't save"
 screenshot 13-assembly-document.png
@@ -94,3 +108,12 @@ click "Edit"
 click "Preferences…"
 click "Storage"
 screenshot 15-storage.png
+click "Done"
+
+# ---- 9. Leave the library folder empty again (a run starts from an empty folder): delete both Library tiles.
+click right library "Nose"
+click "Delete"
+screenshot 16-nose-deleted.png
+click right library "Payload bay"
+click "Delete"
+screenshot 17-library-empty.png

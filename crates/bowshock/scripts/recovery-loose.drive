@@ -1,5 +1,7 @@
+# env: BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual_loose.bowshock
 # A rocket whose nose comes down untethered with no canopy (no cord in the main bay): the plan's warning in the health list.
-#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/claude-rec-lib BOWSHOCK_OPEN=/tmp/claude-recovery/dual_loose.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-loose.drive /tmp/claude-recovery/
+#   BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual_loose.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-loose.drive target/drive-all/recovery-loose
+# Fixture: scripts/fixtures/recovery/dual_loose.bowshock, written by `BOWSHOCK_WRITE_DUAL=<dir>/dual.bowshock cargo test -p bowshock --bin bowshock -- --ignored write_the_dual_deploy_fixture` (also writes dual_loose and dual_split).
 viewport 1280x1100
 scale 1
 move (640, 400)

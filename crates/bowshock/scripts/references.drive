@@ -8,12 +8,12 @@ click lane "Fins"
 screenshot 01-fins.png
 
 # Height: type `0.5 * {` -- pick mode. The field gets the accent ring, the other numeric fields dashed accent outlines.
-click (1180, 323)
+click (1180, 266)
 type "0.5 * {"
 screenshot 02-pick-mode.png
 
 # Click the Root chord field: it lands as a chip. Keep typing maths around it.
-click (1180, 255)
+click (1180, 198)
 screenshot 03-chip.png
 type " + 2"
 screenshot 04-chip-maths.png
@@ -23,58 +23,62 @@ type enter
 screenshot 05-committed.png
 
 # Change the source: Height follows (50 mm).
-click (1180, 255)
+click (1180, 198)
 type "100"
 type enter
 screenshot 06-source-changed.png
 
 # A cycle: Root chord may not use Height, which uses Root chord.
-click (1180, 255)
+click (1180, 198)
 type "{"
-click (1180, 323)
+click (1180, 319)
 type enter
 screenshot 07-circular.png
+type escape
 
 # Click a part in Station Lanes during a pick: its value menu opens (Tip chord = 2 x {Body tube, ...}).
-click (1180, 343)
+click (1180, 284)
 type "2 * {"
-click lane "Fins"
+click lane "Body tube"
 screenshot 08-part-menu.png
 
 # Pick "Outer Ø" of the Body tube from the menu: it lands as a chip with the part's system colour.
-click lane "H128W"
+click "Outer Ø"
 screenshot 09-menu-picked.png
 type enter
 screenshot 10-part-formula.png
 
 # Hovering a formula field shows the formula.
-move (1180, 289)
+move (1180, 231)
 screenshot 11-hover-formula.png
 
 # Scrubbing a formula field asks first (grip of Tip chord).
-click (1100, 289)
+click (1100, 231)
 screenshot 12-scrub-asks.png
 click "Cancel"
 
 # Source side: Root chord shows → 1; click it to list the dependants.
-click (1224, 255)
+click (1224, 198)
 screenshot 13-dependants.png
-click (1224, 255)
+click (1224, 198)
 
 
 # Sweep length takes a value of the ballast, picked in Station Lanes (the menu slides back inside the window).
-click (1180, 357)
+click (1180, 342)
 type "0.5 * {"
 click lane "Ballast"
 screenshot 14-ballast-menu.png
-click (550, 1045)
+click "Offset"
 type enter
 screenshot 15-ballast-formula.png
 
 # Delete the ballast: the reference breaks. The chip turns red and struck through; the value is kept.
+# (A bar in between: two quick clicks on the same bar would be a double click, which focuses it.)
+click lane "Nose cone"
 click lane "Ballast"
 click #inspector-more
 click "Delete"
+type escape
 click lane "Fins"
 screenshot 16-broken.png
 click "Re-pick"
