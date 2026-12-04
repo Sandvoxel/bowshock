@@ -323,6 +323,27 @@ fn renaming_a_rocket_copy_that_came_from_the_library_updates_the_library_copy_an
 }
 
 #[test]
+fn library_rename_touches_the_library_entry_only() {
+    let dir = scratch("librename");
+    let (mut app, _, id) = grouped_in(&dir);
+    let before = app.ctx.doc.rocket().assembly(&id).unwrap().clone();
+    assert!(assembly::update_for(&app.ctx, &id).is_none());
+
+    assembly::library_rename(&mut app.ctx, &id, "  Payload bay ");
+    let lib = app.ctx.library.def(&id).unwrap();
+    assert_eq!((lib.name.as_str(), lib.version), ("Payload bay", before.version + 1));
+    assert_eq!(app.ctx.doc.rocket().assembly(&id), Some(&before), "the rocket's copy is untouched");
+    assert_eq!(assembly::update_for(&app.ctx, &id).map(|d| d.name.as_str()), Some("Payload bay"), "the rocket's tile shows the update mark");
+    assert_eq!(assembly::outdated(&app.ctx), std::slice::from_ref(&id));
+
+    // Same name or an empty one changes nothing.
+    assembly::library_rename(&mut app.ctx, &id, "Payload bay");
+    assembly::library_rename(&mut app.ctx, &id, "   ");
+    assert_eq!(app.ctx.library.def(&id).unwrap().version, before.version + 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn update_all_brings_every_out_of_date_assembly_up_in_one_undo_step() {
     let dir = scratch("updateall");
     let (mut app, [_, tube, transition], first) = grouped_in(&dir);
