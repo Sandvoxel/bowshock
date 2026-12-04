@@ -17,17 +17,6 @@ fn an_openrocket_import_lists_its_notes_until_the_next_load() {
 }
 
 #[test]
-fn cg_and_cp_cells_toggle_their_markers() {
-    let mut app = App::with_example();
-    assert!(app.ctx().show_cg && app.ctx().show_cp);
-    let _ = app.update(Message::Chrome(Chrome::ToggleCg));
-    assert!(!app.ctx().show_cg && app.ctx().show_cp);
-    let _ = app.update(Message::Chrome(Chrome::ToggleCp));
-    let _ = app.update(Message::Chrome(Chrome::ToggleCg));
-    assert!(app.ctx().show_cg && !app.ctx().show_cp);
-}
-
-#[test]
 fn the_documents_limits_drive_the_health_list() {
     let mut app = App::with_example();
     let stable = |app: &App| app.ctx().physics.warnings().iter().any(|w| w.level == Level::Ok && w.message.starts_with("Stable"));
@@ -62,4 +51,53 @@ fn the_simulate_menu_runs_one_flight_per_configuration() {
     let _ = app.update(Message::RunPerConfiguration);
     assert_eq!(app.ctx().mode, Mode::Build, "running leaves the screen where it was");
     assert!(app.ctx().doc.rocket().flights().len() >= 2, "{}", app.ctx().doc.rocket().flights().len());
+}
+
+#[test]
+fn typing_the_title_is_one_undo_step_that_names_the_rocket() {
+    let mut app = App::with_example();
+    let before = app.ctx().doc.rocket().name.clone();
+    for name in ["N", "No", "Nova"] {
+        let _ = app.update(Message::Chrome(Chrome::RenameRocket(name.to_string())));
+    }
+    let _ = app.update(Message::Chrome(Chrome::TitleDone));
+    assert_eq!(app.ctx().doc.rocket().name, "Nova");
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx().doc.rocket().name, before, "the keystrokes undo as one step");
+}
+
+#[test]
+fn a_new_rocket_shows_no_issue_chip_and_the_example_with_a_fault_shows_one() {
+    let mut app = App::new();
+    app.sync();
+    assert!(app.ctx().doc.rocket().parts().is_empty());
+    assert!(app.ctx().physics.issues().count() > 0, "an empty rocket is not flyable");
+    assert!(super::status_strip::chips(app.ctx()).is_empty(), "but the strip does not call a new rocket an error");
+
+    let mut app = App::with_example();
+    let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
+    assert_eq!(super::status_strip::chips(app.ctx()).len(), 1, "one warning chip");
+}
+
+#[test]
+fn clicking_an_issue_from_another_screen_goes_to_build_on_its_part() {
+    let mut app = App::with_example();
+    let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
+    let issue = app.ctx().physics.issues().find(|w| w.part.is_some()).cloned().expect("a marginal warning");
+    let _ = app.update(Message::Mode(Mode::Analyze));
+    let task = app.update(Message::Chrome(Chrome::SelectIssue(issue.part, issue.field)));
+    drop(task);
+    assert_eq!(app.ctx().selection, Selection::Part(issue.part.unwrap()));
+}
+
+#[test]
+fn the_run_menu_has_rows_only_where_there_is_a_choice() {
+    let mut app = App::with_example();
+    let flights = app.ctx().doc.rocket().flights().len();
+    let configs = app.ctx().doc.rocket().configurations().len();
+    assert_eq!(super::run_menu_wanted(app.ctx()), flights >= 2 || configs >= 2);
+    let single = App::new();
+    assert!(!super::run_menu_wanted(single.ctx()), "a new rocket has one flight and one configuration at most");
+    let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
+    assert!(super::run_menu_wanted(app.ctx()));
 }

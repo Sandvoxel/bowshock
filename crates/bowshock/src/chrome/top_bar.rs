@@ -1,14 +1,19 @@
-//! The top bar (design/components/Navigation, BuilderScreen): logo and name, the File / Edit / View menu labels, the document's
-//! title with its dirty marker, undo and redo, the Build / Simulate / Analyze switch in the centre, the Preferences button and the
-//! primary Simulate button. The theme and the units are set in Preferences only.
+//! The top bar (design/components/Navigation, BuilderScreen): logo and name, the File / Edit / View menu labels, the rocket's
+//! title (the one place to rename it) with its dirty marker, undo and redo, the Build / Simulate / Analyze switch in the centre, the
+//! Preferences button and the one Run control. The theme and the units are set in Preferences only.
+//!
+//! The Run control is the same button on every screen and the Simulate tab only navigates: *Run* flies every flight in the
+//! background (F5); its caret appears only when there is a choice to make (two or more flights or configurations); in Analyze,
+//! which computes by itself, it is a quiet secondary button reading *Run flights* and has no caret; with nothing to fly it is
+//! disabled and says why.
 
-use iced::widget::{canvas, container, row, stack, text, Space};
-use iced::{Background, Center, Element, Fill, Theme, Widget};
+use iced::widget::{canvas, container, row, stack, text, text_input, Space};
+use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
 use super::Message as ChromeMessage;
-use crate::app::document::EXTENSION;
-use crate::app::{Ctx, Message, Mode};
+use crate::app::document::{EXTENSION, UNTITLED};
+use crate::app::{assembly, Ctx, Message, Mode};
 use crate::logo;
 use crate::prefs;
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
@@ -36,16 +41,7 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     } else {
         Space::new().width(7).boxed()
     };
-    let ext: Element<'_, Message> =
-        if ctx.doc.path().is_some() { text(format!(".{EXTENSION}")).font(MONO).size(TEXT_BODY).style(theme::faint).boxed() } else { Space::new().boxed() };
-    // One line, cut with an ellipsis: an imported design can carry a sentence for a name, and the title has what is left of the
-    // bar's left half (the container below clips anything longer in a narrow window).
-    const TITLE_MAX: usize = 24;
-    let full = ctx.doc.title();
-    let shown =
-        if full.chars().count() > TITLE_MAX { format!("{}…", full.chars().take(TITLE_MAX - 1).collect::<String>().trim_end()) } else { full.to_string() };
-    let name = text(shown).font(MONO).size(TEXT_BODY).style(theme::ink).wrapping(iced::widget::text::Wrapping::None);
-    let title = row![name, ext, dirty].spacing(SPACE_1 + 2.0).align_y(Center);
+    let title = row![title_field(ctx), file_name(ctx), dirty].spacing(SPACE_1 + 2.0).align_y(Center);
 
     let step = |verb: &'static str, label: Option<&str>| -> std::borrow::Cow<'static, str> {
         label.map_or(std::borrow::Cow::Borrowed(verb), |s| std::borrow::Cow::Owned(format!("{verb} {}", s.to_lowercase())))
@@ -58,24 +54,12 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
 
     let modes = segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, Message::Mode);
 
-    let simulate: Element<'_, Message> = if ctx.run_pending() {
-        button("Running…", Weight::Primary).icon(Mark::Play).key("F5").disabled("Flights are flying").into()
-    } else {
-        button("Simulate", Weight::Primary).icon(Mark::Play).key("F5").on_press(Message::Run).into()
-    };
-    let menu: Element<'_, Message> =
-        button("", Weight::Primary).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::Chrome(ChromeMessage::ToggleRunMenu)).into();
-    // The caret is its own cell, divided from Simulate by a hairline of the accent's shadow.
-    let divider = container(Space::new())
-        .width(1)
-        .height(26)
-        .style(|t: &Theme| container::Style { background: Some(Background::Color(theme::tokens(t).bg_000.scale_alpha(0.45))), ..container::Style::default() });
-    let simulate = row![simulate, divider, menu].spacing(0);
+    let simulate = run_control(ctx);
 
     // The two sides take equal shares of the bar, whatever they hold, so the mode switch sits on the window's centre line. Undo
     // and redo sit on the right, where there is room, so the title never pushes them out of the left half.
     let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
-    let right = row![undo, redo, rule(), prefs_button(), simulate.boxed()].spacing(BAR_SPACING).align_y(Center);
+    let right = row![undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
     container(
         row![container(left).width(Fill).clip(true), modes, container(right).width(Fill).align_right(Fill)]
             .spacing(BAR_SPACING)
@@ -86,6 +70,88 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     .center_y(TOPBAR_H)
     .style(theme::bar)
     .boxed()
+}
+
+/// Widest and narrowest the title field gets, px: it fits its text between them.
+const TITLE_MAX_W: f32 = 300.0;
+const TITLE_MIN_W: f32 = 84.0;
+/// Advance of one character of the title's mono 13 px text, and the field's side padding, px.
+const TITLE_CHAR_W: f32 = 7.9;
+const TITLE_PAD: f32 = 8.0;
+
+/// The rocket's name as an inline field: the one place to rename it (the inspector shows it, it does not edit it). Typing is one
+/// undo step; an empty name shows the file's name (or `untitled`) as its placeholder. The field is as wide as its text, so a long
+/// name is never clipped to a few letters.
+fn title_field<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+    let name = ctx.doc.rocket().name.as_str();
+    let placeholder: &'a str = ctx.doc.path().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or(UNTITLED);
+    let chars = if name.is_empty() { placeholder.chars().count() } else { name.chars().count() };
+    let width = (chars as f32 * TITLE_CHAR_W + 2.0 * TITLE_PAD + 6.0).clamp(TITLE_MIN_W, TITLE_MAX_W);
+    let field = text_input(placeholder, name)
+        .on_input(|name| Message::Chrome(ChromeMessage::RenameRocket(name)))
+        .on_submit(Message::Chrome(ChromeMessage::TitleDone))
+        .font(MONO)
+        .size(TEXT_BODY)
+        .padding([2.0, TITLE_PAD])
+        .width(width)
+        .style(title_style);
+    iced::widget::tooltip(field, container(text("Rename the rocket").size(TEXT_LABEL + 1.0)).padding([SPACE_1, SPACE_2]).style(theme::tooltip))
+        .position(iced::widget::tooltip::Position::Bottom)
+        .boxed()
+}
+
+/// The title field: it reads as the bar's text until the pointer is on it or it has focus.
+fn title_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let t = theme::tokens(theme);
+    let border = match status {
+        text_input::Status::Focused { .. } => t.accent,
+        text_input::Status::Hovered => t.line_200,
+        text_input::Status::Active | text_input::Status::Disabled => Color::TRANSPARENT,
+    };
+    text_input::Style {
+        background: Background::Color(Color::TRANSPARENT),
+        border: theme::frame(border),
+        placeholder: t.ink,
+        value: t.ink,
+        selection: t.accent_soft,
+    }
+}
+
+/// The saved file's name after the title (`.bowshock` when the title is the file's name), faint; nothing for an unsaved document.
+fn file_name<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+    let Some(path) = ctx.doc.path() else { return Space::new().boxed() };
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = &ctx.doc.rocket().name;
+    let label = if name.is_empty() || *name == stem { format!(".{EXTENSION}") } else { format!("{stem}.{EXTENSION}") };
+    text(label).font(MONO).size(TEXT_BODY).style(theme::faint).wrapping(iced::widget::text::Wrapping::None).boxed()
+}
+
+/// The one Run control (see the module's notes): `Run` and its caret in Build and Simulate, `Run flights` in Analyze.
+fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+    let weight = if ctx.mode == Mode::Analyze { Weight::Secondary } else { Weight::Primary };
+    let label = if ctx.mode == Mode::Analyze { "Run flights" } else { "Run" };
+    let nothing_to_fly = ctx.doc.rocket().parts().is_empty();
+    let run: Element<'a, Message> = if ctx.run_pending() {
+        button("Running…", weight).icon(Mark::Play).key("F5").disabled("Flights are flying").into()
+    } else if ctx.assembly_doc.is_some() {
+        button(label, weight).icon(Mark::Play).key("F5").disabled(assembly::NO_FLIGHTS).into()
+    } else if nothing_to_fly {
+        button(label, weight).icon(Mark::Play).key("F5").disabled("Add parts to fly").into()
+    } else {
+        button(label, weight).icon(Mark::Play).key("F5").tooltip("Fly every flight").on_press(Message::Run).into()
+    };
+    let caret_wanted = ctx.mode != Mode::Analyze && !nothing_to_fly && ctx.assembly_doc.is_none() && !ctx.run_pending() && super::run_menu_wanted(ctx);
+    if !caret_wanted {
+        return run;
+    }
+    let menu: Element<'a, Message> =
+        button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::Chrome(ChromeMessage::ToggleRunMenu)).into();
+    // The caret is its own cell, divided from Run by a hairline of the accent's shadow.
+    let divider = container(Space::new())
+        .width(1)
+        .height(26)
+        .style(|t: &Theme| container::Style { background: Some(Background::Color(theme::tokens(t).bg_000.scale_alpha(0.45))), ..container::Style::default() });
+    row![run, divider, menu].spacing(0).boxed()
 }
 
 /// A vertical hairline between regions of the bar.

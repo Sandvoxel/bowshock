@@ -180,8 +180,6 @@ fn view_rows(ctx: &Ctx, view: ViewChecks) -> Vec<Row> {
         inside(InsideView::XRay, "X-ray", "3"),
         inside(InsideView::Exploded, "Exploded", "4"),
         Row::Separator,
-        toggle(ctx.show_cg, "Show CG marker", ChromeMessage::ToggleCg),
-        toggle(ctx.show_cp, "Show CP marker", ChromeMessage::ToggleCp),
         toggle(ctx.compare_configs, "Compare configurations in lanes", ChromeMessage::ToggleCompare),
         Row::Separator,
         item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::GroundTests(crate::build::inspector::ground_tests::Message::Show)),
@@ -373,7 +371,9 @@ mod tests {
             rows.iter().filter_map(|r| if let Row::Item(i) = r { i.checked.then(|| i.label.clone()) } else { None }).collect()
         };
         let r = rows(TopMenu::View, &ctx, ViewChecks { projection: Projection::Profile, inside: InsideView::XRay });
-        assert_eq!(checked(&r), ["Build", "2D", "X-ray", "Show CG marker", "Show CP marker"]);
+        assert_eq!(checked(&r), ["Build", "2D", "X-ray"]);
+        // CG and CP are always drawn: the menu has no switch for their markers.
+        assert!(!labels_of(&r).iter().any(|l| l.contains("marker")));
         assert!(matches!(message(&r, "Cutaway"), Some(Message::Viewport(viewport::Message::InsideView(InsideView::Cutaway)))));
         ctx.mode = Mode::Simulate;
         let r = rows(TopMenu::View, &ctx, view());
