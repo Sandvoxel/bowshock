@@ -17,7 +17,7 @@ click (1180, 372)
 type "1"
 type enter
 click "Birch plywood"
-click "Balsa · 170 kg/m³"
+click "Balsa"
 screenshot inspector-balsa.png
 click "Analyze"
 click "Fin flutter"

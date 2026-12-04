@@ -4,7 +4,7 @@ viewport 1280x640
 move (640, 300)
 screenshot c2-rocket.png
 # The warning chip lists the issues; clicking the marginal-stability line selects the fin set and scrolls to its span.
-click "2 warnings"
+click "3 warnings"
 screenshot c2-issues.png
 click (975, 589)
 screenshot c2-field.png
