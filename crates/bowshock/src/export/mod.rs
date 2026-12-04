@@ -148,6 +148,16 @@ impl State {
         Ok((w, h))
     }
 
+    /// The size button to light: the preset the pixels equal (typed into the custom fields or not), else Custom.
+    fn highlighted(&self) -> Size {
+        let presets = [(Size::Hd, (1920, 1080)), (Size::Qhd, (2560, 1440)), (Size::Uhd, (3840, 2160))];
+        let typed = (self.width.trim().parse::<u32>().ok(), self.height.trim().parse::<u32>().ok());
+        match self.size {
+            Size::Custom => presets.iter().find(|(_, (w, h))| typed == (Some(*w), Some(*h))).map_or(Size::Custom, |(s, _)| *s),
+            preset => preset,
+        }
+    }
+
     /// Handles a message. The viewport draws the image, so it is passed in.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx, viewport: &mut viewport::View) -> Task<app::Message> {
         match message {
@@ -284,7 +294,7 @@ impl State {
 
     fn image_body(&self) -> Element<'_, Message> {
         let presets =
-            segmented_fill(&[(Size::Hd, "1920×1080"), (Size::Qhd, "2560×1440"), (Size::Uhd, "3840×2160"), (Size::Custom, "Custom")], self.size, Message::Size);
+            segmented_fill(&[(Size::Hd, "1920×1080"), (Size::Qhd, "2560×1440"), (Size::Uhd, "3840×2160"), (Size::Custom, "Custom")], self.highlighted(), Message::Size);
         fn field(value: &str, on_input: fn(String) -> Message) -> Element<'_, Message> {
             text_input("", value).on_input(on_input).font(MONO).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input).width(Fill).boxed()
         }
@@ -294,12 +304,14 @@ impl State {
                 row![labeled("Width", field(&self.width, Message::Width)), labeled("Height", field(&self.height, Message::Height))].spacing(SPACE_3).boxed(),
             );
         }
-        body = body.push(checkbox("Transparent background", self.transparent, Message::Transparent));
-        let note = match self.pixels() {
-            Ok((w, h)) => format!("{w} × {h} px, framed as the viewport shows the model now. The body only: no CG / CP markers or labels."),
-            Err(e) => e,
+        let transparent = checkbox("Transparent background", self.transparent, Message::Transparent);
+        let note: Element<'_, Message> = match self.pixels() {
+            Ok(_) => self
+                .infos
+                .view("image_note", "Framed as the viewport shows the model now. The body only: no CG / CP markers or labels.", Message::Info),
+            Err(e) => text(e).size(TEXT_BODY).style(theme::muted).boxed(),
         };
-        body.push(text(note).size(TEXT_BODY).style(theme::muted).boxed()).boxed()
+        body.push(row![transparent, Space::new().width(Fill), note].spacing(SPACE_2).align_y(iced::Center).boxed()).boxed()
     }
 }
 
@@ -340,6 +352,18 @@ mod tests {
         s.width = "1000".into();
         s.height = "500".into();
         assert_eq!(s.pixels(), Ok((1000, 500)));
+    }
+
+    #[test]
+    fn the_size_button_follows_the_pixels() {
+        let mut s = State::new();
+        assert_eq!(s.highlighted(), Size::Uhd);
+        s.size = Size::Custom;
+        s.width = "1920".into();
+        s.height = "1080".into();
+        assert_eq!(s.highlighted(), Size::Hd);
+        s.height = "1000".into();
+        assert_eq!(s.highlighted(), Size::Custom);
     }
 
     #[test]

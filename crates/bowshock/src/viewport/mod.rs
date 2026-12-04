@@ -401,12 +401,8 @@ impl View {
         !self.navigated && self.focus.is_none()
     }
 
-    /// The projection chosen on the toolbar.
-    pub fn projection(&self) -> Projection {
-        self.projection
-    }
-
     /// The inside view chosen on the toolbar.
+    #[cfg(test)]
     pub fn inside(&self) -> InsideView {
         self.inside
     }

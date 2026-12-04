@@ -130,13 +130,14 @@ fn file_name<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
 fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let weight = if ctx.mode == Mode::Analyze { Weight::Secondary } else { Weight::Primary };
     let label = if ctx.mode == Mode::Analyze { "Run flights" } else { "Run" };
-    let nothing_to_fly = ctx.doc.rocket().parts().is_empty();
+    let blocked = ctx.physics.cannot_fly(ctx.doc.rocket());
+    let nothing_to_fly = blocked.is_some();
     let run: Element<'a, Message> = if ctx.run_pending() {
         button("Running…", weight).icon(Mark::Play).key("F5").disabled("Flights are flying").into()
     } else if ctx.assembly_doc.is_some() {
         button(label, weight).icon(Mark::Play).key("F5").disabled(assembly::NO_FLIGHTS).into()
-    } else if nothing_to_fly {
-        button(label, weight).icon(Mark::Play).key("F5").disabled("Add parts to fly").into()
+    } else if let Some(why) = blocked {
+        button(label, weight).icon(Mark::Play).key("F5").disabled(why).into()
     } else {
         button(label, weight).icon(Mark::Play).key("F5").tooltip("Fly every flight").on_press(Message::Run).into()
     };

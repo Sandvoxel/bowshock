@@ -11,7 +11,6 @@ use super::Message as ChromeMessage;
 use crate::app::{ui, Ctx, Message, Mode, Selection};
 use crate::theme::{self, MONO};
 use crate::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
-use crate::viewport::{self, InsideView, Projection};
 use crate::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark and `BOWSHOCK`).
@@ -65,13 +64,6 @@ impl TopMenu {
     }
 }
 
-/// What the viewport currently shows, for the View menu's check marks.
-#[derive(Debug, Clone, Copy)]
-pub struct ViewChecks {
-    pub projection: Projection,
-    pub inside: InsideView,
-}
-
 /// One selectable row.
 #[derive(Debug, Clone)]
 pub struct Item {
@@ -107,11 +99,11 @@ fn choice(enabled: bool, checked: bool, label: &str, hint: &str, message: Messag
 }
 
 /// The rows of `menu`.
-pub fn rows(menu: TopMenu, ctx: &Ctx, view: ViewChecks) -> Vec<Row> {
+pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
     match menu {
         TopMenu::File => file_rows(ctx),
         TopMenu::Edit => edit_rows(ctx),
-        TopMenu::View => view_rows(ctx, view),
+        TopMenu::View => view_rows(ctx),
     }
 }
 
@@ -161,26 +153,9 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
     ]
 }
 
-fn view_rows(ctx: &Ctx, view: ViewChecks) -> Vec<Row> {
-    let build = ctx.mode == Mode::Build;
-    let mode = |m: Mode, label: &str| choice(true, ctx.mode == m, label, "", Message::Mode(m));
-    let projection = |p: Projection, label: &str| choice(build, view.projection == p, label, "", Message::Viewport(viewport::Message::Projection(p)));
-    let inside = |v: InsideView, label: &str, key: &str| choice(build, view.inside == v, label, key, Message::Viewport(viewport::Message::InsideView(v)));
-    let toggle = |on: bool, label: &str, m: ChromeMessage| choice(true, on, label, "", Message::Chrome(m));
+fn view_rows(ctx: &Ctx) -> Vec<Row> {
     vec![
-        mode(Mode::Build, "Build"),
-        mode(Mode::Simulate, "Simulate"),
-        mode(Mode::Analyze, "Analyze"),
-        Row::Separator,
-        projection(Projection::ThreeD, "3D"),
-        projection(Projection::Profile, "2D"),
-        Row::Separator,
-        inside(InsideView::Solid, "Solid", "1"),
-        inside(InsideView::Cutaway, "Cutaway", "2"),
-        inside(InsideView::XRay, "X-ray", "3"),
-        inside(InsideView::Exploded, "Exploded", "4"),
-        Row::Separator,
-        toggle(ctx.compare_configs, "Compare configurations in lanes", ChromeMessage::ToggleCompare),
+        choice(true, ctx.compare_configs, "Compare configurations in lanes", "", Message::Chrome(ChromeMessage::ToggleCompare)),
         Row::Separator,
         item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::GroundTests(crate::build::inspector::ground_tests::Message::Show)),
     ]
@@ -216,9 +191,9 @@ fn label_row<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Mes
 }
 
 /// The open menu over the window; `None` while all are closed.
-pub fn overlay<'a>(ctx: &'a Ctx, view: ViewChecks) -> Option<Element<'a, Message>> {
+pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
     let menu = ctx.menu?;
-    let rows = rows(menu, ctx, view);
+    let rows = rows(menu, ctx);
     // Every row of a menu with check marks leaves room for them.
     let gutter = menu == TopMenu::View;
 
@@ -267,10 +242,6 @@ mod tests {
 
     use super::*;
 
-    fn view() -> ViewChecks {
-        ViewChecks { projection: Projection::ThreeD, inside: InsideView::Solid }
-    }
-
     fn labels_of(rows: &[Row]) -> Vec<String> {
         rows.iter()
             .map(|r| match r {
@@ -293,7 +264,7 @@ mod tests {
     #[test]
     fn the_file_menu_routes_to_commands() {
         let ctx = Ctx::new();
-        let rows = rows(TopMenu::File, &ctx, view());
+        let rows = rows(TopMenu::File, &ctx);
         assert_eq!(
             labels_of(&rows),
             [
@@ -337,7 +308,7 @@ mod tests {
         let mut ctx = Ctx::new();
         ctx.recent.push(&temp("gone.bowshock"));
         ctx.recent.push(&real);
-        let all = rows(TopMenu::File, &ctx, view());
+        let all = rows(TopMenu::File, &ctx);
         std::fs::remove_file(&real).ok();
         let recents: Vec<&Item> =
             all.iter().skip_while(|r| !matches!(r, Row::Section("RECENT"))).filter_map(|r| if let Row::Item(i) = r { Some(&**i) } else { None }).collect();
@@ -350,7 +321,7 @@ mod tests {
     #[test]
     fn the_edit_menu_greys_what_cannot_run() {
         let mut ctx = Ctx::new();
-        let rows_now = |ctx: &Ctx| rows(TopMenu::Edit, ctx, view());
+        let rows_now = |ctx: &Ctx| rows(TopMenu::Edit, ctx);
         let r = rows_now(&ctx);
         assert_eq!(labels_of(&r).iter().filter(|l| *l != "|").count(), 7);
         assert!(message(&r, "Delete").is_none());
@@ -363,21 +334,22 @@ mod tests {
         assert!(message(&r, "Redo").is_none());
     }
 
-    /// The View menu: checks follow the mode, projection and inside view; the last two groups grey out outside Build.
+    /// The View menu holds only what the tabs and the viewport toolbar do not: no mode or render-mode rows, no marker switches
+    /// (CG and CP are always drawn), and the lanes comparison is a check mark that follows its state.
     #[test]
-    fn the_view_menu_checks_the_current_choices() {
+    fn the_view_menu_has_no_duplicates_of_the_toolbar() {
         let mut ctx = Ctx::new();
         let checked = |rows: &[Row]| -> Vec<String> {
             rows.iter().filter_map(|r| if let Row::Item(i) = r { i.checked.then(|| i.label.clone()) } else { None }).collect()
         };
-        let r = rows(TopMenu::View, &ctx, ViewChecks { projection: Projection::Profile, inside: InsideView::XRay });
-        assert_eq!(checked(&r), ["Build", "2D", "X-ray"]);
-        // CG and CP are always drawn: the menu has no switch for their markers.
-        assert!(!labels_of(&r).iter().any(|l| l.contains("marker")));
-        assert!(matches!(message(&r, "Cutaway"), Some(Message::Viewport(viewport::Message::InsideView(InsideView::Cutaway)))));
-        ctx.mode = Mode::Simulate;
-        let r = rows(TopMenu::View, &ctx, view());
-        assert!(message(&r, "Cutaway").is_none() && message(&r, "3D").is_none());
-        assert!(matches!(message(&r, "Analyze"), Some(Message::Mode(Mode::Analyze))));
+        let r = rows(TopMenu::View, &ctx);
+        let labels = labels_of(&r);
+        for gone in ["Build", "Simulate", "Analyze", "3D", "2D", "Solid", "Cutaway", "X-ray", "Exploded"] {
+            assert!(!labels.iter().any(|l| l == gone), "{gone} duplicates a toolbar control");
+        }
+        assert!(!labels.iter().any(|l| l.contains("marker")));
+        assert!(checked(&r).is_empty());
+        ctx.compare_configs = true;
+        assert_eq!(checked(&rows(TopMenu::View, &ctx)), ["Compare configurations in lanes"]);
     }
 }

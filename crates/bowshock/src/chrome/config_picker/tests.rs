@@ -501,23 +501,17 @@ fn editing_swaps_a_motor_in_place_keeping_the_id_the_name_and_the_other_slots() 
 }
 
 #[test]
-fn editing_renames_and_changes_the_delay_or_plug_without_touching_the_motor() {
+fn editing_renames_without_touching_the_motor_or_its_delay() {
     let mut app = App::new();
     let (base, first, _, _) = base_configuration(&mut app);
     let ctx = app.ctx_mut();
+    let before = ctx.doc.rocket().configuration(base).unwrap().slot(first).unwrap().clone();
     let mut picker = Picker::edit(ctx, base).unwrap();
     picker.update(Message::Name("  Windy  ".into()), ctx);
-    picker.update(Message::Delay(4.0), ctx);
     picker.update(Message::Apply, ctx);
     let slot = ctx.doc.rocket().configuration(base).unwrap().slot(first).unwrap().clone();
-    assert_eq!((ctx.doc.rocket().configuration(base).unwrap().name.as_str(), slot.delay), ("Windy", 4.0));
-
-    let mut picker = Picker::edit(ctx, base).unwrap();
-    picker.update(Message::Plugged(true), ctx);
-    picker.update(Message::Apply, ctx);
-    let plugged = ctx.doc.rocket().configuration(base).unwrap().slot(first).unwrap().clone();
-    assert!(plugged.is_plugged());
-    assert_eq!((plugged.motor, plugged.shipped), (slot.motor.clone(), slot.shipped));
+    assert_eq!(ctx.doc.rocket().configuration(base).unwrap().name, "Windy");
+    assert_eq!(slot, before, "the picker has no delay or plug control: the Inspector owns them");
 
     // An empty name goes back to being named after the motors.
     let mut picker = Picker::edit(ctx, base).unwrap();
@@ -590,4 +584,21 @@ fn a_staged_rocket_has_a_tab_per_stage_and_a_pick_for_each() {
 fn the_chooser_refuses_a_rocket_without_a_mount() {
     let app = App::new();
     assert!(Picker::open(app.ctx()).is_err());
+}
+
+#[test]
+fn ballast_is_edited_for_the_configuration_being_edited_and_undoes() {
+    let mut app = App::new();
+    let (base, _, _, _) = base_configuration(&mut app);
+    let ctx = app.ctx_mut();
+    let mut picker = Picker::edit(ctx, base).unwrap();
+    picker.update(Message::BallastMass(0.0), ctx);
+    assert!(ctx.doc.rocket().configuration(base).unwrap().ballast.is_none());
+    picker.update(Message::BallastMass(0.05), ctx);
+    let b = ctx.doc.rocket().configuration(base).unwrap().ballast.unwrap();
+    assert!((b.mass - 0.05).abs() < 1e-12 && b.station > 0.0, "the first ballast starts near the nose");
+    picker.update(Message::BallastStation(0.3), ctx);
+    assert!((ctx.doc.rocket().configuration(base).unwrap().ballast.unwrap().station - 0.3).abs() < 1e-12);
+    picker.update(Message::BallastMass(0.0), ctx);
+    assert!(ctx.doc.rocket().configuration(base).unwrap().ballast.is_none());
 }

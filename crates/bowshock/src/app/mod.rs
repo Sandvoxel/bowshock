@@ -324,7 +324,7 @@ impl App {
         // a menu or the part menu of a pick comes and goes above it.
         let mut layers: Vec<Element<'_, Message>> = vec![page.boxed()];
         layers.extend(self.chrome.overlay(ctx));
-        layers.extend(chrome::menu_overlay(ctx, chrome::ViewChecks { projection: self.viewport.projection(), inside: self.viewport.inside() }));
+        layers.extend(chrome::menu_overlay(ctx));
         layers.extend(chrome::run_toast(ctx));
         layers.extend(self.parts_bin.shelf().menu_layer(ctx).map(|e| e.map(Message::PartsBin).boxed()));
         layers.extend(import::view(ctx));

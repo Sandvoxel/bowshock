@@ -14,15 +14,14 @@
 //!   adds that site's results below the local ones. Picking one downloads its curve (on a worker thread), caches it in the user
 //!   motors directory and selects it like any other. Offline, the row says so and everything local keeps working.
 //! * **Detail.** The thrust curve ([`PlotView`](crate::widgets::plot::PlotView)), what the rocket does with the motor, the delay
-//!   (drilling an adjustable motor as the inspector does, with the optimum delay of the quick flight and a one-click suggestion,
-//!   or the plug) and the specs. Up to [`MAX_PINS`] rows can be pinned (`P`): their curves overlay and their numbers read side by
+//!   it goes in with (read-only: the Inspector edits delays) and the specs. Up to [`MAX_PINS`] rows can be pinned (`P`): their curves overlay and their numbers read side by
 //!   side.
 //! * **Keys.** Typing focuses the search; `↑` `↓` (and `PgUp` `PgDn`, `Home`, `End`) move the highlighted motor, `Enter` uses it,
 //!   `P` pins it, `Esc` cancels. A double click uses a row.
 //!
 //! The highlighted motor *is* the stage's pick: the footer's **Use motor** (a new configuration) or **Apply** (edit mode) writes it.
 //!
-//! Edit mode ([`Picker::edit`]) opens on an existing configuration: the table, delay and plug controls change that
+//! Edit mode ([`Picker::edit`]) opens on an existing configuration: the table changes that
 //! configuration's slots in place (its id, name, staging, recovery timing, ballast and every slot left alone stay), and the name
 //! field renames it. *Save as copy* applies the same changes to a duplicate instead, to make a variant.
 
@@ -130,10 +129,10 @@ pub enum Message {
     Select(usize),
     /// Pin the motor to compare, or unpin it.
     Pin(usize),
-    /// The ejection delay for the picked motor, seconds.
-    Delay(f64),
-    /// Plug the picked motor (no ejection charge), or give it its first listed delay back.
-    Plugged(bool),
+    /// Edit mode: the ballast mass of the configuration being edited, kg (zero removes it).
+    BallastMass(f64),
+    /// Edit mode: the station of that ballast from the nose tip, m.
+    BallastStation(f64),
     /// The name field: the configuration's name (empty: named after its motors).
     Name(String),
     /// Add the configuration.
@@ -740,15 +739,6 @@ impl Picker {
         def.map(Spec::of).unwrap_or_default()
     }
 
-    /// The delay element's supplied delay for the picked motor, when the configuration being edited already records one for
-    /// the same motor (what drilling is measured from).
-    fn shipped_of(&self, ctx: &Ctx, choice: Choice) -> Option<f64> {
-        let editing = self.editing.as_ref()?;
-        let slot = ctx.doc.rocket().configuration(editing.config)?.slot(self.mount(ctx)?.id)?;
-        let same = slot.motor.as_ref().and_then(|m| from_model::find_motor_index(ctx.physics.motors(), m)) == Some(choice.motor);
-        same.then_some(slot.shipped).flatten()
-    }
-
     /// Handles a chooser message.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Outcome {
         let mut relist = false;
@@ -830,15 +820,22 @@ impl Picker {
                 }
                 self.rebuild_curve(ctx);
             }
-            Message::Delay(delay) => {
-                if let Some(choice) = self.mount(ctx).and_then(|m| self.choices.get_mut(&m.id)) {
-                    choice.delay = delay;
+            Message::BallastMass(mass) => {
+                if let Some(config) = self.editing.as_ref().map(|e| e.config) {
+                    ctx.doc.edit("Edit ballast", |r| {
+                        // The first ballast goes in the nose, where it helps stability most.
+                        let station = r.configuration(config).and_then(|c| c.ballast).map_or(0.1 * r.length(), |b| b.station);
+                        let _ = r.set_ballast(config, Some(bowshock_model::Ballast { mass, station }));
+                    });
                 }
             }
-            Message::Plugged(plugged) => {
-                let motors = &ctx.physics.motors().motors;
-                if let Some(choice) = self.mount(ctx).and_then(|m| self.choices.get_mut(&m.id)) {
-                    choice.delay = if plugged { f64::INFINITY } else { motors[choice.motor].delays.first().copied().unwrap_or(0.0) };
+            Message::BallastStation(station) => {
+                if let Some(config) = self.editing.as_ref().map(|e| e.config) {
+                    ctx.doc.edit("Move ballast", |r| {
+                        if let Some(b) = r.configuration(config).and_then(|c| c.ballast) {
+                            let _ = r.set_ballast(config, Some(bowshock_model::Ballast { station, ..b }));
+                        }
+                    });
                 }
             }
             Message::Name(name) => self.name = name,

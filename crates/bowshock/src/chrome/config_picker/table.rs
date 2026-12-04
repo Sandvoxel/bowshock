@@ -47,9 +47,14 @@ fn err(t: &Tokens) -> iced::Color {
     t.err
 }
 
-/// A small outlined value: an out-of-range number.
-fn chip<'a>(label: String, pick: fn(&Tokens) -> iced::Color) -> Element<'a, Message> {
-    container(text(label).font(MONO).size(NUM_SIZE).wrapping(iced::widget::text::Wrapping::None)).padding([1.0, 4.0]).style(theme::outlined(pick)).boxed()
+/// A value in the table: ink when it is in range, the warning or error colour when it is not (no box, so a column of
+/// out-of-range values stays quiet).
+fn tinted<'a>(label: String, pick: Option<fn(&Tokens) -> iced::Color>) -> Element<'a, Message> {
+    let t = text(label).font(MONO).size(NUM_SIZE).wrapping(iced::widget::text::Wrapping::None);
+    match pick {
+        Some(pick) => t.style(theme::colored(pick)).boxed(),
+        None => t.style(theme::ink).boxed(),
+    }
 }
 
 /// The table: heads over a scrolling list.
@@ -266,17 +271,14 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
             let apogee = cell(format!("{} {}", coarse(q.apogee, Quantity::Altitude, units), symbol(Quantity::Altitude, units)), W_APOGEE, false);
             let speed = format!("{} {}", rail_speed(q.rail_exit, units), symbol(Quantity::Velocity, units));
             let rail: Element<'a, Message> = if q.rail_exit <= 0.0 {
-                chip("no exit".to_string(), err)
+                tinted("no exit".to_string(), Some(err))
             } else if q.rail_exit < MIN_RAIL_EXIT {
-                chip(speed, warn)
+                tinted(speed, Some(warn))
             } else {
-                text(speed).font(MONO).size(NUM_SIZE).style(theme::ink).wrapping(iced::widget::text::Wrapping::None).boxed()
+                tinted(speed, None)
             };
             let margin = format!("{} cal", number(q.stability, 1));
-            let stability: Element<'a, Message> = match margin_chip(bands, q.stability) {
-                Some(pick) => chip(margin, pick),
-                None => text(margin).font(MONO).size(NUM_SIZE).style(theme::ink).wrapping(iced::widget::text::Wrapping::None).boxed(),
-            };
+            let stability = tinted(margin, margin_chip(bands, q.stability));
             row![apogee, container(rail).width(W_RAIL), container(stability).width(W_STAB)].align_y(Center).boxed()
         }
     }

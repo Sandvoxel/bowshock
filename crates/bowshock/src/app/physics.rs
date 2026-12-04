@@ -441,6 +441,22 @@ impl Physics {
         self.liftoff.as_ref().err()
     }
 
+    /// Why the active configuration cannot be flown, in words for a disabled Run control; `None` when it can.
+    pub fn cannot_fly(&self, rocket: &Rocket) -> Option<&'static str> {
+        if rocket.parts().is_empty() {
+            return Some("Add parts to fly");
+        }
+        match &self.liftoff {
+            Err(BridgeError::UnknownMotor(_)) => return Some("Cannot fly: a motor is not in the motor database"),
+            Err(_) => return Some("Cannot fly: the rocket cannot be built"),
+            Ok(_) => {}
+        }
+        if rocket.active_configuration().motors.iter().all(|s| s.motor.is_none()) {
+            return Some("Cannot fly: no motor in this configuration");
+        }
+        None
+    }
+
     /// The flight of the document the health chips and the status strip judge against; `None` when the rocket cannot fly.
     pub fn flight(&self) -> Option<Rc<Flight>> {
         self.flight.clone()
@@ -567,6 +583,28 @@ mod tests {
         assert!(physics.warnings().iter().any(|w| w.level == Level::Ok));
         assert!(physics.issues().count() >= 2 && physics.issues().all(|w| w.level != Level::Ok));
         assert_eq!(physics.worst(), Level::Warn);
+    }
+
+    /// An unstable rocket counts its stability error among the issues, on top of whatever the flight flags.
+    #[test]
+    fn an_unstable_margin_is_an_issue() {
+        let mut physics = Physics::new();
+        let mut rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
+        rocket.remove_radial(fins);
+        physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false);
+        let after: Vec<String> = physics.issues().filter(|w| w.level == Level::Err).map(|w| w.message.clone()).collect();
+        assert!(after.iter().any(|m| m.starts_with("Unstable")), "{after:?}");
+    }
+
+    #[test]
+    fn a_rocket_without_a_motor_cannot_fly() {
+        let mut physics = Physics::new();
+        let rocket = finned();
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        assert_eq!(physics.cannot_fly(&rocket), Some("Cannot fly: no motor in this configuration"));
+        assert_eq!(physics.cannot_fly(&Rocket::default()), Some("Add parts to fly"));
     }
 
     const CUSTOM: &str = "; my own motor\nZ99 54 300 0 0.2 0.35 XX\n   0.1 100\n   1.0 80\n   2.0 0\n";
