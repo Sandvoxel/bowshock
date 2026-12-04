@@ -11,7 +11,7 @@ use bowshock_model::{Finish, InternalKind, MaterialId, PartId, PartKind, RadialK
 use serde::{Deserialize, Serialize};
 
 use super::items::{self, Zone};
-use crate::app::{Ctx, Selection};
+use crate::app::{drag, Ctx, Selection};
 
 /// An axial part of a preset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,6 +179,7 @@ impl Preset {
         rocket.set_material(id, spec.material);
         rocket.set_finish(id, spec.finish);
         rocket.set_thickness(id, spec.thickness);
+        drag::number_new(rocket, id);
         Some(id)
     }
 
@@ -194,6 +195,7 @@ impl Preset {
             let offset = if spec.from_aft { len - spec.kind.extent() - spec.offset } else { spec.offset };
             if let Ok(id) = r.attach_radial(host, offset, spec.angle, spec.count, spec.kind.clone()) {
                 r.set_material(id, spec.material);
+                drag::number_new(r, id);
                 head = head.or(Some(id));
             }
         }
@@ -205,6 +207,7 @@ impl Preset {
             if let Ok(id) = r.attach_internal(host, offset, kind) {
                 r.set_name(id, spec.name.clone());
                 r.set_material(id, spec.material);
+                drag::number_new(r, id);
                 head = head.or(Some(id));
             }
         }

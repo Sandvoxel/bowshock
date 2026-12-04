@@ -422,11 +422,12 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     assert_eq!(app.ctx.doc.undo_label(), Some("Group"));
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 2, "grouped again: a new definition");
 
-    // A part from the bin released over the shelf is deleted (discarded): the shelf and the list are one zone for it.
+    // A part from the bin released over the shelf is discarded, with no cue: only a part picked up off the rocket is told what the
+    // bin does to it.
     over_shelf(&mut app, true);
     let rocket_now = rocket(&app);
     drag::start_axial(&mut app.ctx, 5, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
+    assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
     app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &rocket_now);
     over_shelf(&mut app, false);

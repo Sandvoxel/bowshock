@@ -172,23 +172,23 @@ fn pulling_a_fin_set_free_hands_it_the_symmetry_selection_without_pressing_anyth
 }
 
 #[test]
-fn the_symmetry_footer_and_x_recount_a_selected_fin_set_in_place() {
+fn the_symmetry_footer_and_x_set_the_count_of_the_next_part_and_leave_a_placed_fin_set_alone() {
     let (mut app, [_, tube, _]) = app();
     let fins = finned(&mut app, tube, 0.1);
-    let before = app.ctx.doc.rocket().radial(fins).unwrap().clone();
+    let before = app.ctx.doc.rocket().clone();
     app.ctx.selection = Selection::Part(fins);
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
-    let after = app.ctx.doc.rocket().radial(fins).unwrap().clone();
-    assert_eq!((after.count, after.offset, after.parent), (4, before.offset, before.parent));
+    assert_eq!(app.ctx.drag.symmetry, 4);
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
-    assert_eq!(app.ctx.doc.rocket().radial(fins).unwrap().count, 6);
-    app.update(Message::Undo);
-    app.update(Message::Undo);
-    assert_eq!(app.ctx.doc.rocket().radial(fins).unwrap().count, 3);
+    assert_eq!(app.ctx.drag.symmetry, 6);
+    assert_eq!(app.ctx.doc.rocket(), &before, "the placed set keeps its own count: that is the Inspector's");
+    // The next fin set from the bin takes the count.
+    let id = parts_bin::items::attach_radial(&mut app.ctx, "Trapezoidal fins", parts_bin::radial_catalogue().remove(0).1).unwrap();
+    assert_eq!(app.ctx.doc.rocket().radial(id).unwrap().count, 6);
 }
 
 #[test]
-fn the_angle_snap_footer_rounds_a_selected_fin_set_in_one_undo_step() {
+fn the_angle_snap_footer_is_the_snap_of_the_next_placement_and_turns_nothing_placed() {
     let (mut app, [_, tube, _]) = app();
     let fins = finned(&mut app, tube, 0.1);
     let off = 20f64.to_radians();
@@ -197,11 +197,8 @@ fn the_angle_snap_footer_rounds_a_selected_fin_set_in_one_undo_step() {
         r.move_radial(fins, tube, offset, off).unwrap();
     });
     app.ctx.selection = Selection::Part(fins);
-    app.update(Message::PartsBin(parts_bin::Message::AngleSnap(0)));
-    assert!((app.ctx.doc.rocket().radial(fins).unwrap().angle - off).abs() < 1e-9);
     app.update(Message::PartsBin(parts_bin::Message::AngleSnap(15)));
-    assert!((app.ctx.doc.rocket().radial(fins).unwrap().angle.to_degrees() - 15.0).abs() < 1e-6);
-    app.update(Message::Undo);
+    assert_eq!(app.ctx.drag.angle_snap, 15);
     assert!((app.ctx.doc.rocket().radial(fins).unwrap().angle - off).abs() < 1e-9);
 }
 

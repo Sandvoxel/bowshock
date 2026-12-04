@@ -1,11 +1,13 @@
 //! Station Lanes: the column beside the viewport that lines every part up with the model by station (design/components/
 //! StationLanes), upright like the rocket: the nose at the top, stations running down. One lane (a column) per system, every part
-//! a bar at its real position, CG/CP through all of them.
+//! a bar at its real position, the CG and CP through all of them and as markers in the foot. Nothing is labelled at rest: hovering
+//! names a part, a joint, the CG, the CP or the margin (with its numbers) and the selection's name stands above the nose. The
+//! panel is blank until the rocket has a part.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
 //! [`State::update`], [`State::view`] and [`State::on_key`] with the shared [`Ctx`]. Layout of the module:
 //!
-//! * `scene`: the rocket as bars in stations (sub-rows, stages, mass profile, drag-free data, unit-tested);
+//! * `scene`: the rocket as bars in stations (sub-rows, stages, mass profile, what a hover says of a bar, unit-tested);
 //! * `geometry`: stations to pixels (fit, zoom/pan), ruler ticks, hit-testing, all in lane space (the panel on its side);
 //! * `pen`: the transposition from lane space to the upright screen;
 //! * `edit`: the document edits (move, resize, landing targets, snapping);
@@ -19,7 +21,6 @@
 
 mod canvas;
 mod edit;
-mod filter;
 mod geometry;
 mod menu;
 mod pen;
@@ -49,7 +50,7 @@ pub use scene::BarKey;
 use scene::{Inputs, Marks, OtherCg, Scene};
 
 /// The lanes pane's width when the Build screen opens (the user can drag it).
-pub const DEFAULT_W: f32 = 250.0;
+pub const DEFAULT_W: f32 = 160.0;
 
 /// Station Lanes' messages.
 #[derive(Debug, Clone)]
@@ -119,8 +120,6 @@ pub enum Message {
     },
     /// An entry of the add menu.
     Add(usize),
-    /// A click on a legend entry: hides or shows that system (`true`: a double-click or Shift held, show only it).
-    Legend(System, bool),
     /// `L`: collapse to the ruler / expand.
     ToggleCollapsed,
     /// `M`: pin the mass shading.
@@ -139,8 +138,6 @@ struct OtherCache {
 pub struct State {
     collapsed: bool,
     pinned: bool,
-    /// Which systems the legend has hidden.
-    filter: filter::Filter,
     /// What the lanes show: the user's zoom and pan of the whole-rocket fit, or the stretch of the rocket the viewport shows.
     framing: Framing,
     /// The viewport's camera and size the lanes last followed ([`State::follow`]).
@@ -210,13 +207,6 @@ impl State {
             Message::Add(index) => {
                 if let Some(open) = self.menu.take() {
                     menu::add(ctx, open.system, open.station, index);
-                }
-            }
-            Message::Legend(system, solo) => {
-                if solo {
-                    self.filter.solo(system);
-                } else {
-                    self.filter.toggle(system);
                 }
             }
             Message::ToggleCollapsed => self.collapsed = !self.collapsed,
@@ -317,10 +307,8 @@ impl State {
             selection: ctx.selection,
             parts: ctx.selected_parts(),
             flash: ctx.flash_levels().map(|(id, level, _)| (id, level)),
-            show: (ctx.show_cg, ctx.show_cp),
             carry,
             pinned: self.pinned,
-            filter: self.filter,
             collapsed: self.collapsed,
             lane_h: geometry::TRACK_H,
             drive_modifiers: ctx.env.drive_modifiers,
@@ -342,7 +330,16 @@ fn carry_of(ctx: &Ctx) -> Option<Carry> {
     let margin = ctx.shown().now.map(|b| b.margin_cal).filter(|_| drag.landing().is_some());
     if let Some(d) = &drag.axial {
         let landing = d.snap.and_then(|n| rocket.stations().get(n).copied());
-        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.length(), mount: false, landing, margin, rail: None, aims: Vec::new() });
+        return Some(Carry {
+            name: d.name.to_string(),
+            system: d.kind.system(),
+            extent: d.kind.length(),
+            mount: false,
+            landing,
+            margin,
+            rail: None,
+            aims: Vec::new(),
+        });
     }
     if let Some(d) = &drag.radial {
         let landing = d.target.and_then(|t| Some(rocket.part_station(t.parent)? + t.offset));
@@ -352,7 +349,16 @@ fn carry_of(ctx: &Ctx) -> Option<Carry> {
     if let Some(d) = &drag.internal {
         let landing = d.target.and_then(|t| Some(rocket.part_station(t.parent)? + t.offset));
         let mount = matches!(d.kind, bowshock_model::InternalKind::InnerTube { .. });
-        return Some(Carry { name: d.name.to_string(), system: d.kind.system(), extent: d.kind.extent(), mount, landing, margin, rail: None, aims: Vec::new() });
+        return Some(Carry {
+            name: d.name.to_string(),
+            system: d.kind.system(),
+            extent: d.kind.extent(),
+            mount,
+            landing,
+            margin,
+            rail: None,
+            aims: Vec::new(),
+        });
     }
     None
 }

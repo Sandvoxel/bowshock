@@ -237,10 +237,11 @@ fn a_click_on_a_bin_row_picks_the_part_up_and_a_click_on_the_bin_puts_it_back() 
     let (mut app, _) = app();
     click_mode(&mut app);
     let before = app.ctx.doc.rocket().clone();
-    let row = parts_bin::RowId::new(parts_bin::Category::Airframe, 5);
+    let tube_row = parts_bin::items::airframe_row("Body tube");
+    let row = parts_bin::RowId::new(parts_bin::Category::Airframe, tube_row);
     app.update(Message::PartsBin(parts_bin::Message::RowPress(row)));
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.row == Some(5) && d.origin.is_none()));
+    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.row == Some(tube_row) && d.origin.is_none()));
     app.update(Message::Released);
     assert!(app.ctx.drag.axial.is_some(), "the second report of the same release changes nothing");
     assert_eq!(app.ctx.doc.rocket(), &before);
@@ -386,15 +387,16 @@ fn the_bin_shows_what_letting_go_there_does() {
     // Nothing in hand: no cue.
     over_bin(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
-    // From the bin: delete too (letting go anywhere in the bin discards it). Picked up off the rocket: delete.
+    // From the bin: no cue (letting go on the bin only puts it back). Picked up off the rocket: delete, over the bin only.
     tube_row(&mut app);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
-    over_bin(&mut app, false);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "only over the bin");
+    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "a part from the bin is not told it is deleted");
     app.update(Message::Cancel);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     over_bin(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
+    over_bin(&mut app, false);
+    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "only over the bin");
+    over_bin(&mut app, true);
     assert_eq!(parts_bin::DROP_TO_DELETE, "Drop to delete");
 }
 
@@ -420,4 +422,54 @@ fn the_snap_is_decided_again_when_the_view_changes_under_a_cursor_that_has_not_m
     land(&mut app, Vp::Zoom { factor: 2.0, offset: iced::Vector::new(0.0, 0.0) });
     app.sync();
     assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(Some(3)));
+}
+
+#[test]
+fn a_part_dropped_from_the_bin_is_selected_and_a_second_one_of_its_name_is_numbered() {
+    let (mut app, [_, tube, _]) = app();
+    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
+    app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let row = parts_bin::items::airframe_row("Body tube");
+    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
+    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    vp(&mut app, Vp::SnapNode(Some(2)));
+    vp(&mut app, Vp::DropAxial);
+    let dropped = app.ctx.doc.rocket().parts()[2].id;
+    assert_ne!(dropped, tube);
+    assert_eq!(app.ctx.selection, Selection::Part(dropped), "the new part is selected where it landed");
+    let names: Vec<String> = app.ctx.doc.rocket().parts().iter().map(|p| p.display_name()).collect();
+    assert_eq!(names, ["Nose cone", "Body tube", "Body tube 2", "Boattail"], "the second tube is numbered, the first keeps its name");
+    // A part moved (picked up and put back) keeps what it was called.
+    vp(&mut app, Vp::Grab(Pick::Axial(dropped)));
+    vp(&mut app, Vp::SnapNode(Some(2)));
+    vp(&mut app, Vp::DropAxial);
+    assert_eq!(app.ctx.doc.rocket().part(dropped).map(|p| p.display_name()).as_deref(), Some("Body tube 2"));
+    // A third takes the next number; a click adds numbered too.
+    assert!(drag::place(&mut app.ctx, 1, TUBE));
+    let names: Vec<String> = app.ctx.doc.rocket().parts().iter().map(|p| p.display_name()).collect();
+    assert!(names.iter().any(|n| n == "Body tube 3"), "{names:?}");
+}
+
+#[test]
+fn fins_and_rings_added_from_the_bin_are_numbered_too() {
+    let (mut app, [_, tube, _]) = app();
+    let fins = parts_bin::radial_catalogue().remove(0);
+    let first = parts_bin::items::attach_radial(&mut app.ctx, fins.0, fins.1.clone()).unwrap();
+    let second = parts_bin::items::attach_radial(&mut app.ctx, fins.0, fins.1).unwrap();
+    let r = app.ctx.doc.rocket();
+    assert_eq!((r.radial(first).unwrap().display_name().as_str(), r.radial(second).unwrap().display_name().as_str()), ("Fin set", "Fin set 2"));
+    let bulkhead = parts_bin::internal_catalogue().into_iter().find(|(n, _)| *n == "Bulkhead").unwrap();
+    app.ctx.selection = Selection::Part(tube);
+    let a = parts_bin::items::attach_internal(&mut app.ctx, bulkhead.0, bulkhead.1.clone()).unwrap();
+    let b = parts_bin::items::attach_internal(&mut app.ctx, bulkhead.0, bulkhead.1).unwrap();
+    let r = app.ctx.doc.rocket();
+    assert_eq!((r.internal(a).unwrap().display_name().as_str(), r.internal(b).unwrap().display_name().as_str()), ("Bulkhead", "Bulkhead 2"));
+}
+
+#[test]
+fn the_bin_lists_one_nose_cone() {
+    let items = parts_bin::airframe_items();
+    let noses = items.iter().filter(|i| matches!(i, parts_bin::items::Item::Axial(_, PartKind::NoseCone { .. }))).count();
+    assert_eq!(noses, 1, "the shape is the Inspector's dropdown, not a row each");
+    assert_eq!(parts_bin::items::airframe_row("Nose cone"), 0);
 }
