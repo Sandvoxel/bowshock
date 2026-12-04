@@ -21,7 +21,7 @@ app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, bu
 app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
 app/motor_fetch.rs       after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
 app/ui.rs                shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
-chrome/                  top bar, status strip, config menu, issues list, motor chooser (State + Message)
+chrome/                  top bar (title = the rename path, one Run control), status strip (Config, Phase on a staged rocket, Mass, Stability; error and warning chips), config menu, Run menu, motor chooser (State + Message)
 chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu`, `Ctx::menu`, `app::Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
 chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
 build/mod.rs             Build screen composition (pane_grid) only
@@ -158,13 +158,13 @@ Cmd/Ctrl-click in the viewport (`viewport::Message::Toggle`) and in Station Lane
 one and a single `N PARTS` tag and **no handles** (a handle edits one part's dimension; the kit has no multi-handle gesture), the
 lanes bracket every selected bar, the inspector (`build/inspector/multi.rs`) shows only the fields all of them share (the same
 `Dim`, material kind, finish, mass override; a mixed value is empty with a `—` placeholder, `UnitInput::mixed`) and a typed value
-sets every part as one undo step, Delete removes all of them as one step, and the status strip's `SELECTED` sums their mass.
+sets every part as one undo step and Delete removes all of them as one step.
 
 ## Status strip while dragging (`app/live.rs`)
 
 A handle drag, a lane move/resize, a carried part or a scrubbed field is *live* while the document's drag or merged-edit run is
 open (`Document::editing_live`, closed by the release). The balance before the first change is the baseline; each readout of the
-strip whose value differs from it (`ctx.changing()`) is drawn `ink` at weight 600 (`status::readout_live` and friends) until the
+strip whose value differs from it (`ctx.changing()`: MASS and the margin) is drawn `ink` at weight 600 (`status::readout_live` and friends) until the
 release.
 
 ## Symmetry groups (design/components/Symmetry)
@@ -261,6 +261,15 @@ drives one drag as `Edit::Begin`, `Dim`/`Vertex`..., `End` (one undo step; `Canc
 `chrome::top_bar(ctx)` and `chrome::status_strip(&chrome_state, ctx)` return `Element<app::Message>`; menus and the chooser
 are `chrome::State::overlay(ctx)`. The strip formats everything with `ctx.units`. Chrome-only state (open menu, rename
 buffer, chooser, what the chooser remembers between openings) is `chrome::State`; its messages are `chrome::Message`.
+
+The strip has three values, one home each: CONFIG (opens the menu), MASS and STAB (the gauge and the margin); a staged rocket has the
+PHASE switch right after CONFIG whatever is selected. CG and CP are the markers on the rocket and in the lanes; their numbers (and the
+margin, and what the numbers are measured at) are the tooltip of the STAB cell. Errors and warnings are two `widgets::issue_chip`s on
+the right (hover lists the issues, a click selects the cause's part, going to Build if need be); a rocket with no parts shows none, and
+an OpenRocket import's notes are a neutral chip that lists them. A transient notice (`ctx.notify`) is drawn in the error colour when it
+reports a failure, and not at all once its time has run out. The top-bar title is the one place to rename the rocket (an inline field
+on `Rocket::name`; typing is one undo step); the Run button is the one Run control (see `top_bar.rs`), with a caret only when the Run
+menu has a row (two or more flights or configurations).
 
 The motor chooser is the module `chrome/config_picker/` (`Picker`, `Message`, `Outcome`, `Effect`): `mod.rs` holds the state,
 `update` and the document edits (add, apply in place, save as copy); `view.rs` is the modal (about 80 % of the window, within a

@@ -1,6 +1,8 @@
 //! The run toast: what the last background run did, under the top bar's right end, while the screen on show is not Simulate
 //! (which shows the results itself). It is not modal: no scrim, only the panel takes clicks.
 
+use std::time::Instant;
+
 use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{Center, Element, Fill, Padding, Widget};
@@ -20,10 +22,12 @@ const MAX_ROWS: usize = 4;
 /// The mono size of a flight's numbers.
 const STATS_SIZE: f32 = 11.5;
 
-/// The toast layer, when there is a report to show and the screen is not Simulate.
+/// The toast layer, when there is a report to show and the screen is not Simulate. A finished report that has outlived its time is
+/// not drawn even if the frame clock that clears it has not ticked (it stops while nothing animates), so a stale toast never
+/// covers the panel of another screen.
 pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, app::Message>> {
     let report = ctx.run.as_ref()?;
-    if ctx.mode == Mode::Simulate {
+    if ctx.mode == Mode::Simulate || report.until.is_some_and(|until| Instant::now() >= until) {
         return None;
     }
     let panel = container(mouse_area(content(report, ctx)).on_press(app::Message::Chrome(ChromeMessage::Nothing))).width(TOAST_W).style(theme::overlay);

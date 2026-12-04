@@ -1,5 +1,6 @@
 //! The window chrome shared by every mode: the [`top_bar`], the [`status_strip`] and the overlays that open from them (the
-//! configuration menu over the foot of the parts bin, the issues list over the strip's right end, the motor chooser modal).
+//! configuration menu over the foot of the parts bin, the import notes over the strip's right end, the Run menu, the motor chooser
+//! modal).
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the chrome's own state (which menu is open, the rename buffer, the
 //! picker), [`Message`] its messages; the top bar's buttons send `app::Message` directly (undo, mode, run, the File / Edit / View
@@ -15,7 +16,7 @@ mod tests;
 mod top_bar;
 
 use bowshock_model::{ConfigId, PartId};
-use bowshock_sim::from_model::{Level, Phase};
+use bowshock_sim::from_model::Phase;
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
@@ -24,6 +25,7 @@ use crate::theme::{self, MONO};
 use crate::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
 use crate::units::Quantity;
 use crate::widgets::glyph::{self, Mark, Tone};
+use crate::widgets::tip::Tip;
 pub use menu_bar::{overlay as menu_overlay, TopMenu, ViewChecks};
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
@@ -56,9 +58,9 @@ enum Menu {
 pub enum Message {
     /// The CONFIG cell: open or close the configuration menu.
     ToggleConfigMenu,
-    /// The warnings chip: open or close the issues list.
+    /// The import-notes chip: open or close the list of notes.
     ToggleIssues,
-    /// The Simulate button's caret: open or close its menu.
+    /// The Run button's caret: open or close its menu.
     ToggleRunMenu,
     /// "Run selected flights" in that menu.
     RunSelected,
@@ -87,14 +89,15 @@ pub enum Message {
     NewConfiguration,
     /// The Phase switch.
     Phase(Phase),
-    /// A line of the issues list was clicked: select the part it is about and, when the warning names one, its field.
+    /// An issue chip was clicked: select the part the first listed cause is about (the screen goes to Build for it) and, when the
+    /// warning names one, its field.
     SelectIssue(Option<PartId>, Option<bowshock_model::Dim>),
     /// A message of the motor picker.
     Picker(config_picker::Message),
-    /// The CG cell: show or hide the CG marker in the viewport and lanes.
-    ToggleCg,
-    /// The CP cell: show or hide the CP marker in the viewport and lanes.
-    ToggleCp,
+    /// The top-bar title was edited: the rocket's name, one undo step for the whole edit.
+    RenameRocket(String),
+    /// Enter in the title: the edit is done.
+    TitleDone,
     /// The files chosen in the "Load .eng / .rse…" dialog (empty when it was cancelled).
     MotorFiles(Vec<std::path::PathBuf>),
     /// Swallows a press (so clicking inside a modal panel does not close it).
@@ -201,7 +204,8 @@ impl State {
                 let rocket = ctx.doc.rocket();
                 self.rename = Some(rocket.configuration_name(rocket.active_config_id()).unwrap_or_default());
                 self.menu = Menu::Config;
-                return iced::widget::operation::focus(RENAME_ID);
+                // The whole name is selected, so typing replaces it (rather than being put in front of it).
+                return Task::batch([iced::widget::operation::focus(RENAME_ID), iced::widget::operation::text_input::select_all(RENAME_ID)]);
             }
             Message::RenameInput(name) => self.rename = Some(name),
             Message::CommitRename => {
@@ -222,6 +226,14 @@ impl State {
                 self.dismiss();
                 if let Some(id) = part {
                     ctx.selection = Selection::Part(id);
+                    // The part and its fields are in Build.
+                    if ctx.mode != app::Mode::Build {
+                        let to_build = Task::done(app::Message::Mode(app::Mode::Build));
+                        return match field {
+                            Some(dim) => Task::batch([to_build, Task::done(app::Message::Inspector(crate::build::inspector::Message::Focus(dim)))]),
+                            None => to_build,
+                        };
+                    }
                     // The inspector scrolls to the field that fixes the warning and focuses it, once it shows the part.
                     if let Some(dim) = field {
                         return Task::done(app::Message::Inspector(crate::build::inspector::Message::Focus(dim)));
@@ -248,8 +260,8 @@ impl State {
                     }
                 }
             }
-            Message::ToggleCg => ctx.show_cg = !ctx.show_cg,
-            Message::ToggleCp => ctx.show_cp = !ctx.show_cp,
+            Message::RenameRocket(name) => ctx.doc.edit_merging("Rename rocket", "rename-rocket", |r| r.name = name),
+            Message::TitleDone => ctx.doc.seal(),
             Message::Nothing => {}
         }
         Task::none()
@@ -270,23 +282,25 @@ impl State {
         Some(overlay.map(app::Message::Chrome).boxed())
     }
 
-    /// The configuration menu: one row per configuration (name, margin), then the commands. It opens upward from the CONFIG
-    /// cell, as wide as the parts bin.
+    /// The configuration menu: one row per configuration (name, and its margin once there is more than one to tell apart), then the
+    /// commands. It opens upward from the CONFIG cell, as wide as the parts bin. Shortcuts are in the tooltips, not in the rows.
     fn config_menu<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
         let active = rocket.active_config_id();
         let bands = rocket.stability_bands();
+        let several = rocket.configurations().len() > 1;
         let mut rows = column![];
         for config in rocket.configurations() {
             let id = config.id;
             let name = rocket.configuration_name(id).unwrap_or_default();
-            let margin: Element<'a, Message> = match ctx.physics.config_margin(id) {
+            // The margin of the only configuration is the strip's stability: it is shown here only to compare.
+            let margin: Element<'a, Message> = match ctx.physics.config_margin(id).filter(|_| several) {
                 Some(m) => text(format!("{m:.2} cal"))
                     .font(MONO)
                     .size(MENU_HINT)
                     .style(move |t: &Theme| text::Style { color: Some(config_picker::margin_color(theme::tokens(t), bands, m)), selection: None })
                     .boxed(),
-                None => text("—").font(MONO).size(MENU_HINT).style(theme::faint).boxed(),
+                None => Space::new().boxed(),
             };
             let current = id == active;
             let ballast: Element<'a, Message> = match config.ballast {
@@ -305,12 +319,14 @@ impl State {
             rows = rows.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
         }
 
-        let command = |label: &'static str, hint: &'static str, accent: bool, message: Message| -> Element<'a, Message> {
-            let line = row![text(label).size(MENU_SIZE), Space::new().width(Fill), text(hint).font(MONO).size(MENU_HINT).style(theme::muted)].align_y(Center);
+        // One command row: the label, a check mark at the end when `checked` is `Some(true)`, the shortcut in a tooltip.
+        let command = |label: &'static str, tip: &'static str, accent: bool, checked: Option<bool>, message: Message| -> Element<'a, Message> {
+            let mark: Element<'a, Message> = if checked == Some(true) { glyph::icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };
+            let line = row![text(label).size(MENU_SIZE), Space::new().width(Fill), mark].align_y(Center);
             let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, accent)).on_press(message);
+            let item = Tip::text(tip).over(item.boxed(), iced::widget::tooltip::Position::Right);
             column![item, container(Space::new()).width(Fill).height(1).style(theme::hairline)].boxed()
         };
-        let compare = if ctx.compare_configs { "on" } else { "off" };
         let renaming: Element<'a, Message> = match &self.rename {
             Some(name) => container(
                 text_input("Configuration name", name)
@@ -323,35 +339,61 @@ impl State {
             )
             .padding([SPACE_1, SPACE_3])
             .boxed(),
-            None => command("Rename…", "F2", false, Message::BeginRename),
+            None => command("Rename…", "Rename this configuration  F2", false, None, Message::BeginRename),
         };
-        let menu = column![
+        let new_tip = if cfg!(target_os = "macos") { "Pick motors for a new configuration  ⌘L" } else { "Pick motors for a new configuration  Ctrl+L" };
+        let mut menu = column![
             rows,
-            command("New configuration…", if cfg!(target_os = "macos") { "⌘L" } else { "Ctrl L" }, true, Message::NewConfiguration),
-            command("Duplicate current", "", false, Message::DuplicateConfig),
+            command("New configuration…", new_tip, true, None, Message::NewConfiguration),
+            command("Duplicate current", "Copy this configuration's motors and timing", false, None, Message::DuplicateConfig),
             renaming,
-            command("Compare all in lanes", compare, false, Message::ToggleCompare),
         ];
+        // Drawing every configuration's motor and CG in the lanes only means something with two or more.
+        if several {
+            menu = menu.push(command(
+                "Compare all in lanes",
+                "Draw every configuration's motor and CG in the lanes",
+                false,
+                Some(ctx.compare_configs),
+                Message::ToggleCompare,
+            ));
+        }
         let panel = container(mouse_area(menu).on_press(Message::Nothing)).width(RAIL_W + BIN_W).style(theme::overlay);
         floating(panel.boxed(), Anchor::BottomLeft)
     }
 }
 
-/// The Simulate button's menu: fly the selected flights, or one flight per configuration (ConfigPicker, "In other modes"). It
-/// hangs from the top bar's right end.
+/// The Run button's menu: the commands that only make sense with more than one flight or configuration. It hangs from the top bar's
+/// right end. [`run_menu_wanted`] says whether there is anything to put in it (the button has no caret otherwise).
 fn run_menu<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
-    let count = ctx.doc.rocket().configurations().len();
-    let item = |label: &'static str, hint: String, message: Message| -> Element<'a, Message> {
-        let line = row![text(label).size(MENU_SIZE), Space::new().width(Fill), text(hint).font(MONO).size(MENU_HINT).style(theme::muted)].align_y(Center);
+    let item = |label: &'static str, message: Message| -> Element<'a, Message> {
+        let line = row![text(label).size(MENU_SIZE)].align_y(Center);
         let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, false)).on_press(message);
         column![item, container(Space::new()).width(Fill).height(1).style(theme::hairline)].boxed()
     };
-    let menu = column![
-        item("Run selected flights", String::new(), Message::RunSelected),
-        item("One flight per configuration", format!("{count}"), Message::RunPerConfiguration),
-    ];
+    let (flights, configs) = run_menu_counts(ctx);
+    let mut menu = column![];
+    if flights >= 2 {
+        menu = menu.push(item("Run selected flights", Message::RunSelected));
+    }
+    if configs >= 2 {
+        menu = menu.push(item("One flight per configuration", Message::RunPerConfiguration));
+    }
     let panel = container(mouse_area(menu).on_press(Message::Nothing)).width(RUN_MENU_W).style(theme::overlay);
     floating(panel.boxed(), Anchor::TopRight)
+}
+
+/// How many flights and configurations the rocket has: the Run menu offers *Run selected flights* from two flights and *One flight
+/// per configuration* from two configurations.
+fn run_menu_counts(ctx: &Ctx) -> (usize, usize) {
+    let rocket = ctx.doc.rocket();
+    (rocket.flights().len(), rocket.configurations().len())
+}
+
+/// Whether the Run menu has a row (the top bar draws the caret only then).
+pub(crate) fn run_menu_wanted(ctx: &Ctx) -> bool {
+    let (flights, configs) = run_menu_counts(ctx);
+    flights >= 2 || configs >= 2
 }
 
 /// Where an overlay panel sits: above the status strip, or below the top bar.
@@ -394,30 +436,16 @@ fn menu_item(current: bool, accent: bool) -> impl Fn(&Theme, button::Status) -> 
     }
 }
 
-/// The issues list: every warning and error of the active configuration (a line with a part selects it when clicked), then the
-/// notes of an OpenRocket import at the neutral `info` level, one line each.
+/// The notes of an OpenRocket import at the neutral `info` level, one line each. (Errors and warnings are not listed here: their
+/// chips list them on hover and a click selects the cause.)
 fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let close = button(text("×").size(TEXT_BODY + 4.0)).padding([0.0, SPACE_2]).style(theme::ghost).on_press(Message::Dismiss);
-    let header = container(row![ui::label("ISSUES"), Space::new().width(Fill), close].align_y(Center)).padding([SPACE_2, SPACE_3]);
-    let lines = column(ctx.physics.issues().map(|w| {
-        let (mark, tone) = if w.level == Level::Err { (Mark::Error, Tone::Err) } else { (Mark::Warning, Tone::Warn) };
-        let line = row![glyph::icon(mark, tone, 13.0), text(w.message.as_str()).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center);
-        let item = button(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).style(menu_item(false, false));
-        let item: Element<'a, Message> = item.on_press(Message::SelectIssue(w.part, w.field)).boxed();
-        item
+    let header = container(row![ui::label("IMPORTED FROM OPENROCKET"), Space::new().width(Fill), close].align_y(Center)).padding([SPACE_2, SPACE_3]);
+    let notes = column(ctx.import_notes.iter().map(|note| {
+        let line = text(note.as_str()).size(TEXT_BODY).style(theme::colored(|t| t.ink_muted));
+        container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed()
     }));
-    let mut list = column![header, lines];
-    if !ctx.import_notes.is_empty() {
-        list = list.push(container(ui::label("IMPORTED FROM OPENROCKET")).padding([SPACE_2, SPACE_3]).boxed());
-        list = list.push(
-            column(ctx.import_notes.iter().map(|note| {
-                let line = text(note.as_str()).size(TEXT_BODY).style(theme::colored(|t| t.ink_muted));
-                container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed()
-            }))
-            .boxed(),
-        );
-    }
-    let panel = container(mouse_area(list).on_press(Message::Nothing)).width(ISSUES_W).style(theme::overlay);
+    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).width(ISSUES_W).style(theme::overlay);
     floating(panel.boxed(), Anchor::BottomRight)
 }
 
