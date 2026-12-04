@@ -1,5 +1,7 @@
-//! The parts bin: the rail of seven categories, the ruled rows of each (silhouette, name, default size), the search across every
-//! category, "size to selection" and the symmetry footer (design/components/PartsBin, Symmetry).
+//! The parts bin: the rail of seven categories, an icon grid of the parts of each (name and default size on hover, the reason a part
+//! cannot be added in its tooltip), the search across every category, the "size to rocket" toggle, a one-line `SAVED` shelf and, only
+//! while a radial part is being placed, the copies and angle snap for the next part (design/components/PartsBin, Symmetry).
+//! Motors and presets stay ruled rows: their names are what tells them apart.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
 //! [`State::update`], [`State::view`] and [`State::on_key`] with the shared [`Ctx`].
@@ -12,7 +14,11 @@
 //!   the search text matches (`bowshock_motors::search`); a click sets the active configuration's motor. Every other filter, the
 //!   other sizes and the motor's curve and numbers are in the motor chooser, which the tab's *Open motor chooser…* button opens.
 //!   Preset rows add a saved assembly ([`presets`]); a right click on a user preset deletes it.
-//! * Keys: `/` focuses search, `X` / `Shift+X` cycle the symmetry count, and `1` to `7` switch category **only while the cursor is
+//! * The copies count and the angle snap are for the next part placed: they never change a part that is already on the rocket (its
+//!   own count is in the Inspector).
+//! * Something picked up off the rocket and carried over the bin is deleted on release (a thin strip at the bin's foot says so, and
+//!   the shelf's head says `Drop to save`); a part from the bin let go there is discarded without a word.
+//! * Keys: `/` focuses search, `X` / `Shift+X` cycle the copies count, and `1` to `7` switch category **only while the cursor is
 //!   over the bin**, so the viewport keeps `1` to `4` for its inside views everywhere else.
 
 pub mod items;
@@ -25,7 +31,7 @@ use std::time::{Duration, Instant};
 use bowshock_model::{AssemblyId, InternalKind, PartKind};
 use bowshock_motors::search::{self as motor_search, Filter, Query, Sort};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
-use iced::widget::{button, canvas as canvas_widget, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Space};
+use iced::widget::{button, canvas as canvas_widget, column, container, mouse_area, row, scrollable, stack, text, text_input, Space};
 use iced::{keyboard, mouse, Background, Element, Fill, Point, Rectangle, Renderer, Task, Theme, Widget};
 
 // Re-exported for the surfaces that add parts elsewhere (Station Lanes menus).
@@ -42,6 +48,7 @@ use crate::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::units::{num_scaled, with_unit_scaled, Quantity, UnitSystem};
 use crate::widgets::icons::{rail_button, RailIcon};
 use crate::widgets::segmented::{segmented_dense, Dense};
+use crate::widgets::tip::{self, Tip};
 
 /// Movement in px after pressing a row beyond which the press is a drag rather than a click.
 const DRAG_SLOP: f32 = 4.0;
@@ -119,7 +126,7 @@ impl Category {
 pub enum Message {
     /// A rail category was picked.
     Category(Category),
-    /// Symmetry count for new radial parts.
+    /// Copies for the next radial part placed.
     Symmetry(u8),
     /// Angle snap for radial parts, degrees (0 for none).
     AngleSnap(u8),
@@ -129,8 +136,10 @@ pub enum Message {
     OpenChooser,
     /// `/`: focus the search field.
     FocusSearch,
-    /// "Size to selection" toggled.
-    SizeToSelection(bool),
+    /// "Size to rocket" toggled.
+    SizeToRocket(bool),
+    /// The `SAVED` head was pressed: open or close the shelf.
+    ToggleShelf,
     /// Left button pressed on a row.
     RowPress(RowId),
     /// Left button pressed on the bin while a part is held (click to place; the bin only reports it then).
@@ -188,7 +197,9 @@ struct Press {
 pub struct State {
     category: Category,
     search: String,
-    size_to_selection: bool,
+    size_to_rocket: bool,
+    /// The saved shelf shows its body (it opens on a press of its head).
+    shelf_open: bool,
     /// The row under the cursor.
     row_hover: Option<RowId>,
     press: Option<Press>,
@@ -218,7 +229,8 @@ impl State {
         State {
             category: Category::Airframe,
             search: String::new(),
-            size_to_selection: true,
+            size_to_rocket: true,
+            shelf_open: false,
             row_hover: None,
             press: None,
             dragging: None,
@@ -231,7 +243,7 @@ impl State {
 
     /// The reference diameter new parts are sized to, when "size to selection" is on.
     fn sizing(&self, ctx: &Ctx) -> Option<f64> {
-        self.size_to_selection.then(|| ctx.doc.rocket().reference_diameter()).flatten()
+        self.size_to_rocket.then(|| ctx.doc.rocket().reference_diameter()).flatten()
     }
 
     /// The rows of `category` (the full list, whatever the search says).
@@ -375,22 +387,17 @@ impl State {
             Message::Category(c) => self.category = c,
             Message::Symmetry(n) => {
                 ctx.drag.symmetry = n;
+                // A group pulled free of the rocket is a new one again: it takes the count as it lands.
                 if let Some(drag) = ctx.drag.radial.as_mut().filter(|d| d.detached) {
                     drag.count = n;
-                } else if !ctx.drag.active() && !refuse_selected_member(ctx) {
-                    recount_selection(ctx, n);
                 }
             }
-            Message::AngleSnap(degrees) => {
-                ctx.drag.angle_snap = degrees;
-                if degrees != 0 && !ctx.drag.active() && !refuse_selected_member(ctx) {
-                    snap_selection(ctx, degrees);
-                }
-            }
+            Message::AngleSnap(degrees) => ctx.drag.angle_snap = degrees,
             Message::Search(s) => self.search = s,
             Message::OpenChooser => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
             Message::FocusSearch => return iced::widget::operation::focus(SEARCH_ID),
-            Message::SizeToSelection(on) => self.size_to_selection = on,
+            Message::SizeToRocket(on) => self.size_to_rocket = on,
+            Message::ToggleShelf => self.shelf_open = !self.shelf_open,
             Message::RowPress(_) | Message::BinPress if ctx.click_to_place && ctx.drag.in_hand() => {
                 // Click to place: a click on the bin with a part in hand puts it back (a part from the bin) or deletes it (one
                 // picked up off the rocket). The row is not pressed.
@@ -524,11 +531,7 @@ impl State {
         let (size, sil, deletable) = match item {
             Item::Axial(_, kind) => {
                 let kind = sized(kind, self.sizing(ctx));
-                let size = match &kind {
-                    PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, .. } => format!("Ogive · {}", size_label(&kind, ctx.units)),
-                    _ => size_label(&kind, ctx.units),
-                };
-                (size, rows::Sil::fill(rows::axial_outline(&kind)), None)
+                (size_label(&kind, ctx.units), rows::Sil::fill(rows::axial_outline(&kind)), None)
             }
             Item::Radial(_, kind) => (radial_size_label(kind, ctx.units), rows::Sil::fill(rows::radial_outline(kind)), None),
             Item::Internal(_, kind) => {
@@ -579,13 +582,17 @@ impl State {
             }
             _ => self.name_of(item, ctx),
         };
-        RowView { id, name, size, sil, state, reason: reason.unwrap_or_default(), deletable }
+        // On an empty rocket the one part that can start it is marked.
+        let start = reason.is_none() && rocket.ids().is_empty() && matches!(item, Item::Axial(_, PartKind::NoseCone { .. }));
+        RowView { id, name, size, sil, state, reason: reason.unwrap_or_default(), deletable, start }
     }
 
     /// The rows to list: the category's, or with a search text every category's rows whose name matches.
     fn listed(&self, ctx: &Ctx) -> Vec<(RowId, Item)> {
         let needle = self.search.trim().to_lowercase();
-        let categories: &[Category] = if needle.is_empty() { std::slice::from_ref(&self.category) } else { &Category::ALL };
+        // The Motors tab searches motors only ("Search motors"); every other tab's search spans every category.
+        let own = needle.is_empty() || self.category == Category::Motors;
+        let categories: &[Category] = if own { std::slice::from_ref(&self.category) } else { &Category::ALL };
         categories
             .iter()
             .flat_map(|&c| self.items(c, ctx).into_iter().enumerate().map(move |(i, item)| (RowId::new(c, i), item)))
@@ -596,10 +603,50 @@ impl State {
 
     /// The Motors tab's one control under the search field: the button that opens the motor chooser (every filter, size and curve).
     fn motor_controls<'a>() -> Element<'a, Message> {
-        button(text("Open motor chooser…").size(TEXT_LABEL).style(theme::colored(|t| t.accent))).padding([2.0, 0.0]).style(theme::ghost).on_press(Message::OpenChooser).boxed()
+        button(text("Open motor chooser…").size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
+            .padding([2.0, 0.0])
+            .style(theme::ghost)
+            .on_press(Message::OpenChooser)
+            .boxed()
     }
 
-    /// The bin: rail, header, the list, symmetry footer.
+    /// The noun of what category `c` lists, for the count in the header's tooltip.
+    fn noun(c: Category, n: usize) -> &'static str {
+        match (c, n == 1) {
+            (Category::Motors, true) => "motor",
+            (Category::Motors, false) => "motors",
+            (Category::Presets, true) => "preset",
+            (Category::Presets, false) => "presets",
+            (_, true) => "part",
+            (_, false) => "parts",
+        }
+    }
+
+    /// The `Ø` toggle of the header: new airframe parts start at the rocket's reference diameter (on), or at their own default.
+    fn size_toggle<'a>(&self, ctx: &'a Ctx) -> Element<'a, Message> {
+        let on = self.size_to_rocket;
+        let toggle =
+            button(text("Ø").font(MONO).size(TEXT_LABEL)).padding([1.0, 6.0]).on_press(Message::SizeToRocket(!on)).style(move |theme: &Theme, status| {
+                let t = theme::tokens(theme);
+                let mut style = theme::ghost(theme, status);
+                style.text_color = if on { t.accent } else { t.ink_muted };
+                style.border = theme::frame(if on { t.accent } else { t.line_100 });
+                style
+            });
+        let mut tip = Tip::new(if on { "New parts take the rocket's Ø" } else { "New parts keep their own Ø" })
+            .body("A part let go between two others still takes their diameter, so it can differ from this one.");
+        if let Some(d) = ctx.doc.rocket().reference_diameter() {
+            tip = tip.row("Rocket Ø", format!("{} {}", len(d, ctx.units), len_unit(ctx.units)));
+        }
+        tip.over(toggle.boxed(), iced::widget::tooltip::Position::Bottom)
+    }
+
+    /// Whether the copies and angle snap show: only while a radial part is being placed (the Fins tab is open, or one is carried).
+    fn shows_copies(&self, ctx: &Ctx) -> bool {
+        ctx.drag.radial.is_some() || (self.category == Category::Fins && self.search.trim().is_empty())
+    }
+
+    /// The bin: rail, header, the list, the shelf, and what is only there for the moment (the copies, the delete strip).
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
         let rail = column(Category::ALL.iter().map(|&c| rail_button(c.icon(), c == self.category && self.search.trim().is_empty(), Message::Category(c))))
@@ -611,12 +658,16 @@ impl State {
         let listed = self.listed(ctx);
         let searching = !self.search.trim().is_empty();
         let title = if searching { "RESULTS" } else { self.category.label() };
-        let header = container(row![label(title), Space::new().width(Fill), label(listed.len().to_string())].align_y(iced::Center))
-            .padding([SPACE_1, theme::PAD_PANEL])
-            .width(Fill);
+        let count = format!("{} {}", listed.len(), Self::noun(self.category, listed.len()));
+        let mut head_cells: Vec<Element<'_, Message>> = vec![tip::hover(label(title), count), Space::new().width(Fill).boxed()];
+        if self.category == Category::Airframe && !searching && rocket.reference_diameter().is_some() {
+            head_cells.push(self.size_toggle(ctx));
+        }
+        let header = container(row(head_cells).align_y(iced::Center)).padding([SPACE_1, theme::PAD_PANEL]).width(Fill);
 
+        let placeholder = if self.category == Category::Motors { "Search motors" } else { "Search parts" };
         let search = stack![
-            text_input("Search parts", &self.search)
+            text_input(placeholder, &self.search)
                 .id(SEARCH_ID)
                 .on_input(Message::Search)
                 .size(TEXT_BODY)
@@ -630,25 +681,13 @@ impl State {
                 ..iced::Padding::ZERO
             }),
         ];
-        let size_row = row![
-            checkbox(self.size_to_selection)
-                .label("Size to selection")
-                .size(12)
-                .text_size(TEXT_LABEL)
-                .spacing(6)
-                .style(theme::check)
-                .on_toggle(Message::SizeToSelection),
-            text(rocket.reference_diameter().map(|d| format!("Ø{}", len(d, ctx.units))).unwrap_or_default()).font(MONO).size(TEXT_LABEL),
-        ]
-        .spacing(SPACE_1)
-        .align_y(iced::Center);
-        let sizing: Element<'_, Message> = if self.category == Category::Motors { Self::motor_controls() } else { size_row.boxed() };
-        let controls = container(column![search, sizing].spacing(SPACE_2)).padding([SPACE_1, theme::PAD_PANEL]);
+        let controls = if self.category == Category::Motors { column![search, Self::motor_controls()] } else { column![search] };
+        let controls = container(controls.spacing(SPACE_2)).padding([SPACE_1, theme::PAD_PANEL]);
 
-        let mut rows: Vec<Element<'_, Message>> = Vec::new();
+        let mut list: Vec<Element<'_, Message>> = Vec::new();
         if self.category == Category::Presets && !searching {
             let can_save = ctx.selection.part().is_some();
-            rows.push(
+            list.push(
                 container(
                     button(text("Save selection as preset").size(TEXT_LABEL)).style(theme::ghost).on_press_maybe(can_save.then_some(Message::SavePreset)),
                 )
@@ -665,49 +704,64 @@ impl State {
             },
             _ => String::new(),
         });
-        rows.extend(listed.iter().map(|(id, item)| rows::entry(self.row_view(*id, item, ctx))));
-        if let Some(message) = empty.filter(|m| !m.is_empty()) {
-            rows.push(container(text(message).size(TEXT_LABEL).style(theme::faint)).padding(theme::PAD_PANEL).boxed());
+        // Parts are an icon grid; motors and presets stay rows (their names tell them apart).
+        let (mut tiles, mut rows_) = (Vec::new(), Vec::new());
+        for (id, item) in &listed {
+            let view = self.row_view(*id, item, ctx);
+            if matches!(item, Item::Motor(_) | Item::Preset(_)) {
+                rows_.push(rows::entry(view));
+            } else {
+                tiles.push(rows::tile(view));
+            }
         }
-        let list = scrollable(column(rows).width(Fill)).height(Fill).direction(theme::thin_scrollbar()).style(theme::scroll);
+        if !tiles.is_empty() {
+            list.push(container(rows::grid(tiles)).padding([SPACE_2, SPACE_2]).width(Fill).boxed());
+        }
+        list.extend(rows_);
+        if let Some(message) = empty.filter(|m| !m.is_empty()) {
+            list.push(container(text(message).size(TEXT_LABEL).style(theme::faint)).padding(theme::PAD_PANEL).boxed());
+        }
+        let list = scrollable(column(list).width(Fill)).height(Fill).direction(theme::thin_scrollbar()).style(theme::scroll);
 
         let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
-        let zones = self.zones(ctx);
-        // A part from the catalogue in hand: the list and the shelf are one zone (letting go anywhere on them deletes it).
-        let lower: Element<'_, Message> = match zones {
-            Some(Zones::Whole(zone)) => stack![column![list, rule(), self.shelf.view(ctx)], zone].boxed(),
-            Some(Zones::Split(delete, save)) => {
-                let shelf = match save {
-                    Some(save) => stack![self.shelf.view(ctx), save].boxed(),
-                    None => self.shelf.view(ctx),
-                };
-                column![stack![list, delete], rule(), shelf].boxed()
-            }
-            None => column![list, rule(), self.shelf.view(ctx)].boxed(),
-        };
-        let body = column![header, rule(), controls, rule(), lower, rule(), symmetry_footer(ctx)].width(Fill).height(Fill);
+        let mut body = column![header, rule(), controls, rule(), list].width(Fill).height(Fill);
+        // Something picked up off the rocket in hand: its shelf head says `Drop to save`, and a strip at the foot says `Drop to delete`.
+        let picked = ctx.drag.in_hand() && Self::picked(ctx);
+        let save_zone = picked && ctx.assembly_doc.is_none();
+        // An empty rocket with nothing saved has nothing to show here yet.
+        if !rocket.ids().is_empty() || self.shelf.count(ctx) > 0 {
+            let shelf = self.shelf.view(ctx, self.shelf_open);
+            let shelf = if save_zone { stack![shelf, slim_zone(DROP_TO_SAVE, ZoneTone::Save, ctx.over_shelf)].boxed() } else { shelf };
+            body = body.push(rule().boxed()).push(shelf);
+        }
+        if self.shows_copies(ctx) {
+            body = body.push(rule().boxed()).push(copies_block(ctx));
+        }
+        if picked {
+            let active = ctx.over_bin && !(save_zone && ctx.over_shelf);
+            body =
+                body.push(container(slim_zone(DROP_TO_DELETE, ZoneTone::Delete, active)).height(DELETE_STRIP_H).padding([SPACE_1, theme::PAD_PANEL]).boxed());
+        }
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
         let mut area = mouse_area(content).on_enter(Message::Hover(true)).on_exit(Message::Hover(false));
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
         if ctx.click_to_place && ctx.drag.in_hand() {
             area = area.on_press(Message::BinPress);
         }
-        // Always a stack, the cue or nothing over the bin, so the bin's hover state survives the cue coming and going.
+        // Always a stack, so the bin's hover state survives the strip coming and going.
         stack![area, shelf::probe(&ctx.bin_bounds)].boxed()
     }
 
     /// What a carried part over the bin is told: `Drop to save` over the shelf for one picked up off the rocket, else `Drop to delete`
-    /// (letting go deletes it, or discards one from the catalogue), with whether it is the deleting one. `None` while nothing is carried or the
-    /// cursor is elsewhere.
+    /// (letting go deletes it), with whether it is the deleting one. `None` while nothing is carried, the cursor is elsewhere, or the
+    /// part came from the bin (letting go on the bin only puts it back, which needs no cue).
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn cue_words(&self, ctx: &Ctx) -> Option<(&'static str, bool)> {
-        if !ctx.over_bin || !ctx.drag.in_hand() {
+        if !ctx.over_bin || !ctx.drag.in_hand() || !Self::picked(ctx) {
             return None;
         }
-        let picked = Self::picked(ctx);
-        // A part from the catalogue is deleted wherever it is let go in the bin; over the shelf (inside the bin) a carried part from
-        // the rocket or an instance is saved.
-        if picked && ctx.over_shelf && ctx.assembly_doc.is_none() {
+        // Over the shelf (inside the bin) a carried part from the rocket or an instance is saved.
+        if ctx.over_shelf && ctx.assembly_doc.is_none() {
             return Some((DROP_TO_SAVE, false));
         }
         Some((DROP_TO_DELETE, true))
@@ -721,34 +775,10 @@ impl State {
             || ctx.drag.internal.as_ref().is_some_and(|d| d.origin.is_some())
             || ctx.drag.lifted.is_some()
     }
-
-    /// While anything is in hand, the drop zones. A part from the catalogue gets one zone over the list and the shelf together,
-    /// `Drop to delete` (it is discarded wherever it is let go in the bin). Something picked up off the rocket gets the list as
-    /// `Drop to delete` and, outside an assembly document, the shelf as `Drop to save`. Muted (dashed outline, centred words) until
-    /// the cursor is over one, then highlighted: `err` for delete, `accent` for save. Stacked layers, so no size changes.
-    fn zones<'a>(&self, ctx: &Ctx) -> Option<Zones<'a>> {
-        if !ctx.drag.in_hand() {
-            return None;
-        }
-        if !Self::picked(ctx) {
-            return Some(Zones::Whole(drop_zone(DROP_TO_DELETE, ZoneTone::Delete, ctx.over_bin)));
-        }
-        let save_zone = ctx.assembly_doc.is_none();
-        let on_shelf = save_zone && ctx.over_shelf;
-        let on_list = ctx.over_bin && !on_shelf;
-        let list = drop_zone(DROP_TO_DELETE, ZoneTone::Delete, on_list);
-        let shelf = save_zone.then(|| drop_zone(DROP_TO_SAVE, ZoneTone::Save, on_shelf));
-        Some(Zones::Split(list, shelf))
-    }
 }
 
-/// The drop zones over the bin while something is in hand (see `State::zones`).
-enum Zones<'a> {
-    /// One zone over the list and the shelf.
-    Whole(Element<'a, Message>),
-    /// The list's zone, and the shelf's when there is one.
-    Split(Element<'a, Message>, Option<Element<'a, Message>>),
-}
+/// Height of the strip at the bin's foot that says `Drop to delete`, px.
+const DELETE_STRIP_H: f32 = 36.0;
 
 #[derive(Clone, Copy)]
 enum ZoneTone {
@@ -765,35 +795,27 @@ impl ZoneTone {
     }
 }
 
-/// One drop zone: a dashed outline (solid and tinted when `active`) with its words centred, as a layer over what it covers.
-fn drop_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'a, Message> {
+/// One slim drop zone: a dashed outline (solid and tinted when `active`) with its words centred, as a layer over what it covers (the
+/// shelf's head) or a strip of its own (the bin's foot).
+fn slim_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'a, Message> {
     let ground = container(Space::new()).width(Fill).height(Fill).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
-        let color = if active { tone.color(t).scale_alpha(0.16) } else { t.bg_100.scale_alpha(0.55) };
+        let color = if active { tone.color(t).scale_alpha(0.16) } else { t.bg_100 };
         let border = if active { theme::frame(tone.color(t)) } else { iced::Border::default() };
         container::Style { background: Some(Background::Color(color)), border, ..container::Style::default() }
     });
-    let inset = container(if active { Space::new().boxed() } else { crate::widgets::dashed::frame(|t| t.line_200) }).padding(3).width(Fill).height(Fill);
-    let words = container(text(words).font(MONO).size(TEXT_BODY).style(move |theme: &Theme| {
+    let inset = container(if active { Space::new().boxed() } else { crate::widgets::dashed::frame(|t| t.line_200) }).padding(2).width(Fill).height(Fill);
+    let words = container(text(words).font(MONO).size(TEXT_LABEL).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if active { tone.color(t) } else { t.ink_muted }), ..text::Style::default() }
     }))
-    .padding([SPACE_1, theme::PAD_PANEL])
-    .style(move |theme: &Theme| {
-        let t = theme::tokens(theme);
-        container::Style {
-            background: Some(Background::Color(t.bg_300)),
-            border: theme::frame(if active { tone.color(t) } else { t.line_200 }),
-            ..container::Style::default()
-        }
-    });
-    let words = container(words).center(Fill);
+    .center(Fill);
     stack![ground, inset, words].boxed()
 }
 
-/// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) symmetry count. A radial group in the air takes it as its
+/// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) copies count. A radial group in the air takes it as its
 /// own count (a group from the bin also sets the count for the next one; a picked-up group keeps its own); otherwise it is the
-/// bin's count.
+/// count of the next part placed.
 pub fn cycle_symmetry(ctx: &mut Ctx, forward: bool) {
     let step = |n: u8| {
         let at = SYMMETRY.iter().position(|(c, _)| *c == n).unwrap_or(0);
@@ -815,63 +837,23 @@ pub fn cycle_symmetry(ctx: &mut Ctx, forward: bool) {
                 ctx.drag.symmetry = drag.count;
             }
         }
-        None => {
-            // Nothing carried: a selected radial group (fins, lugs, buttons, a pod set) steps its own count in place.
-            let selected = ctx.selection.part().and_then(|id| ctx.doc.rocket().radial(id)).map(|r| r.count);
-            ctx.drag.symmetry = step(selected.unwrap_or(ctx.drag.symmetry));
-            if selected.is_some() {
-                recount_selection(ctx, ctx.drag.symmetry);
-            }
-        }
+        // Nothing carried: the count for the next part. A part already on the rocket keeps its own (the Inspector's).
+        None => ctx.drag.symmetry = step(ctx.drag.symmetry),
     }
 }
 
-/// Whether a selected part is a member of an assembly instance: the status strip says why its edit does not happen.
-fn refuse_selected_member(ctx: &mut Ctx) -> bool {
-    match ctx.selected_parts().into_iter().find(|&id| ctx.is_member(id)) {
-        Some(id) => assembly::refuse_member(ctx, id),
-        None => false,
-    }
-}
-
-/// Gives the selected radial group (if one is selected) `count` copies in place, as one undo step.
-fn recount_selection(ctx: &mut Ctx, count: u8) {
-    let Some(id) = ctx.selection.part() else { return };
-    let Some(radial) = ctx.doc.rocket().radial(id).filter(|r| r.count != count) else { return };
-    let (kind, label) = (radial.kind.clone(), if ctx.doc.rocket().is_pod(id) { "Set pod count" } else { "Set fin count" });
-    ctx.doc.edit(label, |r| r.set_radial(id, kind, count));
-}
-
-/// Rounds the selected radial group's start angle (if one is selected) to a multiple of `degrees`, as one undo step. The copies
-/// of an unevenly spaced group turn with it.
-fn snap_selection(ctx: &mut Ctx, degrees: u8) {
-    let Some(id) = ctx.selection.part() else { return };
-    let Some(radial) = ctx.doc.rocket().radial(id) else { return };
-    let (parent, offset) = (radial.parent, radial.offset);
-    let start = radial.angles().first().copied().unwrap_or(radial.angle);
-    // The same rounding the viewport's radial drop applies (see `pick::surface_target`).
-    let step = f64::from(degrees).to_radians();
-    let snapped = ((start / step).round() * step).rem_euclid(std::f64::consts::TAU);
-    let off = (snapped - start).rem_euclid(std::f64::consts::TAU);
-    if off < 1e-9 || std::f64::consts::TAU - off < 1e-9 {
-        return;
-    }
-    ctx.doc.edit("Snap angle", |r| {
-        let _ = r.move_radial(id, parent, offset, snapped);
-    });
-}
-
-/// The footer pinned at the bin's foot: the symmetry count (with the `X` key that cycles it) and the angle snap. With a radial
-/// group selected and nothing carried, a count re-counts it and a snap step rounds its start angle, each as one undo step.
-fn symmetry_footer<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+/// The copies and angle snap for the next radial part, shown only while one is being placed (the Fins tab, or one in hand). They
+/// never change a part already on the rocket: its own count is in the Inspector.
+fn copies_block<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let key = button(container(text("X").font(MONO).size(TEXT_LABEL)).padding([0.0, 4.0]).style(theme::keycap))
         .padding(0)
         .style(|_, _| button::Style::default())
         .on_press(Message::CycleSymmetry(true));
-    let head = row![label("SYMMETRY"), Space::new().width(Fill), key].align_y(iced::Center);
-    // With a radial group selected (and nothing carried) the footer shows, and sets, that group's count.
-    let shown = (!ctx.drag.active()).then(|| ctx.selection.part().and_then(|id| ctx.doc.rocket().radial(id)).map(|r| r.count)).flatten();
-    let shown = shown.unwrap_or(ctx.drag.symmetry);
+    let help =
+        Tip::new("Copies of the next part").body("Fins, lugs and pods you place next. A part already on the rocket keeps its own count, set in the Inspector.");
+    let head = row![help.over(label("COPIES · NEXT PART"), iced::widget::tooltip::Position::Top), Space::new().width(Fill), key].align_y(iced::Center);
+    // A group picked up off the rocket is shown with its own count; otherwise it is the count the next part gets.
+    let shown = ctx.drag.radial.as_ref().map_or(ctx.drag.symmetry, |d| d.count);
     let count = row![
         canvas_widget(SymmetryGlyph { count: shown }).width(22).height(22),
         segmented_dense(&SYMMETRY, shown, Message::Symmetry, Dense { height: 26.0, pad: 7.0, size: 12.0 }, true)

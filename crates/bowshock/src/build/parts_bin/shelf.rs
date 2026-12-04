@@ -1,10 +1,10 @@
 //! The saved shelf at the foot of the parts bin (design/components/PartsBin, `Saved shelf`): the assemblies of the open document and
-//! of the library as ruled tiles, between the part list and the symmetry footer.
+//! of the library as ruled tiles, under the part list. Closed it is one line (`SAVED`, how many it holds); the help for grouping is
+//! that line's tooltip.
 //!
 //! The shelf is a list of [`Section`]s, each a heading over its tiles: `This rocket` (the document's own definitions, in
 //! `Rocket::assemblies()` order) and, under it, `Library` (the files of the assemblies library, by name). An assembly in both is listed
-//! in both. Its body has a bounded height with a scrollbar of its own ([`body_height`]), so the symmetry footer is never pushed off the
-//! window and the list above keeps its room.
+//! in both. Its body has a bounded height with a scrollbar of its own ([`body_height`]), so the list above keeps its room.
 //!
 //! * **A tile** is a row like the bin's: a small silhouette, the name, a second line (`Stack · 3 parts`) and, at the right of a
 //!   `This rocket` tile, how many instances are placed (`x2`, or `unused`) and, when the library holds a newer version, the mark
@@ -31,6 +31,8 @@ use crate::theme::{self, MONO};
 use crate::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::widgets::button::{button as kit_button, Weight};
 use crate::widgets::dashed;
+use crate::widgets::field::chevron;
+use crate::widgets::tip;
 
 /// The modifier of the group shortcut as the menu bar writes it (`chrome/menu_bar.rs`, `MOD`).
 const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
@@ -486,9 +488,51 @@ impl State {
         mouse_area(ruled).on_press(Message::TilePress(id)).on_right_press(menu).on_enter(enter).on_exit(leave).interaction(mouse::Interaction::Grab).boxed()
     }
 
-    /// The shelf: the `SAVED` label (with `Update all` when two or more assemblies are out of date) and the sections under it, wrapped
-    /// in the drop target that reports the cursor over it.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    /// How many assemblies the shelf holds: this rocket's and the library's.
+    pub fn count(&self, ctx: &Ctx) -> usize {
+        let rocket = if ctx.assembly_doc.is_none() { ctx.doc.rocket().assemblies().len() } else { 0 };
+        rocket + if ctx.library.available() { ctx.library.entries().len() } else { 0 }
+    }
+
+    /// Whether the shelf has to show its body whatever the bin says: a tile menu or a rename is open on one of its tiles.
+    pub fn engaged(&self) -> bool {
+        self.menu.is_some() || self.rename.is_some()
+    }
+
+    /// The shelf: a one-line `SAVED` head (chevron, how many it holds, `Update all` when two or more are out of date; the help for
+    /// grouping is its tooltip) and, while `open`, the sections under it, wrapped in the drop target that reports the cursor over it.
+    pub fn view<'a>(&'a self, ctx: &'a Ctx, open: bool) -> Element<'a, Message> {
+        let open = open || self.engaged();
+        let count = self.count(ctx);
+        let mut head_cells: Vec<Element<'a, Message>> = vec![chevron(open), label("SAVED"), Space::new().width(Fill).boxed()];
+        if !open && count > 0 {
+            head_cells.push(text(count.to_string()).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
+        }
+        let toggle = button(row(head_cells).spacing(SPACE_2).align_y(Center).width(Fill))
+            .width(Fill)
+            .padding([SPACE_1, theme::PAD_PANEL])
+            .style(|t: &Theme, s| theme::ghost(t, s))
+            .on_press(Message::ToggleShelf);
+        let mut head = row![tip::hover(toggle.boxed(), empty_text())].align_y(Center);
+        if open && assembly::outdated(ctx).len() >= 2 {
+            head = head.push(
+                container(Element::from(kit_button("Update all", Weight::Ghost).small().on_press(Message::UpdateAll))).padding([0.0, theme::PAD_PANEL]).boxed(),
+            );
+        }
+        let mut column_ = column![head].width(Fill);
+        if open {
+            column_ = column_.push(self.body(ctx));
+        }
+        let area = mouse_area(column_).on_enter(Message::ShelfHover(true)).on_exit(Message::ShelfHover(false));
+        stack![area, probe(&ctx.shelf_bounds)].boxed()
+    }
+
+    /// The sections of the open shelf (a bounded body that scrolls past about three tiles), or one faint line while nothing is saved.
+    fn body<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        if self.count(ctx) == 0 {
+            let line = if ctx.assembly_doc.is_some() { "An assembly cannot hold other assemblies." } else { "Nothing saved yet" };
+            return container(text(line).size(TEXT_LABEL).style(theme::faint)).padding([SPACE_1, theme::PAD_PANEL]).width(Fill).boxed();
+        }
         let sections = self.sections(ctx);
         let (heads, tiles) = (sections.len(), sections.iter().map(|s| s.tiles.len()).sum::<usize>());
         let empties = sections.iter().filter(|s| s.tiles.is_empty()).count();
@@ -502,25 +546,11 @@ impl State {
             }
             body.extend(section.tiles);
         }
-        let body = column(body).width(Fill);
-        // With nothing saved the shelf is its headings and the empty texts; otherwise a body that scrolls past about three tiles.
-        let body: Element<'a, Message> = if tiles == 0 {
-            body.boxed()
-        } else {
-            scrollable(body)
-                .height(body_height(heads, tiles) + empties as f32 * EMPTY_H)
-                .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1)))
-                .style(theme::scroll)
-                .boxed()
-        };
-        let mut head_cells: Vec<Element<'a, Message>> = vec![label("SAVED")];
-        if assembly::outdated(ctx).len() >= 2 {
-            head_cells.push(Space::new().width(Fill).boxed());
-            head_cells.push(Element::from(kit_button("Update all", Weight::Ghost).small().on_press(Message::UpdateAll)));
-        }
-        let head = container(row(head_cells).align_y(Center)).padding([SPACE_1, theme::PAD_PANEL]).width(Fill);
-        let area = mouse_area(column![head, body].width(Fill)).on_enter(Message::ShelfHover(true)).on_exit(Message::ShelfHover(false));
-        stack![area, probe(&ctx.shelf_bounds)].boxed()
+        scrollable(column(body).width(Fill))
+            .height(body_height(heads, tiles) + empties as f32 * EMPTY_H)
+            .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1)))
+            .style(theme::scroll)
+            .boxed()
     }
 
     /// The tile menu as a window-sized layer (a backdrop that closes it, and the card beside the shelf, level with the click and kept

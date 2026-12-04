@@ -84,7 +84,7 @@ fn a_radial_group_can_be_picked_up_moved_and_put_back_and_deleted() {
 fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_stacks() {
     let (mut app, [_, tube, _]) = app();
     let before = app.ctx.doc.rocket().clone();
-    let row = parts_bin::axial_catalogue().iter().position(|(n, _)| *n == "Body tube").unwrap();
+    let row = parts_bin::items::airframe_row("Body tube");
     let start = |app: &mut App| {
         app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
         app.update(Message::Cursor(Point::new(100.0, 100.0)));
@@ -200,7 +200,7 @@ fn the_nose_rows_stay_enabled_while_any_body_has_a_free_fore_end() {
         .edit("Nose", |r| r.insert_in_pod(pod, 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.05, diameter: 0.03, tip_radius: 0.0 }).is_ok()));
     assert!(nose_reasons(&app).iter().all(Option::is_some));
     // The tail cone goes to the aft node of any body, the pod's included.
-    let boattail = parts_bin::RowId::new(parts_bin::Category::Airframe, 7);
+    let boattail = parts_bin::RowId::new(parts_bin::Category::Airframe, parts_bin::items::airframe_row("Boattail"));
     assert!(app.parts_bin.row_unavailable(boattail, &app.ctx).is_none());
 }
 
@@ -230,8 +230,9 @@ fn a_nose_dragged_onto_a_pod_tubes_fore_node_goes_on_it_and_the_core_keeps_its_o
 fn a_clicked_nose_goes_on_the_selected_pod_and_else_on_the_first_pod_with_a_free_fore_end() {
     let (mut app, [_, tube, _]) = app();
     let (pod, pod_tube) = bare_pod(&mut app, tube);
-    // (Different rows, so the second click is not taken for a double click on the first.)
+    // (Past the double-click window, so the second click is not taken for a double click on the first.)
     let click = |app: &mut App, row: usize| {
+        std::thread::sleep(std::time::Duration::from_millis(450));
         app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
         app.update(Message::Released);
     };
@@ -243,8 +244,8 @@ fn a_clicked_nose_goes_on_the_selected_pod_and_else_on_the_first_pod_with_a_free
     // A second pod, with the core's tube selected: the core has its nose, so it goes to the pod.
     let (pod2, _) = bare_pod(&mut app, tube);
     app.ctx.selection = Selection::Part(tube);
-    click(&mut app, 1);
-    assert!(matches!(pod_kinds(&app, pod2)[0], PartKind::NoseCone { shape: NoseShape::Conical, .. }), "{:?}", pod_kinds(&app, pod2));
+    click(&mut app, 0);
+    assert!(matches!(pod_kinds(&app, pod2)[0], PartKind::NoseCone { shape: NoseShape::TangentOgive, .. }), "{:?}", pod_kinds(&app, pod2));
     assert_eq!(app.ctx.doc.rocket().parts().len(), 3);
 }
 

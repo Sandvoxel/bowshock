@@ -1,4 +1,4 @@
-//! One ruled row of the bin: silhouette, name, size line in mono (design/components/PartsBin), and the silhouettes themselves.
+//! The bin's parts as icon tiles (name, size and the reason a part is unavailable in the hover tip) and, for motors and presets, ruled rows: silhouette, name, size line in mono (design/components/PartsBin), and the silhouettes themselves.
 
 use bowshock_model::{AssemblyDef, FragmentKind, InternalKind, MassRole, PartKind, RadialKind};
 use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke};
@@ -9,7 +9,8 @@ use super::items::RowId;
 use super::presets::Preset;
 use super::Message;
 use crate::theme::{self, MONO};
-use crate::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use crate::tokens::{PART_ROW_H, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use crate::widgets::tip::Tip;
 
 /// Size of a row's silhouette canvas, in logical px.
 const SILHOUETTE: (f32, f32) = (40.0, 24.0);
@@ -50,6 +51,8 @@ pub struct RowView {
     pub reason: String,
     /// A right click deletes this preset (index into the bin's presets).
     pub deletable: Option<usize>,
+    /// The tile that starts a rocket (the nose cone of an empty one): drawn with an accent edge.
+    pub start: bool,
 }
 
 /// A row's silhouette in canvas coordinates: filled polygons, solid lines and dashed outlines.
@@ -165,7 +168,9 @@ pub fn internal_outline(kind: &InternalKind) -> Sil {
             MassRole::Ballast | MassRole::Generic => Sil::fill(unit(&[(0.15, 0.1), (0.85, 0.1), (1.0, 0.7), (0.0, 0.7)])),
         },
         // A canister with a cap and the lead of its e-match.
-        InternalKind::EjectionCharge { .. } => Sil { fills: vec![unit(&rect(0.1, 0.3, 0.8, 0.7))], lines: vec![unit(&[(0.8, 0.5), (1.0, 0.5)])], dashed: vec![] },
+        InternalKind::EjectionCharge { .. } => {
+            Sil { fills: vec![unit(&rect(0.1, 0.3, 0.8, 0.7))], lines: vec![unit(&[(0.8, 0.5), (1.0, 0.5)])], dashed: vec![] }
+        }
     }
 }
 
@@ -287,40 +292,77 @@ impl<Message> canvas::Program<Message> for Silhouette {
     }
 }
 
-/// Characters of the size line that fit a row (mono at the label size).
-const SIZE_LINE_CHARS: usize = 25;
+/// Tiles in one row of the icon grid.
+pub const GRID_COLUMNS: usize = 4;
+/// Height of a tile, px.
+const TILE_H: f32 = 44.0;
+/// Gap between tiles, px.
+const TILE_GAP: f32 = 4.0;
 
-/// The reason a row is unavailable in a few words, for the dimmed row itself (empty for a reason that has no short form).
-fn short_reason(reason: &str) -> &'static str {
-    if reason.starts_with("Every body has a nose") {
-        "every body has a nose"
-    } else if reason.starts_with("Nothing in the stack") {
-        "nothing to attach to"
-    } else if reason.starts_with("Payload bay needs") {
-        "needs a coupler"
-    } else if reason.starts_with("Needs an airframe") {
-        "needs an airframe"
-    } else if reason.starts_with("Needs a body tube") {
-        "needs a body tube"
+/// The hover tip of a part: its name, its default size (mono) and, when it cannot be added right now, why.
+fn part_tip(name: &str, size: &str, reason: &str) -> Tip {
+    let tip = Tip::new(name);
+    let tip = if size.is_empty() { tip } else { tip.row("Size", size) };
+    if reason.is_empty() {
+        tip
     } else {
-        ""
+        tip.body(reason)
     }
 }
 
-/// One ruled row: silhouette, name, size line. A press starts a drag or click; an unavailable row shows its reason in a tooltip.
+/// One icon tile of the grid: the part's silhouette on a square ground. The name, the default size and (dimmed) the reason it is
+/// unavailable are in its hover tip, so the bin lists no text. A press starts a drag or click, as a row's does.
+pub fn tile<'a>(view: RowView) -> Element<'a, Message> {
+    let RowView { id, name, size, sil, state, reason, deletable, start } = view;
+    let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
+    let tip = part_tip(&name, &size, &reason);
+    let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0 }).width(SILHOUETTE.0).height(SILHOUETTE.1);
+    let ground = container(icon).center(Fill).width(Fill).height(TILE_H).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        let (bg, edge) = match state {
+            RowState::Dragging => (Some(t.accent_soft), t.accent),
+            RowState::Current => (Some(t.bg_300), t.accent),
+            RowState::Hovered => (Some(t.bg_400), t.line_200),
+            RowState::Idle | RowState::Unavailable => (Some(t.bg_200), if start { t.accent } else { t.line_100 }),
+        };
+        container::Style { background: bg.map(Background::Color), border: theme::frame(edge), ..container::Style::default() }
+    });
+    if state == RowState::Unavailable {
+        return tip.over(ground.boxed(), tooltip::Position::Right);
+    }
+    let area = mouse_area(ground)
+        .on_press(Message::RowPress(id))
+        .on_enter(Message::RowHover(Some(id)))
+        .on_exit(Message::RowHover(None))
+        .interaction(mouse::Interaction::Grab);
+    let area = match deletable {
+        Some(index) => area.on_right_press(Message::DeletePreset(index)).boxed(),
+        None => area.boxed(),
+    };
+    tip.over(area, tooltip::Position::Right)
+}
+
+/// The tiles in rows of [`GRID_COLUMNS`], the last row padded so every tile keeps its width.
+pub fn grid<'a>(tiles: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    let mut cells = tiles.into_iter().peekable();
+    while cells.peek().is_some() {
+        let mut line: Vec<Element<'a, Message>> = cells.by_ref().take(GRID_COLUMNS).collect();
+        while line.len() < GRID_COLUMNS {
+            line.push(Space::new().width(Fill).height(TILE_H).boxed());
+        }
+        rows.push(row(line).spacing(TILE_GAP).boxed());
+    }
+    column(rows).spacing(TILE_GAP).width(Fill).boxed()
+}
+
+/// One ruled row (motors and presets, whose names are what tells them apart): silhouette, name, size line. A press starts a drag
+/// or click; an unavailable row shows its reason in a tooltip.
 pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
-    let RowView { id, name, size, sil, state, reason, deletable } = view;
+    let RowView { id, name, size, sil, state, reason, deletable, .. } = view;
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let name = text(name).size(TEXT_BODY).style(move |theme: &Theme| text::Style { color: Some(theme::tokens(theme).ink.scale_alpha(alpha)), selection: None });
-    // A dimmed row says why in a few words after its size, or in the size's place when both do not fit the row (the full reason
-    // is in the tooltip).
-    let short = if state == RowState::Unavailable { short_reason(&reason) } else { "" };
-    let line = match (short.is_empty(), size.chars().count() + 3 + short.chars().count() <= SIZE_LINE_CHARS) {
-        (true, _) => size,
-        (false, true) => format!("{size} · {short}"),
-        (false, false) => short.to_string(),
-    };
-    let size = text(line)
+    let size = text(size)
         .font(MONO)
         .size(TEXT_LABEL)
         .wrapping(iced::widget::text::Wrapping::None)
@@ -330,8 +372,7 @@ pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
     let ruled = ruled(content.boxed(), state);
 
     if state == RowState::Unavailable {
-        let reason = container(text(reason).size(TEXT_LABEL)).padding(SPACE_1).style(theme::overlay);
-        return tooltip(ruled, reason).position(tooltip::Position::Right).boxed();
+        return Tip::text(reason).over(ruled, tooltip::Position::Right);
     }
     let area = mouse_area(ruled)
         .on_press(Message::RowPress(id))

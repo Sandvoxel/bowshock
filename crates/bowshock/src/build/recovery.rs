@@ -1,5 +1,4 @@
-//! The words for the recovery plan, shared by the inspector and Station Lanes: what an event is called, how an opened joint is
-//! summed up and what a hover says about it.
+//! The words for the recovery plan, shared by the inspector and Station Lanes: what an event is called and what opens a joint.
 
 use bowshock_model::{DeployEvent, Deployment, OpenedJoint, RecoveryPlan};
 
@@ -26,28 +25,12 @@ pub fn when(d: Deployment, units: UnitSystem) -> String {
     }
 }
 
-/// "Separates · apogee (Drogue)": what the name column says of an opened joint.
-pub fn joint_label(plan: &RecoveryPlan, joint: &OpenedJoint, units: UnitSystem) -> String {
-    let mut text = format!("Separates · {}", when(joint.trigger, units));
-    if let Some(first) = joint.opened_by.first().and_then(|id| plan.device(*id)) {
-        text.push_str(&format!(" ({}", first.name));
-        if joint.opened_by.len() > 1 {
-            text.push_str(&format!(" +{}", joint.opened_by.len() - 1));
-        }
-        text.push(')');
-    }
-    text
-}
-
-/// The same in less room: "apogee · Drogue".
-pub fn joint_short(plan: &RecoveryPlan, joint: &OpenedJoint, units: UnitSystem) -> String {
-    match joint.opened_by.first().and_then(|id| plan.device(*id)) {
-        Some(first) => format!("{} · {}", when(joint.trigger, units), first.name),
-        None => when(joint.trigger, units),
-    }
-}
-
-/// What hovering a joint says: when and by what it opens, and whether the pieces stay tied.
-pub fn joint_tip(plan: &RecoveryPlan, joint: &OpenedJoint, units: UnitSystem) -> String {
-    format!("{} · {}", joint_short(plan, joint, units), if joint.tethered { "tied by cord" } else { "not tied" })
+/// When an opened joint opens and what opens it: `("apogee", Some("Drogue"))`, `("ejection", Some("Parachute +1"))` (a second
+/// device that opens it is counted, not named).
+pub fn joint_words(plan: &RecoveryPlan, joint: &OpenedJoint, units: UnitSystem) -> (String, Option<String>) {
+    let by = joint.opened_by.first().and_then(|id| plan.device(*id)).map(|first| match joint.opened_by.len() {
+        1 => first.name.clone(),
+        n => format!("{} +{}", first.name, n - 1),
+    });
+    (when(joint.trigger, units), by)
 }

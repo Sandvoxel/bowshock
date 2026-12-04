@@ -232,13 +232,34 @@ fn finish_instance(ctx: &mut Ctx, drop: bool) {
     ctx.select_one(select);
 }
 
+/// Names a part just added `Body tube 2`, `Body tube 3`, ... when another part of the rocket already has its name, so two parts never
+/// read the same in the lanes, the Inspector and the tooltips. The first of a name keeps the plain name; a part with a name of its
+/// own (or none taken) is left alone.
+pub fn number_new(rocket: &mut Rocket, id: PartId) {
+    let Some(name) = rocket.kind_of(id).map(|p| p.name()) else { return };
+    let taken: Vec<String> = rocket.ids().into_iter().filter(|&other| other != id).filter_map(|other| rocket.kind_of(other).map(|p| p.name())).collect();
+    if !taken.contains(&name) {
+        return;
+    }
+    let numbered = (2..).map(|n| format!("{name} {n}")).find(|candidate| !taken.contains(candidate));
+    rocket.set_name(id, numbered);
+}
+
+/// Selects the part a drop added (the first id the rocket did not have in `before`), so the Inspector shows it at once.
+fn select_added(ctx: &mut Ctx, before: &[PartId]) {
+    let added = ctx.doc.rocket().ids().into_iter().find(|id| !before.contains(id));
+    if added.is_some() {
+        ctx.select_one(added);
+    }
+}
+
 /// Puts `kind` into `rocket` at attach node `index` (matched to its neighbours). With `origin` the part comes back exactly as
 /// it was (material, finish, overrides), only with the matched geometry. Returns the matched kind when it was placed.
 fn insert_part(rocket: &mut Rocket, index: usize, kind: &PartKind, origin: Option<&Part>) -> Option<PartKind> {
     let matched = rocket.matched(index, kind);
     let placed = match origin {
         Some(part) => rocket.restore(index, Part { kind: matched.clone(), ..part.clone() }).is_ok(),
-        None => rocket.insert(index, kind.clone()).is_ok(),
+        None => rocket.insert(index, kind.clone()).map(|id| number_new(rocket, id)).is_ok(),
     };
     placed.then_some(matched)
 }
@@ -248,7 +269,7 @@ fn insert_in_pod(rocket: &mut Rocket, pod: PartId, index: usize, kind: &PartKind
     let matched = rocket.matched_in_pod(pod, index, kind);
     let placed = match origin {
         Some(part) => rocket.restore_in_pod(pod, index, Part { kind: matched.clone(), ..part.clone() }).is_ok(),
-        None => rocket.insert_in_pod(pod, index, kind.clone()).is_ok(),
+        None => rocket.insert_in_pod(pod, index, kind.clone()).map(|id| number_new(rocket, id)).is_ok(),
     };
     placed.then_some(matched)
 }
@@ -422,6 +443,7 @@ pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
         return;
     };
     let base = ctx.doc.drag_base().cloned();
+    let before = ctx.doc.rocket().ids();
     // Over a tube's side the part lands there as a pod (the part, with what stands on and in it, ids kept if it came from the
     // rocket).
     if let (true, None, None, Some(t)) = (drop, drag.snap, drag.pod_snap, drag.surface) {
@@ -445,7 +467,11 @@ pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
         // A part from the bin frames the rocket; one that was moved leaves the camera where the user put it.
         ctx.camera_fit |= drag.origin.is_none();
     }
-    ctx.doc.end_drag(placed.is_some());
+    let landed = ctx.doc.end_drag(placed.is_some());
+    // A part from the bin is selected where it landed; one that was moved stays selected as it was.
+    if landed && placed.is_some() && drag.origin.is_none() {
+        select_added(ctx, &before);
+    }
 }
 
 /// Ends the radial drag: lands it on its surface target if `drop`, else abandons it. A group picked up from the rocket that is
@@ -459,6 +485,7 @@ pub fn finish_radial(ctx: &mut Ctx, drop: bool) {
     let Some(drag) = ctx.drag.radial.take() else {
         return;
     };
+    let before = ctx.doc.rocket().ids();
     let placed = match (drop, drag.target) {
         (true, Some(t)) => ctx.doc.drag_update(|r| land_radial(r, &drag, t)),
         _ => false,
@@ -472,7 +499,10 @@ pub fn finish_radial(ctx: &mut Ctx, drop: bool) {
         }
         return;
     }
-    ctx.doc.end_drag(placed);
+    let landed = ctx.doc.end_drag(placed);
+    if landed && placed && drag.origin.is_none() {
+        select_added(ctx, &before);
+    }
 }
 
 /// Where a carried internal part would land: in axial part `parent`, `offset` metres behind its fore face.
@@ -536,12 +566,20 @@ fn land_on_surface(r: &mut Rocket, drag: &Drag, base: Option<&Rocket>, t: Surfac
     let body = body_of(drag);
     let pod = match &drag.origin {
         Some(_) => r.attach_pod_keeping_ids(t.parent, t.offset, t.angle, drag.count, body).ok()?,
-        None => r.attach_radial(t.parent, t.offset, t.angle, drag.count, RadialKind::Pod { gap: 0.0, body }).ok()?,
+        None => {
+            let pod = r.attach_radial(t.parent, t.offset, t.angle, drag.count, RadialKind::Pod { gap: 0.0, body }).ok()?;
+            number_new(r, pod);
+            pod
+        }
     };
     if let Some(base) = base {
         restore_motors(r, base);
     }
-    r.radial(pod)?.kind.pod_body()?.parts().first().map(|p| p.id)
+    let part = r.radial(pod)?.kind.pod_body()?.parts().first().map(|p| p.id)?;
+    if drag.origin.is_none() {
+        number_new(r, part);
+    }
+    Some(part)
 }
 
 /// Lands the carried axial part on attach node `node`, with what it carried; the matched kind.
@@ -572,7 +610,13 @@ fn land_radial(r: &mut Rocket, drag: &RadialDrag, t: SurfaceTarget) -> bool {
             r.restore_radial(moved).is_ok() && (drag.count == origin.count || r.set_radial(origin.id, drag.kind.clone(), drag.count))
         }
         // New fins over a motor mount are glued to it through the wall (the common build); the inspector's tab toggle undoes it.
-        None => r.attach_radial(t.parent, t.offset, t.angle, drag.count, drag.kind.clone()).map(|id| r.set_fin_tab_to_motor_mount(id)).is_ok(),
+        None => r
+            .attach_radial(t.parent, t.offset, t.angle, drag.count, drag.kind.clone())
+            .map(|id| {
+                r.set_fin_tab_to_motor_mount(id);
+                number_new(r, id);
+            })
+            .is_ok(),
     }
 }
 
@@ -586,6 +630,7 @@ fn land_internal(r: &mut Rocket, drag: &InternalDrag, t: InternalTarget, base: O
                 let length = r.part(t.parent).map_or(0.0, |p| p.kind.length());
                 let aft = drag.kind.is_motor_mount() || t.offset + drag.kind.extent() / 2.0 > length / 2.0;
                 r.set_anchor(id, if aft { Anchor::Bottom } else { Anchor::Top });
+                number_new(r, id);
                 true
             }
             Err(_) => false,

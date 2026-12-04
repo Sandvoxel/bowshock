@@ -61,12 +61,17 @@ pub fn axial_catalogue() -> Vec<(&'static str, PartKind)> {
 /// the radial pod / strap-on last (it is a body, so it lives with the airframe; its body is sized for the rocket when it is
 /// carried, see [`Rocket::default_pod`]).
 pub fn airframe_items() -> Vec<Item> {
-    let mut items: Vec<Item> = axial_catalogue().into_iter().map(|(n, k)| Item::Axial(n, k)).collect();
+    // One nose cone entry: its shape is a dropdown in the Inspector, so the bin does not list a row per shape.
+    let mut items: Vec<Item> =
+        axial_catalogue().into_iter().filter(|(n, k)| !matches!(k, PartKind::NoseCone { .. }) || *n == NOSE_NAME).map(|(n, k)| Item::Axial(n, k)).collect();
     let at = items.iter().position(|i| matches!(i, Item::Axial("Boattail", _))).unwrap_or(items.len());
     items.insert(at, Item::Internal("Tube coupler", coupler()));
     items.push(Item::Radial(POD_NAME, RadialKind::Pod { gap: 0.0, body: PodBody::standard(0.0762, 0.6) }));
     items
 }
+
+/// The bin's one nose cone row.
+pub const NOSE_NAME: &str = "Nose cone";
 
 /// The pod row's name in the bin.
 pub const POD_NAME: &str = "Pod / strap-on";
@@ -238,13 +243,19 @@ pub fn default_offset(rocket: &Rocket, host: PartId, kind: &InternalKind) -> f64
     }
 }
 
+/// The airframe row named `name` (for tests that press a row by what it is, not by its place in the list).
+#[cfg(test)]
+pub fn airframe_row(name: &str) -> usize {
+    airframe_items().iter().position(|i| matches!(i, Item::Radial(n, _) | Item::Axial(n, _) | Item::Internal(n, _) if *n == name)).expect("a row of that name")
+}
+
 /// Adds internal part `kind` by a click: into the host for its zone, at its default offset, then selects it. Returns its id.
 pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<PartId> {
     let rocket = ctx.doc.rocket();
     let host = host_for(rocket, ctx.selection, zone_of(&kind))?;
     let kind = fitted(&kind, host_inner(rocket, host)?);
     let offset = default_offset(rocket, host, &kind);
-    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok())?;
+    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
     ctx.selection = Selection::Part(id);
     Some(id)
 }
@@ -261,7 +272,9 @@ pub fn attach_radial(ctx: &mut Ctx, name: &str, kind: RadialKind) -> Option<Part
     let len = rocket.part(host)?.kind.length();
     let offset = if kind.is_fin() || kind.is_pod() { (len - kind.extent()).max(0.0) } else { (len - kind.extent()) / 2.0 };
     let count = ctx.drag.symmetry;
-    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_radial(host, offset, 0.0, count, kind).ok())?;
+    let id = ctx
+        .doc
+        .edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_radial(host, offset, 0.0, count, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
     ctx.selection = Selection::Part(id);
     Some(id)
 }
@@ -363,7 +376,9 @@ pub fn set_motor(ctx: &mut Ctx, mount: PartId, index: usize) -> bool {
     let name = motor.designation.clone();
     let config = ctx.doc.rocket().active_config_id();
     let ok = ctx.doc.edit(&format!("Set motor {name}"), |r| {
-        r.set_motor(config, mount, Some(reference)).is_ok() && r.set_motor_delay(config, mount, delay).is_ok() && r.set_motor_shipped(config, mount, shipped).is_ok()
+        r.set_motor(config, mount, Some(reference)).is_ok()
+            && r.set_motor_delay(config, mount, delay).is_ok()
+            && r.set_motor_shipped(config, mount, shipped).is_ok()
     });
     if ok {
         ctx.notify(format!("{name} in the active configuration"));

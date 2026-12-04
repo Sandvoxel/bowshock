@@ -79,9 +79,9 @@ pub(super) fn pod_kinds(app: &App, pod: PartId) -> Vec<PartKind> {
     app.ctx.doc.rocket().radial(pod).unwrap().kind.pod_body().unwrap().parts().iter().map(|p| p.kind.clone()).collect()
 }
 
-/// Why each of the bin's nose rows (every nose variant) is unavailable, `None` for an available one.
+/// Why the bin's nose row (the one nose cone entry) is unavailable, `None` for an available one.
 pub(super) fn nose_reasons(app: &App) -> Vec<Option<String>> {
-    (0..5).map(|i| app.parts_bin.row_unavailable(parts_bin::RowId::new(parts_bin::Category::Airframe, i), &app.ctx)).collect()
+    (0..1).map(|i| app.parts_bin.row_unavailable(parts_bin::RowId::new(parts_bin::Category::Airframe, i), &app.ctx)).collect()
 }
 
 /// An example with an unsaved edit, New pressed: the modal is up holding New.

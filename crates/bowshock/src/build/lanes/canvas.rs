@@ -6,6 +6,9 @@
 //! `geometry`): the cursor is transposed on the way in and everything is drawn through a [`Pen`] that transposes it back.
 //! Text is the exception: it is placed in lane space but stays horizontal, so what is "wide" for a label is the lane's breadth
 //! and what it takes along the axis is a line of text ([`LINE_H`]).
+//!
+//! Nothing is labelled at rest: a part, a joint, the CG, the CP and the margin are named (with their numbers) by a hover tip
+//! ([`Tip`]) drawn last, kept inside the panel; the selection's name stands in the strip above the nose.
 
 use std::time::{Duration, Instant};
 
@@ -15,17 +18,17 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path,
 use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::edit::{self, End, SNAP_PX};
-use super::filter::{Filter, ALL};
-use super::geometry::{self, Axis, Framing, Hit, LaneBox, Zone, Zoom, GUTTER, LABEL_W, MAX_ZOOM, RULER_H};
-use super::pen::{flip, swap, Pen};
+use super::geometry::{self, Axis, Framing, Hit, LaneBox, Zone, Zoom, FOOT, LABEL_W, MAX_ZOOM, RULER_H};
+use super::pen::{swap, Pen};
 use super::pods::{self, PodLayout};
 use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
-use crate::build::rail::{Site, Tip};
 use super::Message;
 use crate::app::{ui, Selection};
-use crate::theme::{self, MONO, SANS};
-use crate::tokens::Tokens;
+use crate::build::rail::{Site, Tip};
+use crate::theme::{self, MONO, SANS, SANS_MEDIUM};
+use crate::tokens::{Tokens, TEXT_BODY, TEXT_LABEL};
 use crate::units::{Quantity, UnitSystem};
+use crate::widgets::tip::{place as place_tip, Tip as HoverTip};
 
 const TEXT_BAR: f32 = 11.5;
 pub(super) const TEXT_SMALL: f32 = 10.5;
@@ -38,8 +41,18 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const MASS_H: f32 = 16.0;
 /// Length of the collapse caret's hit area at the aft end of the ruler.
 const CARET_W: f32 = 24.0;
-/// Room one line of label text takes along the axis.
+/// Room one line of text (a ruler number) takes along the axis; also the least a carried part's ghost is long, so a 6 mm ring shows.
 const LINE_H: f32 = 13.0;
+/// Radius of the CG and CP markers in the foot, px, and how far below the tracks their centres are.
+const MARK_R: f32 = 3.5;
+const MARK_AT: f32 = 9.0;
+/// Breadth of the margin bar between the markers, px.
+const MARGIN_BAR: f32 = 3.0;
+/// How near (along the axis, px) the cursor must be to a marker, or to the CG / CP line through the tracks, to hover it.
+const MARK_GRIP: f32 = 6.0;
+const LINE_GRIP: f32 = 3.0;
+/// What a hover tip's box takes of the panel's breadth besides its text (padding and air), px.
+const TIP_ROOM: f32 = 20.0;
 
 /// A part being carried over the lanes (from the parts bin, or an airframe part picked up in the lanes): the ghost bar.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,12 +83,14 @@ enum Over {
     Separation(usize),
     /// A recovery joint (an index into the scene's joints), by its line or its name.
     Joint(usize),
-    CgLabel,
+    /// The CG: its dotted line, or its marker in the foot.
+    Cg,
+    /// The CP, likewise.
+    Cp,
+    /// The bar between the CG and CP markers in the foot.
+    Margin,
+    /// Another configuration's CG (an index into the scene's `other_cgs`).
     CgTick(usize),
-    /// A part's name in the name column.
-    Name(BarKey),
-    /// A legend entry.
-    Legend(System),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,8 +120,6 @@ pub struct Interaction {
     /// The held modifiers, once the window has reported them (until then the drive script's).
     modifiers: Option<keyboard::Modifiers>,
     last_click: Option<(Instant, Option<BarKey>)>,
-    /// The last legend entry clicked and when: a second click on it soon after is a double-click (show only it).
-    last_legend: Option<(Instant, System)>,
 }
 
 impl Interaction {
@@ -132,31 +145,16 @@ pub struct Lanes<'a> {
     pub parts: Vec<PartId>,
     /// The part just dropped or edited and how strong its flash still is (0 to 1).
     pub flash: Option<(PartId, f32)>,
-    /// Whether the CG and the CP are drawn (the status strip's cells toggle them); the margin needs both.
-    pub show: (bool, bool),
     /// A part carried over the lanes.
     pub carry: Option<Carry>,
     /// Mass shading pinned on with `M`.
     pub pinned: bool,
-    /// The systems the legend shows.
-    pub filter: Filter,
     /// Only the ruler.
     pub collapsed: bool,
     /// Lane height (28 px at full size).
     pub lane_h: f32,
     /// Modifiers a drive script holds before the window reports any.
     pub drive_modifiers: keyboard::Modifiers,
-}
-
-/// What drawing one bar needs besides the bar.
-struct Paint<'a> {
-    t: &'a Tokens,
-    axis: &'a Axis,
-    rows: &'a [LaneBox],
-    /// The part being dragged, if any.
-    moving: Option<PartId>,
-    /// The insertion ghost of a part being carried, if any: the bar labels under it are not drawn.
-    ghost: Option<Rectangle>,
 }
 
 /// `c` as it is drawn for a part that has dropped away (30 %).
@@ -175,26 +173,6 @@ fn lane_colors(t: &Tokens, system: System) -> (Color, Color) {
         System::Propulsion => (t.lane_propulsion, t.sys_propulsion),
         System::Recovery => (t.lane_recovery, t.sys_recovery),
         System::Avionics => (t.lane_avionics, t.sys_avionics),
-    }
-}
-
-/// The colour of a system's dots and leaders: its edge colour, except Structure's, which is a pale grey in the light theme.
-fn mark_color(t: &Tokens, system: System) -> Color {
-    if system == System::Structure {
-        t.ink_muted
-    } else {
-        lane_colors(t, system).1
-    }
-}
-
-/// A lane's full name, for the legend.
-fn lane_name(system: System) -> &'static str {
-    match system {
-        System::Structure => "Structure",
-        System::Aero => "Aero",
-        System::Propulsion => "Propulsion",
-        System::Recovery => "Recovery",
-        System::Avionics => "Avionics",
     }
 }
 
@@ -249,22 +227,6 @@ fn dashed<'a>(color: Color) -> Stroke<'a> {
     Stroke { line_dash: LineDash { segments: &[3.0, 2.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) }
 }
 
-/// [`vline`] broken wherever it would cross one of `gaps` (a 2 px margin each side).
-fn vline_gapped(pen: &mut Pen, x: f32, y0: f32, y1: f32, stroke: Stroke, gaps: &[Rectangle]) {
-    let mut cuts: Vec<(f32, f32)> = gaps.iter().filter(|g| x >= g.x && x <= g.x + g.width).map(|g| (g.y - 2.0, g.y + g.height + 2.0)).collect();
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut from = y0;
-    for (a, b) in cuts {
-        if a > from {
-            vline(pen, x, from, a.min(y1), stroke);
-        }
-        from = from.max(b);
-    }
-    if from < y1 {
-        vline(pen, x, from, y1, stroke);
-    }
-}
-
 /// A line across the lanes (`y0` to `y1`) at lane-space `x`: a horizontal line on screen.
 fn vline(pen: &mut Pen, x: f32, y0: f32, y1: f32, stroke: Stroke) {
     let x = x.floor() + 0.5;
@@ -315,22 +277,6 @@ fn recovery_glyph(pen: &mut Pen, x: f32, color: Color, tethered: bool) {
     }
 }
 
-/// A recovery joint's small mark in the name column: a canopy about `at` (lane space).
-fn recovery_glyph_at(pen: &mut Pen, at: Point, color: Color) {
-    let c = swap(at);
-    let canopy = Path::new(|b| {
-        b.move_to(Point::new(c.x - 3.5, c.y + 1.5));
-        b.arc(canvas::path::Arc {
-            center: Point::new(c.x, c.y + 1.5),
-            radius: 3.5,
-            start_angle: iced::Radians(std::f32::consts::PI),
-            end_angle: iced::Radians(0.0),
-        });
-        b.close();
-    });
-    pen.screen().fill(&canopy, color);
-}
-
 /// `text` cut to `max` px with an ellipsis.
 fn clipped(text: &str, max: f32, size: f32, font: iced::Font) -> String {
     if text_w(text, size, font) <= max {
@@ -341,92 +287,6 @@ fn clipped(text: &str, max: f32, size: f32, font: iced::Font) -> String {
         out.pop();
     }
     format!("{}…", out.trim_end())
-}
-
-/// `text` broken at spaces into lines at most `max` px wide (a word wider than that is cut with an ellipsis). The second value is
-/// whether anything was cut.
-fn wrap(text: &str, max: f32, size: f32, font: iced::Font) -> (Vec<String>, bool) {
-    let mut lines: Vec<String> = Vec::new();
-    let mut cut = false;
-    for word in text.split_whitespace() {
-        let word = if text_w(word, size, font) > max {
-            cut = true;
-            clipped(word, max, size, font)
-        } else {
-            word.to_string()
-        };
-        match lines.last_mut() {
-            Some(last) if text_w(&format!("{last} {word}"), size, font) <= max => {
-                last.push(' ');
-                last.push_str(&word);
-            }
-            _ => lines.push(word),
-        }
-    }
-    (lines, cut)
-}
-
-/// One line of a bar's label.
-#[derive(Clone, Debug, PartialEq)]
-enum Ink {
-    /// The name; `link` puts the group glyph before it.
-    Name {
-        link: bool,
-    },
-    Letters,
-    Overrides,
-    Dim,
-}
-
-/// A line of text to draw in a bar: where it starts along the axis, what it says and in which style.
-#[derive(Clone, Debug, PartialEq)]
-struct Line {
-    at: f32,
-    text: String,
-    ink: Ink,
-}
-
-/// Height of one line of the name column, px.
-const NAME_H: f32 = 14.0;
-
-/// What a line of the name column stands for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum NameKind {
-    Bar(BarKey),
-    Group(usize),
-    Joint(usize),
-    Cg,
-    Cp,
-    Margin,
-}
-
-/// One line of the name column: where its bar is along the axis (`anchor`), where the line was set after the lines were spread
-/// apart (`at`), and the lane-space column its leader starts from (none for the margin).
-#[derive(Clone, Copy, Debug)]
-struct Name {
-    kind: NameKind,
-    anchor: f32,
-    at: f32,
-    from: Option<f32>,
-}
-
-/// The name column: its lines in station order, `col` where its text starts across the panel and `end` where it must stop.
-#[derive(Clone, Debug, Default)]
-struct Names {
-    col: f32,
-    end: f32,
-    entries: Vec<Name>,
-}
-
-impl Names {
-    /// The box of a line in lane space (the whole breadth of the column, so the line is easy to hit).
-    fn rect(&self, n: &Name) -> Rectangle {
-        Rectangle { x: n.at - NAME_H / 2.0, y: self.col - 2.0, width: NAME_H, height: (self.end - self.col + 2.0).max(1.0) }
-    }
-
-    fn hit(&self, p: Point) -> Option<&Name> {
-        self.entries.iter().find(|n| self.rect(n).contains(p))
-    }
 }
 
 impl Lanes<'_> {
@@ -451,111 +311,6 @@ impl Lanes<'_> {
         }
     }
 
-    /// Whether the mass shading is on: while something is dragged, on the CG label, or pinned.
-    fn shading(&self, state: &Interaction) -> bool {
-        self.pinned || self.carry.is_some() || state.dragging() || state.over == Some(Over::CgLabel)
-    }
-
-    /// The name column for this axis: a line for every part, assembly and balance mark, each set level with its bar and then spread
-    /// apart so no two overlap (see [`geometry::spread`]).
-    fn names(&self, axis: &Axis, rows: &[LaneBox], size: Size) -> Names {
-        let end = size.height - 4.0;
-        let tracks = geometry::tracks_end(rows);
-        let mut names = Names { col: tracks + GUTTER, end, entries: Vec::new() };
-        if self.collapsed || rows.is_empty() {
-            return names;
-        }
-        let visible = |a: f32, b: f32| {
-            let (a, b) = (a.max(LABEL_W), b.min(size.width));
-            (b > a).then_some((a + b) / 2.0)
-        };
-        let mut raw: Vec<(NameKind, f32, Option<f32>)> = Vec::new();
-        for (i, group) in self.scene.groups.iter().enumerate() {
-            if !self.group_shown(group) {
-                continue;
-            }
-            if let Some(rect) = self.group_rect(group, rows, axis) {
-                if rect.x + rect.width > LABEL_W && rect.x < size.width {
-                    raw.push((NameKind::Group(i), rect.x.max(LABEL_W) - 0.01, Some(rect.y + rect.height)));
-                }
-            }
-        }
-        for bar in self.scene.bars.iter().filter(|b| !b.alt && !b.shoulder && !self.muted(b)) {
-            let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
-            if let Some(anchor) = visible(rect.x, rect.x + rect.width) {
-                raw.push((NameKind::Bar(bar.key), anchor, Some(rect.y + rect.height)));
-            }
-        }
-        if let Some(m) = self.scene.marks {
-            let (cg, cp) = (axis.px(m.cg), axis.px(m.cp));
-            let (show_cg, show_cp) = self.show;
-            if show_cg && visible(cg, cg + 1.0).is_some() {
-                raw.push((NameKind::Cg, cg, Some(tracks)));
-            }
-            if show_cp && visible(cp, cp + 1.0).is_some() {
-                raw.push((NameKind::Cp, cp, Some(tracks)));
-            }
-            if show_cg && show_cp {
-                raw.push((NameKind::Margin, (cg + cp) / 2.0, None));
-            }
-        }
-        if self.filter.shows(System::Recovery) {
-            for (i, joint) in self.scene.joints.iter().enumerate() {
-                let x = axis.px(joint.station);
-                if visible(x, x + 1.0).is_some() {
-                    raw.push((NameKind::Joint(i), x, Some(tracks)));
-                }
-            }
-        }
-        raw.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let anchors: Vec<f32> = raw.iter().map(|r| r.1).collect();
-        let at = geometry::spread(&anchors, NAME_H, LABEL_W + NAME_H / 2.0 + 2.0, size.width - NAME_H / 2.0 - 2.0);
-        names.entries = raw.into_iter().zip(at).map(|((kind, anchor, from), at)| Name { kind, anchor, at, from }).collect();
-        names
-    }
-
-    /// Whether the legend has greyed `bar` out: its system is hidden and it is not selected (a selected part is always shown).
-    fn muted(&self, bar: &Bar) -> bool {
-        !self.filter.shows(bar.system) && !self.parts.contains(&bar.part())
-    }
-
-    /// Whether an assembly's heading is shown: any of its members is.
-    fn group_shown(&self, group: &Group) -> bool {
-        !self.filter.active()
-            || self.scene.bars.iter().any(|b| !b.alt && !b.shoulder && matches!(b.key, BarKey::Part(id) if group.members.contains(&id)) && !self.muted(b))
-    }
-
-    /// The legend's entries and their boxes in screen space, wrapped to `across` px.
-    fn legend_boxes(across: f32) -> Vec<(System, Rectangle)> {
-        let (mut x, mut y) = (RULER_H + 6.0, 9.0);
-        let mut out = Vec::new();
-        for system in ALL {
-            let w = 12.0 + text_w(lane_name(system), TEXT_SMALL, SANS);
-            if x + w > across - 4.0 && x > RULER_H + 6.0 {
-                x = RULER_H + 6.0;
-                y += NAME_H;
-            }
-            out.push((system, Rectangle { x: x - 3.0, y: y - NAME_H / 2.0, width: w + 6.0, height: NAME_H }));
-            x += w + 10.0;
-        }
-        out
-    }
-
-    /// The legend entry at `p` (lane space), if any.
-    fn legend_at(p: Point, across: f32) -> Option<System> {
-        let s = swap(p);
-        Self::legend_boxes(across).into_iter().find(|(_, r)| r.contains(s)).map(|(system, _)| system)
-    }
-
-    /// The part under the cursor, or whose name is: it and its name are drawn highlighted together.
-    fn hot_key(state: &Interaction) -> Option<BarKey> {
-        match state.over {
-            Some(Over::Bar(hit)) => Some(hit.key),
-            Some(Over::Name(key)) => Some(key),
-            _ => None,
-        }
-    }
-
     /// The colour of the margin readout: ok, marginal or unstable.
     fn margin_color(&self, t: &Tokens, margin: f64) -> Color {
         let bands = self.rocket.stability_bands();
@@ -575,23 +330,116 @@ impl Lanes<'_> {
         self.scene.seps.iter().find(|s| (axis.px(s.station) - p.x).abs() <= 4.0).map(|s| s.stage)
     }
 
-    fn over(&self, axis: &Axis, rows: &[LaneBox], pods: &PodLayout, p: Point, size: Size) -> Option<Over> {
-        if let Some(system) = Self::legend_at(p, size.height) {
-            return Some(Over::Legend(system));
+    /// Whether the mass shading is on: while something is dragged, on the CG, or pinned.
+    fn shading(&self, state: &Interaction) -> bool {
+        self.pinned || self.carry.is_some() || state.dragging() || state.over == Some(Over::Cg)
+    }
+
+    /// The part under the cursor: its bar is outlined.
+    fn hot_key(state: &Interaction) -> Option<BarKey> {
+        match state.over {
+            Some(Over::Bar(hit)) => Some(hit.key),
+            _ => None,
         }
-        let names = self.names(axis, rows, size);
-        if let Some(n) = names.hit(p) {
-            match n.kind {
-                NameKind::Bar(key) => return Some(Over::Name(key)),
-                NameKind::Cg => return Some(Over::CgLabel),
-                NameKind::Joint(i) => return Some(Over::Joint(i)),
-                _ => {}
-            }
+    }
+
+    /// The name of the selection, for the strip above the nose: the part, `N parts`, or the separation.
+    fn selection_name(&self) -> Option<String> {
+        if self.parts.len() > 1 {
+            return Some(format!("{} parts", self.parts.len()));
         }
-        if p.y >= geometry::tracks_end(rows) {
-            if let Some(i) = self.scene.other_cgs.iter().position(|o| (axis.px(o.cg) - p.x).abs() <= 3.0) {
-                return Some(Over::CgTick(i));
+        match self.selection {
+            Selection::Part(id) => self.scene.part_bar(id).map(|b| b.name.clone()),
+            Selection::Separation(_) => Some("Separation".to_string()),
+            Selection::None => None,
+        }
+    }
+
+    /// What the cursor is over, as a hover tip: the name and what the thing is, with its numbers. A canvas tip does not wrap, so
+    /// every line the document supplies is cut to `room` px (the panel is narrow).
+    fn hover_tip(&self, state: &Interaction, pods: &PodLayout, room: f32) -> Option<HoverTip> {
+        let len = |metres: f64| ui::with_unit(metres, Quantity::Length, self.units);
+        let title = |text: &str| clipped(text, room, TEXT_BODY, SANS_MEDIUM);
+        let line = |text: &str| clipped(text, room, TEXT_LABEL, SANS);
+        Some(match state.over? {
+            Over::Bar(hit) => {
+                let bar = self.scene.bar(hit.key)?;
+                let d = describe(bar, self.rocket, self.units);
+                let mut tip = HoverTip::new(title(&d.name)).line(line(&d.what));
+                if let Some(group) = self.scene.groups.iter().find(|g| g.members.contains(&bar.part())) {
+                    tip = tip.line(line(&format!("In {}", group.label())));
+                }
+                tip.row("Station", d.station).row("Length", d.length)
             }
+            Over::Pod(id) => {
+                let (span, _) = pods.pods.iter().find(|(s, _)| s.id == id)?;
+                HoverTip::new(title(span.label)).line("Click to select the set")
+            }
+            Over::Separation(stage) => {
+                let sep = self.scene.seps.iter().find(|s| s.stage == stage)?;
+                HoverTip::new("Stage separation").line(line(&format!("{} | {}", sep.upper, sep.lower))).row("Station", len(sep.station))
+            }
+            Over::Joint(i) => {
+                let joint = self.scene.joints.get(i)?;
+                let tip = HoverTip::new("Separates").row("When", joint.when.clone());
+                let tip = match &joint.by {
+                    Some(by) => tip.row("By", by.clone()),
+                    None => tip,
+                };
+                tip.line(if joint.tethered { "Tied by a cord" } else { "Not tied" })
+            }
+            Over::Cg => HoverTip::new("Centre of gravity").row("Station", len(self.scene.marks?.cg)),
+            Over::Cp => HoverTip::new("Centre of pressure").row("Station", len(self.scene.marks?.cp)),
+            Over::Margin => HoverTip::new("Static margin").row("Margin", format!("{:.2} cal", self.scene.marks?.margin)),
+            Over::CgTick(i) => {
+                let other = self.scene.other_cgs.get(i)?;
+                HoverTip::new(title(&other.name)).line("Its centre of gravity").row("Station", len(other.cg))
+            }
+        })
+    }
+
+    /// What the cursor at `p` is over in the foot, the strip below the tracks where the CG and the CP stand as markers (with the
+    /// margin between them) and the other configurations' CGs as ticks.
+    fn foot_at(&self, axis: &Axis, tracks: f32, p: Point) -> Option<Over> {
+        if p.y > tracks + FOOT {
+            return None;
+        }
+        if let Some(i) = self.scene.other_cgs.iter().position(|o| (axis.px(o.cg) - p.x).abs() <= 3.0) {
+            return Some(Over::CgTick(i));
+        }
+        let marks = self.scene.marks?;
+        let (cg, cp) = (axis.px(marks.cg), axis.px(marks.cp));
+        let (to_cg, to_cp) = ((cg - p.x).abs(), (cp - p.x).abs());
+        match (to_cg <= MARK_GRIP, to_cp <= MARK_GRIP) {
+            (true, true) => Some(if to_cg <= to_cp { Over::Cg } else { Over::Cp }),
+            (true, false) => Some(Over::Cg),
+            (false, true) => Some(Over::Cp),
+            _ => (p.x > cg.min(cp) && p.x < cg.max(cp)).then_some(Over::Margin),
+        }
+    }
+
+    /// The CG or CP line through the tracks under `p`, where no bar is in the way.
+    fn line_at(&self, axis: &Axis, p: Point) -> Option<Over> {
+        let marks = self.scene.marks?;
+        if p.x < LABEL_W || p.y < RULER_H {
+            return None;
+        }
+        let (to_cg, to_cp) = ((axis.px(marks.cg) - p.x).abs(), (axis.px(marks.cp) - p.x).abs());
+        match (to_cg <= LINE_GRIP, to_cp <= LINE_GRIP) {
+            (true, true) => Some(if to_cg <= to_cp { Over::Cg } else { Over::Cp }),
+            (true, false) => Some(Over::Cg),
+            (false, true) => Some(Over::Cp),
+            _ => None,
+        }
+    }
+
+    fn over(&self, axis: &Axis, rows: &[LaneBox], pods: &PodLayout, p: Point) -> Option<Over> {
+        if self.collapsed || rows.is_empty() {
+            return None;
+        }
+        let tracks = geometry::tracks_end(rows);
+        if p.y >= tracks {
+            return self.foot_at(axis, tracks, p);
         }
         if let Some(hit) = geometry::hit(&self.scene, rows, axis, p) {
             return Some(Over::Bar(hit));
@@ -599,13 +447,15 @@ impl Lanes<'_> {
         if let Some(id) = pods.hit(rows, p) {
             return Some(Over::Pod(id));
         }
-        if let Some(stage) = self.separation_at(axis, p, geometry::tracks_end(rows)) {
+        if let Some(stage) = self.separation_at(axis, p, tracks) {
             return Some(Over::Separation(stage));
         }
-        if p.x < LABEL_W || p.y > geometry::tracks_end(rows) || !self.filter.shows(System::Recovery) {
-            return None;
+        if p.x >= LABEL_W {
+            if let Some(i) = self.scene.joints.iter().position(|j| (axis.px(j.station) - p.x).abs() <= 4.0) {
+                return Some(Over::Joint(i));
+            }
         }
-        self.scene.joints.iter().position(|j| (axis.px(j.station) - p.x).abs() <= 4.0).map(Over::Joint)
+        self.line_at(axis, p)
     }
 
     /// The cursor in lane space (transposed), if it is anywhere.
@@ -656,15 +506,13 @@ impl canvas::Program<Message> for Lanes<'_> {
                 let shift = state.modifiers.unwrap_or(self.drive_modifiers).shift();
                 match state.mode {
                     Mode::Idle => {
-                        let over = if p.x >= 0.0 && p.y >= 0.0 && p.x <= bounds.width && p.y <= bounds.height {
-                            self.over(&axis, &rows, &pods, p, bounds.size())
-                        } else {
-                            None
-                        };
+                        let over =
+                            if p.x >= 0.0 && p.y >= 0.0 && p.x <= bounds.width && p.y <= bounds.height { self.over(&axis, &rows, &pods, p) } else { None };
                         if self.carry.is_some() {
                             return self.carry_at(state, &axis, &rows, p, bounds);
                         }
-                        let changed = over != state.over;
+                        // A tip follows the cursor, so a cursor on something redraws at every step.
+                        let changed = over != state.over || over.is_some();
                         state.over = over;
                         changed.then(Action::request_redraw)
                     }
@@ -729,10 +577,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                 match button {
                     mouse::Button::Left => self.press(state, &axis, &rows, &pods, p, bounds.size()),
                     mouse::Button::Right => {
-                        let hit = match self.over(&axis, &rows, &pods, p, bounds.size()) {
-                            Some(Over::Name(key)) => Some(key),
-                            _ => geometry::hit(&self.scene, &rows, &axis, p).map(|h| h.key),
-                        };
+                        let hit = geometry::hit(&self.scene, &rows, &axis, p).map(|h| h.key);
                         match (hit, geometry::lane_at(&rows, p.y)) {
                             (Some(key), _) => Some(Action::publish(Message::PartMenu(key)).and_capture()),
                             (None, Some(lane)) if p.x >= LABEL_W => Some(
@@ -825,8 +670,8 @@ impl canvas::Program<Message> for Lanes<'_> {
         let screen = bounds.size();
         // Lane space: the panel laid on its side.
         let size = Size::new(screen.height, screen.width);
-        // Text is drawn over all the shapes of its geometry layer, so what must cover text (short bars over a long bar's
-        // label, the lane-name header over bars that scrolled under it) is a layer of its own.
+        // Text is drawn over all the shapes of its geometry layer, so what must cover text (short bars, the lane-name header over
+        // bars that scrolled under it) is a layer of its own.
         let (mut base_frame, mut thin_frame, mut over_frame, mut column_frame) =
             (Frame::new(renderer, screen), Frame::new(renderer, screen), Frame::new(renderer, screen), Frame::new(renderer, screen));
         let (mut base, mut thin, mut over, mut column) = (Pen(&mut base_frame), Pen(&mut thin_frame), Pen(&mut over_frame), Pen(&mut column_frame));
@@ -836,11 +681,26 @@ impl canvas::Program<Message> for Lanes<'_> {
         let unit = *Quantity::Length.unit_for(self.units);
         let busy = self.shading(state);
 
-        // Background: the panel, the ruler strip and the footer strip.
+        // The hover tip is placed first: text of a lower layer shows through a shape of a higher one, so the ruler's numbers keep
+        // out of its box, and the box keeps out of the strip above the nose.
+        let below_header = Rectangle { x: 0.0, y: LABEL_W, width: screen.width, height: (screen.height - LABEL_W).max(1.0) };
+        let hover = match (self.hover_tip(state, &pods, screen.width - TIP_ROOM), state.cursor) {
+            (Some(tip), Some(p)) if !(state.dragging() || self.carry.is_some()) => {
+                let at = swap(p);
+                Some((place_tip(at, tip.size(), below_header), at, tip))
+            }
+            _ => None,
+        };
+
+        // Background: the panel, the ruler strip and the foot.
         base.fill_rectangle(Point::ORIGIN, size, t.bg_200);
+        if self.scene.bars.is_empty() && self.carry.is_none() {
+            // Nothing to line up yet: the panel stays blank until the first part is placed.
+            return vec![base_frame.into_geometry()];
+        }
         base.fill_rectangle(Point::ORIGIN, Size::new(size.width, RULER_H), t.bg_100);
 
-        self.draw_ruler(&mut base, t, &axis, &unit, size, busy);
+        self.draw_ruler(&mut base, t, &axis, &unit, size, busy, hover.as_ref().map(|(rect, ..)| *rect));
         if !self.collapsed {
             self.draw_lanes(&mut base, &mut thin, &mut over, t, &axis, &rows, &pods, state, size);
         }
@@ -853,13 +713,29 @@ impl canvas::Program<Message> for Lanes<'_> {
             column.fill_polygon(&[Point::new(cx - 4.0, cy - tip), Point::new(cx + 4.0, cy - tip), Point::new(cx, cy + tip)], t.ink_faint);
         }
 
-        // The lane-name header sits over everything that scrolled under it.
+        // The strip above the nose sits over everything that scrolled under it: the unit, and the name of the selection.
         column.fill_rectangle(Point::ORIGIN, Size::new(LABEL_W, size.height), t.bg_100);
         column.fill_rectangle(Point::new(LABEL_W - 1.0, 0.0), Size::new(1.0, size.height), t.line_100);
         column.fill_rectangle(Point::new(0.0, RULER_H - 1.0), Size::new(size.width, 1.0), t.line_100);
         let heading = if busy { "MASS".to_string() } else { unit.symbol.to_uppercase() };
         put(&mut column, &heading, Point::new(LABEL_W / 2.0, RULER_H / 2.0), t.ink_faint, 10.0, MONO, Alignment::Center, alignment::Vertical::Center);
-        self.draw_legend(&mut column, t, size.height, state);
+        if let Some(name) = self.selection_name() {
+            let room = size.height - RULER_H - 8.0;
+            put(
+                &mut column,
+                &clipped(&name, room, TEXT_BAR, SANS),
+                Point::new(LABEL_W / 2.0, RULER_H + 6.0),
+                t.ink,
+                TEXT_BAR,
+                SANS,
+                Alignment::Left,
+                alignment::Vertical::Center,
+            );
+        }
+        // The hover tip is the last thing drawn: it covers every layer and stays inside the panel.
+        if let Some((_, at, tip)) = hover {
+            tip.draw(column.screen(), t, at, below_header);
+        }
         vec![base_frame.into_geometry(), thin_frame.into_geometry(), over_frame.into_geometry(), column_frame.into_geometry()]
     }
 
@@ -872,7 +748,7 @@ impl canvas::Program<Message> for Lanes<'_> {
             (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingHorizontally,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
             (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
-            (_, Some(Over::CgLabel | Over::Joint(_) | Over::Pod(_) | Over::Name(_) | Over::Legend(_))) => mouse::Interaction::Pointer,
+            (_, Some(Over::Joint(_) | Over::Pod(_))) => mouse::Interaction::Pointer,
             _ => mouse::Interaction::default(),
         }
     }
@@ -928,14 +804,6 @@ impl Lanes<'_> {
         let (bounds_width, tracks) = (size.width, geometry::tracks_end(rows));
         let now = Instant::now();
         let double = |key: Option<BarKey>| state.last_click.is_some_and(|(at, k)| k == key && now.duration_since(at) <= DOUBLE_CLICK);
-        if let Some(system) = Self::legend_at(p, size.height) {
-            state.last_click = None;
-            // A double-click shows only that system: the first click toggled it, the second solos it (Shift-click solos at once).
-            let double = state.last_legend.is_some_and(|(at, s)| s == system && now.duration_since(at) <= DOUBLE_CLICK);
-            state.last_legend = if double { None } else { Some((now, system)) };
-            let solo = double || state.modifiers.unwrap_or(self.drive_modifiers).shift();
-            return Some(Action::publish(Message::Legend(system, solo)).and_capture());
-        }
         if p.y < RULER_H && p.x >= bounds_width - CARET_W {
             return Some(Action::publish(Message::ToggleCollapsed).and_capture());
         }
@@ -960,18 +828,9 @@ impl Lanes<'_> {
             state.last_click = None;
             return Some(Action::publish(Message::Select(Some(BarKey::Part(id)))).and_capture());
         }
-        match self.over(axis, rows, pods, p, size) {
-            Some(Over::Name(key)) => {
-                let held = state.modifiers.unwrap_or(self.drive_modifiers);
-                if held.shift() || held.command() || held.control() {
-                    state.last_click = None;
-                    return Some(Action::publish(Message::Toggle(key)).and_capture());
-                }
-                let was = double(Some(key));
-                state.last_click = Some((now, Some(key)));
-                let message = if was { Message::Focus(key.part()) } else { Message::Select(Some(key)) };
-                Some(Action::publish(message).and_capture())
-            }
+        match self.over(axis, rows, pods, p) {
+            // The CG and CP markers only answer a hover.
+            Some(Over::Cg | Over::Cp | Over::Margin | Over::CgTick(_)) => None,
             Some(Over::Bar(hit)) => {
                 // Shift-click or Cmd/Ctrl-click adds the part to the selection (or removes it): no drag starts.
                 let held = state.modifiers.unwrap_or(self.drive_modifiers);
@@ -1006,7 +865,7 @@ impl Lanes<'_> {
 
     /// The ruler down the left edge: a mass profile while shading is on, ticks (longer at the numbered ones) with their numbers
     /// hung below them. Stage names are not on it (they cannot be set across a ruler this narrow): hover a separation to read them.
-    fn draw_ruler(&self, f: &mut Pen, t: &Tokens, axis: &Axis, unit: &crate::units::Unit, size: Size, busy: bool) {
+    fn draw_ruler(&self, f: &mut Pen, t: &Tokens, axis: &Axis, unit: &crate::units::Unit, size: Size, busy: bool, avoid: Option<Rectangle>) {
         // Mass shading: a faint bar chart per 50 mm behind the ticks.
         if busy && !self.scene.mass.is_empty() {
             let max = self.scene.mass.iter().copied().fold(0.0f32, f32::max).max(1e-6);
@@ -1021,7 +880,9 @@ impl Lanes<'_> {
             let x = tick.x.floor();
             f.fill_rectangle(Point::new(x, RULER_H - 1.0 - tick.height), Size::new(1.0, tick.height), t.ink_faint);
             if let Some(label) = &tick.label {
-                if x + 2.0 + LINE_H < size.width - CARET_W {
+                // The number hangs below its tick, right-aligned in the ruler column (on the screen: `x` runs down).
+                let number = Rectangle { x: 0.0, y: x + 2.0, width: RULER_H - 4.0, height: LINE_H };
+                if x + 2.0 + LINE_H < size.width - CARET_W && !avoid.is_some_and(|a| a.intersects(&number)) {
                     put(f, label, Point::new(x + 2.0, RULER_H - 4.0), t.ink_muted, TEXT_SMALL, MONO, Alignment::Right, alignment::Vertical::Top);
                 }
             }
@@ -1043,12 +904,11 @@ impl Lanes<'_> {
     ) {
         let foot = geometry::tracks_end(rows);
         let f = &mut *base;
-        let names = self.names(axis, rows, size);
 
         // The tracks: a faint wash of each system's colour with a hairline under it.
         for lane in rows {
             let (_, edge) = lane_colors(t, lane.lane.system);
-            let wash = if self.filter.shows(lane.lane.system) { edge.scale_alpha(0.07) } else { t.ink_faint.scale_alpha(0.06) };
+            let wash = edge.scale_alpha(0.07);
             f.fill_rectangle(Point::new(LABEL_W, lane.y), Size::new(size.width - LABEL_W, lane.h), wash);
             f.fill_rectangle(Point::new(LABEL_W, lane.y + lane.h - 1.0), Size::new(size.width - LABEL_W, 1.0), t.line_100);
         }
@@ -1060,26 +920,22 @@ impl Lanes<'_> {
                 f.line(Point::new(LABEL_W, y.floor() + 0.5), Point::new(size.width, y.floor() + 0.5), dotted(t.line_200));
             }
         }
-        // Where bar labels sit: the separation, CG and CP lines are broken there so they never cross text.
-        let labels = self.label_boxes(axis, rows);
 
         // Separation lines run through every lane (and the ruler); one can be selected but not dragged.
         for sep in &self.scene.seps {
             let selected = self.selection == Selection::Separation(sep.stage);
             let color = if selected { t.accent } else { t.line_200 };
-            vline_gapped(f, axis.px(sep.station), 0.0, foot, dashed(color), &labels);
+            vline(f, axis.px(sep.station), 0.0, foot, dashed(color));
         }
 
         // Recovery joints: a dashed line in the recovery colour across the tracks, with a canopy over it in the ruler (and a cord
         // when the pieces stay tied).
-        if self.filter.shows(System::Recovery) {
-            for (i, joint) in self.scene.joints.iter().enumerate() {
-                let lit = state.over == Some(Over::Joint(i)) || self.parts.contains(&joint.select) || self.parts.contains(&joint.aft);
-                let x = axis.px(joint.station);
-                let color = if lit { t.sys_recovery } else { t.sys_recovery.scale_alpha(0.75) };
-                vline_gapped(f, x.floor() + 0.5, RULER_H, foot, dashed(color), &labels);
-                recovery_glyph(f, x.floor() + 0.5, color, joint.tethered);
-            }
+        for (i, joint) in self.scene.joints.iter().enumerate() {
+            let lit = state.over == Some(Over::Joint(i)) || self.parts.contains(&joint.select) || self.parts.contains(&joint.aft);
+            let x = axis.px(joint.station);
+            let color = if lit { t.sys_recovery } else { t.sys_recovery.scale_alpha(0.75) };
+            vline(f, x.floor() + 0.5, RULER_H, foot, dashed(color));
+            recovery_glyph(f, x.floor() + 0.5, color, joint.tethered);
         }
 
         // Harness lines, then bars: other configurations' motors, regular bars, then short ones on top.
@@ -1091,29 +947,25 @@ impl Lanes<'_> {
                 f.line(Point::new(a, y), Point::new(b, y), dotted(t.sys_recovery));
             }
         }
-        self.draw_leaders(f, t, &names, state);
-        self.draw_groups(f, t, rows, axis, state, false);
+        self.draw_groups(f, t, rows, axis, state);
         self.draw_pod_lines(f, t, rows, pods);
-        let ghost = self.carry.as_ref().and_then(|c| self.ghost_rect(c, axis, rows, state));
-        let paint = Paint { t, axis, rows, ghost, moving: if let Mode::Moving { id, .. } | Mode::Resizing { id, .. } = state.mode { Some(id) } else { None } };
+        let moving = if let Mode::Moving { id, .. } | Mode::Resizing { id, .. } = state.mode { Some(id) } else { None };
         for i in geometry::paint_order(&self.scene) {
             let bar = &self.scene.bars[i];
             if let Some(rect) = geometry::bar_rect(bar, rows, axis) {
                 let target: &mut Pen<'a> = if bar.thin { &mut *thin } else { &mut *f };
-                self.draw_bar(target, &paint, bar, rect);
+                self.draw_bar(target, t, moving, bar, rect);
             }
         }
 
         // Drag feedback.
         let f = over;
         self.draw_pod_labels(f, t, rows, pods);
-        self.draw_groups(f, t, rows, axis, state, true);
-        // The hovered part (by its bar or its name) is outlined, as its name and leader are lit.
-        if let Some(rect) = Self::hot_key(state).and_then(|k| self.scene.bar(k)).filter(|b| !self.muted(b)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
+        // The part under the cursor is outlined.
+        if let Some(rect) = Self::hot_key(state).and_then(|k| self.scene.bar(k)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
             let grown = Rectangle { x: rect.x - 1.0, y: rect.y - 1.0, width: rect.width + 2.0, height: rect.height + 2.0 };
             outline(f, grown, Stroke::default().with_color(t.ink).with_width(1.5));
         }
-        self.draw_names(f, t, &names, state);
         let moving = match state.mode {
             Mode::Moving { id, .. } | Mode::Resizing { id, .. } => self.scene.part_bar(id),
             _ => None,
@@ -1140,34 +992,30 @@ impl Lanes<'_> {
             self.draw_ghost(f, t, carry, axis, rows, state);
         }
 
-        // CG and CP run through every lane as dotted lines; their stations are labelled in the footer.
+        // CG and CP run through every lane as dotted lines and stand in the foot as markers, a bar of the margin's colour between
+        // them; their numbers are in the hover tips.
         if let Some(marks) = self.scene.marks {
             let (cg_x, cp_x) = (axis.px(marks.cg), axis.px(marks.cp));
-            let (show_cg, show_cp) = self.show;
-            let both = show_cg && show_cp;
-            let line_end = foot;
+            let (line_end, mid) = (foot + MARK_AT, foot + MARK_AT);
             // Where they were, faint, while a change is previewed.
             if let Some((was_cg, was_cp)) = self.scene.was {
-                for (station, on, color) in [(was_cg, show_cg, t.cg), (was_cp, show_cp, t.cp)] {
-                    if on {
-                        vline(f, axis.px(station), RULER_H, line_end, dotted(color.scale_alpha(0.3)));
-                    }
+                for (station, color) in [(was_cg, t.cg), (was_cp, t.cp)] {
+                    vline(f, axis.px(station), RULER_H, line_end, dotted(color.scale_alpha(0.3)));
                 }
             }
-            if show_cg {
-                vline_gapped(f, cg_x, RULER_H, line_end, dotted(t.cg), &labels);
-            }
-            if show_cp {
-                vline_gapped(f, cp_x, RULER_H, line_end, dotted(t.cp), &labels);
-            }
-            let color = self.margin_color(t, marks.margin);
+            vline(f, cg_x, RULER_H, line_end, dotted(t.cg));
+            vline(f, cp_x, RULER_H, line_end, dotted(t.cp));
             let (left, right) = (cg_x.min(cp_x), cg_x.max(cp_x));
-            if both {
-                f.fill_rectangle(Point::new(left, foot - 3.0), Size::new((right - left).max(1.0), 3.0), color);
-            }
+            let margin = if state.over == Some(Over::Margin) { MARGIN_BAR + 2.0 } else { MARGIN_BAR };
+            f.fill_rectangle(Point::new(left, mid - margin / 2.0), Size::new((right - left).max(1.0), margin), self.margin_color(t, marks.margin));
+            let size = |over: Over| if state.over == Some(over) { MARK_R + 1.5 } else { MARK_R };
+            f.screen().fill(&Path::circle(swap(Point::new(cg_x, mid)), size(Over::Cg)), t.cg);
+            let ring = Path::circle(swap(Point::new(cp_x, mid)), size(Over::Cp));
+            f.screen().fill(&ring, t.bg_200);
+            f.screen().stroke(&ring, Stroke::default().with_color(t.cp).with_width(1.5));
         }
         for other in &self.scene.other_cgs {
-            vline(f, axis.px(other.cg), foot - 9.0, foot, Stroke::default().with_color(t.cg.scale_alpha(0.6)).with_width(1.0));
+            vline(f, axis.px(other.cg), foot + 2.0, foot + MARK_AT * 2.0 - 2.0, Stroke::default().with_color(t.cg.scale_alpha(0.6)).with_width(1.0));
         }
 
         // Dragging a separation: every joint it can move to, and the live station.
@@ -1184,58 +1032,6 @@ impl Lanes<'_> {
             if let Some(sep) = self.scene.seps.iter().find(|s| s.stage == stage) {
                 let words = format!("SEPARATION · {}", ui::bare(sep.station, Quantity::Length, self.units));
                 tag(f.screen(), RULER_H + 6.0, axis.px(sep.station) + 12.0, &words, t.ink, t.bg_300, Some(t.accent), false);
-            }
-        }
-
-        // Hover: short parts are named (with their station) because their label cannot fit.
-        if let (Some(over), Some(p), false) = (state.over, state.cursor, state.dragging() || self.carry.is_some()) {
-            let text = match over {
-                Over::Bar(hit) => self.scene.bar(hit.key).map(|b| describe(b, self.rocket, self.units)),
-                Over::Pod(id) => pods.pods.iter().find(|(s, _)| s.id == id).map(|(s, _)| s.label.to_string()),
-                Over::CgTick(i) => self.scene.other_cgs.get(i).map(|o| format!("{} · CG {}", o.name, ui::bare(o.cg, Quantity::Length, self.units))),
-                Over::Separation(stage) => self
-                    .scene
-                    .seps
-                    .iter()
-                    .find(|s| s.stage == stage)
-                    .map(|s| format!("{} | {} · {}", s.upper, s.lower, ui::bare(s.station, Quantity::Length, self.units))),
-                Over::Joint(i) => self.scene.joints.get(i).map(|j| j.tip.clone()),
-                Over::CgLabel | Over::Name(_) | Over::Legend(_) => None,
-            };
-            if let Some(text) = text {
-                // The tag never covers a bar (so never a bar's label) nor the header: over a bar it tries just above that bar, then
-                // just below it, and each of them first right of the cursor, then left of it; the first free spot wins, else the
-                // one over the least. (On the screen: `p` is transposed back here.)
-                let at = swap(p);
-                let w = mono_w(text.chars().count(), TEXT_SMALL) + 8.0;
-                let own = match over {
-                    Over::Bar(hit) => Some(hit.key),
-                    _ => None,
-                };
-                let across = size.height;
-                let right = (at.x + 10.0).clamp(RULER_H, (across - w).max(RULER_H));
-                let left = (at.x - 10.0 - w).clamp(RULER_H, (across - w).max(RULER_H));
-                let hit_area = |x: f32, y: f32| -> f32 {
-                    let tag = Rectangle { x, y: y - 7.5, width: w, height: 15.0 };
-                    self.scene
-                        .bars
-                        .iter()
-                        .filter(|b| Some(b.key) != own)
-                        .filter_map(|b| geometry::bar_rect(b, rows, axis))
-                        .filter_map(|r| flip(r).intersection(&tag))
-                        .map(|i| i.width * i.height)
-                        .sum()
-                };
-                let ys = match own.and_then(|key| self.scene.bar(key)).and_then(|b| geometry::bar_rect(b, rows, axis)) {
-                    Some(r) => [r.x - 9.5, r.x + r.width + 9.5],
-                    None => [at.y - 14.0, at.y + 14.0],
-                };
-                let (x, y) = ys
-                    .into_iter()
-                    .flat_map(|y| [(right, y.max(LABEL_W + 8.0)), (left, y.max(LABEL_W + 8.0))])
-                    .min_by(|a, b| hit_area(a.0, a.1).total_cmp(&hit_area(b.0, b.1)))
-                    .unwrap_or((right, at.y - 14.0));
-                tag(f.screen(), x, y, &text, t.ink, t.bg_300, Some(t.line_200), false);
             }
         }
 
@@ -1263,14 +1059,7 @@ impl Lanes<'_> {
         }
     }
 
-    fn draw_bar(&self, f: &mut Pen, paint: &Paint, bar: &Bar, rect: Rectangle) {
-        let Paint { t, axis, rows, moving, .. } = *paint;
-        if self.muted(bar) {
-            // Greyed out by the legend: a low-alpha neutral block, no system colour and no text.
-            f.fill_rectangle(rect.position(), rect.size(), t.ink_faint.scale_alpha(0.14));
-            outline(f, rect, Stroke::default().with_color(t.ink_faint.scale_alpha(0.4)).with_width(1.0));
-            return;
-        }
+    fn draw_bar(&self, f: &mut Pen, t: &Tokens, moving: Option<PartId>, bar: &Bar, rect: Rectangle) {
         let dim = |c: Color| faded(c, bar.dropped);
         let (fill, edge) = lane_colors(t, bar.system);
         let selected = self.parts.contains(&bar.part()) && !bar.alt;
@@ -1310,128 +1099,7 @@ impl Lanes<'_> {
         if bar.warn {
             f.fill_rectangle(Point::new(rect.x + rect.width + 3.0, rect.y + rect.height / 2.0 - 3.0), Size::new(6.0, 6.0), dim(t.warn));
         }
-
-        // Labels: horizontal lines of text inside the bar, as many as the bar's length has room for; none for a block too short
-        // for one (hovering names it).
-        let (lines, _) = self.label_lines(bar, rect, axis);
-        if lines.is_empty() {
-            return;
-        }
-        // Under the insertion ghost a bar's label would overprint the ghost's own: the ghost hides it.
-        if let Some(g) = paint.ghost {
-            if lines.iter().any(|l| g.intersects(&Rectangle { x: l.at, y: rect.y, width: LINE_H, height: rect.height })) {
-                return;
-            }
-        }
-        let (ink, faint) = (dim(t.ink), dim(t.ink_faint));
-        let _ = rows;
-        f.with_clip(rect, |f| {
-            for line in &lines {
-                let mid = line.at + LINE_H / 2.0;
-                let x = rect.y + 4.0;
-                match line.ink {
-                    Ink::Name { link: glyph } => {
-                        let mut tx = x;
-                        if glyph {
-                            link(f, Point::new(mid - 3.0, x), if selected { dim(t.accent) } else { ink });
-                            tx += 13.0;
-                        }
-                        put(f, &line.text, Point::new(mid, tx), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                    }
-                    Ink::Letters => put(f, &line.text, Point::new(mid, x), dim(t.ink_muted), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
-                    Ink::Overrides => put(f, &line.text, Point::new(mid, x), dim(t.warn), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
-                    Ink::Dim => put(f, &line.text, Point::new(mid, x), faint, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center),
-                }
-            }
-        });
     }
-
-    /// The lines of text inside `bar` (drawn in `rect`), each with where it starts along the axis, and whether the whole name
-    /// is there. The name is broken at spaces to the bar's breadth; a group that lost a copy is `Fins ×2 (A, C)`, the letters
-    /// following the name as a line of their own, then the per-copy overrides (`B: cant`), then the dimensions, as many as the
-    /// length has room for. A bar that short blocks (rings, couplers) cut into segments names each segment that has room.
-    fn label_lines(&self, bar: &Bar, rect: Rectangle, axis: &Axis) -> (Vec<Line>, bool) {
-        let room = rect.height - 8.0;
-        if bar.alt || bar.dashed || room < 12.0 {
-            return (Vec::new(), false);
-        }
-        let (base_name, letters) = match bar.name.rfind(" (") {
-            Some(i) if bar.count > 1 && bar.name.ends_with(')') => (&bar.name[..i], &bar.name[i + 1..]),
-            _ => (bar.name.as_str(), ""),
-        };
-        let glyph = bar.count > 1 && room >= 44.0;
-        let name_room = room - if glyph { 13.0 } else { 0.0 };
-        let (names, cut) = wrap(base_name, name_room, TEXT_BAR, SANS);
-        let extras: Vec<(Ink, String)> = [(Ink::Letters, letters), (Ink::Overrides, bar.overrides.as_str()), (Ink::Dim, bar.dim.as_str())]
-            .into_iter()
-            .filter(|(_, text)| !text.is_empty())
-            .map(|(ink, text)| (ink, clipped(text, room, TEXT_SMALL, MONO)))
-            .collect();
-        let right = rect.x + rect.width;
-        let mut cuts: Vec<(f32, f32)> = if bar.thin {
-            Vec::new()
-        } else {
-            self.scene
-                .bars
-                .iter()
-                .filter(|o| o.thin && !o.alt && o.system == bar.system && o.sub == bar.sub)
-                .map(|o| axis.span(o.start, o.end))
-                .filter(|&(a, b)| b > rect.x && a < right)
-                .collect()
-        };
-        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut cursor = rect.x.max(LABEL_W);
-        let mut segments: Vec<(f32, f32)> = Vec::new();
-        for (a, b) in cuts {
-            if a > cursor {
-                segments.push((cursor, a));
-            }
-            cursor = cursor.max(b);
-        }
-        if right > cursor {
-            segments.push((cursor, right));
-        }
-        let mut out = Vec::new();
-        let mut whole = false;
-        for (i, (a, b)) in segments.into_iter().enumerate() {
-            let n = ((b - a - 2.0) / LINE_H).floor().max(0.0) as usize;
-            if n == 0 {
-                continue;
-            }
-            let fits = !cut && names.len() <= n;
-            let mut lines: Vec<(Ink, String)> = if fits {
-                names.iter().enumerate().map(|(k, l)| (Ink::Name { link: glyph && k == 0 }, l.clone())).collect()
-            } else {
-                vec![(Ink::Name { link: glyph }, clipped(base_name, name_room, TEXT_BAR, SANS))]
-            };
-            if i == 0 {
-                whole = fits;
-                lines.extend(extras.iter().cloned());
-            }
-            for (k, (ink, text)) in lines.into_iter().take(n).enumerate() {
-                out.push(Line { at: a + 2.0 + k as f32 * LINE_H, text, ink });
-            }
-        }
-        (out, whole)
-    }
-
-    /// The boxes the names (and dimensions) of the lane bars occupy, one per line of text: what the separation, CG and CP lines
-    /// are broken around.
-    fn label_boxes(&self, axis: &Axis, rows: &[LaneBox]) -> Vec<Rectangle> {
-        let mut boxes = Vec::new();
-        for bar in self.scene.bars.iter().filter(|b| !b.thin && !b.alt && !b.dashed && !self.muted(b)) {
-            let Some(rect) = geometry::bar_rect(bar, rows, axis) else { continue };
-            for line in self.label_lines(bar, rect, axis).0 {
-                let w = match line.ink {
-                    Ink::Name { link } => text_w(&line.text, TEXT_BAR, SANS) + if link { 13.0 } else { 0.0 },
-                    _ => mono_w(line.text.chars().count(), TEXT_SMALL),
-                };
-                boxes.push(Rectangle { x: line.at, y: rect.y + 3.0, width: LINE_H, height: (w + 4.0).min(rect.height - 3.0) });
-            }
-        }
-        boxes
-    }
-
     /// The pixel box of a group: its members' bars across the lanes they stand in, a little outside them.
     fn group_rect(&self, group: &Group, rows: &[LaneBox], axis: &Axis) -> Option<Rectangle> {
         let rects: Vec<Rectangle> = self
@@ -1454,41 +1122,28 @@ impl Lanes<'_> {
         matches!(state.over, Some(Over::Bar(hit)) if group.members.contains(&hit.key.part()))
     }
 
-    /// The assembly instances: a soft rounded band behind the members' bars (the `label` pass draws its name tag on top, centred on
-    /// the band's top edge). The band is accent at a low alpha, stronger while the instance is selected or hovered.
-    fn draw_groups(&self, f: &mut Pen, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction, label: bool) {
+    /// The assembly instances: a soft rounded band behind the members' bars (hovering a member names it). The band is accent at a
+    /// low alpha, stronger while the instance is selected or hovered.
+    fn draw_groups(&self, f: &mut Pen, t: &Tokens, rows: &[LaneBox], axis: &Axis, state: &Interaction) {
         for group in &self.scene.groups {
             let Some(rect) = self.group_rect(group, rows, axis) else { continue };
             let selected = group.members.iter().any(|m| self.parts.contains(m));
             let hot = selected || self.group_hovered(group, state);
             let dropped = self.scene.dropped_from.is_some_and(|from| group.start >= from - 1e-6);
-            if !label {
-                let band = Rectangle { x: rect.x + 0.5, y: rect.y + 0.5, width: (rect.width - 1.0).max(1.0), height: rect.height - 1.0 };
-                let edge = if selected {
-                    t.accent
-                } else if hot {
-                    t.accent.scale_alpha(0.6)
-                } else {
-                    t.accent.scale_alpha(0.3)
-                };
-                f.rounded(
-                    band,
-                    4.0,
-                    faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped),
-                    Stroke::default().with_color(faded(edge, dropped)).with_width(1.0),
-                );
+            let band = Rectangle { x: rect.x + 0.5, y: rect.y + 0.5, width: (rect.width - 1.0).max(1.0), height: rect.height - 1.0 };
+            let edge = if selected {
+                t.accent
+            } else if hot {
+                t.accent.scale_alpha(0.6)
             } else {
-                // The tag is set across the band from its left edge; a band narrower than its text goes without (hovering names it).
-                let text = group.label();
-                let w = mono_w(text.chars().count(), TEXT_SMALL) + 10.0;
-                if w > rect.height - 8.0 {
-                    continue;
-                }
-                let tag = Rectangle { x: rect.x - 6.0, y: rect.y + 6.0, width: 12.0, height: w };
-                let ink = if hot { t.accent } else { t.ink_muted };
-                f.fill_rectangle(tag.position(), tag.size(), t.bg_200);
-                put(f, &text, Point::new(rect.x, tag.y + 5.0), faded(ink, dropped), TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
-            }
+                t.accent.scale_alpha(0.3)
+            };
+            f.rounded(
+                band,
+                4.0,
+                faded(t.accent.scale_alpha(if hot { 0.12 } else { 0.06 }), dropped),
+                Stroke::default().with_color(faded(edge, dropped)).with_width(1.0),
+            );
         }
     }
 
@@ -1524,140 +1179,6 @@ impl Lanes<'_> {
             link(f, Point::new(tag.x + tag.w / 2.0 - 3.0, mid - 4.5), ink);
         }
     }
-
-    /// The legend: a swatch and the full name of each system, wrapped to the panel's breadth, in the strip above the nose.
-    fn draw_legend(&self, f: &mut Pen, t: &Tokens, across: f32, state: &Interaction) {
-        for (system, r) in Self::legend_boxes(across) {
-            let on = self.filter.shows(system);
-            let hover = state.over == Some(Over::Legend(system));
-            if hover {
-                f.screen().fill_rectangle(r.position(), r.size(), t.bg_300);
-            }
-            let (fill, edge) = lane_colors(t, system);
-            let (x, y) = (r.x + 3.0, r.y + NAME_H / 2.0);
-            let swatch = Rectangle { x, y: y - 4.0, width: 8.0, height: 8.0 };
-            if on {
-                f.screen().fill_rectangle(swatch.position(), swatch.size(), fill);
-                f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(edge).with_width(1.0));
-            } else {
-                let grey = t.ink_faint.scale_alpha(0.7);
-                f.screen().stroke_rectangle(Point::new(x + 0.5, y - 3.5), Size::new(7.0, 7.0), Stroke::default().with_color(grey).with_width(1.0));
-            }
-            let ink = match (on, hover) {
-                (false, _) => t.ink_faint.scale_alpha(0.7),
-                (true, true) => t.ink,
-                (true, false) => t.ink_muted,
-            };
-            put(f, lane_name(system), Point::new(y, x + 12.0), ink, TEXT_SMALL, SANS, Alignment::Left, alignment::Vertical::Center);
-        }
-    }
-
-    /// The thin lines from each bar (at the right of its track) to its name: level across the tracks, then slanting in the gutter to
-    /// where the name was set. Drawn under the bars, in the bar's system colour.
-    fn draw_leaders(&self, f: &mut Pen, t: &Tokens, names: &Names, state: &Interaction) {
-        let hot = Self::hot_key(state);
-        let gut = names.col - GUTTER;
-        for n in &names.entries {
-            let Some(from) = n.from else { continue };
-            let (color, strong) = match n.kind {
-                NameKind::Bar(key) => {
-                    let Some(bar) = self.scene.bar(key) else { continue };
-                    let on = hot == Some(key) || (self.parts.contains(&bar.part()) && !bar.alt);
-                    (faded(mark_color(t, bar.system), bar.dropped), on)
-                }
-                NameKind::Group(_) => (t.accent, false),
-                NameKind::Joint(i) => (t.sys_recovery, state.over == Some(Over::Joint(i))),
-                NameKind::Cg => (t.cg, true),
-                NameKind::Cp => (t.cp, true),
-                NameKind::Margin => continue,
-            };
-            let color = if strong { color } else { color.scale_alpha(0.5) };
-            let stroke = Stroke::default().with_color(color).with_width(1.0);
-            let end = Point::new(n.at.floor() + 0.5, names.col + 1.0);
-            let a = n.anchor.floor() + 0.5;
-            if (a - end.x).abs() < 1.0 {
-                f.line(Point::new(a, from), Point::new(a, end.y), stroke);
-            } else {
-                f.stroke_lines(&[Point::new(a, from), Point::new(a, gut), end], stroke);
-            }
-        }
-    }
-
-    /// The name column: a dot in the system colour and the part's full name (with its key dimension where there is room), an
-    /// assembly's name, and the CG, CP and margin readouts. The hovered line is lit, the selected one in the accent.
-    fn draw_names(&self, f: &mut Pen, t: &Tokens, names: &Names, state: &Interaction) {
-        let hot = Self::hot_key(state);
-        let avail = (names.end - names.col - 11.0).max(10.0);
-        let at = |n: &Name| Point::new(n.at, names.col + 11.0);
-        for n in &names.entries {
-            let dot = |f: &mut Pen, color: Color| {
-                f.screen().fill(&Path::circle(swap(Point::new(n.at, names.col + 4.0)), 2.5), color);
-            };
-            match n.kind {
-                NameKind::Bar(key) => {
-                    let Some(bar) = self.scene.bar(key) else { continue };
-                    let selected = self.parts.contains(&bar.part());
-                    if hot == Some(key) {
-                        let r = names.rect(n);
-                        f.fill_rectangle(Point::new(r.x, r.y), r.size(), t.bg_300);
-                    }
-                    dot(f, faded(mark_color(t, bar.system), bar.dropped));
-                    let ink = faded(if selected { t.accent } else { t.ink }, bar.dropped);
-                    let text = clipped(&bar.name, avail, TEXT_BAR, SANS);
-                    put(f, &text, at(n), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                    let used = text_w(&text, TEXT_BAR, SANS);
-                    if text == bar.name && !bar.dim.is_empty() && used + 8.0 + text_w(&bar.dim, TEXT_SMALL, MONO) <= avail {
-                        put(
-                            f,
-                            &bar.dim,
-                            Point::new(n.at, names.col + 11.0 + used + 8.0),
-                            faded(t.ink_faint, bar.dropped),
-                            TEXT_SMALL,
-                            MONO,
-                            Alignment::Left,
-                            alignment::Vertical::Center,
-                        );
-                    }
-                }
-                NameKind::Group(i) => {
-                    let Some(group) = self.scene.groups.get(i) else { continue };
-                    let selected = group.members.iter().any(|m| self.parts.contains(m));
-                    let ink = if selected || group.members.iter().any(|m| hot.is_some_and(|k| k.part() == *m)) { t.accent } else { t.ink_muted };
-                    link(f, Point::new(n.at - 3.0, names.col), ink);
-                    let text = clipped(&group.label(), avail - 2.0, TEXT_BAR, SANS);
-                    put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                }
-                NameKind::Joint(i) => {
-                    let Some(joint) = self.scene.joints.get(i) else { continue };
-                    let lit = state.over == Some(Over::Joint(i));
-                    if lit {
-                        let r = names.rect(n);
-                        f.fill_rectangle(Point::new(r.x, r.y), r.size(), t.bg_300);
-                    }
-                    let ink = if lit || self.parts.contains(&joint.select) { t.ink } else { t.ink_muted };
-                    recovery_glyph_at(f, Point::new(n.at, names.col + 4.0), t.sys_recovery);
-                    let room = avail - 2.0;
-                    // The longest wording that fits whole: `Separates · apogee (Drogue)`, `apogee · Drogue`, `apogee`.
-                    let full = [&joint.label, &joint.short].into_iter().find(|w| text_w(w, TEXT_BAR, SANS) <= room).unwrap_or(&joint.tiny);
-                    let text = clipped(full, room, TEXT_BAR, SANS);
-                    put(f, &text, Point::new(n.at, names.col + 13.0), ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-                }
-                NameKind::Cg | NameKind::Cp | NameKind::Margin => {
-                    let Some(m) = self.scene.marks else { continue };
-                    let (color, text) = match n.kind {
-                        NameKind::Cg => (t.cg, format!("CG {}", ui::bare(m.cg, Quantity::Length, self.units))),
-                        NameKind::Cp => (t.cp, format!("CP {}", ui::bare(m.cp, Quantity::Length, self.units))),
-                        _ => (self.margin_color(t, m.margin), format!("{:.2} cal", m.margin)),
-                    };
-                    if n.kind != NameKind::Margin {
-                        f.screen().fill_rectangle(swap(Point::new(n.at - 1.5, names.col + 2.0)), Size::new(3.0, 5.0), color);
-                    }
-                    put(f, &text, at(n), color, TEXT_SMALL, MONO, Alignment::Left, alignment::Vertical::Center);
-                }
-            }
-        }
-    }
-
     /// The radial group a free part `part` dragged to `p` would rejoin: the bar of another radial part of the same family under
     /// the cursor (the dragged bar itself follows the cursor, so it is skipped).
     fn rejoin_target(&self, axis: &Axis, rows: &[LaneBox], p: Point, part: PartId) -> Option<PartId> {
@@ -1713,7 +1234,7 @@ impl Lanes<'_> {
     }
 
     /// Where the carried part's ghost is drawn: in its own lane's first sub-row, at the landing station (or under the cursor),
-    /// at least two lines of text long (a ring is 6 mm).
+    /// at least two such lines long.
     fn ghost_rect(&self, carry: &Carry, axis: &Axis, rows: &[LaneBox], state: &Interaction) -> Option<Rectangle> {
         let lane = rows.iter().find(|l| l.lane.system == carry.system)?;
         let start = match (carry.landing, state.cursor) {
@@ -1733,15 +1254,8 @@ impl Lanes<'_> {
         f.fill_rectangle(rect.position(), rect.size(), t.bg_200);
         f.fill_rectangle(rect.position(), rect.size(), t.accent_soft);
         outline(f, rect, dashed(t.accent));
-        // A ghost that starts before the plot (a negative station) keeps its name and its tag clear of the lane-name header.
+        // A ghost that starts before the plot (a negative station) keeps its tag clear of the lane-name header.
         let x = rect.x.max(LABEL_W);
-        let (names, _) = wrap(&format!("+ {}", carry.name), (rect.height - 8.0).max(1.0), TEXT_BAR, SANS);
-        f.with_clip(rect, |f| {
-            for (k, line) in names.iter().enumerate() {
-                let mid = x + 2.0 + k as f32 * LINE_H + LINE_H / 2.0;
-                put(f, line, Point::new(mid, rect.y + 4.0), t.ink, TEXT_BAR, SANS, Alignment::Left, alignment::Vertical::Center);
-            }
-        });
         let busy = carry.landing.is_some();
         let text = self.ghost_tag_text(carry, axis, rect);
         let station = (text.as_str(), if busy { t.accent_ink } else { t.ink_faint }, if busy { t.accent } else { t.bg_300 }, None);
@@ -1784,14 +1298,16 @@ fn hang_tags(f: &mut Pen, across: f32, along: f32, lines: &[TagLine]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build::lanes::scene::Inputs;
+    use crate::build::lanes::scene::{Inputs, Marks};
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;
 
-    fn lanes(rocket: &Rocket, filter: Filter) -> Lanes<'_> {
+    /// The lanes of `rocket` as they are drawn, with the balance marks of a stable rocket.
+    fn lanes(rocket: &Rocket) -> Lanes<'_> {
         let db = MotorDb::bundled();
         let stages = rocket.stages();
-        let scene = Scene::build(&Inputs { rocket, stages: &stages, phase: Phase::Full, motors: &db, units: UnitSystem::MM_G_S, compare: false });
+        let mut scene = Scene::build(&Inputs { rocket, stages: &stages, phase: Phase::Full, motors: &db, units: UnitSystem::MM_G_S, compare: false });
+        scene.marks = Some(Marks { cg: 0.70, cp: 0.85, margin: 1.9 });
         Lanes {
             scene,
             rocket,
@@ -1800,91 +1316,137 @@ mod tests {
             selection: Selection::None,
             parts: Vec::new(),
             flash: None,
-            show: (true, true),
             carry: None,
             pinned: false,
-            filter,
             collapsed: false,
             lane_h: geometry::TRACK_H,
             drive_modifiers: keyboard::Modifiers::empty(),
         }
     }
 
-    fn labelled(l: &Lanes, size: Size) -> Vec<(BarKey, f32)> {
-        let axis = l.axis(size.width);
-        let pods = l.pod_layout(&axis, size.width);
-        let rows = l.rows(&pods, size.height);
-        l.names(&axis, &rows, size).entries.iter().filter_map(|n| if let NameKind::Bar(k) = n.kind { Some((k, n.at)) } else { None }).collect()
-    }
-
     fn example() -> Rocket {
         Rocket::from_bytes(include_bytes!("../../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
     }
 
+    /// The panel the tests hover: 700 px along the stations, 160 px across (the default pane).
+    const SIZE: Size = Size::new(700.0, 160.0);
+
+    fn hover(l: &Lanes, p: Point) -> Option<Over> {
+        let axis = l.axis(SIZE.width);
+        let pods = l.pod_layout(&axis, SIZE.width);
+        let rows = l.rows(&pods, SIZE.height);
+        l.over(&axis, &rows, &pods, p)
+    }
+
     #[test]
-    fn hidden_systems_lose_their_labels_and_the_rest_close_up() {
+    fn the_cg_and_cp_markers_in_the_foot_name_themselves_and_the_margin_between_them() {
         let rocket = example();
-        let size = Size::new(700.0, 250.0);
-        let all = labelled(&lanes(&rocket, Filter::default()), size);
-        let mut filter = Filter::default();
-        filter.toggle(System::Recovery);
-        let some = lanes(&rocket, filter);
-        let shown = labelled(&some, size);
-        assert!(shown.len() < all.len());
-        for (key, _) in &shown {
-            assert_ne!(some.scene.bar(*key).unwrap().system, System::Recovery);
+        let l = lanes(&rocket);
+        let axis = l.axis(SIZE.width);
+        let pods = l.pod_layout(&axis, SIZE.width);
+        let foot = geometry::tracks_end(&l.rows(&pods, SIZE.height)) + MARK_AT;
+        let (cg, cp) = (axis.px(0.70), axis.px(0.85));
+        assert_eq!(hover(&l, Point::new(cg, foot)), Some(Over::Cg));
+        assert_eq!(hover(&l, Point::new(cp, foot)), Some(Over::Cp));
+        assert_eq!(hover(&l, Point::new((cg + cp) / 2.0, foot)), Some(Over::Margin));
+        // Past the foot there is nothing to hover.
+        assert_eq!(hover(&l, Point::new(cg, foot + FOOT)), None);
+        // The tips carry the numbers the lanes no longer print.
+        let tip = |over| l.hover_tip(&Interaction { over: Some(over), ..Interaction::default() }, &l.pod_layout(&axis, SIZE.width), SIZE.height - TIP_ROOM);
+        assert_eq!(tip(Over::Cg), Some(HoverTip::new("Centre of gravity").row("Station", "700.0 mm")));
+        assert_eq!(tip(Over::Cp), Some(HoverTip::new("Centre of pressure").row("Station", "850.0 mm")));
+        assert_eq!(tip(Over::Margin), Some(HoverTip::new("Static margin").row("Margin", "1.90 cal")));
+    }
+
+    #[test]
+    fn the_dotted_cg_line_through_the_tracks_is_hovered_where_no_bar_is_in_the_way() {
+        let rocket = example();
+        let l = lanes(&rocket);
+        let axis = l.axis(SIZE.width);
+        // Just under the ruler, in the lanes' first row, at the CG: the structure lane's bar is there, a bar wins …
+        let at_cg = Point::new(axis.px(0.70), RULER_H + 1.0);
+        assert!(matches!(hover(&l, at_cg), Some(Over::Bar(_)) | Some(Over::Cg)));
+        // … and the line itself answers where nothing else does.
+        assert_eq!(l.line_at(&axis, at_cg), Some(Over::Cg));
+        assert_eq!(l.line_at(&axis, Point::new(axis.px(0.85), RULER_H + 1.0)), Some(Over::Cp));
+        assert_eq!(l.line_at(&axis, Point::new(axis.px(0.775), RULER_H + 1.0)), None);
+        // Not in the ruler, nor in the lane-name header.
+        assert_eq!(l.line_at(&axis, Point::new(axis.px(0.70), RULER_H - 1.0)), None);
+    }
+
+    #[test]
+    fn a_bar_is_named_with_its_lane_and_its_numbers_on_hover() {
+        let rocket = example();
+        let l = lanes(&rocket);
+        let axis = l.axis(SIZE.width);
+        let pods = l.pod_layout(&axis, SIZE.width);
+        let bar = l.scene.bars.iter().find(|b| b.name == "Body tube" && !b.alt).expect("the example has a body tube");
+        let d = describe(bar, &rocket, UnitSystem::MM_G_S);
+        assert_eq!(d.what, "Structure");
+        let state = Interaction { over: Some(Over::Bar(Hit { key: bar.key, zone: Zone::Body })), ..Interaction::default() };
+        assert_eq!(
+            l.hover_tip(&state, &pods, SIZE.height - TIP_ROOM),
+            Some(HoverTip::new("Body tube").line("Structure").row("Station", d.station).row("Length", d.length))
+        );
+    }
+
+    #[test]
+    fn a_recovery_joint_is_hovered_in_the_ruler_and_says_when_it_opens() {
+        let rocket = example();
+        let l = lanes(&rocket);
+        let axis = l.axis(SIZE.width);
+        let pods = l.pod_layout(&axis, SIZE.width);
+        let joint = &l.scene.joints[0];
+        // The canopy in the ruler column.
+        let p = Point::new(axis.px(joint.station), RULER_H - 10.0);
+        assert_eq!(hover(&l, p), Some(Over::Joint(0)));
+        let tip = l.hover_tip(&Interaction { over: Some(Over::Joint(0)), ..Interaction::default() }, &pods, SIZE.height - TIP_ROOM).expect("a tip");
+        let by = joint.by.clone().expect("the parachute opens it");
+        assert_eq!(tip, HoverTip::new("Separates").row("When", joint.when.clone()).row("By", by).line("Tied by a cord"));
+    }
+
+    #[test]
+    fn a_tip_is_kept_inside_the_panel_at_every_edge() {
+        let rocket = example();
+        let l = lanes(&rocket);
+        let pods = l.pod_layout(&l.axis(SIZE.width), SIZE.width);
+        let tip = l.hover_tip(&Interaction { over: Some(Over::Joint(0)), ..Interaction::default() }, &pods, SIZE.height - TIP_ROOM).expect("a tip");
+        let panel = Rectangle::with_size(Size::new(SIZE.height, SIZE.width));
+        for anchor in [Point::ORIGIN, Point::new(panel.width, 0.0), Point::new(0.0, panel.height), Point::new(panel.width, panel.height)] {
+            let rect = crate::widgets::tip::place(anchor, tip.size(), panel);
+            assert!(
+                rect.x >= 0.0 && rect.y >= 0.0 && rect.x + rect.width <= panel.width + 0.5 && rect.y + rect.height <= panel.height + 0.5,
+                "{anchor:?} {rect:?}"
+            );
         }
-        for (key, _) in &all {
-            let hidden = some.scene.bar(*key).unwrap().system == System::Recovery;
-            assert_eq!(shown.iter().any(|(k, _)| k == key), !hidden);
+    }
+
+    #[test]
+    fn the_selection_is_named_above_the_nose_and_several_parts_are_counted() {
+        let rocket = example();
+        let mut l = lanes(&rocket);
+        assert_eq!(l.selection_name(), None);
+        let bar = l.scene.bars.iter().find(|b| b.name == "Body tube" && !b.alt).expect("the example has a body tube");
+        let (id, name) = (bar.part(), bar.name.clone());
+        l.selection = Selection::Part(id);
+        l.parts = vec![id];
+        assert_eq!(l.selection_name(), Some(name));
+        let other = l.scene.bars.iter().find(|b| b.part() != id && !b.alt).unwrap().part();
+        l.parts = vec![id, other];
+        assert_eq!(l.selection_name(), Some("2 parts".to_string()));
+        l.selection = Selection::Separation(1);
+        l.parts = Vec::new();
+        assert_eq!(l.selection_name(), Some("Separation".to_string()));
+    }
+
+    #[test]
+    fn an_empty_rocket_has_nothing_to_hover() {
+        let rocket = Rocket::default();
+        let mut l = lanes(&rocket);
+        l.scene.marks = None;
+        assert!(l.scene.bars.is_empty());
+        for p in [Point::new(100.0, 50.0), Point::new(100.0, 100.0), Point::new(10.0, 10.0)] {
+            assert_eq!(hover(&l, p), None);
         }
-    }
-
-    #[test]
-    fn a_selected_part_of_a_hidden_system_keeps_its_label() {
-        let rocket = example();
-        let size = Size::new(700.0, 250.0);
-        let mut filter = Filter::default();
-        filter.solo(System::Propulsion);
-        let mut l = lanes(&rocket, filter);
-        let chute = l.scene.bars.iter().find(|b| b.system == System::Recovery && !b.alt && !b.shoulder).unwrap().part();
-        assert!(!labelled(&l, size).iter().any(|(k, _)| k.part() == chute));
-        l.parts = vec![chute];
-        assert!(labelled(&l, size).iter().any(|(k, _)| k.part() == chute));
-    }
-
-    #[test]
-    fn legend_entries_have_hit_boxes() {
-        let boxes = Lanes::legend_boxes(200.0);
-        assert_eq!(boxes.len(), 5);
-        let (system, r) = boxes[1];
-        assert_eq!(Lanes::legend_at(swap(Point::new(r.x + 4.0, r.y + 4.0)), 200.0), Some(system));
-    }
-
-    #[test]
-    fn a_double_click_on_a_legend_entry_shows_only_that_system() {
-        let rocket = example();
-        let size = Size::new(700.0, 250.0);
-        let mut filter = Filter::default();
-        let l = lanes(&rocket, filter);
-        let (axis, pods) = (l.axis(size.width), l.pod_layout(&l.axis(size.width), size.width));
-        let rows = l.rows(&pods, size.height);
-        let (system, r) = Lanes::legend_boxes(size.height)[3];
-        let at = swap(Point::new(r.x + 4.0, r.y + 4.0));
-        let mut state = Interaction::default();
-        let click = |state: &mut Interaction| match l.press(state, &axis, &rows, &pods, at, size).and_then(|a| a.into_inner().0) {
-            Some(Message::Legend(s, solo)) => (s, solo),
-            other => panic!("expected a legend click, got {other:?}"),
-        };
-        // The first click hides it, the second (soon after) solos it: only that system shows.
-        let first = click(&mut state);
-        assert_eq!(first, (system, false));
-        filter.toggle(system);
-        let second = click(&mut state);
-        assert_eq!(second, (system, true));
-        filter.solo(system);
-        assert!(ALL.iter().all(|&s| filter.shows(s) == (s == system)));
-        // A third click starts over: a single click again.
-        assert_eq!(click(&mut state), (system, false));
     }
 }

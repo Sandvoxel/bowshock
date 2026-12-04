@@ -122,7 +122,7 @@ fn cancelling_a_carry_restores_the_committed_balance_everywhere() {
 fn a_tube_dragged_in_from_the_bin_previews_its_node_and_shifts_the_cg() {
     let (mut app, [_, _, _]) = app();
     let was = committed(&app);
-    let row = parts_bin::axial_catalogue().iter().position(|(n, _)| *n == "Body tube").unwrap();
+    let row = parts_bin::items::airframe_row("Body tube");
     app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
     app.update(Message::Cursor(Point::new(100.0, 100.0)));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));

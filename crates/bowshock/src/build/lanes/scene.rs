@@ -214,14 +214,10 @@ pub struct JointMark {
     pub station: f64,
     /// A cord ties the pieces.
     pub tethered: bool,
-    /// The name column's line: `Separates · apogee (Drogue)`.
-    pub label: String,
-    /// The same in less room: `apogee · Drogue`.
-    pub short: String,
-    /// The least: when it opens, `apogee` (the device is in the hover).
-    pub tiny: String,
-    /// What hovering it says.
-    pub tip: String,
+    /// When it opens: `apogee`, `ejection`, `apogee +1.5 s`.
+    pub when: String,
+    /// What opens it: `Drogue`, `Parachute +1`; none when no device does.
+    pub by: Option<String>,
 }
 
 /// A harness: the dotted line a shock cord draws to the recovery gear it is tied to.
@@ -600,15 +596,16 @@ impl Scene {
             let plan = rocket.recovery_plan();
             plan.joints
                 .iter()
-                .map(|j| JointMark {
-                    aft: j.joint.between.1,
-                    select: j.opened_by.first().copied().unwrap_or(j.joint.between.1),
-                    station: j.joint.station,
-                    tethered: j.tethered,
-                    label: super::super::recovery::joint_label(&plan, j, units),
-                    short: super::super::recovery::joint_short(&plan, j, units),
-                    tiny: super::super::recovery::when(j.trigger, units),
-                    tip: super::super::recovery::joint_tip(&plan, j, units),
+                .map(|j| {
+                    let (when, by) = super::super::recovery::joint_words(&plan, j, units);
+                    JointMark {
+                        aft: j.joint.between.1,
+                        select: j.opened_by.first().copied().unwrap_or(j.joint.between.1),
+                        station: j.joint.station,
+                        tethered: j.tethered,
+                        when,
+                        by,
+                    }
                 })
                 .collect()
         };
@@ -762,18 +759,48 @@ fn mass_profile(rocket: &Rocket, bars: &[Bar], length: f64) -> Vec<f32> {
     bins.iter().map(|&m| m as f32).collect()
 }
 
-/// A short description of what `bar` is for the hover tag: its name and station.
-pub fn describe(bar: &Bar, rocket: &Rocket, units: UnitSystem) -> String {
-    let at = ui::bare(bar.start, Quantity::Length, units);
+/// What hovering a bar says: its name, what it is and where (the canvas turns it into a tip).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Description {
+    /// `Body tube`, `Fins ×3`, `H128W`.
+    pub name: String,
+    /// Its lane and what kind of part it is, and the pod it is in: `Aero · fin set · in Pod ×2`.
+    pub what: String,
+    /// Station of its fore edge, with the unit.
+    pub station: String,
+    /// Its length along the axis, with the unit.
+    pub length: String,
+}
+
+/// The lane's name: what a hover calls a system.
+fn system_name(system: System) -> &'static str {
+    match system {
+        System::Structure => "Structure",
+        System::Aero => "Aero",
+        System::Propulsion => "Propulsion",
+        System::Recovery => "Recovery",
+        System::Avionics => "Avionics",
+    }
+}
+
+/// What `bar` is, for the hover tip.
+pub fn describe(bar: &Bar, rocket: &Rocket, units: UnitSystem) -> Description {
     let kind = match bar.key {
         BarKey::Part(id) => rocket.kind_of(id).map_or("", |p: PartRef<'_>| p.kind_name()),
         BarKey::Motor { .. } => "Motor",
     };
-    let pod = bar.pod.as_ref().map_or(String::new(), |p| format!(" · in {}", p.label));
-    if bar.name.eq_ignore_ascii_case(kind) || kind.is_empty() {
-        format!("{} · {at}{pod}", bar.name)
-    } else {
-        format!("{} ({}) · {at}{pod}", bar.name, kind.to_lowercase())
+    let mut what = vec![system_name(bar.system).to_string()];
+    if !kind.is_empty() && !bar.name.eq_ignore_ascii_case(kind) {
+        what.push(kind.to_lowercase());
+    }
+    if let Some(pod) = &bar.pod {
+        what.push(format!("in {}", pod.label));
+    }
+    Description {
+        name: bar.name.clone(),
+        what: what.join(" · "),
+        station: ui::with_unit(bar.start, Quantity::Length, units),
+        length: ui::with_unit(bar.extent(), Quantity::Length, units),
     }
 }
 
@@ -797,13 +824,12 @@ mod tests {
     }
 
     #[test]
-    fn the_joint_the_chute_opens_is_marked_with_its_label() {
+    fn the_joint_the_chute_opens_says_when_and_by_what() {
         let scene = build(&example(), false, Phase::Full);
         assert_eq!(scene.joints.len(), 1);
         let joint = &scene.joints[0];
         assert!((joint.station - 0.2286).abs() < 1e-9 && joint.tethered);
-        assert!(joint.label.starts_with("Separates · ") && joint.label.ends_with("(Parachute)"), "{}", joint.label);
-        assert!(joint.tip.ends_with("tied by cord"), "{}", joint.tip);
+        assert_eq!((joint.when.as_str(), joint.by.as_deref()), ("ejection", Some("Parachute")));
         // A rocket with no recovery has none.
         assert!(build(&Rocket::default(), false, Phase::Full).joints.is_empty());
     }
@@ -1025,7 +1051,7 @@ mod pod_tests {
         let n = rocket.ids().len();
         assert_eq!(scene.bars.iter().filter(|b| matches!(b.key, BarKey::Part(_)) && !b.shoulder).count(), n);
         // Hovering names the pod.
-        assert!(describe(fin_bar, &rocket, UnitSystem::MM_G_S).ends_with("in Pod ×2"));
+        assert!(describe(fin_bar, &rocket, UnitSystem::MM_G_S).what.ends_with("in Pod ×2"));
         // The pod's mass is on the mass shading.
         assert!(scene.mass.iter().sum::<f32>() > 0.0);
     }
@@ -1090,7 +1116,7 @@ mod pod_tests {
         let plain = motors.iter().find(|b| b.part() == core_mount).unwrap();
         assert_eq!((plain.name.as_str(), plain.count, plain.pod.is_none()), ("I284W", 1, true));
         // Hovering names the motor and its pod.
-        assert!(describe(bar, &rocket, UnitSystem::MM_G_S).ends_with("in Pod ×2"));
+        assert!(describe(bar, &rocket, UnitSystem::MM_G_S).what.ends_with("in Pod ×2"));
         // The pod's mount is not a stage: the core's one mount is the only one the stage lists.
         let stages = rocket.stages();
         assert_eq!(stages.len(), 1);

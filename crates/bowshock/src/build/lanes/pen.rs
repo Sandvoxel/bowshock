@@ -12,11 +12,6 @@ pub fn swap(p: Point) -> Point {
     Point::new(p.y, p.x)
 }
 
-/// `r` with its axes swapped.
-pub fn flip(r: Rectangle) -> Rectangle {
-    Rectangle { x: r.y, y: r.x, width: r.height, height: r.width }
-}
-
 /// A frame drawn into from lane space.
 pub struct Pen<'a>(pub &'a mut Frame);
 
@@ -93,10 +88,5 @@ impl Pen<'_> {
             align_y: ay,
             ..Text::default()
         });
-    }
-
-    /// Draws into `region` (lane space) only.
-    pub fn with_clip(&mut self, region: Rectangle, f: impl FnOnce(&mut Pen)) {
-        self.0.with_clip(flip(region), |inner| f(&mut Pen(inner)));
     }
 }
