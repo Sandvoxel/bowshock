@@ -69,6 +69,8 @@ pub enum Message {
     Close,
     /// A click inside the card: swallowed so the scrim does not take it.
     Nothing,
+    /// An info mark was pressed.
+    Info(crate::widgets::info::Message),
     /// The 3D format.
     Format(Format),
     /// Include the internal parts in the 3D model.
@@ -102,6 +104,7 @@ pub struct State {
     transparent: bool,
     /// An image render is under way (a second request waits).
     rendering: bool,
+    infos: crate::widgets::info::Infos,
 }
 
 impl State {
@@ -116,6 +119,7 @@ impl State {
             height: "2160".to_string(),
             transparent: false,
             rendering: false,
+            infos: Default::default(),
         }
     }
 
@@ -156,7 +160,11 @@ impl State {
                     self.open = Some(kind);
                 }
             }
-            Message::Close => self.open = None,
+            Message::Close => {
+                self.open = None;
+                self.infos.update(crate::widgets::info::Message::Close);
+            }
+            Message::Info(m) => self.infos.update(m),
             Message::Nothing => {}
             Message::Format(format) => self.format = format,
             Message::Internals(on) => self.internals = on,
@@ -254,12 +262,21 @@ impl State {
     fn model_body(&self) -> Element<'_, Message> {
         let format = segmented(&[(Format::Obj, "OBJ"), (Format::Stl, "STL")], self.format, Message::Format);
         column![
-            labeled("Format", format),
+            labeled(
+                "Format",
+                row![
+                    format,
+                    self.infos.view(
+                        "model_note",
+                        "Millimetres, nose along +Z. The airframe is the shell with its wall; fins, lugs and buttons are separate solids.",
+                        Message::Info
+                    )
+                ]
+                .spacing(SPACE_2)
+                .align_y(iced::Center)
+                .boxed()
+            ),
             checkbox("Include internal parts", self.internals, Message::Internals),
-            text("Millimetres, nose along +Z. The airframe is the shell with its wall; fins, lugs and buttons are separate solids.")
-                .size(TEXT_BODY)
-                .style(theme::muted)
-                .boxed(),
         ]
         .spacing(SPACE_3)
         .boxed()
