@@ -12,9 +12,9 @@ click "New configuration…"
 screenshot picker.png
 click #motor-search
 type "I284"
-click "I284W"
+click (351, 163)
 screenshot picker-selected.png
-click "Add configuration"
+click "Use motor"
 screenshot config-added.png
 
 # Undo and redo (top bar icon buttons) take the new configuration away and bring it back.
@@ -24,7 +24,7 @@ click "Redo"
 screenshot redone.png
 
 # A part added from the bin is one undo step too.
-click "Body tube"
+click (132, 129)
 screenshot added-tube.png
 click "Undo"
 screenshot added-tube-undone.png

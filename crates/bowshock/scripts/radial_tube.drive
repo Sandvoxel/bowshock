@@ -4,7 +4,7 @@
 # The light theme: put `click "Prefs"`, `click "Light"`, `click "Done"` (Preferences > Appearance) after the viewport line.
 viewport 1280x800
 click (119, 705)
-press "Body tube"
+press (132, 129)
 move (300, 560)
 move (500, 400)
 move (700, 300)

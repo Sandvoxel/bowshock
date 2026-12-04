@@ -1,17 +1,17 @@
 # Radial parts: `cargo run -q -p bowshock -- drive crates/bowshock/scripts/radial.drive out/radial`
 viewport 1280x800
-click "Nose cone"
-click "Body tube"
-click "Body tube"
+click (78, 129)
+click (132, 129)
+click (132, 129)
 # Fins & guides, four-fold symmetry.
-click "F"
-click "4"
+click (23, 106)
+click (163, 704)
 screenshot bin.png
 # Click = attach to the aftmost tube, flush with its aft end.
-click "Fin set"
+click (78, 129)
 screenshot fins.png
 # Drag a launch lug onto the forward tube: no nodes, it snaps to the surface under the cursor.
-press "Launch lug"
+press (78, 129)
 move (170, 160)
 move (300, 250)
 move (450, 300)
