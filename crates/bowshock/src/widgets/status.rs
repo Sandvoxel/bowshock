@@ -7,8 +7,6 @@
 //!     vec![
 //!         status::config("H128W", self.config_open, Some(Message::ToggleConfigMenu)),
 //!         status::readout("MASS", "1.284 kg", Some(Message::OpenMass)),
-//!         status::cg("712.4", true, Some(Message::ToggleCg)),
-//!         status::cp("858.7", true, Some(Message::ToggleCp)),
 //!         status::stability(&self.gauge, &Bands::default(), Some(Message::OpenAnalyze)),
 //!     ],
 //!     vec![chip(Severity::Warn, "1 warning").into()],
@@ -84,39 +82,6 @@ pub fn readout<'a, M: Clone + 'a>(label: &'a str, text_value: impl Into<String>,
 /// README), with the change after it; it goes back to regular on release.
 pub fn readout_live<'a, M: Clone + 'a>(label: &'a str, text_value: impl Into<String>, on_press: Option<M>, live: Live) -> Element<'a, M> {
     cell(row![key(label), live_value(text_value.into(), live)].spacing(SPACE_2).align_y(iced::Center).boxed(), on_press)
-}
-
-/// The CG readout: the quartered-circle glyph, `CG` in blue and the value. `shown` says whether its marker is drawn in the
-/// viewport and lanes; a hidden marker's cell is dimmed (the cell toggles it).
-pub fn cg<'a, M: Clone + 'a>(text_value: impl Into<String>, shown: bool, on_press: Option<M>) -> Element<'a, M> {
-    cg_live(text_value, shown, on_press, Live::default())
-}
-
-/// [`cg`] with `live`: the value is being dragged (semibold, with its change).
-pub fn cg_live<'a, M: Clone + 'a>(text_value: impl Into<String>, shown: bool, on_press: Option<M>, live: Live) -> Element<'a, M> {
-    marker(Mark::Cg, Tone::Cg, "CG", text_value.into(), shown, on_press, live)
-}
-
-/// The CP readout: the dot-in-ring glyph, `CP` in red and the value. See [`cg`] for `shown`.
-pub fn cp<'a, M: Clone + 'a>(text_value: impl Into<String>, shown: bool, on_press: Option<M>) -> Element<'a, M> {
-    cp_live(text_value, shown, on_press, Live::default())
-}
-
-/// [`cp`] with `live`: the value is being dragged (semibold, with its change).
-pub fn cp_live<'a, M: Clone + 'a>(text_value: impl Into<String>, shown: bool, on_press: Option<M>, live: Live) -> Element<'a, M> {
-    marker(Mark::Cp, Tone::Cp, "CP", text_value.into(), shown, on_press, live)
-}
-
-fn marker<'a, M: Clone + 'a>(mark: Mark, tone: Tone, label: &'a str, text_value: String, shown: bool, on_press: Option<M>, live: Live) -> Element<'a, M> {
-    let pick: fn(&crate::tokens::Tokens) -> iced::Color = match (tone, shown) {
-        (_, false) => |t| t.ink_faint,
-        (Tone::Cg, _) => |t| t.cg,
-        _ => |t| t.cp,
-    };
-    let coloured = text(label).font(MONO).size(TEXT_LABEL).style(theme::colored(pick));
-    let glyph = if shown { glyph::icon(mark, tone, 13.0) } else { glyph::icon(mark, Tone::Muted, 13.0) };
-    let value = if shown { live_value(text_value, live) } else { text(text_value).font(MONO).size(type_scale::NUM_BODY.size).style(theme::faint).boxed() };
-    cell(row![glyph, coloured, value].spacing(SPACE_1 + 2.0).align_y(iced::Center).boxed(), on_press)
 }
 
 /// The stability cell: `STAB`, the compact gauge and the margin in the strong weight.

@@ -202,6 +202,8 @@ impl App {
             Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(assembly::NO_FLIGHTS),
             Message::Mode(mode) => {
                 ctx.mode = mode;
+                // A notice belongs to the screen that raised it.
+                ctx.notice = None;
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
                 if mode != Mode::Build {
                     drag::cancel(ctx);
