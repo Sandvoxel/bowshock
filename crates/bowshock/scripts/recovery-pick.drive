@@ -1,9 +1,10 @@
-# env: BOWSHOCK_ASSEMBLIES_DIR=/tmp/claude-rec-lib BOWSHOCK_OPEN=/tmp/claude-recovery/dual.bowshock
+# env: BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock
 # The drogue's Opens joint select, then "None": the booster joint no longer opens at apogee.
-#   BOWSHOCK_ASSEMBLIES_DIR=/tmp/claude-rec-lib BOWSHOCK_OPEN=/tmp/claude-recovery/dual.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-pick.drive /tmp/claude-recovery/
+#   BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/recovery-pick.drive target/drive-all/recovery-pick
+# Fixture: scripts/fixtures/recovery/dual.bowshock, written by `BOWSHOCK_WRITE_DUAL=<dir>/dual.bowshock cargo test -p bowshock --bin bowshock -- --ignored write_the_dual_deploy_fixture` (also writes dual_loose and dual_split).
 viewport 1280x800
 scale 1
-click (889, 485)
+click lane "Drogue"
 click (1180, 481)
 screenshot recovery-pick.png
 click "None · deploys in place"
