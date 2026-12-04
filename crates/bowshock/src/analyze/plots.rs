@@ -1,6 +1,9 @@
 //! Plot data of the Analyze screen: turns an [`Output`] into the linked [`PlotGroup`] of its analysis (and the ground track
 //! and apogee histogram of the Monte Carlo). All y values are converted to the display unit here, so everything below the
 //! view stays SI; [`Scale`] converts the plots' x back.
+//!
+//! The plots carry no numbers and no names: hovering draws the guide line and a dot on each curve, the values are the At cursor panel's,
+//! and its rows (with a colour square) are the legend. What a curve or a dashed line is, where the panel cannot say, is [`Built::help`].
 
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
@@ -10,17 +13,10 @@ use super::compute::{Analysis, Data, Output, Run, FLUTTER_MIN_MARGIN};
 use super::overlay::{Field, Overlay};
 use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
 use crate::units::{Quantity, Unit, UnitSystem};
-use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
-use crate::widgets::plot::{
-    Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks,
-};
+use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint};
+use crate::widgets::plot::{Axis, EventMark, EventRole, HLine, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks};
 
-/// The header legend of a panel: one entry per series of `series`, in the order given (a stack's order).
-fn legend_of(series: &[Series]) -> Vec<LegendItem> {
-    series.iter().map(|s| LegendItem { style: s.style, color: s.color, text: s.name.clone() }).collect()
-}
-
-/// Bins of the apogee histogram.
+/// Bins of the apogee histogram over the narrowest configuration's range.
 const BINS: usize = 12;
 
 /// How the plots' x values relate to SI.
@@ -44,10 +40,12 @@ pub struct Built {
     pub group: PlotGroup,
     /// The landing scatter, for the Monte Carlo.
     pub ground: Option<GroundTrack>,
-    /// Colour keys of the configurations when more than one is drawn.
-    pub legend: Vec<(SeriesColor, String)>,
     /// x conversion.
     pub scale: Scale,
+    /// What the shaded stretch at the right of the plots is (`beyond the flight · M 0.53`), said once above them, not on the plots.
+    pub beyond: Option<String>,
+    /// What the plots do not say themselves, one sentence a line: the dashed reference lines, the colours of the flutter plot.
+    pub help: Vec<String>,
 }
 
 fn unit(q: Quantity, units: UnitSystem) -> &'static Unit {
@@ -55,13 +53,13 @@ fn unit(q: Quantity, units: UnitSystem) -> &'static Unit {
 }
 
 /// Builds the plots of `out` for `units`, with the comparison `overlay` drawn dashed where it has the quantity. `active` is
-/// the document's active configuration: the Cd panels stack its drag by source whatever else is drawn.
-pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId) -> Built {
-    let legend = if out.runs.len() > 1 { out.runs.iter().enumerate().map(|(i, r)| (config_color(i), r.name.clone())).collect() } else { Vec::new() };
+/// the document's active configuration: the Cd panels stack its drag by source whatever else is drawn. `cpcg` adds the CP and CG
+/// curves to the margin plots (the margin is their difference, so they are an overlay, off until asked for).
+pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool) -> Built {
     let (mut group, ground, scale) = match out.analysis {
-        Analysis::Aerodynamics => (aero(out, units, overlay, active), None, Scale { x_si: 1.0 }),
+        Analysis::Aerodynamics => (aero(out, units, overlay, active, cpcg), None, Scale { x_si: 1.0 }),
         Analysis::Drag => (drag(out, overlay, active), None, Scale { x_si: 1.0 }),
-        Analysis::Stability => (stability(out, units, overlay), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
+        Analysis::Stability => (stability(out, units, overlay, cpcg), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
         Analysis::Flutter => (flutter(out, units), None, Scale { x_si: 1.0 }),
         // The optimiser has no plot (it is parked; see `compute::Analysis::Optimize`).
         Analysis::Optimize => (PlotGroup::new(Axis::mach()), None, Scale { x_si: 1.0 }),
@@ -71,6 +69,10 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
         }
     };
     group.y_ticks = YTicks::Even(5);
+    // The numbers are the At cursor panel's: a hover draws the guide line and a dot on each curve, no tag and no tooltip.
+    for panel in &mut group.panels {
+        panel.tag = Tag::Off;
+    }
     // The CFD table is zero-lift drag only: the drag panels are the solver's, and every other panel is the Extended method's,
     // except the margin, CP and normal-force panels when a fresh 3D stability solve feeds them. Each panel says which.
     if out.cfd.is_some() {
@@ -87,11 +89,14 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
             panel.unit = if panel.unit.is_empty() { source.to_string() } else { format!("{} · {source}", panel.unit) };
         }
     }
-    // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope).
+    // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope); the shading is named once,
+    // above the plots, because a label on it meets the curves.
+    let mut beyond = None;
     if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag) {
         let flown = mach_runs(out).iter().filter_map(|(_, r, _)| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
         if flown.is_finite() && flown < out.conditions.mach.1 {
-            group.beyond = Some((flown, format!("beyond flight · M {flown:.2}")));
+            group.beyond = Some((flown, String::new()));
+            beyond = Some(format!("beyond the flight · M {flown:.2}"));
         }
         // Below the CFD table's first node the drag is scaled from Extended: shaded too.
         if let Some(lo) = out.cfd.as_ref().and_then(|c| c.scaled_below) {
@@ -100,7 +105,29 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
             }
         }
     }
-    Built { group, ground, legend, scale }
+    Built { group, ground, scale, beyond, help: help(out) }
+}
+
+/// What the plots leave unsaid (the panel's rows carry the colours of the curves).
+fn help(out: &Output) -> Vec<String> {
+    match out.analysis {
+        Analysis::Aerodynamics | Analysis::Stability => {
+            vec![format!(
+                "Dashed lines in the margin plot: stable from {:.1} cal (green), over-stable above {:.1} cal (amber).",
+                out.bands.stable, out.bands.over
+            )]
+        }
+        Analysis::Flutter => {
+            let mut lines = vec![format!("Dashed line in the margin plot: the minimum, {FLUTTER_MIN_MARGIN:.2}×. The marker is the lowest margin (Min).")];
+            lines.push(
+                "Speed plot: the dashed amber line is Mach 1.5, where Martin's data end; green shading is room, red is where the rocket is faster than the estimated flutter speed."
+                    .to_string(),
+            );
+            lines
+        }
+        Analysis::Dispersion => vec!["Each line counts the runs whose apogee falls in a bin, one line per configuration, on the same bins.".to_string()],
+        Analysis::Drag | Analysis::Optimize => Vec::new(),
+    }
 }
 
 /// `label`, marked as from the 3D solve when the output's stability is.
@@ -121,9 +148,8 @@ fn curve(points: &[MachPoint], f: impl Fn(&MachPoint) -> f64) -> Vec<(f64, f64)>
 }
 
 fn margin_panel(series: Vec<Series>, bands: StabilityBands) -> Panel {
-    let mut panel = Panel::new("Static margin", "cal")
-        .hline(HLine::dashed(bands.over, format!("Over-stable {:.1}", bands.over), SeriesColor::Warn))
-        .hline(HLine::dashed(bands.stable, format!("Min {:.1}", bands.stable), SeriesColor::Ok));
+    let mut panel =
+        Panel::new("Static margin", "cal").hline(HLine::dashed(bands.over, "", SeriesColor::Warn)).hline(HLine::dashed(bands.stable, "", SeriesColor::Ok));
     panel.series = series;
     panel
 }
@@ -143,15 +169,15 @@ fn stacked(points: &[MachPoint]) -> Vec<Series> {
     layers
 }
 
-/// Short line labels for configuration names: the last stage's motor of `O5500X-PS → M1939W` (`M1939W`), or the whole name
-/// when that would make two labels equal.
+/// Short names for configurations: the last stage's motor of `O5500X-PS → M1939W` (`M1939W`), or the whole name
+/// when that would make two names equal.
 pub(crate) fn short_names(names: &[&str]) -> Vec<String> {
     let last = |n: &str| n.rsplit(" → ").next().unwrap_or(n).to_string();
     let short: Vec<String> = names.iter().map(|n| last(n)).collect();
     names.iter().zip(&short).map(|(n, s)| if short.iter().filter(|o| *o == s).count() > 1 { (*n).to_string() } else { s.clone() }).collect()
 }
 
-/// Adds the comparison's `field` to `panel` as a dashed series in its own colour, labelled with its source; `fx` / `fy` map
+/// Adds the comparison's `field` to `panel` as a dashed series in its own colour, named for its source; `fx` / `fy` map
 /// the overlay's SI x and y to the plot's.
 fn overlaid(panel: Panel, overlay: Option<&Overlay>, analysis: Analysis, field: Field, fx: impl Fn(f64) -> f64, fy: impl Fn(f64) -> f64) -> Panel {
     let Some(o) = overlay else { return panel };
@@ -161,24 +187,32 @@ fn overlaid(panel: Panel, overlay: Option<&Overlay>, analysis: Analysis, field: 
     }
     // Ink-muted: a colour the stack (series 0..3) and the configuration lines never use, so a comparison is never mistaken for
     // the pressure layer or another configuration.
-    panel.with(Series::new(o.label.clone(), points).color(SeriesColor::Muted).style(LineStyle::Dashed).label_inside())
+    panel.with(Series::new(o.label.clone(), points).color(SeriesColor::Muted).style(LineStyle::Dashed))
 }
 
-/// The Cd panel of the Mach analyses: always the stacked areas by source of the active configuration `active` (an index into
-/// `runs`) with its total as an `ink` line on top, whatever else is drawn. Every other configuration is its total Cd as a dashed
-/// line in its own colour (the one of its legend entry and of its margin and CP lines), labelled inside the plot; they are added
-/// over the stack and never replace it.
+/// The Cd panel of the Drag breakdown: the active configuration's drag stacked by source (`active` indexes `runs`) with its total as
+/// an `ink` line on top, whatever else is drawn. Every other configuration is its total Cd as a dashed line in its own colour (the
+/// one of its margin and CP lines); they are added over the stack and never replace it.
 fn cd_panel(runs: &[(usize, &Run, &[MachPoint])], active: usize) -> Panel {
     let Some((_, run, points)) = runs.get(active) else { return Panel::new("Drag coefficient Cd", "") };
     let subtitle = if runs.len() == 1 { "stacked by source".to_string() } else { format!("stacked by source · {}", run.name) };
     let mut panel = Panel::new("Drag coefficient Cd", subtitle).weight(1.4);
     let layers = stacked(points);
-    panel.tag = Tag::Only(layers.len());
-    panel.legend = legend_of(&layers);
     panel.series = layers;
-    panel.series.push(Series::new("Cd", curve(points, |p| p.drag.total)).label_as("Total", LabelAt::Inside));
+    panel.series.push(Series::new("Cd", curve(points, |p| p.drag.total)));
     for (i, run, points) in runs.iter().enumerate().filter_map(|(k, r)| (k != active).then_some(r)) {
-        panel.series.push(Series::new(run.name.clone(), curve(points, |p| p.drag.total)).color(config_color(*i)).style(LineStyle::Dashed).label_inside());
+        panel.series.push(Series::new(run.name.clone(), curve(points, |p| p.drag.total)).color(config_color(*i)).style(LineStyle::Dashed));
+    }
+    panel
+}
+
+/// The Cd panel of Aerodynamics: the total Cd, a line per configuration. The sources are the Drag breakdown's (one home).
+fn cd_total_panel(runs: &[(usize, &Run, &[MachPoint])]) -> Panel {
+    let single = runs.len() == 1;
+    let mut panel = Panel::new("Drag coefficient Cd", "").weight(1.4).zero_based();
+    for (i, run, points) in runs {
+        let line = Series::new(if single { "Cd".to_string() } else { run.name.clone() }, curve(points, |p| p.drag.total));
+        panel = panel.with(if single { line } else { line.color(config_color(*i)) });
     }
     panel
 }
@@ -188,7 +222,7 @@ fn active_index(runs: &[(usize, &Run, &[MachPoint])], active: ConfigId) -> usize
     runs.iter().position(|(_, r, _)| r.id == active).unwrap_or(0)
 }
 
-fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId) -> PlotGroup {
+fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool) -> PlotGroup {
     let runs = mach_runs(out);
     let active = active_index(&runs, active);
     let len = unit(Quantity::Length, units);
@@ -198,32 +232,32 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: Conf
     let margin: Vec<Series> = if single {
         runs.iter().map(|(_, _, p)| Series::new(label3d(out, "Margin"), curve(p, |p| p.margin_cal))).collect()
     } else {
-        runs.iter().map(|(i, r, p)| Series::new(r.name.clone(), curve(p, |p| p.margin_cal)).color(config_color(*i)).label_inside()).collect()
+        runs.iter().map(|(i, r, p)| Series::new(r.name.clone(), curve(p, |p| p.margin_cal)).color(config_color(*i))).collect()
     };
-
-    let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol).tag(Tag::Only(0));
-    if let Some((_, first, p)) = runs.get(active) {
-        cpcg.series.push(Series::new(label3d(out, "CP"), curve(p, |p| to(p.cp))).color(SeriesColor::Cp).label_inside());
-        let flat = |cg: f64| p.iter().map(|q| (q.mach, to(cg))).collect::<Vec<_>>();
-        if single {
-            cpcg.series.push(Series::new("CG liftoff", flat(first.cg_liftoff)).color(SeriesColor::Cg).label_inside());
-            cpcg.series.push(Series::new("CG burnout", flat(first.cg_burnout)).color(SeriesColor::Cg).style(LineStyle::Dashed).label_inside());
-        } else {
-            let burnout = out.conditions.burnout;
-            let short = short_names(&runs.iter().map(|(_, r, _)| r.name.as_str()).collect::<Vec<_>>());
-            for ((i, run, q), short) in runs.iter().zip(&short) {
-                let pts = q.iter().map(|m| (m.mach, to(run.cg(burnout)))).collect::<Vec<_>>();
-                cpcg.series.push(Series::new(format!("CG · {short}"), pts).color(config_color(*i)).label_inside());
-            }
-        }
-    }
 
     let id = |x: f64| x;
     let a = Analysis::Aerodynamics;
-    let margin_panel = overlaid(margin_panel(margin, out.bands), overlay, a, Field::Margin, id, id);
-    let cpcg = overlaid(cpcg, overlay, a, Field::Cp, id, to);
-    let cd = overlaid(cd_panel(&runs, active), overlay, a, Field::Cd, id, id);
-    let mut group = PlotGroup::new(Axis::mach()).panel(margin_panel).panel(cpcg).panel(cd);
+    let mut group = PlotGroup::new(Axis::mach()).panel(overlaid(margin_panel(margin, out.bands), overlay, a, Field::Margin, id, id));
+    if cpcg {
+        let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol);
+        let burnout = out.conditions.burnout;
+        if let Some((_, first, p)) = runs.get(active) {
+            cpcg.series.push(Series::new(label3d(out, "CP"), curve(p, |p| to(p.cp))).color(SeriesColor::Cp));
+            if single {
+                // The CG the margin uses (the Conditions' "CG for margin").
+                let cg = to(first.cg(burnout));
+                cpcg.series.push(Series::new("CG", p.iter().map(|q| (q.mach, cg)).collect()).color(SeriesColor::Cg));
+            } else {
+                let short = short_names(&runs.iter().map(|(_, r, _)| r.name.as_str()).collect::<Vec<_>>());
+                for ((i, run, q), short) in runs.iter().zip(&short) {
+                    let pts = q.iter().map(|m| (m.mach, to(run.cg(burnout)))).collect::<Vec<_>>();
+                    cpcg.series.push(Series::new(format!("CG · {short}"), pts).color(config_color(*i)));
+                }
+            }
+        }
+        group = group.panel(overlaid(cpcg, overlay, a, Field::Cp, id, to));
+    }
+    group = group.panel(overlaid(cd_total_panel(&runs), overlay, a, Field::Cd, id, id));
     group.x_range = Some(out.conditions.mach);
     group
 }
@@ -243,7 +277,6 @@ fn drag(out: &Output, overlay: Option<&Overlay>, active: ConfigId) -> PlotGroup 
             shares.series.push(Series::new("Other", curve(points, |p| 100.0 * p.drag.protuberances / p.drag.total.max(1e-12))).color(SeriesColor::Muted));
         }
     }
-    shares.legend = legend_of(&shares.series);
     let id = |x: f64| x;
     let cd = overlaid(cd_panel(&runs, active).weight(1.6), overlay, Analysis::Drag, Field::Cd, id, id);
     let mut group = PlotGroup::new(Axis::mach()).panel(cd).panel(shares);
@@ -251,7 +284,7 @@ fn drag(out: &Output, overlay: Option<&Overlay>, active: ConfigId) -> PlotGroup 
     group
 }
 
-fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>) -> PlotGroup {
+fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, cpcg_on: bool) -> PlotGroup {
     let len = unit(Quantity::Length, units);
     let to = |m: f64| m / len.to_si;
     let single = out.runs.len() == 1;
@@ -261,7 +294,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>) -> Plot
 
     let mut margin = Vec::new();
     let mut cn = Panel::new("Normal force CN", "");
-    let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol).tag(Tag::Only(0));
+    let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol);
     let short = short_names(&alpha_runs.iter().map(|(_, r, _)| r.name.as_str()).collect::<Vec<_>>());
     for ((i, run, points), short) in alpha_runs.iter().zip(&short) {
         let color = config_color(*i);
@@ -272,22 +305,23 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>) -> Plot
             margin.push(Series::new(label3d(out, "Margin"), m));
             cn = cn.with(Series::new("CN", cn_pts));
         } else {
-            margin.push(Series::new(run.name.clone(), m).color(color).label_inside());
-            cn = cn.with(Series::new(run.name.clone(), cn_pts).color(color).label_inside());
+            margin.push(Series::new(run.name.clone(), m).color(color));
+            cn = cn.with(Series::new(run.name.clone(), cn_pts).color(color));
         }
         if *i == 0 {
-            cpcg = cpcg.with(Series::new(label3d(out, "CP"), points.iter().map(|p| deg(p, to(p.cp))).collect()).color(SeriesColor::Cp).label_inside());
+            cpcg = cpcg.with(Series::new(label3d(out, "CP"), points.iter().map(|p| deg(p, to(p.cp))).collect()).color(SeriesColor::Cp));
         }
         let name = if single { "CG".to_string() } else { format!("CG · {short}") };
-        cpcg = cpcg.with(Series::new(name, points.iter().map(|p| deg(p, cg)).collect()).color(if single { SeriesColor::Cg } else { color }).label_inside());
+        cpcg = cpcg.with(Series::new(name, points.iter().map(|p| deg(p, cg)).collect()).color(if single { SeriesColor::Cg } else { color }));
     }
     let axis = Axis { label: "Angle of attack".into(), unit: "°".into(), prefix: "α ".into(), decimals: 1 };
     let a = Analysis::Stability;
     let (deg, id) = (f64::to_degrees, |y: f64| y);
-    let margin_panel = overlaid(margin_panel(margin, out.bands), overlay, a, Field::Margin, deg, id);
-    let cpcg = overlaid(cpcg, overlay, a, Field::Cp, deg, to);
-    let cn = overlaid(cn, overlay, a, Field::Cn, deg, id);
-    let mut group = PlotGroup::new(axis).panel(margin_panel).panel(cpcg).panel(cn);
+    let mut group = PlotGroup::new(axis).panel(overlaid(margin_panel(margin, out.bands), overlay, a, Field::Margin, deg, id));
+    if cpcg_on {
+        group = group.panel(overlaid(cpcg, overlay, a, Field::Cp, deg, to));
+    }
+    group = group.panel(overlaid(cn, overlay, a, Field::Cn, deg, id));
     group.x_range = Some((0.0, out.conditions.alpha_max.to_degrees()));
     group
 }
@@ -299,11 +333,7 @@ fn flutter(out: &Output, units: UnitSystem) -> PlotGroup {
     let vel = unit(Quantity::Velocity, units);
     let single = out.runs.len() == 1;
     let mut speed = Panel::new("Speed and flutter speed", vel.symbol).value_unit(vel.symbol);
-    let mut margin = Panel::new("Flutter margin", "flutter speed ÷ speed").value_unit("×").hline(HLine::dashed(
-        FLUTTER_MIN_MARGIN,
-        format!("Min {FLUTTER_MIN_MARGIN:.2}"),
-        SeriesColor::Warn,
-    ));
+    let mut margin = Panel::new("Flutter margin", "flutter speed ÷ speed").value_unit("×").hline(HLine::dashed(FLUTTER_MIN_MARGIN, "", SeriesColor::Warn));
     let mut group_events = Vec::new();
     let mut end: f64 = 0.0;
     for (i, run) in out.runs.iter().enumerate() {
@@ -330,21 +360,18 @@ fn flutter(out: &Output, units: UnitSystem) -> PlotGroup {
                 SeriesColor::Err,
                 0.4,
             ));
-            speed = speed
-                .with(Series::new("Flutter speed", vf).color(SeriesColor::Ok).label_as("Flutter speed", LabelAt::Inside))
-                .with(Series::new("Rocket speed", v).color(SeriesColor::Ink));
+            speed = speed.with(Series::new("Flutter speed", vf).color(SeriesColor::Ok)).with(Series::new("Rocket speed", v).color(SeriesColor::Ink));
             // Mach 1.5, where Martin's data end, at the air of each sample.
             let mach: Vec<(f64, f64)> = points.iter().map(|p| (p.t, 1.5 * f.trace.atmosphere.at_agl(p.altitude).speed_of_sound / vel.to_si)).collect();
-            speed = speed.with(Series::new("Mach 1.5", mach).color(SeriesColor::Warn).style(LineStyle::Dashed).label_as("Mach 1.5 limit", LabelAt::End));
-            let worst = f.trace.worst();
-            group_events.push(EventMark::new(worst.t, format!("Min {:.2}×", worst.margin())).role(EventRole::Highlight));
+            speed = speed.with(Series::new("Mach 1.5", mach).color(SeriesColor::Warn).style(LineStyle::Dashed));
+            // The one marker of the lowest margin; its number is the panel's.
+            group_events.push(EventMark::new(f.trace.worst().t, "Min").role(EventRole::Highlight));
         } else {
-            speed = speed.with(Series::new(format!("{} flutter", run.name), vf).color(color).label_inside());
+            speed = speed.with(Series::new(format!("{} flutter", run.name), vf).color(color));
             speed = speed.with(Series::new(format!("{} speed", run.name), v).color(color).style(LineStyle::Dashed));
         }
         let capped: Vec<(f64, f64)> = points.iter().filter(|p| p.margin().is_finite()).map(|p| (p.t, p.margin().min(MARGIN_CAP))).collect();
-        let series = Series::new(run.name.clone(), capped).color(color);
-        margin = margin.with(if single { series } else { series.label_inside() });
+        margin = margin.with(Series::new(run.name.clone(), capped).color(color));
     }
     let axis = Axis { label: "Time".into(), unit: "s".into(), prefix: String::new(), decimals: 1 };
     let mut group = PlotGroup::new(axis).panel(speed).panel(margin);
@@ -357,12 +384,24 @@ fn flutter(out: &Output, units: UnitSystem) -> PlotGroup {
 
 fn dispersion(out: &Output, units: UnitSystem) -> (PlotGroup, GroundTrack) {
     let len = unit(Quantity::Altitude, units);
-    let single = out.runs.len() == 1;
     let mut tracks = Vec::new();
-    let all: Vec<f64> =
-        out.runs.iter().filter_map(|r| if let Data::Dispersion(Some(d)) = &r.data { Some(d.apogees.iter().copied()) } else { None }).flatten().collect();
-    let (lo, hi) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &a| (lo.min(a), hi.max(a)));
-    let width = if hi > lo { (hi - lo) / BINS as f64 } else { 1.0 };
+    let spreads: Vec<(f64, f64)> = out
+        .runs
+        .iter()
+        .filter_map(|r| {
+            if let Data::Dispersion(Some(d)) = &r.data {
+                Some(d.apogees.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &a| (lo.min(a), hi.max(a))))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let (lo, hi) = spreads.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b)));
+    // One bin width and one set of edges whatever is drawn: the narrowest configuration's range over [`BINS`], so a configuration
+    // alone and the same one beside another are binned alike and the lines can be compared.
+    let narrowest = spreads.iter().map(|&(a, b)| b - a).filter(|w| *w > 0.0).fold(f64::INFINITY, f64::min);
+    let width = if narrowest.is_finite() { narrowest / BINS as f64 } else { 1.0 };
+    let bins = if hi > lo { ((hi - lo) / width).floor() as usize + 1 } else { 1 };
 
     let mut hist = Panel::new("Apogee", "runs per bin").value_unit("runs").zero_based();
     for (i, run) in out.runs.iter().enumerate() {
@@ -379,20 +418,19 @@ fn dispersion(out: &Output, units: UnitSystem) -> (PlotGroup, GroundTrack) {
         }
 
         // A frequency polygon: the count of each bin at its centre, closed to zero one bin beyond either end.
-        let mut counts = [0usize; BINS];
+        let mut counts = vec![0usize; bins];
         for &a in &d.apogees {
-            counts[(((a - lo) / width) as usize).min(BINS - 1)] += 1;
+            counts[(((a - lo) / width) as usize).min(bins - 1)] += 1;
         }
         let mut pts = vec![((lo - 0.5 * width) / len.to_si, 0.0)];
         pts.extend(counts.iter().enumerate().map(|(k, &c)| ((lo + (k as f64 + 0.5) * width) / len.to_si, c as f64)));
-        pts.push(((lo + (BINS as f64 + 0.5) * width) / len.to_si, 0.0));
-        let series = Series::new(run.name.clone(), pts).color(color);
-        hist = hist.with(if single { series.filled() } else { series.label_inside() });
+        pts.push(((lo + (bins as f64 + 0.5) * width) / len.to_si, 0.0));
+        hist = hist.with(Series::new(run.name.clone(), pts).color(color));
     }
     let axis = Axis { label: "Apogee altitude".into(), unit: len.symbol.into(), prefix: String::new(), decimals: 0 };
     let group = PlotGroup::new(axis).panel(hist);
-    let wind = (out.conditions.wind > 0.0).then_some(Wind { speed: out.conditions.wind, from_deg: 0.0 });
-    (group, GroundTrack { tracks, wind, field_radius: None, units })
+    // The wind is a Conditions field ("Mean wind"); the map does not repeat it.
+    (group, GroundTrack { tracks, wind: None, field_radius: None, units })
 }
 
 #[cfg(test)]
@@ -421,6 +459,11 @@ mod tests {
 
     /// The plots of `analysis` for `rocket` (Extended method), the way the screen builds them.
     fn plots_of(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>) -> Built {
+        plots_in(rocket, analysis, overlay, false)
+    }
+
+    /// [`plots_of`] with the CP and CG overlay on or off.
+    fn plots_in(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>, cpcg: bool) -> Built {
         let (jobs, _) = jobs(rocket, &MotorDb::bundled(), Phase::Full).unwrap();
         let bands = rocket.stability_bands();
         let out = compute(&Request {
@@ -432,7 +475,7 @@ mod tests {
             cfd: None,
             drag_tables: Vec::new(),
         });
-        build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id())
+        build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg)
     }
 
     fn built(analysis: Analysis, configs: usize) -> Built {
@@ -480,47 +523,46 @@ mod tests {
     }
 
     #[test]
-    fn aerodynamics_has_the_three_kit_panels_with_threshold_lines() {
+    fn aerodynamics_is_the_margin_and_the_total_drag_with_the_cp_and_cg_as_an_overlay() {
         let b = built(Analysis::Aerodynamics, 1);
         let titles: Vec<&str> = b.group.panels.iter().map(|p| p.title.as_str()).collect();
-        assert_eq!(titles, ["Static margin", "CP and CG", "Drag coefficient Cd"]);
+        assert_eq!(titles, ["Static margin", "Drag coefficient Cd"]);
         assert_eq!(b.group.panels[0].hlines.len(), 2);
-        assert_stack(&b.group.panels[2]);
-        assert!(lines_over(&b.group.panels[2]).is_empty());
-        assert!(b.legend.is_empty());
+        // The sources are the Drag breakdown's: here the total is one line.
+        assert!(!b.group.panels[1].is_stacked());
+        assert_eq!(b.group.panels[1].series.len(), 1);
+        let with = plots_in(&example(1), Analysis::Aerodynamics, None, true);
+        let titles: Vec<&str> = with.group.panels.iter().map(|p| p.title.as_str()).collect();
+        assert_eq!(titles, ["Static margin", "CP and CG", "Drag coefficient Cd"]);
     }
 
     #[test]
-    fn several_configurations_get_a_series_each_and_a_legend_and_keep_the_stack() {
+    fn several_configurations_get_a_line_each_in_the_margin_and_the_drag_and_no_legend_is_drawn() {
         for configs in [2, 3] {
             let b = built(Analysis::Aerodynamics, configs);
-            assert_eq!(b.legend.len(), configs);
-            assert_eq!(b.group.panels[0].series.len(), configs);
-            let cd = cd_panel_of(&b);
-            assert_stack(cd);
-            // The other configurations are totals on top, dashed, one each; the active one's total is the stack's line.
-            let others = lines_over(cd);
-            assert_eq!(others.len(), configs - 1, "{configs} configurations");
-            assert!(others.iter().all(|s| s.style == LineStyle::Dashed && s.label == Some(LabelAt::Inside)));
+            for panel in &b.group.panels {
+                assert_eq!(panel.series.len(), configs, "{}", panel.title);
+                assert!(panel.legend.is_empty(), "the panel's rows are the legend");
+            }
+            let colors: Vec<SeriesColor> = b.group.panels[1].series.iter().map(|s| s.color).collect();
+            assert_eq!(colors, (0..configs).map(config_color).collect::<Vec<_>>());
         }
     }
 
     #[test]
-    fn multi_series_panels_carry_a_header_legend_per_series_and_reserve_no_label_margin() {
+    fn the_plots_carry_no_numbers_and_no_names() {
         for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             for configs in [1, 3] {
                 let b = built(analysis, configs);
                 assert_eq!(b.group.right_margin, 0.0, "{analysis:?}");
-                assert!(b.group.panels.iter().flat_map(|p| &p.series).all(|s| s.label != Some(LabelAt::Margin)), "{analysis:?}");
+                for panel in &b.group.panels {
+                    assert_eq!(panel.tag, Tag::Off, "{analysis:?}: hover draws the guide line and dots only");
+                    assert!(panel.legend.is_empty(), "{analysis:?}: the panel's rows are the legend");
+                    assert!(panel.series.iter().all(|s| s.label.is_none()), "{analysis:?}: no end labels");
+                    assert!(panel.hlines.iter().all(|l| l.label.is_empty()), "{analysis:?}: reference lines are described by the `?`");
+                }
+                assert!(b.group.beyond.as_ref().is_none_or(|(_, label)| label.is_empty()), "the shading is named once, above the plots");
             }
-        }
-        let drag = built(Analysis::Drag, 1);
-        let sources = ["Skin friction", "Pressure", "Base", "Fins"];
-        for panel in &drag.group.panels {
-            let names: Vec<&str> = panel.legend.iter().map(|l| l.text.as_str()).collect();
-            assert!(names.len() >= 4 && names[..4] == sources, "{}: {names:?}", panel.title);
-            let colors: Vec<SeriesColor> = panel.series.iter().take(names.len()).map(|s| s.color).collect();
-            assert_eq!(panel.legend.iter().map(|l| l.color).collect::<Vec<_>>(), colors);
         }
     }
 
@@ -529,17 +571,15 @@ mod tests {
         let mut rocket = example(3);
         let bravo = rocket.configurations()[1].id;
         rocket.select_configuration(bravo);
-        for analysis in [Analysis::Aerodynamics, Analysis::Drag] {
-            let b = plots_of(&rocket, analysis, None);
-            let cd = cd_panel_of(&b);
-            assert_stack(cd);
-            assert!(cd.unit.contains("Bravo"), "{analysis:?}: {}", cd.unit);
-            let others: Vec<&str> = lines_over(cd).iter().map(|s| s.name.as_str()).collect();
-            assert_eq!(others, ["Alpha", "Charlie"], "{analysis:?}");
-            // Each keeps the colour of its legend entry (the configuration's place in the document, not in this panel).
-            let colors: Vec<SeriesColor> = lines_over(cd).iter().map(|s| s.color).collect();
-            assert_eq!(colors, [config_color(0), config_color(2)]);
-        }
+        let b = plots_of(&rocket, Analysis::Drag, None);
+        let cd = cd_panel_of(&b);
+        assert_stack(cd);
+        assert!(cd.unit.contains("Bravo"), "{}", cd.unit);
+        let others: Vec<&str> = lines_over(cd).iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(others, ["Alpha", "Charlie"]);
+        // Each keeps the colour of its row in the panel (the configuration's place in the document, not in this panel).
+        let colors: Vec<SeriesColor> = lines_over(cd).iter().map(|s| s.color).collect();
+        assert_eq!(colors, [config_color(0), config_color(2)]);
     }
 
     #[test]
@@ -556,20 +596,21 @@ mod tests {
     }
 
     #[test]
-    fn a_comparison_is_a_dashed_line_over_the_stack_never_instead_of_it() {
+    fn a_comparison_is_a_dashed_line_over_the_curves_never_instead_of_them() {
         let overlay = imported_overlay();
         for (configs, analysis) in [(1, Analysis::Aerodynamics), (1, Analysis::Drag), (3, Analysis::Aerodynamics), (3, Analysis::Drag)] {
             let b = plots_of(&example(configs), analysis, Some(&overlay));
             let cd = cd_panel_of(&b);
-            assert_stack(cd);
-            let theirs = lines_over(cd)
-                .into_iter()
-                .find(|s| s.name == "OpenRocket")
-                .unwrap_or_else(|| panic!("{configs} configurations, {analysis:?}: the comparison is drawn"));
+            if analysis == Analysis::Drag {
+                assert_stack(cd);
+            }
+            let theirs =
+                cd.series.iter().find(|s| s.name == "OpenRocket").unwrap_or_else(|| panic!("{configs} configurations, {analysis:?}: the comparison is drawn"));
             assert_eq!(theirs.style, LineStyle::Dashed);
             assert!(matches!(theirs.color, SeriesColor::Muted), "never a colour of the stack");
             assert_eq!(theirs.points.len(), 3);
-            assert_eq!(lines_over(cd).len(), configs, "the other configurations' totals and the comparison");
+            let ours = if analysis == Analysis::Drag { lines_over(cd).len() } else { cd.series.len() };
+            assert_eq!(ours, if analysis == Analysis::Drag { configs } else { configs + 1 }, "{configs} configurations, {analysis:?}");
         }
     }
 
@@ -581,12 +622,11 @@ mod tests {
         rocket.select_configuration(flyable);
         rocket.remove_configuration(rocket.configurations()[0].id).unwrap();
         let check = |rocket: &Rocket, flying: usize| {
-            for analysis in [Analysis::Aerodynamics, Analysis::Drag] {
-                let b = plots_of(rocket, analysis, None);
-                let cd = cd_panel_of(&b);
-                assert_stack(cd);
-                assert_eq!(lines_over(cd).len(), flying - 1, "{analysis:?}");
-            }
+            let b = plots_of(rocket, Analysis::Drag, None);
+            let cd = cd_panel_of(&b);
+            assert_stack(cd);
+            assert_eq!(lines_over(cd).len(), flying - 1);
+            assert_eq!(cd_panel_of(&plots_of(rocket, Analysis::Aerodynamics, None)).series.len(), flying);
         };
         check(&rocket, 1);
         // A design with several motor set-ups: copies of the flyable one.
@@ -597,10 +637,21 @@ mod tests {
     }
 
     #[test]
-    fn cg_line_labels_are_short_and_distinct() {
-        let b = plots_of(&example(3), Analysis::Aerodynamics, None);
+    fn cg_line_names_are_short_and_distinct() {
+        let b = plots_in(&example(3), Analysis::Aerodynamics, None, true);
         let cg: Vec<&str> = b.group.panels[1].series.iter().filter(|s| s.name.starts_with("CG")).map(|s| s.name.as_str()).collect();
         assert_eq!(cg, ["CG · Alpha", "CG · Bravo", "CG · Charlie"]);
+    }
+
+    #[test]
+    fn the_apogee_lines_of_every_configuration_share_one_set_of_bins() {
+        let three = built(Analysis::Dispersion, 3);
+        // Every line is on the same x grid: one bin width, one set of edges, whatever is drawn.
+        let grid = |s: &Series| s.points.iter().map(|p| p.0).collect::<Vec<_>>();
+        let series = &three.group.panels[0].series;
+        assert!(series.iter().all(|s| grid(s) == grid(&series[0])));
+        assert!(series.iter().all(|s| s.fill.is_none()), "one chart style for one configuration or several");
+        assert!(three.ground.as_ref().is_some_and(|g| g.wind.is_none()), "the wind is a Conditions field");
     }
 
     #[test]

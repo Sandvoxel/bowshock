@@ -254,6 +254,8 @@ pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<Conf
     }
     let mut out = Vec::new();
     let mut first_error = None;
+    // The configuration's name says which one failed only when there are several to tell apart.
+    let several = ids.len() > 1;
     for id in ids {
         let mut copy = rocket.clone();
         copy.select_configuration(id);
@@ -269,7 +271,7 @@ pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<Conf
                 out.push(ConfigJob { id, name, vehicle, cg_liftoff, cg_burnout, stocks, input });
             }
             Err(e) => {
-                first_error.get_or_insert(format!("{name}: {e}"));
+                first_error.get_or_insert(if several { format!("{name}: {e}") } else { e.to_string() });
                 let why = match e {
                     bowshock_sim::from_model::BridgeError::UnknownMotor(_) => "motor not found".to_string(),
                     other => other.to_string(),

@@ -12,6 +12,7 @@ use crate::app::ui;
 use crate::units::{Quantity, UnitSystem};
 use crate::widgets::chip::Severity;
 use crate::widgets::gauge::{Bands, Stability};
+use crate::widgets::glyph::Tone;
 use crate::widgets::plot::SeriesColor;
 
 /// What sits left of a row's value.
@@ -79,22 +80,47 @@ impl Row {
     }
 }
 
-/// A numbered section of rows (`01 STABILITY`).
+/// One accordion section of the right panel (`Stability`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
+    /// The name that is remembered by the accordion (stable across cursor moves).
+    pub id: &'static str,
     /// The title (shown upper-case).
     pub title: String,
+    /// The one line shown while the section is closed.
+    pub summary: String,
+    /// The colour of the summary (`Warn` / `Err` when the section's headline needs attention).
+    pub tone: Tone,
     /// Its rows.
     pub rows: Vec<Row>,
+}
+
+impl Section {
+    pub fn new(id: &'static str, title: impl Into<String>, summary: impl Into<String>, rows: Vec<Row>) -> Self {
+        Section { id, title: title.into(), summary: summary.into(), tone: Tone::Faint, rows }
+    }
+
+    fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
 }
 
 /// The whole right panel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Readout {
-    /// The cursor position in `accent` next to the heading (`M 1.10`).
+    /// The panel's heading: `At cursor` for the curves, `Summary` for a Monte Carlo.
+    pub heading: &'static str,
+    /// The cursor position in `accent` next to the heading (`M 1.10`); empty where there is no cursor.
     pub cursor: String,
     /// The sections.
     pub sections: Vec<Section>,
+}
+
+impl Readout {
+    fn none() -> Self {
+        Readout { heading: "At cursor", cursor: String::new(), sections: Vec::new() }
+    }
 }
 
 /// The colour of the `i`-th configuration (the four categorical slots, in order).
@@ -129,8 +155,10 @@ pub fn help(label: &str) -> Option<&'static str> {
         "CG liftoff" => "Centre of gravity from the nose tip with the motors loaded.",
         "CG burnout" => "Centre of gravity from the nose tip once the motors have burned out.",
         "CNα" => "How much side force the rocket makes per radian of angle of attack; higher = stronger restoring push.",
-        "Min margin" => "The least stable point of the sweep, and the Mach (or angle) where it happens. The chip's colour is the stability band: green stable, amber marginal, red unstable or over-stable.",
-        "full range" => "The least stable point of the whole sweep. Part of it lies beyond the Mach this configuration actually reaches in flight, so it is shown for reference only.",
+        "Min margin" => "The least stable point of the range, and the Mach (or angle) where it happens. The summary of the section turns amber or red when it is marginal, unstable or over-stable.",
+        "In flight" => "The Mach numbers this configuration's nominal flight reaches: the worst case is judged only there (the plots shade the rest).",
+        "Sweep" => "The whole range of the sweep: the rocket's flight does not reach a Mach beyond it, so all of it counts.",
+        "Nominal flight" => "Where the flight with every input at its stated value lands: the distance and bearing the map labels. The mean of the runs lies elsewhere because the spreads are not symmetric.",
         "Max margin" => "The most stable point of the sweep. Above about 3 calibers the rocket may weathercock into the wind.",
         "Peak Cd" => "The highest drag coefficient of the sweep, usually just above Mach 1 where the transonic drag rise peaks.",
         "Normal force CN" => "Side-force coefficient at this angle of attack (CNα times the angle, plus body lift).",
@@ -152,13 +180,9 @@ pub fn help(label: &str) -> Option<&'static str> {
         "Shear modulus G" => "Stiffness of the fin stock in shear. Flutter speed grows with its square root.",
         "G from" => "Where the shear modulus comes from: the material's tabulated value, or the value set on the fin.",
         "Stock" => "The fin material the shear modulus is taken from (an imported material takes the table entry of its family, e.g. plywood for 'Aircraft plywood').",
-        "Estimate" => "Martin (NACA TN 4197) bending–torsion flutter estimate for a thin flat panel, in the form Bennett gives (2023).",
-        "Accuracy" => "An empirical fit, good for preliminary design: it does not model the layup, the root fixity or the tip; test a marginal fin.",
-        "Root" => "Martin's panels are clamped at the root, which is how a fin glued along its root, filleted or through-the-wall is built; a tab adds no credit to the estimate.",
+        "Governing fin set" => "The fin set that decides the margin: the one with the lowest flutter speed at the worst moment.",
         "at time" => "When in the flight (seconds after liftoff) the margin is lowest.",
         "Mach" => "The rocket's Mach number at that moment.",
-        "Fin set" => "The fin set that decides the margin: the one with the lowest flutter speed at the worst moment.",
-        "Fin sets" => "The rocket has more than one fin set (copies with their own overrides count); the worst is shown.",
         "+10 % thickness" => "Flutter speed grows with the 1.5 power of thickness: a fin 10 % thicker flutters at about 15 % higher speed.",
         "+10 % shear modulus" => "Flutter speed grows with the square root of the shear modulus: 10 % stiffer stock gives about 5 % more speed.",
         l if l.starts_with("Thickness for") => "The fin thickness that brings the lowest margin up to the minimum, everything else unchanged.",
@@ -233,16 +257,17 @@ pub fn drag_parts(d: &bowshock_sim::DragBreakdown, show_other: bool) -> [f64; 4]
     [d.friction, if show_other { d.pressure } else { d.pressure + d.protuberances }, d.base, d.fins]
 }
 
-/// Builds the right panel for `out` at `x_si` (Mach, radians of angle of attack, or metres of altitude by analysis; `None` =
-/// the default cursor), for configuration `active`, in `units`.
-pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem) -> Readout {
-    let Some(run) = active_run(out, active) else { return Readout { cursor: String::new(), sections: Vec::new() } };
+/// Builds the right panel for `out` at `x_si` (Mach, radians of angle of attack, or seconds of flight by analysis; `None` =
+/// the default cursor), for configuration `active`, in `units`. `overlays` is whether the CP and CG curves are on the plots (the rows
+/// then carry their colour).
+pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool) -> Readout {
+    let Some(run) = active_run(out, active) else { return Readout::none() };
     let x = x_si.unwrap_or_else(|| default_cursor(out, active));
     match &run.data {
-        Data::Mach(points) => mach(out, run, points, x, units),
-        Data::Alpha(_) => alpha(out, run, x, units),
-        Data::Flutter(f) => flutter(run, f.as_ref(), x, units),
-        Data::Dispersion(d) => dispersion(run, d.as_ref(), units),
+        Data::Mach(points) => mach(out, run, points, x, units, overlays),
+        Data::Alpha(_) => alpha(out, run, x, units, overlays),
+        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units),
+        Data::Dispersion(_) => dispersion(out, units),
     }
 }
 
@@ -264,7 +289,7 @@ pub fn compare_section(out: &Output, overlay: &Overlay, x_si: Option<f64>, activ
     };
     let an = out.analysis;
     let sign = |d: f64| if d < 0.0 { '−' } else { '+' };
-    let color = SeriesColor::Series(2);
+    let color = SeriesColor::Muted;
     let mut rows = Vec::new();
     if let Some(t) = overlay.at(an, Field::Margin, x) {
         let d = t - margin;
@@ -285,7 +310,7 @@ pub fn compare_section(out: &Output, overlay: &Overlay, x_si: Option<f64>, activ
         let d = t - mine;
         rows.push(Row::new("CN", format!("{t:.3}"), "").swatch(color).tag(Tag::Plain(format!("Δ {}{:.3} · ours {mine:.3}", sign(d), d.abs()))));
     }
-    (!rows.is_empty()).then(|| Section { title: format!("Compare · {}", overlay.label), rows })
+    (!rows.is_empty()).then(|| Section::new("compare", format!("Compare · {}", overlay.label), "", rows))
 }
 
 /// The 3D engine's lower bound of the static margin at `mach` (calibers), when the stability solve is the 3D engine's.
@@ -301,7 +326,7 @@ fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)>
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
-fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, out: &Output) -> Vec<Row> {
+fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, out: &Output, overlays: bool) -> Vec<Row> {
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
     let lift = if out.lift_3d() { super::cfd::LIFT_LABEL } else { "" };
@@ -317,9 +342,15 @@ fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, ou
     if let Some(bound) = margin_bound(out, p.margin) {
         rows.push(Row::new("Margin lower bound", cal(bound), "cal").muted());
     }
-    rows.push(Row::new(format!("CP{lift}"), cp, u.clone()));
+    let mut cp_row = Row::new(format!("CP{lift}"), cp, u.clone());
     // The kit shows one CG: the one the margin uses (the Conditions' "CG for margin").
-    rows.push(Row::new(if burnout { "CG burnout" } else { "CG liftoff" }, cg, u));
+    let mut cg_row = Row::new(if burnout { "CG burnout" } else { "CG liftoff" }, cg, u);
+    if overlays {
+        cp_row = cp_row.swatch(SeriesColor::Cp);
+        cg_row = cg_row.swatch(SeriesColor::Cg);
+    }
+    rows.push(cp_row);
+    rows.push(cg_row);
     rows.push(Row::new(format!("CNα{lift}"), format!("{:.2}", p.cn_alpha), "/rad"));
     if let Some((lo, hi)) = cn_alpha_bounds(out, p.cn_alpha, mach) {
         rows.push(Row::new("CNα band", format!("{lo:.2} – {hi:.2}"), "/rad").muted());
@@ -354,19 +385,59 @@ fn stability_title(out: &Output) -> String {
     }
 }
 
-fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem) -> Readout {
-    let Some(at) = mach_at(points, x) else { return Readout { cursor: String::new(), sections: Vec::new() } };
-    let like = MachPointLike { x, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
-    let stability = Section { title: stability_title(out), rows: stability_rows(run, &like, x, units, out) };
+/// The colour of a section's closed summary for a stability verdict: quiet while fine.
+fn tone_of(severity: Severity) -> Tone {
+    match severity {
+        Severity::Err => Tone::Err,
+        Severity::Warn => Tone::Warn,
+        _ => Tone::Faint,
+    }
+}
 
+/// `title`, with the configuration's name after it when several are drawn (the panel shows the active one's numbers).
+fn named(title: impl Into<String>, out: &Output, run: &Run) -> String {
+    let title = title.into();
+    if out.runs.len() > 1 {
+        format!("{title} · {}", run.name)
+    } else {
+        title
+    }
+}
+
+fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem, overlays: bool) -> Readout {
+    let Some(at) = mach_at(points, x) else { return Readout::none() };
+    let like = MachPointLike { x, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
+    let stability = Section::new(
+        "stability",
+        named(stability_title(out), out, run),
+        format!("{} cal", cal(at.margin_cal)),
+        stability_rows(run, &like, x, units, out, overlays),
+    )
+    .tone(tone_of(severity(out.bands, at.margin_cal)));
+
+    let by_margin = |a: &&MachPoint, b: &&MachPoint| a.margin_cal.total_cmp(&b.margin_cal);
+    let (m0, m1) = (points.first().map_or(0.0, |p| p.mach), points.last().map_or(0.0, |p| p.mach));
+    // The worst case is judged where the rocket actually flies: up to the nominal flight's maximum Mach, when it has one inside
+    // the sweep. Beyond it nothing is reported (the plots shade it).
+    let envelope = run.max_mach.filter(|m| *m > m0 && *m < m1);
+    let flown: Vec<&MachPoint> = points.iter().filter(|p| envelope.is_none_or(|m| p.mach <= m + 1e-9)).collect();
+    let (lo, hi) = (flown.iter().copied().min_by(by_margin), flown.iter().copied().max_by(by_margin));
+    let peak = flown.iter().copied().max_by(|a, b| a.drag.total.total_cmp(&b.drag.total));
+    let peak_row = peak.map(|p| Row::new("Peak Cd", cd(p.drag.total), "").tag(Tag::Plain(format!("M {:.2}", p.mach))));
+
+    // The Drag breakdown analysis is where the sources live; the other analyses show the total.
     let d = at.drag;
+    let by_source = out.analysis == Analysis::Drag;
     let show_other = other_visible(points);
     let mut drag = vec![Row::new("Total Cd", cd(d.total), "").big()];
-    for ((name, color), v) in DRAG_PARTS.iter().zip(drag_parts(&d, show_other)) {
-        drag.push(Row::new(*name, cd(v), "").swatch(*color).share(v / d.total.max(1e-12)));
-    }
-    if show_other {
-        drag.push(Row::new("Other", cd(d.protuberances), "").swatch(SeriesColor::Muted).share(d.protuberances / d.total.max(1e-12)));
+    if by_source {
+        for ((name, color), v) in DRAG_PARTS.iter().zip(drag_parts(&d, show_other)) {
+            drag.push(Row::new(*name, cd(v), "").swatch(*color).share(v / d.total.max(1e-12)));
+        }
+        if show_other {
+            drag.push(Row::new("Other", cd(d.protuberances), "").swatch(SeriesColor::Muted).share(d.protuberances / d.total.max(1e-12)));
+        }
+        drag.extend(peak_row.clone());
     }
     if let Some(info) = out.cfd.as_ref().filter(|c| c.bands) {
         let features = bowshock_core::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
@@ -377,114 +448,113 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
             drag.push(Row::new("Boattail", "subsonic drag may read high", "").muted());
         }
     }
+    let drag = Section::new("drag", named(if out.cfd.is_some() { "Drag · CFD" } else { "Drag" }, out, run), format!("Cd {}", cd(d.total)), drag);
+    if by_source {
+        return Readout { heading: "At cursor", cursor: format!("M {x:.2}"), sections: vec![drag] };
+    }
 
-    let by_margin = |a: &&MachPoint, b: &&MachPoint| a.margin_cal.total_cmp(&b.margin_cal);
-    let (m0, m1) = (points.first().map_or(0.0, |p| p.mach), points.last().map_or(0.0, |p| p.mach));
-    // The worst case is judged where the rocket actually flies: up to the nominal flight's maximum Mach, when it has one inside
-    // the sweep. The full-range extreme follows as a secondary muted row.
-    let envelope = run.max_mach.filter(|m| *m > m0 && *m < m1);
-    let flown: Vec<&MachPoint> = points.iter().filter(|p| envelope.is_none_or(|m| p.mach <= m + 1e-9)).collect();
-    let (lo, hi) = (flown.iter().copied().min_by(by_margin), flown.iter().copied().max_by(by_margin));
-    let peak = flown.iter().copied().max_by(|a, b| a.drag.total.total_cmp(&b.drag.total));
-    let mut worst = Vec::new();
-    if let Some(p) = lo {
-        worst.push(Row::new("Min margin", cal(p.margin_cal), "cal").tag(Tag::Chip(severity(out.bands, p.margin_cal), format!("M {:.1}", p.mach))));
-    }
-    if let Some(p) = hi {
-        worst.push(Row::new("Max margin", cal(p.margin_cal), "cal").tag(Tag::Chip(severity(out.bands, p.margin_cal), format!("M {:.1}", p.mach))));
-    }
-    if let Some(p) = peak {
-        worst.push(Row::new("Peak Cd", cd(p.drag.total), "").tag(Tag::Plain(format!("M {:.2}", p.mach))));
-    }
-    let title = match envelope {
-        Some(m) => {
-            let first = flown.first().map_or(m0, |p| p.mach);
-            if let Some(p) = points.iter().min_by(by_margin) {
-                if lo.is_some_and(|l| (l.mach - p.mach).abs() > 1e-9) {
-                    worst.push(
-                        Row::new("full range", cal(p.margin_cal), "cal").tag(Tag::Chip(severity(out.bands, p.margin_cal), format!("M {:.1}", p.mach))).muted(),
-                    );
-                }
-            }
-            format!("Worst case · in flight {first:.1} – {m:.2}")
-        }
-        None => format!("Worst case {m0:.1} – {m1:.1}"),
+    let (first, last) = match envelope {
+        Some(m) => (flown.first().map_or(m0, |p| p.mach), m),
+        None => (m0, m1),
     };
-    let drag = Section { title: if out.cfd.is_some() { "Drag · CFD".into() } else { "Drag".into() }, rows: drag };
-    let worst = Section { title, rows: worst };
-    // The drag breakdown analysis reads drag first; the others read stability first.
-    let sections = if out.analysis == Analysis::Drag { vec![drag, stability, worst] } else { vec![stability, drag, worst] };
-    Readout { cursor: format!("M {x:.2}"), sections }
+    let mut worst = vec![Row::new(if envelope.is_some() { "In flight" } else { "Sweep" }, format!("M {first:.1} – {last:.2}"), "").muted()];
+    for (label, p) in [("Min margin", lo), ("Max margin", hi)] {
+        if let Some(p) = p {
+            worst.push(Row::new(label, cal(p.margin_cal), "cal").tag(Tag::Plain(format!("M {:.2}", p.mach))));
+        }
+    }
+    worst.extend(peak_row);
+    let mut worst = Section::new("worst", "Worst case", lo.map_or_else(String::new, |p| format!("min {} cal", cal(p.margin_cal))), worst);
+    if let Some(p) = lo {
+        worst = worst.tone(tone_of(severity(out.bands, p.margin_cal)));
+    }
+    Readout { heading: "At cursor", cursor: format!("M {x:.2}"), sections: vec![stability, drag, worst] }
 }
 
-fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem) -> Readout {
+fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: bool) -> Readout {
     let Data::Alpha(points) = &run.data else { unreachable!("called for an angle sweep") };
-    let Some(at) = alpha_at(points, alpha_rad) else { return Readout { cursor: String::new(), sections: Vec::new() } };
+    let Some(at) = alpha_at(points, alpha_rad) else { return Readout::none() };
     let like = MachPointLike { x: alpha_rad, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
-    let stability = Section { title: stability_title(out), rows: stability_rows(run, &like, out.conditions.mach_fixed, units, out) };
-    let force = Section {
-        title: "Force".into(),
-        rows: vec![Row::new("Normal force CN", format!("{:.3}", at.cn), "").big(), Row::new("Total Cd", cd(at.drag.total), "")],
-    };
+    let stability = Section::new(
+        "stability",
+        named(stability_title(out), out, run),
+        format!("{} cal", cal(at.margin_cal)),
+        stability_rows(run, &like, out.conditions.mach_fixed, units, out, overlays),
+    )
+    .tone(tone_of(severity(out.bands, at.margin_cal)));
+    let force = Section::new(
+        "force",
+        "Force",
+        format!("CN {:.3}", at.cn),
+        vec![Row::new("Normal force CN", format!("{:.3}", at.cn), "").big(), Row::new("Total Cd", cd(at.drag.total), "")],
+    );
     let by_margin = |a: &&bowshock_sim::AlphaPoint, b: &&bowshock_sim::AlphaPoint| a.margin_cal.total_cmp(&b.margin_cal);
-    let mut worst = Vec::new();
-    if let Some(p) = points.iter().min_by(by_margin) {
-        worst.push(Row::new("Min margin", cal(p.margin_cal), "cal").tag(Tag::Chip(severity(out.bands, p.margin_cal), format!("{:.1}°", p.alpha.to_degrees()))));
-    }
-    if let Some(p) = points.iter().max_by(by_margin) {
-        worst.push(Row::new("Max margin", cal(p.margin_cal), "cal").tag(Tag::Chip(severity(out.bands, p.margin_cal), format!("{:.1}°", p.alpha.to_degrees()))));
+    let top = points.last().map_or(0.0, |p| p.alpha.to_degrees());
+    let mut worst = vec![Row::new("Sweep", format!("0 – {top:.0}"), "°").muted()];
+    let (lo, hi) = (points.iter().min_by(by_margin), points.iter().max_by(by_margin));
+    for (label, p) in [("Min margin", lo), ("Max margin", hi)] {
+        if let Some(p) = p {
+            worst.push(Row::new(label, cal(p.margin_cal), "cal").tag(Tag::Plain(format!("{:.1}°", p.alpha.to_degrees()))));
+        }
     }
     if let Some(p) = points.iter().max_by(|a, b| a.cn.total_cmp(&b.cn)) {
         worst.push(Row::new("Peak CN", format!("{:.3}", p.cn), "").tag(Tag::Plain(format!("{:.1}°", p.alpha.to_degrees()))));
     }
-    let top = points.last().map_or(0.0, |p| p.alpha.to_degrees());
-    Readout {
-        cursor: format!("α {:.1}°", alpha_rad.to_degrees()),
-        sections: vec![stability, force, Section { title: format!("Worst case 0 – {top:.0}°"), rows: worst }],
+    let mut worst = Section::new("worst", "Worst case", lo.map_or_else(String::new, |p| format!("min {} cal", cal(p.margin_cal))), worst);
+    if let Some(p) = lo {
+        worst = worst.tone(tone_of(severity(out.bands, p.margin_cal)));
     }
+    Readout { heading: "At cursor", cursor: format!("α {:.1}°", alpha_rad.to_degrees()), sections: vec![stability, force, worst] }
 }
 
-fn flutter(run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem) -> Readout {
+fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem) -> Readout {
     let Some(f) = analysis else {
-        return Readout { cursor: String::new(), sections: vec![Section { title: "Flutter".into(), rows: vec![Row::new("No fins or no motor", "—", "")] }] };
+        let rows = vec![Row::new("No fins or no motor", "—", "")];
+        return Readout { heading: "At cursor", cursor: String::new(), sections: vec![Section::new("margin", "Flutter margin", "", rows)] };
     };
     let vel = |v: f64| ui::readout(v, Quantity::Velocity, units);
     let worst = f.trace.worst();
     let margin = worst.margin();
-    let severity = if margin >= FLUTTER_MIN_MARGIN {
+    let verdict = if margin >= FLUTTER_MIN_MARGIN {
         Severity::Ok
     } else if margin >= 1.0 {
         Severity::Warn
     } else {
         Severity::Err
     };
-    let (v_worst, vu) = vel(worst.speed);
-    let (vf_worst, _) = vel(worst.flutter_velocity);
+    let vu = vel(0.0).1;
     let (alt, au) = ui::readout(worst.altitude, Quantity::Altitude, units);
     let length_unit = Quantity::Length.unit_for(units).symbol;
-    let mut sections = vec![Section {
-        title: format!("Flutter · {}", run.name),
-        rows: vec![
-            Row::new("Lowest margin", format!("{margin:.2}"), "×").big().tag(Tag::Chip(severity, format!("min {FLUTTER_MIN_MARGIN:.2}"))),
-            Row::new("at time", format!("{:.1}", worst.t), "s"),
-            Row::new("at altitude", alt, au),
-            Row::new("Mach", format!("{:.2}", worst.mach), ""),
-            Row::new("Rocket speed V", v_worst, vu),
-            Row::new("Flutter speed V_f", vf_worst, vu),
-        ],
-    }];
+    let single = out.runs.len() == 1;
+    // The lowest margin is printed here and nowhere else; the cursor's speeds follow (the cursor starts at the lowest margin).
+    let mut rows = vec![Row::new("Lowest margin", format!("{margin:.2}"), "×").big().tag(Tag::Chip(verdict, format!("min {FLUTTER_MIN_MARGIN:.2}")))];
+    if !single {
+        for (i, r) in out.runs.iter().enumerate() {
+            if let Data::Flutter(Some(g)) = &r.data {
+                rows.push(Row::new(r.name.clone(), format!("{:.2}", g.trace.worst().margin()), "×").swatch(config_color(i)));
+            }
+        }
+    }
+    rows.push(Row::new("at time", format!("{:.1}", worst.t), "s"));
+    rows.push(Row::new("at altitude", alt, au));
+    rows.push(Row::new("Mach", format!("{:.2}", worst.mach), ""));
     if let Some((vf, v)) = f.at_time(t) {
         let local = if v > 1.0 { format!("{:.2}", vf / v) } else { "—".into() };
-        sections.push(Section {
-            title: "At cursor".into(),
-            rows: vec![Row::new("Rocket speed V", vel(v).0, vu), Row::new("Flutter speed V_f", vel(vf).0, vu), Row::new("Margin here", local, "×")],
-        });
+        let (speed, flutter_speed) = (Row::new("Rocket speed V", vel(v).0, vu), Row::new("Flutter speed V_f", vel(vf).0, vu));
+        if single {
+            rows.push(speed.swatch(SeriesColor::Ink));
+            rows.push(flutter_speed.swatch(SeriesColor::Ok));
+        } else {
+            rows.push(speed);
+            rows.push(flutter_speed);
+        }
+        rows.push(Row::new("Margin here", local, "×"));
     }
+    let mut sections = vec![Section::new("margin", named("Flutter margin", out, run), format!("{margin:.2}× lowest"), rows).tone(tone_of(verdict))];
     if let Some(i) = f.inputs() {
         let gov = f.governing();
         let (dn, dn_unit) = ui::readout(i.denominator_constant, Quantity::Pressure, units);
         let mut rows = vec![
-            Row::new("Fin set", gov.name.clone(), ""),
             Row::new("Aspect ratio AR", format!("{:.2}", i.aspect_ratio), ""),
             Row::new("Taper ratio λ", format!("{:.2}", i.taper_ratio), ""),
             Row::new("Thickness t", ui::bare(i.thickness, Quantity::Length, units), length_unit),
@@ -497,10 +567,11 @@ fn flutter(run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSys
             Row::new("Stock", gov.g_source.split_once(" · ").map_or("set on the fin".to_string(), |(stock, _)| stock.to_string()), "").muted(),
             Row::new("G from", gov.g_source.split_once(" · ").map_or(gov.g_source.clone(), |(_, source)| source.to_string()), "").muted(),
         ];
+        // With one fin set its name is "Fin set": there is nothing to say; with several, which one decides.
         if f.stocks.len() > 1 {
-            rows.insert(1, Row::new("Fin sets", f.stocks.len().to_string(), "the worst is shown").muted());
+            rows.insert(0, Row::new("Governing fin set", gov.name.clone(), ""));
         }
-        sections.push(Section { title: "Inputs at the lowest margin".into(), rows });
+        sections.push(Section::new("inputs", "Inputs · lowest margin", format!("AR {:.2}", i.aspect_ratio), rows));
         // What would move the margin: V_f ∝ t^1.5 and ∝ √G, so the thickness that reaches the target is closed-form.
         let mut hints = vec![
             Row::new("+10 % thickness", format!("{:+.0}", (1.1f64.powf(1.5) - 1.0) * 100.0), "% V_f"),
@@ -511,19 +582,11 @@ fn flutter(run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSys
             let tag = if margin >= FLUTTER_MIN_MARGIN { Tag::Plain("met".into()) } else { Tag::Chip(Severity::Warn, "thicker".into()) };
             hints.push(Row::new(format!("Thickness for {FLUTTER_MIN_MARGIN:.2}×"), ui::bare(needed, Quantity::Length, units), length_unit).tag(tag));
         }
-        sections.push(Section { title: "What moves it".into(), rows: hints });
+        sections.push(Section::new("moves", "What moves it", "", hints));
     }
-    sections.push(Section {
-        title: "Method".into(),
-        rows: vec![
-            Row::new("Estimate", "NACA TN 4197", ""),
-            Row::new("Accuracy", "preliminary design", ""),
-            Row::new("Root", if f.governing().tabbed { "clamped · tab" } else { "clamped" }, "").muted(),
-        ],
-    });
     let warnings = f.warnings();
     if !warnings.is_empty() {
-        let rows = warnings
+        let rows: Vec<Row> = warnings
             .iter()
             .map(|w| {
                 let (label, value) = match w {
@@ -558,64 +621,86 @@ fn flutter(run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSys
                 row
             })
             .collect();
-        sections.push(Section { title: "Limits of the estimate".into(), rows });
+        let summary = format!("{} limit{}", rows.len(), if rows.len() == 1 { "" } else { "s" });
+        sections.push(Section::new("limits", "Limits of the estimate", summary, rows).tone(Tone::Warn));
     }
-    Readout { cursor: format!("t {t:.1} s"), sections }
+    Readout { heading: "At cursor", cursor: format!("t {t:.1} s"), sections }
 }
 
-fn dispersion(run: &Run, d: Option<&super::compute::Scatter>, units: UnitSystem) -> Readout {
-    let Some(d) = d else {
-        return Readout { cursor: String::new(), sections: vec![Section { title: "Dispersion".into(), rows: vec![Row::new("No motor", "—", "")] }] };
-    };
+/// The accordion names of the Monte Carlo's sections: one landing and one apogee per configuration, then one per other piece.
+const LANDING_IDS: [&str; 4] = ["landing", "landing_2", "landing_3", "landing_4"];
+const APOGEE_IDS: [&str; 4] = ["apogee", "apogee_2", "apogee_3", "apogee_4"];
+const PIECE_IDS: [&str; 6] = ["piece", "piece_2", "piece_3", "piece_4", "piece_5", "piece_6"];
+
+fn dispersion(out: &Output, units: UnitSystem) -> Readout {
     let len = |m: f64| {
         let (v, u) = ui::readout(m, Quantity::Altitude, units);
         (v, u.to_string())
     };
-    let (am, au) = len(d.stats.apogee_mean);
-    let (asd, _) = len(d.stats.apogee_std);
-    let (amin, _) = len(d.stats.apogee_min);
-    let (amax, _) = len(d.stats.apogee_max);
-    // The main flight's landing, then each other piece's.
-    let mut sections = vec![landing(format!("Landing · {}", run.name), &(&d.stats).into(), units)];
-    sections.extend(d.bodies.iter().map(|b| landing(format!("Landing · {}", b.name), &b.spread, units)));
-    sections.push(Section {
-        title: "Apogee".into(),
-        rows: vec![
-            Row::new("Mean", am, au.clone()).big(),
-            Row::new("σ", asd, au.clone()),
-            Row::new("Min", amin, au.clone()),
-            Row::new("Max", amax, au),
-        ],
-    });
-    Readout { cursor: format!("{} runs", d.landings.len()), sections }
+    let multi = out.runs.len() > 1;
+    let mut sections = Vec::new();
+    let mut pieces = 0;
+    for (i, run) in out.runs.iter().enumerate() {
+        let Data::Dispersion(Some(d)) = &run.data else { continue };
+        let name = |what: &str| if multi { format!("{what} · {}", run.name) } else { what.to_string() };
+        let swatch = multi.then(|| config_color(i));
+        // The main flight's landing, then each other piece's.
+        sections.push(landing(LANDING_IDS[i.min(3)], name("Landing"), &(&d.stats).into(), Some(d.nominal_landing), swatch, units));
+        for b in &d.bodies {
+            sections.push(landing(PIECE_IDS[pieces.min(PIECE_IDS.len() - 1)], name(&format!("Landing · {}", b.name)), &b.spread, None, swatch, units));
+            pieces += 1;
+        }
+        let (am, au) = len(d.stats.apogee_mean);
+        let (asd, _) = len(d.stats.apogee_std);
+        let (amin, _) = len(d.stats.apogee_min);
+        let (amax, _) = len(d.stats.apogee_max);
+        let mut mean = Row::new("Mean", am.clone(), au.clone()).big();
+        if let Some(c) = swatch {
+            mean = mean.swatch(c);
+        }
+        sections.push(Section::new(
+            APOGEE_IDS[i.min(3)],
+            name("Apogee"),
+            format!("{am} {au}"),
+            vec![mean, Row::new("σ", asd, au.clone()), Row::new("Min", amin, au.clone()), Row::new("Max", amax, au)],
+        ));
+    }
+    if sections.is_empty() {
+        sections.push(Section::new("landing", "Dispersion", "", vec![Row::new("No motor", "—", "")]));
+    }
+    Readout { heading: "Summary", cursor: String::new(), sections }
 }
 
-/// The section `title` of a landing spread: mean distance and bearing from the pad, CEP, the 1-sigma ellipse and the
-/// east / north deviations, in `units`.
-fn landing(title: String, s: &super::compute::Spread, units: UnitSystem) -> Section {
+/// The section `title` of a landing spread: mean distance and bearing from the pad, the nominal flight's landing (the one the map
+/// labels), CEP, the 1-sigma ellipse and the east / north deviations, in `units`.
+fn landing(id: &'static str, title: String, s: &super::compute::Spread, nominal: Option<[f64; 2]>, swatch: Option<SeriesColor>, units: UnitSystem) -> Section {
     let len = |m: f64| {
         let (v, u) = ui::readout(m, Quantity::Altitude, units);
         (v, u.to_string())
     };
-    let [e, n] = s.mean;
-    let bearing = (90.0 - n.atan2(e).to_degrees()).rem_euclid(360.0);
-    let (dv, du) = len(e.hypot(n));
+    let bearing = |[e, n]: [f64; 2]| (90.0 - n.atan2(e).to_degrees()).rem_euclid(360.0);
+    let (dv, du) = len(s.mean[0].hypot(s.mean[1]));
     let (cep, cu) = len(s.cep50);
     let (major, mu) = len(s.ellipse_major);
     let (minor, _) = len(s.ellipse_minor);
     let (sde, _) = len(s.std[0]);
     let (sdn, _) = len(s.std[1]);
-    Section {
-        title,
-        rows: vec![
-            Row::new("Mean distance", dv, du).big(),
-            Row::new("Bearing", format!("{bearing:.0}"), "°"),
-            Row::new("CEP 50 %", cep, cu),
-            Row::new("Ellipse major", major, mu.clone()),
-            Row::new("Ellipse minor", minor, mu),
-            Row::new("σ east / north", format!("{sde} / {sdn}"), ""),
-        ],
+    let mut mean = Row::new("Mean distance", dv.clone(), du.clone()).big();
+    if let Some(c) = swatch {
+        mean = mean.swatch(c);
     }
+    let mut rows = vec![mean, Row::new("Bearing", format!("{:.0}", bearing(s.mean)), "°")];
+    if let Some(n) = nominal {
+        let (nv, nu) = len(n[0].hypot(n[1]));
+        rows.push(Row::new("Nominal flight", nv, nu).tag(Tag::Plain(format!("{:.0}°", bearing(n)))));
+    }
+    rows.extend([
+        Row::new("CEP 50 %", cep, cu),
+        Row::new("Ellipse major", major, mu.clone()),
+        Row::new("Ellipse minor", minor, mu),
+        Row::new("σ east / north", format!("{sde} / {sdn}"), ""),
+    ]);
+    Section::new(id, title, format!("{dv} {du} mean"), rows)
 }
 
 #[cfg(test)]
@@ -646,11 +731,10 @@ mod tests {
     #[test]
     fn aerodynamics_readout_has_the_kit_sections() {
         let (o, id) = out(Analysis::Aerodynamics);
-        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S);
+        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false);
         assert_eq!(r.cursor, "M 1.10");
         let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
-        let flight_mach = active_run(&o, id).unwrap().max_mach.expect("the example flies");
-        assert_eq!(titles, ["Stability", "Drag", &format!("Worst case · in flight 0.1 – {flight_mach:.2}")]);
+        assert_eq!(titles, ["Stability", "Drag", "Worst case"]);
         let margin: f64 = r.sections[0].rows[0].value.parse().unwrap();
         let at = mach_at(
             match &active_run(&o, id).unwrap().data {
@@ -661,21 +745,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(margin, (at.margin_cal * 100.0).round() / 100.0);
-        // The four drag parts sum to the total (to the displayed precision).
-        let rows = &r.sections[1].rows;
-        let sum: f64 = rows[1..].iter().map(|r| r.value.parse::<f64>().unwrap()).sum();
-        let total: f64 = rows[0].value.parse().unwrap();
-        assert!((sum - total).abs() < 0.0035, "{sum} vs {total}");
-        assert!(r.sections[2].rows.iter().any(|row| matches!(&row.tag, Some(Tag::Chip(..)))));
-        // The worst case is judged within the flight envelope; the full-range minimum follows as a secondary muted row.
+        // The drag section of the Mach analyses is the total (the sources are the Drag breakdown's).
+        assert_eq!(r.sections[1].rows.len(), 1);
+        assert_eq!(r.sections[1].rows[0].label, "Total Cd");
+        // The worst case is judged within the flight envelope only: the range, then the extremes, all in one tag style.
         let worst = &r.sections[2];
         let flight_mach = active_run(&o, id).unwrap().max_mach.expect("the example flies");
-        assert_eq!(worst.title, format!("Worst case · in flight 0.1 – {flight_mach:.2}"));
-        let full = worst.rows.last().unwrap();
-        assert!(full.muted && full.label == "full range");
-        let min_in_flight: f64 = worst.rows[0].value.parse().unwrap();
-        let min_full: f64 = full.value.parse().unwrap();
-        assert!(min_full <= min_in_flight, "{min_full} vs {min_in_flight}");
+        assert_eq!(worst.rows[0].label, "In flight");
+        assert_eq!(worst.rows[0].value, format!("M 0.1 – {flight_mach:.2}"));
+        let labels: Vec<&str> = worst.rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["In flight", "Min margin", "Max margin", "Peak Cd"]);
+        assert!(worst.rows[1..].iter().all(|row| matches!(&row.tag, Some(Tag::Plain(t)) if t.starts_with("M "))));
+        let (lo, hi): (f64, f64) = (worst.rows[1].value.parse().unwrap(), worst.rows[2].value.parse().unwrap());
+        assert!(lo <= hi, "{lo} vs {hi}");
     }
 
     #[test]
@@ -686,7 +768,7 @@ mod tests {
         assert!(flight_mach > 0.2 && flight_mach < 1.0, "{flight_mach}");
         let x = default_cursor(&o, id);
         assert_eq!(x, flight_mach);
-        assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S).cursor, format!("M {x:.2}"));
+        assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S, false).cursor, format!("M {x:.2}"));
     }
 
     #[test]
@@ -708,7 +790,7 @@ mod tests {
     fn every_readout_row_explains_itself() {
         for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             let (o, id) = out(analysis);
-            for section in readout(&o, None, id, UnitSystem::MM_G_S).sections {
+            for section in readout(&o, None, id, UnitSystem::MM_G_S, false).sections {
                 for row in section.rows {
                     // Rows that are plain measurements (altitude, apogee, spreads, means) need no sentence; the rest do.
                     let plain = ["Apogee", "at altitude", "Mean distance", "Bearing", "σ east / north", "Mean", "σ", "Min", "Max"];
@@ -720,10 +802,13 @@ mod tests {
 
     #[test]
     fn drag_rows_carry_their_share_and_the_four_sources_have_the_kit_sentences() {
-        let (o, id) = out(Analysis::Aerodynamics);
-        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S);
-        let drag = &r.sections[1];
-        let shares: f64 = drag.rows[1..].iter().map(|row| row.share.as_ref().unwrap().trim_end_matches('%').parse::<f64>().unwrap()).sum();
+        let (o, id) = out(Analysis::Drag);
+        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false);
+        assert_eq!(r.sections.len(), 1, "the Drag breakdown shows drag only");
+        let drag = &r.sections[0];
+        let sources: Vec<_> = drag.rows.iter().filter(|row| row.share.is_some()).collect();
+        assert!(sources.len() >= 4);
+        let shares: f64 = sources.iter().map(|row| row.share.as_ref().unwrap().trim_end_matches('%').parse::<f64>().unwrap()).sum();
         assert!((shares - 100.0).abs() <= 2.0, "shares of the four sources sum to the total: {shares}");
         for (name, _) in DRAG_PARTS {
             assert!(help(name).unwrap().len() > 30, "{name}");
@@ -748,8 +833,43 @@ mod tests {
     fn other_analyses_have_readouts() {
         for a in [Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             let (o, id) = out(a);
-            let r = readout(&o, None, id, UnitSystem::MM_G_S);
+            let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
             assert!(!r.sections.is_empty() && r.sections.iter().all(|s| !s.rows.is_empty()), "{a:?}");
         }
+    }
+
+    #[test]
+    fn the_flutter_panel_leads_with_the_margin_and_has_no_method_section_or_repeated_name() {
+        let (o, id) = out(Analysis::Flutter);
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
+        let ids: Vec<&str> = r.sections.iter().map(|s| s.id).collect();
+        assert_eq!(ids[..3], ["margin", "inputs", "moves"]);
+        assert!(!r.sections.iter().any(|s| s.title == "Method"), "the method is said once, behind the `i`");
+        // The lowest margin is printed once, and the speeds are the cursor's (the cursor starts at the lowest margin).
+        let rows: Vec<&str> = r.sections[0].rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(rows, ["Lowest margin", "at time", "at altitude", "Mach", "Rocket speed V", "Flutter speed V_f", "Margin here"]);
+        // One fin set: its name is "Fin set" and is not printed as a row whose label is its value.
+        assert!(r.sections[1].rows.iter().all(|row| row.label != "Fin set" && row.label != "Governing fin set"));
+    }
+
+    #[test]
+    fn the_monte_carlo_panel_is_a_summary_that_names_the_nominal_landing() {
+        let (o, id) = out(Analysis::Dispersion);
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
+        assert_eq!((r.heading, r.cursor.as_str()), ("Summary", ""), "there is no cursor in a Monte Carlo");
+        let landing = &r.sections[0];
+        assert_eq!(landing.title, "Landing");
+        assert!(landing.rows.iter().any(|row| row.label == "Nominal flight" && matches!(row.tag, Some(Tag::Plain(_)))));
+        assert!(landing.rows.iter().any(|row| row.label == "Mean distance"));
+    }
+
+    #[test]
+    fn the_cp_and_cg_rows_carry_their_colour_only_while_their_curves_are_drawn() {
+        let (o, id) = out(Analysis::Aerodynamics);
+        let swatched = |overlays| {
+            let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, overlays);
+            r.sections[0].rows.iter().filter(|row| row.swatch.is_some()).count()
+        };
+        assert_eq!((swatched(false), swatched(true)), (0, 2));
     }
 }
