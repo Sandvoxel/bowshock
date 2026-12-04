@@ -6,13 +6,16 @@ viewport 1280x1100
 scale 1
 click lane "Motor mount"
 screenshot mount.png
+# The Motor and ejection disclosure (closed until asked for) holds every delay row.
+click (1050, 335)
+screenshot open.png
 # Shipped delay: the 14 s motor. Drill off is 0 and the suggestion is a cut of that motor.
 click (1160, 437)
 type "14"
 type enter
 screenshot shipped.png
 # Apply: the cut closest to the optimum (never more than half a second late): 6 s off, firing at 8 s.
-click (1255, 543)
+click (1252, 543)
 screenshot applied.png
 # The stepper walks the tool's stops: one step back toward the supplied delay is 4 s off, firing at 10 s.
 click (1107, 471)

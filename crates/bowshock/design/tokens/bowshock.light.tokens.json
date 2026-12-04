@@ -117,7 +117,7 @@
     },
     "part-body": {
       "$type": "color",
-      "$value": "#848f9e",
+      "$value": "#7c8797",
       "$description": "Structure system colour, and the default airframe shading base in the viewport (nose, tubes, rings, bulkheads)."
     },
     "part-fin": {
@@ -152,22 +152,22 @@
     },
     "lane-aero": {
       "$type": "color",
-      "$value": "#bee2df",
+      "$value": "#a9d1cf",
       "$description": "Station Lanes: Aero bar fill."
     },
     "lane-propulsion": {
       "$type": "color",
-      "$value": "#eac4e2",
+      "$value": "#e2bedb",
       "$description": "Station Lanes: Propulsion bar fill."
     },
     "lane-recovery": {
       "$type": "color",
-      "$value": "#d6cff6",
+      "$value": "#cac3f2",
       "$description": "Station Lanes: Recovery bar fill."
     },
     "lane-avionics": {
       "$type": "color",
-      "$value": "#d0e4b8",
+      "$value": "#bfd0ab",
       "$description": "Station Lanes: Avionics & payload bar fill."
     },
     "cut-face": {

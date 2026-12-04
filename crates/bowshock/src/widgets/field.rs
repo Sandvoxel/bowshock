@@ -89,7 +89,8 @@ where
         .on_select(on_select)
         .width(Length::Fill)
         .text_size(TEXT_BODY)
-        .padding([4.0, SPACE_2])
+        // Room on the right for the caret, so a long choice is cut before it, not under it.
+        .padding(iced::Padding { top: 4.0, bottom: 4.0, left: SPACE_2, right: SPACE_2 + 16.0 })
         .style(theme::select)
         .menu_style(theme::select_menu)
         .boxed()

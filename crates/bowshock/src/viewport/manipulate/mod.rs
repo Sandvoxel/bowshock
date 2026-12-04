@@ -325,8 +325,6 @@ enum Selection<'a> {
 pub struct Visible {
     /// The handles to draw and hit-test.
     pub placed: Vec<Placed>,
-    /// Some handles were hidden for crowding: show the zoom hint.
-    pub crowded: bool,
     /// The aft-view inset, when shown.
     pub inset: Option<Inset>,
 }
@@ -356,12 +354,7 @@ pub fn visible(cx: &Context, id: PartId, all: bool, inside: InsideView) -> Visib
         others.iter().any(|o| o.spec.dim != p.spec.dim && o.at.distance(p.at) < CROWD && handles::in_inset(&o.spec) == handles::in_inset(&p.spec))
     };
     let all_placed = placed.clone();
-    let mut crowded = false;
-    placed.retain(|h| {
-        let hide = !h.spec.primary && crowded_with(h, &all_placed);
-        crowded |= hide;
-        !hide
-    });
+    placed.retain(|h| h.spec.primary || !crowded_with(h, &all_placed));
     let inset = (all && placed.iter().any(|h| handles::in_inset(&h.spec))).then(|| handles::inset(cx, id)).flatten();
-    Visible { placed, crowded, inset }
+    Visible { placed, inset }
 }

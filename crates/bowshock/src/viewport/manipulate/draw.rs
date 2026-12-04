@@ -85,7 +85,7 @@ impl Overlay<'_> {
 
     /// Places the selection tag, the label of handle `label` (the one under the cursor; the others name themselves only when
     /// hovered or dragged) and the inset's label so that none overprints another, the inset, the toolbar, the ViewCube or a
-    /// handle (see [`labels`]). The tag goes first. A label with no free spot is dropped and named in `Plan::hidden`.
+    /// handle (see [`labels`]). The tag goes first. A label with no free spot is dropped.
     pub(super) fn plan(&self, id: PartId, tag_text: &str, b: Rectangle, size: Size, vis: &Visible, label: Option<Dim>) -> Plan {
         let area = Rectangle::new(Point::ORIGIN, size);
         let mut blocked = vec![
@@ -136,11 +136,9 @@ impl Overlay<'_> {
         let rects = labels::layout(&requests, &blocked, &self.silhouettes(id, size), area);
         let tag = rects[0].unwrap_or_else(|| Rectangle::new(requests[0].spots[0], tag_size));
         let mut side = Vec::new();
-        let mut hidden = Vec::new();
         for ((handle, text), rect) in wanted.into_iter().zip(&rects[1..]) {
-            match rect {
-                Some(rect) => side.push(Labelled { handle, text, rect: *rect }),
-                None => hidden.push(self.rocket.dim_label(id, vis.placed[handle].spec.dim).to_uppercase()),
+            if let Some(rect) = rect {
+                side.push(Labelled { handle, text, rect: *rect });
             }
         }
 
@@ -157,14 +155,13 @@ impl Overlay<'_> {
             let panel = Rectangle::new(ins.panel.position() + Vector::new(2.0, 2.0), ins.panel.size() - Size::new(4.0, 4.0));
             let requests: Vec<Request> =
                 members.iter().zip(&texts).map(|((_, p), s)| Request::at_handle(p.at, label_size(s), 1).with_bands(p.at, panel, 20.0)).collect();
-            for (((handle, p), text), rect) in members.iter().zip(texts).zip(labels::layout(&requests, &blocked, &[], panel)) {
-                match rect {
-                    Some(rect) => inset.push(Labelled { handle: *handle, text, rect }),
-                    None => hidden.push(self.rocket.dim_label(id, p.spec.dim).to_uppercase()),
+            for (((handle, _), text), rect) in members.iter().zip(texts).zip(labels::layout(&requests, &blocked, &[], panel)) {
+                if let Some(rect) = rect {
+                    inset.push(Labelled { handle: *handle, text, rect });
                 }
             }
         }
-        Plan { tag, side, inset, hidden }
+        Plan { tag, side, inset }
     }
 
     /// Screen bounds of every other part of the rocket (the airframe and the radial parts that are not the selection): labels

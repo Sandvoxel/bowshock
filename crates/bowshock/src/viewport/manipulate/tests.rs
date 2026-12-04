@@ -80,7 +80,7 @@ mod edit_tests {
         // A 20 mm long tube is 16 px wide: its wall handle lands within 16 px of its diameter handle and hides, with the hint.
         r.set_dim(tube, Dim::Length, 0.02).unwrap();
         let v = vis(&r, tube, true, InsideView::Cutaway);
-        assert!(v.crowded && !dims(&v).contains(&Dim::Wall) && dims(&v).contains(&Dim::Length));
+        assert!(!dims(&v).contains(&Dim::Wall) && dims(&v).contains(&Dim::Length));
     }
 
     #[test]
@@ -277,7 +277,7 @@ mod label_tests {
             let b = o.bounds_of_selection(size).expect("the fin set is on screen");
             let vis = o.visible(size, keyboard::Modifiers::ALT);
             let plan = o.plan(fins, "FIN SET ×3", b, size, &vis, None);
-            assert!(plan.side.is_empty() && plan.inset.is_empty() && plan.hidden.is_empty(), "profile={profile}: a label with nothing hovered");
+            assert!(plan.side.is_empty() && plan.inset.is_empty(), "profile={profile}: a label with nothing hovered");
         }
     }
 
@@ -301,7 +301,7 @@ mod label_tests {
                     let plan = o.plan(fins, &tag, b, size, &vis, Some(dim));
                     let case = format!("{size:?} profile={profile} alt={alt} {dim:?}");
                     if !o.label_text(fins, dim).is_empty() {
-                        assert!(plan.side.len() + plan.inset.len() + plan.hidden.len() == 1, "{case}: the hovered handle is labelled, or named as hidden");
+                        assert!(plan.side.len() + plan.inset.len() <= 1, "{case}: the hovered handle is labelled at most once");
                     }
                     let mut rects = vec![plan.tag];
                     rects.extend(plan.side.iter().map(|l| l.rect));

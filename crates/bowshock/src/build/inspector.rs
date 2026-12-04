@@ -177,6 +177,8 @@ pub enum Message {
     Note(String),
     /// Double-click on the name.
     StartRename,
+    /// The rename field is on screen: select its whole name, so typing replaces it.
+    SelectRename,
     /// The rename field's text.
     RenameInput(String),
     /// Enter in the rename field.
@@ -356,9 +358,11 @@ impl State {
                 };
                 if let Some(name) = name {
                     self.renaming = Some((ctx.selection, name));
-                    return Task::batch([iced::widget::operation::focus(RENAME_ID), iced::widget::operation::text_input::select_all(RENAME_ID)]);
+                    // The field does not exist until the view is rebuilt: select its text one message later.
+                    return iced::widget::operation::focus(RENAME_ID).chain(Task::done(app::Message::Inspector(Message::SelectRename)));
                 }
             }
+            Message::SelectRename => return iced::widget::operation::text_input::select_all(RENAME_ID),
             Message::RenameInput(text) => {
                 if let Some((_, buffer)) = &mut self.renaming {
                     *buffer = text;
@@ -961,7 +965,8 @@ impl State {
                         None => format!(" · {}", bowshock_model::instance_letter(r.copy_index(ctx.symmetry.copy_in(rocket, id)))),
                     };
                     let tag = text(label).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink);
-                    cells.push(mouse_area(tag).on_press(Message::NextInstance).interaction(mouse::Interaction::Pointer).boxed());
+                    let tag = mouse_area(tag).on_press(Message::NextInstance).interaction(mouse::Interaction::Pointer).boxed();
+                    cells.push(crate::widgets::tip::hover(tag, "The copy shown here, and in the viewport's handles. Click for the next one."));
                 }
                 row![row(cells).align_y(iced::Center), pencil()].spacing(2).align_y(iced::Center).boxed()
             }

@@ -4,7 +4,6 @@ viewport 1280x1100
 scale 1
 click lane "Body tube"
 click (1050, 62)
-click (1050, 62)
 type "Avionics bay"
 screenshot renaming.png
 type enter
