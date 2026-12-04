@@ -1,4 +1,4 @@
-# Right-click a part: a context menu opens at the cursor (viewport, then Station Lanes), and the Inspector title renames on one click.
+# Right-click a part: a context menu opens at the cursor (viewport, then Station Lanes); Rename from the menu edits the top-bar title.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/partmenu.drive /tmp/partmenu
 viewport 1280x800
 scale 1
@@ -9,13 +9,13 @@ click right (560, 318)
 screenshot viewport-menu.png
 click (1000, 100)
 screenshot closed.png
-move (930, 624)
-click right (930, 624)
-screenshot lanes-fins-menu.png
+move (857, 300)
+click right(857, 300)
+screenshot lanes-body-menu.png
 click "Rename"
 screenshot lanes-rename.png
 type "Fin can"
 type enter
-move (540, 596)
-click right (540, 596)
+move (857, 600)
+click right(857, 600)
 screenshot lanes-tube-menu.png

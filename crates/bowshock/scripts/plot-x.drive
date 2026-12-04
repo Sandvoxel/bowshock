@@ -1,20 +1,25 @@
-# Simulate plots against altitude / Mach / distance (the `VS` selector in the plot header row; saved with the layout).
+# Simulate plots against altitude / Mach / distance (the x-axis dropdown in the plot header row; saved with the layout).
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/plot-x.drive /tmp/plot-x
 viewport 1280x800
 scale 2
 click "Simulate"
-click "Run selected"
+click "Run"
+# The x-axis dropdown shows the current choice (Time); pick Alt from it.
+click "Time"
 click "Alt"
 move (700, 300)
 screenshot 01-vs-altitude-dark.png
+click "Alt"
 click "Mach"
 move (690, 520)
 screenshot 02-vs-mach-dark.png
+click "Mach"
 click "Dist"
 screenshot 03-vs-distance-dark.png
 click "Prefs"
 click "Light"
 click "Done"
+click "Dist"
 click "Alt"
 move (650, 300)
 screenshot 04-vs-altitude-light.png

@@ -10,7 +10,7 @@ viewport 1280x800
 # The parts bin's Motors tab: the motors of the mount's bore that are still made, ranked by the search text, and the chooser's button.
 click (23, 282)
 screenshot motors-bin.png
-click "Search parts"
+click "Search motors"
 type "at j"
 screenshot motors-bin-search.png
 
@@ -28,6 +28,9 @@ screenshot motors-online-offline.png
 
 # A real search, a sort by thrust (a second click reverses it), then two motors pinned to compare with the highlighted one.
 click #motor-search
+type backspace
+type backspace
+type backspace
 type "at j"
 click "THRUST"
 click (550, 138)

@@ -1,7 +1,7 @@
 # Charts QA: Simulate (run, hover, zoom, compare), ground track, Analyze, dark and light.
 viewport 1300x900
 click "Simulate"
-click "Run selected"
+click "Run"
 move (560, 300)
 move (570, 300)
 screenshot SimulateScreen-dark.png
@@ -28,7 +28,7 @@ click "Prefs"
 click "Dark"
 click "Done"
 type escape
-click "Run all"
+click "Run"
 click (17, 94)
 click (17, 138)
 click (17, 226)

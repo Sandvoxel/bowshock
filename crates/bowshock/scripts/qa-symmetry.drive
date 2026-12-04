@@ -1,16 +1,16 @@
 # QA Symmetry states vs the kit: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-symmetry.drive out/qa-symmetry
+# The fin set is the Aero bar in Station Lanes (x 874). Linked, the menu, the header "..." menu, then light and dark.
 viewport 1280x1000
 scale 1
-click (925, 824)
+click (874, 830)
 screenshot sym-1-linked.png
-click (1079, 62)
-click right(1180, 616)
+click right(874, 830)
 screenshot sym-2-menu.png
-click (1205, 650)
-click (1180, 643)
-type "2"
-type enter
+click (600, 300)
+click (874, 830)
+click (1257, 62)
 screenshot sym-3-unlinked.png
+click (600, 300)
 click "Prefs"
 click "Light"
 click "Done"
@@ -19,8 +19,8 @@ screenshot sym-3-unlinked-light.png
 click "Prefs"
 click "Dark"
 click "Done"
-click "Relink"
-click "Detach"
+click (874, 830)
+click (1257, 62)
 screenshot sym-4-detached.png
 click "Prefs"
 click "Light"

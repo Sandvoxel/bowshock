@@ -30,7 +30,7 @@ click "Nominal"
 type "Windy run"
 type enter
 screenshot polish-5-simulate-renamed.png
-click "Run selected"
+click "Run"
 screenshot polish-6-simulate-light.png
 # Analyze in light.
 click "Analyze"

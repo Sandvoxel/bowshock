@@ -7,11 +7,11 @@ screenshot staging-rest.png
 click (733, 700)
 screenshot staging-selected.png
 # Clicking a motor bar opens the configuration menu.
-click (668, 672)
+click (33, 781)
 screenshot staging-menu.png
 # A second configuration, and Compare all in lanes: its motors are dashed outlines in a row of their own, its CG a tick in the footer.
 click "Duplicate current"
-click (668, 672)
+click (33, 781)
 click "Compare all in lanes"
 click (500, 400)
 screenshot staging-compare.png
