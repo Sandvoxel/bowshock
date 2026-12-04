@@ -3,7 +3,7 @@
 KSP-style symmetry groups for radial parts (fins, rail buttons, lugs, pods). You place one and get N copies that **share their settings**. The link can be loosened one field at a time, or broken for one or all instances later.
 
 **Placing**
-- **Symmetry lives in the Parts bin**, pinned at its foot like KSP's symmetry button: pick 1 / 2 / 3 / 4 / 6 / 8 before you drag. While dragging, `X` / `Shift+X` or the wheel changes N live. Release creates a **linked group**. Angle snap (off / 15° / 45°) sits next to it.
+- **Symmetry lives in the Parts bin.** The copies count (1 / 2 / 3 / 4 / 6 / 8) and angle snap (off / 15° / 45°) show in a footer only on the Fins & guides tab and while a radial part is in hand. They apply to the next part placed; a placed part's own count is in the Inspector. While dragging, `X` / `Shift+X` or the wheel changes N live. Release creates a **linked group**.
 - Copies are spaced evenly (360°/N) starting from the drop angle. Holding `Shift` while dropping snaps the first instance to the angle-snap step set in the Parts bin footer (15° by default) or to a sibling set's angle.
 
 **Three states** (see the preview)
