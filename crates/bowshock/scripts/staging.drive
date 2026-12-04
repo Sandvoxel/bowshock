@@ -1,5 +1,6 @@
 # Staging in the viewport: `BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/staging.drive out/staging`
 # The two-stage example: separation seam and diamond, stage brackets under the body, the diamond selected.
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x800
 move (640, 400)
 click "2D"

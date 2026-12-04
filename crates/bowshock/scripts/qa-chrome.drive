@@ -1,6 +1,7 @@
 # Chrome QA: status strip, config menu, motor picker, staging strip, long notice truncation (see chrome/status_strip.rs).
 #   BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-chrome.drive out/qa-chrome
 # (tooltips cannot be captured: the headless screenshot redraws with the cursor unavailable.)
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x800
 click (78, 782)
 screenshot chrome-menu.png

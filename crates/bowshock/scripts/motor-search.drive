@@ -5,6 +5,7 @@
 # For the two-stage rocket (a tab per stage) give a staged document instead: BOWSHOCK_OPEN=two_stage.bowshock ... drive <script> <out>.
 # A drive script cannot press arrows or letters as keys (the app reads them from the keyboard subscription), so the keys are
 # covered by the tests; here the mouse does the same things.
+# env: BOWSHOCK_THRUSTCURVE_API=http://127.0.0.1:9
 viewport 1280x800
 
 # The parts bin's Motors tab: the motors of the mount's bore that are still made, ranked by the search text, and the chooser's button.

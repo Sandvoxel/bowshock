@@ -1,6 +1,7 @@
 # Snapping (design kit Snapping): Shift snaps to targets. A drive script cannot hold keys, so run with Shift held by the overlay:
 #   BOWSHOCK_DRIVE_MODIFIERS=shift cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/directedit-snap.drive out/snap
 # (BOWSHOCK_DRIVE_MODIFIERS=ctrl gives the coarse step.)
+# env: BOWSHOCK_DRIVE_MODIFIERS=shift
 viewport 1280x800
 click "2D"
 click (571, 314)

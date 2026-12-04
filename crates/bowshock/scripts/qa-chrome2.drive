@@ -1,5 +1,6 @@
 # Chrome QA 2: stability limits section, warning chip -> field, Simulate menu, unit chip cycling.
 #   BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-chrome2.drive out/qa-chrome2
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x640
 move (640, 300)
 screenshot c2-rocket.png

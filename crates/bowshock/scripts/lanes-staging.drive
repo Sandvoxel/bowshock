@@ -1,5 +1,6 @@
 # Station Lanes on the two-stage example (BOWSHOCK_EXAMPLE=two_stage selects it):
 #   BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/lanes-staging.drive /tmp/lanes
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x800
 move (640, 400)
 screenshot staging-rest.png
