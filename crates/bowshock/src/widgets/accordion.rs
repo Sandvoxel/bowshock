@@ -146,7 +146,8 @@ fn head<'a, M: Clone + 'a>(index: usize, section: &Section<'a, M>, open: bool, o
         cells.push(summary.boxed());
     }
     let face = row(cells).spacing(SPACE_2).align_y(iced::Center).width(Fill);
-    button(face).on_press(on_press).width(Fill).padding([SPACE_2, SPACE_3]).style(theme::ghost).boxed()
+    let head = button(face).on_press(on_press).width(Fill).padding([SPACE_2, SPACE_3]).style(theme::ghost).boxed();
+    super::target::mark(head, super::target::id(super::target::SECTION, section.title))
 }
 
 #[cfg(test)]
