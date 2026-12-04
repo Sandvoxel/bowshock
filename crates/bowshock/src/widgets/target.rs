@@ -25,9 +25,13 @@ pub const RAIL: &str = "rail";
 pub const LANE: &str = "lane";
 /// An accordion section's head, by its title as written (`section "Geometry"`).
 pub const SECTION: &str = "section";
+/// A saved assembly's tile in the shelf's "This rocket" list, by its name (`shelf "Payload section"`).
+pub const SHELF: &str = "shelf";
+/// A saved assembly's tile in the shelf's Library list, by its name (`library "Payload section"`).
+pub const LIBRARY: &str = "library";
 
 /// The kinds `drive.rs` accepts in `click <kind> "<name>"`.
-pub const KINDS: [&str; 4] = [TILE, RAIL, LANE, SECTION];
+pub const KINDS: [&str; 6] = [TILE, RAIL, LANE, SECTION, SHELF, LIBRARY];
 
 /// The id of the `name` of a family `kind`.
 pub fn id(kind: &str, name: &str) -> Id {

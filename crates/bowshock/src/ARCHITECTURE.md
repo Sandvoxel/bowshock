@@ -352,7 +352,7 @@ is a widget `Id` that the emulator finds the way it finds any widget (`click #id
   `#shell-view`, `#snap-step` (viewport toolbar), `#compare-menu`, `#export-menu` (Analyze triggers), `#inspector-more`,
   `#inspector-pencil` (Inspector header), `#run-menu` (top-bar Run caret). Text fields keep their own ids (`#parts-search`).
 * **Family**: an id `kind:name` (`target::id(KIND, name)`), written in a script as `click tile "Nose cone"`; the kinds are listed in
-  `target::KINDS` and parsed by `drive.rs`. `tile` (parts-bin tiles and motor / preset rows, by the name of their hover tip), `rail` (the bin's category buttons), `lane` (Station Lanes bars), `section` (an accordion head by its title, `click section "Geometry"`).
+  `target::KINDS` and parsed by `drive.rs`. `tile` (parts-bin tiles and motor / preset rows, by the name of their hover tip), `rail` (the bin's category buttons), `lane` (Station Lanes bars), `section` (an accordion head by its title, `click section "Geometry"`), `shelf` / `library` (a saved assembly's tile in the shelf's This rocket / Library list, by name).
 * **Canvas items** have no widget to carry an id. `target::over(canvas, |size| targets)` wraps one and reports a rectangle per item
   from the same geometry the canvas draws (`Lanes::drive_targets`: a bar's name without its count, `#n` for the n-th of a name,
   `:fore` / `:aft` for a resize edge, each at a spot that a press lands on that bar). A new canvas with named items does the same.
