@@ -61,6 +61,12 @@ fn range_text(p: &Picker) -> String {
     }
 }
 
+/// The motor count, with the data credit (source and snapshot date) in its tooltip.
+fn credit_tip<'a>(count: String, credit: String) -> Element<'a, Message> {
+    let tip = container(text(credit).size(TEXT_LABEL)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
+    iced::widget::tooltip(text(count).font(MONO).size(TEXT_LABEL).style(theme::muted), tip).position(iced::widget::tooltip::Position::Top).boxed()
+}
+
 /// The filter column.
 pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
     let search = text_input("Search motors", &p.search)
@@ -100,8 +106,7 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
         ]
         .spacing(SPACE_2),
         Space::new().height(Fill),
-        row![text(count).font(MONO).size(TEXT_LABEL).style(theme::muted), Space::new().width(Fill), clear].align_y(Center),
-        text(credit).font(MONO).size(9.5).style(theme::faint),
+        row![credit_tip(count, credit), Space::new().width(Fill), clear].align_y(Center),
     ]
     .spacing(SPACE_3)
     .width(Fill)

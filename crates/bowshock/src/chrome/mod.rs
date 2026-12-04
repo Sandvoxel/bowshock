@@ -26,7 +26,7 @@ use crate::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_
 use crate::units::Quantity;
 use crate::widgets::glyph::{self, Mark, Tone};
 use crate::widgets::tip::Tip;
-pub use menu_bar::{overlay as menu_overlay, TopMenu, ViewChecks};
+pub use menu_bar::{overlay as menu_overlay, TopMenu};
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
 pub use top_bar::top_bar;
