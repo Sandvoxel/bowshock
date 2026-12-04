@@ -2,6 +2,7 @@
 # a script), drag the inset's cant handle, then fly it in Simulate and read the roll rate, the spin rows and the Roll plots.
 #   BOWSHOCK_DRIVE_MODIFIERS=alt cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/cant.drive out/cant
 # (Without the variable the viewport says `Hold Alt for the aft view · fin cant` on a selected fin set.)
+# env: BOWSHOCK_DRIVE_MODIFIERS=alt
 viewport 1280x1000
 # Turn the camera to the tail (drag the ViewCube round, click TAIL), select the fin group in the Station Lanes.
 press (906, 118)

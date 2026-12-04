@@ -1,4 +1,5 @@
 # BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/chromefix-staged.drive /tmp/cf2
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x800
 scale 1
 click (733, 700)

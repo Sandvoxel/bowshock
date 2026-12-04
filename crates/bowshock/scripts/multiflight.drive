@@ -3,6 +3,7 @@
 # field on every selected flight as one undo step. A drive script cannot hold keys, so the whole run holds Ctrl:
 #   BOWSHOCK_DRIVE_MODIFIERS=ctrl cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/multiflight.drive out/multiflight
 # Coordinates are for 1280x800 on the example (flight rows at y 90, 135, 179, 223; Rail length at (190, 507)).
+# env: BOWSHOCK_DRIVE_MODIFIERS=ctrl
 viewport 1280x800
 
 click "Simulate"

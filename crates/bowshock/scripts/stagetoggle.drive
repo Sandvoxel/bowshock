@@ -1,6 +1,7 @@
 # Dropping the booster in a two-stage rocket: only the booster fades, the sustainer stays solid, and mass/CG/CP/lanes follow
 # the remaining stack.
 #   BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/stagetoggle.drive out/stagetoggle
+# env: BOWSHOCK_EXAMPLE=two_stage
 viewport 1280x800
 screenshot stagetoggle-full.png
 click "Stage 2"
