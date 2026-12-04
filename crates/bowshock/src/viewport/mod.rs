@@ -1,5 +1,5 @@
-//! The 3D viewport: drawing-sheet ground, the shaded model (wgpu `shader` widget), the ViewCube, the view toolbar and the
-//! drawn overlays (CG/CP, staging, section handle, legend, key hints).
+//! The 3D viewport: drawing-sheet ground, the shaded model (wgpu `shader` widget), the ViewCube, the one-row view toolbar and the
+//! drawn overlays (CG/CP markers, staging, key hints).
 //!
 //! Navigation (design/components/Navigation):
 //! - right-drag: orbit; middle-drag: pan; `Alt` + right-drag: roll; mouse wheel: zoom about the cursor; `F` or double-click on
@@ -21,9 +21,13 @@
 //! The 3D view is a perspective one; Profile (2D) and a focused part are orthographic (the camera blends between them), and
 //! Profile is locked side-on: pan and zoom only, no ViewCube.
 //!
-//! The shell is shown four ways ([`InsideView`], keys `1` to `4`): Solid, Cutaway (a wedge cut away along the axis, cut faces
-//! hatched, a round handle at the nose end sets the wedge, `Shift` snapping it to quarter turns), X-ray and Exploded.
-//! Selecting an internal part ghosts the airframe around it in Solid.
+//! The shell is shown four ways ([`InsideView`], keys `1` to `4`, a select in the toolbar): Solid, Cutaway (a wedge cut away along
+//! the axis, cut faces hatched; the toolbar's stepper turns the wedge in 15° steps), X-ray and Exploded. Selecting an internal
+//! part ghosts the airframe around it in Solid.
+//!
+//! The CG and CP are two markers right of the body, always on show (not in Exploded, where the parts leave their stations), with
+//! the margin bracket between them; they carry no numbers (those come up on hover). A marker outside the viewport is pinned to its
+//! edge with an arrow towards it. A selected part names its handles only while one is hovered or dragged.
 //!
 //! # Module contract
 //!
@@ -36,8 +40,8 @@ pub mod camera;
 pub mod capture;
 mod carry;
 mod cube;
-mod empty;
 pub(crate) mod dynamic;
+mod empty;
 pub mod handles;
 mod internal;
 mod labels;
@@ -67,12 +71,13 @@ use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Size, Ta
 
 use crate::app::{self, drag, Ctx, Selection};
 use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
+use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
 use crate::viewport::manipulate::{Hover, Overlay as Manipulator};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::Overlay as SurfaceOverlay;
 use crate::viewport::toolbar::Glyph;
 use crate::widgets::button::{button, Weight};
+use crate::widgets::tip;
 
 pub use camera::Camera;
 pub use capture::Capture;
@@ -83,8 +88,10 @@ pub mod flash;
 
 /// Logical size of the ViewCube canvas.
 pub const CUBE_SIZE: f32 = 112.0;
-/// Strip left of the ViewCube that holds the axis triad (the canvas is `TRIAD_GUTTER + CUBE_SIZE` wide).
-pub const TRIAD_GUTTER: f32 = 56.0;
+/// Distance from the viewport's top edge to the ViewCube: under the toolbar row, so the row can run the width of the viewport.
+pub const CUBE_TOP: f32 = SPACE_4 + CONTROL_H + SPACE_2;
+/// One press of the cutaway stepper turns the removed wedge by this much, radians.
+const CUT_STEP: f32 = FRAC_PI_2 / 6.0;
 
 const SNAP_TIME: Duration = Duration::from_millis(320);
 /// How much of the orthographic blend one orbit step takes away, so a drag off a face view eases into perspective.
@@ -120,6 +127,17 @@ pub enum InsideView {
     XRay,
     /// Parts pulled apart.
     Exploded,
+}
+
+impl fmt::Display for InsideView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            InsideView::Solid => "Solid",
+            InsideView::Cutaway => "Cutaway",
+            InsideView::XRay => "X-ray",
+            InsideView::Exploded => "Exploded",
+        })
+    }
 }
 
 /// The toolbar's grid step: what a plain handle drag moves by, metres.
@@ -436,7 +454,6 @@ impl View {
             cursor: None,
             snap_angle: ctx.drag.angle_snap,
             snap_step: self.snap_step,
-            margin: None,
             units: ctx.units,
             instance: ctx.drag.instance.as_ref(),
         };
@@ -995,11 +1012,8 @@ impl View {
             return self.hint.clone();
         }
         if ctx.drag.axial.is_some() {
-            if ctx.drag.axial.as_ref().is_some_and(|d| d.surface.is_some()) {
-                vec![("", "Release to attach radially · move to a node to stack"), ("X", "copies"), ("Esc", "cancel")]
-            } else {
-                vec![("", "Release on a node to stack · on a tube's side to attach radially"), ("X", "copies"), ("Esc", "cancel")]
-            }
+            // What releasing does is said once, by the tag at the cursor; the bar keeps the keys.
+            vec![("X", "copies"), ("Esc", "cancel")]
         } else if ctx.drag.internal.is_some() {
             vec![("", "Release on a body part to put it inside · ⊘ where it does not fit"), ("Ctrl", "5 mm"), ("Esc", "cancel")]
         } else if let Some(drag) = &ctx.drag.radial {
@@ -1022,8 +1036,8 @@ impl View {
         }
     }
 
-    /// The view toolbar: 3D / 2D and the snap step on one row, the inside views on a second (the upright rocket leaves the viewport
-    /// narrow, and one long row would run under the ViewCube), and the focus tag with its way back.
+    /// The view toolbar, one row: 3D / 2D, the snap step, the shell view (a select) and, in the cutaway, the cut stepper. Under it,
+    /// while a part is focused, the focus tag with its way back.
     fn toolbar<'a>(&'a self, units: crate::units::UnitSystem) -> Element<'a, Message> {
         let mut cells = toolbar::group(
             &[(Projection::ThreeD, Some(Glyph::Cube), "3D"), (Projection::Profile, Some(Glyph::Profile), "2D")],
@@ -1035,27 +1049,29 @@ impl View {
         let choices: Vec<GridChoice> = GridStep::ALL.iter().map(|s| GridChoice(*s, units)).collect();
         let step = toolbar::flat_select(choices, GridChoice(GridStep(self.snap_step), units), |c| Message::Step(c.0));
         cells.push(
-            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(76)]
+            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(68)]
                 .align_y(alignment::Vertical::Center)
                 .boxed(),
         );
-        let inside = toolbar::group(
-            &[
-                (InsideView::Solid, None, "Solid"),
-                (InsideView::Cutaway, None, "Cutaway"),
-                (InsideView::XRay, None, "X-ray"),
-                (InsideView::Exploded, None, "Exploded"),
-            ],
-            self.inside,
-            Message::InsideView,
-        );
-        let toolbar: Element<'a, Message> = column![toolbar::frame(cells), toolbar::frame(inside)].spacing(SPACE_1).boxed();
+        cells.push(toolbar::rule());
+        let shells = [InsideView::Solid, InsideView::Cutaway, InsideView::XRay, InsideView::Exploded];
+        let inside = toolbar::flat_select(shells, self.inside, Message::InsideView);
+        cells.push(tip::hover(container(inside).width(92).boxed(), "Shell view · keys 1 to 4"));
+        if self.inside == InsideView::Cutaway {
+            cells.push(toolbar::rule());
+            let (lo, hi) = Cut::SPAN_RANGE;
+            let turned = |by: f32| Message::Cut(Cut { span: (self.cut.span + by).clamp(lo, hi), ..self.cut });
+            let label = format!("Cut {:.0}°", self.cut.span.to_degrees());
+            cells.extend(toolbar::stepper(label, (turned(-CUT_STEP), "Narrower cut"), (turned(CUT_STEP), "Wider cut")));
+        }
+        let toolbar: Element<'a, Message> = toolbar::frame(cells);
         let Some(focus) = &self.focus else {
             return toolbar;
         };
-        // The focus tag is plain accent mono text under the toolbar; the way back sits at the viewport's top right.
+        // The focus tag is plain accent mono text under the toolbar, with the way back beside it.
         let tag = text(focus.tag.clone()).font(MONO).size(TEXT_LABEL).style(theme::colored(|t| t.accent)).wrapping(text::Wrapping::None);
-        column![toolbar, container(tag).padding([SPACE_1, SPACE_2])].spacing(SPACE_2).boxed()
+        let back = Element::from(button("Esc · back", Weight::Secondary).on_press(Message::ExitFocus));
+        column![toolbar, row![container(tag).padding([SPACE_1, SPACE_2]), back].spacing(SPACE_2).align_y(alignment::Vertical::Center)].spacing(SPACE_2).boxed()
     }
 
     /// The viewport pane: sheet, model, the overlay of the interaction in progress, the markers, the ViewCube and the HUD.
@@ -1075,7 +1091,6 @@ impl View {
                     cursor: ctx.cursor,
                     snap_angle: ctx.drag.angle_snap,
                     snap_step,
-                    margin: ctx.shown().now.map(|b| b.margin_cal).filter(|_| ctx.drag.landing().is_some()),
                     units: ctx.units,
                     instance: ctx.drag.instance.as_ref(),
                 })
@@ -1093,7 +1108,6 @@ impl View {
                     snap: ctx.drag.angle_snap,
                     snap_step,
                     cursor: ctx.cursor,
-                    margin: ctx.shown().now.map(|b| b.margin_cal).filter(|_| ctx.drag.landing().is_some()),
                     cg: ctx.shown().now.map(|b| b.cg),
                     units: ctx.units,
                     click: ctx.click_to_place,
@@ -1104,21 +1118,7 @@ impl View {
                 mouse::Interaction::default(),
             )
         } else if let Some(drag) = ctx.drag.internal.as_ref().filter(|d| d.origin.is_none()) {
-            (
-                canvas(internal::Overlay {
-                    rocket,
-                    drag,
-                    camera,
-                    snap_step,
-                    cursor: ctx.cursor,
-                    margin: ctx.shown().now.map(|b| b.margin_cal).filter(|_| ctx.drag.landing().is_some()),
-                    units: ctx.units,
-                })
-                .width(Fill)
-                .height(Fill)
-                .boxed(),
-                mouse::Interaction::default(),
-            )
+            (canvas(internal::Overlay { rocket, drag, camera, snap_step, cursor: ctx.cursor }).width(Fill).height(Fill).boxed(), mouse::Interaction::default())
         } else if self.inside == InsideView::Exploded {
             (Space::new().boxed(), mouse::Interaction::default())
         } else {
@@ -1140,13 +1140,7 @@ impl View {
                     units: ctx.units,
                     drive_modifiers: ctx.env.drive_modifiers,
                     pod: selected.and_then(|id| pods::PodView::of_part(rocket, id, &camera)),
-                    balance: ctx.shown().now.map(|b| markers::BalanceMarks {
-                        cg: b.cg,
-                        cp: b.cp,
-                        margin: b.margin_cal,
-                        show: (ctx.show_cg, ctx.show_cp),
-                        staged: ctx.physics.stages().len() > 1,
-                    }),
+                    balance: ctx.shown().now.map(|b| markers::BalanceMarks { cg: b.cg, cp: b.cp, staged: ctx.physics.stages().len() > 1 }),
                     hand: manipulate::Hand { click: ctx.click_to_place, lifted: ctx.drag.lifted },
                 })
                 .width(Fill)
@@ -1200,15 +1194,14 @@ impl View {
                 mesh: &self.mesh,
                 balance: ctx.shown().now.map(|b| (b.cg, b.cp, b.margin_cal)),
                 ghost: ctx.shown().committed.map(|b| (b.cg, b.cp)),
-                show: (ctx.show_cg, ctx.show_cp),
                 stages: ctx.physics.stages(),
                 motors,
                 selection: ctx.selection,
                 inside: self.inside,
                 explode: self.explode,
-                cut: self.cut,
                 units: ctx.units,
                 interactive: !ctx.drag.active(),
+                cursor: ctx.cursor,
                 dragging: match ctx.selection {
                     Selection::Separation(stage) if ctx.doc.dragging() => Some(stage),
                     _ => None,
@@ -1223,20 +1216,16 @@ impl View {
         // above it takes the clicks on the section handle, the separation diamonds and (exploded) the parts.
         let hints = self.hints(ctx);
         let mut layers = stack![sheet, model, markers(false, motors.clone())];
-        layers = layers.push(overlay).push(markers::bottom_bar(crate::app::physics::BALANCE_MACH, 0.0, hints));
+        layers = layers.push(overlay).push(markers::hints_bar(hints));
         layers = layers.push(markers(true, motors));
         if !self.profile {
-            let cube = canvas(cube::ViewCube { camera }).width(TRIAD_GUTTER + CUBE_SIZE).height(CUBE_SIZE);
-            let cube: Element<'_, Message> = container(cube).align_right(Fill).padding(SPACE_4).boxed();
+            let cube = canvas(cube::ViewCube { camera }).width(CUBE_SIZE).height(CUBE_SIZE);
+            let place = iced::Padding { top: CUBE_TOP, right: SPACE_4, bottom: 0.0, left: 0.0 };
+            let cube: Element<'_, Message> = container(cube).align_right(Fill).padding(place).boxed();
             layers = layers.push(cube);
         }
         // Overlays float `space-4` from the viewport edges.
-        let mut top: Vec<Element<'a, Message>> = vec![container(self.toolbar(ctx.units)).padding(SPACE_4).boxed()];
-        if self.focus.is_some() {
-            let back = Element::from(button("Esc · back", Weight::Secondary).on_press(Message::ExitFocus));
-            top.push(container(back).align_right(Fill).padding(SPACE_4).boxed());
-        }
-        stack![layers].extend(top).boxed()
+        stack![layers].push(container(self.toolbar(ctx.units)).padding(SPACE_4).boxed()).boxed()
     }
 
     /// Where the camera is heading: the end of the running animation, or the camera itself.

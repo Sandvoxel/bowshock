@@ -60,10 +60,10 @@ pub const THICKNESS_SCALE: f32 = 6000.0;
 pub const CANT_LEVER: f32 = 30.0;
 /// Room the inset leaves around the part and its handles, px.
 const INSET_MARGIN: f32 = 48.0;
-/// Height reserved along the viewport's bottom edge (legend, key hints, scale bar), px.
+/// Height reserved along the viewport's bottom edge (key hints, scale bar), px.
 const BOTTOM_BAR: f32 = 60.0;
 /// Top of the first free row under the view toolbar, px.
-const TOOLBAR_BOTTOM: f32 = 80.0;
+const TOOLBAR_BOTTOM: f32 = 64.0;
 
 /// The world direction perpendicular to the axis that points most nearly to the right on screen (the rocket stands upright, so
 /// across it): where the diameter handles sit.
@@ -142,7 +142,7 @@ pub fn inset(cx: &Context, id: PartId) -> Option<Inset> {
     };
     let (w, h) = (cx.size.width, cx.size.height);
     let right = (w - INSET - 16.0).max(8.0);
-    let top = if cx.cube { 16.0 + super::CUBE_SIZE + 8.0 } else { 64.0 };
+    let top = if cx.cube { super::CUBE_TOP + super::CUBE_SIZE + 8.0 } else { 64.0 };
     let bottom = (h - INSET - BOTTOM_BAR).max(8.0);
     let mut keep_clear = vec![Rectangle::new(
         Point::new(cx.bounds.x - INSET_MARGIN, cx.bounds.y - INSET_MARGIN),

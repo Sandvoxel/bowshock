@@ -298,9 +298,11 @@ impl canvas::Program<Message> for Overlay<'_> {
             return vec![frame.into_geometry()];
         }
 
-        // Where the tag and the handle labels go: placed together so none overprints another or the inset (see `labels`).
+        // Where the tag and the label of the handle under the cursor go: placed together so neither overprints the other or the
+        // inset (see `labels`). No handle is named until it is hovered or dragged (a drag draws its own live tag).
         let vis = self.visible(size, state.modifiers.unwrap_or(self.drive_modifiers));
-        let plan = self.plan(id, &tag_text, b, size, &vis, all && state.drag.is_none(), state.modifiers.unwrap_or(self.drive_modifiers).alt());
+        let hovered = self.hover.handle().filter(|dim| state.drag.is_none() && vis.placed.iter().any(|p| p.spec.dim == *dim));
+        let plan = self.plan(id, &tag_text, b, size, &vis, hovered);
         label_in(&mut frame, t, &tag_text, plan.tag, t.accent);
         if let Some(ins) = &vis.inset {
             self.draw_inset(&mut frame, t, id, ins, &vis, &plan.inset);
@@ -330,7 +332,7 @@ impl canvas::Program<Message> for Overlay<'_> {
         } else if let (Some(dim), Some(c)) = (self.hover.handle(), cursor) {
             // A handle whose label is already shown needs no second tag at the cursor (it would sit over that label and the
             // selection tag).
-            let labelled = plan.side.iter().any(|l| vis.placed[l.handle].spec.dim == dim);
+            let labelled = plan.side.iter().chain(&plan.inset).any(|l| vis.placed[l.handle].spec.dim == dim);
             if let (Some(v), true, false) = (self.rocket.instance_dim(id, self.instance, dim), vis.placed.iter().any(|p| p.spec.dim == dim), labelled) {
                 let name = self.rocket.dim_label(id, dim);
                 tag(&mut frame, c, 0.0, &format!("{name} · {}", self.with_unit(dim, v)), t.ink, t.line_200, t.bg_200);

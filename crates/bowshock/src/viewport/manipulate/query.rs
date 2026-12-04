@@ -2,7 +2,7 @@ use super::super::handles::{self, Axis, Context, Placed};
 use super::super::markers;
 use super::super::pick;
 use super::super::snap;
-use super::super::{Camera, InsideView};
+use super::super::Camera;
 use super::paint::bounds;
 use super::{visible, Drag, Edit, Hover, Live, Overlay, Selection, Visible, GLYPH_EM, HIT};
 use crate::tokens::TEXT_LABEL;
@@ -86,18 +86,9 @@ impl Overlay<'_> {
         })
     }
 
-    /// The cutaway's CUT label and dial, a rectangle the inset and the tags keep off (`None` outside the cutaway).
-    pub(super) fn cut_label(&self, size: Size) -> Option<Rectangle> {
-        (self.inside == InsideView::Cutaway).then(|| {
-            let p = self.camera.project(Vec3::ZERO, size);
-            Rectangle::new(Point::new(p.x - 72.0, p.y - 32.0), Size::new(84.0, 44.0))
-        })
-    }
-
     pub(super) fn context(&self, size: Size, bounds: Rectangle) -> Context<'_> {
         let (rocket, camera) = self.selected.and_then(|id| self.frame_of(id)).unwrap_or((self.rocket, &self.camera));
-        let bounds = self.cut_label(size).map_or(bounds, |c| bounds.union(&c));
-        let avoid = self.balance.as_ref().map(|marks| markers::balance_label_rects(self.rocket, &self.camera, size, marks, self.units)).unwrap_or_default();
+        let avoid = self.balance.as_ref().map(|marks| markers::balance_rects(self.rocket, &self.camera, size, marks)).unwrap_or_default();
         Context { rocket, camera, size, instance: self.instance(), bounds, cube: !self.profile, avoid }
     }
 
@@ -113,9 +104,9 @@ impl Overlay<'_> {
         let text = if pod.count > 1 { format!("POD ×{}", pod.count) } else { "POD".to_string() };
         let width = text.chars().count() as f32 * TEXT_LABEL * GLYPH_EM + 12.0;
         let mut chip = Rectangle::new(Point::new(union.x, union.y + union.height + 6.0), Size::new(width, TEXT_LABEL + 8.0));
-        // Keep off the CG/CP glyphs and their labels: step down until clear.
+        // Keep off the CG/CP glyphs and the margin bracket: step down until clear.
         if let Some(marks) = &self.balance {
-            let rects = markers::balance_label_rects(self.rocket, &self.camera, size, marks, self.units);
+            let rects = markers::balance_rects(self.rocket, &self.camera, size, marks);
             for _ in 0..8 {
                 if !rects.iter().any(|r| r.intersects(&chip)) {
                     break;
