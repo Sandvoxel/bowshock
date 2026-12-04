@@ -95,6 +95,8 @@ pub enum Mark {
     ChevronRight,
     /// Two upright bars (pause playback).
     Pause,
+    /// A lowercase `i` in a circle (an info popover).
+    Info,
 }
 
 struct Drawing {
@@ -260,6 +262,11 @@ impl<M> canvas::Program<M> for Drawing {
                     b.line_to(at(back, 11.0));
                 });
                 frame.stroke(&chevron, thin);
+            }
+            Mark::Info => {
+                frame.stroke(&Path::circle(at(7.0, 7.0), 5.5 * u), thin);
+                frame.fill(&Path::circle(at(7.0, 4.6), 0.8 * u), color);
+                frame.stroke(&Path::line(at(7.0, 6.6), at(7.0, 10.0)), thin);
             }
             Mark::Pause => {
                 frame.fill(&Path::rectangle(at(3.5, 2.5), iced::Size::new(2.5 * u, 9.0 * u)), color);

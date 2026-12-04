@@ -7,21 +7,27 @@
 
 use std::time::Instant;
 
-use iced::widget::{column, container, row, scrollable, slider, text, Space};
-use iced::{Element, Fill, Size, Theme, Widget};
+use iced::widget::{canvas, column, container, row, scrollable, slider, text, tooltip, Space};
+use iced::{mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_2, SPACE_3, SPACE_4, TEXT_BODY, TEXT_LABEL};
 use crate::units::{Quantity, UnitSystem};
+use crate::widgets::accordion::{self, Accordion, Section};
 use crate::widgets::button::{button, icon_button, Weight};
 use crate::widgets::chip::{chip, Severity};
+use crate::widgets::disclosure::{self, Disclosed};
+use crate::widgets::empty::empty;
 use crate::widgets::field::{self, checkbox, labeled, section, select};
 use crate::widgets::gauge::{self, Bands, GaugeState};
 use crate::widgets::glyph::{self, Mark, Tone};
 use crate::widgets::icons::{rail_button, RailIcon};
+use crate::widgets::info::{self, Infos};
+use crate::widgets::issue_chip::{issue_chip, Issue};
 use crate::widgets::plot::demo::{Demo, DemoMessage};
 use crate::widgets::segmented::{segmented, segmented_fill};
 use crate::widgets::status;
+use crate::widgets::tip::{self, Tip};
 use crate::widgets::unit_input::{unit_input, Badge, State};
 
 /// The gallery program, for `drive::run` and `iced::run`.
@@ -55,6 +61,10 @@ pub enum Message {
     Noop,
     Plots(DemoMessage),
     Page(bool),
+    Accordion(accordion::Message),
+    Disclose(&'static str),
+    Info(info::Message),
+    SelectIssue(u32),
 }
 
 /// The gallery state.
@@ -75,6 +85,10 @@ pub struct Gallery {
     pick: Option<&'static str>,
     plots: Demo,
     show_plots: bool,
+    accordion: Accordion,
+    disclosed: Disclosed,
+    infos: Infos,
+    selected_issue: Option<u32>,
 }
 
 const SHAPES: [(&str, &str); 3] = [("Square", "Square"), ("Rounded", "Rounded"), ("Airfoil", "Airfoil")];
@@ -101,6 +115,10 @@ impl Gallery {
             pick: Some("Trapezoidal"),
             plots: Demo::default(),
             show_plots: false,
+            accordion: Accordion::default(),
+            disclosed: Disclosed::default(),
+            infos: Infos::default(),
+            selected_issue: None,
         }
     }
 
@@ -126,6 +144,10 @@ impl Gallery {
             Message::Noop => {}
             Message::Plots(m) => self.plots.update(m),
             Message::Page(p) => self.show_plots = p,
+            Message::Accordion(m) => self.accordion.update(m),
+            Message::Disclose(key) => self.disclosed.toggle(key),
+            Message::Info(m) => self.infos.update(m),
+            Message::SelectIssue(cause) => self.selected_issue = Some(cause),
         }
     }
 
@@ -225,6 +247,55 @@ impl Gallery {
             .boxed()
     }
 
+    /// An inspector-style accordion: the open section remembered per key, closed ones summarised on one line.
+    fn accordion_demo(&self) -> Element<'_, Message> {
+        let u = &self.units;
+        let open = self.accordion.open("gallery", Some("geometry"));
+        let sections = vec![
+            Section::new("geometry", "Geometry", "Root 120.0 · Span 76.2", move || {
+                vec![
+                    unit_input("Root chord", 0.120, Quantity::Length, u).into(),
+                    unit_input("Span", 0.0762, Quantity::Length, u).into(),
+                    labeled("Fin count", segmented(&FINS, 3, Message::Fins)),
+                ]
+            }),
+            Section::new("position", "Position", "Top of Body tube", || {
+                vec![labeled("Offset", text("154.37 mm").font(MONO).size(TEXT_BODY).style(theme::ink).boxed())]
+            }),
+            Section::new("material", "Material & finish", "Birch plywood · 630 kg/m³", || {
+                vec![text("Material rows").size(TEXT_BODY).style(theme::muted).boxed()]
+            })
+            .tone(Tone::Warn),
+            Section::new("tab", "Tab", "through the wall", || vec![text("Tab rows").size(TEXT_BODY).style(theme::muted).boxed()]).picking(true),
+        ];
+        column![
+            self.accordion.view("gallery", Some("geometry"), sections, Message::Accordion),
+            container(text(format!("open: {}", open.unwrap_or("none"))).font(MONO).size(TEXT_LABEL).style(theme::faint)).padding(SPACE_3),
+        ]
+        .boxed()
+    }
+
+    /// The `Advanced` row and a titled disclosure with a closed-state hint.
+    fn disclosure_demo(&self) -> Element<'_, Message> {
+        let u = &self.units;
+        column![
+            disclosure::advanced(
+                self.disclosed.is_open("advanced"),
+                Message::Disclose("advanced"),
+                vec![unit_input("Tip radius", 0.002, Quantity::Length, u).into(), unit_input("Wall", 0.0015, Quantity::Length, u).into()],
+            ),
+            disclosure::disclosure(
+                "Fillet",
+                Some("none".into()),
+                self.disclosed.is_open("fillet"),
+                Message::Disclose("fillet"),
+                vec![unit_input("Fillet radius", 0.003, Quantity::Length, u).into()],
+            ),
+        ]
+        .spacing(SPACE_2)
+        .boxed()
+    }
+
     fn controls_column(&self) -> Element<'_, Message> {
         let main_buttons: Vec<Element<'_, Message>> = vec![
             button("Simulate", Weight::Primary).icon(Mark::Play).key("F5").on_press(Message::Noop).into(),
@@ -275,9 +346,62 @@ impl Gallery {
             Self::heading("Rail icons (PartsBin)"),
             container(rail).style(|t: &Theme| theme::panel(t)),
             // PLOT DEMO: the Plot agent adds its section here.
+            Self::heading("Hover tip · canvas (clamped) and widget"),
+            canvas(TipDemo).width(Fill).height(150),
+            self.tips_demo(),
+            Self::heading("Info popover"),
+            self.info_demo(),
+            Self::heading("Issue chip · hover lists, click selects"),
+            self.issues_demo(),
         ]
         .spacing(SPACE_2)
         .width(Fill)
+        .boxed()
+    }
+
+    /// A tip around ordinary widgets: a plain sentence and a titled tip with rows.
+    fn tips_demo(&self) -> Element<'_, Message> {
+        let rows = Tip::new("Fin set ×3").line("Linked: edits move every fin").row("Mass", "38.9 g").row("Station", "1142.0 mm");
+        row![
+            tip::hover(button("Plain tip", Weight::Secondary).on_press(Message::Noop), "Opens a short sentence under the control"),
+            rows.over(button("Titled tip", Weight::Secondary).on_press(Message::Noop), tooltip::Position::Right),
+        ]
+        .spacing(SPACE_2)
+        .boxed()
+    }
+
+    /// The `i` mark and its paragraph (open it to see the popover).
+    fn info_demo(&self) -> Element<'_, Message> {
+        row![
+            text("Fin flutter method").size(TEXT_BODY).style(theme::muted),
+            self.infos.view(
+                "flutter",
+                "Flutter speed from each fin set's planform (Martin, NACA TN 4197). The root is taken as clamped; the result is for preliminary design.",
+                Message::Info
+            ),
+        ]
+        .spacing(SPACE_2)
+        .align_y(iced::Center)
+        .boxed()
+    }
+
+    /// Error and warning chips with their issue lists; a click reports the cause.
+    fn issues_demo(&self) -> Element<'_, Message> {
+        let issues = vec![
+            Issue::new(Severity::Err, "Unstable · 0.31 cal (min 1.0)").cause(1u32),
+            Issue::new(Severity::Err, "No motor in this configuration"),
+            Issue::new(Severity::Warn, "Fin flutter · 0.94× (min 1.25)").cause(2),
+        ];
+        let chips: Vec<Element<'_, Message>> =
+            [Severity::Err, Severity::Warn, Severity::Info].into_iter().filter_map(|s| issue_chip(s, &issues, Message::SelectIssue)).collect();
+        column![
+            row(chips).spacing(SPACE_2),
+            text(format!("selected cause: {}", self.selected_issue.map_or("none".to_string(), |c| c.to_string())))
+                .font(MONO)
+                .size(TEXT_LABEL)
+                .style(theme::faint),
+        ]
+        .spacing(SPACE_2)
         .boxed()
     }
 
@@ -288,6 +412,27 @@ impl Gallery {
             .map(|(m, length)| gauge::full(&GaugeState::new(m), &bands, Some(length.into())))
             .collect();
         column![
+            Self::heading("Accordion · one open at a time  |  Disclosure  |  Empty state"),
+            row![
+                column![
+                    container(self.accordion_demo()).width(304).style(|t: &Theme| theme::panel(t)),
+                    container(self.disclosure_demo()).width(304).padding(SPACE_3).style(|t: &Theme| theme::panel(t)),
+                ]
+                .spacing(SPACE_2),
+                column![
+                    container(Element::from(empty("Nothing to analyse. Add a nose cone and a body tube.").action("Go to Build", Message::Noop)))
+                        .width(Fill)
+                        .height(170)
+                        .style(|t: &Theme| theme::panel(t)),
+                    container(Element::from(empty("Cannot fly: the rocket has no parts.").tone(Tone::Err).mark(Mark::Error)))
+                        .width(Fill)
+                        .height(170)
+                        .style(|t: &Theme| theme::panel(t)),
+                ]
+                .spacing(SPACE_2)
+                .width(Fill),
+            ]
+            .spacing(SPACE_2),
             Self::heading("StabilityGauge · live"),
             gauge::full(&self.gauge, &bands, Some(format!("{:.1} mm", self.margin * 76.2))),
             row![
@@ -305,5 +450,28 @@ impl Gallery {
         .spacing(SPACE_2)
         .width(Fill)
         .boxed()
+    }
+}
+
+/// A canvas with one marker whose hover tip is drawn by [`Tip::draw`]: it follows the cursor, and without one it sits at the
+/// bottom right corner so the clamp shows.
+struct TipDemo;
+
+impl canvas::Program<Message> for TipDemo {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<canvas::Geometry> {
+        let t = theme::tokens(theme);
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), t.bg_000);
+        let marker = Point::new(bounds.width - 40.0, bounds.height - 30.0);
+        frame.fill(&canvas::Path::circle(marker, 4.0), t.cg);
+        let anchor = cursor.position_in(bounds).unwrap_or(marker);
+        Tip::new("CG").row("Station", "704.0 mm").row("From nose", "61.6 %").draw(&mut frame, t, anchor, Rectangle::with_size(bounds.size()));
+        vec![frame.into_geometry()]
+    }
+
+    fn update(&self, _: &mut (), event: &canvas::Event, _: Rectangle, _: mouse::Cursor) -> Option<canvas::Action<Message>> {
+        matches!(event, canvas::Event::Mouse(mouse::Event::CursorMoved { .. })).then(canvas::Action::request_redraw)
     }
 }
