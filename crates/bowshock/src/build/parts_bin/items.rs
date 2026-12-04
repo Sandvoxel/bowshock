@@ -61,17 +61,12 @@ pub fn axial_catalogue() -> Vec<(&'static str, PartKind)> {
 /// the radial pod / strap-on last (it is a body, so it lives with the airframe; its body is sized for the rocket when it is
 /// carried, see [`Rocket::default_pod`]).
 pub fn airframe_items() -> Vec<Item> {
-    // One nose cone entry: its shape is a dropdown in the Inspector, so the bin does not list a row per shape.
-    let mut items: Vec<Item> =
-        axial_catalogue().into_iter().filter(|(n, k)| !matches!(k, PartKind::NoseCone { .. }) || *n == NOSE_NAME).map(|(n, k)| Item::Axial(n, k)).collect();
+    let mut items: Vec<Item> = axial_catalogue().into_iter().map(|(n, k)| Item::Axial(n, k)).collect();
     let at = items.iter().position(|i| matches!(i, Item::Axial("Boattail", _))).unwrap_or(items.len());
     items.insert(at, Item::Internal("Tube coupler", coupler()));
     items.push(Item::Radial(POD_NAME, RadialKind::Pod { gap: 0.0, body: PodBody::standard(0.0762, 0.6) }));
     items
 }
-
-/// The bin's one nose cone row.
-pub const NOSE_NAME: &str = "Nose cone";
 
 /// The pod row's name in the bin.
 pub const POD_NAME: &str = "Pod / strap-on";

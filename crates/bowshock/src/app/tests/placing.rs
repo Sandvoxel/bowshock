@@ -467,9 +467,10 @@ fn fins_and_rings_added_from_the_bin_are_numbered_too() {
 }
 
 #[test]
-fn the_bin_lists_one_nose_cone() {
+fn the_bin_lists_every_nose_shape() {
     let items = parts_bin::airframe_items();
     let noses = items.iter().filter(|i| matches!(i, parts_bin::items::Item::Axial(_, PartKind::NoseCone { .. }))).count();
-    assert_eq!(noses, 1, "the shape is the Inspector's dropdown, not a row each");
+    assert_eq!(noses, parts_bin::items::axial_catalogue().iter().filter(|(_, k)| matches!(k, PartKind::NoseCone { .. })).count());
     assert_eq!(parts_bin::items::airframe_row("Nose cone"), 0);
+    assert!(parts_bin::items::airframe_row("Von Kármán nose") > 0);
 }

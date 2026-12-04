@@ -3,7 +3,7 @@
 Where parts come from. A narrow **category rail** (icons only) next to an **icon grid** of the parts in that category.
 
 - **Rail** (`rail-w`, 44 px, icons starting at y 62): Airframe · Fins & guides · Internal · Recovery · Mass · Motors · Presets. The active category gets a 2 px `accent` inside edge. Hovering shows the name; the keys `1`–`7` switch category while the cursor is over the bin.
-- **Icon grid**: four tiles per row, each the true side silhouette of the part, with no text. Name, default size (`Ø76.2 × 600.0`) and, for an unavailable part, the reason ("Payload bay needs a coupler above it") are in the tooltip. There is one **Nose cone** tile; the nose shape (ogive, conical, Von Kármán and so on) is an Inspector dropdown.
+- **Tile grid**: three tiles per row, each the true side silhouette of the part over its name. Default size (`Ø76.2 × 600.0`) and, for an unavailable part, the reason ("Payload bay needs a coupler above it") are in the tooltip. Each nose shape has its own tile (Nose cone (ogive), Conical, Elliptical, Von Kármán, Parabolic); the Inspector can still change the shape of a placed nose.
 - **Motors and presets** stay ruled rows, because their names are what tells them apart.
 - **Saved** is a collapsible one-line head. Its help text is not printed; the head's tooltip explains it.
 - **Size to selection** is a small toggle with a tooltip, not a permanent checkbox line. Defaults follow the selected part's diameter, so a tube dropped onto a 76.2 mm rocket is already 76.2 mm.

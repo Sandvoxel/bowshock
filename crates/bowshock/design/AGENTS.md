@@ -51,7 +51,7 @@ This folder is the UI design system for **Bowshock**, an open-source rocket desi
 - `components/Inspector/`: Selection properties in an accordion, one section open at a time; empty and Rocket views show only what exists
 - `components/Logo/`: The mark: a detached bow shock ahead of a Von Kármán nose, Mach 2.4
 - `components/Navigation/`: Double-click a part to focus it in an orthographic view; mouse and Mac trackpad controls
-- `components/PartsBin/`: Category rail + icon grid of parts; names and sizes on hover
+- `components/PartsBin/`: Category rail + labelled tile grid of parts (one tile per nose shape); sizes on hover
 - `components/PlotZoom/`: Graph zoom: drag an x-range band, Enter to zoom in, repeat; Esc steps back out
 - `components/SegmentedControl/`: Mutually exclusive modes: view mode, fin count, cross-section
 - `components/SimulateCompare/`: Simulate with three flights overlaid: one colour per flight across every plot, the ground track and the results
