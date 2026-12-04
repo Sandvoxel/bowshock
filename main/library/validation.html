@@ -3,43 +3,43 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Fins - The bowshock Guide</title>
+        <title>Validation - The bowshock Guide</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
-        <link rel="icon" href="favicon-de23e50b.svg">
-        <link rel="shortcut icon" href="favicon-8114d1fc.png">
-        <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-e96d0476.css">
-        <link rel="stylesheet" href="css/chrome-d279d366.css">
-        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
-        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
 
         <!-- Highlight.js Stylesheets -->
-        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
-        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
-        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="theme/versions-b53a0b80.css">
+        <link rel="stylesheet" href="../theme/versions-b53a0b80.css">
 
 
         <!-- Provide site root and default themes to javascript -->
         <script>
-            const path_to_root = "";
+            const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "../searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="../toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -106,7 +106,7 @@
             <!-- populated by js -->
             <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
             <noscript>
-                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
             </noscript>
             <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
                 <div class="sidebar-resize-indicator"></div>
@@ -141,13 +141,13 @@
                     <h1 class="menu-title">The bowshock Guide</h1>
 
                     <div class="right-buttons">
-                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
                             <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
                         </a>
                         <a href="https://github.com/Sandvoxel/bowshock" title="Git repository" aria-label="Git repository">
                             <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
-                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/fins.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/library/validation.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
                             <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
                         </a>
 
@@ -181,272 +181,175 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="fins"><a class="header" href="#fins">Fins</a></h1>
-<p>Fin drag is an empirical add-on, not part of the flow solution. The method is that of
-S. Niskanen, <em>Development of an Open Source model rocket simulation software</em> (M.Sc. thesis, 2009,
-eqs. 3.78-3.85, 3.89-3.94, B.1-B.2), plus the Ackeret wave drag of a double-wedge section above
-Mach 1. The fins are not in the grid, so the body’s pressure and base drag are those of the body
-alone. <strong>Fin-body interference drag is neglected</strong>.</p>
-<h2 id="finspec"><a class="header" href="#finspec">FinSpec</a></h2>
-<p>One set of identical trapezoidal fins, equally spaced around the body. <code>roughness</code> is the equivalent sand-grain roughness of the fin
-surface in metres (0 = smooth; <code>60e-6</code> is OpenRocket’s regular paint): the skin friction is floored at OpenRocket’s roughness-limited
-value <code>0.032 (roughness / L)^0.2</code>, with <code>L</code> the length of the body.</p>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
-
-let fins = FinSpec {
-    count: 4,
-    root_chord: 0.12,
-    tip_chord: 0.06,
-    span: 0.08,
-    sweep: 0.06,
-    thickness: 0.003,
-    roughness: 0.0,
-    root_te_to_base: 0.0,
-    profile: FinProfile::Rounded,
-};
-fins.validate().unwrap();</code></pre>
+                        <h1 id="validation"><a class="header" href="#validation">Validation</a></h1>
+<p>What has been compared with data and with analytical results, and how far. The numbers below are
+copied from the repository’s READMEs (<code>crates/bowshock-validate/README.md</code>, <code>crates/bowshock-cfd/README.md</code>)
+as of this writing; they come from the validation programs in
+<code>bowshock-validate</code> and the tests of the workspace. Where bowshock and the data differ, the table
+shows the difference.</p>
+<h2 id="flat-plate-and-body-friction-g1-g3"><a class="header" href="#flat-plate-and-body-friction-g1-g3">Flat plate and body friction (G1-G3)</a></h2>
+<p>Three checks of the viscous terms and the k-omega SST model (names G1-G3 as in <code>bowshock-cfd</code>’s
+tests):</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Field</th><th>Unit</th><th>Meaning</th></tr>
+<tr><th>Check</th><th>Case</th><th>Result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>count</code></td><td>-</td><td>number of fins, 3 to 8</td></tr>
-<tr><td><code>root_chord</code></td><td>m</td><td>chord at the body surface</td></tr>
-<tr><td><code>tip_chord</code></td><td>m</td><td>chord at the tip; 0 for a triangular fin</td></tr>
-<tr><td><code>span</code></td><td>m</td><td>distance from the body surface to the tip</td></tr>
-<tr><td><code>sweep</code></td><td>m</td><td>axial distance from the root leading edge to the tip leading edge, positive aft</td></tr>
-<tr><td><code>thickness</code></td><td>m</td><td>maximum thickness</td></tr>
-<tr><td><code>profile</code></td><td>-</td><td>edge profile</td></tr>
+<tr><td>G1</td><td>laminar flat plate</td><td>skin friction +0.64 % (x = 0.5) and +1.63 % (x = 0.9) of Blasius (<code>crates/bowshock-validate/README.md</code>, “Checks of the viscous terms”)</td></tr>
+<tr><td>G2</td><td>SST flat plate, Re_x = 4.8e6, first-cell y+ = 0.36</td><td>skin friction -4.25 % against the turbulent correlation <code>0.37 / log10(Re_x)^2.584</code> (<code>crates/bowshock-validate/README.md</code>)</td></tr>
+<tr><td>G3</td><td>tangent ogive 0.30 x 0.10 m + 0.60 m tube, ISA sea level, Mach 0.5, Coarse</td><td>friction drag 0.0900, 0.964 of the flat-plate estimate over the wetted area; base Cp -0.123; total CD 0.213; y+ max 0.65; about 27 s on the CPU (<code>crates/bowshock-validate/README.md</code>, “Known limits”)</td></tr>
 </tbody>
 </table>
 </div>
+<p>On the GPU, G3 gives total CD 0.21300 in f32 and in double-float (+0.001 % and -0.000 % against
+the CPU), <code>cd_friction</code> 0.09003, <code>cd_base</code> 0.12257, <code>cp_base</code> -0.1226, y+ max 0.648
+(<code>crates/bowshock-cfd/README.md</code>, “Viscous terms and the SST model”).</p>
+<p>G3 is a consistency check of friction against a flat-plate estimate, not a comparison with measured
+total drag. The Arcas comparison <a href="#arcas-sounding-rocket-d1">below</a> is.</p>
+<h2 id="fox-base-pressures"><a class="header" href="#fox-base-pressures">Fox base pressures</a></h2>
+<p>NASA TM X-2439 (Fox, 1971): sting-mounted nose-cylinder-boattail bodies, subsonic. From
+<code>crates/bowshock-cfd/README.md</code>, “Validation: NASA TM X-2439”, level 1, ogive (config 4):</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th><code>FinProfile</code></th><th>Leading edge</th><th>Trailing edge</th></tr>
+<tr><th>M</th><th>base Cp CFD (Euler)</th><th>data base Cp</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Square</code></td><td>flat</td><td>flat (base drag)</td></tr>
-<tr><td><code>Rounded</code></td><td>rounded</td><td>flat, half the base drag</td></tr>
-<tr><td><code>Airfoil</code></td><td>rounded</td><td>tapered (no pressure drag)</td></tr>
-<tr><td><code>DoubleWedge</code></td><td>sharp (no leading-edge drag), double-wedge section with Ackeret wave drag above Mach 1</td><td>sharp</td></tr>
+<tr><td>0.404</td><td>+0.0564</td><td>+0.0691</td></tr>
+<tr><td>0.608</td><td>+0.0643</td><td>+0.0836</td></tr>
+<tr><td>0.831</td><td>+0.0859</td><td>+0.1317</td></tr>
 </tbody>
 </table>
 </div>
-<h3 id="validation"><a class="header" href="#validation">Validation</a></h3>
-<p><code>FinSpec::validate</code> (called by <code>Analysis::run</code>) returns <code>Error::InvalidInput</code> unless:</p>
+<p>The Euler base Cp is below the data in all six configurations (by 0.0116 to 0.0458). The viscous
+analysis (RANS) is closer (<code>README.md</code>, “Known limits”; <code>cargo run --release --bin subsonic -- --quick --validate --rans</code>): RANS base Cp +0.049 to +0.072
+against measured +0.069 to +0.132 (Euler: -0.037 to +0.066). The Reynolds numbers per Mach
+number in this comparison were interpolated from the range quoted in the report and not
+verified.</p>
+<p>The wall Cp over the forebody and cylinder agrees with the data to an RMS of 0.017 to 0.091 (ogive
+0.017 / 0.023 / 0.060 at M 0.404 / 0.608 / 0.831).</p>
+<p>With the RANS equations (<code>cargo run --release --bin subsonic -- --quick --validate --rans</code>, quick grids)
+the base Cp of the six configurations is +0.049 to +0.072 against measured +0.069 to +0.132 (Euler:
+-0.037 to +0.066); the Reynolds numbers per Mach number are interpolated from the range quoted in the
+report (<code>crates/bowshock-validate/README.md</code>, “Known limits”).</p>
+<h2 id="stoney-forebody"><a class="header" href="#stoney-forebody">Stoney forebody</a></h2>
+<p>Stoney, NACA RM L53K17 (1954), Fig. 5: nose pressure drag of fineness-3 noses at Mach 0.8 to
+1.25, free flight. The data were digitised from a poor scan (about +-0.01 in CD) and carry a tare
+uncertainty of about +-0.01; the Euler solver at level 1 reproduces the drag rise
+(<code>crates/bowshock-cfd/README.md</code>, “2. Nose pressure drag vs Mach number”). Von Karman nose:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Rule</th><th>Field in the message</th></tr>
+<tr><th>M</th><th>CD CFD (level 1)</th><th>Stoney</th><th>CFD - Stoney</th></tr>
 </thead>
 <tbody>
-<tr><td><code>count</code> in 3..=8</td><td><code>fins.count</code></td></tr>
-<tr><td><code>root_chord</code>, <code>span</code>, <code>thickness</code> finite and &gt; 0</td><td><code>fins.root_chord</code>, <code>fins.span</code>, <code>fins.thickness</code></td></tr>
-<tr><td><code>tip_chord</code> finite and &gt;= 0</td><td><code>fins.tip_chord</code></td></tr>
-<tr><td><code>roughness</code> finite and &gt;= 0</td><td><code>fins.roughness</code></td></tr>
-<tr><td><code>root_te_to_base</code> finite and &gt;= 0</td><td><code>fins.root_te_to_base</code></td></tr>
-<tr><td><code>sweep</code> finite and the leading-edge sweep angle <code>atan(sweep / span)</code> at most 75 deg in magnitude</td><td><code>fins.sweep</code></td></tr>
-<tr><td><code>thickness / mean aerodynamic chord &lt;= 0.2</code></td><td><code>fins.thickness</code></td></tr>
+<tr><td>0.95</td><td>0.0079</td><td>0.000</td><td>+0.008</td></tr>
+<tr><td>1.00</td><td>0.0445</td><td>0.030</td><td>+0.015</td></tr>
+<tr><td>1.05</td><td>0.0791</td><td>0.070</td><td>+0.009</td></tr>
+<tr><td>1.10</td><td>0.0857</td><td>0.075</td><td>+0.011</td></tr>
+<tr><td>1.20</td><td>0.0871</td><td>0.080</td><td>+0.007</td></tr>
 </tbody>
 </table>
 </div>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
-
-let bad = FinSpec {
-    count: 2,
-    root_chord: 0.12,
-    tip_chord: 0.06,
-    span: 0.08,
-    sweep: 0.06,
-    thickness: 0.003,
-    roughness: 0.0,
-    root_te_to_base: 0.0,
-    profile: FinProfile::Square,
-};
-let err = bad.validate().unwrap_err();
-assert!(err.to_string().starts_with("fins.count"));</code></pre>
-<h2 id="using-fins-in-an-analysis"><a class="header" href="#using-fins-in-an-analysis">Using fins in an analysis</a></h2>
-<pre><code class="language-rust no_run">use bowshock_core::{
-    AftSpec, Analysis, Atmosphere, BodySpec, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec,
-};
-
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
-    let spec = BodySpec {
-        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
-        aft: vec![AftSpec::Tube { length: 0.60 }],
-    };
-    let fins = FinSpec {
-        count: 4,
-        root_chord: 0.12,
-        tip_chord: 0.06,
-        span: 0.08,
-        sweep: 0.06,
-        thickness: 0.003,
-        roughness: 0.0,
-        root_te_to_base: 0.0,
-        profile: FinProfile::Rounded,
-    };
-    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
-
-    let polar = Analysis::new(&amp;spec)?.viscous(flight).fins(fins).run(&amp;[0.6, 1.5])?;
-    for p in &amp;polar.points {
-        let f = p.drag.fins.expect("fins were given");
-        println!("M {}: fins friction {:.4} pressure {:.4}, total {:.4}", p.mach, f.friction, f.pressure, p.drag.total);
-    }
-    Ok(())
-}</code></pre>
-<p>Fins need the free-stream state (for the fin Reynolds number), so <code>Analysis::viscous</code> is
-required; without it <code>run</code> returns <code>InvalidInput("fins need flight conditions: call Analysis::viscous")</code>.
-Fins also need an analysis built from a dimensional <code>BodySpec</code> (<code>Analysis::new</code>).</p>
-<p><code>Drag::fins</code> is <code>Some(FinDrag { friction, pressure })</code>, both on the reference area, and
-<code>Drag::total</code> includes them:</p>
-<pre><code class="language-text">total = forebody_pressure + friction + base + fins.friction + fins.pressure
-</code></pre>
-<h2 id="method"><a class="header" href="#method">Method</a></h2>
-<p>Notation: <code>N</code> fin count, <code>c_r</code>, <code>c_t</code> root and tip chord, <code>t</code> thickness, <code>b</code> span, <code>M</code> Mach
-number, <code>A_ref = pi d_ref^2 / 4</code> the reference area (<code>d_ref</code> the <a href="body.html#reference-diameter-and-reference-area">reference diameter</a>).</p>
-<pre><code class="language-text">A_fin   = b (c_r + c_t) / 2                      planform area of one fin
-mac     = 2/3 (c_r + c_t - c_r c_t / (c_r + c_t))   mean aerodynamic chord
-Lambda  = atan(sweep / b)                        leading-edge sweep angle
-A_wet   = 2 N A_fin                              wetted area
-A_front = N t b                                  frontal area
-</code></pre>
-<h3 id="friction"><a class="header" href="#friction">Friction</a></h3>
-<p>The Reynolds number uses the mean aerodynamic chord and the free-stream density <code>rho</code>, speed of
-sound <code>a</code> and viscosity <code>mu</code> of the <a href="flight.html">flight conditions</a>:</p>
-<pre><code class="language-text">Re   = rho (M a) mac / mu
-Cf   = 1.48e-2                          for Re &lt; 1e4
-Cf   = 1 / (1.50 ln Re - 5.6)^2         for Re &gt;= 1e4
-
-Cf_c = Cf (1 - 0.1 M^2)                 for M &lt; 1
-Cf_c = Cf / (1 + 0.15 M^2)^0.58         for M &gt;= 1
-
-friction = Cf_c (1 + 2 t / mac) A_wet / A_ref
-</code></pre>
-<p>The factor <code>(1 + 2 t / mac)</code> is the thickness correction.</p>
-<h3 id="pressure"><a class="header" href="#pressure">Pressure</a></h3>
-<p>Stagnation pressure over free-stream dynamic pressure, and the stagnation-point drag:</p>
-<pre><code class="language-text">q_stag/q = 1 + M^2/4 + M^4/40                                      for M &lt; 1
-q_stag/q = 1.84 - 0.76/M^2 + 0.166/M^4 + 0.035/M^6                 for M &gt;= 1
-CD_stag  = 0.85 q_stag/q
-</code></pre>
-<p>Drag of a rounded leading edge, on its frontal area:</p>
-<pre><code class="language-text">LE_round = (1 - M^2)^(-0.417) - 1               for M &lt; 0.9
-LE_round = 1 - 1.785 (M - 0.9)                  for 0.9 &lt;= M &lt; 1
-LE_round = 1.214 - 0.502/M^2 + 0.1095/M^4       for M &gt;= 1
-</code></pre>
-<p><code>CD_base</code> is the base-drag correlation <code>0.12 + 0.13 M^2</code> for <code>M &lt; 1</code> and <code>0.25 / M</code> for <code>M &gt;= 1</code>
-(Niskanen 2009 eq. 3.94). Per profile, the leading-edge term <code>LE_perp</code> (on the plane normal to the
-leading edge) and the trailing-edge term <code>TE</code>:</p>
+<p>The CFD lies systematically 0.007 to 0.016 above the digitised data, at 1 to 1.5 sigma of the
+combined uncertainty. For the cone-cylinder (9.46 deg) the CD at Mach below 1.05 does not converge
+with the grid (sharp shoulder corner): M 1.0 gives 0.1215 / 0.1301 / 0.1351 at levels 0 / 1 / 2.
+That is the reason for <code>Warning::SharpCornerTransonic</code>. At supersonic Mach the cone nose converges
+to the Taylor-Maccoll value (M 1.2: -3.9 % / -2.0 % / -1.0 % at levels 0 / 1 / 2).</p>
+<h2 id="arcas-sounding-rocket-d1"><a class="header" href="#arcas-sounding-rocket-d1">Arcas sounding rocket (D1)</a></h2>
+<p>Half-scale Arcas sounding rocket, configuration 1 (l/d = 18.20): NASA TN D-4013 (J. C. Ferris,
+1967, Mach 0.60-1.20, Fig. 11) and TN D-4014 (C. D. Babb &amp; D. E. Fuller, 1967, Mach 1.50-2.96,
+Figs. 4-5). Data are figure readings (+/-0.005 on the flat parts, +/-0.02 at Mach 0.90-1.00,
++/-0.012 for D-4014). Compared quantity: axial force without the base (D-4013 <code>C_A,corr</code>; D-4014
+<code>C_A - C_A,c</code>, the sign of the chamber correction inferred), on the body cross-section; bowshock:
+<code>forebody_pressure + friction + fins</code>. Modelled body: tangent-ogive nose of the same length (the
+real nose is up to 7 % slimmer), cylinder, conical boattail; fins as double wedges with the mean
+thickness; no fin anchors, no sting. <code>Resolution::Medium</code>, viscous at the tunnel conditions
+(Re 9.8e6 / m, T0 322 K transonic; 9.84e6 / m, T0 339 K supersonic), GPU, 99 s for all 20 points.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Profile</th><th><code>LE_perp</code></th><th><code>TE</code></th></tr>
+<tr><th>config</th><th>M</th><th>data</th><th>bowshock</th><th>delta</th><th>delta / data</th><th>gate</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Square</code></td><td><code>CD_stag</code></td><td><code>CD_base</code></td></tr>
-<tr><td><code>Rounded</code></td><td><code>LE_round</code></td><td><code>0.5 CD_base</code></td></tr>
-<tr><td><code>Airfoil</code></td><td><code>LE_round</code></td><td>0</td></tr>
-<tr><td><code>DoubleWedge</code></td><td>0</td><td>0</td></tr>
+<tr><td>fins off</td><td>0.60</td><td>0.222</td><td>0.2334</td><td>+0.0114</td><td>+5.1 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.80</td><td>0.233</td><td>0.2380</td><td>+0.0050</td><td>+2.1 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.90</td><td>0.264</td><td>0.2607</td><td>-0.0033</td><td>-1.3 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.95</td><td>0.298</td><td>0.2793</td><td>-0.0187</td><td>-6.3 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.00</td><td>0.425</td><td>0.3874</td><td>-0.0376</td><td>-8.8 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.20</td><td>0.436</td><td>0.3751</td><td>-0.0609</td><td>-14.0 %</td><td><strong>fail</strong> (12 %)</td></tr>
+<tr><td>fins off</td><td>1.50</td><td>0.340</td><td>0.3262</td><td>-0.0138</td><td>-4.0 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.80</td><td>0.322</td><td>0.2906</td><td>-0.0314</td><td>-9.7 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>2.30</td><td>0.258</td><td>0.2478</td><td>-0.0102</td><td>-4.0 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>2.96</td><td>0.210</td><td>0.2090</td><td>-0.0010</td><td>-0.5 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>0.60</td><td>0.300</td><td>0.2911</td><td>-0.0089</td><td>-3.0 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>0.80</td><td>0.332</td><td>0.2941</td><td>-0.0379</td><td>-11.4 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>0.90</td><td>0.420</td><td>0.3157</td><td>-0.1043</td><td>-24.8 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>0.95</td><td>0.570</td><td>0.3338</td><td>-0.2362</td><td>-41.4 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>1.00</td><td>0.691</td><td>0.5214</td><td>-0.1696</td><td>-24.5 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>1.20</td><td>0.600</td><td>0.4960</td><td>-0.1040</td><td>-17.3 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>1.50</td><td>0.505</td><td>0.4168</td><td>-0.0882</td><td>-17.5 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>1.80</td><td>0.438</td><td>0.3681</td><td>-0.0699</td><td>-16.0 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>2.30</td><td>0.349</td><td>0.3121</td><td>-0.0369</td><td>-10.6 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>2.96</td><td>0.273</td><td>0.2619</td><td>-0.0111</td><td>-4.1 %</td><td>pass</td></tr>
 </tbody>
 </table>
 </div>
-<pre><code class="language-text">pressure = (LE_perp cos^2(Lambda) + TE) A_front / A_ref
-         + 4 (t/mac)^2 / sqrt(max(M^2 - 1, 0.3225)) * N A_fin / A_ref     [DoubleWedge and M &gt;= 1 only]
-</code></pre>
-<p>The second line is the Ackeret double-wedge wave drag; the square root is floored at <code>M = 1.15</code>
-(<code>M^2 - 1 = 0.3225</code>), so the wave drag does not blow up at Mach 1.</p>
-<h3 id="custom-sections"><a class="header" href="#custom-sections">Custom sections</a></h3>
-<p><code>FinProfile::Custom { section }</code> describes your own symmetric section. <code>section</code> lists the <strong>upper-surface</strong> points <code>[x/c, z]</code> from the
-leading edge (<code>x = 0</code>) to the trailing edge (<code>x = 1</code>). Only the <em>shape</em> matters: <code>z</code> is normalised by its maximum,
-<code>zeta(x) = z / z_max</code> (piecewise linear between the points), and the actual maximum thickness is <code>FinSpec::thickness</code>. The scale of <code>z</code>
-is therefore irrelevant, and you can paste the upper surface of a NACA <code>.dat</code> file as it is.</p>
-<p><code>FinSpec::validate</code> rejects a section (error field <code>fins.profile.section</code>) unless it has at least 3 points, all coordinates are finite,
-the first <code>x</code> is 0 and the last is 1 (within 1e-9), <code>x</code> is strictly increasing, <code>z &gt;= 0</code> everywhere and the maximum <code>z</code> is positive.</p>
-<p>Friction is the same as for the other profiles. The pressure drag is derived from the section with <code>t = thickness</code> and <code>mac</code> the mean
-aerodynamic chord:</p>
-<ul>
-<li>blunt leading-edge fraction <code>b = zeta(0)</code> and trailing-edge fraction <code>e = zeta(1)</code>;</li>
-<li>leading-edge class: with <code>s_k = (zeta_k - zeta_{k-1}) / (x_k - x_{k-1})</code> the edge is <em>rounded</em> if <code>s_1 / s_2 &gt;= 1.5</code> (a sqrt-like
-nose; a wedge gives 1), or if <code>s_2 = 0</code> and <code>s_1 &gt; 0</code>; a negative <code>s_2</code> (a double-wedge peak) is sharp. This is a heuristic on the
-first two segments, so give a few points near the leading edge for a rounded nose (NACA tables do);</li>
-<li><code>LE_perp = b * CD_stag + (1 - b) * (LE_round if rounded else 0)</code> and <code>TE = e * CD_base</code>;</li>
-<li><code>pressure = (LE_perp cos^2(sweep) + TE) * N t span / A_ref</code>;</li>
-<li>at <code>M &gt;= 1</code> every custom section also gets the Ackeret linear-theory wave drag
-<code>4 / beta * I * N A_fin / A_ref</code>, with <code>I = integral_0^1 (d tau / d x)^2 dx</code>, <code>tau(x) = zeta(x) (t / mac) / 2</code> (half thickness over
-chord), integrated exactly over the linear segments (a blunt leading-edge step is not part of the integral), and
-<code>beta = sqrt(max(M^2 - 1, 0.3225))</code>.</li>
-</ul>
-<p>A custom double wedge <code>[[0, 0], [0.5, 1], [1, 0]]</code> reproduces <code>FinProfile::DoubleWedge</code>, and a flat plate <code>[[0, 1], [0.5, 1], [1, 1]]</code>
-reproduces <code>FinProfile::Square</code>. The section only enters through <code>b</code>, <code>e</code>, the leading-edge class and the wave-drag integral: the
-subsonic profile drag of a real airfoil beyond that is outside the empirical method.</p>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
-
-// NACA 0012 upper surface, generated from the standard thickness formula (any scale of z works)
-let xs = [0.0, 0.0025, 0.005, 0.0125, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-let section: Vec&lt;[f64; 2]&gt; = xs
-    .iter()
-    .map(|&amp;x: &amp;f64| [x, 0.6 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1015 * x.powi(4))])
-    .collect();
-
-let fins = FinSpec {
-    count: 4,
-    root_chord: 0.12,
-    tip_chord: 0.06,
-    span: 0.08,
-    sweep: 0.06,
-    thickness: 0.003, // the real maximum thickness in metres
-    roughness: 0.0,
-    root_te_to_base: 0.0,
-    profile: FinProfile::Custom { section },
-};
-fins.validate().unwrap();</code></pre>
-<p><code>FinProfile</code> and <code>FinSpec</code> are <code>Clone</code> but not <code>Copy</code>; clone a spec to reuse it.</p>
-<h3 id="what-is-neglected"><a class="header" href="#what-is-neglected">What is neglected</a></h3>
-<ul>
-<li>Fin-body interference (the body boundary layer on the fin root, the fin’s effect on the
-body flow, the fin-body junction).</li>
-<li>Fin flutter, thickness distribution along the chord beyond the profile table, root-fillet and
-tip-vortex drag.</li>
-<li>Anything dependent on angle of attack: the analysis is zero-lift.</li>
-</ul>
-<h2 id="accuracy"><a class="header" href="#accuracy">Accuracy</a></h2>
-<p>Measured against the half-scale Arcas sounding rocket (NASA TN D-4013 / D-4014, four double-wedge
-fins, turbulent; full table in <a href="validation.html#arcas-sounding-rocket-d1">Validation</a>). The fin drag
-increment, fins-on minus fins-off axial force (base excluded, on the body cross-section):</p>
+<p>Gates: fins off <code>|delta| &lt;= max(0.12 data, 0.03)</code> at M 0.60, 0.80, 0.90, 1.20; fins on
+<code>|delta| &lt;= 0.15 data</code> at those and the four D-4014 Mach numbers. Every point ended <code>Stationary</code>.
+<strong>5 of 16 gated points fail.</strong> The fins-off body alone is within 5.1 % at M 0.6-0.9, 1.5, 2.3 and
+2.96 (-9.7 % at M 1.8), but 14 % low at M 1.2 (<code>Resolution::Fine</code> gives 0.3765, -13.6 %: not a grid effect; the
+report attributes part of the short model’s higher axial force at M 1.0-1.2 to fin anchors that
+were not flush). With fins the totals are low because the empirical fin drag is low (see
+<a href="fins.html#accuracy">Fins</a>). The test is <code>crates/bowshock-core/tests/validation.rs::arcas_axial_force</code>
+(<code>cargo test --release -p bowshock-core --test validation arcas -- --ignored --nocapture</code>); it fails
+on these gates.</p>
+<h2 id="motor-on-base-pressure-nasa-tp-2005-d2"><a class="header" href="#motor-on-base-pressure-nasa-tp-2005-d2">Motor-on base pressure, NASA TP-2005 (D2)</a></h2>
+<p>NASA TP-2005 (1982): strut-mounted ogive-cylinder, D = 6.35 cm, base at 82.55 cm (13 D, flat base),
+cold air jets through a 5.08 cm exit; free stream Re 6.56e6 / m, T0 325 K; jet total temperature
+305 K. The nose length is not given (fineness 3 assumed). Data: measured base pressure
+<code>pb / p_inf = (pt_j / p_inf) / (pt_j / pb)</code> from Table II. bowshock: <code>MotorSpec</code> with the exit Mach
+and the exit pressure from <code>pt_j / p_inf</code> (isentropic), <code>pb / p_inf = 1 + 0.7 M^2 cp_base</code>.
+Gates: <code>|delta| &lt;= 0.15</code> and not <code>Failed</code> at every point; pb rises from Me 1.69 to Me 1.97.</p>
+<p><code>Resolution::Medium</code>, GPU, 178 s for the 11 points; every point ends <code>Stationary</code> (an earlier run with the
+viscous CFL limit of 50 diverged at 8 of 11 points; the limit is now 20 above Mach 1):</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>M</th><th>data</th><th>bowshock</th><th>bowshock / data</th></tr>
+<tr><th>M_inf</th><th>Me</th><th>data pb/p_inf</th><th>bowshock</th><th>delta</th><th>stop</th></tr>
 </thead>
 <tbody>
-<tr><td>0.60</td><td>0.078</td><td>0.058</td><td>0.74</td></tr>
-<tr><td>0.80</td><td>0.099</td><td>0.056</td><td>0.57</td></tr>
-<tr><td>0.90</td><td>0.156</td><td>0.055</td><td>0.35</td></tr>
-<tr><td>1.20</td><td>0.164</td><td>0.121</td><td>0.74</td></tr>
-<tr><td>1.50</td><td>0.165</td><td>0.091</td><td>0.55</td></tr>
-<tr><td>1.80</td><td>0.116</td><td>0.078</td><td>0.67</td></tr>
-<tr><td>2.30</td><td>0.091</td><td>0.064</td><td>0.71</td></tr>
-<tr><td>2.96</td><td>0.063</td><td>0.053</td><td>0.84</td></tr>
+<tr><td>1.65</td><td>1.69</td><td>1.562</td><td>1.053</td><td>-0.509</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>1.65</td><td>1.97</td><td>1.625</td><td>0.974</td><td>-0.651</td><td>mean stationary, 14250 it</td></tr>
+<tr><td>1.65</td><td>2.33</td><td>1.665</td><td>0.838</td><td>-0.827</td><td>mean stationary, 14150 it</td></tr>
+<tr><td>1.65</td><td>2.53</td><td>1.664</td><td>0.781</td><td>-0.884</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>2.00</td><td>1.69</td><td>1.342</td><td>0.912</td><td>-0.429</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.00</td><td>1.97</td><td>1.531</td><td>0.825</td><td>-0.706</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.00</td><td>2.33</td><td>1.642</td><td>0.720</td><td>-0.922</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>2.00</td><td>2.53</td><td>1.641</td><td>0.680</td><td>-0.961</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>1.69</td><td>0.952</td><td>0.748</td><td>-0.204</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>1.97</td><td>1.130</td><td>0.684</td><td>-0.446</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>2.53</td><td>1.335</td><td>0.588</td><td>-0.748</td><td>CD stationary, 4000 it</td></tr>
 </tbody>
 </table>
 </div>
-<p><strong>The model under-predicts fin drag by 16-65 %</strong>, most near Mach 0.9, where the data’s transonic
-drag rise of the fins is not part of the method. Part of the gap belongs to what is not modelled:
-fin-body interference, and the Arcas fin anchors (bumps on the boattail; the report notes they were
-not flush on this model). Fin drag above Mach 1 is under-predicted by 16-45 % on the Arcas.</p>
+<p><strong>Every gate fails.</strong> The measured base pressures above p_inf come from plume-induced separation
+of the afterbody boundary layer ahead of the strongly under-expanded plumes; the model’s base
+pressure stays near or below p_inf and falls with exit Mach where the data rise. Open issue:
+<code>crates/bowshock-cfd/ISSUES.md</code> row 13. The test is <code>crates/bowshock-core/tests/validation.rs::tp2005_base_pressure_with_jet</code>.</p>
+<p>The Arcas table above was re-run with the same change: every value is unchanged to the printed digits
+(largest change 0.0001).</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="body.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../library/results.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="flight.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../library/performance.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -456,11 +359,11 @@ not flush on this model). Fin drag above Mach 1 is under-predicted by 16-45 % on
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="body.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../library/results.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="flight.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../library/performance.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
@@ -480,16 +383,16 @@ not flush on this model). Fin drag above Mach 1 is under-predicted by 16-45 % on
         </script>
 
 
-        <script src="elasticlunr-ef4e11c1.min.js"></script>
-        <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-09f2665d.js"></script>
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
 
-        <script src="clipboard-1626706a.min.js"></script>
-        <script src="highlight-abc7f01d.js"></script>
-        <script src="book-609e4cb8.js"></script>
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="theme/versions-415f1d1a.js"></script>
+        <script src="../theme/versions-415f1d1a.js"></script>
 
 
 

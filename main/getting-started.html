@@ -8,7 +8,7 @@
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,82 +182,47 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
-<h2 id="add-the-crate"><a class="header" href="#add-the-crate">Add the crate</a></h2>
-<p>bowshock is used from git:</p>
-<pre><code class="language-toml">[dependencies]
-bowshock-core = { git = "https://github.com/Sandvoxel/bowshock" }
+<h2 id="install-and-run"><a class="header" href="#install-and-run">Install and run</a></h2>
+<p>Bowshock is built from source with a recent stable Rust toolchain (Cargo fetches the pinned iced revision and, with the <code>cfd</code>
+feature, the pinned Luma revision from git).</p>
+<pre><code class="language-sh">git clone https://github.com/Sandvoxel/bowshock
+cd bowshock
+cargo run --release -p bowshock                 # open the app
+cargo run --release -p bowshock -- --example    # open with the example rocket loaded
+cargo run --release -p bowshock --features cfd  # with the experimental CFD solver compiled in
 </code></pre>
-<p>You need a recent stable Rust toolchain. Cargo features:</p>
+<p>There are no prebuilt installers in the repository. <code>crates/bowshock/scripts/bundle-macos.sh</code> builds a macOS <code>.app</code> bundle.</p>
+<p>Command-line forms (the usage text of <code>crates/bowshock/src/main.rs</code>, printed when the arguments match none of them):</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Feature</th><th>Default</th><th>Effect</th></tr>
+<tr><th>Command</th><th>Does</th></tr>
 </thead>
 <tbody>
-<tr><td><code>gpu</code></td><td>on</td><td>the GPU solver, through Luma (wgpu, Vulkan)</td></tr>
-<tr><td><code>serde</code></td><td>off</td><td><code>Serialize</code> / <code>Deserialize</code> for the input and result types (<a href="results.html#serde">Results</a>)</td></tr>
+<tr><td><code>bowshock [--example]</code></td><td>open the app, optionally with the example rocket</td></tr>
+<tr><td><code>bowshock &lt;file&gt;</code></td><td>open the app on a <code>.bowshock</code>, an OpenRocket <code>.ork</code>, or an assembly’s <code>.bowasm</code></td></tr>
+<tr><td><code>bowshock import &lt;file.ork&gt; &lt;out.bowshock&gt;</code></td><td>convert an OpenRocket design without opening the app; warnings go to stderr</td></tr>
+<tr><td><code>bowshock drive [--example] &lt;script&gt; [out-dir]</code></td><td>run a UI script headless and save screenshots (used for tests)</td></tr>
+<tr><td><code>bowshock gallery [script [out-dir]]</code></td><td>the widget gallery</td></tr>
+<tr><td><code>bowshock icons &lt;out-dir&gt;</code></td><td>write <code>bowshock.ico</code> and <code>bowshock.icns</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>For a CPU-only build, with no Luma or wgpu dependency:</p>
-<pre><code class="language-toml">[dependencies]
-bowshock-core = { git = "https://github.com/Sandvoxel/bowshock", default-features = false }
-</code></pre>
-<p>With <code>serde</code>:</p>
-<pre><code class="language-toml">[dependencies]
-bowshock-core = { git = "https://github.com/Sandvoxel/bowshock", features = ["serde"] }
-</code></pre>
-<h2 id="gpu-and-cpu"><a class="header" href="#gpu-and-cpu">GPU and CPU</a></h2>
-<p>By default (<code>Backend::Auto</code>) a sweep runs on the GPU when one is available and on the CPU
-otherwise. A software Vulkan driver (Mesa llvmpipe) counts as no GPU, because the CPU solver is
-faster than the software device. When the CPU ran instead of the GPU, <code>Polar::backend</code> is
-<code>BackendUsed::Cpu</code> and <code>Polar::fallback</code> holds the reason as a string. <code>Backend::Cpu</code> forces the
-CPU, <code>Backend::Gpu</code> makes a missing GPU an error. Without the <code>gpu</code> feature only the CPU exists
-and <code>Backend::Gpu</code> returns <code>Error::Unsupported</code>. See <a href="sweeps.html#backend">Mach sweeps</a>.</p>
-<h2 id="a-first-analysis"><a class="header" href="#a-first-analysis">A first analysis</a></h2>
-<p>A 0.10 m tangent-ogive body: 0.30 m nose, 0.60 m tube, then a 0.10 m boattail to 0.08 m diameter,
-in sea-level standard air, with the RANS equations (friction and base drag from the solution):</p>
-<pre><code class="language-rust no_run">use bowshock_core::{
-    AftSpec, Analysis, Atmosphere, BodySpec, FlightConditions, NoseShape, NoseSpec, Resolution,
-};
-
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
-    let spec = BodySpec {
-        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
-        aft: vec![AftSpec::Tube { length: 0.60 }, AftSpec::Transition { length: 0.10, aft_diameter: 0.08 }],
-    };
-    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
-
-    let polar = Analysis::new(&amp;spec)?
-        .resolution(Resolution::Coarse)
-        .viscous(flight)
-        .run(&amp;[0.6, 0.9, 1.2])?;
-
-    println!("backend: {:?}", polar.backend);
-    if let Some(why) = &amp;polar.fallback {
-        println!("GPU not used: {why}");
-    }
-    println!("mach, cd_pressure, cd_friction, cd_base, cd_total, quality");
-    for p in &amp;polar.points {
-        println!(
-            "{}, {:.4}, {:.4}, {:.4}, {:.4}, {:?}",
-            p.mach,
-            p.drag.forebody_pressure,
-            p.drag.friction.unwrap_or(0.0),
-            p.drag.base,
-            p.drag.total,
-            p.quality
-        );
-    }
-    Ok(())
-}</code></pre>
-<p>All coefficients refer to the largest cross-section of the body (0.10 m diameter here) and are
-dimensionless. The same example without <code>.viscous(flight)</code> solves the Euler equations: no friction
-(<code>drag.friction</code> is <code>None</code>), and the base drag comes from a correlation (<code>drag.base_modelled</code> is
-<code>true</code>).</p>
-<p>The points come back in the order you gave the Mach numbers. Check <code>quality</code> on every point before
-using <code>drag.total</code>; see <a href="results.html#quality">Results</a>.</p>
-<p>The repository has the same flow as a runnable program: <code>cargo run --release -p bowshock-core --example polar</code>.</p>
+<h2 id="the-first-five-minutes"><a class="header" href="#the-first-five-minutes">The first five minutes</a></h2>
+<ol>
+<li>Press <strong>Ctrl/Cmd+E</strong> (File &gt; Open example) to load an example rocket, or start from an empty document.</li>
+<li>On <strong>Build</strong>, drag a part from the parts bin on the left onto the rocket. The bin’s rail picks a category (Airframe, Fins &amp;
+guides, Internal, Recovery, Mass, Motors, Presets); <code>/</code> searches.</li>
+<li>Click a part and change a dimension by dragging its handle in the viewport or typing in the inspector on the right. Both write
+the same number.</li>
+<li>Watch the stability margin and the CG (blue) and CP (red) markers. Set a motor in the motor chooser (<strong>Ctrl/Cmd+L</strong>), which
+searches the bundled ThrustCurve.org catalogue and shows how your rocket flies with each motor.</li>
+<li>Switch to <strong>Simulate</strong> and press <strong>F5</strong> (Run all). Switch to <strong>Analyze</strong> to sweep Mach number or angle of attack, or to run the
+dispersion study.</li>
+<li><strong>Ctrl/Cmd+S</strong> saves a <code>.bowshock</code> file.</li>
+</ol>
+<p>Settings (units, theme, how parts are placed) are kept per user, not per document: <a href="preferences.html">Preferences</a>. The folders
+the app reads and writes are listed in <a href="import-export.html#where-your-data-lives">Import and export</a>.</p>
 
                     </main>
 
@@ -267,7 +232,7 @@ using <code>drag.total</code>; see <a href="results.html#quality">Results</a>.</
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="body.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="building.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -281,7 +246,7 @@ using <code>drag.total</code>; see <a href="results.html#quality">Results</a>.</
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="body.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="building.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

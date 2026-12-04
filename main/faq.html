@@ -8,7 +8,7 @@
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,64 +182,37 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="faq-and-troubleshooting"><a class="header" href="#faq-and-troubleshooting">FAQ and troubleshooting</a></h1>
-<h2 id="the-program-hangs-or-crashes-when-it-exits"><a class="header" href="#the-program-hangs-or-crashes-when-it-exits">The program hangs or crashes when it exits</a></h2>
-<p>On NVIDIA’s Linux driver (seen on 615.71.09) a process that used the GPU can hang at exit (100 %
-CPU in <code>libnvidia-gpucomp</code>) or abort with <code>free(): chunks in smallbin corrupted</code>, while the
-driver’s shader compiler thread is still running at <code>exit()</code>. It is intermittent (1 in 3 runs of one
-benchmark) and a driver bug, not a bowshock or Luma bug (<code>crates/bowshock-cfd/ISSUES.md</code>, row 1). It can
-hit a program that calls <code>Analysis::run</code> on the GPU. The results are already printed by then. If it
-bites you, update the driver, or run on <code>Backend::Cpu</code>.</p>
-<h2 id="polarbackend-is-cpu-but-i-have-a-gpu"><a class="header" href="#polarbackend-is-cpu-but-i-have-a-gpu"><code>Polar::backend</code> is <code>Cpu</code> but I have a GPU</a></h2>
-<p>Under <code>Backend::Auto</code> the reason is in <code>Polar::fallback</code>:</p>
-<ul>
-<li>No Vulkan driver, or a driver that fails to open a device: install your GPU vendor’s Vulkan driver.</li>
-<li>A <strong>software Vulkan device</strong> (Mesa llvmpipe, lavapipe) is deliberately treated as no GPU, so the
-analysis runs on the CPU solver instead.</li>
-<li>The GPU run failed or the GPU solver panicked: the message says which; the CPU re-ran the
-sweep.</li>
-</ul>
-<p><code>Backend::Gpu</code> turns every one of these into an <code>Err</code>. Builds without the <code>gpu</code> feature only
-have the CPU.</p>
-<h2 id="how-long-does-a-run-take"><a class="header" href="#how-long-does-a-run-take">How long does a run take?</a></h2>
-<p>A robustness matrix of inviscid <code>Coarse</code> sweeps (3 bodies, 10 Mach numbers, GPU) took about 20 s
-in total (<code>crates/bowshock-validate/README.md</code>). A viscous (RANS) point at <code>Medium</code> with fins takes 4 to
-19 s on an RTX 3090 and 60 to 213 s on the CPU; a 23-point sweep from Mach 0.3 to 2.5 took 178 s on
-the GPU (the table in <a href="performance.html">Performance</a>). Each Mach number is a separate solve, so the cost is proportional
-to the number of points. To iterate on a design: <code>Coarse</code>, a few Mach numbers, <code>max_iterations</code>
-as a cap; confirm at <code>Medium</code>. <code>Analysis::run</code> has no progress callback; split a long sweep
-into several <code>run</code> calls (one per Mach number) to show progress and to keep partial results.
-Subsonic viscous points whose drag oscillates stop at the mean of the cycle after at least 14000
-iterations (<code>StopReason::MeanStationary</code>, <a href="results.html#stopreason">Results</a>).</p>
-<h2 id="what-does-qualitystalled-mean"><a class="header" href="#what-does-qualitystalled-mean">What does <code>Quality::Stalled</code> mean?</a></h2>
-<p>The solver reached its iteration cap without the residual dropping enough and without the
-drag (or base pressure) becoming stationary. The number in <code>drag.total</code> is the last iterate, not a
-converged value. Check <code>detail.stop_reason</code> (<code>MaxIterations</code>), <code>detail.residual_drop_orders</code> and
-<code>Warning::UnsteadyWake</code> (an unsteady base wake does not converge to a steady state). Remedies:
-raise <code>max_iterations</code> if you lowered it, try the neighbouring <code>Resolution</code>, or treat the point as
-unreliable. A cap set with <code>max_iterations</code> for a smoke test produces <code>Stalled</code> points by design.
-See <a href="results.html#quality">Results</a>.</p>
-<h2 id="a-mach-number-near-1-gives-a-wiggly-curve"><a class="header" href="#a-mach-number-near-1-gives-a-wiggly-curve">A Mach number near 1 gives a wiggly curve</a></h2>
-<p>Transonic drag changes quickly with Mach number, and with a sharp shoulder corner it also depends
-on the grid (<a href="results.html#warnings"><code>Warning::SharpCornerTransonic</code></a>). Use a finer Mach spacing near
-the drag rise (for example every 0.02 to 0.05), and compare two resolutions with
-<code>estimate_uncertainty(true)</code>. Residuals at transonic Mach numbers stall 3 to 4 orders down; those
-points end <code>Stationary</code> when the drag is steady.</p>
-<h2 id="invalidinput-for-my-body"><a class="header" href="#invalidinput-for-my-body"><code>InvalidInput</code> for my body</a></h2>
-<p>The message starts with the field that failed (<code>nose.length</code>, <code>aft[1].aft_diameter</code>,
-<code>fins.count</code>, <code>motor.exit_diameter</code>). See <a href="body.html#validation-rules">The body</a>,
-<a href="fins.html#validation">Fins</a> and <a href="motor.html#motorspec">Motor-on base flow</a> for the rules.</p>
-<h2 id="can-i-get-lift-angle-of-attack-or-3-d-effects"><a class="header" href="#can-i-get-lift-angle-of-attack-or-3-d-effects">Can I get lift, angle of attack or 3-D effects?</a></h2>
-<p>No: the analysis is axisymmetric and zero-lift. 3-D CFD with resolved fins and angle of attack is
-planned.</p>
+<h2 id="where-are-my-settings-motors-and-assemblies"><a class="header" href="#where-are-my-settings-motors-and-assemblies">Where are my settings, motors and assemblies?</a></h2>
+<p>Under <code>~/.config/bowshock/</code>; <strong>Preferences &gt; Storage</strong> opens each folder. See
+<a href="import-export.html#where-your-data-lives">Import and export</a>.</p>
+<h2 id="a-motor-in-my-imported-design-is-not-found"><a class="header" href="#a-motor-in-my-imported-design-is-not-found">A motor in my imported design is not found</a></h2>
+<p><code>bowshock import</code> and the import warnings list each motor and whether the bundled database or your motors folder has it. The app
+looks up missing motors on ThrustCurve.org when a document loads (exactly one match is accepted), so offline you can drop the motor’s
+<code>.eng</code> file in <code>~/.config/bowshock/motors/</code>.</p>
+<h2 id="the-cfd-controls-are-missing"><a class="header" href="#the-cfd-controls-are-missing">The CFD controls are missing</a></h2>
+<p>You need both a build with <code>--features cfd</code> and <strong>Preferences &gt; Experimental &gt; CFD</strong> ticked: <a href="cfd.html">CFD</a>.</p>
+<h2 id="a-flight-result-looks-faint"><a class="header" href="#a-flight-result-looks-faint">A flight result looks faint</a></h2>
+<p>It is stale: the rocket or the flight’s conditions changed since it was flown. Run it again (<strong>F5</strong>).</p>
+<h2 id="landing-drift-or-descent-looks-too-simple"><a class="header" href="#landing-drift-or-descent-looks-too-simple">Landing drift or descent looks too simple</a></h2>
+<p>Descent and drift modelling is simpler than ascent. The known gaps and a plan are in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
+<h2 id="the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver"><a class="header" href="#the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver">The app or a CFD run hangs at exit on Linux with an NVIDIA driver</a></h2>
+<p>A driver bug seen with a process that used the GPU; the results are already written. See the
+<a href="library/faq.html#the-program-hangs-or-crashes-when-it-exits">library FAQ</a>.</p>
+<h2 id="questions-about-the-bowshock-core-library"><a class="header" href="#questions-about-the-bowshock-core-library">Questions about the <code>bowshock-core</code> library</a></h2>
+<p><a href="library/faq.html">Library FAQ</a>.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="performance.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="shortcuts.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
+                            <a rel="next prefetch" href="library/index.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
 
                         <div style="clear: both"></div>
                     </nav>
@@ -247,10 +220,13 @@ planned.</p>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="performance.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="shortcuts.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
+                    <a rel="next prefetch" href="library/index.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
             </nav>
 
         </div>

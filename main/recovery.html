@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>The body - The bowshock Guide</title>
+        <title>Recovery setup - The bowshock Guide</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -147,7 +147,7 @@
                         <a href="https://github.com/Sandvoxel/bowshock" title="Git repository" aria-label="Git repository">
                             <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
-                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/body.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/recovery.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
                             <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
                         </a>
 
@@ -181,113 +181,99 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="the-body"><a class="header" href="#the-body">The body</a></h1>
-<p>A <code>BodySpec</code> is a nose followed by one or more aft sections. All lengths are in metres. The body
-ends in a flat base.</p>
-<pre><code class="language-rust">use bowshock_core::{AftSpec, BodySpec, NoseShape, NoseSpec};
-
-let spec = BodySpec {
-    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
-    aft: vec![
-        AftSpec::Tube { length: 0.60 },
-        AftSpec::Transition { length: 0.10, aft_diameter: 0.08 },
-    ],
-};
-assert_eq!(spec.reference_diameter(), 0.10);
-assert_eq!(spec.base_diameter(), 0.08);</code></pre>
-<h2 id="nose"><a class="header" href="#nose">Nose</a></h2>
-<p><code>NoseSpec { shape, length, diameter }</code>: <code>length</code> is the axial length of the nose [m], <code>diameter</code>
-the diameter at the nose base [m]. The tip is on the axis (sharp, or a sphere with <code>Blunted</code>). The fineness ratio
-<code>length / diameter</code> must be in [0.5, 12].</p>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th><code>NoseShape</code></th><th>Profile</th><th>Parameter range</th></tr>
-</thead>
-<tbody>
-<tr><td><code>Cone</code></td><td>straight cone</td><td>half-angle <code>atan(0.5 diameter / length)</code> at most 30 deg</td></tr>
-<tr><td><code>TangentOgive</code></td><td>circular-arc tangent ogive</td><td>none</td></tr>
-<tr><td><code>Power { n }</code></td><td><code>r/R = (x/L)^n</code></td><td><code>n</code> in [0.5, 1]</td></tr>
-<tr><td><code>Parabolic { k }</code></td><td>parabolic series</td><td><code>k</code> in [0, 1] (0 cone, 1 tangent parabola)</td></tr>
-<tr><td><code>Haack { c }</code></td><td>Haack series</td><td><code>c</code> in [0, 1/3] (0 Von Karman, 1/3 LV-Haack)</td></tr>
-<tr><td><code>Blunted { base, tip_radius }</code></td><td>any of the shapes above (<code>SharpShape</code>) with its tip replaced by a sphere of radius <code>tip_radius</code> [m] tangent to the profile</td><td><code>tip_radius</code> at most 0.9 of the base radius, and a sphere that is tangent (a <code>Power</code> of <code>n = 0.5</code> takes none smaller than its tip’s radius of curvature <code>R^2 / (2 L)</code>)</td></tr>
-</tbody>
-</table>
-</div>
-<p>With <code>Blunted</code>, <code>length</code> is the length of the nose as built, from the sphere’s apex to the base: the sharp profile
-the sphere sits on is longer by the cut-off. The fineness limits apply to <code>length</code>, the cone half-angle limit to the
-sharp cone.</p>
-<h2 id="aft-sections"><a class="header" href="#aft-sections">Aft sections</a></h2>
-<p><code>aft</code> lists the sections behind the nose, in order; at least one is required.</p>
+                        <h1 id="recovery"><a class="header" href="#recovery">Recovery</a></h1>
+<p>Recovery gear lives in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers and shock cord. Place them inside a tube
+like any internal part.</p>
+<h2 id="deployment"><a class="header" href="#deployment">Deployment</a></h2>
+<p>Each parachute or streamer has a <strong>deployment</strong>: an event and a delay. The events are apogee, ejection (the motor’s ejection
+charge), time from launch, altitude on descent, air speed below a value, and tilt above an angle. A parachute’s drag area follows its
+diameter and Cd (default 0.8); a streamer’s follows its length, width and Cd.</p>
+<h2 id="where-the-rocket-splits"><a class="header" href="#where-the-rocket-splits">Where the rocket splits</a></h2>
+<p>A device <strong>opens one joint</strong> of the airframe when it deploys: by default the end of its tube nearer to it, never a joint a coupler
+runs through and never one inside an assembly. In the inspector’s <em>Recovery</em> rows you can choose another joint or let the device
+deploy without separating anything, choose what the device <strong>hangs from</strong>, and say whether an opened joint is <strong>tethered</strong> (held by
+a shock cord) or lets go. A shock cord has <em>Ties</em> rows saying which joint it holds, and an airframe part has an <em>Aft joint</em> row.
+A joint can also be set to separate with no canopy at all (drogueless dual deploy).</p>
+<p>Station Lanes draws opened joints as dashed lines with a canopy (and cord) glyph and the event label. The warnings list reports a
+device that opens no joint, a device not at its joint, and a section that would come down loose.</p>
+<h2 id="ejection-charges-and-shear-pins"><a class="header" href="#ejection-charges-and-shear-pins">Ejection charges and shear pins</a></h2>
+<p>An <strong>Ejection charge</strong> is a part: add it from the parts bin to a body tube, typically on the bulkhead the joint’s gas pushes
+against. It is a planning tool: the flight, the deploy events and the recovery plan never read it, so a rocket flies the same
+with or without charges (only the charge’s few grams, the powder and its holder, count in mass and CG). Select a charge to
+see its calculator, the pins check, the flight load and the ground-test plan. It is a starting point for ground testing, never a
+substitute for it.</p>
 <ul>
-<li><code>AftSpec::Tube { length }</code>: constant diameter, <code>length</code> [m].</li>
-<li><code>AftSpec::Transition { length, aft_diameter }</code>: cone frustum from the current diameter to
-<code>aft_diameter</code> [m], over <code>length</code> [m]. A flare if the diameter grows, a boattail if it shrinks.
-The half-angle is at most 30 deg.</li>
+<li><strong>Joint</strong> is the end of its tube the charge fires: the joint a parachute packed in the tube opens, else the end at an avionics
+bay, else the nearer end; pick the other end if you like. The gas fills the tube from the joint (or from the end of a coupler
+that runs through it) to the nearest bulkhead, solid centering ring or coupler, else the tube’s far end.</li>
+<li><strong>Charge</strong> is the black powder (FFFFg). Left automatic it is the charge for the sizing: <code>mass = P V / (R T)</code> with the constants
+every published calculator uses (<code>R = 22.16 ft lbf/(lbm degR)</code>, <code>T = 3307 degR</code>, so <code>R T</code> is 219 J per gram). <strong>Size by</strong> is a
+target pressure (default 15 psi above ambient; hobby practice is 10 to 20) or the force the pins need times a margin
+(<code>(pins at their upper bound + the friction hold) x margin</code>, default 1.5). The force on the bulkhead is the pressure times
+the tube’s inner area; the chip on it is that over what the pins hold, and warns below 1.4: B. Fetter (<em>Using Black Powder for
+Parachute Deployment</em>, 2025) puts the margin that shears the pins in an energetic deployment about 40 % above the minimum.
+The grams are not scaled for altitude (the calculator is for pressure above ambient, as Fusion Space’s <em>Charge</em> is), but a
+charge that fires above 3 km warns: Fetter measured <em>less</em> pressure from black powder at altitude than at sea level, by more than
+his model. Add some charge and ground test. The packed gear is not taken out of the volume: the parachute and its blanket
+absorb much of the charge’s energy (Fetter), so test it packed as it will fly (<strong>Packing</strong>, a blanket or a piston, only
+changes the note).</li>
+<li>A <strong>Backup</strong> charge is sized <code>max(1.2 x primary, primary + 0.5 g)</code> (the NASA Student Launch teams’ convention), follows the
+pins and sizing of the joint’s primary charge, and is fired by the second altimeter.</li>
+<li><strong>Shear pins</strong>: a count and a type, with two strengths each. The pins must <em>hold</em> in flight: the lower bound is 9 600 psi on
+the thread’s minor area (2-56 nylon 31 lbf, 4-40 50 lbf, 6-32 75 lbf; Fetter’s Table 6-1). The charge must <em>break</em> the
+strongest plausible pins: the upper bound is Feretich’s 10 500 psi on the pitch-diameter area (46, 76 and 114 lbf), what sizing
+and the margin use. Measured pins scatter between and around them; a <em>Custom</em> strength is both bounds.</li>
+<li><strong>Fit and friction hold</strong>: how snug the joint’s coupler or shoulder sits (<em>Tight</em>, <em>Normal</em>, <em>Loose</em>, normal by default; a
+backup follows its primary). The fit gives the <strong>friction hold</strong> that keeps the joint shut without pins, as a taped friction
+fit does on a low flight (STAR’s <em>Tube Attachment</em> guide: friction fits for low and mid power, a layer of masking tape at a
+time): 20, 10 and 5 lbf for a tight, normal and loose fit. That is the model’s own estimate, in the 5 to 20 lbf range of a
+masking-tape fit; pull the joint with a scale and type the number over it, and a badge returns it to the fit’s. The friction
+hold adds to the pins in what the joint holds and in what the charge has to break.</li>
+<li><strong>Flight load</strong> (needs a flown rocket, flown here with the default launch): the peak force that tries to pull the joint apart
+before it opens, from the simulated flight, with its cause: drag separation (a heavy, slick nose on a draggy tail is pulled
+back by it), the trapped air of a bay with no vent holes (below), the <strong>burnout</strong> transient when the thrust stops (the ICLR wiki
+estimates half the mass times the drop in acceleration), the <strong>opening shock</strong> of an earlier canopy on what is on the far side
+of the joint (the descent model inflates the canopy over 0.2 to 1.5 s, so it is the deceleration it records times that mass),
+and the weight hanging below a canopy. <strong>Pins needed</strong> says what holds the peak load with a factor of two: when the friction
+hold alone does, <em>friction fit is enough (no shear pins)</em>; otherwise the pins that hold it together with the friction, at the
+pins’ lower bound, never fewer than two (they sit opposite each other so the joint does not cock).</li>
+<li><strong>Ground test</strong> lists the shots to fire at 70, 85, 100 and 115 % of the estimate, and keeps a small log of your shots (date,
+grams, pass or fail, note) in the document.</li>
 </ul>
-<h2 id="validation-rules"><a class="header" href="#validation-rules">Validation rules</a></h2>
-<p><code>Analysis::new(&amp;spec)</code> validates the body and returns <code>Error::InvalidInput</code>. The message starts
-with the offending field:</p>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Rule</th><th>Field in the message</th></tr>
-</thead>
-<tbody>
-<tr><td><code>nose.length</code> and <code>nose.diameter</code> finite and &gt; 0</td><td><code>nose.length</code>, <code>nose.diameter</code></td></tr>
-<tr><td>fineness <code>nose.length / nose.diameter</code> in [0.5, 12]</td><td><code>nose.length</code></td></tr>
-<tr><td>cone half-angle &lt;= 30 deg</td><td><code>nose.shape</code></td></tr>
-<tr><td><code>Power::n</code>, <code>Parabolic::k</code>, <code>Haack::c</code> inside their ranges</td><td><code>nose.shape.n</code>, <code>nose.shape.k</code>, <code>nose.shape.c</code></td></tr>
-<tr><td><code>Blunted::tip_radius</code> in (0, 0.9 of the base radius] with a tangent sphere on the profile</td><td><code>nose.shape.tip_radius</code></td></tr>
-<tr><td><code>aft</code> not empty</td><td><code>aft</code></td></tr>
-<tr><td>every section <code>length</code> and <code>aft_diameter</code> finite and &gt; 0</td><td><code>aft[&lt;index&gt;].length</code>, <code>aft[&lt;index&gt;].aft_diameter</code></td></tr>
-<tr><td>transition half-angle &lt;= 30 deg</td><td><code>aft[&lt;index&gt;]</code></td></tr>
-<tr><td>total length (nose + sections) &lt;= 100 nose diameters</td><td><code>aft</code></td></tr>
-</tbody>
-</table>
-</div>
-<pre><code class="language-rust">use bowshock_core::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
-
-// fineness 15 is outside [0.5, 12]
-let spec = BodySpec {
-    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 1.5, diameter: 0.1 },
-    aft: vec![AftSpec::Tube { length: 0.5 }],
-};
-let err = Analysis::new(&amp;spec).unwrap_err();
-assert!(matches!(err, Error::InvalidInput(_)));
-assert!(err.to_string().starts_with("nose.length"));
-println!("{err}");</code></pre>
-<p><code>Error</code> implements <code>Display</code> (the message above) and <code>std::error::Error</code>.</p>
-<h2 id="reference-diameter-and-reference-area"><a class="header" href="#reference-diameter-and-reference-area">Reference diameter and reference area</a></h2>
-<p>Drag coefficients are referenced to the area of a circle of the reference diameter. By default
-that is the largest diameter of the body (<code>BodySpec::reference_diameter</code>): the maximum of the
-nose diameter and every <code>aft_diameter</code>. Override it with <code>Analysis::reference_diameter(d_m)</code>
-[m], for example to quote coefficients on the body-tube area when a flare is larger:</p>
-<pre><code class="language-rust no_run"><span class="boring">use bowshock_core::{AftSpec, Analysis, BodySpec, NoseShape, NoseSpec};
-</span><span class="boring">fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
-</span><span class="boring">let spec = BodySpec {
-</span><span class="boring">    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
-</span><span class="boring">    aft: vec![AftSpec::Tube { length: 0.60 }],
-</span><span class="boring">};
-</span>let polar = Analysis::new(&amp;spec)?.reference_diameter(0.12).run(&amp;[0.8])?;
-<span class="boring">Ok(())
-</span><span class="boring">}</span></code></pre>
-<p>The reference diameter must be finite and &gt; 0, otherwise <code>run</code> returns <code>InvalidInput</code>. Fin drag
-uses the same reference area.</p>
-<h2 id="base-diameter"><a class="header" href="#base-diameter">Base diameter</a></h2>
-<p><code>BodySpec::base_diameter()</code> is the diameter of the flat base [m]: the <code>aft_diameter</code> of the last
-transition, or the nose diameter when only tubes follow the nose. A <a href="motor.html">motor</a> nozzle exit
-must fit inside it.</p>
+<h2 id="vent-holes"><a class="header" href="#vent-holes">Vent holes</a></h2>
+<p>A body tube or coupler has a <strong>Vent holes</strong> checkbox with a count and a diameter. The inspector suggests the usual port for an
+altimeter’s static pressure, a ¼ inch hole’s area per 100 in³ of bay (V. Knowles, vernk.com <em>Altimeter Port Sizing</em>) spread over
+at least three holes, and says whether the holes you have reach it. That rule is about the altimeter’s pressure lag, a
+different question from the load on the joint, which is worked out from the bay’s air: it is integrated along the flight through
+the holes (compressible orifice flow, discharge coefficient 0.62), and the over-pressure on the bulkhead before the joint opens
+is the trapped-air load, shown in the charge’s inspector with the fewest holes that keep it under half a psi.</p>
+<p>No bay is airtight: the joint’s fit leaks through its seam, the tape and the fastener holes. The model adds a leak area to the
+holes, a tenth of the joint’s circumference open with a gap of 0.03, 0.075 and 0.2 mm for a tight, normal and loose fit (the
+model’s own estimate, calibrated so that a normal fit leaves about 0.8 psi in a 5 litre bay in a Mach 1 climb), so a bay with
+no holes still bleeds on a slow climb and builds a load only on a fast one.</p>
+<p>Simulate’s <em>Recovery</em> card repeats it in one row per joint (the charge, the load and its cause, the pins needed). With no charge
+part the parachute’s inspector shows the calculator’s suggestion for the joint. In the 3D replay the charge, or the suggestion
+when there is none, gives the two sides of a joint a separation impulse: the adiabatic work of the gas over the length the
+coupler or shoulder is engaged in the bay, less the pins and the fit, of which a fifth goes into the sections’ motion (the rest
+heats the gas and the packed parachute), shared between the sides by their masses so that momentum is kept. It is purely visual.</p>
+<h2 id="what-the-simulation-does-with-it-and-does-not-yet"><a class="header" href="#what-the-simulation-does-with-it-and-does-not-yet">What the simulation does with it (and does not yet)</a></h2>
+<p>The model derives from these choices the sections of the airframe, their masses, profile and fin areas, and the list of bodies that
+fall together after each deploy event. <strong>The flight simulation does not yet fly those separate bodies.</strong> The descent is still the
+intact rocket under the deployed canopies’ drag area, with the airframe’s own drag faded out as the canopies fill. Flying the
+separated sections (tumble drag, drogueless descent) is planned: see
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a> and the
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/ROADMAP.md">roadmap</a>.</p>
+<p>Dropped stages are flown on their own, from the separation to the ground, and are drawn with their flight in Simulate.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="getting-started.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="assemblies.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="fins.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="simulating.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -297,11 +283,11 @@ must fit inside it.</p>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="getting-started.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="assemblies.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="fins.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="simulating.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

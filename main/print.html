@@ -9,7 +9,7 @@
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -180,7 +180,662 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
-<p>bowshock computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
+<p>Bowshock is a desktop app for designing a rocket, flying it and checking whether it will be stable and where it will land. It is
+aimed at model, high-power and sounding-rocket builders who want a parts-bin workflow and a physics model they can inspect.</p>
+<p>The app has three screens, switched from the top bar (or the <strong>View</strong> menu):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Screen</th><th>What you do there</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Build</strong></td><td>Drag parts from the parts bin onto a live 3D rocket, edit every dimension with handles or the inspector, line parts up in Station Lanes, set up recovery, motors and configurations. CG, CP and the stability margin are always on screen.</td></tr>
+<tr><td><strong>Simulate</strong></td><td>Fly the rocket: launch conditions, wind (constant, layered or a forecast), flights you can compare, results and a ground track.</td></tr>
+<tr><td><strong>Analyze</strong></td><td>Sweep the rocket: aerodynamics and stability against Mach and angle of attack, drag breakdown, fin flutter, and a Monte Carlo dispersion study.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A rocket is one document (<code>.bowshock</code>). It holds the parts, materials, motor configurations, recovery plan, stored flights and
+plot layouts. Undo and redo cover every edit. An OpenRocket design (<code>.ork</code>) can be imported (<a href="#import-and-export">Import and export</a>).</p>
+<h2 id="what-is-under-it"><a class="header" href="#what-is-under-it">What is under it</a></h2>
+<p>The app is a shell over a set of Rust libraries: the document model, a Barrowman aerodynamics and rigid-body flight
+simulation, a motor database, and (experimental, optional) a CFD solver. They are described in <a href="#the-bowshock-core-library">the developer
+section</a> and the repository’s <a href="https://github.com/Sandvoxel/bowshock#readme">README</a>.</p>
+<h2 id="how-far-to-trust-it"><a class="header" href="#how-far-to-trust-it">How far to trust it</a></h2>
+<p>Aerodynamics are the engineering models of Barrowman (1967) and Niskanen (2009), extended with body lift and induced drag; they
+are not a wind-tunnel substitute. Against OpenRocket on the same designs the differences are small in stability and larger in drag;
+the measured comparison is in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>. The CFD
+solver is experimental and off by default (<a href="#cfd-experimental">CFD</a>). Descent and drift modelling is simpler than ascent; its known gaps are
+listed in <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
+<h2 id="where-to-go"><a class="header" href="#where-to-go">Where to go</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>If you want to</th><th>Read</th></tr>
+</thead>
+<tbody>
+<tr><td>install and open the app</td><td><a href="#getting-started">Getting started</a></td></tr>
+<tr><td>build a rocket</td><td><a href="#building-a-rocket">Building a rocket</a></td></tr>
+<tr><td>reuse a bay, a stage or a fin set</td><td><a href="#assemblies-and-the-library">Assemblies and the library</a></td></tr>
+<tr><td>set up parachutes and where the rocket splits</td><td><a href="#recovery">Recovery</a></td></tr>
+<tr><td>fly it</td><td><a href="#simulating-flights">Simulating flights</a></td></tr>
+<tr><td>sweep stability, drag, flutter, dispersion</td><td><a href="#analysis">Analysis</a></td></tr>
+<tr><td>use the CFD solver</td><td><a href="#cfd-experimental">CFD (experimental)</a></td></tr>
+<tr><td>bring in an OpenRocket design, export a model or print templates</td><td><a href="#import-and-export">Import and export</a></td></tr>
+<tr><td>change units, theme or how parts are placed</td><td><a href="#preferences">Preferences</a></td></tr>
+<tr><td>find a key</td><td><a href="#keyboard-shortcuts">Keyboard shortcuts</a></td></tr>
+<tr><td>something is wrong</td><td><a href="#faq-and-troubleshooting">FAQ and troubleshooting</a></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
+<h2 id="install-and-run"><a class="header" href="#install-and-run">Install and run</a></h2>
+<p>Bowshock is built from source with a recent stable Rust toolchain (Cargo fetches the pinned iced revision and, with the <code>cfd</code>
+feature, the pinned Luma revision from git).</p>
+<pre><code class="language-sh">git clone https://github.com/Sandvoxel/bowshock
+cd bowshock
+cargo run --release -p bowshock                 # open the app
+cargo run --release -p bowshock -- --example    # open with the example rocket loaded
+cargo run --release -p bowshock --features cfd  # with the experimental CFD solver compiled in
+</code></pre>
+<p>There are no prebuilt installers in the repository. <code>crates/bowshock/scripts/bundle-macos.sh</code> builds a macOS <code>.app</code> bundle.</p>
+<p>Command-line forms (the usage text of <code>crates/bowshock/src/main.rs</code>, printed when the arguments match none of them):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Command</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>bowshock [--example]</code></td><td>open the app, optionally with the example rocket</td></tr>
+<tr><td><code>bowshock &lt;file&gt;</code></td><td>open the app on a <code>.bowshock</code>, an OpenRocket <code>.ork</code>, or an assembly’s <code>.bowasm</code></td></tr>
+<tr><td><code>bowshock import &lt;file.ork&gt; &lt;out.bowshock&gt;</code></td><td>convert an OpenRocket design without opening the app; warnings go to stderr</td></tr>
+<tr><td><code>bowshock drive [--example] &lt;script&gt; [out-dir]</code></td><td>run a UI script headless and save screenshots (used for tests)</td></tr>
+<tr><td><code>bowshock gallery [script [out-dir]]</code></td><td>the widget gallery</td></tr>
+<tr><td><code>bowshock icons &lt;out-dir&gt;</code></td><td>write <code>bowshock.ico</code> and <code>bowshock.icns</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="the-first-five-minutes"><a class="header" href="#the-first-five-minutes">The first five minutes</a></h2>
+<ol>
+<li>Press <strong>Ctrl/Cmd+E</strong> (File &gt; Open example) to load an example rocket, or start from an empty document.</li>
+<li>On <strong>Build</strong>, drag a part from the parts bin on the left onto the rocket. The bin’s rail picks a category (Airframe, Fins &amp;
+guides, Internal, Recovery, Mass, Motors, Presets); <code>/</code> searches.</li>
+<li>Click a part and change a dimension by dragging its handle in the viewport or typing in the inspector on the right. Both write
+the same number.</li>
+<li>Watch the stability margin and the CG (blue) and CP (red) markers. Set a motor in the motor chooser (<strong>Ctrl/Cmd+L</strong>), which
+searches the bundled ThrustCurve.org catalogue and shows how your rocket flies with each motor.</li>
+<li>Switch to <strong>Simulate</strong> and press <strong>F5</strong> (Run all). Switch to <strong>Analyze</strong> to sweep Mach number or angle of attack, or to run the
+dispersion study.</li>
+<li><strong>Ctrl/Cmd+S</strong> saves a <code>.bowshock</code> file.</li>
+</ol>
+<p>Settings (units, theme, how parts are placed) are kept per user, not per document: <a href="#preferences">Preferences</a>. The folders
+the app reads and writes are listed in <a href="#where-your-data-lives">Import and export</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
+<p>The <strong>Build</strong> screen has four panes: the parts bin (left), the 3D viewport, Station Lanes (an upright column beside the
+viewport) and the inspector (right). <strong>Tab</strong> folds both side columns away for a full-screen viewport.</p>
+<h2 id="the-parts-bin"><a class="header" href="#the-parts-bin">The parts bin</a></h2>
+<p>The bin has seven categories, also reachable with the keys <strong>1</strong> to <strong>7</strong> while the pointer is over the bin:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Category</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, couplers</td></tr>
+<tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
+<tr><td>Internal</td><td>inner tubes, rings, bulkheads</td></tr>
+<tr><td>Recovery</td><td>parachutes, streamers, shock cord</td></tr>
+<tr><td>Mass</td><td>avionics, payload, ballast</td></tr>
+<tr><td>Motors</td><td>motors that fit the selected mount, ranked by the search; the chooser’s button opens every filter, size and curve</td></tr>
+<tr><td>Presets</td><td>saved parts (JSON files in the presets folder)</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>/</code> focuses the search box. A “size to” option fits new parts to the tube they are going into. Drag a part onto the rocket
+(or, with <strong>Preferences &gt; Editor &gt; Click to place</strong>, click a part and click again to put it down; Esc puts it back). While a
+part is in hand the bin becomes a drop zone: over the bin it says <code>Drop to delete</code>, over the assemblies shelf at its foot
+<code>Drop to save</code> (<a href="#assemblies-and-the-library">Assemblies</a>).</p>
+<h2 id="the-viewport"><a class="header" href="#the-viewport">The viewport</a></h2>
+<ul>
+<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, <strong>Alt + right-drag</strong> rolls, the wheel zooms about the cursor. On a trackpad,
+two-finger scroll orbits (<strong>Shift</strong> pans, <strong>Cmd/Ctrl</strong> zooms) and a pinch zooms.</li>
+<li><strong>F</strong> (pointer over the viewport) or a middle double-click fits the rocket. The toolbar switches <strong>3D</strong> and <strong>2D</strong> (profile)
+views and <strong>Solid / Cutaway / X-ray / Exploded</strong> (keys <strong>1</strong> to <strong>4</strong>) so internal parts can be seen and picked.
+<strong>Esc</strong> leaves a focused part or the exploded view.</li>
+<li>Click a part to select it, <strong>Shift</strong> or <strong>Cmd/Ctrl</strong>-click to add or remove one from the selection, double-click to focus on it.
+Right-click opens the part menu (rename, duplicate, delete, symmetry, detach, motor mount, focus, scale).</li>
+<li>Handles on the selected part edit its dimensions. A plain drag snaps to a grid step, <strong>Ctrl/Cmd</strong> to a coarse step, and <strong>Shift</strong>
+catches the nearest target (for example a coupler straddling a tube end). <strong>Alt</strong> shows every handle of a part.</li>
+<li>The CG (blue) and CP (red) markers can be hidden from the <strong>View</strong> menu.</li>
+</ul>
+<h2 id="station-lanes"><a class="header" href="#station-lanes">Station Lanes</a></h2>
+<p>Station Lanes lines every part up with the model by station, upright like the rocket with the nose at the top. There is one lane per
+<strong>system</strong> (Structure, Aero, Propulsion, Recovery, Avionics), a name column, a ruler, and the CG and CP running through all of them.
+Parts are bars at their real position: drag a bar to move it, drag its ends to resize, and use the right-click “Add here…” menu
+to add a part at a station. Opened recovery joints appear as dashed lines with a canopy glyph (<a href="#recovery">Recovery</a>).</p>
+<p>The legend filters the lanes: click a system to hide or show it, Shift-click to show only it. <strong>L</strong> collapses the lanes to the
+ruler and <strong>M</strong> pins the mass shading. <strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.
+The lanes always fit the whole rocket; they do not follow the viewport camera.</p>
+<h2 id="the-inspector"><a class="header" href="#the-inspector">The inspector</a></h2>
+<p>With nothing selected the inspector is the <strong>Rocket</strong> inspector: name, designer, length, stages, configurations, ballast, the
+balance (mass, CG, CP, margin) and the stability band limits. With a part selected it shows numbered sections: 01 Geometry,
+02 Position, 03 Material &amp; finish, 04 Mass, 05 Notes. Fields take a number, a number with a unit, or an expression; they scrub by
+dragging, and each edit is one undo step (consecutive scrubs merge). Health chips beside the numbers warn about fin flutter,
+parachute descent rate, a recovery device that does not fit its tube and a motor that does not fit its mount.</p>
+<p>Also worth knowing:</p>
+<ul>
+<li><strong>Symmetry.</strong> Fin sets, lugs and other radial parts are a group of N copies; the symmetry bar edits the group, <em>Unlink for this
+fin</em> and <em>Detach</em> take a copy out, <em>Rejoin group</em> brings a part back. <strong>X</strong> cycles the bin’s symmetry setting.</li>
+<li><strong>Fins.</strong> Fin sets (trapezoidal), elliptical fins and free-form fins; a free-form fin outline can be traced from a PNG or JPEG
+photo or drawing. Through-the-wall tabs and <strong>fin fillets</strong> (an epoxy bead along both sides of each fin root, curved or chamfered,
+with a radius) change a fin’s mass and CG; they do not change the aerodynamics.</li>
+<li><strong>Couplers and internal parts</strong> sit inside tubes. A coupler running through a joint holds it closed for recovery.</li>
+<li><strong>Multi-select.</strong> With several parts selected the inspector edits the fields they share.</li>
+<li><strong>Scale.</strong> <em>Scale rocket…</em> in the rocket inspector (or <em>Scale…</em> in the part menu) multiplies everything by one factor, or to a
+target length, as one undo step.</li>
+<li><strong>Edit &gt; Group</strong> turns the selection into an <a href="#assemblies-and-the-library">assembly</a>.</li>
+</ul>
+<h2 id="motors-configurations-and-stages"><a class="header" href="#motors-configurations-and-stages">Motors, configurations and stages</a></h2>
+<p>A <strong>configuration</strong> is a motor choice for every motor mount. <strong>Ctrl/Cmd+L</strong> (or <em>New configuration…</em> in the top bar’s configuration
+menu) opens the <strong>motor chooser</strong>, one large window for picking motors; <em>Edit</em> on a configuration, or the Motors tab’s <em>Open motor
+chooser…</em> button, opens it on an existing configuration to change its motors, delays and name in place.</p>
+<p>The chooser has three regions.</p>
+<ul>
+<li><strong>Filters</strong> (left): a search box, the impulse classes as one A to O range (click a class, click a second to extend the range), <em>Fits mount</em>
+or <em>Any size</em>, maker, type (single-use, reload, hybrid), adjustable delay and <em>Show discontinued</em> (off: motors ThrustCurve.org lists as
+out of production are hidden, and the table says how many). The search is loose: <code>h128</code>, <code>at j</code>, <code>cti 38</code>, <code>estes c6</code> all work.</li>
+<li><strong>Results</strong> (middle): the motors that fit the mount, best match of the search first. Click a column head to sort by it and again to
+reverse it. Each row shows the designation with its maker (and <em>discontinued</em>, <em>your file</em> or <em>downloaded</em> when that applies), the
+class and total impulse, average thrust, burn time and delays, and then how <strong>this rocket</strong> flies with the motor: apogee, rail-exit
+speed and the static margin off the rail. These are flown in the background (a quick, summary-fidelity flight of the rocket as it is,
+in the conditions of the selected Simulate flight), rows on screen first, so typing and scrolling never wait; a small spinner shows
+a number that is on its way. A rail exit under 15 m/s or a margin outside the document’s stability bands gets a chip. Motors that do
+not fit the mount (shown with <em>Any size</em>) are dimmed with the reason. With nothing typed, the motors you used lately come first.</li>
+<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, what the rocket does with it, its ejection delay and its specs. For a motor
+with an adjustable delay the delay section works like the inspector’s: the delay it ships with, how much is drilled off (stepper), the
+time it fires at, the optimum delay from the quick flight (burnout to apogee) with a chip for how far off the setting is, and an
+<em>Apply</em> button for the cut that gets closest; for a fixed-delay motor it lists the delays it comes with and offers the nearest to the
+optimum. <em>Plugged</em> removes the ejection charge. <strong>Pin</strong> (or <strong>P</strong>) keeps up to three motors for comparison: their curves overlay and
+their numbers, quick flights included, read side by side.</li>
+</ul>
+<p>The ThrustCurve.org search is part of the same table. When the text finds only a few motors here, the table offers <em>Search
+ThrustCurve.org for “…”</em>; its results appear under the local ones, and picking one downloads its curve (a worker thread; the curve is
+cached for offline use) and selects it. Offline the row says so and everything local keeps working. <em>Load .eng / .rse…</em> in the footer adds
+motor files of your own. When a document uses a motor the database lacks, the windowed app tries to fetch it on load.</p>
+<p>A staged rocket gets one tab per stage at the top of the window, each showing the motor it holds; the quick flights of a stage’s
+candidates fly with the picks of the other stages. In the footer, a new configuration takes an optional name and <strong>Use motor</strong>; an
+edited one has <strong>Apply</strong> (in place, keeping its id, name, staging, recovery timing and ballast), <strong>Save as copy</strong> and the name field.
+Keys: type to search, <strong>↑ ↓</strong> (also PgUp, PgDn, Home, End) move the highlighted motor, <strong>Enter</strong> or a double click uses it, <strong>P</strong> pins,
+<strong>Esc</strong> cancels.</p>
+<p>Stages are derived from the motor mounts. Select a separation marker to edit when the stage separates and when the next one
+lights, per configuration.</p>
+<h2 id="warnings"><a class="header" href="#warnings">Warnings</a></h2>
+<p>The status strip shows mass, CG, CP and the stability margin in calibers for the current configuration. A margin outside its band,
+thrust-to-weight under the minimum, a recovery device that deploys on ejection with no ejection charge, a fin tab that does not
+reach and similar issues are listed as warnings and tied to the part they concern.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="assemblies-and-the-library"><a class="header" href="#assemblies-and-the-library">Assemblies and the library</a></h1>
+<p>An <strong>assembly</strong> is a reusable group of parts: an avionics bay, a booster stage, a set of fins on a tube. Select parts and use
+<strong>Edit &gt; Group</strong> (<strong>Ctrl/Cmd+G</strong>; <strong>Shift+Ctrl/Cmd+G</strong> ungroups). The group becomes one definition with one or more placed
+instances.</p>
+<ul>
+<li>An instance behaves as one thing: selecting any member selects the whole instance, you move it by dragging, and its members
+cannot be edited in place (the status strip says <code>Part of &lt;name&gt;. Ungroup to edit.</code>). Double-click opens one member read-only.</li>
+<li>The <strong>shelf</strong> at the foot of the parts bin lists the definitions of the open document (<code>This rocket</code>, with how many instances
+are placed) and of your library (<code>Library</code>). Drag a tile onto the rocket to place another instance. Dropping a carried part
+or instance on the shelf saves it as an assembly.</li>
+<li>The tile menu (right-click) has <em>Update</em>, <em>Edit</em>, <em>Rename</em>, <em>Duplicate as new assembly</em>, <em>Add to my library</em> and <em>Delete</em>
+(disabled while instances use the definition).</li>
+<li><strong>Edit</strong> opens the assembly as a document of its own in a second Bowshock window; Save writes the <code>.bowasm</code> file.</li>
+</ul>
+<h2 id="the-library"><a class="header" href="#the-library">The library</a></h2>
+<p>The library is a folder of <code>.bowasm</code> files, one per assembly, at <code>~/.config/bowshock/assemblies/</code> (override with
+<code>BOWSHOCK_ASSEMBLIES_DIR</code>). Grouping writes the definition there. When the library holds a newer version of an assembly your
+rocket uses, its tile is marked <code>update</code> and <em>Update</em> brings the rocket up to it as one undo step. <strong>File &gt; Import assemblies…</strong>
+copies <code>.bowasm</code> files into the library. A file that cannot be read is skipped and counted, never fatal. Files are written
+atomically, so a second window scanning the folder never sees half a file.</p>
+<p>A headless <code>bowshock drive</code> run keeps no library unless <code>BOWSHOCK_ASSEMBLIES_DIR</code> names one, so scripts never write into yours.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="recovery"><a class="header" href="#recovery">Recovery</a></h1>
+<p>Recovery gear lives in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers and shock cord. Place them inside a tube
+like any internal part.</p>
+<h2 id="deployment"><a class="header" href="#deployment">Deployment</a></h2>
+<p>Each parachute or streamer has a <strong>deployment</strong>: an event and a delay. The events are apogee, ejection (the motor’s ejection
+charge), time from launch, altitude on descent, air speed below a value, and tilt above an angle. A parachute’s drag area follows its
+diameter and Cd (default 0.8); a streamer’s follows its length, width and Cd.</p>
+<h2 id="where-the-rocket-splits"><a class="header" href="#where-the-rocket-splits">Where the rocket splits</a></h2>
+<p>A device <strong>opens one joint</strong> of the airframe when it deploys: by default the end of its tube nearer to it, never a joint a coupler
+runs through and never one inside an assembly. In the inspector’s <em>Recovery</em> rows you can choose another joint or let the device
+deploy without separating anything, choose what the device <strong>hangs from</strong>, and say whether an opened joint is <strong>tethered</strong> (held by
+a shock cord) or lets go. A shock cord has <em>Ties</em> rows saying which joint it holds, and an airframe part has an <em>Aft joint</em> row.
+A joint can also be set to separate with no canopy at all (drogueless dual deploy).</p>
+<p>Station Lanes draws opened joints as dashed lines with a canopy (and cord) glyph and the event label. The warnings list reports a
+device that opens no joint, a device not at its joint, and a section that would come down loose.</p>
+<h2 id="ejection-charges-and-shear-pins"><a class="header" href="#ejection-charges-and-shear-pins">Ejection charges and shear pins</a></h2>
+<p>An <strong>Ejection charge</strong> is a part: add it from the parts bin to a body tube, typically on the bulkhead the joint’s gas pushes
+against. It is a planning tool: the flight, the deploy events and the recovery plan never read it, so a rocket flies the same
+with or without charges (only the charge’s few grams, the powder and its holder, count in mass and CG). Select a charge to
+see its calculator, the pins check, the flight load and the ground-test plan. It is a starting point for ground testing, never a
+substitute for it.</p>
+<ul>
+<li><strong>Joint</strong> is the end of its tube the charge fires: the joint a parachute packed in the tube opens, else the end at an avionics
+bay, else the nearer end; pick the other end if you like. The gas fills the tube from the joint (or from the end of a coupler
+that runs through it) to the nearest bulkhead, solid centering ring or coupler, else the tube’s far end.</li>
+<li><strong>Charge</strong> is the black powder (FFFFg). Left automatic it is the charge for the sizing: <code>mass = P V / (R T)</code> with the constants
+every published calculator uses (<code>R = 22.16 ft lbf/(lbm degR)</code>, <code>T = 3307 degR</code>, so <code>R T</code> is 219 J per gram). <strong>Size by</strong> is a
+target pressure (default 15 psi above ambient; hobby practice is 10 to 20) or the force the pins need times a margin
+(<code>(pins at their upper bound + the friction hold) x margin</code>, default 1.5). The force on the bulkhead is the pressure times
+the tube’s inner area; the chip on it is that over what the pins hold, and warns below 1.4: B. Fetter (<em>Using Black Powder for
+Parachute Deployment</em>, 2025) puts the margin that shears the pins in an energetic deployment about 40 % above the minimum.
+The grams are not scaled for altitude (the calculator is for pressure above ambient, as Fusion Space’s <em>Charge</em> is), but a
+charge that fires above 3 km warns: Fetter measured <em>less</em> pressure from black powder at altitude than at sea level, by more than
+his model. Add some charge and ground test. The packed gear is not taken out of the volume: the parachute and its blanket
+absorb much of the charge’s energy (Fetter), so test it packed as it will fly (<strong>Packing</strong>, a blanket or a piston, only
+changes the note).</li>
+<li>A <strong>Backup</strong> charge is sized <code>max(1.2 x primary, primary + 0.5 g)</code> (the NASA Student Launch teams’ convention), follows the
+pins and sizing of the joint’s primary charge, and is fired by the second altimeter.</li>
+<li><strong>Shear pins</strong>: a count and a type, with two strengths each. The pins must <em>hold</em> in flight: the lower bound is 9 600 psi on
+the thread’s minor area (2-56 nylon 31 lbf, 4-40 50 lbf, 6-32 75 lbf; Fetter’s Table 6-1). The charge must <em>break</em> the
+strongest plausible pins: the upper bound is Feretich’s 10 500 psi on the pitch-diameter area (46, 76 and 114 lbf), what sizing
+and the margin use. Measured pins scatter between and around them; a <em>Custom</em> strength is both bounds.</li>
+<li><strong>Fit and friction hold</strong>: how snug the joint’s coupler or shoulder sits (<em>Tight</em>, <em>Normal</em>, <em>Loose</em>, normal by default; a
+backup follows its primary). The fit gives the <strong>friction hold</strong> that keeps the joint shut without pins, as a taped friction
+fit does on a low flight (STAR’s <em>Tube Attachment</em> guide: friction fits for low and mid power, a layer of masking tape at a
+time): 20, 10 and 5 lbf for a tight, normal and loose fit. That is the model’s own estimate, in the 5 to 20 lbf range of a
+masking-tape fit; pull the joint with a scale and type the number over it, and a badge returns it to the fit’s. The friction
+hold adds to the pins in what the joint holds and in what the charge has to break.</li>
+<li><strong>Flight load</strong> (needs a flown rocket, flown here with the default launch): the peak force that tries to pull the joint apart
+before it opens, from the simulated flight, with its cause: drag separation (a heavy, slick nose on a draggy tail is pulled
+back by it), the trapped air of a bay with no vent holes (below), the <strong>burnout</strong> transient when the thrust stops (the ICLR wiki
+estimates half the mass times the drop in acceleration), the <strong>opening shock</strong> of an earlier canopy on what is on the far side
+of the joint (the descent model inflates the canopy over 0.2 to 1.5 s, so it is the deceleration it records times that mass),
+and the weight hanging below a canopy. <strong>Pins needed</strong> says what holds the peak load with a factor of two: when the friction
+hold alone does, <em>friction fit is enough (no shear pins)</em>; otherwise the pins that hold it together with the friction, at the
+pins’ lower bound, never fewer than two (they sit opposite each other so the joint does not cock).</li>
+<li><strong>Ground test</strong> lists the shots to fire at 70, 85, 100 and 115 % of the estimate, and keeps a small log of your shots (date,
+grams, pass or fail, note) in the document.</li>
+</ul>
+<h2 id="vent-holes"><a class="header" href="#vent-holes">Vent holes</a></h2>
+<p>A body tube or coupler has a <strong>Vent holes</strong> checkbox with a count and a diameter. The inspector suggests the usual port for an
+altimeter’s static pressure, a ¼ inch hole’s area per 100 in³ of bay (V. Knowles, vernk.com <em>Altimeter Port Sizing</em>) spread over
+at least three holes, and says whether the holes you have reach it. That rule is about the altimeter’s pressure lag, a
+different question from the load on the joint, which is worked out from the bay’s air: it is integrated along the flight through
+the holes (compressible orifice flow, discharge coefficient 0.62), and the over-pressure on the bulkhead before the joint opens
+is the trapped-air load, shown in the charge’s inspector with the fewest holes that keep it under half a psi.</p>
+<p>No bay is airtight: the joint’s fit leaks through its seam, the tape and the fastener holes. The model adds a leak area to the
+holes, a tenth of the joint’s circumference open with a gap of 0.03, 0.075 and 0.2 mm for a tight, normal and loose fit (the
+model’s own estimate, calibrated so that a normal fit leaves about 0.8 psi in a 5 litre bay in a Mach 1 climb), so a bay with
+no holes still bleeds on a slow climb and builds a load only on a fast one.</p>
+<p>Simulate’s <em>Recovery</em> card repeats it in one row per joint (the charge, the load and its cause, the pins needed). With no charge
+part the parachute’s inspector shows the calculator’s suggestion for the joint. In the 3D replay the charge, or the suggestion
+when there is none, gives the two sides of a joint a separation impulse: the adiabatic work of the gas over the length the
+coupler or shoulder is engaged in the bay, less the pins and the fit, of which a fifth goes into the sections’ motion (the rest
+heats the gas and the packed parachute), shared between the sides by their masses so that momentum is kept. It is purely visual.</p>
+<h2 id="what-the-simulation-does-with-it-and-does-not-yet"><a class="header" href="#what-the-simulation-does-with-it-and-does-not-yet">What the simulation does with it (and does not yet)</a></h2>
+<p>The model derives from these choices the sections of the airframe, their masses, profile and fin areas, and the list of bodies that
+fall together after each deploy event. <strong>The flight simulation does not yet fly those separate bodies.</strong> The descent is still the
+intact rocket under the deployed canopies’ drag area, with the airframe’s own drag faded out as the canopies fill. Flying the
+separated sections (tumble drag, drogueless descent) is planned: see
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a> and the
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/ROADMAP.md">roadmap</a>.</p>
+<p>Dropped stages are flown on their own, from the separation to the ground, and are drawn with their flight in Simulate.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="simulating-flights"><a class="header" href="#simulating-flights">Simulating flights</a></h1>
+<p>The <strong>Simulate</strong> screen has the flights list and launch conditions on the left, a strip of key numbers over one big view in the
+centre (<strong>Plots</strong>, <strong>Map</strong>, <strong>3D</strong> or <strong>Table</strong>), and the results on the right.</p>
+<h2 id="flights"><a class="header" href="#flights">Flights</a></h2>
+<p>A <strong>flight</strong> is a stored scenario: a name, a motor choice and launch conditions. Flights are saved in the <code>.bowshock</code> document
+(a new document has one, <code>Nominal</code>). Results are never saved; they are re-flown. A flight is flown against the rocket as it is when
+you press Run, and a result whose rocket or conditions have changed since is drawn faint (stale) until it is run again.</p>
+<ul>
+<li><strong>Run all</strong> (the top bar’s Simulate button, or <strong>F5</strong>) flies every flight on worker threads and shows each result as it lands.
+<strong>Run selected</strong> flies only the flights selected for editing.</li>
+<li>Click a flight to select it, <strong>Cmd/Ctrl-click</strong> toggles one and <strong>Shift-click</strong> selects a range (<strong>Cmd/Ctrl+A</strong> selects all). With
+several selected, the Conditions panel edits all of them at once: fields they agree on show the value, the others show a dash,
+and an edit sets that field on every selected flight as one undo step.</li>
+<li><strong>Compare</strong>: tick up to four flights to overlay them on every plot and turn the results into a comparison against the reference.
+A button flies every motor configuration of the rocket and compares them.</li>
+</ul>
+<h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
+<ul>
+<li><strong>Motor</strong>: any configuration of the rocket, or a motor you pick.</li>
+<li><strong>Launch</strong>: launch angle, rail length, delay, a <strong>Pad</strong> or <strong>Air start</strong> (start altitude and speed), and the <strong>Site</strong> (altitude,
+and latitude and longitude, which switch on Earth rotation). Built-in sites are FAR (Mojave, CA), Spaceport America (NM) and the
+Black Rock Desert (NV).</li>
+<li><strong>Atmosphere</strong>: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing <strong>field
+radius</strong> to judge landings against.</li>
+<li><strong>Wind</strong>: a constant ground wind (speed and the direction it blows from), a <strong>wind profile</strong> of layers by altitude (add levels by
+hand, or fill them with a power law), and <strong>Turbulence</strong> (Off, Low, Med, High gusts).</li>
+<li><strong>Wind forecast</strong>: for a site with a location, <strong>Fetch</strong> loads the hourly forecast from the Open-Meteo API (no key; data under
+CC BY 4.0) for a launch date and hour: the 10 m wind as the ground wind, the winds on 14 pressure levels (about 1000 down to
+200 hPa) as the profile, and optionally the 2 m temperature. Besides this and the ThrustCurve.org motor search and downloads (and, with CFD, remote
+compute over SSH), the app works offline.</li>
+<li><strong>Drag</strong>: <strong>Extended</strong> (the Analyze engineering model) or, when CFD is switched on, <strong>CFD table</strong> (a solved table stored in the
+document).</li>
+</ul>
+<h2 id="reading-a-result"><a class="header" href="#reading-a-result">Reading a result</a></h2>
+<p>Every quantity a flight records is a plot source (position, velocity, acceleration, aerodynamics, forces, mass and balance,
+atmosphere, recovery). Each panel’s title opens a searchable menu of them; <em>+ series</em> overlays another source of the same unit;
+panels can be added, removed and moved. Layout presets are Flight profile, Aerodynamics, Forces, Stability, Roll and Custom; the
+layout is stored in the document. Drag a band on a plot to zoom (<strong>Enter</strong> zooms, <strong>Esc</strong> steps back).</p>
+<p>The right panel has the numbers (apogee, time to apogee, maximum velocity, Mach and acceleration, rail exit, stability off the rail,
+descent rate, landing, flight time, spin and its crossing of the pitch frequency, the optimum ejection delay). The <strong>Map</strong> view is
+the ground track at full size, sharing the plots’ crosshair: pointing at a result moves it to the moment it happened. Dropped
+stages are flown on their own and drawn dashed from the separation; the <em>Separated bodies</em> checkbox hides them. The Recovery card
+has an <em>Eject</em> row for each joint that opened: its charge, and a chip saying whether the pins hold the load the flight put on the
+joint and the charge breaks them (see <a href="#ejection-charge-and-shear-pins">Recovery</a>); in the 3D replay the charge parts the
+two sides.</p>
+<p>The Map’s <em>Run dispersion</em> button runs the <a href="#dispersion">Monte Carlo</a> for the flight the map shows (the reference when
+several are ticked) and draws where its landings scatter, with a 95 % ellipse for it and for each body it releases. A spinner turns
+while it runs. If that flight’s result is stale, it is flown again with the study, since a study is drawn only around the run it
+varies.</p>
+<p>When the flight’s site has a latitude and longitude, the Map and the <strong>3D</strong> replay’s ground show its satellite imagery: USGS
+aerial imagery in the United States, Sentinel-2 cloudless by EOX elsewhere (and where USGS has none), credited under the view. The
+3D ground is sharpest round the pad and coarser farther out, and turns back into the drawn farmland beyond. Tiles download in the
+background and are kept on your computer, so a site you have seen also shows offline; where a tile cannot be had, the plain
+ground shows instead and a line under the view says so. <strong>Preferences &gt; Appearance &gt; Satellite imagery</strong> turns it off, and
+<strong>Preferences &gt; Storage</strong> clears the downloaded tiles.</p>
+<p>With a latitude and longitude the flight also lands on the site’s <strong>terrain</strong>: everything that comes down (the rocket, dropped
+stages, released bodies, every dispersion run) lands where it meets the ground, so a landing on a hillside comes sooner and nearer,
+one into a valley later and farther. Altitudes stay measured from the pad: apogee, the wind profile and altitude deployments (as
+in OpenRocket). The elevation comes from the AWS Terrain Tiles (USGS 3DEP in the United States, SRTM and others elsewhere),
+downloaded and kept like the imagery, out to 64 km from the pad. The 3D replay draws the same ground, with the imagery on it, and
+its pieces come to rest on it. Until a site’s terrain has arrived its flights fly over flat ground and the result says <em>flat
+ground</em>; when it arrives they go stale, to be run again. <strong>From terrain</strong>, under Site altitude, sets the site altitude to the
+terrain’s height at the pad. <strong>Preferences &gt; Appearance &gt; Terrain</strong> turns it off. The Map does not shade the terrain.</p>
+<h2 id="what-the-flight-model-is"><a class="header" href="#what-the-flight-model-is">What the flight model is</a></h2>
+<p>Barrowman aerodynamics with a component drag build-up, thrust from the motor’s curve, and by default a rigid body with pitch, yaw
+and roll dynamics (a 3-DOF point mass is available in the library), integrated with RK4. Descent is under the deployed
+canopies’ drag area. See <a href="#recovery">Recovery</a> for what is not modelled yet.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="analysis"><a class="header" href="#analysis">Analysis</a></h1>
+<p>The <strong>Analyze</strong> screen has the analyses list, the method and conditions on the left, linked plots in the centre and the values at
+the cursor on the right. A change to the rocket, the analysis, the method or a condition recomputes in the background; the plots
+share one crosshair.</p>
+<h2 id="the-analyses"><a class="header" href="#the-analyses">The analyses</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Analysis</th><th>Shows</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Aerodynamics</strong></td><td>static margin, CP and CG, drag against Mach</td><td>the margin uses the liftoff CG, or the burnout CG with the <em>burnout</em> option</td></tr>
+<tr><td><strong>Stability</strong></td><td>static margin, CP and CG, normal force against angle of attack</td><td>at one fixed Mach; the largest angle is a condition</td></tr>
+<tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, stacked by source: skin friction, pressure, base, fins (and the rest)</td><td></td></tr>
+<tr><td><strong>Fin flutter</strong></td><td>the flutter margin along the flight</td><td>Martin (NACA TN 4197) in the form of Bennett (2023), for each fin set’s own stock; the lowest ratio decides. The inspector’s flutter chip uses the same numbers</td></tr>
+<tr><td><strong>Dispersion</strong></td><td>landing scatter and apogee spread of a Monte Carlo of flights</td><td>see below</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="method"><a class="header" href="#method">Method</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Method</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Barrowman</strong></td><td>Barrowman (1967) linear normal force and CP at zero angle of attack, with a component drag build-up (Niskanen 2009); the angle of attack is ignored</td></tr>
+<tr><td><strong>Extended</strong></td><td>Barrowman plus body lift and induced drag at the set angle of attack</td></tr>
+<tr><td><strong>CFD table</strong></td><td>a solved table (experimental; needs a build with <code>--features cfd</code> and Preferences &gt; Experimental &gt; CFD): see <a href="#cfd-experimental">CFD</a></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="conditions-1"><a class="header" href="#conditions-1">Conditions</a></h2>
+<p>The Mach range of the sweeps, the angle of attack, the altitude (it sets the Reynolds number), the fixed Mach and largest angle of
+the angle sweep, the burnout-CG option, and a <strong>finish</strong> that overrides every part’s surface finish (As built, Rough, Unfinished,
+Regular paint, Smooth paint, Polished, each with its roughness in micrometres).</p>
+<h2 id="comparing"><a class="header" href="#comparing">Comparing</a></h2>
+<p><em>Compare</em> overlays another method, or a CSV exported from another tool: OpenRocket (its simulation export, or its drag and
+stability lookup tables) and RASAero II (its Aero Plots CSV export). Columns are found by header name and unit suffixes are
+honoured; a delimiter of comma, semicolon or tab is detected. The measured differences against OpenRocket are in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>.</p>
+<h2 id="dispersion"><a class="header" href="#dispersion">Dispersion</a></h2>
+<p>A Monte Carlo of <strong>50, 100 or 200</strong> flights of the current configuration around a mean wind (a condition). Each run draws a wind
+speed (1 m/s standard deviation), wind direction (10 degrees), launch rail tilt (1 degree), thrust (3 %), drag coefficient (5 %)
+and dry mass (2 %). The results are the landing scatter and the apogee, maximum speed and flight-time spreads. The one-sigma
+values are fixed in the app (the library’s <code>Dispersion</code> type takes any). The descent-phase inputs a real study would also vary
+(canopy Cd, the shape of the wind profile) are not varied yet; see
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
+<p>The Simulate screen has a <em>Run dispersion</em> button that runs a Monte Carlo for a flight from there.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="cfd-experimental"><a class="header" href="#cfd-experimental">CFD (experimental)</a></h1>
+<p>Bowshock can replace its engineering drag model with a table solved by CFD. <strong>This is experimental</strong>: it is off in a normal build,
+its numbers have known limits (<a href="#validation-1">Validation</a>), and it is expected to change while the underlying solver
+matures.</p>
+<h2 id="switching-it-on"><a class="header" href="#switching-it-on">Switching it on</a></h2>
+<p>CFD has two switches, and both must be on:</p>
+<ol>
+<li>
+<p><strong>Build with the <code>cfd</code> cargo feature</strong>, which compiles in the GPU solver (Luma, through wgpu), remote compute and the flow viewer:</p>
+<pre><code class="language-sh">cargo run --release -p bowshock --features cfd
+</code></pre>
+<p>A plain build has no GPU stack and no CFD screens.</p>
+</li>
+<li>
+<p><strong>Tick Preferences &gt; Experimental &gt; CFD.</strong> Until then the CFD controls stay hidden, even in a build that has the feature. (For a
+headless run, set <code>BOWSHOCK_EXPERIMENTAL_CFD=1</code>.)</p>
+</li>
+</ol>
+<p>Documents that hold CFD tables load and save unchanged either way, and the readout’s uncertainty bands keep working from a stored table
+in a build without CFD.</p>
+<h2 id="what-it-computes"><a class="header" href="#what-it-computes">What it computes</a></h2>
+<p>Choosing the <strong>CFD table</strong> method on Analyze (and <strong>CFD table</strong> as the drag source on Simulate) solves, off the UI thread and one
+Mach number at a time:</p>
+<ul>
+<li>the zero-incidence drag at each Mach node (axisymmetric RANS, k-omega SST, fully turbulent), and</li>
+<li>unless the Conditions turn <em>angles</em> off, the normal force and centre of pressure at an angle of attack at sparser stability nodes
+(the 3D Euler solver).</li>
+</ul>
+<p>The result is stored in the document as a table (a cache: not an edit, not in undo). Fins are an empirical add-on to the body solve,
+not part of the flow. What the mapping from your rocket could not solve as drawn (elliptical noses, freeform fins, fin sets beyond the
+first, lugs and rail buttons, which come from the build-up method) is listed under the table’s provenance line. Geometry the solver
+cannot take at all (pods, steps in diameter, no nose cone) is refused with the reason.</p>
+<p>The buttons: <strong>Quick</strong> (a draft grid) and <strong>Refine</strong> (a finer grid than the default), <strong>Re-solve</strong> (primary while the stored table is stale, that is, the
+rocket changed after it was solved), <strong>Cancel</strong> and <strong>Discard</strong>. While a solve runs the plots are replaced by the solve screen:
+progress, the curve filling in, and the point in flight with its monitor trace.</p>
+<p><strong>Flow field</strong> opens the flow viewer for a solved table: a meridian plane or a 3D scene, with Mach, pressure coefficient and
+schlieren views. Export buttons write <strong>CSV</strong> and <strong>OpenRocket CFD</strong> lookup tables (<a href="#import-and-export">Import and export</a>).</p>
+<h2 id="where-it-runs"><a class="header" href="#where-it-runs">Where it runs</a></h2>
+<p><strong>Preferences &gt; Compute</strong> (listed while CFD is on) lists the machines that solve: this computer and any remote GPU machine you add
+over SSH, each with a switch and a connection test. Solves use one machine or share the work: every machine that is on takes the next
+Mach number when it is free. The remote machine runs the <code>bowshock-worker</code> process, which the app provisions on first use.
+Without a usable GPU the solver falls back to the CPU, which is much slower.</p>
+<h2 id="status"><a class="header" href="#status">Status</a></h2>
+<p>The solver itself is the library <a href="#the-bowshock-core-library"><code>bowshock-core</code></a> (and <code>bowshock-cfd</code> under it). It runs on Luma, which this
+project pins to a git revision; maturing the CFD path is tracked in the <a href="https://github.com/Sandvoxel/bowshock/blob/main/ROADMAP.md">roadmap</a>
+and is waiting on Luma. Treat every CFD number as a cross-check on the engineering model, not a replacement for it.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="import-and-export"><a class="header" href="#import-and-export">Import and export</a></h1>
+<h2 id="file-formats"><a class="header" href="#file-formats">File formats</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Extension</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr><td><code>.bowshock</code></td><td>a rocket document: parts, materials, configurations, recovery plan, stored flights, plot layouts, stored CFD tables. Binary: the <code>BOWSHOCK</code> magic, a version number, then deflated CBOR</td></tr>
+<tr><td><code>.bowasm</code></td><td>one assembly (a bay, a stage, a fin set) in the assemblies library: <a href="#assemblies-and-the-library">Assemblies and the library</a></td></tr>
+<tr><td><code>.ork</code></td><td>an OpenRocket design, read only (import)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="importing-an-openrocket-design"><a class="header" href="#importing-an-openrocket-design">Importing an OpenRocket design</a></h2>
+<p><strong>File &gt; Import OpenRocket (.ork)…</strong>, <code>bowshock design.ork</code>, or opening an <code>.ork</code> with <strong>File &gt; Open</strong> loads the design as a
+new unsaved rocket. From a terminal, <code>bowshock import &lt;file.ork&gt; &lt;out.bowshock&gt;</code> converts it without opening the app.</p>
+<p>The importer reads the ZIP, bare XML and gzip forms of <code>.ork</code>. Stages are concatenated into one stack (the document derives its
+stages from the motor mounts); stage separation and ignition events become configuration events; recovery gear, avionics bays and
+mass components are placed where OpenRocket puts them. <strong>Everything the document model cannot express becomes a warning</strong>, listed
+when the design is imported (on stderr for <code>bowshock import</code>), so nothing is dropped silently. The command-line form also lists the
+motors the design uses and whether each is in the bundled database or in your motors folder. Thrust curves stored in the file are
+registered before the ThrustCurve.org lookup, so they are never fetched.</p>
+<p>The measured differences between Bowshock and OpenRocket on the same designs are in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>.</p>
+<h2 id="importing-assemblies"><a class="header" href="#importing-assemblies">Importing assemblies</a></h2>
+<p><strong>File &gt; Import assemblies…</strong> adds <code>.bowasm</code> files to the library.</p>
+<h2 id="exports"><a class="header" href="#exports">Exports</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Menu item</th><th>Writes</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Export 3D model…</strong></td><td>OBJ or binary STL of the rocket (millimetres), with an option to include the internal parts</td></tr>
+<tr><td><strong>Export image…</strong></td><td>a PNG render of the viewport at 1920x1080, 2560x1440, 3840x2160 or a custom size, optionally with a transparent background</td></tr>
+<tr><td><strong>Print / export PDF…</strong> (<strong>Ctrl/Cmd+P</strong>)</td><td>a PDF: the parts list and design report (side view with CG and CP, the summary and configuration tables, the flights, the health warnings) and the full-size templates</td></tr>
+<tr><td>Analyze: <strong>CSV</strong></td><td>the computed curves of the current analysis</td></tr>
+<tr><td>Analyze: <strong>OpenRocket CFD</strong></td><td>with CFD on and a table solved: aerodynamic lookup tables (drag <code>Mach,AoA,Cd</code>, stability <code>Mach,AoA,Cn,Cm,Cp</code>) for OpenRocket’s <em>Aerodynamic data</em> option</td></tr>
+</tbody>
+</table>
+</div>
+<p>The templates are fin outlines, centering rings and bulkheads, flat patterns of cones and transitions, and a strip that marks where
+the fins go around a tube. They are drawn at 1:1; a drawing larger than a page is tiled with a 10 mm overlap, and every page carries
+a 25 mm and a 1 in square so the print can be checked with a ruler (print at 100 %, no scaling). The PDF is built on a worker
+thread because the report flies every flight of the document fresh.</p>
+<p>The Analyze <strong>RASAero .CDX1</strong> button is present but disabled (the app says why on hover). RASAero II and OpenRocket CSV files can
+be loaded the other way, as comparison overlays (<a href="#comparing">Analysis</a>).</p>
+<h2 id="where-your-data-lives"><a class="header" href="#where-your-data-lives">Where your data lives</a></h2>
+<p>Per-user files are under <code>~/.config/bowshock/</code> (the app reads <code>$HOME</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Path</th><th>Holds</th><th>Override</th></tr>
+</thead>
+<tbody>
+<tr><td><code>settings.json</code></td><td><a href="#preferences">Preferences</a></td><td><code>BOWSHOCK_SETTINGS_FILE</code></td></tr>
+<tr><td><code>recent.txt</code></td><td>the recent-files list</td><td><code>BOWSHOCK_RECENT_FILE</code></td></tr>
+<tr><td><code>motors/</code></td><td>motors downloaded from ThrustCurve.org, and any <code>.eng</code> files you put there</td><td><code>BOWSHOCK_MOTORS_DIR</code></td></tr>
+<tr><td><code>assemblies/</code></td><td>the assemblies library</td><td><code>BOWSHOCK_ASSEMBLIES_DIR</code></td></tr>
+<tr><td><code>presets/</code></td><td>your part presets</td><td><code>BOWSHOCK_PRESETS_DIR</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>BOWSHOCK_THRUSTCURVE_API</code> points the ThrustCurve.org client at another endpoint. A headless <code>bowshock drive</code> run keeps no
+settings and no assemblies library unless the matching variable names one, so scripts see the same defaults on every machine.
+<strong>Preferences &gt; Storage</strong> shows these places and their sizes.</p>
+<p>The app works offline except for the ThrustCurve.org motor search and downloads, the Open-Meteo wind forecast, and (with CFD) remote
+compute over SSH.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="preferences"><a class="header" href="#preferences">Preferences</a></h1>
+<p><strong>Edit &gt; Preferences…</strong> (<strong>Ctrl/Cmd+,</strong>, or the top bar’s Preferences button) opens one window with a list of sections. Every
+control applies at once and is kept for you, not in the document (in <code>~/.config/bowshock/settings.json</code>,
+<a href="#where-your-data-lives">Import and export</a>). Esc closes it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Section</th><th>What it sets</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Appearance</strong></td><td>the theme, Dark or Light, and whether the Simulate map and 3D replay show <a href="#reading-a-result">satellite imagery</a> of the launch site and its flights land on its terrain</td></tr>
+<tr><td><strong>Editor</strong></td><td>how parts are placed from the parts bin: <strong>Drag and drop</strong>, or <strong>Click to place</strong> (click a part, then click where it goes)</td></tr>
+<tr><td><strong>Units</strong></td><td>the display unit set: a preset (mm / g / s is the default; also cm / g / s, m / kg / s, in / oz / s and ft / lb / s) or a custom choice per kind of quantity (lengths, masses, velocities, …). Documents are always stored in SI; only the display changes</td></tr>
+<tr><td><strong>Storage</strong></td><td>where the settings, the downloaded motors and the caches live, how big each is, <strong>Open folder</strong> for each, and <strong>Clear</strong> for the caches (the downloaded motors, the satellite imagery and, with CFD, the GPU kernel cache). Clearing a cache never touches your rockets or settings</td></tr>
+<tr><td><strong>Compute</strong></td><td>(build with <code>--features cfd</code>, listed while CFD is on) which machines run CFD solves: <a href="#cfd-experimental">CFD</a></td></tr>
+<tr><td><strong>Experimental</strong></td><td>(build with <code>--features cfd</code>) the CFD switch</td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="keyboard-shortcuts"><a class="header" href="#keyboard-shortcuts">Keyboard shortcuts</a></h1>
+<p><strong>Cmd</strong> on macOS is <strong>Ctrl</strong> elsewhere. Shortcuts are also shown beside the entries of the File, Edit and View menus.</p>
+<h2 id="everywhere"><a class="header" href="#everywhere">Everywhere</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+N / Cmd+O / Cmd+S / Shift+Cmd+S</td><td>New, Open, Save, Save as</td></tr>
+<tr><td>Cmd+E</td><td>Open the example rocket</td></tr>
+<tr><td>Cmd+P</td><td>Print / export PDF</td></tr>
+<tr><td>Cmd+Z, Shift+Cmd+Z or Cmd+Y</td><td>Undo, Redo</td></tr>
+<tr><td>Cmd+G / Shift+Cmd+G</td><td>Group the selection into an assembly, Ungroup</td></tr>
+<tr><td>Cmd+L</td><td>New configuration (opens the motor chooser)</td></tr>
+<tr><td>Cmd+,</td><td>Preferences</td></tr>
+<tr><td>F2</td><td>Rename</td></tr>
+<tr><td>Delete or Backspace</td><td>Delete the selection (on Build, when no text field has focus)</td></tr>
+<tr><td>F5</td><td>Run all flights</td></tr>
+<tr><td>Esc</td><td>Cancel: close a menu or dialog, drop a part in hand, clear a multi-selection, leave a focused part or the exploded view</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="motor-chooser"><a class="header" href="#motor-chooser">Motor chooser</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Type</td><td>search motors (the keyboard goes to the search field)</td></tr>
+<tr><td>↑ ↓, PgUp PgDn, Home End</td><td>move the highlighted motor</td></tr>
+<tr><td>Enter, or a double click on a row</td><td>use the highlighted motor (add the configuration, or apply the edit)</td></tr>
+<tr><td>P</td><td>pin the highlighted motor to compare (up to three), again to unpin</td></tr>
+<tr><td>Esc</td><td>cancel</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="build"><a class="header" href="#build">Build</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Tab</td><td>fold both side columns away for a full-screen viewport</td></tr>
+<tr><td>1, 2, 3, 4 (viewport)</td><td>Solid, Cutaway, X-ray, Exploded inside view. With the pointer over the parts bin, 1 to 7 pick a bin category instead</td></tr>
+<tr><td>/</td><td>search the parts bin</td></tr>
+<tr><td>X, Shift+X</td><td>cycle the symmetry count of the part in hand (forward, back)</td></tr>
+<tr><td>L</td><td>collapse or expand Station Lanes</td></tr>
+<tr><td>M</td><td>pin or unpin the mass lane</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>add to or toggle the selection in the viewport and in Station Lanes</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="simulate"><a class="header" href="#simulate">Simulate</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+A</td><td>select every flight</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>select a range, toggle one flight</td></tr>
+<tr><td>Enter</td><td>zoom a plot to the dragged band (Esc steps back)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="analyze"><a class="header" href="#analyze">Analyze</a></h2>
+<p>Plots take the same band zoom: drag a band, <strong>Enter</strong> zooms, <strong>Esc</strong> steps back.</p>
+<p>In the CFD flow viewer, <code>F</code> or a double click frames the scene.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="faq-and-troubleshooting"><a class="header" href="#faq-and-troubleshooting">FAQ and troubleshooting</a></h1>
+<h2 id="where-are-my-settings-motors-and-assemblies"><a class="header" href="#where-are-my-settings-motors-and-assemblies">Where are my settings, motors and assemblies?</a></h2>
+<p>Under <code>~/.config/bowshock/</code>; <strong>Preferences &gt; Storage</strong> opens each folder. See
+<a href="#where-your-data-lives">Import and export</a>.</p>
+<h2 id="a-motor-in-my-imported-design-is-not-found"><a class="header" href="#a-motor-in-my-imported-design-is-not-found">A motor in my imported design is not found</a></h2>
+<p><code>bowshock import</code> and the import warnings list each motor and whether the bundled database or your motors folder has it. The app
+looks up missing motors on ThrustCurve.org when a document loads (exactly one match is accepted), so offline you can drop the motor’s
+<code>.eng</code> file in <code>~/.config/bowshock/motors/</code>.</p>
+<h2 id="the-cfd-controls-are-missing"><a class="header" href="#the-cfd-controls-are-missing">The CFD controls are missing</a></h2>
+<p>You need both a build with <code>--features cfd</code> and <strong>Preferences &gt; Experimental &gt; CFD</strong> ticked: <a href="#cfd-experimental">CFD</a>.</p>
+<h2 id="a-flight-result-looks-faint"><a class="header" href="#a-flight-result-looks-faint">A flight result looks faint</a></h2>
+<p>It is stale: the rocket or the flight’s conditions changed since it was flown. Run it again (<strong>F5</strong>).</p>
+<h2 id="landing-drift-or-descent-looks-too-simple"><a class="header" href="#landing-drift-or-descent-looks-too-simple">Landing drift or descent looks too simple</a></h2>
+<p>Descent and drift modelling is simpler than ascent. The known gaps and a plan are in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
+<h2 id="the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver"><a class="header" href="#the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver">The app or a CFD run hangs at exit on Linux with an NVIDIA driver</a></h2>
+<p>A driver bug seen with a process that used the GPU; the results are already written. See the
+<a href="#the-program-hangs-or-crashes-when-it-exits">library FAQ</a>.</p>
+<h2 id="questions-about-the-bowshock-core-library"><a class="header" href="#questions-about-the-bowshock-core-library">Questions about the <code>bowshock-core</code> library</a></h2>
+<p><a href="#faq-and-troubleshooting-1">Library FAQ</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="the-bowshock-core-library"><a class="header" href="#the-bowshock-core-library">The bowshock-core library</a></h1>
+<p><code>bowshock-core</code> is the CFD drag library underneath the Bowshock app. The app’s <strong>CFD table</strong> method (experimental, behind the
+<code>cfd</code> cargo feature) calls it; you can also call it from your own Rust code, which is what this part of the guide is for. If you
+want to design and fly rockets, read the <a href="#getting-started">user guide</a> instead.</p>
+<p><code>bowshock-core</code> computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
 from Mach 0.1 to 3. You describe the body in metres, optionally add fins, flight conditions and a
 motor, and get one drag coefficient per Mach number, split into</p>
 <ul>
@@ -193,7 +848,8 @@ motor, and get one drag coefficient per Mach number, split into</p>
 <a href="https://github.com/flipnoteman/Luma">Luma</a> (wgpu, Vulkan) and falls back to the CPU when no GPU is
 available. All of it is reached through a small Rust API: <a href="#the-body"><code>BodySpec</code></a> describes the body,
 <a href="#mach-sweeps"><code>Analysis</code></a> is a builder that you configure and run, and <a href="#results"><code>Polar</code></a> is the
-result. There is no command-line tool and no file format; the guide is written for Rust
+result. The library has no command-line tool and no file format of its own (documents, motors and flights are the
+app’s business: see <a href="https://github.com/Sandvoxel/bowshock/tree/main/crates/bowshock-model"><code>bowshock-model</code></a>); this part of the guide is written for Rust
 programmers who call the crate from their own code. The
 <a href="api/bowshock_core/index.html">API reference</a> lists every item.</p>
 <h2 id="limits"><a class="header" href="#limits">Limits</a></h2>
@@ -221,15 +877,15 @@ as qualitative.</li>
 <li><strong>Inviscid base drag is a correlation.</strong> The Euler equations give no physical base pressure,
 so Euler analyses add a Mach-only free-flight correlation.</li>
 </ul>
-<p>3-D CFD with resolved fins and angle of attack is planned.</p>
-<h2 id="where-to-go"><a class="header" href="#where-to-go">Where to go</a></h2>
+<p>The 3D Euler solver (angle of attack, resolved fins) exists in <code>bowshock-cfd</code> and is reachable through <code>Condition::new(mach, alpha_deg)</code>; the app uses it for its CFD table.</p>
+<h2 id="where-to-go-1"><a class="header" href="#where-to-go-1">Where to go</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>If you want to</th><th>Read</th></tr>
 </thead>
 <tbody>
-<tr><td>add the crate and run a first analysis</td><td><a href="#getting-started">Getting started</a></td></tr>
+<tr><td>add the crate and run a first analysis</td><td><a href="#getting-started-1">Getting started</a></td></tr>
 <tr><td>describe your rocket</td><td><a href="#the-body">The body</a>, <a href="#fins">Fins</a></td></tr>
 <tr><td>set altitude or wind-tunnel conditions</td><td><a href="#flight-conditions">Flight conditions</a></td></tr>
 <tr><td>choose resolution, backend, Euler or RANS</td><td><a href="#mach-sweeps">Mach sweeps</a></td></tr>
@@ -241,7 +897,7 @@ so Euler analyses add a Mach-only free-flight correlation.</li>
 </table>
 </div>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
+<h1 id="getting-started-1"><a class="header" href="#getting-started-1">Getting started</a></h1>
 <h2 id="add-the-crate"><a class="header" href="#add-the-crate">Add the crate</a></h2>
 <p>bowshock is used from git:</p>
 <pre><code class="language-toml">[dependencies]
@@ -540,7 +1196,7 @@ Fins also need an analysis built from a dimensional <code>BodySpec</code> (<code
 <code>Drag::total</code> includes them:</p>
 <pre><code class="language-text">total = forebody_pressure + friction + base + fins.friction + fins.pressure
 </code></pre>
-<h2 id="method"><a class="header" href="#method">Method</a></h2>
+<h2 id="method-1"><a class="header" href="#method-1">Method</a></h2>
 <p>Notation: <code>N</code> fin count, <code>c_r</code>, <code>c_t</code> root and tip chord, <code>t</code> thickness, <code>b</code> span, <code>M</code> Mach
 number, <code>A_ref = pi d_ref^2 / 4</code> the reference area (<code>d_ref</code> the <a href="#reference-diameter-and-reference-area">reference diameter</a>).</p>
 <pre><code class="language-text">A_fin   = b (c_r + c_t) / 2                      planform area of one fin
@@ -1127,7 +1783,7 @@ fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
 <tr><td><code>drag</code></td><td>the <a href="#drag"><code>Drag</code></a> coefficients</td></tr>
 <tr><td><code>detail</code></td><td>the <a href="#pointdetail"><code>PointDetail</code></a> solver summary</td></tr>
 <tr><td><code>quality</code></td><td><a href="#quality"><code>Quality</code></a> of the point</td></tr>
-<tr><td><code>warnings</code></td><td><a href="#warnings"><code>Warning</code></a>s: conditions that make the point less reliable than its quality suggests</td></tr>
+<tr><td><code>warnings</code></td><td><a href="#warnings-1"><code>Warning</code></a>s: conditions that make the point less reliable than its quality suggests</td></tr>
 <tr><td><code>cd_uncertainty</code></td><td><code>Some(d)</code>, <code>d</code> the absolute difference of the total drag to the neighbouring grid level, with <code>estimate_uncertainty(true)</code>; else <code>None</code></td></tr>
 <tr><td><code>field</code></td><td><code>Some(</code><a href="#field"><code>Field</code></a><code>)</code>, the final flow field of a zero-incidence point, with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
 <tr><td><code>field3</code></td><td><code>Some(Field3)</code>, the final flow field of a point at an angle of attack (3D, metres), with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
@@ -1210,7 +1866,7 @@ body surface. <code>x</code> and <code>r</code> are at the face centre. Use it t
 </tbody>
 </table>
 </div>
-<h2 id="warnings"><a class="header" href="#warnings">Warnings</a></h2>
+<h2 id="warnings-1"><a class="header" href="#warnings-1">Warnings</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1559,7 +2215,7 @@ the mean of the cycle.</p>
 <p>The GPU runner applies the CPU stop rules to the same residual and drag history, and the totals agree
 within 1e-5.</p>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="faq-and-troubleshooting"><a class="header" href="#faq-and-troubleshooting">FAQ and troubleshooting</a></h1>
+<h1 id="faq-and-troubleshooting-1"><a class="header" href="#faq-and-troubleshooting-1">FAQ and troubleshooting</a></h1>
 <h2 id="the-program-hangs-or-crashes-when-it-exits"><a class="header" href="#the-program-hangs-or-crashes-when-it-exits">The program hangs or crashes when it exits</a></h2>
 <p>On NVIDIA’s Linux driver (seen on 615.71.09) a process that used the GPU can hang at exit (100 %
 CPU in <code>libnvidia-gpucomp</code>) or abort with <code>free(): chunks in smallbin corrupted</code>, while the
@@ -1598,7 +2254,7 @@ unreliable. A cap set with <code>max_iterations</code> for a smoke test produces
 See <a href="#quality">Results</a>.</p>
 <h2 id="a-mach-number-near-1-gives-a-wiggly-curve"><a class="header" href="#a-mach-number-near-1-gives-a-wiggly-curve">A Mach number near 1 gives a wiggly curve</a></h2>
 <p>Transonic drag changes quickly with Mach number, and with a sharp shoulder corner it also depends
-on the grid (<a href="#warnings"><code>Warning::SharpCornerTransonic</code></a>). Use a finer Mach spacing near
+on the grid (<a href="#warnings-1"><code>Warning::SharpCornerTransonic</code></a>). Use a finer Mach spacing near
 the drag rise (for example every 0.02 to 0.05), and compare two resolutions with
 <code>estimate_uncertainty(true)</code>. Residuals at transonic Mach numbers stall 3 to 4 orders down; those
 points end <code>Stationary</code> when the drag is steady.</p>
@@ -1607,8 +2263,10 @@ points end <code>Stationary</code> when the drag is steady.</p>
 <code>fins.count</code>, <code>motor.exit_diameter</code>). See <a href="#validation-rules">The body</a>,
 <a href="#validation">Fins</a> and <a href="#motorspec">Motor-on base flow</a> for the rules.</p>
 <h2 id="can-i-get-lift-angle-of-attack-or-3-d-effects"><a class="header" href="#can-i-get-lift-angle-of-attack-or-3-d-effects">Can I get lift, angle of attack or 3-D effects?</a></h2>
-<p>No: the analysis is axisymmetric and zero-lift. 3-D CFD with resolved fins and angle of attack is
-planned.</p>
+<p>Not from the zero-lift <code>run(&amp;[..])</code> sweeps, which are axisymmetric. For an angle of attack use <code>Condition::new(mach, alpha_deg)</code>,
+which runs the 3D Euler solver (normal force and centre of pressure, no drag; see <a href="#results">Results</a>). The 3D solver can
+resolve fins as solid boxes in the grid (see the “3D Euler solver” part of <code>crates/bowshock-cfd/README.md</code>); the Bowshock app’s
+Analyze screen drives it through the experimental <strong>CFD table</strong> method. For the engineering models (Barrowman, extended, flights) use <code>bowshock-sim</code>.</p>
 
                     </main>
 

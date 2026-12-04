@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Motor-on base flow - The bowshock Guide</title>
+        <title>Building a rocket - The bowshock Guide</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="User guide for bowshock, zero-lift drag of axisymmetric rockets in Rust, on the GPU">
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4be74b15.js";
+            window.path_to_searchindex_js = "searchindex-67d31398.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-98b8035d.js"></script>
+        <script src="toc-c7dc1d9c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -147,7 +147,7 @@
                         <a href="https://github.com/Sandvoxel/bowshock" title="Git repository" aria-label="Git repository">
                             <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
-                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/motor.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                        <a href="https://github.com/Sandvoxel/bowshock/edit/main/guide/src/building.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
                             <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
                         </a>
 
@@ -181,166 +181,119 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="motor-on-base-flow"><a class="header" href="#motor-on-base-flow">Motor-on base flow</a></h1>
-<p>With the motor running, the base of the rocket is not a dead-air wake: the exhaust jet leaves the
-nozzle exit in the centre of the base and the annulus around it sees the jet’s influence. bowshock
-models this by solving the jet as part of the base flow. Power-off and power-on drag are two
-analyses of the same body.</p>
-<h2 id="motorspec"><a class="header" href="#motorspec">MotorSpec</a></h2>
-<pre><code class="language-rust">use bowshock_core::MotorSpec;
-
-let motor = MotorSpec {
-    exit_diameter: 0.06,
-    exit_mach: 2.5,
-    exit_pressure_pa: 101_325.0,
-    total_temperature_k: 1500.0,
-};
-motor.validate(0.08).unwrap(); // base diameter 0.08 m</code></pre>
+                        <h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
+<p>The <strong>Build</strong> screen has four panes: the parts bin (left), the 3D viewport, Station Lanes (an upright column beside the
+viewport) and the inspector (right). <strong>Tab</strong> folds both side columns away for a full-screen viewport.</p>
+<h2 id="the-parts-bin"><a class="header" href="#the-parts-bin">The parts bin</a></h2>
+<p>The bin has seven categories, also reachable with the keys <strong>1</strong> to <strong>7</strong> while the pointer is over the bin:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Field</th><th>Unit</th><th>Rule</th></tr>
+<tr><th>Category</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td><code>exit_diameter</code></td><td>m</td><td>finite, &gt; 0, at most 0.95 of the base diameter</td></tr>
-<tr><td><code>exit_mach</code></td><td>-</td><td>in [1, 5] (the jet leaves the nozzle supersonic)</td></tr>
-<tr><td><code>exit_pressure_pa</code></td><td>Pa</td><td>static pressure at the exit; finite and &gt; 0</td></tr>
-<tr><td><code>total_temperature_k</code></td><td>K</td><td>total temperature of the jet, in [200, 4000]</td></tr>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, couplers</td></tr>
+<tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
+<tr><td>Internal</td><td>inner tubes, rings, bulkheads</td></tr>
+<tr><td>Recovery</td><td>parachutes, streamers, shock cord</td></tr>
+<tr><td>Mass</td><td>avionics, payload, ballast</td></tr>
+<tr><td>Motors</td><td>motors that fit the selected mount, ranked by the search; the chooser’s button opens every filter, size and curve</td></tr>
+<tr><td>Presets</td><td>saved parts (JSON files in the presets folder)</td></tr>
 </tbody>
 </table>
 </div>
-<p><code>MotorSpec::validate(base_diameter)</code> takes the <a href="body.html#base-diameter">base diameter</a> [m] and
-returns <code>InvalidInput</code> with the field named (<code>motor.exit_diameter</code>, <code>motor.exit_mach</code>,
-<code>motor.exit_pressure_pa</code>, <code>motor.total_temperature_k</code>); <code>Analysis::run</code> calls it.</p>
-<pre><code class="language-rust">use bowshock_core::MotorSpec;
-
-let motor = MotorSpec { exit_diameter: 0.08, exit_mach: 2.5, exit_pressure_pa: 101_325.0, total_temperature_k: 1500.0 };
-let err = motor.validate(0.08).unwrap_err();
-assert!(err.to_string().starts_with("motor.exit_diameter"));</code></pre>
-<h2 id="the-jet-model"><a class="header" href="#the-jet-model">The jet model</a></h2>
-<p>The jet is <strong>air with gamma = 1.4</strong> (cold-air model), leaving the base through a circular nozzle
-exit of <code>exit_diameter</code>, centred on the axis, at a <strong>uniform supersonic axial state</strong>: no nozzle
-boundary layer, no lip angle, no real-gas exhaust species. From the free-stream air
-(temperature <code>T</code>, pressure <code>p</code>, density <code>rho</code>, speed of sound <code>a</code>) and the motor:</p>
-<pre><code class="language-text">T_e = T_t / (1 + 0.2 M_e^2)          exit static temperature
-p_e = exit_pressure_pa               exit static pressure
-rho_e = p_e / (R T_e)                (the solver uses T_e/T, p_e/p, ratios of the free stream)
-u_e = M_e sqrt(1.4 R T_e)            exit speed
-</code></pre>
-<p>The solver works in free-stream units (<code>rho = 1</code>, <code>a = 1</code>, <code>p = 1/gamma</code>, <code>T = 1</code>); the exit
-state in these units is <code>[p_e/p / (T_e/T), M_e sqrt(T_e/T), 0, p_e/p / gamma]</code> (density, axial
-velocity, radial velocity, pressure).</p>
-<p><strong>Jet turbulence</strong> (RANS): turbulence intensity 1 % of the exit speed, <code>k = 1.5 (0.01 u_e)^2</code>, and
-<code>omega</code> such that the eddy-to-molecular viscosity ratio at the exit is 10,
-<code>omega = rho_e k / (10 mu_e)</code>, with <code>mu_e</code> Sutherland’s viscosity at <code>T_e</code>.</p>
-<p>In the grid, the base face is split: rows within the exit radius are an inflow with the jet state;
-the rest is the wall of the annulus. The jet is part of the solved base wake.</p>
-<h2 id="requirements"><a class="header" href="#requirements">Requirements</a></h2>
-<p>A motor needs</p>
+<p><code>/</code> focuses the search box. A “size to” option fits new parts to the tube they are going into. Drag a part onto the rocket
+(or, with <strong>Preferences &gt; Editor &gt; Click to place</strong>, click a part and click again to put it down; Esc puts it back). While a
+part is in hand the bin becomes a drop zone: over the bin it says <code>Drop to delete</code>, over the assemblies shelf at its foot
+<code>Drop to save</code> (<a href="assemblies.html">Assemblies</a>).</p>
+<h2 id="the-viewport"><a class="header" href="#the-viewport">The viewport</a></h2>
 <ul>
-<li><code>Analysis::viscous(flight)</code> (the jet is a RANS boundary): <code>InvalidInput("motor-on analysis needs Analysis::viscous")</code> otherwise;</li>
-<li>the base wake: <code>Wake::Sting</code> gives <code>InvalidInput("motor-on analysis needs the base wake")</code>, and
-the default of a viscous analysis is the base wake;</li>
-<li>a dimensional body from <code>Analysis::new</code>.</li>
+<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, <strong>Alt + right-drag</strong> rolls, the wheel zooms about the cursor. On a trackpad,
+two-finger scroll orbits (<strong>Shift</strong> pans, <strong>Cmd/Ctrl</strong> zooms) and a pinch zooms.</li>
+<li><strong>F</strong> (pointer over the viewport) or a middle double-click fits the rocket. The toolbar switches <strong>3D</strong> and <strong>2D</strong> (profile)
+views and <strong>Solid / Cutaway / X-ray / Exploded</strong> (keys <strong>1</strong> to <strong>4</strong>) so internal parts can be seen and picked.
+<strong>Esc</strong> leaves a focused part or the exploded view.</li>
+<li>Click a part to select it, <strong>Shift</strong> or <strong>Cmd/Ctrl</strong>-click to add or remove one from the selection, double-click to focus on it.
+Right-click opens the part menu (rename, duplicate, delete, symmetry, detach, motor mount, focus, scale).</li>
+<li>Handles on the selected part edit its dimensions. A plain drag snaps to a grid step, <strong>Ctrl/Cmd</strong> to a coarse step, and <strong>Shift</strong>
+catches the nearest target (for example a coupler straddling a tube end). <strong>Alt</strong> shows every handle of a part.</li>
+<li>The CG (blue) and CP (red) markers can be hidden from the <strong>View</strong> menu.</li>
 </ul>
-<h2 id="drag-with-the-motor-on"><a class="header" href="#drag-with-the-motor-on">Drag with the motor on</a></h2>
+<h2 id="station-lanes"><a class="header" href="#station-lanes">Station Lanes</a></h2>
+<p>Station Lanes lines every part up with the model by station, upright like the rocket with the nose at the top. There is one lane per
+<strong>system</strong> (Structure, Aero, Propulsion, Recovery, Avionics), a name column, a ruler, and the CG and CP running through all of them.
+Parts are bars at their real position: drag a bar to move it, drag its ends to resize, and use the right-click “Add here…” menu
+to add a part at a station. Opened recovery joints appear as dashed lines with a canopy glyph (<a href="recovery.html">Recovery</a>).</p>
+<p>The legend filters the lanes: click a system to hide or show it, Shift-click to show only it. <strong>L</strong> collapses the lanes to the
+ruler and <strong>M</strong> pins the mass shading. <strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.
+The lanes always fit the whole rocket; they do not follow the viewport camera.</p>
+<h2 id="the-inspector"><a class="header" href="#the-inspector">The inspector</a></h2>
+<p>With nothing selected the inspector is the <strong>Rocket</strong> inspector: name, designer, length, stages, configurations, ballast, the
+balance (mass, CG, CP, margin) and the stability band limits. With a part selected it shows numbered sections: 01 Geometry,
+02 Position, 03 Material &amp; finish, 04 Mass, 05 Notes. Fields take a number, a number with a unit, or an expression; they scrub by
+dragging, and each edit is one undo step (consecutive scrubs merge). Health chips beside the numbers warn about fin flutter,
+parachute descent rate, a recovery device that does not fit its tube and a motor that does not fit its mount.</p>
+<p>Also worth knowing:</p>
 <ul>
-<li><code>Drag::base</code> is the drag of the <strong>annulus only</strong> (the base area outside the nozzle exit), from the
-solver; <code>Drag::base_modelled</code> is <code>false</code>. The jet’s momentum and pressure thrust is <strong>not</strong> a drag
-term and is not in <code>total</code>; account for thrust separately.</li>
-<li><code>PointDetail::cp_base</code> is the area-mean base pressure coefficient over the annulus.</li>
-<li><code>Polar::motor_on</code> is <code>true</code>.</li>
+<li><strong>Symmetry.</strong> Fin sets, lugs and other radial parts are a group of N copies; the symmetry bar edits the group, <em>Unlink for this
+fin</em> and <em>Detach</em> take a copy out, <em>Rejoin group</em> brings a part back. <strong>X</strong> cycles the bin’s symmetry setting.</li>
+<li><strong>Fins.</strong> Fin sets (trapezoidal), elliptical fins and free-form fins; a free-form fin outline can be traced from a PNG or JPEG
+photo or drawing. Through-the-wall tabs and <strong>fin fillets</strong> (an epoxy bead along both sides of each fin root, curved or chamfered,
+with a radius) change a fin’s mass and CG; they do not change the aerodynamics.</li>
+<li><strong>Couplers and internal parts</strong> sit inside tubes. A coupler running through a joint holds it closed for recovery.</li>
+<li><strong>Multi-select.</strong> With several parts selected the inspector edits the fields they share.</li>
+<li><strong>Scale.</strong> <em>Scale rocket…</em> in the rocket inspector (or <em>Scale…</em> in the part menu) multiplies everything by one factor, or to a
+target length, as one undo step.</li>
+<li><strong>Edit &gt; Group</strong> turns the selection into an <a href="assemblies.html">assembly</a>.</li>
 </ul>
-<h2 id="power-off-and-power-on"><a class="header" href="#power-off-and-power-on">Power-off and power-on</a></h2>
-<p>The power-off curve is the same body without <code>.motor(..)</code> and with the viscous base wake. Run both
-and compare:</p>
-<pre><code class="language-rust no_run">use bowshock_core::{
-    AftSpec, Analysis, Atmosphere, BodySpec, FlightConditions, MotorSpec, NoseShape, NoseSpec, Resolution,
-};
-
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
-    let spec = BodySpec {
-        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
-        aft: vec![AftSpec::Tube { length: 0.60 }, AftSpec::Transition { length: 0.10, aft_diameter: 0.08 }],
-    };
-    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
-    let motor = MotorSpec {
-        exit_diameter: 0.06,
-        exit_mach: 2.5,
-        exit_pressure_pa: 101_325.0,
-        total_temperature_k: 1500.0,
-    };
-    let machs = [0.5, 0.8, 1.5];
-
-    let off = Analysis::new(&amp;spec)?.resolution(Resolution::Coarse).viscous(flight);
-    let on = off.clone().motor(motor);
-
-    let power_off = off.run(&amp;machs)?;
-    let power_on = on.run(&amp;machs)?;
-    assert!(!power_off.motor_on &amp;&amp; power_on.motor_on);
-
-    for (a, b) in power_off.points.iter().zip(&amp;power_on.points) {
-        println!(
-            "M {}: power-off {:.4} (base {:.4}), power-on {:.4} (annulus base {:.4})",
-            a.mach, a.drag.total, a.drag.base, b.drag.total, b.drag.base
-        );
-    }
-    Ok(())
-}</code></pre>
-<p>The exit pressure and total temperature are properties of your motor at the flight condition;
-the exit pressure usually changes with altitude when the nozzle is not ideally expanded. Run one
-analysis per condition.</p>
-<h2 id="in-the-app-the-cfd-tables-power-on-part"><a class="header" href="#in-the-app-the-cfd-tables-power-on-part">In the app: the CFD table’s power-on part</a></h2>
-<p><strong>Off by default.</strong> The solved jet raises the base drag (x2 at subsonic Mach numbers), the opposite sign to the exit-area
-correction the flight simulator applies by default, and it is not validated (see Accuracy below). It is an opt-in:
-set <code>BOWSHOCK_POWER_ON</code> (or build with <code>plan::POWER_ON</code>) and re-solve the table. Without it the table has no power-on nodes
-and the flight keeps the exit-area correction.</p>
-<p>With it, the app’s CFD table (Analyze, the 3D engine) also solves the jet of the stack’s motor, and the
-flight simulator flies it while the motor burns. The motor files carry a case diameter and a thrust
-curve and no nozzle, so the jet is derived (<code>analyze::cfd::plan::jet_of</code>): an air jet at exit Mach 2.5 and
-3000 K total temperature whose thrust is the motor’s average (impulse over burn time),</p>
-<pre><code class="language-text">F = p_e A_e (1 + gamma M_e^2) - p_sl A_e        (static thrust, p_sl = 101 325 Pa)
-A_e = F / (gamma M_e^2 p_sl)                    (the exit matched to sea level), kept between 0.5 and 0.8 of the case diameter
-p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)      (at the kept area)
-</code></pre>
-<p>so it does not depend on the flight altitude (the solver puts it in the free stream’s units: the exit-to-ambient pressure
-ratio rises as the rocket climbs). At the Mach numbers 0.5, 0.9, 1.3 and 2.3 that the table has, the body alone (no fins:
-the axisymmetric wedge) is solved with the jet on and with it off on the table’s grid, and the ratios of friction,
-nose/aft pressure and base drag are stored with the table (<code>CfdTable::power_on</code>). The flight multiplies the table’s parts by
-the ratios, linear between the nodes and held beyond them, and no longer takes the motor’s exit area out of the base drag. A
-table without a power-on part for the motor it flies (solved before the motor changed) keeps that old correction and the
-Simulate screen says so. The fins’ drag is not scaled by the ratios (the finned sector with the jet differs from the body’s by
-at most 5 % in the base-drag ratio, DESIGN3D item 58).</p>
-<h2 id="limits"><a class="header" href="#limits">Limits</a></h2>
+<h2 id="motors-configurations-and-stages"><a class="header" href="#motors-configurations-and-stages">Motors, configurations and stages</a></h2>
+<p>A <strong>configuration</strong> is a motor choice for every motor mount. <strong>Ctrl/Cmd+L</strong> (or <em>New configuration…</em> in the top bar’s configuration
+menu) opens the <strong>motor chooser</strong>, one large window for picking motors; <em>Edit</em> on a configuration, or the Motors tab’s <em>Open motor
+chooser…</em> button, opens it on an existing configuration to change its motors, delays and name in place.</p>
+<p>The chooser has three regions.</p>
 <ul>
-<li>The jet is a cold-air model with a uniform exit state; real exhaust has a different gamma and
-molecular weight, and a nonuniform exit profile.</li>
-<li>One nozzle, centred on the axis, with <code>exit_diameter</code> at most 0.95 of the base diameter.</li>
-<li>The jet cannot be combined with <code>Wake::Sting</code>.</li>
+<li><strong>Filters</strong> (left): a search box, the impulse classes as one A to O range (click a class, click a second to extend the range), <em>Fits mount</em>
+or <em>Any size</em>, maker, type (single-use, reload, hybrid), adjustable delay and <em>Show discontinued</em> (off: motors ThrustCurve.org lists as
+out of production are hidden, and the table says how many). The search is loose: <code>h128</code>, <code>at j</code>, <code>cti 38</code>, <code>estes c6</code> all work.</li>
+<li><strong>Results</strong> (middle): the motors that fit the mount, best match of the search first. Click a column head to sort by it and again to
+reverse it. Each row shows the designation with its maker (and <em>discontinued</em>, <em>your file</em> or <em>downloaded</em> when that applies), the
+class and total impulse, average thrust, burn time and delays, and then how <strong>this rocket</strong> flies with the motor: apogee, rail-exit
+speed and the static margin off the rail. These are flown in the background (a quick, summary-fidelity flight of the rocket as it is,
+in the conditions of the selected Simulate flight), rows on screen first, so typing and scrolling never wait; a small spinner shows
+a number that is on its way. A rail exit under 15 m/s or a margin outside the document’s stability bands gets a chip. Motors that do
+not fit the mount (shown with <em>Any size</em>) are dimmed with the reason. With nothing typed, the motors you used lately come first.</li>
+<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, what the rocket does with it, its ejection delay and its specs. For a motor
+with an adjustable delay the delay section works like the inspector’s: the delay it ships with, how much is drilled off (stepper), the
+time it fires at, the optimum delay from the quick flight (burnout to apogee) with a chip for how far off the setting is, and an
+<em>Apply</em> button for the cut that gets closest; for a fixed-delay motor it lists the delays it comes with and offers the nearest to the
+optimum. <em>Plugged</em> removes the ejection charge. <strong>Pin</strong> (or <strong>P</strong>) keeps up to three motors for comparison: their curves overlay and
+their numbers, quick flights included, read side by side.</li>
 </ul>
-<h2 id="accuracy"><a class="header" href="#accuracy">Accuracy</a></h2>
-<p><strong>Not validated: the comparison with NASA TP-2005 fails.</strong> The test case is a strut-mounted
-ogive-cylinder (6.35 cm, base at 82.55 cm) with cold air jets through a 5.08 cm exit at
-Mach 1.65-2.50, exit pressures 8-13 times the free-stream pressure (full table in
-<a href="validation.html#motor-on-base-pressure-nasa-tp-2005-d2">Validation</a>):</p>
-<ul>
-<li>at <code>Resolution::Medium</code> all 11 points converge (<code>Stationary</code>), but the base pressure is
-0.59-1.05 p_inf where the data have 0.95-1.67 p_inf (errors 0.20-0.96 p_inf), and it falls with
-exit Mach where the data rise: the plume-induced separation that lifts the measured base
-pressure above p_inf is not reproduced.</li>
-</ul>
-<p>Use motor-on results only to see the trend of a modestly under-expanded jet, and check <code>quality</code>
-and the base Cp for plausibility.</p>
+<p>The ThrustCurve.org search is part of the same table. When the text finds only a few motors here, the table offers <em>Search
+ThrustCurve.org for “…”</em>; its results appear under the local ones, and picking one downloads its curve (a worker thread; the curve is
+cached for offline use) and selects it. Offline the row says so and everything local keeps working. <em>Load .eng / .rse…</em> in the footer adds
+motor files of your own. When a document uses a motor the database lacks, the windowed app tries to fetch it on load.</p>
+<p>A staged rocket gets one tab per stage at the top of the window, each showing the motor it holds; the quick flights of a stage’s
+candidates fly with the picks of the other stages. In the footer, a new configuration takes an optional name and <strong>Use motor</strong>; an
+edited one has <strong>Apply</strong> (in place, keeping its id, name, staging, recovery timing and ballast), <strong>Save as copy</strong> and the name field.
+Keys: type to search, <strong>↑ ↓</strong> (also PgUp, PgDn, Home, End) move the highlighted motor, <strong>Enter</strong> or a double click uses it, <strong>P</strong> pins,
+<strong>Esc</strong> cancels.</p>
+<p>Stages are derived from the motor mounts. Select a separation marker to edit when the stage separates and when the next one
+lights, per configuration.</p>
+<h2 id="warnings"><a class="header" href="#warnings">Warnings</a></h2>
+<p>The status strip shows mass, CG, CP and the stability margin in calibers for the current configuration. A margin outside its band,
+thrust-to-weight under the minimum, a recovery device that deploys on ejection with no ejection charge, a fin tab that does not
+reach and similar issues are listed as warnings and tied to the part they concern.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="sweeps.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="getting-started.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="results.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="assemblies.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -350,11 +303,11 @@ and the base Cp for plausibility.</p>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="sweeps.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="getting-started.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="results.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="assemblies.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
