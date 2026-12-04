@@ -9,7 +9,7 @@ click "Simulate"
 screenshot FlightsStored-list.png
 
 # Fly Nominal, then edit Windy's wind: the title gets its dirty dot and Nominal's result stays current (not faint).
-click "Run selected"
+click "Run"
 click "Windy"
 click (188, 448)
 type "11"

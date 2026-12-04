@@ -4,11 +4,11 @@ viewport 1280x800
 scale 2
 move (640, 400)
 screenshot 01-imported.png
-click "2 errors"
+click "2 import notes"
 screenshot 02-issues-and-notes.png
 click (640, 300)
 click "Prefs"
 click "Light"
 click "Done"
-click "2 errors"
+click "2 import notes"
 screenshot 03-issues-and-notes-light.png

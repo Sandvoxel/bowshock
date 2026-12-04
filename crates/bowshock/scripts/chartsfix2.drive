@@ -13,7 +13,7 @@ click "Prefs"
 click "Dark"
 click "Done"
 click "Simulate"
-click "Run all"
+click "Run"
 click (17, 94)
 click (17, 138)
 click (17, 226)

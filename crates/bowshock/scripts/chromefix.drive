@@ -7,9 +7,10 @@ screenshot menu-dark.png
 click "New configuration…"
 screenshot picker-dark.png
 click "Cancel"
-click (923, 624)
+click (936, 668)
 screenshot fin-selected-dark.png
-click "Detach"
+click (1274, 63)
+click "Detach this copy"
 screenshot detached-dark.png
 click "Prefs"
 click "Light"
