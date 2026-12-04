@@ -5,22 +5,33 @@
 //! # Model
 //!
 //! * A **joint** is the junction of two consecutive airframe parts (fore, aft). Joints inside one assembly instance are never
-//!   offered. A joint is **coupled** when an internal coupler runs through it: a coupled joint holds closed unless the user
-//!   chooses it.
-//! * A parachute or streamer **opens** one joint when it deploys. Default: the end of its parent tube nearest the device (the
-//!   fore end when the device's middle is in the fore half), the other end when that one has no neighbour or is coupled; no
-//!   joint when both ends are unusable. The user can pick another joint, or [`JointChoice::Closed`] (it deploys without
-//!   separating anything).
+//!   offered, and neither is a stage separation (see [`crate::stage`]): the stages part there by staging, and the recovery of
+//!   each stage is its own (its sections, joints, devices and cords never reach into another stage). A device belongs to the
+//!   stage of the part it is packed in. A joint is **coupled** when an internal coupler runs through it: a coupled joint
+//!   holds closed unless the user chooses it.
+//! * An **avionics bay** is an airframe part holding a coupler and flight electronics (a mass component whose role
+//!   [`MassRole::is_avionics`](crate::MassRole::is_avionics), placed in the part or inside the coupler): a coupler bay, or a
+//!   switch band with its coupler. It is pinned to the tubes on both sides, not glued, so it separates from either: the
+//!   joints at its ends are never coupled.
+//! * A parachute or streamer **opens** one joint when it deploys. Default: when its parent tube touches an avionics bay, the
+//!   end of the tube on the bay's side (classic dual deploy: the drogue bay and the main bay both open at the av bay);
+//!   otherwise the end of the tube nearest the device (the fore end when the device's middle is in the fore half), the other
+//!   end when that one has no neighbour, is coupled or is a stage separation; no joint when both ends are unusable. The user
+//!   can pick another joint, or [`JointChoice::Closed`] (it deploys without separating anything).
 //! * A joint can also separate with no canopy ([`Rocket::set_joint_separation`]): an ejection charge alone (drogueless dual
 //!   deploy).
-//! * The airframe cut at every opened joint gives the **sections**: runs of consecutive airframe parts, each with its dry mass
-//!   and the areas a tumbling-body drag needs ([`RecoverySection`]).
-//! * An opened joint is **tethered** by default when a shock cord sits in a section next to it (a cord ties the joint nearest
-//!   to it); the user can override per joint. A device **hangs** from the section holding its parent part, or the one the user
-//!   chose.
-//! * The plan lists the **states** of the descent: one body before any deploy, then one state per distinct trigger, in the
-//!   order the events happen, each as the bodies (connected components of sections: a closed joint holds, an opened and
-//!   tethered one holds, an opened untethered one lets go) with the devices deployed on each.
+//! * The airframe cut at every opened joint and every stage separation gives the **sections**: runs of consecutive airframe
+//!   parts of one stage, each with its dry mass and the areas a tumbling-body drag needs ([`RecoverySection`]). A section
+//!   holds everything mounted on or in its parts wherever it reaches: an avionics bay's coupler comes down with its band, its
+//!   shoulders sliding out of the tubes on both sides, so the section's extent runs past its airframe's ends.
+//! * An opened joint is **tethered** by default when a shock cord ties it; the user can override per joint. A cord ties the
+//!   joint at the avionics-bay end of the tube it is in, when the tube touches an avionics bay and that joint opens;
+//!   otherwise the opened joint nearest to it among those that bound its section. A device **hangs** from the section holding
+//!   its parent part, or the one the user chose.
+//! * The plan lists the **states** of the descent: before any deploy, then one state per distinct trigger, in the order the
+//!   events happen, each as the bodies (connected components of sections: a closed joint holds, an opened and tethered one
+//!   holds, an opened untethered one lets go) with the devices deployed on each. A body never spans a stage separation: each
+//!   stage comes down on its own, so before any deploy there is one body per stage.
 //!
 //! Devices in a pod body, and the motors, are not part of the plan.
 //!
@@ -28,7 +39,9 @@
 //!
 //! OpenRocket's tumble stepper (`BasicTumbleStepper`, read 2026-11-28) uses `Cd = 0.56` on the body profile area and
 //! `Cd = 1.42` on the fin planform area, summed over the sections; the areas here are those quantities, see
-//! [`TUMBLE_CD_BODY`] and [`TUMBLE_CD_FIN`].
+//! [`TUMBLE_CD_BODY`] and [`TUMBLE_CD_FIN`]. They are the airframe's alone: a coupler shoulder out of its tube is a narrower
+//! cylinder that sits inside the neighbouring tube for as long as the two hang tied together (and the sections of one body
+//! are summed), so counting it would add drag where there is none more often than it would add it where there is.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,11 +77,14 @@ pub(crate) struct RecoveryChoices {
     /// By joint (the part just aft of it): it separates at this event with no canopy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) separations: BTreeMap<PartId, DeployEvent>,
+    /// By airframe part or coupler: its vent holes (see [`crate::vent`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) vents: BTreeMap<PartId, crate::vent::Vent>,
 }
 
 impl RecoveryChoices {
     pub(crate) fn is_empty(&self) -> bool {
-        self.opens.is_empty() && self.tethered.is_empty() && self.hangs_from.is_empty() && self.separations.is_empty()
+        self.opens.is_empty() && self.tethered.is_empty() && self.hangs_from.is_empty() && self.separations.is_empty() && self.vents.is_empty()
     }
 }
 
@@ -90,16 +106,19 @@ pub struct RecoveryJoint {
     pub station: f64,
     /// The airframe parts either side of it, fore then aft. The aft part names the joint in stored choices.
     pub between: (PartId, PartId),
-    /// An internal coupler runs through it, so it holds closed unless chosen.
+    /// An internal coupler runs through it and glues it, so it holds closed unless chosen. The ends of an avionics bay are
+    /// pinned, not glued: never coupled.
     pub coupled: bool,
     /// Both parts are members of one assembly instance: the joint is never offered.
     pub in_assembly: bool,
+    /// It is a stage separation: the stages part there by staging, so it is no recovery joint.
+    pub stage_separation: bool,
 }
 
 impl RecoveryJoint {
-    /// Whether a device or a separation can be put on this joint.
+    /// Whether a device or a separation can be put on this joint: not inside an assembly, not a stage separation.
     pub fn eligible(&self) -> bool {
-        !self.in_assembly
+        !self.in_assembly && !self.stage_separation
     }
 }
 
@@ -160,23 +179,36 @@ pub struct OpenedJoint {
     pub aft_section: usize,
 }
 
-/// A run of consecutive airframe parts that stays in one piece through the whole descent.
+/// A run of consecutive airframe parts of one stage that stays in one piece through the whole descent, with everything mounted
+/// on or in those parts: a coupler belongs to the part it is mounted in even where it reaches into a neighbouring section (an
+/// avionics bay's coupler slides out of both tubes beside its switch band and comes down with the band).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoverySection {
     /// Position in [`RecoveryPlan::sections`]: fore to aft.
     pub index: usize,
+    /// The stage it belongs to ([`Stage::index`](crate::Stage::index), from 1): that of its first part.
+    pub stage: usize,
     /// The airframe parts, fore to aft.
     pub parts: Vec<PartId>,
+    /// Every radial, internal and pod part on or in [`parts`](Self::parts), in [`Rocket::ids`] order: what comes down with the
+    /// section.
+    pub contents: Vec<PartId>,
     /// The first part: names the section in stored choices.
     pub anchor: PartId,
     /// Display name: the part's, or "first to last".
     pub name: String,
-    /// Station of the fore end.
+    /// Station of the fore end of its airframe: the joint it parts at.
     pub fore_station: f64,
-    /// Station of the aft end.
+    /// Station of the aft end of its airframe.
     pub aft_station: f64,
-    /// Length, m.
+    /// Length of its airframe, m.
     pub length: f64,
+    /// Station of the fore-most point of the section as a separate piece: its airframe's fore end, or further fore where
+    /// something it holds reaches out of it (an avionics bay's coupler shoulder, which sits inside the next tube until the joint
+    /// opens).
+    pub extent_fore: f64,
+    /// Station of the aft-most point of the section as a separate piece, like [`extent_fore`](Self::extent_fore).
+    pub extent_aft: f64,
     /// Dry mass of everything on it and in it (no motors), with CG as a station from the rocket's tip.
     pub mass: MassProps,
     /// Largest outer diameter, m.
@@ -198,6 +230,11 @@ impl RecoverySection {
     pub fn frontal_area(&self) -> f64 {
         std::f64::consts::FRAC_PI_4 * self.max_diameter * self.max_diameter
     }
+
+    /// Whether part `id` comes down with this section: one of its airframe parts or of its [`contents`](Self::contents).
+    pub fn owns(&self, id: PartId) -> bool {
+        self.parts.contains(&id) || self.contents.contains(&id)
+    }
 }
 
 /// One piece of the rocket at some moment: sections held together.
@@ -214,7 +251,7 @@ pub struct RecoveryBody {
 /// The rocket at one moment of the recovery.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoveryState {
-    /// What brought it about: `None` for the whole rocket before any deployment.
+    /// What brought it about: `None` for the rocket before any deployment (every stage whole).
     pub trigger: Option<Deployment>,
     /// The devices that deploy at this trigger, and the separations (by joint index into [`RecoveryPlan::joints`]).
     pub deployed: Vec<PartId>,
@@ -274,11 +311,12 @@ impl RecoveryIssue {
 pub struct RecoveryPlan {
     /// Every parachute and streamer, in part order.
     pub devices: Vec<RecoveryDevice>,
-    /// The joints that open, fore to aft. Section `i` lies fore of joint `i`.
+    /// The joints that open, fore to aft. Each lies between two consecutive sections of one stage.
     pub joints: Vec<OpenedJoint>,
-    /// The sections, fore to aft: one more than there are opened joints.
+    /// The sections, fore to aft: one more than there are opened joints and stage separations together. Every stage has its
+    /// own (see [`RecoverySection::stage`]).
     pub sections: Vec<RecoverySection>,
-    /// The states: the whole rocket first, then one per distinct trigger, in the order they happen.
+    /// The states: before any deployment first, then one per distinct trigger, in the order they happen.
     pub states: Vec<RecoveryState>,
 }
 
@@ -286,6 +324,12 @@ impl RecoveryPlan {
     /// The section holding airframe part `part`.
     pub fn section_of(&self, part: PartId) -> Option<usize> {
         self.sections.iter().position(|s| s.parts.contains(&part))
+    }
+
+    /// The section part `id` comes down with: the one holding it if it is an airframe part, else the one holding the airframe
+    /// part it is on or in ([`RecoverySection::owns`]).
+    pub fn section_owning(&self, id: PartId) -> Option<usize> {
+        self.sections.iter().position(|s| s.owns(id))
     }
 
     /// The opened joint named by the airframe part just aft of it.
@@ -323,8 +367,8 @@ fn cmp_deploy(a: Deployment, b: Deployment) -> std::cmp::Ordering {
 }
 
 /// A device as found in the rocket.
-struct Found<'a> {
-    part: &'a InternalPart,
+pub(crate) struct Found<'a> {
+    pub(crate) part: &'a InternalPart,
     kind: DeviceKind,
     deploy: Deployment,
 }
@@ -333,6 +377,8 @@ impl Rocket {
     /// Every junction of two consecutive airframe parts, fore to aft.
     pub fn recovery_joints(&self) -> Vec<RecoveryJoint> {
         let stations = self.stations();
+        let bays = self.avionics_bays();
+        let separations: Vec<(PartId, PartId)> = self.stages().iter().filter_map(|s| s.separation.map(|x| x.joint_between)).collect();
         let couplers: Vec<(f64, f64)> =
             self.internals.iter().filter(|p| matches!(p.kind, InternalKind::Coupler { .. })).filter_map(|p| self.part_span(p.id)).collect();
         (1..self.parts.len())
@@ -341,14 +387,36 @@ impl Rocket {
                 RecoveryJoint {
                     station,
                     between: (fore, aft),
-                    coupled: couplers.iter().any(|&(a, b)| a < station - TOL && b > station + TOL),
+                    coupled: !(bays[j - 1] || bays[j]) && couplers.iter().any(|&(a, b)| a < station - TOL && b > station + TOL),
                     in_assembly: self.instances.iter().any(|i| i.members.values().any(|&m| m == fore) && i.members.values().any(|&m| m == aft)),
+                    stage_separation: separations.contains(&(fore, aft)),
                 }
             })
             .collect()
     }
 
-    fn devices_found(&self) -> Vec<Found<'_>> {
+    /// By airframe part (index into the parts): whether it is an avionics bay, a part holding a coupler and flight electronics
+    /// (a mass component whose role [`is_avionics`](crate::MassRole::is_avionics)) placed in the part or inside that coupler.
+    pub(crate) fn avionics_bays(&self) -> Vec<bool> {
+        let electronics: Vec<&InternalPart> =
+            self.internals.iter().filter(|p| matches!(p.kind, InternalKind::MassComponent { role, .. } if role.is_avionics())).collect();
+        let mut out = vec![false; self.parts.len()];
+        for c in self.internals.iter().filter(|p| matches!(p.kind, InternalKind::Coupler { .. })) {
+            let (Some(i), Some((a, b))) = (self.index_of(c.parent), self.part_span(c.id)) else { continue };
+            let inside = |m: &InternalPart| {
+                self.part_span(m.id).is_some_and(|(x, y)| {
+                    let mid = (x + y) / 2.0;
+                    mid > a - TOL && mid < b + TOL
+                })
+            };
+            if electronics.iter().any(|m| m.parent == c.parent || inside(m)) {
+                out[i] = true;
+            }
+        }
+        out
+    }
+
+    pub(crate) fn devices_found(&self) -> Vec<Found<'_>> {
         self.internals
             .iter()
             .filter_map(|p| {
@@ -364,15 +432,32 @@ impl Rocket {
             .collect()
     }
 
-    /// The joint (index into `joints`) the default rule gives `device`.
-    fn default_joint(&self, device: &InternalPart, joints: &[RecoveryJoint]) -> Option<usize> {
+    /// The joint (index into `joints`) the default rule gives `device`, with `bays` the avionics bays
+    /// ([`avionics_bays`](Self::avionics_bays)).
+    pub(crate) fn default_joint(&self, device: &InternalPart, joints: &[RecoveryJoint], bays: &[bool]) -> Option<usize> {
         let p = self.index_of(device.parent)?;
         let (here, there) = (self.part_span(device.id)?, self.part_span(device.parent)?);
         let fore_half = (here.0 + here.1) / 2.0 <= (there.0 + there.1) / 2.0;
         let fore = p.checked_sub(1);
         let aft = (p < joints.len()).then_some(p);
         let order = if fore_half { [fore, aft] } else { [aft, fore] };
-        order.into_iter().flatten().find(|&k| joints[k].eligible() && !joints[k].coupled)
+        // The end of the tube on an avionics bay's side first: joint `k` lies between parts `k` and `k + 1`.
+        let at_bay = |k: &usize| bays[if *k < p { *k } else { *k + 1 }];
+        let usable = |k: &usize| joints[*k].eligible() && !joints[*k].coupled;
+        order.into_iter().flatten().filter(at_bay).chain(order.into_iter().flatten()).find(usable)
+    }
+
+    /// The joint (index into `joints`) device `part` opens, and whether the user chose it (a chosen joint that no longer fits is
+    /// ignored, and so is its `chosen` flag).
+    pub(crate) fn device_open_index(&self, part: &InternalPart, joints: &[RecoveryJoint], bays: &[bool]) -> (Option<usize>, bool) {
+        match self.recovery.opens.get(&part.id) {
+            Some(None) => (None, true),
+            Some(&Some(aft)) => match self.valid_joint_index(joints, aft) {
+                Some(k) => (Some(k), true),
+                None => (self.default_joint(part, joints, bays), false),
+            },
+            None => (self.default_joint(part, joints, bays), false),
+        }
     }
 
     fn valid_joint_index(&self, joints: &[RecoveryJoint], aft: PartId) -> Option<usize> {
@@ -382,21 +467,12 @@ impl Rocket {
     /// The recovery of the rocket: see the [module](self) for the rules.
     pub fn recovery_plan(&self) -> RecoveryPlan {
         let joints = self.recovery_joints();
+        let bays = self.avionics_bays();
         let found = self.devices_found();
         let choices = &self.recovery;
 
         // Which joint each device opens.
-        let opens: Vec<(Option<usize>, bool)> = found
-            .iter()
-            .map(|d| match choices.opens.get(&d.part.id) {
-                Some(None) => (None, true),
-                Some(&Some(aft)) => match self.valid_joint_index(&joints, aft) {
-                    Some(k) => (Some(k), true),
-                    None => (self.default_joint(d.part, &joints), false),
-                },
-                None => (self.default_joint(d.part, &joints), false),
-            })
-            .collect();
+        let opens: Vec<(Option<usize>, bool)> = found.iter().map(|d| self.device_open_index(d.part, &joints, &bays)).collect();
         let separations: Vec<(usize, DeployEvent)> =
             choices.separations.iter().filter_map(|(&aft, &e)| self.valid_joint_index(&joints, aft).map(|k| (k, e))).collect();
 
@@ -412,11 +488,18 @@ impl Rocket {
         }
         let cut_list: Vec<usize> = cuts.keys().copied().collect();
 
-        // Sections: the airframe cut after part k for every opened joint (joint k lies between parts k and k+1).
+        // Sections: the airframe cut after part k for every opened joint and every stage separation (joint k lies between parts
+        // k and k+1).
         let stations = self.stations();
+        let stages = self.stages();
+        let stage_at = |i: usize| {
+            let mid = (stations[i] + stations[i + 1]) / 2.0;
+            stages.iter().find(|s| mid >= s.fore_station - TOL && mid < s.aft_station + TOL).or(stages.first()).map_or(1, |s| s.index)
+        };
+        let bounds: BTreeSet<usize> = cut_list.iter().copied().chain((0..joints.len()).filter(|&k| joints[k].stage_separation)).collect();
         let mut ranges: Vec<(usize, usize)> = Vec::new();
         let mut start = 0;
-        for &k in &cut_list {
+        for &k in &bounds {
             ranges.push((start, k));
             start = k + 1;
         }
@@ -441,10 +524,25 @@ impl Rocket {
                 masses[section_of_index(i)].push(MassProps::point(b.mass, b.station));
             }
         }
+        // What each section holds besides its airframe, and how far it all reaches: a coupler mounted in a part comes down with
+        // it, shoulders and all.
+        let mut contents: Vec<Vec<PartId>> = vec![Vec::new(); ranges.len()];
+        let mut extents: Vec<(f64, f64)> = ranges.iter().map(|&(a, b)| (stations[a], stations[b + 1])).collect();
+        for id in self.ids() {
+            let Some(i) = core_index(id) else { continue };
+            let s = section_of_index(i);
+            if self.index_of(id).is_none() {
+                contents[s].push(id);
+            }
+            if let Some((fore, aft)) = self.part_span(id) {
+                extents[s] = (extents[s].0.min(fore), extents[s].1.max(aft));
+            }
+        }
         let sections: Vec<RecoverySection> = ranges
             .iter()
+            .zip(contents)
             .enumerate()
-            .map(|(index, &(a, b))| {
+            .map(|(index, (&(a, b), contents))| {
                 let parts = &self.parts[a..=b];
                 let names: Vec<String> = parts.iter().map(|p| p.display_name()).collect();
                 let name = if names.len() == 1 { names[0].clone() } else { format!("{} to {}", names[0], names[names.len() - 1]) };
@@ -458,12 +556,16 @@ impl Rocket {
                 let fin_area = self.radials.iter().filter(|r| ids.contains(&r.parent)).filter_map(|r| r.kind.fin_area().map(|a| a * f64::from(r.count))).sum();
                 RecoverySection {
                     index,
+                    stage: stage_at(a),
                     anchor: ids[0],
                     parts: ids,
+                    contents,
                     name,
                     fore_station: stations[a],
                     aft_station: stations[b + 1],
                     length: stations[b + 1] - stations[a],
+                    extent_fore: extents[index].0,
+                    extent_aft: extents[index].1,
                     mass: MassProps::combine(masses[index].iter().copied()),
                     max_diameter: max_d,
                     profile_area: profile,
@@ -472,18 +574,19 @@ impl Rocket {
             })
             .collect();
 
-        // Tethers: each shock cord ties the opened joint nearest to it among those that bound its section.
+        // Tethers: each shock cord ties the opened joint at the avionics-bay end of its tube, else the opened joint nearest to it
+        // among those that bound its section.
         let mut cords: BTreeMap<usize, Vec<PartId>> = BTreeMap::new();
         for p in self.internals.iter().filter(|p| matches!(p.kind, InternalKind::ShockCord { .. })) {
             let (Some(i), Some((a, b))) = (self.index_of(p.parent), self.part_span(p.id)) else { continue };
             let s = section_of_index(i);
             let mid = (a + b) / 2.0;
-            let near = [s.checked_sub(1), (s < cut_list.len()).then_some(s)]
-                .into_iter()
-                .flatten()
-                .min_by(|&x, &y| (joints[cut_list[x]].station - mid).abs().total_cmp(&(joints[cut_list[y]].station - mid).abs()));
-            if let Some(n) = near {
-                cords.entry(cut_list[n]).or_default().push(p.id);
+            let nearest = |x: &usize, y: &usize| (joints[*x].station - mid).abs().total_cmp(&(joints[*y].station - mid).abs());
+            let ends = [i.checked_sub(1), (i + 1 < self.parts.len()).then_some(i)];
+            let at_bay = ends.into_iter().flatten().filter(|&k| cuts.contains_key(&k) && bays[if k < i { k } else { k + 1 }]).min_by(nearest);
+            let bounding = cut_list.iter().copied().filter(|&k| section_of_index(k) == s || section_of_index(k + 1) == s);
+            if let Some(k) = at_bay.or_else(|| bounding.min_by(nearest)) {
+                cords.entry(k).or_default().push(p.id);
             }
         }
 
@@ -515,8 +618,7 @@ impl Rocket {
 
         let opened: Vec<OpenedJoint> = cut_list
             .iter()
-            .enumerate()
-            .map(|(i, &k)| {
+            .map(|&k| {
                 let (by, sep) = &cuts[&k];
                 let triggers = by.iter().map(|&d| found[d].deploy).chain(sep.map(|e| Deployment { event: e, delay: 0.0 }));
                 let trigger = triggers.min_by(|&a, &b| cmp_deploy(a, b)).unwrap_or_default();
@@ -530,8 +632,8 @@ impl Rocket {
                     tethered: stored.unwrap_or(!cord_ids.is_empty()),
                     tether_chosen: stored.is_some(),
                     cords: cord_ids,
-                    fore_section: i,
-                    aft_section: i + 1,
+                    fore_section: section_of_index(k),
+                    aft_section: section_of_index(k + 1),
                 }
             })
             .collect();
@@ -541,7 +643,7 @@ impl Rocket {
         plan
     }
 
-    /// The whole rocket, then the state after each distinct trigger.
+    /// Every stage whole, then the state after each distinct trigger.
     fn recovery_states(
         &self,
         plan: &RecoveryPlan,
@@ -570,9 +672,10 @@ impl Rocket {
                 }
                 i
             }
+            // A stage separation ties nothing: the stages come down apart.
             for (i, j) in plan.joints.iter().enumerate() {
                 if !open.contains(&i) || j.tethered {
-                    let (a, b) = (find(&mut root, i), find(&mut root, i + 1));
+                    let (a, b) = (find(&mut root, j.fore_section), find(&mut root, j.aft_section));
                     root[b] = a;
                 }
             }
@@ -635,9 +738,11 @@ impl Rocket {
                 None => {}
             }
         }
+        // A piece with no canopy is loose only when its stage comes apart: a stage that comes down whole tumbles by design.
         let last = plan.last_state();
-        if last.bodies.len() > 1 {
-            for b in last.bodies.iter().filter(|b| b.devices.is_empty()) {
+        let stage = |b: &RecoveryBody| plan.sections[b.sections[0]].stage;
+        for b in last.bodies.iter().filter(|b| b.devices.is_empty()) {
+            if last.bodies.iter().filter(|o| stage(o) == stage(b)).count() > 1 {
                 out.push(RecoveryIssue::FreeFall { part: plan.sections[b.sections[0]].anchor });
             }
         }
@@ -659,7 +764,7 @@ impl Rocket {
     pub fn device_default_joint(&self, device: PartId) -> Option<RecoveryJoint> {
         let joints = self.recovery_joints();
         let found = self.devices_found().into_iter().find(|d| d.part.id == device)?;
-        self.default_joint(found.part, &joints).map(|k| joints[k])
+        self.default_joint(found.part, &joints, &self.avionics_bays()).map(|k| joints[k])
     }
 
     /// Chooses the joint parachute or streamer `device` opens. Choosing the joint the default rule finds stores nothing, like
@@ -668,7 +773,7 @@ impl Rocket {
     pub fn set_device_joint(&mut self, device: PartId, choice: JointChoice) -> bool {
         let joints = self.recovery_joints();
         let Some(found) = self.devices_found().into_iter().find(|d| d.part.id == device) else { return false };
-        let default = self.default_joint(found.part, &joints);
+        let default = self.default_joint(found.part, &joints, &self.avionics_bays());
         let wanted = match choice {
             JointChoice::Auto => None,
             JointChoice::Closed => Some(None),
@@ -735,6 +840,7 @@ impl Rocket {
         c.hangs_from.retain(|d, a| devices.contains(d) && axial.contains(a));
         c.tethered.retain(|a, _| axial.contains(a));
         c.separations.retain(|a, _| axial.contains(a));
+        c.vents.retain(|id, _| axial.contains(id) || self.internals.iter().any(|p| p.id == *id && matches!(p.kind, InternalKind::Coupler { .. })));
     }
 }
 
@@ -754,6 +860,7 @@ fn store<V: PartialEq>(map: &mut BTreeMap<PartId, V>, key: PartId, value: Option
 mod tests {
     use super::*;
     use crate::geometry::{NoseShape, PartKind};
+    use crate::internal::MassRole;
 
     fn chute(deploy: Deployment) -> InternalKind {
         InternalKind::Parachute {
@@ -786,6 +893,185 @@ mod tests {
         (r, [nose, upper, mid, booster])
     }
 
+    /// A switch band (25 mm) at `index` with an av-bay coupler running 0.1375 m into each tube beside it, and a flight computer
+    /// in it unless `electronics` is `None` (the role of the mass instead).
+    fn band(r: &mut Rocket, index: usize, electronics: Option<MassRole>) -> PartId {
+        let band = r.insert(index, PartKind::BodyTube { length: 0.025, diameter: 0.0762 }).unwrap();
+        let cp = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3 }).unwrap();
+        r.move_internal(cp, band, -0.1375).unwrap();
+        if let Some(role) = electronics {
+            r.attach_internal(band, 0.0, InternalKind::MassComponent { mass: 0.2, length: 0.02, diameter: Some(0.03), role }).unwrap();
+        }
+        band
+    }
+
+    fn mount() -> InternalKind {
+        InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }
+    }
+
+    /// Nose (0.3) | main bay (0.5: main at its fore end, cord) | switch band av bay | drogue bay (0.6: drogue at its fore end,
+    /// cord, motor mount): the classic dual deploy around an avionics bay.
+    fn av_bay_stack(electronics: Option<MassRole>) -> (Rocket, [PartId; 4], [PartId; 2]) {
+        let mut r = Rocket::default();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+        let main_bay = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
+        let av = band(&mut r, 2, electronics);
+        let drogue_bay = r.insert(3, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let main = r.attach_internal(main_bay, 0.05, chute(at(DeployEvent::Altitude(200.0)))).unwrap();
+        r.attach_internal(main_bay, 0.3, cord()).unwrap();
+        let drogue = r.attach_internal(drogue_bay, 0.05, chute(at(DeployEvent::Apogee))).unwrap();
+        r.attach_internal(drogue_bay, 0.2, cord()).unwrap();
+        r.attach_internal(drogue_bay, 0.4, mount()).unwrap();
+        (r, [nose, main_bay, av, drogue_bay], [main, drogue])
+    }
+
+    #[test]
+    fn an_avionics_bay_separates_on_both_sides() {
+        let (mut r, [nose, main_bay, av, drogue_bay], [main, drogue]) = av_bay_stack(Some(MassRole::Altimeter));
+        // The coupler runs through both joints of the band, but the band is pinned there, not glued.
+        let joints = r.recovery_joints();
+        assert!(joints.iter().all(|j| !j.coupled && j.eligible()), "{joints:?}");
+        let plan = r.recovery_plan();
+        // The main is at the fore end of its bay, yet comes out at the av bay; the drogue at the av bay too. The nose stays on.
+        assert_eq!(plan.device(main).unwrap().opens.unwrap().between, (main_bay, av));
+        assert_eq!(plan.device(drogue).unwrap().opens.unwrap().between, (av, drogue_bay));
+        assert!(!plan.device(main).unwrap().opens_chosen);
+        let parts: Vec<Vec<PartId>> = plan.sections.iter().map(|s| s.parts.clone()).collect();
+        assert_eq!(parts, vec![vec![nose, main_bay], vec![av], vec![drogue_bay]]);
+        assert!(plan.sections.iter().all(|s| s.stage == 1));
+        // Each bay's cord ties the joint its canopy came out of.
+        assert!(plan.joints.iter().all(|j| j.tethered && j.cords.len() == 1));
+        assert!(r.recovery_issues().is_empty(), "{:?}", r.recovery_issues());
+        assert_eq!(plan.last_state().bodies.len(), 1);
+        // The user's choice still wins: the main out of the nose joint.
+        assert!(r.set_device_joint(main, JointChoice::Joint(main_bay)));
+        assert_eq!(r.recovery_plan().device(main).unwrap().opens.unwrap().between, (nose, main_bay));
+        assert!(r.set_device_joint(main, JointChoice::Joint(av)), "choosing the default joint clears the choice");
+        assert!(!r.set_device_joint(main, JointChoice::Joint(av)));
+        assert_eq!(r.device_joint_choice(main), JointChoice::Auto);
+    }
+
+    /// The coupler of `band` (the first one mounted in it).
+    fn coupler_of(r: &Rocket, band: PartId) -> PartId {
+        r.internals().iter().find(|p| p.parent == band && matches!(p.kind, InternalKind::Coupler { .. })).unwrap().id
+    }
+
+    #[test]
+    fn an_avionics_bay_comes_down_with_its_coupler() {
+        let (r, [_, _, av, _], [main, drogue]) = av_bay_stack(Some(MassRole::Altimeter));
+        let plan = r.recovery_plan();
+        let coupler = coupler_of(&r, av);
+        let bay = &plan.sections[1];
+        assert!(bay.owns(coupler) && bay.contents.contains(&coupler));
+        assert_eq!(plan.section_owning(coupler), Some(1), "the coupler goes with the band, not the tubes it reaches into");
+        assert_eq!((plan.section_owning(main), plan.section_owning(drogue)), (Some(0), Some(2)));
+        // Its airframe is the 25 mm band at 0.8; its coupler reaches 0.1375 m into each tube, and the bay as a piece spans both
+        // shoulders.
+        assert!((bay.fore_station - 0.8).abs() < 1e-9 && (bay.aft_station - 0.825).abs() < 1e-9 && (bay.length - 0.025).abs() < 1e-9);
+        assert!((bay.extent_fore - 0.6625).abs() < 1e-9 && (bay.extent_aft - 0.9625).abs() < 1e-9, "{} to {}", bay.extent_fore, bay.extent_aft);
+        // The tubes either side hold nothing that reaches past their ends.
+        for s in [&plan.sections[0], &plan.sections[2]] {
+            assert!((s.extent_fore - s.fore_station).abs() < 1e-9 && (s.extent_aft - s.aft_station).abs() < 1e-9, "{}", s.name);
+        }
+        // Every part comes down with exactly one section, and the masses still add up to the rocket's.
+        for id in r.ids() {
+            assert_eq!(plan.sections.iter().filter(|s| s.owns(id)).count(), 1, "part {id}");
+        }
+        let total: f64 = plan.sections.iter().map(|s| s.mass.mass).sum();
+        assert!((total - r.dry_mass().mass).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_coupler_without_electronics_stays_glued() {
+        for electronics in [None, Some(MassRole::Payload), Some(MassRole::Generic)] {
+            let (r, [nose, main_bay, ..], [main, drogue]) = av_bay_stack(electronics);
+            assert!(r.recovery_joints()[1].coupled && r.recovery_joints()[2].coupled);
+            let plan = r.recovery_plan();
+            assert_eq!(plan.device(main).unwrap().opens.unwrap().between, (nose, main_bay), "{electronics:?}");
+            // The drogue's tube is glued to the band and has nothing behind it.
+            assert_eq!(plan.device(drogue).unwrap().opens, None);
+            assert!(r.recovery_issues().contains(&RecoveryIssue::NoJoint { device: drogue }));
+        }
+        // A battery or a tracker is flight electronics as much as the flight computer.
+        for role in [MassRole::Battery, MassRole::Tracker] {
+            let (r, [_, main_bay, av, _], [main, _]) = av_bay_stack(Some(role));
+            assert_eq!(r.recovery_plan().device(main).unwrap().opens.unwrap().between, (main_bay, av));
+        }
+    }
+
+    /// A two-stage rocket laid out like a classic high-power one. Sustainer: nose | fore (drogue in its aft half, cord) | band
+    /// (av bay) | aft (main at altitude, cord, motor). Booster: band (av bay, its coupler reaching into the sustainer) |
+    /// extension (main at apogee, cord, a plain coupler glued into the next tube) | aft (motor).
+    fn two_stage() -> (Rocket, [PartId; 7], [PartId; 3]) {
+        let mut r = Rocket::default();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+        let fore = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let band1 = band(&mut r, 2, Some(MassRole::Altimeter));
+        let aft = r.insert(3, PartKind::BodyTube { length: 0.8, diameter: 0.0762 }).unwrap();
+        let band2 = band(&mut r, 4, Some(MassRole::Altimeter));
+        let ext = r.insert(5, PartKind::BodyTube { length: 0.4, diameter: 0.0762 }).unwrap();
+        let aft2 = r.insert(6, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let drogue = r.attach_internal(fore, 0.4, chute(at(DeployEvent::Apogee))).unwrap();
+        r.attach_internal(fore, 0.5, cord()).unwrap();
+        let main = r.attach_internal(aft, 0.2, chute(at(DeployEvent::Altitude(300.0)))).unwrap();
+        r.attach_internal(aft, 0.1, cord()).unwrap();
+        r.attach_internal(aft, 0.6, mount()).unwrap();
+        let booster_main = r.attach_internal(ext, 0.05, chute(at(DeployEvent::Apogee))).unwrap();
+        r.attach_internal(ext, 0.2, cord()).unwrap();
+        let glued = r.attach_internal(ext, 0.3, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        r.move_internal(glued, ext, 0.3).unwrap();
+        r.attach_internal(aft2, 0.4, mount()).unwrap();
+        (r, [nose, fore, band1, aft, band2, ext, aft2], [drogue, main, booster_main])
+    }
+
+    #[test]
+    fn every_stage_has_its_own_plan() {
+        let (mut r, [nose, fore, band1, aft, band2, ext, aft2], [drogue, main, booster_main]) = two_stage();
+        assert_eq!(r.stages()[0].separation.unwrap().joint_between, (aft, band2));
+        let joints = r.recovery_joints();
+        let sep = joints.iter().find(|j| j.between == (aft, band2)).unwrap();
+        assert!(sep.stage_separation && !sep.eligible(), "the stage separation is no recovery joint");
+        assert!(joints.iter().find(|j| j.between == (ext, aft2)).unwrap().coupled, "a plain coupler stays glued");
+
+        let plan = r.recovery_plan();
+        let sections: Vec<(usize, Vec<PartId>)> = plan.sections.iter().map(|s| (s.stage, s.parts.clone())).collect();
+        assert_eq!(sections, vec![(2, vec![nose, fore]), (2, vec![band1]), (2, vec![aft]), (1, vec![band2]), (1, vec![ext, aft2])]);
+        let opens = |d: PartId| plan.device(d).unwrap().opens.unwrap().between;
+        assert_eq!((opens(drogue), opens(main), opens(booster_main)), ((fore, band1), (band1, aft), (band2, ext)));
+        // Each cord ties the joint at the av-bay end of its own tube.
+        let cords: Vec<usize> = plan.joints.iter().map(|j| j.cords.len()).collect();
+        assert_eq!(cords, vec![1, 1, 1]);
+        for (j, tube) in plan.joints.iter().zip([fore, aft, ext]) {
+            assert_eq!(r.internal(j.cords[0]).unwrap().parent, tube);
+            assert!(j.tethered);
+            assert_eq!(j.aft_section, j.fore_section + 1);
+            assert_eq!(plan.sections[j.fore_section].stage, plan.sections[j.aft_section].stage);
+        }
+        assert_eq!((plan.joints[2].fore_section, plan.joints[2].aft_section), (3, 4), "the booster's joint skips the stage cut");
+        // The booster's av-bay coupler reaches up into the sustainer's aft tube and leaves with the booster.
+        let booster_coupler = coupler_of(&r, band2);
+        assert_eq!(plan.section_owning(booster_coupler), Some(3));
+        assert!((plan.sections[3].extent_fore - (plan.sections[3].fore_station - 0.1375)).abs() < 1e-9);
+        assert!((plan.sections[2].extent_aft - plan.sections[2].aft_station).abs() < 1e-9, "the sustainer's aft tube is empty there");
+        assert_eq!(plan.section_owning(coupler_of(&r, band1)), Some(1));
+        assert!(r.recovery_issues().is_empty(), "{:?}", r.recovery_issues());
+        // One body per stage before anything deploys, and after everything.
+        assert_eq!(plan.states[0].bodies.len(), 2);
+        assert_eq!(plan.last_state().bodies.iter().map(|b| b.sections.clone()).collect::<Vec<_>>(), vec![vec![0, 1, 2], vec![3, 4]]);
+        let total: f64 = plan.sections.iter().map(|s| s.mass.mass).sum();
+        assert!((total - r.dry_mass().mass).abs() < 1e-9);
+        // Nothing can be put on the stage separation.
+        assert!(!r.set_joint_separation(band2, Some(DeployEvent::Apogee)));
+        assert!(!r.set_device_joint(main, JointChoice::Joint(band2)));
+
+        // A booster with no canopy of its own comes down whole, tumbling: no issue. The sustainer's av bay cut loose from both
+        // bays comes down on its own.
+        r.remove_internal(booster_main);
+        assert!(r.recovery_issues().is_empty(), "{:?}", r.recovery_issues());
+        assert!(r.set_joint_tethered(band1, Some(false)) && r.set_joint_tethered(aft, Some(false)));
+        assert_eq!(r.recovery_issues(), vec![RecoveryIssue::FreeFall { part: band1 }]);
+    }
+
     #[test]
     fn single_deploy_separates_the_nose_at_apogee() {
         let (mut r, [nose, upper, ..]) = stack();
@@ -799,6 +1085,8 @@ mod tests {
         assert!(!d.opens_chosen && d.hangs_from == 1);
         assert!(plan.joints[0].tethered && plan.joints[0].cords.len() == 1);
         assert_eq!(plan.states.len(), 2);
+        assert!(plan.sections.iter().all(|s| s.extent_fore == s.fore_station && s.extent_aft == s.aft_station), "nothing sticks out");
+        assert!(plan.sections.iter().all(|s| s.contents.iter().all(|&id| r.internal(id).is_some_and(|p| s.parts.contains(&p.parent)))));
         assert_eq!(plan.states[0].bodies.len(), 1);
         let after = &plan.states[1];
         assert_eq!(after.bodies.len(), 1, "tethered: one body");
@@ -1017,5 +1305,23 @@ mod tests {
         assert!(r.set_joint_separation(upper, Some(DeployEvent::Apogee)));
         assert!(r.set_joint_separation(mid, Some(DeployEvent::Apogee)));
         assert!(r.recovery_issues().iter().any(|i| matches!(i, RecoveryIssue::NotAtJoint { device, .. } if *device == d)));
+    }
+
+    #[test]
+    fn a_motor_mount_reaching_out_of_its_tube_still_comes_down_with_it() {
+        let (mut r, [_, _, av, drogue_bay], _) = av_bay_stack(Some(MassRole::Altimeter));
+        let mount_id = r.internals_of(drogue_bay).find(|p| p.kind.is_motor_mount()).unwrap().id;
+        let tube = r.part_span(drogue_bay).unwrap();
+        // Run up 0.1 m out of the front of the drogue bay, into the av bay beside it, then 40 mm out of the back instead.
+        r.move_internal(mount_id, drogue_bay, -0.1).unwrap();
+        let plan = r.recovery_plan();
+        let section = plan.section_owning(mount_id).unwrap();
+        assert_eq!(Some(section), plan.section_of(drogue_bay), "it comes down with the tube it is mounted in");
+        assert_ne!(Some(section), plan.section_of(av));
+        assert!((plan.sections[section].extent_fore - (tube.0 - 0.1)).abs() < 1e-9);
+        r.move_internal(mount_id, drogue_bay, 0.6 - 0.2 + 0.04).unwrap();
+        let plan = r.recovery_plan();
+        assert_eq!(plan.section_owning(mount_id), plan.section_of(drogue_bay));
+        assert!((plan.sections[section].extent_aft - (tube.1 + 0.04)).abs() < 1e-9);
     }
 }

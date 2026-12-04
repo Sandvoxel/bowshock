@@ -101,6 +101,12 @@ impl MassRole {
             MassRole::Generic => "Mass",
         }
     }
+
+    /// Whether it is flight electronics (a flight computer, its battery or a tracker): a coupler holding one is an avionics bay
+    /// (see [`Rocket::recovery_plan`](crate::Rocket::recovery_plan)).
+    pub fn is_avionics(self) -> bool {
+        matches!(self, MassRole::Altimeter | MassRole::Battery | MassRole::Tracker)
+    }
 }
 
 /// Geometry of an internal component: it lives inside an axial part and is placed by its `offset` from that part's fore face.
@@ -195,6 +201,11 @@ pub enum InternalKind {
         /// What it is.
         role: MassRole,
     },
+    /// An ejection charge: a canister of black powder (see [`crate::ejection`]), planning only: the flight never reads it.
+    EjectionCharge {
+        /// Its settings and ground-test log.
+        setup: crate::ejection::ChargeSetup,
+    },
 }
 
 /// Fraction of the parent's inner diameter an auto-sized packed bundle (parachute, streamer, cord, mass) fills.
@@ -213,6 +224,10 @@ impl InternalKind {
             InternalKind::Streamer { .. } => "Streamer",
             InternalKind::ShockCord { .. } => "Shock cord",
             InternalKind::MassComponent { role, .. } => role.name(),
+            InternalKind::EjectionCharge { setup } => match setup.role {
+                crate::ejection::ChargeRole::Primary => "Ejection charge",
+                crate::ejection::ChargeRole::Backup => "Backup charge",
+            },
         }
     }
 
@@ -223,7 +238,9 @@ impl InternalKind {
             InternalKind::InnerTube { .. } | InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } | InternalKind::Coupler { .. } => {
                 System::Structure
             }
-            InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. } => System::Recovery,
+            InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. } | InternalKind::EjectionCharge { .. } => {
+                System::Recovery
+            }
             InternalKind::MassComponent { .. } => System::Avionics,
         }
     }
@@ -234,7 +251,7 @@ impl InternalKind {
         match self {
             InternalKind::Parachute { .. } | InternalKind::Streamer { .. } => Some(MaterialKind::Surface),
             InternalKind::ShockCord { .. } => Some(MaterialKind::Line),
-            InternalKind::MassComponent { .. } => None,
+            InternalKind::MassComponent { .. } | InternalKind::EjectionCharge { .. } => None,
             _ => Some(MaterialKind::Bulk),
         }
     }
@@ -246,6 +263,7 @@ impl InternalKind {
             InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => thickness,
             InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => packed_length,
             InternalKind::Streamer { width, .. } => width,
+            InternalKind::EjectionCharge { .. } => crate::ejection::CHARGE_LENGTH,
         }
     }
 
@@ -258,13 +276,20 @@ impl InternalKind {
             InternalKind::Streamer { .. } => MaterialId::MYLAR,
             InternalKind::ShockCord { .. } => MaterialId::BRAIDED_NYLON_3MM,
             InternalKind::MassComponent { role: MassRole::Ballast, .. } => MaterialId::LEAD,
-            InternalKind::MassComponent { .. } => MaterialId::ALUMINUM,
+            InternalKind::MassComponent { .. } | InternalKind::EjectionCharge { .. } => MaterialId::ALUMINUM,
         }
     }
 
     /// Whether this is an inner tube a motor goes in.
     pub fn is_motor_mount(&self) -> bool {
         matches!(self, InternalKind::InnerTube { motor_mount: true, .. })
+    }
+
+    /// Whether the part may reach out past either end of its parent: a coupler joins two sections, and an inner tube (a motor
+    /// mount) may stick out of the back of its tube, or run up through the front of it into the section ahead. Everything else
+    /// lies wholly within its parent. See [`Rocket::internal_offset`](crate::Rocket::internal_offset).
+    pub fn may_overhang(&self) -> bool {
+        matches!(self, InternalKind::Coupler { .. } | InternalKind::InnerTube { .. })
     }
 
     /// The outer diameter the part is given, `None` for one that follows its parent's bore (auto) or has no diameter.

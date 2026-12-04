@@ -90,7 +90,8 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         self
     }
 
-    /// Published when the badge is clicked (the `→ N` of a source field lists its dependants).
+    /// Published when the badge (and only the badge) is clicked: the `→ N` of a source field lists its dependants, the inactive
+    /// `AUTO` of [`State::AutoOff`] and the `OVR` of [`State::Override`] return the field to automatic.
     pub fn on_badge(mut self, message: M) -> Self {
         self.on_badge = Some(message);
         self

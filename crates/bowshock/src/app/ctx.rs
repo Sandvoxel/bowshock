@@ -88,6 +88,12 @@ pub struct Ctx {
     pub local_solver: super::settings::LocalSolver,
     /// Preferences > Experimental > CFD (a build with the `cfd` feature only); see [`Ctx::cfd_enabled`]. Kept in the user's settings.
     pub experimental_cfd: bool,
+    /// Preferences > Appearance > Satellite imagery: the Simulate map and 3D replay show the site's satellite imagery. Kept in the
+    /// user's settings.
+    pub satellite_imagery: bool,
+    /// Preferences > Appearance > Terrain: Simulate flights land on the site's terrain and the 3D replay draws it. Kept in the
+    /// user's settings.
+    pub terrain: bool,
     /// Where the user's settings (the unit set) are written; `None` keeps them for the session only.
     pub settings_file: Option<PathBuf>,
     /// The process environment as read at start-up (see [`env`]).
@@ -187,6 +193,8 @@ impl Ctx {
             compute_devices: std::collections::BTreeMap::new(),
             local_solver: super::settings::LocalSolver::default(),
             experimental_cfd: env.experimental_cfd,
+            satellite_imagery: true,
+            terrain: true,
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,

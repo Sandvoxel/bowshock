@@ -99,6 +99,12 @@ pub fn view<'a>(ctx: &'a Ctx) -> (String, Vec<Element<'a, Message>>) {
     let config = rocket.active_configuration();
     let mut config_rows: Vec<Element<'a, Message>> = vec![text_row("Active", rocket.configuration_name(config.id).unwrap_or_else(|| config.display_name()))];
     config_rows.push(text_row("Configurations", format!("{}", rocket.configurations().len())));
+    // Edit opens the motor picker on the active configuration; a copy of it is one click away.
+    let edit: Element<'a, Message> =
+        button("Edit", Weight::Secondary).small().tooltip("Change this configuration's motors, delays and name").on_press(Message::EditConfig).into();
+    let copy: Element<'a, Message> =
+        button("Duplicate", Weight::Secondary).small().tooltip("Copy this configuration to make a variant").on_press(Message::DuplicateConfig).into();
+    config_rows.push(labeled("", row![edit, copy].spacing(SPACE_2).boxed()));
     for mount in rocket.motor_mounts() {
         let slot = config.slot(mount.id);
         let motor = slot
@@ -110,7 +116,9 @@ pub fn view<'a>(ctx: &'a Ctx) -> (String, Vec<Element<'a, Message>>) {
             _ => String::new(),
         };
         let label = mount_label(rocket, mount.id);
-        config_rows.push(value_row(label, format!("{motor}  {delay}").trim_end().to_string(), None));
+        // A click selects the mount, whose rows hold the motor's delay, plug and ignition timing.
+        let line = value_row(label, format!("{motor}  {delay}").trim_end().to_string(), None);
+        config_rows.push(mouse_area(line).on_press(Message::SelectPart(mount.id)).interaction(mouse::Interaction::Pointer).boxed());
     }
     // Ballast belongs to the configuration: a mass and, once it has one, where it sits.
     let ballast = config.ballast;

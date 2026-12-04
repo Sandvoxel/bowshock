@@ -254,6 +254,7 @@ impl Rocket {
                 cylinder_lump(length * p.material.density_as(Line, MaterialId::BRAIDED_NYLON_3MM), *packed_length, ro, 0.0)
             }
             InternalKind::MassComponent { mass, length, .. } => cylinder_lump(*mass, *length, ro, 0.0),
+            InternalKind::EjectionCharge { .. } => cylinder_lump(self.charge_part_mass(p), p.kind.extent(), ro, 0.0),
         })
     }
 }
@@ -430,6 +431,21 @@ mod tests {
         let thin = r.resolved(ring).unwrap().outer_diameter;
         r.set_thickness(tube, 0.004);
         assert!(r.resolved(ring).unwrap().outer_diameter < thin);
+    }
+
+    #[test]
+    fn a_motor_mount_sticking_out_of_the_tube_weighs_at_its_own_station() {
+        let (mut r, tube) = tube_rocket();
+        let mount = InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 };
+        let inner = r.attach_internal(tube, 0.4, mount).unwrap();
+        let (inside, was) = (r.component_mass(inner).unwrap(), r.dry_mass());
+        // Pushed 40 mm out of the back of the tube: the same mass, 40 mm further aft, and the rocket's CG follows it.
+        r.move_internal(inner, tube, 0.44).unwrap();
+        assert!(close(r.part_span(inner).unwrap().1, 0.64, 1e-12));
+        let out = r.component_mass(inner).unwrap();
+        assert!(close(out.mass, inside.mass, 1e-12) && close(out.cg, inside.cg + 0.04, 1e-9));
+        let now = r.dry_mass();
+        assert!(close(now.mass, was.mass, 1e-12) && close(now.cg, was.cg + 0.04 * inside.mass / was.mass, 1e-9), "{} vs {}", now.cg, was.cg);
     }
 
     #[test]

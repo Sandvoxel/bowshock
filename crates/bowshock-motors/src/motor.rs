@@ -29,6 +29,10 @@ pub struct ThrustCurveInfo {
     pub data_source: String,
     /// Reload case, e.g. `RMS-29/180` (empty for single-use motors).
     pub case_info: String,
+    /// ThrustCurve's `delayAdjustable` flag: the listed [`Motor::delays`] are one supplied delay element drilled shorter (an
+    /// AeroTech DMS or a Cesaroni Pro-X reload) rather than separate products. Note [`Motor::delay_adjustable`] also covers
+    /// the AeroTech RMS reloads, which ThrustCurve does not flag.
+    pub delay_adjustable: bool,
     /// Propellant, e.g. `White Lightning`.
     pub propellant: String,
     /// Listed total impulse, N·s (the integrated curve can differ slightly; see [`Motor::total_impulse`]).
@@ -135,9 +139,40 @@ impl Motor {
         self.content_hash() == other.content_hash()
     }
 
+    /// Whether ThrustCurve.org lists the motor as out of production (a user's own file never is).
+    pub fn discontinued(&self) -> bool {
+        self.thrustcurve.as_ref().is_some_and(ThrustCurveInfo::out_of_production)
+    }
+
     /// Time of the last curve point, s (zero for an empty curve).
     pub fn burn_time(&self) -> f64 {
         self.points.last().map_or(0.0, |p| p.0)
+    }
+
+    /// Whether the motor's ejection delay can be drilled shorter than supplied, so that [`delays`](Self::delays) are the
+    /// delays one supplied element can be cut down to (the longest is the as-supplied one, [`shipped_delay`](Self::shipped_delay)).
+    ///
+    /// True for a motor ThrustCurve flags `delayAdjustable` (AeroTech DMS "adjustable delay" single-use motors, whose
+    /// universal drilling tool removes 4 or 8 s, or 2 or 6 s with its washer; Cesaroni Pro-X reloads, whose ProDAT tool
+    /// removes fixed amounts on Pro38 and a vernier 0 to 10 s on Pro54) and for any AeroTech RMS reload, which the RMS delay
+    /// drilling tool shortens in the same 2 s steps (never below 4 s) but which ThrustCurve leaves unflagged. A motor read
+    /// from a file carries no such information and is not adjustable, and neither is one with no listed delay (plugged only).
+    ///
+    /// Sources: AeroTech DMS instructions (<https://www.rocketryworks.com/content/PDF/DMS%20Delay%20Adjustment%20Instructions.pdf>);
+    /// RMS Delay Drilling Tool (<https://www.rocketarium.com/RMS/Accessories/Delay-Drilling-Tool-18-38>); Cesaroni ProDAT
+    /// (<https://pro38.com/frequently-asked-questions>); ThrustCurve `delayAdjustable` (<https://www.thrustcurve.org/info/api.html>).
+    pub fn delay_adjustable(&self) -> bool {
+        let Some(info) = &self.thrustcurve else {
+            return false;
+        };
+        let rms = info.motor_type.eq_ignore_ascii_case("reload") && self.manufacturer.eq_ignore_ascii_case("AeroTech");
+        !self.delays.is_empty() && (info.delay_adjustable || rms)
+    }
+
+    /// The delay the motor is supplied with when it is [`delay_adjustable`](Self::delay_adjustable): the longest listed
+    /// one, s. `None` for any other motor.
+    pub fn shipped_delay(&self) -> Option<f64> {
+        self.delay_adjustable().then(|| self.delays.iter().copied().fold(f64::NEG_INFINITY, f64::max)).filter(|d| d.is_finite())
     }
 
     /// Total impulse, N·s: the trapezoidal integral of the thrust curve from `t = 0`.
@@ -263,6 +298,27 @@ mod tests {
             approximated: false,
             comments: vec![],
         }
+    }
+
+    #[test]
+    fn adjustable_delays_are_thrustcurves_flag_or_an_aerotech_rms_reload() {
+        let with = |manufacturer: &str, motor_type: &str, flag: bool, delays: &[f64]| {
+            let info = ThrustCurveInfo { motor_type: motor_type.into(), delay_adjustable: flag, ..Default::default() };
+            Motor { manufacturer: manufacturer.into(), delays: delays.to_vec(), thrustcurve: Some(info), ..square(10.0, 2.0) }
+        };
+        let dms = with("AeroTech", "SU", true, &[6.0, 8.0, 10.0, 12.0, 14.0]);
+        assert!(dms.delay_adjustable());
+        assert_eq!(dms.shipped_delay(), Some(14.0));
+        // An RMS reload is drilled with the RMS tool though ThrustCurve does not flag it.
+        let rms = with("AeroTech", "reload", false, &[4.0, 6.0, 8.0, 10.0]);
+        assert_eq!(rms.shipped_delay(), Some(10.0));
+        // A fixed-delay single-use motor, another maker's reload, a plugged-only motor and a motor from a file are not.
+        assert!(!with("AeroTech", "SU", false, &[5.0, 7.0]).delay_adjustable());
+        assert!(!with("Loki", "reload", false, &[6.0, 10.0]).delay_adjustable());
+        assert_eq!(with("AeroTech", "reload", false, &[]).shipped_delay(), None);
+        assert!(!square(10.0, 2.0).delay_adjustable());
+        // Cesaroni's flag stands on its own.
+        assert_eq!(with("Cesaroni", "reload", true, &[3.0, 5.0, 7.0, 9.0, 12.0]).shipped_delay(), Some(12.0));
     }
 
     #[test]

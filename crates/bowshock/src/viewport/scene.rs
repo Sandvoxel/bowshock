@@ -8,14 +8,17 @@
 
 use std::sync::Arc;
 
+use bowshock_sim::terrain::Terrain;
+
 use iced::time::{Duration, Instant};
 use iced::widget::shader::{self, Action};
 use iced::{keyboard, mouse, Point, Rectangle, Size, Vector};
 
 use super::camera::Camera;
 use super::capture::Capture;
+use super::dynamic::DynamicGeometry;
 use super::mesh::{Cut, Mesh};
-use super::pipeline::{DrawPlan, Pipeline, Uniforms};
+use super::pipeline::{DrawPlan, InstanceUniforms, Pipeline, Uniforms};
 use super::{InsideView, Message};
 use crate::tokens::Tokens;
 use crate::widgets::pinch;
@@ -41,12 +44,74 @@ pub const HOVERED: f32 = 2.0;
 /// Selected: an accent tint on the silhouette edge.
 pub const SELECTED: f32 = 3.0;
 
+/// One drawing of the scene's mesh.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Instance {
+    /// Mesh to viewport world.
+    pub model: glam::Mat4,
+    /// The airframe parts drawn, first and last (inclusive) index in the drawn stack: each with everything on and in it
+    /// ([`super::solids::GpuVertex::owner`]), wherever that reaches. Empty when the first is past the last.
+    pub parts: (u32, u32),
+    /// Colour mixed over the shaded surface, `tint[3]` the mix (0 = the materials' own colours). Straight sRGB like the theme's
+    /// colours: it is packed for the target the same way.
+    pub tint: [f32; 4],
+}
+
+impl Instance {
+    /// The whole mesh placed by `model`, untinted.
+    pub fn whole(model: glam::Mat4) -> Instance {
+        Instance { model, parts: (0, u32::MAX), tint: [0.0; 4] }
+    }
+
+    /// The shader's block for this instance (the tint packed like the theme colours).
+    fn uniforms(&self) -> InstanceUniforms {
+        let [r, g, b, mix] = self.tint;
+        let [r, g, b, _] = iced::advanced::graphics::color::pack(iced::Color::from_rgb(r, g, b)).components();
+        InstanceUniforms { model: self.model.to_cols_array_2d(), parts: [self.parts.0 as f32, self.parts.1 as f32, 0.0, 0.0], tint: [r, g, b, mix] }
+    }
+}
+
+/// The procedural daytime surroundings drawn behind the mesh (the Simulate replay's launch site): a textured ground plane with a
+/// metric grid, the pad and haze, a sky with a sun and a cloud deck. World `-Z` is up (the replay's frame), the ground is the plane
+/// `z = ground` of the environment's frame. Everything is computed per pixel in `environment.wgsl`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Environment {
+    /// `z` of the ground plane in the environment's frame (m).
+    pub ground: f32,
+    /// Where the scene's coordinates (camera, instances, dynamic geometry) are measured from in the environment's frame. The
+    /// replay measures them from the rocket it follows: kilometres up, single-precision coordinates are half a millimetre apart,
+    /// coarser than the gaps that keep the mesh's nested surfaces apart, and they would fight in the depth buffer.
+    pub origin: glam::Vec3,
+}
+
+/// Satellite imagery draped over the [`Environment`]'s ground: square levels centred on the pad, each [`GroundImagery::ratio`] times
+/// wider than the one inside it, sampled by ground position in `environment.wgsl` (the finest level that has imagery on top, the
+/// procedural ground wherever none has arrived).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroundImagery {
+    /// Identifies the set of levels (the site and the extent covered): the pipeline makes a new texture when it changes.
+    pub id: u64,
+    /// Texels along each side of a level (a power of two).
+    pub size: u32,
+    /// Half the side of level 0 (m).
+    pub half: f32,
+    /// How many times wider each level is than the one inside it.
+    pub ratio: f32,
+    /// One layer per level, finest first: `size × size` RGBA8 texels in rows from the north-west corner (east along a row, south
+    /// down the rows), the sRGB colour premultiplied by its coverage in alpha (0 where no imagery has arrived yet). Each carries a
+    /// revision that changes with its texels, so only changed layers are uploaded.
+    pub layers: Vec<(u64, Arc<Vec<u8>>)>,
+}
+
 /// Everything the shader widget needs for one frame.
 #[derive(Debug)]
 pub struct Scene {
     pub camera: Camera,
     pub tokens: Tokens,
     pub mesh: Arc<Mesh>,
+    /// Each drawing of the mesh: `[Instance::whole(Mat4::IDENTITY)]` in Build; one per body of each shown flight in the Simulate
+    /// replay.
+    pub instances: Vec<Instance>,
     /// The cursor to show over the model (a grab hand over a part, a resize arrow over a handle). Reported here rather than by
     /// the overlay above because a stack hides the cursor from the layers below any layer that reports a cursor of its own,
     /// which would stop middle-button navigation working over a part.
@@ -65,6 +130,17 @@ pub struct Scene {
     pub fade_from: Option<f32>,
     /// An image export in progress (see [`super::capture`]).
     pub capture: Option<Arc<Capture>>,
+    /// The surroundings drawn behind the mesh: `None` in Build (the model alone over the sheet), `Some` in the Simulate replay.
+    pub environment: Option<Environment>,
+    /// Satellite imagery over the environment's ground (the replay of a site with a latitude and longitude); `None` draws the
+    /// procedural ground alone.
+    pub imagery: Option<Arc<GroundImagery>>,
+    /// The site's terrain: the environment's ground raised and lowered by it (drawn as its polar mesh of flat triangles, the very
+    /// ground the flight landed on) out to its radius, flat beyond; `None` keeps the ground flat.
+    pub terrain: Option<Arc<Terrain>>,
+    /// Geometry rebuilt every frame and drawn after the environment and the mesh (the replay's cords, lines and canopy fabric),
+    /// in world coordinates: `None` in Build. Not part of an image export.
+    pub dynamic: Option<Arc<DynamicGeometry>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,6 +280,20 @@ impl shader::Program<Message> for Scene {
             InsideView::Exploded => (3.0, false),
         };
         let centre = (self.cut.centre.cos(), self.cut.centre.sin());
+        // Whether packing converts the theme's colours to linear (an sRGB target): the environment's colours follow suit.
+        let linear = iced::advanced::graphics::color::pack(iced::Color::from_rgb(0.5, 0.5, 0.5)).components()[0] < 0.4;
+        let (sky, origin) = match self.environment {
+            Some(env) => ([1.0, f32::from(linear), env.ground, 0.0], env.origin.extend(0.0).to_array()),
+            None => ([0.0; 4], [0.0; 4]),
+        };
+        let imagery = self.environment.and(self.imagery.clone());
+        let terrain = self.environment.and(self.terrain.clone());
+        let ground = [
+            imagery.as_ref().map_or(0.0, |i| i.half),
+            imagery.as_ref().map_or(0.0, |i| i.layers.len() as f32),
+            imagery.as_ref().map_or(0.0, |i| i.ratio),
+            terrain.as_ref().map_or(0.0, |t| t.radius() as f32),
+        ];
         let uniforms = |camera: &Camera, size: Size| Uniforms {
             view_proj: camera.view_proj(size).to_cols_array_2d(),
             light_dir: [light.x, light.y, light.z, 0.0],
@@ -213,6 +303,11 @@ impl shader::Program<Message> for Scene {
             cut: [centre.0, centre.1, (self.cut.span / 2.0).cos(), 1.0],
             screen: [camera.scale, 0.0, 0.0, 0.0],
             colors,
+            sky_right: camera.right().extend(half_extent(camera, size, size.width)).to_array(),
+            sky_up: camera.up().extend(half_extent(camera, size, size.height)).to_array(),
+            sky,
+            origin,
+            imagery: ground,
         };
         // An image export frames the model like the viewport does (the same field of view, the same share of the height) at its
         // own size. Its pixels are final: the device pixel ratio is 1.
@@ -224,8 +319,12 @@ impl shader::Program<Message> for Scene {
         });
         Primitive {
             uniforms: uniforms(camera, size),
-            plan: DrawPlan { caps: self.inside == InsideView::Cutaway, translucent },
+            instances: self.instances.iter().map(Instance::uniforms).collect(),
+            plan: DrawPlan { caps: self.inside == InsideView::Cutaway, translucent, environment: self.environment.is_some() },
             mesh: self.mesh.clone(),
+            dynamic: self.dynamic.clone(),
+            imagery,
+            terrain,
             capture,
         }
     }
@@ -241,11 +340,30 @@ impl shader::Program<Message> for Scene {
     }
 }
 
+/// Half of a view `extent` px across, as the environment's rays need it: the tangent of the half angle in perspective, metres on
+/// the target plane when orthographic.
+fn half_extent(camera: &Camera, size: Size, extent: f32) -> f32 {
+    let metres = extent / 2.0 / camera.scale;
+    if camera.is_ortho() {
+        metres
+    } else {
+        metres / camera.distance(size)
+    }
+}
+
 #[derive(Debug)]
 pub struct Primitive {
     uniforms: Uniforms,
+    /// One block per drawing of the mesh.
+    instances: Vec<InstanceUniforms>,
     plan: DrawPlan,
     mesh: Arc<Mesh>,
+    /// The frame's dynamic geometry, if any.
+    dynamic: Option<Arc<DynamicGeometry>>,
+    /// The ground's satellite imagery, when the environment is drawn with some.
+    imagery: Option<Arc<GroundImagery>>,
+    /// The site's terrain, when the environment is drawn over some.
+    terrain: Option<Arc<Terrain>>,
     /// An image export waiting for its render, with the uniforms for its size.
     capture: Option<(Arc<Capture>, Uniforms)>,
 }
@@ -254,10 +372,21 @@ impl shader::Primitive for Primitive {
     type Pipeline = Pipeline;
 
     fn prepare(&self, pipeline: &mut Pipeline, device: &iced::wgpu::Device, queue: &iced::wgpu::Queue, bounds: &Rectangle, viewport: &shader::Viewport) {
-        pipeline.prepare(device, queue, &self.uniforms, self.plan, &self.mesh, bounds, viewport);
+        pipeline.prepare(
+            device,
+            queue,
+            &self.uniforms,
+            &self.instances,
+            self.plan,
+            &self.mesh,
+            self.dynamic.as_deref(),
+            (self.imagery.as_deref(), self.terrain.as_deref()),
+            bounds,
+            viewport,
+        );
         if let Some((capture, uniforms)) = &self.capture {
             if capture.claim() {
-                capture.finish(pipeline.capture(device, queue, uniforms, self.plan, capture));
+                capture.finish(pipeline.capture(device, queue, uniforms, &self.instances, self.plan, capture));
             }
         }
     }
@@ -296,6 +425,7 @@ mod tests {
                 camera,
                 tokens: crate::tokens::DARK,
                 mesh: mesh.clone(),
+                instances: vec![Instance::whole(glam::Mat4::IDENTITY)],
                 interaction: mouse::Interaction::default(),
                 orbit: true,
                 inside: InsideView::Solid,
@@ -304,11 +434,15 @@ mod tests {
                 cut: Cut::default(),
                 fade_from: None,
                 capture: Some(capture),
+                environment: None,
+                imagery: None,
+                terrain: None,
+                dynamic: None,
             };
             let primitive = scene.draw(&Input::default(), mouse::Cursor::Unavailable, Rectangle::new(Point::ORIGIN, iced::Size::new(800.0, 450.0)));
             let (request, uniforms) = primitive.capture.as_ref().expect("the scene carries the capture");
             assert!(request.claim());
-            let rgba = pipeline.capture(&device, &queue, uniforms, primitive.plan, request).expect("rendered");
+            let rgba = pipeline.capture(&device, &queue, uniforms, &primitive.instances, primitive.plan, request).expect("rendered");
             let (w, h) = (w as usize, h as usize);
             assert_eq!(rgba.len(), w * h * 4);
             let alpha = |x: usize, y: usize| rgba[(y * w + x) * 4 + 3];

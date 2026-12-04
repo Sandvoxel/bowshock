@@ -137,7 +137,16 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         (1, None) => mouse_area(ui::label(format!("CONDITIONS · {}", flight.name.to_uppercase()))).on_double_click(Message::StartRename(flight.id)).boxed(),
         _ => ui::label(format!("CONDITIONS · {count} FLIGHTS")),
     };
-    let head = row![title, Space::new().width(Fill), remove, keycap].spacing(SPACE_2).align_y(iced::Center);
+    // The chevron opens and closes the drawer; it is its own target so a double-click on the title still renames.
+    let open = state.conditions_open;
+    let toggle = mouse_area(container(crate::widgets::field::chevron(open)).padding([2.0, 0.0]))
+        .on_press(Message::ConditionsOpen(!open))
+        .interaction(iced::mouse::Interaction::Pointer);
+    let head = row![toggle, title, Space::new().width(Fill), remove, keycap].spacing(SPACE_2).align_y(iced::Center);
+    let padding = iced::Padding { top: SPACE_2, right: SPACE_3, bottom: SPACE_3, left: SPACE_3 };
+    if !open {
+        return container(head).padding(padding).boxed();
+    }
 
     let mut fields: Vec<Element<'a, Message>> = Vec::new();
     if count > 1 {
@@ -147,6 +156,9 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     fields.push(site_row(&shared));
     fields.push(motor);
     fields.push(field("Delay", shared.delay, flight::effective_delay(ctx, spec), Quantity::Time, Edit::Delay));
+    if let Some(note) = flight::drill_note(ctx, spec).filter(|_| count == 1) {
+        fields.push(text(note).size(TEXT_LABEL).style(theme::faint).boxed());
+    }
     fields.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
     fields.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
     fields.extend(wind_profile(state, spec, &shared, count, system));
@@ -164,13 +176,19 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         fields.push(text(note).size(TEXT_LABEL).boxed());
     }
     fields.push(field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude));
+    // The terrain's height at the pad, offered (never applied by itself) once the site's terrain is in and it differs.
+    if let Some(base) = state.terrain_for(ctx, spec).0.map(|t| t.base()).filter(|b| (b - spec.site_altitude).abs() >= 0.5) {
+        let height = format!("{} {}", units::num_scaled(base, Quantity::Altitude, ctx.units, 0).0, Quantity::Altitude.unit_for(ctx.units).symbol);
+        let tip = format!("Set the site altitude to the terrain's height at the pad, {height}");
+        let button: Element<'a, Message> = push("From terrain", Weight::Ghost).tooltip(tip).on_press(Message::SiteFromTerrain).into();
+        let value = text(height).font(MONO).size(TEXT_LABEL).style(theme::faint);
+        fields.push(row![Space::new().width(Fill), value, button].spacing(SPACE_2).align_y(iced::Center).boxed());
+    }
     fields.push(coord_field(state, false, &shared));
     fields.push(coord_field(state, true, &shared));
     fields.push(field("Temperature", shared.temperature, spec.temperature, Quantity::Temperature, Edit::Temperature));
     fields.push(field("Field radius", shared.field_radius, spec.field_radius, Quantity::Altitude, Edit::FieldRadius));
-    container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2))
-        .padding(iced::Padding { top: SPACE_2, right: SPACE_3, bottom: SPACE_3, left: SPACE_3 })
-        .boxed()
+    container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2)).padding(padding).boxed()
 }
 
 /// Where an air start begins when it is switched on: 1 km up at 100 m/s.
@@ -512,9 +530,14 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
         tick.boxed()
     };
 
+    // The name's own area takes every press (so the row's button never sees it): it selects like the row, and a second press in
+    // the double-click window renames.
     let title: Element<'a, Message> = match state.renaming.as_ref().filter(|(id, _)| *id == flight.id) {
         Some((_, buffer)) => rename_field(buffer),
-        None => mouse_area(text(flight.name.as_str()).size(TEXT_BODY)).on_double_click(Message::StartRename(flight.id)).boxed(),
+        None => mouse_area(text(flight.name.as_str()).size(TEXT_BODY))
+            .on_press(Message::Click(flight.id))
+            .on_double_click(Message::StartRename(flight.id))
+            .boxed(),
     };
     let mut name: Vec<Element<'a, Message>> = vec![title];
     if is_ref {

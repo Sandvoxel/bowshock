@@ -37,14 +37,15 @@ pub mod capture;
 mod carry;
 mod cube;
 mod empty;
+pub(crate) mod dynamic;
 pub mod handles;
 mod internal;
 mod labels;
 pub mod manipulate;
 mod markers;
-mod mesh;
+pub(crate) mod mesh;
 pub mod pick;
-mod pipeline;
+pub(crate) mod pipeline;
 pub mod pods;
 mod radial;
 pub(crate) mod scene;
@@ -76,7 +77,7 @@ use crate::widgets::button::{button, Weight};
 pub use camera::Camera;
 pub use capture::Capture;
 pub use mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
-pub use solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
+pub use solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
 pub mod flash;
 
@@ -331,10 +332,10 @@ pub struct View {
 }
 
 impl View {
-    /// An empty view. The camera looks at about where a rocket of typical size will appear until the first fit.
+    /// An empty view, side-on in 2D. The camera looks at about where a rocket of typical size will appear until the first fit.
     pub fn new() -> Self {
         let camera = home(Camera { target: Vec3::new(0.0, 0.0, 0.4), scale: 500.0, ..Camera::upright() });
-        View {
+        let mut view = View {
             camera,
             anim: None,
             profile: false,
@@ -342,7 +343,7 @@ impl View {
             size: Size::new(450.0, 724.0),
             origin: Point::ORIGIN,
             sized: false,
-            projection: Projection::ThreeD,
+            projection: Projection::Profile,
             inside: InsideView::Solid,
             cut: Cut::default(),
             explode: 0.0,
@@ -361,13 +362,25 @@ impl View {
             reframed: None,
             stray: false,
             capture: None,
-        }
+        };
+        view.set_profile(true, false);
+        view
     }
 
     /// The camera.
-    #[cfg(test)]
     pub fn camera(&self) -> Camera {
         self.camera
+    }
+
+    /// Logical size of the viewport, as last reported.
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    /// Whether the viewport frames the whole rocket as the last fit left it: not panned or zoomed by hand since, and not focused
+    /// on a part (turning the model about, a ViewCube snap or Home keep the fit's framing).
+    pub fn framed(&self) -> bool {
+        !self.navigated && self.focus.is_none()
     }
 
     /// The projection chosen on the toolbar.
@@ -1081,6 +1094,7 @@ impl View {
                     snap_step,
                     cursor: ctx.cursor,
                     margin: ctx.shown().now.map(|b| b.margin_cal).filter(|_| ctx.drag.landing().is_some()),
+                    cg: ctx.shown().now.map(|b| b.cg),
                     units: ctx.units,
                     click: ctx.click_to_place,
                 })
@@ -1151,6 +1165,7 @@ impl View {
             camera,
             tokens: *tokens,
             mesh: self.mesh.clone(),
+            instances: vec![scene::Instance::whole(glam::Mat4::IDENTITY)],
             interaction,
             orbit: !self.profile,
             inside: self.inside,
@@ -1159,6 +1174,10 @@ impl View {
             cut: self.cut,
             fade_from,
             capture: self.capture.clone(),
+            environment: None,
+            imagery: None,
+            terrain: None,
+            dynamic: None,
         })
         .width(Fill)
         .height(Fill)
@@ -1317,18 +1336,34 @@ mod tests {
         view.settle();
     }
 
-    /// A view showing a one-tube rocket.
+    /// A view in 3D showing a one-tube rocket.
     fn with_rocket() -> View {
-        let mut view = View::new();
+        let mut view = three_d();
         let mut rocket = bowshock_model::Rocket::default();
         rocket.insert(0, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         view.mesh = Arc::new(Mesh::from_rocket(&rocket, mesh::Marks::default()));
         view
     }
 
+    /// An empty view switched to 3D (a new view starts side-on in 2D, where orbiting is locked).
+    fn three_d() -> View {
+        let mut view = View::new();
+        view.projection = Projection::ThreeD;
+        view.set_profile(false, false);
+        view.settle();
+        view
+    }
+
+    #[test]
+    fn a_new_view_starts_side_on_in_2d() {
+        let view = View::new();
+        assert_eq!(view.projection, Projection::Profile);
+        assert!(view.profile);
+    }
+
     #[test]
     fn an_empty_rocket_cannot_be_orbited_or_rolled() {
-        let mut view = View::new();
+        let mut view = three_d();
         let before = view.camera;
         run(&mut view, Message::Orbit(Vector::new(40.0, 10.0)));
         run(&mut view, Message::RollBy(Vector::new(30.0, 0.0)));

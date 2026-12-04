@@ -82,6 +82,7 @@ fn with_ctx<R>(v: Vehicle, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
         a_ref: input.vehicle.reference_area(),
         g_surface: G0,
         omega: None,
+        burns: Burn::of_stages(&input.vehicle),
     };
     f(&ctx)
 }
@@ -217,4 +218,71 @@ fn positive_cant_turns_the_body_right_handed_about_the_nose_clockwise_seen_from_
     // Already spinning the way the cant turns it, the fins' own roll damping brakes the spin: the acceleration falls.
     let spun = cant_eval(0.02, 20.0);
     assert!(spun.ang_acc[0] < plus.ang_acc[0], "damped: {} vs {}", spun.ang_acc[0], plus.ang_acc[0]);
+}
+
+#[test]
+fn recorded_attitude_is_a_unit_quaternion_with_the_nose_up_on_the_pad() {
+    for model in [FlightModel::RigidBody, FlightModel::PointMass] {
+        let mut input = SimInput::new(vehicle(), Launch::default(), vec![]);
+        input.model = model;
+        let samples = &simulate(&input).trajectory.samples;
+        let first = samples.iter().find(|s| s.t > 0.0).expect("a sample after launch");
+        let nose = crate::attitude::rotate(first.attitude, [1.0, 0.0, 0.0]);
+        assert!(nose[2] > 3f64.to_radians().cos(), "{model:?}: nose {nose:?}");
+        for s in samples {
+            let n = s.attitude.iter().map(|c| c * c).sum::<f64>().sqrt();
+            assert!((n - 1.0).abs() < 1e-6, "{model:?}: |q| = {n} at t = {}", s.t);
+        }
+    }
+}
+
+#[test]
+fn the_cumulative_burn_gives_the_motor_mass_of_the_curve_to_the_bit() {
+    let mut curve = vehicle().stages[0].motor.clone().unwrap().curve;
+    // A repeated instant (a step in the curve) as the motor files have them.
+    curve.points.insert(2, curve.points[2]);
+    let burn = Burn::of(&curve);
+    assert_eq!(burn.total, curve.total_impulse());
+    let end = curve.burn_time();
+    for i in -10..=400 {
+        let t = f64::from(i) * end / 300.0;
+        assert_eq!(burn.mass(&curve, t), curve.mass(t), "t = {t}");
+    }
+    for t in curve.points.iter().map(|p| p.0) {
+        assert_eq!(burn.mass(&curve, t), curve.mass(t), "t = {t}");
+    }
+}
+
+#[test]
+fn a_summary_flight_takes_the_long_step_only_through_a_steady_descent() {
+    with_ctx(vehicle(), |ctx| {
+        let m = ctx.mass_props(100.0, 0).mass;
+        let rho = ctx.atm.at_agl(500.0).density;
+        for cd_area in [0.1, 0.5] {
+            // Falling at the terminal speed of the canopy, which opened long ago.
+            let chutes = [Chute::new(cd_area, 10.0, 20.0)];
+            let v = (2.0 * m * ctx.g_surface / (rho * cd_area)).sqrt();
+            let st = State { pos: [0.0, 0.0, 500.0], vel: [0.0, 0.0, -v], q: from_axis([0.0, 0.0, -1.0]), w: [0.0; 3] };
+            let d = ctx.eval(100.0, &st, [0.0; 3], 0, Mode::Point, &chutes, None);
+            let step = |fidelity, t, alt, pending: &[Deploy]| steady(fidelity, Mode::Point, t, alt, alt, -v, 0.0, true, &d, &chutes, pending);
+            // The step resolves the relaxation to the terminal speed, at the rate 2 D / (m v) = rho v CdA / m.
+            let want = STEADY_DT.min(m / (rho * v * cd_area));
+            let got = step(Fidelity::Summary, 100.0, 500.0, &[]).expect("a steady descent");
+            assert!((got / want - 1.0).abs() < 1e-3, "CdA {cd_area}: {got} vs {want}");
+            // Not for the reported flight, nor while the canopy fills, nor close to the ground or to an altitude deployment, nor
+            // with a speed deployment waiting.
+            assert_eq!(step(Fidelity::Full, 100.0, 500.0, &[]), None);
+            assert_eq!(step(Fidelity::Summary, 10.1, 500.0, &[]), None);
+            assert_eq!(step(Fidelity::Summary, 100.0, 3.0 * v * got, &[]), None);
+            assert_eq!(step(Fidelity::Summary, 100.0, 500.0, &[Deploy::Altitude(500.0 - 3.0 * v * got)]), None);
+            assert!(step(Fidelity::Summary, 100.0, 500.0, &[Deploy::Altitude(400.0 - 3.0 * v * got), Deploy::Apogee]).is_some());
+            assert_eq!(step(Fidelity::Summary, 100.0, 500.0, &[Deploy::SpeedBelow(5.0)]), None);
+            // Over terrain it keeps clear of the ground under it, which can rise towards it as it drifts, not of the pad's level.
+            let none: &[Deploy] = &[];
+            let over = |clearance, rise| steady(Fidelity::Summary, Mode::Point, 100.0, 500.0, clearance, -v, rise, true, &d, &chutes, none);
+            assert_eq!(over(3.0 * v * got, 0.0), None);
+            assert!(over(4.0 * v * got, 0.0).is_some());
+            assert_eq!(over(4.0 * v * got, v), None, "drifting towards rising ground");
+        }
+    });
 }

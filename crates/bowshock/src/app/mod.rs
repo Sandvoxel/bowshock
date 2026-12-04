@@ -64,6 +64,8 @@ pub struct App {
     print: print::State,
     /// The Preferences window.
     prefs: prefs::State,
+    /// The Ground tests window.
+    ground_tests: inspector::ground_tests::State,
 }
 
 impl App {
@@ -95,6 +97,7 @@ impl App {
             export: export::State::new(),
             print: print::State::new(),
             prefs: prefs::State::new(),
+            ground_tests: inspector::ground_tests::State::new(),
         }
     }
 
@@ -153,6 +156,11 @@ impl App {
     pub fn prefs(&self) -> &prefs::State {
         &self.prefs
     }
+    /// The Ground tests window's state (tests).
+    #[cfg(test)]
+    pub fn ground_tests(&self) -> &inspector::ground_tests::State {
+        &self.ground_tests
+    }
 
     /// The Analyze screen's state (tests).
     #[cfg(test)]
@@ -164,6 +172,12 @@ impl App {
     #[cfg(all(test, feature = "cfd"))]
     pub fn analyze_mut(&mut self) -> &mut analyze::State {
         &mut self.analyze
+    }
+
+    /// Station Lanes' state (tests).
+    #[cfg(test)]
+    pub fn lanes(&self) -> &lanes::State {
+        &self.lanes
     }
 
     /// Brings derived state up to date after a test changed the context directly.
@@ -186,6 +200,10 @@ impl App {
         // The Analyze screen starts its off-thread computations (and rebuilds its plots) after every message while it shows.
         if self.ctx.mode == Mode::Analyze {
             return Task::batch([task, self.analyze.refresh(&self.ctx)]);
+        }
+        // The Simulate screen starts the satellite tiles and the 3D replay's rope and cloth simulations it lacks.
+        if self.ctx.mode == Mode::Simulate {
+            return Task::batch([task, self.simulate.refresh(&self.ctx)]);
         }
         task
     }
@@ -234,7 +252,8 @@ impl App {
         }
     }
 
-    /// Recomputes what depends on the document (physics, the viewport mesh) and applies requests made during the update.
+    /// Recomputes what depends on the document (physics, the viewport mesh), applies requests made during the update, and has
+    /// Station Lanes follow the viewport's camera.
     fn after_update(&mut self) {
         let ctx = &mut self.ctx;
         ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units);
@@ -251,6 +270,7 @@ impl App {
         if std::mem::take(&mut self.ctx.camera_fit) {
             self.viewport.fit(self.ctx.env.animate);
         }
+        self.lanes.follow(&self.viewport);
     }
 
     /// The theme for the window.
@@ -311,6 +331,7 @@ impl App {
         layers.extend(self.export.view());
         layers.extend(self.print.view());
         layers.extend(self.prefs.view(ctx));
+        layers.extend(self.ground_tests.view(ctx));
         layers.extend(refs::menu_view(ctx));
         layers.extend(part_menu::view(ctx));
         layers.extend(scale::view(ctx));

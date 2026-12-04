@@ -1,0 +1,110 @@
+//! The filter column of the motor chooser (its left region): the search field, the impulse classes as one A to O range, the size
+//! choice, maker, type, adjustable delay and discontinued. Each control sits under a small faint label; nothing is boxed.
+
+use std::fmt;
+
+use bowshock_motors::search::Kind;
+use bowshock_motors::thrustcurve as tc;
+use bowshock_motors::MotorDb;
+use iced::widget::{button, column, container, row, text, text_input, Space};
+use iced::{Center, Element, Fill, Length, Widget};
+
+use super::{default_filter, Message, Picker, SEARCH_ID};
+use crate::app::ui::label;
+use crate::theme::{self, MONO};
+use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use crate::widgets::field::{checkbox, select};
+use crate::widgets::segmented::{segmented_dense, Dense};
+
+/// An entry of the maker menu: a maker, or every maker.
+#[derive(Debug, Clone, PartialEq)]
+struct MakerChoice(Option<String>);
+
+impl fmt::Display for MakerChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0.as_deref().unwrap_or("All makers"))
+    }
+}
+
+/// A control under its label.
+fn labeled<'a>(name: &'static str, hint: String, control: Element<'a, Message>) -> Element<'a, Message> {
+    let head = row![label(name), Space::new().width(Fill), text(hint).font(MONO).size(TEXT_LABEL).style(theme::muted)].align_y(Center);
+    column![head, control].spacing(SPACE_1).boxed()
+}
+
+/// The classes `A` to `O` in one strip: a click starts a selection, a second one extends it to a range. Classes with no motor for
+/// the mount (under the other filters) are faint.
+fn classes<'a>(p: &Picker) -> Element<'a, Message> {
+    let cells = (b'A'..=b'O').map(|b| {
+        let c = b as char;
+        let selected = p.filter.classes.contains(&c);
+        let present = p.present[(b - b'A') as usize];
+        let letter = text(c.to_string()).font(MONO).size(11.0);
+        let letter = if selected || present { letter.style(theme::ink) } else { letter.style(theme::faint) };
+        button(container(letter).center_x(Fill))
+            .width(Length::FillPortion(1))
+            .height(22)
+            .padding(0)
+            .style(theme::segment(selected))
+            .on_press(Message::Class(c))
+            .boxed()
+    });
+    container(row(cells).spacing(1)).padding(1).style(theme::segmented_frame).boxed()
+}
+
+/// The range the class strip has selected, as its label says it: `G`, `G–I`, or nothing.
+fn range_text(p: &Picker) -> String {
+    match p.filter.classes.as_slice() {
+        [] => String::new(),
+        [only] => only.to_string(),
+        [first, .., last] => format!("{first}–{last}"),
+    }
+}
+
+/// The filter column.
+pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
+    let search = text_input("Search motors", &p.search)
+        .id(SEARCH_ID)
+        .on_input(Message::Search)
+        .on_submit(Message::Confirm)
+        .size(TEXT_BODY)
+        .padding([5.0, SPACE_2])
+        .style(theme::input);
+    let fit = segmented_dense(&[(false, "Fits mount"), (true, "Any size")], p.any_size, Message::AnySize, Dense { height: 24.0, pad: 6.0, size: 12.0 }, true);
+    let mut makers = vec![MakerChoice(None)];
+    makers.extend(p.makers.iter().cloned().map(|m| MakerChoice(Some(m))));
+    let maker = select(makers, Some(MakerChoice(p.filter.maker.clone())), |c: MakerChoice| Message::Maker(c.0));
+    let kind = select(Kind::ALL.to_vec(), Some(p.filter.kind), Message::Kind);
+
+    let narrowed = p.filter != default_filter() || p.any_size;
+    let clear: Element<'a, Message> = if narrowed {
+        button(text("Clear filters").size(TEXT_LABEL).style(theme::colored(|t| t.accent))).padding([2.0, 0.0]).style(theme::ghost).on_press(Message::ClearFilters).boxed()
+    } else {
+        Space::new().boxed()
+    };
+    let count = match p.listed.len() {
+        1 => "1 motor".to_string(),
+        n => format!("{n} motors"),
+    };
+    let credit = format!("{} · {}", tc::CREDIT, MotorDb::catalogue_info().snapshot);
+
+    column![
+        search,
+        labeled("CLASS", range_text(p), classes(p)),
+        labeled("SIZE", String::new(), fit),
+        labeled("MAKER", String::new(), maker),
+        labeled("TYPE", String::new(), kind),
+        column![
+            checkbox("Adjustable delay", p.filter.adjustable, Message::Adjustable),
+            checkbox("Show discontinued", !p.filter.hide_discontinued, Message::Discontinued),
+        ]
+        .spacing(SPACE_2),
+        Space::new().height(Fill),
+        row![text(count).font(MONO).size(TEXT_LABEL).style(theme::muted), Space::new().width(Fill), clear].align_y(Center),
+        text(credit).font(MONO).size(9.5).style(theme::faint),
+    ]
+    .spacing(SPACE_3)
+    .width(Fill)
+    .height(Fill)
+    .boxed()
+}

@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use crate::drag_table::DragTable;
+use crate::terrain::Terrain;
 use crate::vehicle::Vehicle;
 
 /// Gust intensity setting (standard deviation as a fraction of the mean wind speed).
@@ -130,7 +133,8 @@ impl Launch {
 pub enum Deploy {
     /// At apogee.
     Apogee,
-    /// Descending through this altitude above ground (m).
+    /// Descending through this altitude above the pad (m). Like OpenRocket's altitude deployment it is measured from the launch
+    /// site's level, not from the ground under the rocket when it flies over [`SimInput::terrain`].
     Altitude(f64),
     /// At the ejection charge of the motor in the device's stage.
     Ejection,
@@ -158,11 +162,14 @@ pub struct RecoveryDevice {
     pub delay: f64,
 }
 
-/// A run of airframe that stays in one piece through the whole descent (see [`Descent`]).
+/// A run of airframe of one stage that stays in one piece through the whole descent (see [`Descent`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescentSection {
     /// Display name (the part's, or "first to last").
     pub name: String,
+    /// The stage it belongs to, in firing order (0 is the aft-most stage flown), like [`RecoveryDevice::stage`]. The sections
+    /// run fore to aft, so their stages never increase.
+    pub stage: usize,
     /// Dry mass of everything on it and in it, no motors (kg).
     pub mass: f64,
     /// Drag area of the section tumbling on its own, `Cd A` summed over its body profile and fins (m^2): OpenRocket's
@@ -172,7 +179,7 @@ pub struct DescentSection {
     pub frontal_area: f64,
 }
 
-/// A junction of two consecutive sections `fore` and `fore + 1` that opens during the descent.
+/// A junction of two consecutive sections `fore` and `fore + 1` of one stage that opens during the descent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescentJoint {
     /// Index of the section fore of the joint.
@@ -184,21 +191,24 @@ pub struct DescentJoint {
     pub tethered: bool,
 }
 
-/// How the airframe comes apart under recovery, from `bowshock_model::Rocket::recovery_plan`: the sections, the joints that
-/// open when a device deploys and which section each device hangs from. A body of the descent is a set of sections tied
-/// together (a joint that has not opened, or that is tethered, ties its two sides), flown as a point mass of their dry mass
-/// whose airframe drag is OpenRocket's tumble drag (0.56 / 1.42) (no canopy) or a modest end-on drag (hanging under one).
-/// Without one ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
+/// How the airframe comes apart under recovery, from `bowshock_model::Rocket::recovery_plan`: the sections of every stage, the
+/// joints that open when a device deploys and which section each device hangs from. A body of the descent is a set of
+/// sections tied together (a joint that has not opened, or that is tethered, ties its two sides, and so does a stage
+/// separation until the stage is dropped), flown as a point mass of their dry mass whose airframe drag is OpenRocket's tumble
+/// drag (0.56 / 1.42) (no canopy) or a modest end-on drag (hanging under one). The upper stack only has the sections of the
+/// stages still on it; a dropped stage comes apart under its own devices with its own sections (see `branch.rs`). Without one
+/// ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Descent {
     /// The sections, fore to aft.
     pub sections: Vec<DescentSection>,
     /// The joints that open, fore to aft.
     pub joints: Vec<DescentJoint>,
-    /// By recovery device: the section it hangs from; `None` for the section holding the motor.
+    /// By recovery device: the section it hangs from; `None` for the section holding stage 0's motor mount.
     pub hangs: Vec<Option<usize>>,
-    /// The section holding the motor mount: its body is the primary track, and it carries the burnt-out motor.
-    pub motor_section: usize,
+    /// By stage (firing order): the section holding its motor mount. The body holding the motor section of the aft-most stage
+    /// still flying is the primary track, and it carries the motors.
+    pub motor_sections: Vec<usize>,
 }
 
 /// Axial drag coefficient, on its cross-section, of a section hanging in line under a canopy. An own estimate: the zero-lift
@@ -241,11 +251,20 @@ pub struct SimInput {
     pub drag_tables: Vec<Option<DragTable>>,
     /// How the airframe comes apart under recovery; `None` keeps the rocket one body (see [`Descent`]).
     pub descent: Option<Descent>,
+    /// The ground round the pad: everything that comes down lands where it meets it (altitude above the pad at or under the
+    /// terrain's height there). `None` is flat ground at the pad's level, the default. Altitudes (apogee, altitude
+    /// deployments, the wind profile) stay measured from the pad.
+    pub terrain: Option<Arc<Terrain>>,
 }
 
 impl SimInput {
-    /// Input with default step (1 ms), `max_time` (600 s) and the rigid-body model.
+    /// Input with default step (1 ms), `max_time` (600 s), the rigid-body model and flat ground.
     pub fn new(vehicle: Vehicle, launch: Launch, recovery: Vec<RecoveryDevice>) -> Self {
-        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), drag_tables: Vec::new(), descent: None }
+        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), drag_tables: Vec::new(), descent: None, terrain: None }
+    }
+
+    /// The ground's height (m) above the pad at `east`, `north` metres from it: 0 on flat ground.
+    pub fn ground(&self, east: f64, north: f64) -> f64 {
+        self.terrain.as_ref().map_or(0.0, |t| t.height(east, north))
     }
 }

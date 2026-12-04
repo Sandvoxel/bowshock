@@ -399,8 +399,10 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
             put(renderer, "ƒ", rect, 11.0, MONO, t.accent, Alignment::Center, Wrapping::None, Ellipsis::None, rect);
         }
         if let (Some(badge), Some(rect)) = (self.effective_badge(), geo.badge) {
-            outline(renderer, rect, t.line_200, None);
-            put(renderer, &badge.label(), rect, 10.0, MONO, t.ink_muted, Alignment::Center, Wrapping::None, Ellipsis::None, rect);
+            let clickable = self.on_badge.is_some() && cursor.position().is_some_and(|p| rect.contains(p));
+            outline(renderer, rect, if clickable { t.ink_faint } else { t.line_200 }, clickable.then_some(t.bg_400));
+            let ink = if self.state == State::AutoOff { t.ink_faint } else { t.ink_muted };
+            put(renderer, &badge.label(), rect, 10.0, MONO, if clickable { t.ink } else { ink }, Alignment::Center, Wrapping::None, Ellipsis::None, rect);
         }
 
         // Unit chip.

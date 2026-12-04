@@ -12,10 +12,13 @@
 //! that dimension (a handle's double click uses it). `Dim::Span` and `Dim::Height` are the one *Height* field.
 
 mod assembly;
+pub(crate) mod drill;
 mod edit;
+mod ejection;
 mod form;
 mod formulas;
-mod health;
+pub mod ground_tests;
+pub(crate) mod health;
 mod multi;
 mod part;
 mod recovery;
@@ -132,6 +135,9 @@ pub enum Message {
     Plug(bool),
     /// Set the ejection delay (s) of this mount's motor in the active configuration: the tip's one-click nearest delay.
     UseDelay(f64),
+    /// Drill this mount's motor to fire at the second value (s), from the supplied delay in the first (`(shipped, fires)`), in
+    /// the active configuration: the drill stepper and the suggestion's Apply. One undo step.
+    Drill(f64, f64),
     /// The active configuration's ballast mass (kg); zero removes it (Rocket inspector, Configuration section).
     BallastMass(f64),
     /// The station of the active configuration's ballast, from the nose tip (m).
@@ -151,6 +157,14 @@ pub enum Message {
     JointTether(PartId, Option<bool>),
     /// The joint just fore of this airframe part separates at this event with no canopy, or not (`None`).
     JointSeparation(PartId, Option<bowshock_model::DeployEvent>),
+    /// A change to an ejection charge part's settings or ground-test log; `true` while scrubbing (one merged undo step).
+    Charge(PartId, ejection::ChargeEdit, bool),
+    /// A change to the vent holes of a body tube or coupler; `true` while scrubbing (one merged undo step).
+    Vent(PartId, ejection::VentEdit, bool),
+    /// Place an ejection charge in the tube at the joint the recovery device (a parachute or streamer) opens, and select it.
+    AddCharge(PartId),
+    /// Open the Ground tests window.
+    OpenGroundTests,
     /// *Override…*: give the mass or CG an explicit value, starting from the computed one.
     StartOverride(Field),
     /// *Clear*: compute the mass or CG again.
@@ -219,6 +233,10 @@ pub enum Message {
     SplitTube(PartId, f64),
     /// Select this part (a link of the parts list of a pod).
     SelectPart(PartId),
+    /// The Configuration section's *Edit*: open the motor picker on the active configuration (its motors, delays and name).
+    EditConfig,
+    /// The Configuration section's *Duplicate*: copy the active configuration and make the copy current.
+    DuplicateConfig,
     /// The assembly panel's *Ungroup*.
     Ungroup,
     /// A row of the assembly panel's parts: open that member on its own.
@@ -384,6 +402,8 @@ impl State {
                 ctx.symmetry.instance = None;
             }
             Message::SelectSeparation(n) => ctx.selection = Selection::Separation(n),
+            Message::EditConfig => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
+            Message::DuplicateConfig => return Task::done(app::Message::Chrome(crate::chrome::Message::DuplicateConfig)),
             Message::Delete => {
                 self.menu = None;
                 return Task::done(app::Message::Delete);
@@ -474,6 +494,25 @@ impl State {
             Message::JointSeparation(aft, event) => {
                 ctx.doc.edit("Set joint separation", |r| r.set_joint_separation(aft, event));
             }
+            Message::Charge(id, change, live) => {
+                self.scrubbing = live;
+                ejection::edit(ctx, id, change, live);
+            }
+            Message::OpenGroundTests => return Task::done(app::Message::GroundTests(ground_tests::Message::Show)),
+            Message::Vent(id, change, live) => {
+                self.scrubbing = live;
+                let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));
+                if live {
+                    ctx.doc.edit_merging(change.undo_label(), &format!("vent:{id}:{}", change.key()), apply);
+                } else {
+                    ctx.doc.edit(change.undo_label(), apply);
+                }
+            }
+            Message::AddCharge(device) => {
+                if let Some(id) = ctx.doc.edit("Add ejection charge", |r| ejection::add_charge(r, device)) {
+                    ctx.selection = Selection::Part(id);
+                }
+            }
             Message::Note(note) => {
                 if let Selection::Part(id) = ctx.selection {
                     ctx.doc.edit_merging("Edit note", &format!("note:{id}"), |r| r.set_note(id, &note));
@@ -535,6 +574,10 @@ impl State {
         let rocket = ctx.doc.rocket();
         let instance = ctx.symmetry.copy_in(rocket, id);
         match message {
+            Message::ResetAuto(Field::ShippedDelay) => {
+                let config = rocket.active_config_id();
+                ctx.doc.edit("Auto supplied delay", |r| r.set_motor_shipped(config, id, None).is_ok());
+            }
             Message::ResetAuto(Field::Dim(Dim::InnerDiameter)) => {
                 ctx.doc.edit("Auto inner diameter", |r| edit::reset_inner_diameter(r, id));
             }
@@ -614,6 +657,10 @@ impl State {
             Message::UseDelay(delay) => {
                 let config = ctx.doc.rocket().active_config_id();
                 ctx.doc.edit("Set ejection delay", |r| r.set_motor_delay(config, id, delay.max(0.0)).is_ok());
+            }
+            Message::Drill(shipped, fires) => {
+                let config = ctx.doc.rocket().active_config_id();
+                ctx.doc.edit("Drill ejection delay", |r| r.set_motor_shipped(config, id, Some(shipped)).is_ok() && r.set_motor_delay(config, id, fires.max(0.0)).is_ok());
             }
             Message::Plug(plugged) => {
                 ctx.doc.edit("Set ejection charge", |r| edit::set_plugged(r, id, plugged));
@@ -868,7 +915,12 @@ impl State {
         let flight = match rocket.kind_of(id) {
             Some(PartRef::Radial(r)) if r.kind.is_fin() => self.flight_for(ctx),
             Some(PartRef::Internal(p)) if p.kind.is_motor_mount() => self.flight_for(ctx),
-            Some(PartRef::Internal(p)) if matches!(p.kind, bowshock_model::InternalKind::Parachute { .. } | bowshock_model::InternalKind::Streamer { .. }) => {
+            Some(PartRef::Internal(p))
+                if matches!(
+                    p.kind,
+                    bowshock_model::InternalKind::Parachute { .. } | bowshock_model::InternalKind::Streamer { .. } | bowshock_model::InternalKind::EjectionCharge { .. }
+                ) =>
+            {
                 self.flight_for(ctx)
             }
             _ => None,

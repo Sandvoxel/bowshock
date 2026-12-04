@@ -25,6 +25,9 @@ const MIN_DISTANCE: f32 = 2.0;
 const FIT_FREE_Y: f32 = 84.0;
 /// Blend at or above which the projection is exactly orthographic.
 const ORTHO: f32 = 0.999;
+/// Least fraction of its length the rocket's axis keeps on screen for [`Camera::axis_stations`] to answer: a view looking more
+/// nearly along the axis than this (about 75° from side-on) shows no useful stretch of it.
+const MIN_FORESHORTENING: f32 = 0.25;
 
 /// The view: a point orbited around, a turntable orientation, a scale, and how orthographic the projection is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,12 +46,14 @@ pub struct Camera {
     pub ortho_blend: f32,
     /// Whether the turntable's up axis is the rocket's axis (nose up) rather than world `+Y`.
     pub upright: bool,
+    /// The least scale zooming and fitting go to ([`MIN_SCALE`] for a rocket; a whole flight needs far less).
+    pub min_scale: f32,
 }
 
 impl Default for Camera {
     /// Looking at the origin from the left (side-on), perspective, 500 px per metre, with `+Y` up (the horizontal turntable).
     fn default() -> Self {
-        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 500.0, ortho_blend: 0.0, upright: false }
+        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 500.0, ortho_blend: 0.0, upright: false, min_scale: MIN_SCALE }
     }
 }
 
@@ -157,14 +162,21 @@ impl Camera {
     /// Screen position (logical px, y down) of a world point, for a viewport of `size`.
     pub fn project(&self, p: Vec3, size: Size) -> Point {
         let d = p - self.target;
-        let (x, y, z) = (d.dot(self.right()), d.dot(self.up()), d.dot(self.back()));
-        let k = if self.is_ortho() {
-            1.0
-        } else {
-            let dist = self.distance(size);
-            dist / (dist - z).max(0.02 * dist)
-        };
-        Point::new(size.width / 2.0 + x * k * self.scale, size.height / 2.0 - y * k * self.scale)
+        let (x, y) = (d.dot(self.right()), d.dot(self.up()));
+        let k = self.pixels_per_metre(p, size);
+        Point::new(size.width / 2.0 + x * k, size.height / 2.0 - y * k)
+    }
+
+    /// Logical pixels a metre across the view measures at the world point `p` for a viewport of `size`: [`Camera::scale`] on
+    /// the target plane, more nearer the eye in perspective. The replay floors its rope widths with it so a cord never thins
+    /// below a pixel or so.
+    pub fn pixels_per_metre(&self, p: Vec3, size: Size) -> f32 {
+        if self.is_ortho() {
+            return self.scale;
+        }
+        let z = (p - self.target).dot(self.back());
+        let dist = self.distance(size);
+        self.scale * dist / (dist - z).max(0.02 * dist)
     }
 
     /// Whether the world box `min..max` lies wholly inside a viewport of `size`: every corner of it projects inside (to within a
@@ -190,6 +202,38 @@ impl Camera {
         }
     }
 
+    /// The stretch of the rocket's axis (the line `(0, 0, s)`, `s` the station in metres) a viewport of `size` shows, fore end
+    /// first: the stations at the viewport's two edges along the projected axis, through the point of it nearest the middle of
+    /// the view. Exact for an orthographic view, near enough in perspective. `None` when the view looks nearly along the axis
+    /// (it keeps less than [`MIN_FORESHORTENING`] of its length on screen) or the axis runs out of sight towards a vanishing point.
+    pub fn axis_stations(&self, size: Size) -> Option<(f64, f64)> {
+        // Two points of the axis half a view height either side of the target's station, projected.
+        let half = size.height / 2.0 / self.scale;
+        let (a, b) = (self.project(Vec3::new(0.0, 0.0, self.target.z - half), size), self.project(Vec3::new(0.0, 0.0, self.target.z + half), size));
+        let along = Vector::new(b.x - a.x, b.y - a.y);
+        let length = along.x.hypot(along.y);
+        if length.is_nan() || length < MIN_FORESHORTENING * size.height {
+            return None;
+        }
+        let u = along * (1.0 / length);
+        // The projected axis's point nearest the middle, and how far the view reaches either side of it along the axis.
+        let (cx, cy) = (size.width / 2.0, size.height / 2.0);
+        let k = (cx - a.x) * u.x + (cy - a.y) * u.y;
+        let middle = Point::new(a.x + u.x * k, a.y + u.y * k);
+        let reach = |extent: f32, along: f32| if along.abs() > 1e-6 { extent / 2.0 / along.abs() } else { f32::INFINITY };
+        let h = reach(size.width, u.x).min(reach(size.height, u.y));
+        // The station of the axis point seen at a screen point on the projected axis: where the ray through it meets the axis.
+        let station = |at: Point| {
+            let (o, d) = self.ray(at, size);
+            let denom = 1.0 - d.z * d.z;
+            let along_ray = (d.z * o.z - d.dot(o)) / denom;
+            (denom > 1e-6 && (self.is_ortho() || along_ray > 0.0)).then(|| f64::from((o.z - d.z * d.dot(o)) / denom))
+        };
+        let fore = station(Point::new(middle.x - u.x * h, middle.y - u.y * h))?;
+        let aft = station(Point::new(middle.x + u.x * h, middle.y + u.y * h))?;
+        Some((fore.min(aft), fore.max(aft)))
+    }
+
     /// Orbits by a drag of `delta` px: dragging right turns the model right, dragging down tips its top towards you.
     /// The drag is taken in the unrolled frame so it follows the cursor whatever the roll.
     pub fn orbit(&mut self, delta: Vector) {
@@ -213,7 +257,7 @@ impl Camera {
     /// Zooms by `factor`, keeping the world point under `offset` (px from the viewport centre, y down) on the target plane
     /// fixed.
     pub fn zoom(&mut self, factor: f32, offset: Vector) {
-        let new_scale = (self.scale * factor).clamp(MIN_SCALE, MAX_SCALE);
+        let new_scale = (self.scale * factor).clamp(self.min_scale, MAX_SCALE);
         let shift = (self.right() * offset.x - self.up() * offset.y) * (1.0 / self.scale - 1.0 / new_scale);
         self.target += shift;
         self.scale = new_scale;
@@ -235,7 +279,7 @@ impl Camera {
         let (ex, ey) = (extent(self.right()).max(1e-6), extent(self.up()).max(1e-6));
         let (avail_x, avail_y) = ((size.width / 2.0 - margin.x).max(8.0), (size.height / 2.0 - margin.y).max(8.0));
         self.target = centre;
-        self.scale = (avail_x / ex).min(avail_y / ey).clamp(MIN_SCALE, MAX_SCALE);
+        self.scale = (avail_x / ex).min(avail_y / ey).clamp(self.min_scale, MAX_SCALE);
         if self.is_ortho() {
             return;
         }
@@ -251,7 +295,7 @@ impl Camera {
             if (worst - 1.0).abs() < 0.005 {
                 break;
             }
-            self.scale = (self.scale * worst).clamp(MIN_SCALE, MAX_SCALE);
+            self.scale = (self.scale * worst).clamp(self.min_scale, MAX_SCALE);
         }
     }
 
@@ -276,6 +320,7 @@ impl Camera {
             scale: self.scale * (to.scale / self.scale).powf(t),
             ortho_blend: self.ortho_blend + (to.ortho_blend - self.ortho_blend) * t,
             upright: to.upright,
+            min_scale: to.min_scale,
         }
     }
 }
@@ -306,11 +351,11 @@ mod tests {
     use super::*;
 
     fn side() -> Camera {
-        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::ZERO, yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     fn persp() -> Camera {
-        Camera { target: Vec3::new(0.1, -0.2, 0.3), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true }
+        Camera { target: Vec3::new(0.1, -0.2, 0.3), yaw: 0.7, pitch: 0.4, roll: 0.5, scale: 900.0, ortho_blend: 0.0, upright: true, ..Camera::default() }
     }
 
     #[test]
@@ -503,5 +548,60 @@ mod tests {
         let mid = a.lerp(&b, 0.5);
         assert!(mid.yaw.abs() > 3.0);
         assert!((mid.ortho_blend - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_side_on_view_shows_the_stations_between_its_top_and_bottom_edges() {
+        // 600 px tall at 500 px/m, centred on station 0.6: exactly stations 0 to 1.2.
+        let size = Size::new(500.0, 600.0);
+        let mut c = Camera { target: Vec3::new(0.0, 0.0, 0.6), scale: 500.0, ..side() };
+        let close = |(a, b): (f64, f64), (x, y): (f64, f64)| (a - x).abs() < 1e-4 && (b - y).abs() < 1e-4;
+        let whole = c.axis_stations(size).expect("side-on, the axis is in view");
+        assert!(close(whole, (0.0, 1.2)), "{whole:?}");
+        // Panned sideways the axis is off-centre, but the same stretch of it is in view.
+        let mut panned = c;
+        panned.pan(Vector::new(200.0, 0.0));
+        assert!(close(panned.axis_stations(size).unwrap(), (0.0, 1.2)));
+        // Zoomed 2× on the middle: the middle half.
+        c.zoom(2.0, Vector::ZERO);
+        let half = c.axis_stations(size).unwrap();
+        assert!(close(half, (0.3, 0.9)), "{half:?}");
+        // Turned a quarter, the axis runs across the view and its width is what counts.
+        let across = Camera { roll: FRAC_PI_2, scale: 500.0, target: Vec3::new(0.0, 0.0, 0.6), ..c };
+        assert!(close(across.axis_stations(size).unwrap(), (0.1, 1.1)));
+    }
+
+    #[test]
+    fn a_perspective_view_finds_the_stations_seen_at_its_edges() {
+        let size = Size::new(500.0, 600.0);
+        let c = Camera { target: Vec3::new(0.0, 0.0, 0.6), scale: 500.0, ortho_blend: 0.0, ..side() };
+        let (fore, aft) = c.axis_stations(size).unwrap();
+        let (top, bottom) = (c.project(Vec3::new(0.0, 0.0, fore as f32), size), c.project(Vec3::new(0.0, 0.0, aft as f32), size));
+        assert!(top.y.abs() < 0.1 && (bottom.y - size.height).abs() < 0.1, "{top:?} {bottom:?}");
+        // Tipped towards the viewer the nearer end looms larger, but the edges still land on the axis.
+        let tipped = Camera { pitch: 0.6, ..c };
+        let (fore, aft) = tipped.axis_stations(size).unwrap();
+        let (top, bottom) = (tipped.project(Vec3::new(0.0, 0.0, fore as f32), size), tipped.project(Vec3::new(0.0, 0.0, aft as f32), size));
+        assert!(top.y.abs() < 0.5 && (bottom.y - size.height).abs() < 0.5, "{top:?} {bottom:?}");
+    }
+
+    #[test]
+    fn looking_along_the_axis_shows_no_stretch_of_it() {
+        let size = Size::new(500.0, 600.0);
+        for pitch in [FRAC_PI_2, -FRAC_PI_2, 1.4] {
+            assert_eq!(Camera { pitch, ..side() }.axis_stations(size), None);
+            assert_eq!(Camera { pitch, ..persp() }.axis_stations(size), None);
+        }
+    }
+
+    #[test]
+    fn a_fitted_view_shows_the_whole_rocket() {
+        let size = Size::new(450.0, 724.0);
+        let (min, max) = (Vec3::new(-0.05, -0.05, 0.0), Vec3::new(0.05, 0.05, 1.2));
+        for mut c in [side(), persp(), Camera { yaw: 2.0, pitch: 0.5, ..Camera::upright() }] {
+            c.fit(min, max, size);
+            let (fore, aft) = c.axis_stations(size).unwrap();
+            assert!(fore < 0.0 && aft > 1.2, "{fore} {aft}");
+        }
     }
 }

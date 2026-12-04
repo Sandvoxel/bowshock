@@ -64,6 +64,7 @@ pub fn device_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> 
         ];
         let aft = open.joint.between.1;
         rows.push(labeled("Tether", choose(tie_options, &tie, move |t| Message::JointTether(aft, t))));
+        rows.extend(super::ejection::hint(p, id, aft));
     }
     rows
 }

@@ -20,7 +20,7 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
             Some(Badge::Formula) => None,
             Some(b) => Some(b),
             None => match self.state {
-                State::Auto => Some(Badge::Auto),
+                State::Auto | State::AutoOff => Some(Badge::Auto),
                 State::Override => Some(Badge::Override),
                 _ => None,
             },
@@ -135,7 +135,8 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
                     (Some(on_formula), true) => shell.publish(on_formula(text.to_owned(), self.unit(m))),
                     _ => {
                         if let Some(on_commit) = &self.on_commit {
-                            shell.publish(on_commit(si));
+                            // A count is a whole number: what was typed rounds to the nearest one.
+                            shell.publish(on_commit(if self.quantity == Quantity::Count { si.round() } else { si }));
                         }
                     }
                 }
@@ -417,7 +418,8 @@ pub(super) fn scrub(shown: f64, dx: f32, step: f64, mods: keyboard::Modifiers) -
         1.0
     };
     let moved = shown + f64::from(dx) * step * scale;
-    let quantum = step * scale.min(1.0);
+    // A whole-number unit (step 1) never takes a fraction, however fine the modifier.
+    let quantum = if step >= 1.0 { step } else { step * scale.min(1.0) };
     (moved, (moved / quantum).round() * quantum)
 }
 

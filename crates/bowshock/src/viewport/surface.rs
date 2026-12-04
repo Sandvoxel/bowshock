@@ -16,13 +16,15 @@ use glam::Vec3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke};
 use iced::{keyboard, mouse, Point, Rectangle, Renderer, Size, Theme};
 
-use super::assembly::{margin_suffix, no_entry, tag, tag_with};
+use super::assembly::{margin_suffix, no_entry, tag, tag_with, tip_box};
 use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
 use super::radial;
 use super::{Camera, Message};
 use crate::app::ui::{len, len_unit};
-use crate::theme;
+use crate::build::rail::{Site, Tip};
+use crate::theme::{self, MONO};
+use crate::tokens::TEXT_LABEL;
 use crate::units::UnitSystem;
 
 /// Diameter of the ring marking the target.
@@ -62,6 +64,8 @@ pub struct Overlay<'a> {
     pub cursor: Option<Point>,
     /// The margin of the rocket as it would be if released now, calibers, for the tag; `None` with no valid target.
     pub margin: Option<f64>,
+    /// The CG at launch of the rocket on show, metres from the tip, for the rail-button guidance.
+    pub cg: Option<f64>,
     /// The display unit set the tag's stations are written in.
     pub units: UnitSystem,
     /// Parts are placed by clicking (Preferences > Editor): a group pulled free of the rocket is not removed by releasing.
@@ -128,6 +132,30 @@ impl Overlay<'_> {
         let angle = self.drag.target.map_or(origin.angle, |t| t.angle);
         let slide = || pick::slide_from(rocket, camera, at, size, kind, angle, step, origin.parent);
         (if free { surface().or_else(slide) } else { slide() }, false)
+    }
+
+    /// The rail-button guidance while a button is held over a tube of the core: faint rings on the surface at the stations to aim
+    /// for (the aft station, the CG) and, under the cursor's tag, the verdict for where the button would land (`centre`, the
+    /// station of its middle; `u` the direction it points round the tube, `radius` the tube's there).
+    fn rail_guidance(&self, frame: &mut Frame, t: &crate::tokens::Tokens, cursor: Point, centre: f64, u: Vec3, radius: f64) {
+        let Some(site) = Site::of(self.rocket, self.cg, None) else { return };
+        let size = frame.size();
+        for (aim, name) in site.aims().into_iter().zip(["aft", "CG"]) {
+            let at = self.camera.project(u * radius as f32 + Vec3::Z * aim as f32, size);
+            frame.stroke(&Path::circle(at, RING / 2.0), Stroke::default().with_color(t.ok.scale_alpha(0.6)).with_width(1.0));
+            frame.fill_text(canvas::Text {
+                content: name.to_string(),
+                position: at + iced::Vector::new(RING, 0.0),
+                color: t.ink_faint,
+                size: TEXT_LABEL.into(),
+                font: MONO,
+                align_y: iced::alignment::Vertical::Center,
+                ..canvas::Text::default()
+            });
+        }
+        let tip = Tip::new(&site, centre, self.units);
+        // Just under the cursor's tag (14 px down, 21 px tall), or above it when that runs off the frame.
+        tip_box(frame, cursor + iced::Vector::new(14.0, 38.0), cursor.y - 38.0, &tip, t);
     }
 
     fn parent_name(&self, parent: PartId) -> &'static str {
@@ -212,6 +240,9 @@ impl canvas::Program<Message> for Overlay<'_> {
                     target.angle.to_degrees().round() % 360.0
                 );
                 tag_with(&mut frame, cursor, 0.0, &label, margin_suffix(self.rocket, t, self.margin), t.ink, t.line_200, t.bg_200);
+                if matches!(self.drag.kind, RadialKind::RailButton { .. }) && PodView::of_part(self.rocket, target.parent, &self.camera).is_none() {
+                    self.rail_guidance(&mut frame, t, cursor, station + target.offset + extent / 2.0, u, radius);
+                }
             }
             // Pulled free of the rocket over empty space: the group is drawn in the air by the model mesh; releasing removes it.
             None if self.drag.detached && !self.click => {
@@ -248,7 +279,7 @@ mod tests {
 
     /// Side-on (the nose points left, +Z runs right) at 1000 px/m.
     fn camera() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     /// A nose and a tube (Ø0.1), with the fin set picked up off the tube (it is out of the rocket, as while dragged).
@@ -263,7 +294,7 @@ mod tests {
     }
 
     fn overlay<'a>(r: &'a Rocket, drag: &'a RadialDrag) -> Overlay<'a> {
-        Overlay { rocket: r, drag, camera: camera(), snap: 0, snap_step: 0.001, cursor: None, margin: None, units: UnitSystem::default(), click: false }
+        Overlay { rocket: r, drag, camera: camera(), snap: 0, snap_step: 0.001, cursor: None, margin: None, cg: None, units: UnitSystem::default(), click: false }
     }
 
     fn at(z: f32, y: f32) -> Point {

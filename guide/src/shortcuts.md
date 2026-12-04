@@ -11,12 +11,22 @@
 | Cmd+P | Print / export PDF |
 | Cmd+Z, Shift+Cmd+Z or Cmd+Y | Undo, Redo |
 | Cmd+G / Shift+Cmd+G | Group the selection into an assembly, Ungroup |
-| Cmd+L | New configuration |
+| Cmd+L | New configuration (opens the motor chooser) |
 | Cmd+, | Preferences |
 | F2 | Rename |
 | Delete or Backspace | Delete the selection (on Build, when no text field has focus) |
 | F5 | Run all flights |
 | Esc | Cancel: close a menu or dialog, drop a part in hand, clear a multi-selection, leave a focused part or the exploded view |
+
+## Motor chooser
+
+| Key | Does |
+| --- | --- |
+| Type | search motors (the keyboard goes to the search field) |
+| ↑ ↓, PgUp PgDn, Home End | move the highlighted motor |
+| Enter, or a double click on a row | use the highlighted motor (add the configuration, or apply the edit) |
+| P | pin the highlighted motor to compare (up to three), again to unpin |
+| Esc | cancel |
 
 ## Build
 

@@ -6,7 +6,7 @@
 
 use bowshock_model::{Dim, HandleKind, HandleSpec, HandleView, PartKind, PartRef, RadialKind, Rocket};
 use glam::Vec3;
-use iced::{Point, Rectangle, Size, Vector};
+use iced::{mouse, Point, Rectangle, Size, Vector};
 
 use super::pick;
 use super::radial::{dirs, Placement};
@@ -387,6 +387,46 @@ pub fn vertex_after(placed: &Placed, base: (f64, f64), from: Point, to: Point) -
     (base.0 + f64::from(dz), base.1 + f64::from(dh))
 }
 
+/// The unit screen directions a drag of `placed` moves along: the line of a linear handle, the tangent of an angular one (the way
+/// the handle travels round its centre), and both plane axes of a freeform vertex.
+pub fn drag_dirs(placed: &Placed) -> [Option<Vector>; 2] {
+    let unit = |v: Vector| {
+        let len = (v.x * v.x + v.y * v.y).sqrt();
+        (len > 1e-3).then(|| Vector::new(v.x / len, v.y / len))
+    };
+    match placed.axis {
+        Axis::Line { dir, .. } => [unit(dir), None],
+        Axis::Arc { centre } => [unit(Vector::new(centre.y - placed.at.y, placed.at.x - centre.x)), None],
+        Axis::Plane { z, h } => [unit(z), unit(h)],
+    }
+}
+
+/// The resize cursor for a drag along screen direction `dir` (either sense): horizontal or vertical within 22.5 degrees of an
+/// axis, otherwise the diagonal it leans along (up when it rises to the right on screen).
+pub fn resize_cursor(dir: Vector) -> mouse::Interaction {
+    let (ax, ay) = (dir.x.abs(), dir.y.abs());
+    // tan(22.5 degrees) and tan(67.5 degrees).
+    if ay <= ax * 0.414_213_57 {
+        mouse::Interaction::ResizingHorizontally
+    } else if ay >= ax * 2.414_213_6 {
+        mouse::Interaction::ResizingVertically
+    } else if dir.x * dir.y < 0.0 {
+        mouse::Interaction::ResizingDiagonallyUp
+    } else {
+        mouse::Interaction::ResizingDiagonallyDown
+    }
+}
+
+/// The cursor over handle `placed`: a resize arrow along its projected drag direction, or the move cross for a freeform vertex
+/// (which goes any way in the fin's plane).
+pub fn cursor(placed: &Placed) -> mouse::Interaction {
+    match drag_dirs(placed) {
+        [Some(dir), None] => resize_cursor(dir),
+        [Some(_), Some(_)] => mouse::Interaction::Move,
+        _ => mouse::Interaction::Grab,
+    }
+}
+
 /// The tangent... kept for the tags: whether the handle is a circle.
 pub fn is_circle(kind: HandleKind) -> bool {
     !matches!(kind, HandleKind::Linear)
@@ -438,7 +478,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     const SIZE: Size = Size::new(800.0, 600.0);

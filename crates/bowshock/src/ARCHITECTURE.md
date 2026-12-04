@@ -21,7 +21,7 @@ app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, bu
 app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
 app/motor_fetch.rs       after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
 app/ui.rs                shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
-chrome/                  top bar, status strip, config menu, issues list, motor picker (State + Message)
+chrome/                  top bar, status strip, config menu, issues list, motor chooser (State + Message)
 chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu`, `Ctx::menu`, `app::Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
 chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
 build/mod.rs             Build screen composition (pane_grid) only
@@ -94,7 +94,7 @@ pub struct Ctx {
     pub doc: Document,          // the open document: rocket(), edit*(), undo/redo, path, dirty, revision
     pub selection: Selection,   // None | Part(PartId) | Separation(stage)  (any part class: axial, radial group, internal)
     pub drag: Drags,            // axial / radial drag in progress + symmetry + angle_snap
-    pub physics: Physics,       // balance(), issues(), stages(), motors(), margin_with_motor(), phase(), cfd_plan(stage), drag_table(rocket, stage)
+    pub physics: Physics,       // balance(), issues(), stages(), motors(), phase(), cfd_plan(stage), drag_table(rocket, stage)
     pub units: UnitSystem,      // the display unit set: one unit per Family (Preferences > Units), kept in app/settings.rs (user config, not the rocket); format with crate::units::{with_unit, bare, readout, len, len_unit} (also re-exported by app::ui)
     pub cursor: Option<Point>,  // window coordinates, app-wide
     pub mode: Mode,             // Build | Simulate | Analyze
@@ -134,7 +134,9 @@ ctx.doc.seal();                                                      // end the 
   `app/files.rs`. `Document::revision()` increases on every change including live drag updates, undo and redo; derived data
   is stale when its revision differs.
 * Configurations are part of the rocket: switching, adding, renaming, deleting a configuration are `ctx.doc.edit(..)` calls
-  (see `chrome/mod.rs`, `chrome/config_picker.rs`), so they undo.
+  (see `chrome/mod.rs`, `chrome/config_picker/`), so they undo. Editing one in place is the motor chooser's edit mode
+  (`Picker::edit`, opened by `chrome::Message::EditConfig`): it writes only the slots whose motor or delay changed, keeping the
+  configuration's id, name, timing and ballast.
 
 ## Selection
 
@@ -200,8 +202,7 @@ copies, nested pods, motors in pods.
 
 `ctx.physics` is a cache, current when `view` runs: `balance()` (mass, length, ref diameter, CG, CP, margin, CNα for the phase
 on show at liftoff, `None` for an empty rocket), `issues()` (non-`Ok` warnings, each with an optional `part` to
-select), `stages()`, `is_staged()`, `phase()`, `config_margin(id)`, `margin_with_motor(rocket, mount, motor)`,
-`margins_with_motors(rocket, mount, indices)` (the picker's whole column at once), `mounts_of_stage(rocket, stage)`, `motors()`
+select), `stages()`, `is_staged()`, `phase()`, `config_margin(id)`, `mounts_of_stage(rocket, stage)`, `motors()`
 (the `MotorDb`: the bundled ThrustCurve.org catalogue, cached downloads `<motorId>.motor` and the user's `.eng` / `.rse` files from
 `ctx.env.motors_dir`), `motor_origin(index)`, `add_downloaded(motor)`, `add_embedded(motor)` (a curve stored in an imported `.ork`), `gauge()` (animated margin gauge). Phase is a view
 setting (`Phase::Full` or `Phase::UpperFrom(k)`), set from the status strip.
@@ -255,14 +256,24 @@ drives one drag as `Edit::Begin`, `Dim`/`Vertex`..., `End` (one undo step; `Canc
 * `widgets::modal::modal` is the one dimmed-scrim card (export, print, scale, unsaved changes); `widgets::modal::scrim` is the bare
   scrim. `App::intercept_modals` (in `app/route.rs`) owns Enter/Escape while one is open.
 
-## Chrome (top bar, status strip, config menu, motor picker)
+## Chrome (top bar, status strip, config menu, motor chooser)
 
-`chrome::top_bar(ctx)` and `chrome::status_strip(&chrome_state, ctx)` return `Element<app::Message>`; menus and the picker
+`chrome::top_bar(ctx)` and `chrome::status_strip(&chrome_state, ctx)` return `Element<app::Message>`; menus and the chooser
 are `chrome::State::overlay(ctx)`. The strip formats everything with `ctx.units`. Chrome-only state (open menu, rename
-buffer, picker) is `chrome::State`; its messages are `chrome::Message`. The motor picker is
-`chrome/config_picker.rs` (`Picker`, `Message`, `Outcome`). Its ThrustCurve.org source returns `Outcome::Debounce`, `Search` and
-`Download`, which `chrome::State::update` turns into tasks that run on worker threads (`config_picker::debounce`, `search`,
-`download`); `$BOWSHOCK_THRUSTCURVE_API` points the client elsewhere (`scripts/thrustcurve-offline.drive`).
+buffer, chooser, what the chooser remembers between openings) is `chrome::State`; its messages are `chrome::Message`.
+
+The motor chooser is the module `chrome/config_picker/` (`Picker`, `Message`, `Outcome`, `Effect`): `mod.rs` holds the state,
+`update` and the document edits (add, apply in place, save as copy); `view.rs` is the modal (about 80 % of the window, within a
+900 × 600 minimum), `filters.rs` / `table.rs` / `detail.rs` its three regions, `quick.rs` the background flights. While it is
+open `App::intercept_modals` lets only the clock, the cursor and its own messages through and `App::key` sends every key to it
+(`Message::Key`). `Picker::update` returns an `Outcome` (`Stay` / `Close`) and collects the work it wants in `Effect`s that
+`chrome::State` turns into tasks after each message (`take_effects`): the ThrustCurve.org search and download
+(`config_picker::search`, `download`, on worker threads; `$BOWSHOCK_THRUSTCURVE_API` points the client elsewhere), the file
+dialog, focus and scroll operations, and the **quick flights**. A quick flight (`quick::fly`, `bowshock_sim::simulate_summary`) is
+one candidate motor in the stage's mount of a copy of the rocket (plugged, so its apogee does not depend on the delay), flown in
+batches of a few motors per worker thread for the rows on screen first; answers are cached by (document revision, mount, motor,
+digest of the other mounts' picks) in `quick::Cache`, which `chrome::State` keeps across openings (`Session`, with the motors
+used lately).
 
 ## The flow viewer (`analyze/flow_view*`)
 

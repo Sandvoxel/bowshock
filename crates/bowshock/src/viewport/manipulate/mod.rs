@@ -33,6 +33,9 @@ const SLOP: f32 = 4.0;
 /// Side of a square handle and diameter of a circular one.
 const SQUARE: f32 = 8.0;
 const CIRCLE: f32 = 9.0;
+/// The chevrons that show a handle's drag directions: the legs' length, and the gap between the handle's edge and the point.
+const CHEVRON: f32 = 3.0;
+const CHEVRON_GAP: f32 = 1.5;
 /// A handle is grabbed within this many px (per axis) of its centre: a 12 px hit box.
 const HIT: f32 = 6.0;
 /// Corner bracket leg length, and the gap between the part's bounds and its brackets.
@@ -54,8 +57,8 @@ pub enum Hover {
     None,
     /// An axial part, or a radial group, by id.
     Part(PartId),
-    /// A handle of the selected part, by the dimension it edits.
-    Handle(Dim),
+    /// A handle of the selected part: the dimension it edits and the cursor for its drag direction on screen.
+    Handle(Dim, mouse::Interaction),
 }
 
 impl Hover {
@@ -67,16 +70,21 @@ impl Hover {
         }
     }
 
-    /// The cursor to show: a grab hand over a part, a resize arrow over a handle.
+    /// The dimension of the handle under the cursor.
+    pub fn handle(self) -> Option<Dim> {
+        match self {
+            Hover::Handle(dim, _) => Some(dim),
+            _ => None,
+        }
+    }
+
+    /// The cursor to show: a grab hand over a part, over a handle the arrow of its drag direction on screen (see
+    /// [`handles::cursor`]).
     pub fn interaction(self) -> mouse::Interaction {
         match self {
             Hover::None => mouse::Interaction::default(),
             Hover::Part(_) => mouse::Interaction::Grab,
-            Hover::Handle(Dim::Diameter | Dim::ForeDiameter | Dim::InnerDiameter | Dim::Span | Dim::Wall | Dim::Height | Dim::Shape) => {
-                mouse::Interaction::ResizingVertically
-            }
-            Hover::Handle(Dim::Cant | Dim::Angle | Dim::Vertex(_) | Dim::Thickness) => mouse::Interaction::Grab,
-            Hover::Handle(_) => mouse::Interaction::ResizingHorizontally,
+            Hover::Handle(_, cursor) => cursor,
         }
     }
 }

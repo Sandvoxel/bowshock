@@ -48,6 +48,8 @@ pub struct Flight {
     /// Time from the last stage's burnout to apogee, s: the ejection delay that fires at the top (what Simulate calls the
     /// optimum delay). `None` when the flight never reaches an apogee.
     pub optimum_delay: Option<f64>,
+    /// What the flight asks of the shear pins of each joint that opens in it.
+    pub joints: Vec<bowshock_sim::joint_load::JointReport>,
 }
 
 /// Flies `rocket` with its active configuration (whole stack, default launch). `None` if it cannot fly (no parts, no motor).
@@ -56,7 +58,8 @@ pub fn fly(rocket: &Rocket, motors: &MotorDb) -> Option<Flight> {
     let flight = simulate(&input);
     let flutter = FlutterAnalysis::of_flight(stocks(rocket, &input.vehicle), &input.launch, &flight);
     let optimum_delay = (flight.summary.time_to_apogee > 0.0).then_some(flight.summary.optimum_delay);
-    Some(Flight { flutter, descent_rates: flight.summary.descent_rates.clone(), optimum_delay })
+    let joints = bowshock_sim::joint_load::joint_loads(rocket, &input.vehicle, &flight);
+    Some(Flight { flutter, descent_rates: flight.summary.descent_rates.clone(), optimum_delay, joints })
 }
 
 /// Within this of the optimum the delay is fine, s (the tolerance Simulate's results use before flagging a delay).

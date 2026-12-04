@@ -5,7 +5,8 @@ use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
 use super::{assembly, drag, files, import, motor_fetch, part_menu, scale, App, KeyPress, Message, Mode, Pending, Selection};
-use crate::build::{inspector, parts_bin};
+use crate::build::inspector::{self, ground_tests};
+use crate::build::parts_bin;
 use crate::viewport;
 use crate::{chrome, export, prefs, print, simulate};
 
@@ -65,6 +66,44 @@ impl App {
                 | Message::Simulate(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
+                _ => return true,
+            }
+        }
+        if self.ground_tests.is_open() {
+            match message {
+                Message::Cancel => *message = Message::GroundTests(ground_tests::Message::Close),
+                // Undo and Redo work with the window open: the log is the document's.
+                Message::Undo
+                | Message::Redo
+                | Message::Frame(_)
+                | Message::Cursor(_)
+                | Message::Resized(_)
+                | Message::Released
+                | Message::Key(_)
+                | Message::GroundTests(_)
+                | Message::Analyze(_)
+                | Message::Simulate(_)
+                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
+                | Message::Chrome(chrome::Message::Nothing) => {}
+                _ => return true,
+            }
+        }
+        if self.chrome.picker_open() {
+            // The motor chooser takes the screen: Escape cancels it, the keys are its own, and only the clock, the cursor, news from
+            // work already running and the chooser's own messages get through.
+            match message {
+                Message::Cancel => *message = Message::Chrome(chrome::Message::Picker(chrome::config_picker::Message::Cancel)),
+                Message::Frame(_)
+                | Message::Cursor(_)
+                | Message::Resized(_)
+                | Message::Released
+                | Message::Key(_)
+                | Message::Focused
+                | Message::Analyze(_)
+                | Message::Simulate(_)
+                | Message::MotorsFetched(..)
+                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
+                | Message::Chrome(chrome::Message::Nothing | chrome::Message::Picker(_) | chrome::Message::MotorFiles(_)) => {}
                 _ => return true,
             }
         }
@@ -361,6 +400,13 @@ impl App {
                 }
                 return self.prefs.update(m, ctx);
             }
+            Message::GroundTests(m) => {
+                // The window takes the screen: a part in hand goes back first.
+                if matches!(m, ground_tests::Message::Show) {
+                    drag::cancel(ctx);
+                }
+                return self.ground_tests.update(m, ctx);
+            }
             Message::MotorsFetched(ticket, results) => motor_fetch::apply(ctx, ticket, results),
         }
         Task::none()
@@ -371,8 +417,13 @@ impl App {
         if let Some(message) = shortcut(&press) {
             return self.route(message);
         }
+        // The motor chooser's keys: typing is its search, the arrows move its highlight, Enter uses it, P pins it.
+        if self.chrome.picker_open() {
+            let key = chrome::config_picker::Message::Key(press.key.clone(), press.modifiers, press.captured);
+            return self.route(Message::Chrome(chrome::Message::Picker(key)));
+        }
         // Typing in Preferences is not a shortcut of the screen behind it.
-        if self.prefs.is_open() {
+        if self.prefs.is_open() || self.ground_tests.is_open() {
             return Task::none();
         }
         if press.captured {

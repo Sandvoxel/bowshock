@@ -66,6 +66,9 @@ pub enum State {
     Formula,
     /// A derived value: dashed border, no fill, `ink-muted` value, `AUTO` badge. Typing overrides it.
     Auto,
+    /// An automatic value that has been typed over: a normal field with an inactive `AUTO` badge in the faint ink. Clicking
+    /// the badge ([`UnitInput::on_badge`]) returns the field to automatic.
+    AutoOff,
     /// An overridden value (mass): the value is `warn`, `OVR` badge.
     Override,
     /// `err` border and this message under the field; the last valid value is kept.

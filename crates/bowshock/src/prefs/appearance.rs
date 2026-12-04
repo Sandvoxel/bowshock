@@ -1,14 +1,23 @@
-//! Preferences > Appearance: the theme, set here and nowhere else. Each theme is a tile holding a miniature of the app window in
-//! that theme's own palette.
+//! Preferences > Appearance: the theme, set here and nowhere else (each theme is a tile holding a miniature of the app window in
+//! that theme's own palette), and whether the Simulate map and 3D replay show satellite imagery and terrain of the launch site.
 
 use iced::widget::canvas::path::Builder;
 use iced::widget::{button, canvas, column, container, row, text};
 use iced::{Background, Border, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
-use super::{group, Message};
+use super::{card, group, setting, Message};
 use crate::app::Ctx;
 use crate::theme;
 use crate::tokens::{Tokens, DARK, LIGHT, SPACE_2, SPACE_3, TEXT_BODY};
+use crate::widgets::segmented::segmented;
+
+/// What the satellite imagery setting says.
+pub const IMAGERY_NOTE: &str = "Under the Simulate map and 3D replay of a site with a latitude and longitude. Downloaded from USGS \
+     (United States) or EOX Sentinel-2 cloudless and kept for offline use.";
+
+/// What the terrain setting says.
+pub const TERRAIN_NOTE: &str = "Flights at a site with a latitude and longitude land on its hills and valleys, which the 3D replay \
+     draws. Elevation from the AWS Terrain Tiles, kept for offline use.";
 
 /// Width and height of a tile.
 const TILE: (f32, f32) = (220.0, 150.0);
@@ -20,7 +29,14 @@ const TILE_PAD: f32 = 2.0;
 /// The page body.
 pub fn view(ctx: &Ctx) -> Element<'_, Message> {
     let tiles = row![tile(true, ctx.dark), tile(false, ctx.dark)].spacing(SPACE_3);
-    group("THEME", tiles.boxed(), Some("Kept for every rocket and every run."))
+    let imagery = segmented(&[(true, "On"), (false, "Off")], ctx.satellite_imagery, Message::Imagery);
+    let terrain = segmented(&[(true, "On"), (false, "Off")], ctx.terrain, Message::Terrain);
+    column![
+        group("THEME", tiles.boxed(), Some("Kept for every rocket and every run.")),
+        group("MAPS", card(vec![setting("Satellite imagery", Some(IMAGERY_NOTE), imagery), setting("Terrain", Some(TERRAIN_NOTE), terrain)]), None),
+    ]
+    .spacing(SPACE_3 + 4.0)
+    .boxed()
 }
 
 /// The tile of one theme: its miniature and a radio mark with its name.

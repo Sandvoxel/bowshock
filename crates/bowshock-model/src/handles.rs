@@ -289,6 +289,7 @@ impl Rocket {
                 }
                 InternalKind::Streamer { .. } => vec![spec(Dim::Position, true, Inside)],
                 InternalKind::MassComponent { .. } => vec![spec(Dim::Position, true, Inside), spec(Dim::Length, false, Inside)],
+                InternalKind::EjectionCharge { .. } => vec![spec(Dim::Position, true, Inside)],
             },
         }
     }
@@ -408,12 +409,26 @@ impl Rocket {
             (PartRef::Radial(_), Dim::Length) => (0.005, 1.0, "MINIMUM LENGTH", "MAXIMUM LENGTH"),
             (PartRef::Radial(_), Dim::Diameter) => (0.002, 0.1, "MINIMUM DIAMETER", "MAXIMUM DIAMETER"),
             (PartRef::Internal(p), _) => {
-                let room = (length_of_parent(p.parent) - p.offset).max(MIN_LEN);
+                let parent_length = length_of_parent(p.parent);
+                // A coupler or an inner tube may reach out past either end of its parent (see `Rocket::internal_offset_range`).
+                let spans = p.kind.may_overhang();
+                let room = if spans { MAX_LEN } else { (parent_length - p.offset).max(MIN_LEN) };
                 let bore = self.inner_diameter_at(p.parent, p.offset + p.kind.extent() / 2.0).unwrap_or(MAX_DIA);
                 let res = self.resolved(id)?;
                 match dim {
-                    Dim::Position => (0.0, (length_of_parent(p.parent) - p.kind.extent()).max(0.0), "AT TUBE FORE", "AT TUBE AFT"),
+                    Dim::Position if spans => {
+                        let (lo, hi) = self.internal_offset_range(p.parent, &p.kind).unwrap_or((0.0, 0.0));
+                        (lo, hi, "MOSTLY OUT THE FORE", "MOSTLY OUT THE AFT")
+                    }
+                    Dim::Position => (0.0, (parent_length - p.kind.extent()).max(0.0), "AT TUBE FORE", "AT TUBE AFT"),
+                    Dim::ForeLength if spans => {
+                        // The fore end may run as far forward as keeps a tenth of the part in the parent.
+                        let aft = p.offset + p.kind.extent();
+                        let reach = if aft >= parent_length { MAX_LEN } else { (10.0 * aft).min(MAX_LEN) };
+                        (0.0005, reach.max(0.0005), "MINIMUM", "MAXIMUM LENGTH")
+                    }
                     Dim::ForeLength => (0.0005, p.offset + p.kind.extent(), "MINIMUM", "TUBE FORE"),
+                    Dim::Length if spans => (0.0005, room, "MINIMUM", "MAXIMUM LENGTH"),
                     Dim::Length | Dim::PackedLength | Dim::Thickness => (0.0005, room, "MINIMUM", "TUBE END"),
                     Dim::Diameter => {
                         let wall = match p.kind {
@@ -616,7 +631,8 @@ impl Rocket {
         true
     }
 
-    /// Sets the length of inner tube or coupler `id` to `length` with its aft end where it is (the offset follows).
+    /// Sets the length of inner tube or coupler `id` to `length` with its aft end where it is (the offset follows, and goes
+    /// negative when the part runs up out of the front of its parent).
     fn set_fore_length(&mut self, id: PartId, mut kind: InternalKind, length: f64) -> bool {
         let Some(p) = self.internals.iter_mut().find(|p| p.id == id) else {
             return false;
@@ -626,7 +642,7 @@ impl Rocket {
             InternalKind::InnerTube { length: l, .. } | InternalKind::Coupler { length: l, .. } => *l = length,
             _ => return false,
         }
-        p.offset = (aft - length).max(0.0);
+        p.offset = aft - length;
         self.set_internal_kind(id, kind)
     }
 

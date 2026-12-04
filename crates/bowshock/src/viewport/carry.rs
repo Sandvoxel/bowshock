@@ -3,7 +3,8 @@
 //! The part keeps its station relative to where it was grabbed (`fore + cursor - grab`), so it follows the cursor like a part
 //! held by the point under the press. Whichever body part the cursor is over is the part's parent: dragging past the end of one
 //! body part carries the internal part into the next (the nearest end part beyond the ends of the rocket). The offset is
-//! always from the new parent's fore face, limited so the part lies wholly within it; a body part whose bore the part does not
+//! always from the new parent's fore face, limited so the part lies wholly within it (a coupler or a motor mount may hang out
+//! past either end, see `Rocket::internal_offset`); a body part whose bore the part does not
 //! fit refuses it ([`Landing::fits`] is false) and the part stays where it last was.
 
 use bowshock_model::{InternalKind, PartId, Rocket};
@@ -55,15 +56,12 @@ impl Carry {
 }
 
 impl Carry {
-    /// Shift held: a coupler near one of its snap points in the tube it lands in (straddling either end 50/50, or centred on the
-    /// tube) goes there, when its fore edge is within `tolerance` metres of it. Anything else is left as it is.
-    pub fn snap_coupler(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
-        let best = rocket
-            .coupler_snaps(landing.parent, &self.kind)
-            .into_iter()
-            .map(|s| (s, (s - landing.offset).abs()))
-            .filter(|(_, d)| *d <= tolerance)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+    /// Shift held: a motor mount whose fore edge is within `tolerance` metres of going flush with either end of the tube it lands in
+    /// goes there, before anything else; otherwise a coupler near one of its snap points in that tube (straddling either end 50/50,
+    /// or centred on it) goes there. Anything else is left as it is.
+    pub fn snap_shift(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
+        let nearest = |snaps: Vec<f64>| snaps.into_iter().map(|s| (s, (s - landing.offset).abs())).filter(|(_, d)| *d <= tolerance).min_by(|a, b| a.1.total_cmp(&b.1));
+        let best = nearest(rocket.mount_flush(landing.parent, &self.kind)).or_else(|| nearest(rocket.coupler_snaps(landing.parent, &self.kind)));
         match best {
             Some((offset, _)) => Landing { offset, fits: rocket.internal_fits(&self.kind, landing.parent, offset), ..landing },
             None => landing,
@@ -111,8 +109,13 @@ mod tests {
         let landing = carry.landing(&r, 0.55, None).unwrap();
         assert_eq!(landing.parent, wide);
         assert!((landing.offset - 0.15).abs() < 1e-12 && landing.fits);
-        // The offset is limited to keep the whole part in the tube (0.5 long, 0.2 part).
-        assert!((carry.landing(&r, 0.75, None).unwrap().offset - 0.3).abs() < 1e-12);
+        // A motor mount carried on may hang out of the tube (0.5 long, 0.2 part): the part's aft end is then behind the tube's.
+        let out = carry.landing(&r, 0.75, None).unwrap();
+        assert!((out.offset - 0.35).abs() < 1e-12 && out.fits);
+        // Held by its aft end and carried to the tube's front, it runs up out of it; it never leaves more than 90 % out.
+        let by_the_tail = Carry::new(&r, mount, 0.5).unwrap();
+        assert!((by_the_tail.landing(&r, 0.31, None).unwrap().offset + 0.18).abs() < 1e-12);
+        assert!((carry.landing(&r, 0.79, None).unwrap().offset - 0.39).abs() < 1e-12);
         // Snapped to a 10 mm grid.
         assert!((carry.landing(&r, 0.537, Some(0.01)).unwrap().offset - 0.14).abs() < 1e-9);
     }
@@ -124,11 +127,27 @@ mod tests {
         let coupler = r.attach_internal(wide, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
         let carry = Carry::new(&r, coupler, 0.5).unwrap();
         let near_centre = Landing { parent: wide, offset: 0.21, fits: true };
-        assert!((carry.snap_coupler(&r, near_centre, 0.02).offset - 0.2).abs() < 1e-9);
+        assert!((carry.snap_shift(&r, near_centre, 0.02).offset - 0.2).abs() < 1e-9);
         let near_aft = Landing { parent: wide, offset: 0.44, fits: true };
-        assert!((carry.snap_coupler(&r, near_aft, 0.02).offset - 0.45).abs() < 1e-9);
+        assert!((carry.snap_shift(&r, near_aft, 0.02).offset - 0.45).abs() < 1e-9);
         let far = Landing { parent: wide, offset: 0.1, fits: true };
-        assert_eq!(carry.snap_coupler(&r, far, 0.02).offset, 0.1);
+        assert_eq!(carry.snap_shift(&r, far, 0.02).offset, 0.1);
+    }
+
+    #[test]
+    fn shift_sets_a_motor_mount_flush_with_either_end_of_its_tube() {
+        let (r, [_, wide, _], mount) = rocket();
+        // The 0.2 mount in the 0.5 tube: fore flush is offset 0, aft flush 0.3 (also when it was hanging out).
+        let carry = Carry::new(&r, mount, 0.4).unwrap();
+        let near_fore = Landing { parent: wide, offset: 0.012, fits: true };
+        assert!(carry.snap_shift(&r, near_fore, 0.02).offset.abs() < 1e-12);
+        let near_aft = Landing { parent: wide, offset: 0.285, fits: true };
+        assert!((carry.snap_shift(&r, near_aft, 0.02).offset - 0.3).abs() < 1e-12);
+        let hanging_out = Landing { parent: wide, offset: 0.31, fits: true };
+        assert!((carry.snap_shift(&r, hanging_out, 0.02).offset - 0.3).abs() < 1e-12);
+        // Out of reach it stays.
+        let far = Landing { parent: wide, offset: 0.15, fits: true };
+        assert_eq!(carry.snap_shift(&r, far, 0.02).offset, 0.15);
     }
 
     #[test]
@@ -137,7 +156,8 @@ mod tests {
         let carry = Carry::new(&r, mount, 0.4).unwrap();
         // Into the nose cone: the cursor is on it, and the Ø0.07 tube does not fit near the tip.
         let fore = carry.landing(&r, 0.1, None).unwrap();
-        assert_eq!((fore.parent, fore.offset, fore.fits), (nose, 0.0, false));
+        assert_eq!((fore.parent, fore.fits), (nose, false));
+        assert!(fore.offset.abs() < 1e-12, "{}", fore.offset);
         // Into the Ø0.05 tube: over it, but too wide for the bore.
         let aft = carry.landing(&r, 0.95, None).unwrap();
         assert_eq!((aft.parent, aft.fits), (narrow, false));
