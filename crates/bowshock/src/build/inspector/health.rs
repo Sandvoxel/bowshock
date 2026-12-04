@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bowshock_model::{InternalKind, MotorMount, PartId, PartRef, Rocket};
+use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::from_model::{self, Level, Phase, Warning};
@@ -186,32 +186,17 @@ pub fn packing(rocket: &Rocket, id: PartId, ctx: &Ctx) -> Option<Check> {
     Some(Check { severity, text, row: "Packing" })
 }
 
-/// The motor of the active configuration in mount `id`, with the fit warnings of `warnings` for the mount (or an `ok` chip
-/// saying it fits). Empty for a mount without a motor in this configuration.
-pub fn motor(rocket: &Rocket, id: PartId, motors: &MotorDb, warnings: &[Warning], ctx: &Ctx) -> Vec<Check> {
-    let Some(mount) = rocket.motor_mounts().into_iter().find(|m| m.id == id) else {
+/// The fit warnings of `warnings` for the motor of the active configuration in mount `id`. Empty for a mount that is not one, for
+/// one without a motor (the status strip says so) and for one whose motor fits (nothing to report).
+pub fn motor(rocket: &Rocket, id: PartId, warnings: &[Warning]) -> Vec<Check> {
+    if !rocket.motor_mounts().into_iter().any(|m| m.id == id) || rocket.active_configuration().slot(id).and_then(|s| s.motor.as_ref()).is_none() {
         return Vec::new();
-    };
-    let Some(designation) = rocket.active_configuration().slot(id).and_then(|s| s.motor.as_ref()).map(|m| m.designation.clone()) else {
-        return vec![Check { severity: Severity::Warn, text: "No motor in this configuration".into(), row: "Motor" }];
-    };
-    let mut out: Vec<Check> = warnings
+    }
+    warnings
         .iter()
         .filter(|w| w.part == Some(id) && w.level != Level::Ok)
         .map(|w| Check { severity: if w.level == Level::Err { Severity::Err } else { Severity::Warn }, text: w.message.clone(), row: "Motor" })
-        .collect();
-    if out.is_empty() {
-        out.push(Check { severity: Severity::Ok, text: fits(&designation, &mount, motors, ctx), row: "Motor" });
-    }
-    out
-}
-
-fn fits(designation: &str, mount: &MotorMount, motors: &MotorDb, ctx: &Ctx) -> String {
-    let mm = |v: f64| ui::with_unit(v, Quantity::Length, ctx.units);
-    match motors.find(designation) {
-        Some(m) => format!("{designation} fits · {}", mm(m.length)),
-        None => format!("{designation} fits {}", mm(mount.inner_diameter)),
-    }
+        .collect()
 }
 
 /// Every check for part `id`, in the order the inspector shows them.
@@ -223,7 +208,7 @@ pub fn checks(rocket: &Rocket, id: PartId, flight: Option<&Flight>, ctx: &Ctx) -
             out.extend(packing(rocket, id, ctx));
             out.extend(flight.and_then(|f| descent(rocket, id, f, ctx)));
             if p.kind.is_motor_mount() {
-                out.extend(motor(rocket, id, ctx.physics.motors(), ctx.physics.warnings(), ctx));
+                out.extend(motor(rocket, id, ctx.physics.warnings()));
             }
         }
         _ => {}
@@ -340,18 +325,16 @@ mod tests {
     }
 
     #[test]
-    fn the_motor_mount_says_whether_the_motor_fits() {
+    fn the_motor_mount_reports_only_what_does_not_fit() {
         let app = app();
         let ctx = app.ctx();
         let rocket = ctx.doc.rocket();
         let mount = id_of(rocket, |p| p.kind.is_motor_mount());
-        let out = motor(rocket, mount, ctx.physics.motors(), ctx.physics.warnings(), ctx);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].severity, Severity::Ok);
-        assert!(out[0].text.starts_with("H128W fits"), "{}", out[0].text);
+        // A motor that fits is not reported.
+        assert!(motor(rocket, mount, ctx.physics.warnings()).is_empty());
         // A ring is not a mount.
         let ring = id_of(rocket, |p| matches!(p.kind, InternalKind::CenteringRing { .. }));
-        assert!(motor(rocket, ring, ctx.physics.motors(), ctx.physics.warnings(), ctx).is_empty());
+        assert!(motor(rocket, ring, ctx.physics.warnings()).is_empty());
     }
 
     #[test]

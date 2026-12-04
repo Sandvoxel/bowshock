@@ -5,12 +5,12 @@
 use std::rc::Rc;
 
 use bowshock_model::{
-    materials_of_kind, DeployEvent, Dim, EventKind, FinSection, Finish, InternalKind, InternalPart, MassRole, Material, MaterialKind, Part, PartId, PartKind,
-    MotorSlot, PartRef, PodBody, RadialKind, RadialPart, Rocket,
+    materials_of_kind, DeployEvent, Dim, EventKind, FinSection, Finish, InternalKind, InternalPart, MassRole, Material, MaterialKind, MotorSlot, Part, PartId,
+    PartKind, PartRef, PodBody, RadialKind, RadialPart, Rocket,
 };
 use bowshock_motors::Motor;
-use iced::widget::{button as plain_button, column, container, mouse_area, row, text, text_input, Space};
-use iced::{mouse, Element, Fill, Padding, Widget};
+use iced::widget::{button as plain_button, container, row, text, text_input, Space};
+use iced::{Element, Fill, Widget};
 
 use super::drill::{Limit, Tool};
 use super::edit::{Field, Trigger};
@@ -21,12 +21,14 @@ use super::symmetry::{linked, Link};
 use super::{Message, State};
 use crate::app::ui;
 use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use crate::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::units::Quantity;
+use crate::widgets::accordion::Section;
 use crate::widgets::button::{button, Weight};
-use crate::widgets::chip::chip;
-use crate::widgets::field::{labeled, rule, section, section_head, section_picking};
-use crate::widgets::glyph::{self, Mark, Tone};
+use crate::widgets::chip::{chip, Severity};
+use crate::widgets::disclosure::{self, disclosure};
+use crate::widgets::field::labeled;
+use crate::widgets::glyph::Tone;
 use crate::widgets::segmented::segmented_fill;
 use bowshock_model::Anchor;
 
@@ -61,21 +63,141 @@ const SECTIONS: [(FinSection, &str); 6] = [
 /// Symmetry counts offered for a radial group.
 const COUNTS: [(u8, &str); 6] = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (6, "6"), (8, "8")];
 
-/// All sections of part `p.id`, numbered as the kit does (a part without one skips its number).
+/// The accordion of part `id`'s kind: one memory of which section is open per part type.
+pub fn accordion_key(rocket: &Rocket, id: PartId) -> &'static str {
+    match rocket.kind_of(id) {
+        Some(PartRef::Axial(part)) => match part.kind {
+            PartKind::NoseCone { .. } => "nose_cone",
+            PartKind::BodyTube { .. } => "body_tube",
+            PartKind::Transition { .. } => "transition",
+        },
+        Some(PartRef::Radial(r)) => match r.kind {
+            RadialKind::FinSet { .. } => "fin_set",
+            RadialKind::EllipticalFin { .. } => "elliptical_fin",
+            RadialKind::FreeformFin { .. } => "freeform_fin",
+            RadialKind::LaunchLug { .. } => "launch_lug",
+            RadialKind::RailButton { .. } => "rail_button",
+            RadialKind::Pod { .. } => "pod",
+        },
+        Some(PartRef::Internal(i)) => match i.kind {
+            InternalKind::InnerTube { .. } => "inner_tube",
+            InternalKind::CenteringRing { .. } => "centering_ring",
+            InternalKind::Bulkhead { .. } => "bulkhead",
+            InternalKind::Coupler { .. } => "coupler",
+            InternalKind::Parachute { .. } => "parachute",
+            InternalKind::Streamer { .. } => "streamer",
+            InternalKind::ShockCord { .. } => "shock_cord",
+            InternalKind::MassComponent { .. } => "mass_component",
+            InternalKind::EjectionCharge { .. } => "ejection_charge",
+        },
+        None => "part",
+    }
+}
+
+/// All sections of part `p.id` as one accordion (01 Geometry open, then Position, Material & finish, Mass and Notes as one-line
+/// summaries; a part without a section skips its number). Only the open section's rows are built.
 pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     let picking = p.form.picking_dim();
     let in_position = matches!(picking, Some(Dim::Position | Dim::Angle | Dim::Cant));
-    let mut out = vec![section_picking(1, "Geometry", false, picking.is_some() && !in_position, geometry(p))];
-    out.push(section_picking(2, "Position", true, in_position, position(p)));
-    if let Some(rows) = material_rows(p) {
-        out.push(section(3, "Material & finish", true, rows));
+    let key = accordion_key(p.rocket, p.id);
+    let open = p.state.accordion.open(key, Some("geometry"));
+    let rows = |id: &'static str, build: &dyn Fn() -> Vec<Element<'a, Message>>| if open == Some(id) { build() } else { Vec::new() };
+    let units = p.form.ctx.units;
+    let checks = health::checks(p.rocket, p.id, p.flight.as_deref(), p.form.ctx);
+
+    let mut sections = vec![
+        Section::new("geometry", "Geometry", geometry_summary(p), {
+            let body = rows("geometry", &|| geometry(p));
+            move || body
+        })
+        .picking(picking.is_some() && !in_position),
+        Section::new("position", "Position", position_summary(p), {
+            let body = rows("position", &|| position(p));
+            move || body
+        })
+        .picking(in_position),
+    ];
+    if let Some(summary) = material_summary(p) {
+        let body = rows("material", &|| material_rows(p).unwrap_or_default());
+        sections.push(Section::new("material", "Material & finish", summary, move || body));
     } else if let Some(pod) = p.rocket.radial(p.id).filter(|r| r.kind.is_pod()) {
         // A pod has no stock of its own, but its drag may be overridden as a whole.
-        out.push(section(3, "Aerodynamics", true, drag_rows(p, pod.cd_override)));
+        let summary = pod.cd_override.map_or_else(|| "Computed drag".to_string(), |cd| format!("Cd {cd:.2}"));
+        let body = rows("material", &|| drag_rows(p, pod.cd_override));
+        sections.push(Section::new("material", "Aerodynamics", summary, move || body));
     }
-    out.push(section(4, "Mass", true, mass(p)));
-    out.push(notes(p));
-    out
+    let worst = checks.iter().map(|c| c.severity).find(|s| *s == Severity::Err).or_else(|| checks.iter().map(|c| c.severity).find(|s| *s == Severity::Warn));
+    let mass_text = ui::with_unit(p.rocket.component_mass(p.id).map_or(0.0, |m| m.mass), Quantity::Mass, units);
+    let (mass_summary, mass_tone) = match (worst, checks.iter().find(|c| c.severity != Severity::Ok)) {
+        (Some(Severity::Err), Some(c)) => (format!("{mass_text} \u{00B7} {}", c.text), Tone::Err),
+        (Some(_), Some(c)) => (format!("{mass_text} \u{00B7} {}", c.text), Tone::Warn),
+        _ => (mass_text, Tone::Faint),
+    };
+    let mass_body = rows("mass", &|| mass(p, &checks));
+    sections.push(Section::new("mass", "Mass", mass_summary, move || mass_body).tone(mass_tone));
+    let note = p.rocket.note(p.id);
+    let note_summary = note.lines().next().unwrap_or("").to_string();
+    let notes_body = rows("notes", &|| vec![notes(p)]);
+    sections.push(Section::new("notes", "Notes", note_summary, move || notes_body));
+    vec![p.state.accordion.view(key, Some("geometry"), sections, Message::Section)]
+}
+
+/// The one line a closed Geometry section shows: the part's main dimensions.
+fn geometry_summary(p: &Params<'_>) -> String {
+    let units = p.form.ctx.units;
+    let l = |v: f64| ui::bare(v, Quantity::Length, units);
+    let dia = "\u{00D8}";
+    match p.rocket.kind_of(p.id) {
+        Some(PartRef::Axial(part)) => match &part.kind {
+            PartKind::NoseCone { length, diameter, .. } | PartKind::BodyTube { length, diameter } => format!("{dia}{} \u{00B7} {}", l(*diameter), l(*length)),
+            PartKind::Transition { length, fore_diameter, aft_diameter } => {
+                format!("{dia}{}\u{2192}{} \u{00B7} {}", l(*fore_diameter), l(*aft_diameter), l(*length))
+            }
+        },
+        Some(PartRef::Radial(r)) => match &r.effective(p.copy).kind {
+            RadialKind::FinSet { root_chord, span, .. } | RadialKind::EllipticalFin { root_chord, span, .. } => {
+                format!("Root {} \u{00B7} Height {}", l(*root_chord), l(*span))
+            }
+            RadialKind::FreeformFin { .. } => format!("Height {}", l(r.kind.fin_span().unwrap_or(0.0))),
+            RadialKind::LaunchLug { length, diameter } => format!("{dia}{} \u{00B7} {}", l(*diameter), l(*length)),
+            RadialKind::RailButton { height, diameter } => format!("{dia}{} \u{00B7} {}", l(*diameter), l(*height)),
+            RadialKind::Pod { body, .. } => format!("{} parts", body.ids().count()),
+        },
+        Some(PartRef::Internal(i)) => match &i.kind {
+            InternalKind::InnerTube { outer_diameter, length, .. } => format!("{dia}{} \u{00B7} {}", l(*outer_diameter), l(*length)),
+            InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => format!("Thickness {}", l(*thickness)),
+            InternalKind::Coupler { length, .. } | InternalKind::ShockCord { length, .. } => l(*length),
+            InternalKind::Parachute { diameter, .. } => format!("Canopy {dia}{}", l(*diameter)),
+            InternalKind::Streamer { length, width, .. } => format!("{} \u{00D7} {}", l(*length), l(*width)),
+            InternalKind::MassComponent { mass, .. } => ui::with_unit(*mass, Quantity::Mass, units),
+            InternalKind::EjectionCharge { .. } => String::new(),
+        },
+        None => String::new(),
+    }
+}
+
+/// The one line a closed Position section shows: where the part is.
+fn position_summary(p: &Params<'_>) -> String {
+    format!("Station {}", ui::with_unit(p.rocket.part_station(p.id).unwrap_or(0.0), Quantity::Length, p.form.ctx.units))
+}
+
+/// The material and finish selects' data for part `p.id`: the stock, its kind, the finish (surfaces only) and whether it is a
+/// canopy. `None` for a pod (no stock of its own) and for a part with no material.
+fn material_of(p: &Params<'_>) -> Option<(bowshock_model::MaterialId, MaterialKind, Option<Finish>, bool)> {
+    if p.rocket.is_pod(p.id) {
+        return None;
+    }
+    Some(match p.rocket.kind_of(p.id)? {
+        PartRef::Axial(part) => (part.material, MaterialKind::Bulk, Some(part.finish), false),
+        PartRef::Radial(r) => (r.material, MaterialKind::Bulk, Some(r.finish), false),
+        PartRef::Internal(i) => (i.material, i.kind.material_kind()?, None, matches!(i.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. })),
+    })
+}
+
+/// `Birch plywood` for a closed Material & finish section; `None` when the part has no such section.
+fn material_summary(p: &Params<'_>) -> Option<String> {
+    let (material, kind, ..) = material_of(p)?;
+    Some(materials_of_kind(kind).find(|m| m.id == material).map_or_else(String::new, |m| m.name.to_string()))
 }
 
 fn geometry<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
@@ -124,19 +246,26 @@ fn axial<'a>(p: &Params<'a>, part: &Part) -> Vec<Element<'a, Message>> {
     rows.push(f.num("Wall", part.thickness, Quantity::Length, dim(Dim::Wall)));
     let outer = part.kind.fore_diameter().max(part.kind.aft_diameter());
     rows.push(f.derived("Inner Ø", (outer - 2.0 * part.thickness).max(0.0), Quantity::Length, Field::BoreDiameter));
+    // The shoulders are rarely touched: behind one disclosure row, a `Fore` and an `Aft` triple with labels that fit the column.
+    let mut shoulders: Vec<Element<'a, Message>> = Vec::new();
+    let mut hint: Vec<String> = Vec::new();
     for aft in [false, true] {
         let Some(s) = p.rocket.shoulder(part.id, aft) else { continue };
-        let (length, diameter, wall) =
-            if aft { ("Shoulder length", "Shoulder Ø", "Shoulder wall") } else { ("Fore shoulder length", "Fore shoulder Ø", "Fore shoulder wall") };
+        let (length, diameter, wall) = if aft { ("Aft length", "Aft \u{00D8}", "Aft wall") } else { ("Fore length", "Fore \u{00D8}", "Fore wall") };
         let dims = if aft {
             (Dim::ShoulderLength, Dim::ShoulderDiameter, Dim::ShoulderThickness)
         } else {
             (Dim::ForeShoulderLength, Dim::ForeShoulderDiameter, Dim::ForeShoulderThickness)
         };
-        rows.push(f.num(length, s.length, Quantity::Length, dim(dims.0)));
+        shoulders.push(f.num(length, s.length, Quantity::Length, dim(dims.0)));
         let resolved = p.rocket.shoulder_diameter(part.id, aft).unwrap_or(0.0);
-        rows.push(f.auto_or(diameter, resolved, Quantity::Length, dim(dims.1), s.diameter <= 0.0, Message::ResetAuto(dim(dims.1))));
-        rows.push(f.num(wall, s.thickness, Quantity::Length, dim(dims.2)));
+        shoulders.push(f.auto_or(diameter, resolved, Quantity::Length, dim(dims.1), s.diameter <= 0.0, Message::ResetAuto(dim(dims.1))));
+        shoulders.push(f.num(wall, s.thickness, Quantity::Length, dim(dims.2)));
+        hint.push(format!("{} {}", if aft { "aft" } else { "fore" }, ui::bare(s.length, Quantity::Length, p.form.ctx.units)));
+    }
+    if !shoulders.is_empty() {
+        let open = p.state.disclosed.is_open("shoulders");
+        rows.push(disclosure("Shoulders", Some(hint.join(" \u{00B7} ")), open, Message::Disclose("shoulders"), shoulders));
     }
     rows.extend(super::ejection::vent_rows(p, part.id));
     rows.extend(super::recovery::joint_rows(p, part.id));
@@ -164,6 +293,9 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
         RadialKind::FinSet { root_chord, tip_chord, span, sweep, thickness } => {
             rows.push(linked(p, "Root chord", *root_chord, Quantity::Length, Dim::RootChord));
             rows.push(linked(p, "Tip chord", *tip_chord, Quantity::Length, Dim::TipChord));
+            if tip_chord > root_chord {
+                rows.push(note("Tip chord is longer than the root chord."));
+            }
             rows.push(linked(p, "Height", *span, Quantity::Length, Dim::Span));
             rows.push(linked(p, "Sweep length", *sweep, Quantity::Length, Dim::Sweep));
             rows.push(f.derived("Sweep angle", sweep.atan2(*span), Quantity::Angle, Field::SweepAngle));
@@ -203,7 +335,7 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
         }
     }
     if radial.kind.is_fin() {
-        rows.push(labeled("Outline", button("Outline from image…", Weight::Secondary).on_press(Message::OutlineFromImage).into()));
+        rows.push(labeled("Outline", button("Outline from image…", Weight::Ghost).on_press(Message::OutlineFromImage).into()));
         let current = radial.cross_section;
         let shown = if matches!(current, FinSection::Hexagonal(_)) { FinSection::Hexagonal(FinSection::DEFAULT_WEDGE_FRACTION) } else { current };
         // picking Hex again keeps the wedge length the group has
@@ -220,37 +352,23 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
     rows
 }
 
-/// A fin set's fillet behind a `Fillet` disclosure row: closed (showing its radius) while the fillet is 0 so the page keeps the
-/// kit's density; open, the radius and the fillet's material.
+/// A fin set's fillet behind a `Fillet` disclosure row: closed it shows the radius (or `none`); open, the radius, profile and
+/// material.
 fn fillet_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
-    let open = match p.state.fillet_open {
-        Some((id, open)) if id == p.id => open,
-        _ => radial.fillet_radius > 0.0,
-    };
-    let caret = glyph::icon(if open { Mark::CaretDown } else { Mark::CaretUp }, Tone::Faint, 10.0);
-    let summary: Element<'a, Message> = if open {
-        Space::new().boxed()
-    } else {
-        let shown = if radial.fillet_radius > 0.0 { ui::with_unit(radial.fillet_radius, Quantity::Length, p.form.ctx.units) } else { "none".to_string() };
-        text(shown).font(MONO).size(TEXT_LABEL).style(theme::muted).boxed()
-    };
-    let head = mouse_area(row![ui::label("FILLET"), caret, Space::new().width(Fill).boxed(), summary].spacing(SPACE_2).align_y(iced::Center))
-        .on_press(Message::FilletOpen(!open))
-        .interaction(mouse::Interaction::Pointer);
-    let mut rows: Vec<Element<'a, Message>> = vec![container(head).padding(Padding { top: SPACE_1, right: 0.0, bottom: 0.0, left: 0.0 }).boxed()];
-    if open {
-        let options: Vec<(bowshock_model::MaterialId, String)> = materials_of_kind(MaterialKind::Bulk).map(|m| (m.id, material_label(m))).collect();
-        rows.push(p.form.num("Fillet radius", radial.fillet_radius, Quantity::Length, dim(Dim::FilletRadius)));
-        let shapes = [(bowshock_model::FilletShape::Curved, "Curved"), (bowshock_model::FilletShape::Straight, "Straight")];
-        rows.push(labeled("Fillet shape", segmented_fill(&shapes, radial.fillet_shape, Message::FilletShape)));
-        rows.push(labeled("Fillet material", choose(options, &radial.fillet_material, Message::FilletMaterial)));
-    }
-    rows
+    let open = p.state.disclosed.is_open("fillet");
+    let hint = if radial.fillet_radius > 0.0 { ui::with_unit(radial.fillet_radius, Quantity::Length, p.form.ctx.units) } else { "none".to_string() };
+    let options: Vec<(bowshock_model::MaterialId, String)> = materials_of_kind(MaterialKind::Bulk).map(|m| (m.id, material_label(m))).collect();
+    let shapes = [(bowshock_model::FilletShape::Curved, "Curved"), (bowshock_model::FilletShape::Straight, "Straight")];
+    let fields = vec![
+        p.form.num("Fillet radius", radial.fillet_radius, Quantity::Length, dim(Dim::FilletRadius)),
+        labeled("Fillet shape", segmented_fill(&shapes, radial.fillet_shape, Message::FilletShape)),
+        labeled("Fillet material", choose(options, &radial.fillet_material, Message::FilletMaterial)),
+    ];
+    vec![disclosure("Fillet", Some(hint), open, Message::Disclose("fillet"), fields)]
 }
 
-/// A fin set's through-the-wall tab: a toggle, the tab's height, length and position from the root's leading edge, and *To motor
-/// mount* (the height that just meets the mount under the fins). Closed it is the toggle and, when a mount lies under the fins, the
-/// one-click way to glue the fins to it.
+/// A fin set's through-the-wall tab behind a `Tab` disclosure row: a toggle, the tab's height, length and position from the root's
+/// leading edge, and *To motor mount* (the height that just meets the mount under the fins). Closed it shows `off` or `on`.
 fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let units = f.ctx.units;
@@ -259,35 +377,41 @@ fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>
     let to_mount = || -> Element<'a, Message> {
         button("To mount", Weight::Ghost).small().tooltip("Set the tab height to meet the motor mount").on_press(Message::TabToMotor).into()
     };
-    let mut rows: Vec<Element<'a, Message>> = vec![
-        container(ui::label("TAB · THROUGH THE WALL")).padding(Padding { top: SPACE_1, right: 0.0, bottom: 0.0, left: 0.0 }).boxed(),
-        labeled("Fin tab", crate::widgets::field::checkbox("Through the wall", radial.tab.is_some(), Message::TabOn)),
-    ];
-    let Some(tab) = radial.tab else {
-        if let Some(t) = target {
-            let status = text(format!("{} down", length(t.height))).font(MONO).size(12.5).style(theme::muted);
-            rows.push(labeled("Motor mount", row![status, Space::new().width(Fill), to_mount()].spacing(SPACE_2).align_y(iced::Center).boxed()));
-        }
-        return rows;
-    };
-    rows.push(f.num("Tab height", tab.height, Quantity::Length, Field::TabHeight));
-    rows.push(f.num("Tab length", tab.length, Quantity::Length, Field::TabLength));
-    rows.push(f.num("Tab position", tab.position, Quantity::Length, Field::TabPosition));
-    match target {
-        Some(t) => {
-            let gap = t.height - tab.height;
-            if gap.abs() < 1.0e-4 {
-                rows.push(text_row("Motor mount", "reached".to_string()));
-            } else {
-                let state = if gap > 0.0 { format!("{} short", length(gap)) } else { format!("{} too deep", length(-gap)) };
-                let status = text(state).font(MONO).size(12.5).style(theme::muted);
+    let mut rows: Vec<Element<'a, Message>> =
+        vec![labeled("Fin tab", crate::widgets::field::checkbox("Through the wall", radial.tab.is_some(), Message::TabOn))];
+    match radial.tab {
+        None => {
+            if let Some(t) = target {
+                let status = text(format!("{} down", length(t.height))).font(MONO).size(12.5).style(theme::muted);
                 rows.push(labeled("Motor mount", row![status, Space::new().width(Fill), to_mount()].spacing(SPACE_2).align_y(iced::Center).boxed()));
             }
         }
-        None => rows.push(text_row("Motor mount", "none under the fins".to_string())),
+        Some(tab) => {
+            rows.push(f.num("Tab height", tab.height, Quantity::Length, Field::TabHeight));
+            rows.push(f.num("Tab length", tab.length, Quantity::Length, Field::TabLength));
+            rows.push(f.num("Tab position", tab.position, Quantity::Length, Field::TabPosition));
+            match target {
+                Some(t) => {
+                    let gap = t.height - tab.height;
+                    if gap.abs() < 1.0e-4 {
+                        rows.push(text_row("Motor mount", "reached".to_string()));
+                    } else {
+                        let state = if gap > 0.0 { format!("{} short", length(gap)) } else { format!("{} too deep", length(-gap)) };
+                        let status = text(state).font(MONO).size(12.5).style(theme::muted);
+                        rows.push(labeled("Motor mount", row![status, Space::new().width(Fill), to_mount()].spacing(SPACE_2).align_y(iced::Center).boxed()));
+                    }
+                }
+                None => rows.push(text_row("Motor mount", "none under the fins".to_string())),
+            }
+        }
     }
-    rows.push(container(text("Adds mass, no drag. Flutter takes the root as clamped either way.").size(TEXT_LABEL).style(theme::muted)).boxed());
-    rows
+    let hint = if radial.tab.is_some() { "on" } else { "off" };
+    vec![disclosure("Tab", Some(hint.to_string()), p.state.disclosed.is_open("tab"), Message::Disclose("tab"), rows)]
+}
+
+/// A muted one-line note under a field.
+fn note<'a>(words: &'a str) -> Element<'a, Message> {
+    text(words).size(TEXT_LABEL).style(theme::muted).width(Fill).boxed()
 }
 
 fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>> {
@@ -305,7 +429,7 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(labeled("Motor mount", crate::widgets::field::checkbox("Holds a motor", *motor_mount, Message::MotorMount)));
             if *motor_mount {
                 rows.push(f.num("Overhang", *overhang, Quantity::Length, dim(Dim::Overhang)));
-                rows.extend(motor_rows(p));
+                rows.extend(motor_section(p));
             }
         }
         InternalKind::CenteringRing { thickness, .. } => {
@@ -377,25 +501,33 @@ fn deployment_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> 
     rows
 }
 
-/// What the active configuration holds in a motor mount: the motor, its ejection delay and (above stage 1) its ignition.
-fn motor_rows<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
+/// The `Motor and ejection` disclosure of a motor mount: what the active configuration holds in it (the ejection delay, its
+/// charge and, above stage 1, its ignition). Nothing for a mount with no motor (the status strip owns that); a pod's mount, whose
+/// motor is chosen in the parts bin, says so.
+fn motor_section<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
+    let config = p.rocket.active_configuration();
+    let Some(slot) = config.slot(p.id).filter(|s| s.motor.is_some()) else {
+        let in_pod = p.rocket.motor_mounts().into_iter().any(|m| m.id == p.id && m.pod.is_some());
+        return if in_pod { vec![note("Pick the motor in the parts bin (Motors).")] } else { Vec::new() };
+    };
+    let designation = slot.motor.as_ref().map_or_else(String::new, |m| m.designation.clone());
+    let rows = motor_rows(p, slot);
+    let hint = if slot.is_plugged() { format!("{designation} \u{00B7} plugged") } else { format!("{designation} \u{00B7} {}", secs(slot.delay)) };
+    vec![disclosure("Motor and ejection", Some(hint), p.state.disclosed.is_open("motor"), Message::Disclose("motor"), rows)]
+}
+
+/// The rows inside that disclosure for a mount holding a motor: the motor, one delay and its single fix, the ejection charge.
+fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let config = p.rocket.active_configuration();
-    let slot = config.slot(p.id);
-    let designation = slot.and_then(|s| s.motor.as_ref()).map_or_else(|| "None".to_string(), |m| m.designation.clone());
+    let designation = slot.motor.as_ref().map_or_else(String::new, |m| m.designation.clone());
     let mount = p.rocket.motor_mounts().into_iter().find(|m| m.id == p.id);
     let pod_copies = mount.as_ref().filter(|m| m.pod.is_some()).map(|m| m.copies);
     let shown = match pod_copies {
-        Some(n) if slot.is_some_and(|s| s.motor.is_some()) => format!("{designation} ×{n}"),
-        _ => designation.clone(),
+        Some(n) => format!("{designation} \u{00D7}{n}"),
+        None => designation,
     };
     let mut rows = vec![text_row("Motor", shown)];
-    let Some(slot) = slot.filter(|s| s.motor.is_some()) else {
-        if pod_copies.is_some() {
-            rows.push(text("Pick the motor in the parts bin (Motors)").size(TEXT_LABEL).style(theme::muted).boxed());
-        }
-        return rows;
-    };
     let ctx = p.form.ctx;
     let motor = slot.motor.as_ref().and_then(|m| bowshock_sim::from_model::find_motor(ctx.physics.motors(), m));
     // A motor that lists no delays comes plugged: it has no ejection charge to set, plug or drill.
@@ -482,10 +614,10 @@ fn fixed_delay_note<'a>(motor: Option<&Motor>, delay: f64) -> Option<Element<'a,
     Some(text(format!("Not adjustable: comes in {} s", listed.join(", "))).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed())
 }
 
-/// The tip under the ejection delay: the optimum (burnout to apogee of the live flight) with a chip for how far the set delay is
-/// off; then, for an adjustable motor, the drill that gets closest ([`Tool::suggest`]) with an Apply button, else the nearest
-/// delay the motor lists with a one-click button. Empty without a flight, for a stage whose ejection separates it (only the
-/// last stage's delay fires at apogee) and for a delay set to infinity.
+/// The one row under the ejection delay: the optimum (burnout to apogee of the live flight) with a chip for how far the set
+/// delay is off, and the one action that fixes it: for an adjustable motor the drill that gets closest ([`Tool::suggest`], with
+/// its working in the tooltip), else the nearest delay the motor lists. Empty without a flight, for a stage whose ejection
+/// separates it (only the last stage's delay fires at apogee) and for a delay set to infinity.
 fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Option<&Tool>) -> Vec<Element<'a, Message>> {
     let stage = p.state.stage_of_mount(p.rocket, p.id);
     let Some(optimum) = p.flight.as_ref().and_then(|f| f.optimum_delay).filter(|_| stage == p.rocket.stages().len()) else {
@@ -495,30 +627,33 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
     let tip = health::delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()));
     let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
     let (severity, label) = tip.chip.clone();
-    let chip: Element<'a, Message> = chip(severity, label).into();
-    let head = row![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink), chip].spacing(SPACE_2).align_y(iced::Center);
-    let mut rows = vec![labeled("Optimum", head.boxed())];
+    let mut cells: Vec<Element<'a, Message>> =
+        vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed(), chip(severity, label).into(), Space::new().width(Fill).boxed()];
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
     if let Some(tool) = tool {
-        rows.push(suggestion_row(set, optimum, tool));
-    } else if tip.plugged_only {
-        rows.push(labeled("Delays", text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed()));
-    } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
-        let use_it = plain_button(text(format!("Use {}", seconds(nearest))).size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
-            .padding([2.0, SPACE_2])
-            .style(theme::ghost)
-            .on_press(Message::UseDelay(nearest));
-        rows.push(labeled(
-            "Nearest",
-            row![text(format!("{} listed", seconds(nearest))).size(TEXT_LABEL).style(theme::muted), use_it].spacing(SPACE_2).align_y(iced::Center).boxed(),
-        ));
+        let (action, warning) = suggestion(set, optimum, tool);
+        cells.extend(action);
+        rows.push(labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed()));
+        rows.extend(warning);
+    } else {
+        if tip.plugged_only {
+            cells.push(text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed());
+        } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
+            let use_it = plain_button(text(format!("Use {}", seconds(nearest))).size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
+                .padding([2.0, SPACE_2])
+                .style(theme::ghost)
+                .on_press(Message::UseDelay(nearest));
+            cells.push(crate::widgets::tip::hover::<Message>(use_it.boxed(), format!("The nearest delay this motor lists: {}", seconds(nearest))));
+        }
+        rows.push(labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed()));
     }
     rows
 }
 
-/// `Drill off 4 s → 10 s (optimum 9.6 s, 0.4 s late)` with an Apply button (hidden once it is what is set), or the warning
-/// when the tool cannot reach the optimum: it would take more off than the tool removes, or the motor is too short even
-/// undrilled.
-fn suggestion_row<'a>(set: f64, optimum: f64, tool: &Tool) -> Element<'a, Message> {
+/// What to do about the delay of a drillable motor: an *Apply* button (hidden once it is what is set) whose tooltip says what
+/// is drilled, and a warning line when the tool cannot reach the optimum (it would take more off than the tool removes, or the
+/// motor is too short even undrilled).
+fn suggestion<'a>(set: f64, optimum: f64, tool: &Tool) -> (Option<Element<'a, Message>>, Option<Element<'a, Message>>) {
     let s = tool.suggest(optimum);
     let how = if s.early.abs() < 0.05 {
         "on time".to_string()
@@ -528,21 +663,22 @@ fn suggestion_row<'a>(set: f64, optimum: f64, tool: &Tool) -> Element<'a, Messag
         format!("{:.1} s late", -s.early)
     };
     let (line, warn) = match s.limit {
-        Limit::None if s.off < 1e-9 => (format!("Leave undrilled: {} (optimum {optimum:.1} s, {how})", secs(s.fires)), false),
-        Limit::None => (format!("Drill off {} \u{2192} {} (optimum {optimum:.1} s, {how})", secs(s.off), secs(s.fires)), false),
+        Limit::None if s.off < 1e-9 => (format!("Leave undrilled: {} ({how})", secs(s.fires)), false),
+        Limit::None => (format!("Drill off {} \u{2192} {} ({how})", secs(s.off), secs(s.fires)), false),
         Limit::NeedsMore { needs } => {
             (format!("Optimum {optimum:.1} s needs {} off, the tool takes {} max: shortest is {} ({how})", secs(needs), secs(s.off), secs(s.fires)), true)
         }
         Limit::TooShort => (format!("Optimum {optimum:.1} s is past the {} supplied ({how}): pick a longer-delay motor", secs(s.fires)), true),
     };
-    let line = text(line).size(TEXT_LABEL).width(Fill);
-    let line = if warn { line.style(theme::colored(|t| t.warn)) } else { line.style(theme::muted) };
-    let mut parts: Vec<Element<'a, Message>> = vec![line.boxed()];
-    if s.limit != Limit::TooShort && (s.fires - set).abs() > 1e-6 {
-        let tip = format!("Fire at {}: drill {} off the {} delay", secs(s.fires), secs(s.off), secs(tool.shipped));
-        parts.push(button("Apply", Weight::Secondary).tooltip(tip).on_press(Message::Drill(tool.shipped, s.fires)).into());
-    }
-    row(parts).spacing(SPACE_2).align_y(iced::Center).boxed()
+    let action = (s.limit != Limit::TooShort && (s.fires - set).abs() > 1e-6).then(|| {
+        let apply = plain_button(text(format!("Apply {}", secs(s.fires))).size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
+            .padding([2.0, SPACE_2])
+            .style(theme::ghost)
+            .on_press(Message::Drill(tool.shipped, s.fires));
+        crate::widgets::tip::hover::<Message>(apply.boxed(), line.clone())
+    });
+    let warning = warn.then(|| text(line).size(TEXT_LABEL).width(Fill).style(theme::colored(|t| t.warn)).boxed());
+    (action, warning)
 }
 
 /// The parts inside a pod, each a link that selects it.
@@ -635,14 +771,7 @@ fn aero_row<'a>(pod: &RadialPart) -> Element<'a, Message> {
 /// The material and finish selects: bulk stock for tubes, fins and discs, fabric for a canopy, cord for the lines. A mass
 /// component has no material of its own (its mass is the number), so it has no section.
 fn material_rows<'a>(p: &Params<'a>) -> Option<Vec<Element<'a, Message>>> {
-    if p.rocket.is_pod(p.id) {
-        return None;
-    }
-    let (material, kind, finish, canopy) = match p.rocket.kind_of(p.id)? {
-        PartRef::Axial(part) => (part.material, MaterialKind::Bulk, Some(part.finish), false),
-        PartRef::Radial(r) => (r.material, MaterialKind::Bulk, Some(r.finish), false),
-        PartRef::Internal(i) => (i.material, i.kind.material_kind()?, None, matches!(i.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. })),
-    };
+    let (material, kind, finish, canopy) = material_of(p)?;
     let options = |kind: MaterialKind| -> Vec<(bowshock_model::MaterialId, String)> { materials_of_kind(kind).map(|m| (m.id, material_label(m))).collect() };
     let mut rows = vec![labeled(if canopy { "Canopy" } else { "Material" }, choose(options(kind), &material, Message::Material))];
     if let Some(InternalPart { kind: InternalKind::Parachute { line_material, .. }, .. }) = p.rocket.internal(p.id) {
@@ -659,7 +788,8 @@ fn material_rows<'a>(p: &Params<'a>) -> Option<Vec<Element<'a, Message>>> {
             PartRef::Radial(r) => r.cd_override,
             PartRef::Internal(_) => None,
         };
-        rows.extend(drag_rows(p, cd));
+        // The drag override is for the few who know the part's Cd: behind `Advanced`.
+        rows.push(disclosure::advanced(p.state.disclosed.is_open("advanced"), Message::Disclose("advanced"), drag_rows(p, cd)));
     }
     Some(rows)
 }
@@ -677,10 +807,9 @@ fn drag_rows<'a>(p: &Params<'a>, cd: Option<f64>) -> Vec<Element<'a, Message>> {
     }
 }
 
-/// `Basswood · 500 kg/m³`.
+/// The material's name: the select is one column wide, so the density (which truncated the label) is not in it.
 pub fn material_label(m: &Material) -> String {
-    let density = if m.density < 1.0 { format!("{:.3}", m.density) } else { format!("{:.0}", m.density) };
-    format!("{} · {density} {}", m.name, m.kind.density_unit())
+    m.name.to_string()
 }
 
 /// What the fin flutter estimate takes of the fin stock: the material's shear modulus (with its source), a value of the fin's own
@@ -692,8 +821,9 @@ fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Me
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     match radial.shear_modulus {
         None => {
-            rows.push(value_row("Shear G", gpa(material_g), Some(ghost("Override…", Message::StartOverride(Field::ShearModulus)))));
-            rows.push(container(text(material_source).size(TEXT_LABEL).style(theme::muted)).boxed());
+            // Where the number comes from is for hovering, not for the layout.
+            let row = value_row("Shear G", gpa(material_g), Some(ghost("Override…", Message::StartOverride(Field::ShearModulus))));
+            rows.push(crate::widgets::tip::hover(row, material_source.to_string()));
         }
         Some(g) => {
             rows.push(p.form.overridden("G (GPa)", g / 1.0e9, Quantity::Scalar, Field::ShearModulus));
@@ -712,7 +842,7 @@ pub fn finish_label(f: Finish) -> String {
     format!("{} · {:.0} µm", f.name(), f.roughness() * 1e6)
 }
 
-fn mass<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
+fn mass<'a>(p: &Params<'a>, checks: &[health::Check]) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let rocket = p.rocket;
     let units = p.form.ctx.units;
@@ -734,10 +864,14 @@ fn mass<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         return rows;
     }
     let group = rocket.radial(p.id).filter(|r| r.count > 1).map(|r| r.count);
+    // A group's computed mass is the whole set's: say so, with what one copy weighs.
     let mut computed_text = match group {
-        Some(n) => format!("{} ×{n}", ui::with_unit(computed, Quantity::Mass, units)),
+        Some(n) => {
+            format!("{} ({n} \u{00D7} {})", ui::with_unit(computed, Quantity::Mass, units), ui::with_unit(computed / f64::from(n), Quantity::Mass, units))
+        }
         None => ui::with_unit(computed, Quantity::Mass, units),
     };
+    let computed_label = if group.is_some() { "Set total" } else { "Computed" };
     // The mass of a pod's part is that of every copy of the pod; overrides are per copy.
     let in_pod = rocket.pod_of(p.id).map(|pod| pod.count);
     if let Some(copies) = in_pod.filter(|n| *n > 1) {
@@ -745,13 +879,13 @@ fn mass<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     }
     let override_label = if in_pod.is_some() { "Mass / copy" } else { "Mass" };
     match (is_mass_component, mass_override) {
-        // A mass component's mass is its own number in 01 Geometry; here it is only read.
-        (true, _) => rows.push(value_row("Mass", computed_text, None)),
-        (false, None) => rows.push(value_row("Computed", computed_text, Some(ghost("Override…", Message::StartOverride(Field::MassOverride))))),
+        // A mass component's mass is its own number in 01 Geometry: not repeated here.
+        (true, _) => {}
+        (false, None) => rows.push(value_row(computed_label, computed_text, Some(ghost("Override…", Message::StartOverride(Field::MassOverride))))),
         (false, Some(m)) => {
             rows.push(f.overridden(override_label, m, Quantity::Mass, Field::MassOverride));
             rows.push(value_row(
-                "Computed",
+                computed_label,
                 ui::with_unit(computed_unset(p), Quantity::Mass, units),
                 Some(ghost("Clear", Message::ClearOverride(Field::MassOverride))),
             ));
@@ -768,7 +902,7 @@ fn mass<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         }
     }
 
-    for check in health::checks(rocket, p.id, p.flight.as_deref(), p.form.ctx) {
+    for check in checks {
         // A chip that would not fit beside its label takes the whole row under it.
         let element: Element<'a, Message> = chip(check.severity, check.text.clone()).into();
         rows.push(if check.text.chars().count() <= 22 { labeled(check.row, element) } else { element });
@@ -806,27 +940,15 @@ pub fn first_field(rocket: &Rocket, id: u64) -> Option<Field> {
     })
 }
 
-/// `05 NOTES`, collapsed by default; open it to edit the part's note.
+/// The note field of the Notes section.
 fn notes<'a>(p: &Params<'a>) -> Element<'a, Message> {
-    let open = p.state.notes_open;
-    let note = p.rocket.note(p.id);
-    let caret = glyph::icon(if open { Mark::CaretDown } else { Mark::CaretUp }, Tone::Faint, 10.0);
-    let summary: Element<'a, Message> = if open || note.is_empty() {
-        Space::new().boxed()
-    } else {
-        let first = note.lines().next().unwrap_or("");
-        text(first.chars().take(24).collect::<String>()).size(TEXT_LABEL).style(theme::muted).boxed()
-    };
-    let head = mouse_area(row![section_head(5, "Notes"), caret, Space::new().width(Fill).boxed(), summary].spacing(SPACE_2).align_y(iced::Center))
-        .on_press(Message::NotesOpen(!open))
-        .interaction(mouse::Interaction::Pointer);
-    let mut cells: Vec<Element<'a, Message>> = vec![rule(), container(head).padding([SPACE_2, 0.0]).boxed()];
-    if open {
-        cells.push(
-            text_input("Notes about this part", note).on_input(Message::Note).size(TEXT_BODY).font(MONO).padding([4.0, SPACE_2]).style(theme::input).boxed(),
-        );
-    }
-    container(column(cells).spacing(SPACE_2)).padding([SPACE_3, SPACE_3]).width(Fill).boxed()
+    text_input("Notes about this part", p.rocket.note(p.id))
+        .on_input(Message::Note)
+        .size(TEXT_BODY)
+        .font(MONO)
+        .padding([4.0, SPACE_2])
+        .style(theme::input)
+        .boxed()
 }
 
 /// The material row labels, exposed for the header's sub-type select of a mass component.

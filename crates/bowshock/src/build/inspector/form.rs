@@ -68,9 +68,14 @@ impl<'a> Form<'a> {
             .id(id)
             .on_scrub(move |v| Message::Edit(field, v, true))
             .on_commit(move |v| Message::Edit(field, v, false));
-        if let (Field::Dim(dim), Some((limited, reason))) = (field, self.limit) {
-            if dim == limited {
+        if let Field::Dim(dim) = field {
+            if let Some((_, reason)) = self.limit.filter(|(limited, _)| *limited == dim) {
                 input = input.hint(reason);
+            } else if let Selection::Part(id) = self.ctx.selection {
+                // A warning that names this field is said under it, so the strip's chip has a reason on screen.
+                if let Some(w) = self.ctx.physics.warnings().iter().find(|w| w.part == Some(id) && w.field == Some(dim)) {
+                    input = input.hint(&w.message);
+                }
             }
         }
         self.wire(input, field)

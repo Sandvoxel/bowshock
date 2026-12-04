@@ -208,12 +208,10 @@ fn notes_and_renames_go_through_the_document() {
     fx.send(Message::RenameInput("Parachute".into()));
     fx.send(Message::RenameCommit);
     assert_eq!(fx.rocket().internal(chute).unwrap().name, None);
-    // Nothing selected: the rocket's own name.
+    // Nothing selected: the rocket is renamed in the top bar, not here.
     fx.app.ctx_mut().selection = Selection::None;
     fx.send(Message::StartRename);
-    fx.send(Message::RenameInput("Starship".into()));
-    fx.send(Message::RenameCommit);
-    assert_eq!(fx.rocket().name, "Starship");
+    assert!(fx.state.renaming.is_none());
 }
 
 #[test]
@@ -527,7 +525,7 @@ fn a_motor_mount_in_a_pod_belongs_to_the_stage_the_pod_stands_on() {
     assert_eq!((found.pod, found.copies), (Some(pod), 2));
     assert!(fx.rocket().stages().iter().all(|s| !s.mounts.contains(&mount)), "a pod's mount is not a stage's");
     assert_eq!(fx.state.stage_of_mount(fx.rocket(), mount), fx.rocket().stage_of(mount).unwrap());
-    // Without and with a motor the inspector builds, and the check names the empty mount / the fit.
+    // Without and with a motor the inspector builds.
     fx.select(mount);
     let _ = fx.state.view(fx.app.ctx());
     let config = fx.rocket().active_config_id();
@@ -536,30 +534,34 @@ fn a_motor_mount_in_a_pod_belongs_to_the_stage_the_pod_stands_on() {
     fx.app.sync();
     let _ = fx.state.view(fx.app.ctx());
     let ctx = fx.app.ctx();
-    let checks = super::health::motor(fx.rocket(), mount, ctx.physics.motors(), ctx.physics.warnings(), ctx);
-    assert!(!checks.is_empty());
+    let _ = super::health::motor(fx.rocket(), mount, ctx.physics.warnings());
 }
 
 #[test]
-fn the_rocket_inspector_sets_and_clears_the_active_configurations_ballast() {
-    let mut fx = Fx::new();
-    fx.send(Message::BallastMass(0.05));
-    let ballast = fx.rocket().active_configuration().ballast.expect("a mass makes a ballast");
-    assert_eq!(ballast.mass, 0.05);
-    fx.send(Message::BallastStation(0.4));
-    assert_eq!(fx.rocket().active_configuration().ballast.map(|b| b.station), Some(0.4));
-    fx.send(Message::BallastMass(0.0));
-    assert!(fx.rocket().active_configuration().ballast.is_none(), "zero removes it");
-}
-
-#[test]
-fn a_fillet_stays_closed_until_it_is_opened_and_follows_the_user_after() {
+fn a_disclosure_row_stays_closed_until_it_is_opened_and_a_handle_reveals_its_field() {
     let mut fx = Fx::new();
     let fin = fx.fins();
     fx.select(fin);
-    assert!(fx.state.fillet_open.is_none());
-    fx.send(Message::FilletOpen(true));
-    assert_eq!(fx.state.fillet_open, Some((fin, true)));
+    assert!(!fx.state.disclosed.is_open("fillet"));
+    fx.send(Message::Disclose("fillet"));
+    assert!(fx.state.disclosed.is_open("fillet"));
+    fx.send(Message::Disclose("fillet"));
+    assert!(!fx.state.disclosed.is_open("fillet"));
+    // Focusing the fillet radius opens its disclosure and the section that holds it.
+    fx.send(Message::Focus(Dim::FilletRadius));
+    assert!(fx.state.disclosed.is_open("fillet"));
+    assert_eq!(fx.state.accordion.open("fin_set", None), Some("geometry"));
+}
+
+#[test]
+fn the_accordion_keeps_one_open_section_per_part_type() {
+    let mut fx = Fx::new();
+    let fin = fx.fins();
+    fx.select(fin);
+    fx.send(Message::Section(crate::widgets::accordion::Message::Set { key: "fin_set", open: Some("mass") }));
+    assert_eq!(fx.state.accordion.open("fin_set", Some("geometry")), Some("mass"));
+    assert_eq!(fx.state.accordion.open("body_tube", Some("geometry")), Some("geometry"));
+    let _ = fx.state.view(fx.app.ctx());
 }
 
 #[test]
@@ -786,7 +788,9 @@ fn a_backup_charge_is_sized_from_its_primary_and_the_joint_is_chosen_by_the_part
         .app
         .ctx_mut()
         .doc
-        .edit("backup", |r| r.attach_internal(tube, 0.3, bowshock_model::InternalKind::EjectionCharge { setup: ChargeSetup { role: ChargeRole::Backup, ..Default::default() } }))
+        .edit("backup", |r| {
+            r.attach_internal(tube, 0.3, bowshock_model::InternalKind::EjectionCharge { setup: ChargeSetup { role: ChargeRole::Backup, ..Default::default() } })
+        })
         .unwrap();
     assert_eq!(fx.rocket().charges_at(tube).len(), 2);
     assert!((fx.rocket().charge(backup).unwrap().recommended - backup_mass(0.004)).abs() < 1e-12);
@@ -854,7 +858,8 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
     let after = vented.joints.iter().find(|j| j.aft == tube).unwrap().load;
     assert!(before.trapped_air > 0.0 && after.trapped_air < before.trapped_air, "{} -> {}", before.trapped_air, after.trapped_air);
     // More holes bleed more: the bay's over-pressure falls with the count.
-    let bay_peak = |fx: &Fx| super::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+    let bay_peak =
+        |fx: &Fx| super::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let few = bay_peak(&fx);
     fx.send(Message::Vent(tube, VentEdit::Count(12), false));
     assert!(bay_peak(&fx) <= few);
@@ -912,7 +917,8 @@ fn the_fit_sets_the_friction_hold_and_the_leak_and_the_hold_is_typed_over_per_jo
     assert_eq!(fx.rocket().charge(id).unwrap().friction, FRICTION_LOOSE);
     // The fit changes the bay's over-pressure in the flight: a looser fit bleeds more.
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
-    let peak = |fx: &Fx| super::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+    let peak =
+        |fx: &Fx| super::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let slack = peak(&fx);
     fx.send(Message::Charge(id, ChargeEdit::Fit(JointFit::Tight), false));
     assert!(peak(&fx) > slack, "a tight fit leaks less than a loose one");

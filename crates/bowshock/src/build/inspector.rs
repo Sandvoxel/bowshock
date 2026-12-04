@@ -46,7 +46,9 @@ use crate::app::{self, Ctx, Selection};
 use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
 use crate::tokens::{text as type_scale, SPACE_2, SPACE_3};
+use crate::widgets::accordion::{self, Accordion};
 use crate::widgets::button::{button, icon_button, Weight};
+use crate::widgets::disclosure::Disclosed;
 use crate::widgets::field::rule;
 use crate::widgets::glyph::Mark;
 
@@ -138,10 +140,6 @@ pub enum Message {
     /// Drill this mount's motor to fire at the second value (s), from the supplied delay in the first (`(shipped, fires)`), in
     /// the active configuration: the drill stepper and the suggestion's Apply. One undo step.
     Drill(f64, f64),
-    /// The active configuration's ballast mass (kg); zero removes it (Rocket inspector, Configuration section).
-    BallastMass(f64),
-    /// The station of the active configuration's ballast, from the nose tip (m).
-    BallastStation(f64),
     /// What a staging event waits for (`(stage, which event, choice)`), in the active configuration.
     StageOn(usize, EventKind, StageOn),
     /// Switch the ignition tilt lockout of a stage on (at its default) or off, in the active configuration.
@@ -169,10 +167,10 @@ pub enum Message {
     StartOverride(Field),
     /// *Clear*: compute the mass or CG again.
     ClearOverride(Field),
-    /// Open or close the notes section.
-    NotesOpen(bool),
-    /// Open or close a fin set's fillet rows (its radius and material).
-    FilletOpen(bool),
+    /// A press on a section head: the accordion opens that section (and closes the one that was open).
+    Section(accordion::Message),
+    /// A press on a disclosure row (`Fillet`, `Tab`, `Shoulders`, `Motor and ejection`, `Advanced`).
+    Disclose(&'static str),
     /// The part's note.
     Note(String),
     /// Double-click on the name.
@@ -227,16 +225,10 @@ pub enum Message {
     RocketDesigner(String),
     /// One of the stability thresholds (calibers), from the Rocket inspector's settings.
     Band(Band, f64),
-    /// Select the separation of this stage (the stage list of the Rocket inspector).
-    SelectSeparation(usize),
     /// Cut this tube at this station (the fix for a stage with no joint).
     SplitTube(PartId, f64),
     /// Select this part (a link of the parts list of a pod).
     SelectPart(PartId),
-    /// The Configuration section's *Edit*: open the motor picker on the active configuration (its motors, delays and name).
-    EditConfig,
-    /// The Configuration section's *Duplicate*: copy the active configuration and make the copy current.
-    DuplicateConfig,
     /// The assembly panel's *Ungroup*.
     Ungroup,
     /// A row of the assembly panel's parts: open that member on its own.
@@ -252,10 +244,10 @@ pub struct State {
     renaming: Option<(Selection, String)>,
     /// The selection the overflow menu is open for.
     menu: Option<Selection>,
-    /// Whether the notes section is open.
-    notes_open: bool,
-    /// A fin set's fillet rows the user opened or closed (open by default when the fillet is not 0).
-    fillet_open: Option<(PartId, bool)>,
+    /// The open section of each part type's accordion.
+    accordion: Accordion,
+    /// The disclosure rows (`Fillet`, `Tab`, `Shoulders`, ...) that are open.
+    disclosed: Disclosed,
     /// The field whose *Unlink for this fin* / *Relink field* menu is open: the group, the copy and the field.
     field_menu: Option<(PartId, usize, Field)>,
     /// A count change the user must confirm because it would drop the group's per-copy overrides.
@@ -279,6 +271,27 @@ impl State {
     /// The edge the offset of part `id` is measured from (the part's own anchor; see [`Rocket::anchor_of`]).
     fn anchor(&self, rocket: &Rocket, id: PartId) -> Anchor {
         rocket.anchor_of(id).unwrap_or(Anchor::Top)
+    }
+
+    /// Opens what holds the field of `dim` on part `id` (its accordion section, or the disclosure row it sits behind), so a
+    /// handle's double click can put the cursor in it.
+    fn reveal_dim(&mut self, rocket: &Rocket, id: PartId, dim: Dim) {
+        let key = part::accordion_key(rocket, id);
+        let (section, disclosure) = match dim {
+            Dim::Position | Dim::Angle | Dim::Cant => ("position", None),
+            Dim::FilletRadius => ("geometry", Some("fillet")),
+            Dim::ShoulderLength
+            | Dim::ShoulderDiameter
+            | Dim::ShoulderThickness
+            | Dim::ForeShoulderLength
+            | Dim::ForeShoulderDiameter
+            | Dim::ForeShoulderThickness => ("geometry", Some("shoulders")),
+            _ => ("geometry", None),
+        };
+        self.accordion.update(accordion::Message::Set { key, open: Some(section) });
+        if let Some(d) = disclosure.filter(|d| !self.disclosed.is_open(d)) {
+            self.disclosed.toggle(d);
+        }
     }
 
     /// The stage (from 1) the motor mount `mount` belongs to.
@@ -331,6 +344,9 @@ impl State {
                     }
                     _ => edit::focus_key(dim),
                 };
+                if let Selection::Part(id) = ctx.selection {
+                    self.reveal_dim(ctx.doc.rocket(), id, dim);
+                }
                 return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]);
             }
             Message::Ungroup => return Task::done(app::Message::Ungroup),
@@ -341,8 +357,7 @@ impl State {
                 let name = match ctx.selection {
                     Selection::Part(_) if instance_name.is_some() => instance_name,
                     Selection::Part(id) => ctx.doc.rocket().kind_of(id).map(|p| p.name()),
-                    Selection::None => Some(ctx.doc.rocket().name.clone()),
-                    Selection::Separation(_) => None,
+                    Selection::None | Selection::Separation(_) => None,
                 };
                 if let Some(name) = name {
                     self.renaming = Some((ctx.selection, name));
@@ -374,18 +389,13 @@ impl State {
                             let name = (!name.is_empty() && Some(&name) != kind_name.as_ref()).then_some(name);
                             ctx.doc.edit("Rename part", |r| r.set_name(id, name));
                         }
-                        Selection::None if editing => ctx.doc.edit("Rename rocket", |r| r.name = name),
                         _ => {}
                     }
                 }
             }
             Message::MenuOpen(open) => self.menu = open.then_some(ctx.selection),
-            Message::NotesOpen(open) => self.notes_open = open,
-            Message::FilletOpen(open) => {
-                if let Selection::Part(id) = ctx.selection {
-                    self.fillet_open = Some((id, open));
-                }
-            }
+            Message::Section(message) => self.accordion.update(message),
+            Message::Disclose(key) => self.disclosed.toggle(key),
             Message::NextInstance => {
                 if let Selection::Part(id) = ctx.selection {
                     let next = ctx.symmetry.copy_in(ctx.doc.rocket(), id) + 1;
@@ -401,9 +411,6 @@ impl State {
                 ctx.select_one(Some(id));
                 ctx.symmetry.instance = None;
             }
-            Message::SelectSeparation(n) => ctx.selection = Selection::Separation(n),
-            Message::EditConfig => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
-            Message::DuplicateConfig => return Task::done(app::Message::Chrome(crate::chrome::Message::DuplicateConfig)),
             Message::Delete => {
                 self.menu = None;
                 return Task::done(app::Message::Delete);
@@ -445,22 +452,6 @@ impl State {
             }
             Message::RocketDesigner(designer) => {
                 ctx.doc.edit_merging("Edit designer", "rocket:designer", |r| r.designer = designer);
-            }
-            Message::BallastMass(mass) => {
-                ctx.doc.edit("Edit ballast", |r| {
-                    // The first ballast goes in the nose, where it helps stability most.
-                    let station = r.active_configuration().ballast.map_or(0.1 * r.length(), |b| b.station);
-                    let config = r.active_config_id();
-                    let _ = r.set_ballast(config, Some(bowshock_model::Ballast { mass, station }));
-                });
-            }
-            Message::BallastStation(station) => {
-                ctx.doc.edit("Move ballast", |r| {
-                    let config = r.active_config_id();
-                    if let Some(b) = r.active_configuration().ballast {
-                        let _ = r.set_ballast(config, Some(bowshock_model::Ballast { station, ..b }));
-                    }
-                });
             }
             Message::Band(band, value) => {
                 ctx.doc.edit_merging("Edit stability limit", "rocket:bands", |r| {
@@ -660,7 +651,9 @@ impl State {
             }
             Message::Drill(shipped, fires) => {
                 let config = ctx.doc.rocket().active_config_id();
-                ctx.doc.edit("Drill ejection delay", |r| r.set_motor_shipped(config, id, Some(shipped)).is_ok() && r.set_motor_delay(config, id, fires.max(0.0)).is_ok());
+                ctx.doc.edit("Drill ejection delay", |r| {
+                    r.set_motor_shipped(config, id, Some(shipped)).is_ok() && r.set_motor_delay(config, id, fires.max(0.0)).is_ok()
+                });
             }
             Message::Plug(plugged) => {
                 ctx.doc.edit("Set ejection charge", |r| edit::set_plugged(r, id, plugged));
@@ -695,12 +688,14 @@ impl State {
                 }
             }
             Message::Detach => {
+                self.menu = None;
                 if let Some(new) = ctx.doc.edit("Detach fin", |r| r.detach_radial(id, instance).ok()) {
                     ctx.selection = Selection::Part(new);
                     ctx.symmetry.instance = None;
                 }
             }
             Message::SplitAll => {
+                self.menu = None;
                 ctx.doc.edit("Split all fins", |r| r.split_all_radial(id).ok());
                 ctx.symmetry.instance = None;
             }
@@ -792,7 +787,7 @@ impl State {
                 (self.simple_header(format!("{} parts", ids.len()), None), assembly::mixed_sections(ctx), None)
             }
             Selection::Part(_) if ctx.is_multi() => {
-                let (header, sections) = multi::view(ctx, self.menu == Some(selection));
+                let (header, sections) = multi::view(ctx, self, self.menu == Some(selection));
                 (header, sections, None)
             }
             Selection::Part(id) => self.part_view(ctx, id),
@@ -825,11 +820,21 @@ impl State {
                 let can_copy =
                     matches!(now, Selection::Part(id) if rocket.part(id).is_none_or(|p| !matches!(p.kind, bowshock_model::PartKind::NoseCone { .. })));
                 let mut items: Vec<Element<'a, Message>> = Vec::new();
+                // A linked group's Detach and Split all live here, not in a bar of their own.
+                if let Selection::Part(id) = now {
+                    let group = rocket.radial(id).filter(|r| r.count > 1 && !r.kind.is_pod() && !ctx.is_multi());
+                    if let Some(r) = group {
+                        if r.overridden_fields(ctx.symmetry.copy_in(rocket, id)).is_empty() {
+                            items.push(button("Detach this copy", Weight::Ghost).width(Fill).on_press(Message::Detach).into());
+                        }
+                        items.push(button("Split all", Weight::Ghost).width(Fill).on_press(Message::SplitAll).into());
+                    }
+                }
                 if can_copy && !ctx.is_multi() {
                     items.push(button("Duplicate", Weight::Ghost).width(Fill).on_press(Message::Duplicate).into());
                 }
                 items.push(button("Delete", Weight::Ghost).width(Fill).on_press(Message::Delete).into());
-                let menu = container(container(column(items).width(132)).style(theme::overlay))
+                let menu = container(container(column(items).width(150)).style(theme::overlay))
                     .padding(iced::Padding { top: HEADER_H - 6.0, right: SPACE_2, bottom: 0.0, left: 0.0 })
                     .align_right(Fill);
                 stack![panel, backdrop, menu].boxed()
@@ -849,14 +854,10 @@ impl State {
 
     /// The Rocket inspector: header and sections.
     fn rocket_view<'a>(&'a self, ctx: &'a Ctx) -> (Element<'a, Message>, Vec<Element<'a, Message>>, Option<Element<'a, Message>>) {
-        let (title, sections) = rocket_view::view(ctx);
-        let title: Element<'a, Message> = match &self.renaming {
-            Some((Selection::None, buffer)) => self.rename_field(buffer),
-            _ => {
-                let name = rename_title(text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed());
-                row![name, pencil()].spacing(2).align_y(iced::Center).boxed()
-            }
-        };
+        let (title, sections) = rocket_view::view(ctx, self);
+        // Read only: the top bar's title is the one place the rocket is renamed.
+        let title: Element<'a, Message> =
+            text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).wrapping(text::Wrapping::None).boxed();
         let more: Element<'a, Message> = icon_button(Mark::Ellipsis, "More").on_press(Message::MenuOpen(self.menu != Some(Selection::None))).into();
         let header = container(
             row![
@@ -918,7 +919,9 @@ impl State {
             Some(PartRef::Internal(p))
                 if matches!(
                     p.kind,
-                    bowshock_model::InternalKind::Parachute { .. } | bowshock_model::InternalKind::Streamer { .. } | bowshock_model::InternalKind::EjectionCharge { .. }
+                    bowshock_model::InternalKind::Parachute { .. }
+                        | bowshock_model::InternalKind::Streamer { .. }
+                        | bowshock_model::InternalKind::EjectionCharge { .. }
                 ) =>
             {
                 self.flight_for(ctx)
