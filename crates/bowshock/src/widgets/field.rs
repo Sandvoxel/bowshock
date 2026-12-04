@@ -12,8 +12,8 @@
 use std::borrow::Borrow;
 
 use iced::widget::text::{Ellipsis, Wrapping};
-use iced::widget::{checkbox as checkbox_widget, column, container, mouse_area, pick_list, row, text, Space};
-use iced::{mouse, Element, Fill, Length, Widget};
+use iced::widget::{checkbox as checkbox_widget, column, container, pick_list, row, text, Space};
+use iced::{Element, Fill, Length, Widget};
 
 use crate::theme::{self, MONO};
 use crate::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -59,19 +59,6 @@ pub fn section_picking<'a, M: 'a>(index: usize, title: &str, ruled: bool, pickin
 /// The disclosure chevron of a collapsible head: `▾` open, `▸` closed, `ink-faint`.
 pub fn chevron<'a, M: 'a>(open: bool) -> Element<'a, M> {
     text(if open { "\u{25BE}" } else { "\u{25B8}" }).size(TEXT_BODY).style(theme::faint).width(10).boxed()
-}
-
-/// A collapsible [`section`]: the whole head row (chevron and the numbered title) sends `on_toggle` on press; the `fields` show
-/// below it, with the section's padding and spacing, only while `open`.
-pub fn card<'a, M: Clone + 'a>(index: usize, title: &'a str, open: bool, on_toggle: M, fields: Vec<Element<'a, M>>) -> Element<'a, M> {
-    let head = row![chevron(open), section_head(index, title), Space::new().width(Fill)].spacing(SPACE_2).align_y(iced::Center).width(Fill);
-    let head = mouse_area(head).on_press(on_toggle).interaction(mouse::Interaction::Pointer);
-    let mut body: Vec<Element<'a, M>> = Vec::with_capacity(fields.len() + 1);
-    body.push(head.boxed());
-    if open {
-        body.extend(fields);
-    }
-    container(column(body).spacing(SPACE_2)).padding([SPACE_3, SPACE_3]).width(Fill).boxed()
 }
 
 /// The label column: `ink-muted`, never wraps, truncates with an ellipsis (hover shows nothing yet; keep labels short).

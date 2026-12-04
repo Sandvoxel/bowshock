@@ -1,5 +1,7 @@
-//! The left column of the Simulate screen: the FLIGHTS list (with the compare checkboxes) and the CONDITIONS of the flights
-//! selected for editing (one, or several at once), then Run and Run all.
+//! The left column of the Simulate screen: the FLIGHTS list (with the compare checkboxes, a capped height of its own) and the
+//! CONDITIONS of the flights selected for editing (one, or several at once). The top bar owns Run; the motor and its delay
+//! belong to the configuration (the status strip's picker), so Conditions holds the launch only: the five fields that matter
+//! first, the rest behind disclosure rows.
 
 use std::fmt;
 
@@ -8,7 +10,7 @@ use bowshock_sim::Turbulence;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, tooltip, Space};
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
-use super::flight::{self, Flight, MotorChoice, Shared, Spec};
+use super::flight::{self, Flight, Shared, Spec};
 use super::sites::{self, SITES};
 use super::{keys, Edit, Message, State, MAX_COMPARED};
 use crate::app::{ui, Ctx};
@@ -17,65 +19,44 @@ use crate::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::{self, Quantity, UnitSystem};
 use crate::widgets::button::{button as push, icon_button, Weight};
 use crate::widgets::chip::Severity;
+use crate::widgets::disclosure::disclosure;
 use crate::widgets::field::{checkbox, labeled, rule, select};
 use crate::widgets::glyph::Mark;
 use crate::widgets::plot::SeriesColor;
 use crate::widgets::segmented::segmented_fill;
 use crate::widgets::spinner::spinner;
+use crate::widgets::tip;
 use crate::widgets::unit_input::unit_input;
 
 /// Height of a flight row (the kit's 44 px list rows).
 const ROW_H: f32 = 44.0;
+/// How many rows of the list show before it scrolls on its own: the half row at the end says there are more.
+const LIST_ROWS: f32 = 4.5;
 /// The widget id of the rename field.
 pub(super) const RENAME_ID: &str = "flight-rename";
 /// Width of the accent edge of the selected row.
 const EDGE_W: f32 = 2.0;
+/// Width of the wind profile popover.
+const WIND_CARD_W: f32 = 320.0;
 
-/// A choice in the motor select.
-#[derive(Debug, Clone, PartialEq)]
-struct MotorOption {
-    choice: MotorChoice,
-    label: String,
-}
-
-impl fmt::Display for MotorOption {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.label)
-    }
-}
+/// What `compare +` explains: the ticks, the reference and what the plots draw of it.
+const COMPARE_TIP: &str = "Add a flight to compare. Tick up to four flights to overlay them: the highlighted one is the reference, its events are \
+                           drawn and the others are compared against it.";
 
 /// The whole column.
 pub(super) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let title = if state.shown.compare { format!("FLIGHTS · {} COMPARED", state.ticked()) } else { "FLIGHTS".to_string() };
-    let add: Element<'a, Message> = push("compare +", Weight::Ghost).tooltip("Add a flight to compare").on_press(Message::AddFlight).into();
+    let add: Element<'a, Message> = push("compare +", Weight::Ghost).tooltip(COMPARE_TIP).on_press(Message::AddFlight).into();
     let head = container(row![ui::label(title), Space::new().width(Fill), add].align_y(iced::Center)).padding([0.0, SPACE_2]).height(32);
 
     let rows = column(state.flights.iter().map(|f| flight_row(state, ctx, f)));
-
-    let mut body: Vec<Element<'a, Message>> = vec![rows.boxed()];
-    if ctx.doc.rocket().configurations().len() > 1 {
-        let each: Element<'a, Message> = push("one flight per configuration", Weight::Ghost)
-            .tooltip("Fly every motor configuration and compare them")
-            .on_press(Message::PerConfiguration)
-            .into();
-        body.push(container(each).padding([SPACE_1, SPACE_2]).boxed());
-    }
-    if state.shown.compare {
-        let hint =
-            "Tick up to four flights to overlay them. The highlighted one is the reference: its events are drawn and the others are compared against it.";
-        body.push(container(text(hint).size(TEXT_BODY - 1.0).style(theme::muted)).padding([SPACE_2, SPACE_3]).boxed());
-    }
-    body.push(rule());
-    body.push(conditions(state, ctx));
-
-    let run_all: Element<'a, Message> =
-        push("Run all", Weight::Primary).icon(Mark::Play).tooltip("Fly every flight").width(Fill).on_press(Message::RunAll).into();
-    let run: Element<'a, Message> = push("Run selected", Weight::Secondary).tooltip("Fly the selected flights").on_press(Message::Run).into();
-    let footer = container(row![run_all, run].spacing(SPACE_2)).padding(SPACE_3);
+    let list_h = (state.flights.len() as f32).min(LIST_ROWS) * ROW_H;
+    let list = scrollable(rows).direction(theme::thin_scrollbar()).style(theme::scroll).height(list_h);
+    let conditions = scrollable(conditions(state, ctx)).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill);
 
     // The tracker is invisible: it only keeps `state.modifiers` current for the row clicks.
     let held = keys::track(state.modifiers.unwrap_or(ctx.env.drive_modifiers), Message::Modifiers);
-    column![held, head, scrollable(column(body)).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill), rule(), footer].height(Fill).boxed()
+    column![held, head, list, rule(), conditions].height(Fill).boxed()
 }
 
 /// The inline text field that renames a flight (Enter commits, Esc cancels).
@@ -91,7 +72,7 @@ fn rename_field<'a>(buffer: &'a str) -> Element<'a, Message> {
         .boxed()
 }
 
-/// The CONDITIONS section of the flights selected for editing: every field, with the `F5` keycap and a remove button in the head.
+/// The CONDITIONS section of the flights selected for editing, with a remove button in the head.
 /// With one flight the fields are its own. With several, a field they agree on shows the shared value and one they differ on the
 /// mixed `—` until it is edited; an edit sets the field on all of them (the untouched fields stay per-flight).
 fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
@@ -99,7 +80,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let count = flights.len();
     let flight = state.selected_flight();
     let spec = &flight.spec;
-    let shared = Shared::of(ctx, &flights);
+    let shared = Shared::of(&flights);
     let system = &ctx.units;
     // A field shows the value the flights share; when they differ it is mixed (and the selected flight's value stands behind it).
     let field = |label: &'a str, shown: Option<f64>, fallback: f64, quantity: Quantity, make: fn(f64) -> Edit| -> Element<'a, Message> {
@@ -110,25 +91,6 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             .into()
     };
 
-    let specs: Vec<_> = flights.iter().map(|f| &f.spec).collect();
-    let options = motor_options(ctx, &specs);
-    let current = shared.motor.as_ref().and_then(|motor| options.iter().find(|o| o.choice == *motor)).cloned();
-    let motor = labeled("Motor", select(options, current, |o: MotorOption| Message::Edit(Edit::Motor(o.choice))));
-    let gusts = [Turbulence::Off, Turbulence::Low, Turbulence::Med, Turbulence::High].map(Some);
-    let turbulence = labeled(
-        "Turbulence",
-        segmented_fill(&[(gusts[0], "Off"), (gusts[1], "Low"), (gusts[2], "Med"), (gusts[3], "High")], shared.turbulence, |t| {
-            Message::Edit(Edit::Turbulence(t.unwrap_or_default()))
-        }),
-    );
-
-    let drag = labeled(
-        "Drag",
-        segmented_fill(&[(DragSource::Extended, "Extended"), (DragSource::CfdTable, "CFD table")], spec.drag, |d| Message::Edit(Edit::Drag(d))),
-    );
-    let drag_note = flight::drag_note(ctx, spec);
-
-    let keycap = container(text("F5").font(MONO).size(10)).padding([1.0, SPACE_1]).style(theme::keycap);
     let remove: Element<'a, Message> =
         icon_button(Mark::Close, if count > 1 { "Remove the selected flights" } else { "Remove this flight" }).on_press(Message::RemoveFlight).width(22).into();
     let renaming = state.renaming.as_ref().filter(|(id, _)| *id == flight.id).map(|(_, b)| b.as_str());
@@ -142,7 +104,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let toggle = mouse_area(container(crate::widgets::field::chevron(open)).padding([2.0, 0.0]))
         .on_press(Message::ConditionsOpen(!open))
         .interaction(iced::mouse::Interaction::Pointer);
-    let head = row![toggle, title, Space::new().width(Fill), remove, keycap].spacing(SPACE_2).align_y(iced::Center);
+    let head = row![toggle, title, Space::new().width(Fill), remove].spacing(SPACE_2).align_y(iced::Center);
     let padding = iced::Padding { top: SPACE_2, right: SPACE_3, bottom: SPACE_3, left: SPACE_3 };
     if !open {
         return container(head).padding(padding).boxed();
@@ -153,42 +115,85 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         let note = format!("— flights differ · an edit sets all {count}");
         fields.push(text(note).size(TEXT_BODY - 1.0).style(theme::muted).boxed());
     }
-    fields.push(site_row(&shared));
-    fields.push(motor);
-    fields.push(field("Delay", shared.delay, flight::effective_delay(ctx, spec), Quantity::Time, Edit::Delay));
-    if let Some(note) = flight::drill_note(ctx, spec).filter(|_| count == 1) {
-        fields.push(text(note).size(TEXT_LABEL).style(theme::faint).boxed());
+    // While comparing, the edited flight is not always one of the flights on show: say so instead of leaving the plots and the
+    // fields to disagree.
+    if state.shown.compare && count == 1 && !state.shown.ids.contains(&flight.id) {
+        fields.push(text(format!("{} is not in the comparison", flight.name)).size(TEXT_BODY - 1.0).style(theme::muted).boxed());
     }
-    fields.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
-    fields.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
-    fields.extend(wind_profile(state, spec, &shared, count, system));
+
+    // The five that matter first.
+    fields.push(site_row(&shared));
+    if spec.wind_levels.is_empty() {
+        fields.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
+        fields.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
+    } else {
+        // A wind profile sets the wind: the constant one is shown, not offered.
+        let value = |v: f64, q: Quantity| units::with_unit_scaled(v, q, *system, 1);
+        fields.push(fixed("Wind", value(spec.wind_speed, Quantity::Velocity)));
+        fields.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
+    }
+    fields.push(wind_profile(state, spec, system));
     fields.push(field("Launch angle", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle));
-    fields.extend(start_rows(&shared, spec, system));
     if spec.air_start.is_none() {
         fields.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
     }
-    fields.push(turbulence);
+
+    // The rest, folded.
+    let gusts = [Turbulence::Off, Turbulence::Low, Turbulence::Med, Turbulence::High].map(Some);
+    let turbulence = labeled(
+        "Turbulence",
+        segmented_fill(&[(gusts[0], "Off"), (gusts[1], "Low"), (gusts[2], "Med"), (gusts[3], "High")], shared.turbulence, |t| {
+            Message::Edit(Edit::Turbulence(t.unwrap_or_default()))
+        }),
+    );
+    let mut launch: Vec<Element<'a, Message>> = start_rows(&shared, spec, system);
+    launch.push(turbulence);
     // The CFD drag source is on offer only while CFD is on (otherwise every flight flies Extended).
     if ctx.cfd_enabled() {
-        fields.push(drag);
+        launch.push(labeled(
+            "Drag",
+            segmented_fill(&[(DragSource::Extended, "Extended"), (DragSource::CfdTable, "CFD table")], spec.drag, |d| Message::Edit(Edit::Drag(d))),
+        ));
     }
-    if let Some(note) = drag_note {
-        fields.push(text(note).size(TEXT_LABEL).boxed());
+    if let Some(note) = flight::drag_note(ctx, spec) {
+        launch.push(text(note).size(TEXT_LABEL).boxed());
     }
-    fields.push(field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude));
+    let start = if spec.air_start.is_some() { "Air start" } else { "Pad" };
+    let gust = match spec.turbulence {
+        Turbulence::Off => "no gusts",
+        Turbulence::Low => "low gusts",
+        Turbulence::Med => "medium gusts",
+        Turbulence::High => "high gusts",
+    };
+    fields.push(disclosure("Launch", Some(format!("{start} · {gust}")), state.disclosed.is_open("launch"), Message::Disclose("launch"), launch));
+
+    let mut site: Vec<Element<'a, Message>> = vec![field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude)];
     // The terrain's height at the pad, offered (never applied by itself) once the site's terrain is in and it differs.
     if let Some(base) = state.terrain_for(ctx, spec).0.map(|t| t.base()).filter(|b| (b - spec.site_altitude).abs() >= 0.5) {
         let height = format!("{} {}", units::num_scaled(base, Quantity::Altitude, ctx.units, 0).0, Quantity::Altitude.unit_for(ctx.units).symbol);
         let tip = format!("Set the site altitude to the terrain's height at the pad, {height}");
         let button: Element<'a, Message> = push("From terrain", Weight::Ghost).tooltip(tip).on_press(Message::SiteFromTerrain).into();
         let value = text(height).font(MONO).size(TEXT_LABEL).style(theme::faint);
-        fields.push(row![Space::new().width(Fill), value, button].spacing(SPACE_2).align_y(iced::Center).boxed());
+        site.push(row![Space::new().width(Fill), value, button].spacing(SPACE_2).align_y(iced::Center).boxed());
     }
-    fields.push(coord_field(state, false, &shared));
-    fields.push(coord_field(state, true, &shared));
-    fields.push(field("Temperature", shared.temperature, spec.temperature, Quantity::Temperature, Edit::Temperature));
-    fields.push(field("Field radius", shared.field_radius, spec.field_radius, Quantity::Altitude, Edit::FieldRadius));
+    site.push(coord_field(state, false, &shared));
+    site.push(coord_field(state, true, &shared));
+    site.push(field("Temperature", shared.temperature, spec.temperature, Quantity::Temperature, Edit::Temperature));
+    site.push(field("Field radius", shared.field_radius, spec.field_radius, Quantity::Altitude, Edit::FieldRadius));
+    let hint = format!(
+        "{} · {}",
+        units::with_unit_scaled(spec.site_altitude, Quantity::Altitude, *system, 0),
+        units::with_unit_scaled(spec.temperature, Quantity::Temperature, *system, 0)
+    );
+    fields.push(disclosure("Site and atmosphere", Some(hint), state.disclosed.is_open("site"), Message::Disclose("site"), site));
+
     container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2)).padding(padding).boxed()
+}
+
+/// A condition the screen shows but does not offer to edit: the label and its value, muted.
+fn fixed<'a>(name: &'a str, value: String) -> Element<'a, Message> {
+    let value = text(value).font(MONO).size(TEXT_BODY).style(theme::faint);
+    tip::hover(labeled(name, container(value).padding([0.0, SPACE_2]).boxed()), "Set by the wind profile: edit the profile, or clear it for a constant wind")
 }
 
 /// Where an air start begins when it is switched on: 1 km up at 100 m/s.
@@ -253,7 +258,7 @@ fn site_row<'a>(shared: &Shared) -> Element<'a, Message> {
 
 /// The latitude (`lon` false) or longitude field, in degrees: blank is no location (a flat Earth); Enter applies what is typed.
 fn coord_field<'a>(state: &'a State, lon: bool, shared: &Shared) -> Element<'a, Message> {
-    let placeholder = if shared.location.is_none() { "—" } else { "Set to include Earth rotation" };
+    let placeholder = if shared.location.is_none() { "—" } else { "Optional" };
     let input = text_input(placeholder, &state.coord_text[usize::from(lon)])
         .on_input(move |t| Message::CoordInput(lon, t))
         .on_submit(Message::CoordCommit)
@@ -273,28 +278,61 @@ fn power_law(ground: f64, h: f64) -> f64 {
     ground * (h / 10.0).powf(1.0 / 7.0)
 }
 
-/// The Wind profile row (`Constant` or `N levels`, which opens the table) and, while open, the table of levels: altitude, speed
-/// and direction, each row removable, then Add level, Power law and Clear. With several flights the table is the selected
-/// flight's, and an edit sets every one of them.
-fn wind_profile<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usize, system: &'a UnitSystem) -> Vec<Element<'a, Message>> {
+/// The Wind profile row: `Constant`, or how many levels and the speeds they span, with the button that opens the editor (a card
+/// beside the column, [`wind_card`]). With several flights the table is the selected flight's, and an edit sets every one of them.
+fn wind_profile<'a>(state: &'a State, spec: &'a Spec, system: &'a UnitSystem) -> Element<'a, Message> {
     let levels = &spec.wind_levels;
     let summary = match levels.len() {
         0 => "Constant".to_string(),
-        1 => "1 level".to_string(),
-        n => format!("{n} levels"),
+        n => format!("{n} level{}", if n == 1 { "" } else { "s" }),
+    };
+    // What the levels span, for the hover over the summary.
+    let span = {
+        let speeds = levels.iter().map(|l| l.speed);
+        let (lo, hi) = (speeds.clone().fold(f64::INFINITY, f64::min), speeds.fold(f64::NEG_INFINITY, f64::max));
+        let top = levels.iter().map(|l| l.altitude).fold(0.0, f64::max);
+        let unit = Quantity::Velocity.unit_for(*system).symbol;
+        format!(
+            "{}–{} {unit} up to {}",
+            units::num_scaled(lo, Quantity::Velocity, *system, 1).0,
+            units::num_scaled(hi, Quantity::Velocity, *system, 1).0,
+            units::with_unit_scaled(top, Quantity::Altitude, *system, 0)
+        )
     };
     let open = state.wind_open;
     let toggle: Element<'a, Message> =
-        push(if open { "Hide" } else { "Edit" }, Weight::Ghost).tooltip("The wind at altitudes above the ground").on_press(Message::WindTable(!open)).into();
-    let shown = row![text(summary).size(TEXT_BODY), Space::new().width(Fill), toggle].align_y(iced::Center).boxed();
-    let mut out = vec![labeled("Wind profile", shown)];
-    if !open {
-        return out;
-    }
+        push(if open { "Done" } else { "Edit" }, Weight::Ghost).tooltip("The wind at altitudes above the ground").on_press(Message::WindTable(!open)).into();
+    let summary: Element<'a, Message> = text(summary).font(MONO).size(TEXT_BODY - 1.0).boxed();
+    let summary = if levels.is_empty() { summary } else { tip::hover(summary, span) };
+    let shown = row![summary, Space::new().width(Fill), toggle].align_y(iced::Center).boxed();
+    labeled("Wind profile", shown)
+}
+
+/// The wind profile editor as the card the screen floats beside the column while it is open (see [`State::view`]); `None` closed.
+pub(super) fn wind_card<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
+    state.wind_open.then(|| {
+        let flights = state.edit_flights();
+        wind_editor(state, &state.selected_flight().spec, &Shared::of(&flights), flights.len(), &ctx.units)
+    })
+}
+
+/// The editor of the wind profile: one line a level (`1000 m · 4.2 m/s · 250°`; clicking it opens its three fields under it),
+/// each removable, then Add level, Power law and Clear, the forecast and its credit.
+fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usize, system: &'a UnitSystem) -> Element<'a, Message> {
+    let levels = &spec.wind_levels;
+    let close: Element<'a, Message> = icon_button(Mark::Close, "Close the wind profile").on_press(Message::WindTable(false)).width(22).into();
+    let mut out: Vec<Element<'a, Message>> = vec![row![ui::label("WIND PROFILE"), Space::new().width(Fill), close].align_y(iced::Center).boxed()];
     if count > 1 && shared.wind_levels.is_none() {
         out.push(text(format!("— flights differ · an edit sets all {count}")).size(TEXT_BODY - 1.0).style(theme::muted).boxed());
     }
-    // One line a level (`1000 m · 4.2 m/s · 250°`); clicking it opens its three fields under it, full width.
+    if levels.is_empty() {
+        out.push(
+            text("No levels: the wind is the constant one. Add a level, or fill the profile by the power law of the ground wind.")
+                .size(TEXT_LABEL)
+                .style(theme::faint)
+                .boxed(),
+        );
+    }
     for (i, l) in levels.iter().enumerate() {
         let selected = state.wind_level == Some(i);
         let summary = format!(
@@ -363,7 +401,13 @@ fn wind_profile<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: us
     out.push(row![add, power, clear].spacing(SPACE_1).boxed());
     out.extend(forecast_rows(state));
     out.push(text("Weather data by Open-Meteo.com").size(TEXT_LABEL).style(theme::faint).boxed());
-    out
+    let height = (levels.len() as f32 * 34.0 + 170.0).clamp(220.0, 460.0);
+    let body = column(out).spacing(SPACE_2).padding(iced::Padding { right: SPACE_2, ..iced::Padding::ZERO });
+    container(scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll).height(height))
+        .width(WIND_CARD_W)
+        .padding(SPACE_3)
+        .style(theme::overlay)
+        .boxed()
 }
 
 /// `Fetch forecast…`, or while it is open the forecast row: the launch hour (site local time), whether the forecast also sets the
@@ -439,44 +483,6 @@ fn picker_parts<'a>(time: &str) -> (Element<'a, Message>, Element<'a, Message>) 
     (date, hour)
 }
 
-/// The motor select's options: the active configuration, each configuration, then the motors that fit the first mount, then any
-/// motor a flight in `specs` names that does not.
-fn motor_options(ctx: &Ctx, specs: &[&Spec]) -> Vec<MotorOption> {
-    let rocket = ctx.doc.rocket();
-    let name = |id| rocket.configuration_name(id).unwrap_or_default();
-    let mut options = vec![MotorOption { choice: MotorChoice::Active, label: format!("Current · {}", name(rocket.active_config_id())) }];
-    for c in rocket.configurations() {
-        options.push(MotorOption { choice: MotorChoice::Config(c.id), label: format!("Config · {}", name(c.id)) });
-    }
-    if let Some(mount) = flight::first_mount(ctx) {
-        let reach = mount.length + mount.overhang;
-        let mut fitting: Vec<_> = ctx.physics.motors().fitting(mount.inner_diameter, Some(reach)).collect();
-        fitting.sort_by(|a, b| a.total_impulse().total_cmp(&b.total_impulse()));
-        for m in &fitting {
-            // Two curves can share a designation (a user's file beside the catalogue's): tell them apart by impulse.
-            let shared = fitting.iter().filter(|o| o.designation == m.designation && o.manufacturer == m.manufacturer).count() > 1;
-            let label = if shared {
-                format!("{} {} · {:.0} N·s", m.manufacturer, m.designation, m.total_impulse())
-            } else {
-                format!("{} {}", m.manufacturer, m.designation)
-            };
-            options.push(MotorOption { choice: MotorChoice::Motor(bowshock_sim::from_model::motor_ref(m)), label });
-        }
-    }
-    // A flight can name a motor that does not fit this mount (the kit's Bigger motor on another rocket): keep it selectable.
-    for spec in specs {
-        let MotorChoice::Motor(m) = &spec.motor else { continue };
-        // A reference saved without an id (an imported flight) is the option of the curve it resolves to.
-        let resolved = bowshock_sim::from_model::find_motor(ctx.physics.motors(), m).map(|motor| motor.id.as_str());
-        let same = |o: &MotorOption| o.choice == spec.motor || matches!(&o.choice, MotorChoice::Motor(r) if m.id.is_empty() && Some(r.id.as_str()) == resolved);
-        match options.iter_mut().find(|o| same(o)) {
-            Some(option) => option.choice = spec.motor.clone(),
-            None => options.push(MotorOption { choice: spec.motor.clone(), label: format!("{} {}", m.manufacturer, m.designation) }),
-        }
-    }
-    options
-}
-
 /// The condition that tells a flight apart, for the list's second line: the temperature of a hot or cold day, else the wind.
 fn key_condition(spec: &Spec, system: UnitSystem) -> String {
     if (spec.temperature - 288.15).abs() > 5.0 {
@@ -534,17 +540,20 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
     // the double-click window renames.
     let title: Element<'a, Message> = match state.renaming.as_ref().filter(|(id, _)| *id == flight.id) {
         Some((_, buffer)) => rename_field(buffer),
-        None => mouse_area(text(flight.name.as_str()).size(TEXT_BODY))
-            .on_press(Message::Click(flight.id))
-            .on_double_click(Message::StartRename(flight.id))
-            .boxed(),
+        None => {
+            mouse_area(text(flight.name.as_str()).size(TEXT_BODY)).on_press(Message::Click(flight.id)).on_double_click(Message::StartRename(flight.id)).boxed()
+        }
     };
     let mut name: Vec<Element<'a, Message>> = vec![title];
     if is_ref {
         name.push(container(text("REF").font(MONO).size(9)).padding([0.0, 3.0]).style(theme::keycap).boxed());
     }
     let sub = format!("{} · {}", flight::motor_label(ctx, &flight.spec), key_condition(&flight.spec, ctx.units));
-    let left = column![row(name).spacing(SPACE_2).align_y(iced::Center), text(sub).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint)].spacing(1);
+    let left = column![
+        row(name).spacing(SPACE_2).align_y(iced::Center),
+        text(sub).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)
+    ]
+    .spacing(1);
 
     let severity = if flight.error.is_some() { Some(Severity::Err) } else { flight.run.as_ref().map(|r| r.severity()) };
     let pick = status_color(severity, stale);
@@ -556,15 +565,12 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
             container::Style { border: Border { color: c, width: 1.0, radius: 0.0.into() }, ..container::Style::default() }
         }
     });
+    // The apogee is the results panel's; the row says only whether the result is still good.
     let apogee: Element<'a, Message> = match &flight.run {
-        Some(run) => {
-            let (n, u) = units::num_scaled(run.result.summary.apogee, Quantity::Altitude, ctx.units, 0);
-            let style = if stale { theme::faint } else { theme::ink };
-            row![text(n).font(MONO).size(13).style(style), text(u).font(MONO).size(TEXT_LABEL).style(theme::faint)]
-                .spacing(SPACE_1)
-                .align_y(iced::Bottom)
-                .boxed()
+        Some(_) if stale => {
+            tip::hover(text("changed").font(MONO).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed(), "Conditions changed since this result")
         }
+        Some(_) => Space::new().boxed(),
         None if flight.running => text("running…").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed(),
         None => Space::new().boxed(),
     };

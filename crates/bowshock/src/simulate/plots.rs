@@ -6,12 +6,11 @@ use bowshock_model::{PlotLayout, PlotX};
 use bowshock_sim::{Branch, Event, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
-use super::flight::{Dispersed, Run, Spec};
+use super::flight::{Run, Spec};
 use crate::units::UnitSystem;
 use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
 use crate::widgets::plot::{
-    Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PanelEditor, Phase, PlotGroup, RightAxis, Series, SeriesColor,
-    StripRow,
+    Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PanelEditor, Phase, PlotGroup, RightAxis, Series, SeriesColor, StripRow,
 };
 
 /// The line style of the first, second, third and fourth source of a plot: the flight is the colour, the source is the style.
@@ -26,9 +25,6 @@ pub struct Entry<'a> {
     pub color: SeriesColor,
     /// Its run.
     pub run: &'a Run,
-    /// The flight's dispersion study, to draw its landings (and those of the bodies released under recovery) as dots with their
-    /// 95 % ellipses, if it has a current one.
-    pub scatter: Option<&'a Dispersed>,
 }
 
 /// The event marks of `result`, named as the kit's timeline: `Rail exit`, `Burnout`, `Apogee` (accent), the deployments by
@@ -265,7 +261,8 @@ pub fn group_with(entries: &[Entry], reference: usize, system: UnitSystem, layou
         let title = if multi { primary.dim.title() } else { primary.label };
         // The right axis's sources take the line styles after the left ones'.
         let right_styles = STYLES.iter().cycle().skip(sources.len()).copied();
-        let legend_item = |c: &&Channel, style: LineStyle, text: String| LegendItem { style, color: if by_flight { SeriesColor::Muted } else { c.color }, text };
+        let legend_item =
+            |c: &&Channel, style: LineStyle, text: String| LegendItem { style, color: if by_flight { SeriesColor::Muted } else { c.color }, text };
         let mut legend: Vec<LegendItem> = sources.iter().zip(STYLES).map(|(c, style)| legend_item(c, style, c.label.to_string())).collect();
         legend.extend(right.iter().zip(right_styles.clone()).map(|(c, style)| legend_item(c, style, format!("{} (right)", c.label))));
         let mut panel = Panel::new(title, unit.symbol).editable(PanelEditor {
@@ -508,25 +505,10 @@ pub fn ground(entries: &[Entry], reference: usize, units: UnitSystem) -> GroundT
     let points = |samples: &[Sample]| -> Vec<TrackPoint> {
         samples.iter().map(|s| TrackPoint { t: s.t, east: s.position[0], north: s.position[1], alt: s.altitude }).collect()
     };
-    let mut tracks: Vec<Track> = entries
-        .iter()
-        .map(|e| {
-            let track = Track::new(e.color, points(&e.run.result.trajectory.samples));
-            match e.scatter {
-                Some(study) => track.with_scatter(study.landings.clone()),
-                None => track,
-            }
-        })
-        .collect();
+    let mut tracks: Vec<Track> = entries.iter().map(|e| Track::new(e.color, points(&e.run.result.trajectory.samples))).collect();
     for (i, e) in entries.iter().enumerate() {
         for b in &e.run.result.branches {
-            let track = Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i);
-            // A dropped stage's or released body's landings in the dispersion study, with their own ellipse.
-            let own = e.scatter.and_then(|d| d.bodies.iter().find(|(n, _)| *n == b.name));
-            tracks.push(match own {
-                Some((_, landings)) => track.with_scatter(landings.clone()),
-                None => track,
-            });
+            tracks.push(Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i));
         }
     }
     GroundTrack { tracks, wind: Some(wind(&reference.run.spec)), field_radius: Some(reference.run.spec.field_radius), units }
@@ -659,7 +641,7 @@ mod tests {
     #[test]
     fn against_altitude_the_descent_is_dashed_and_events_sit_at_their_altitude() {
         let run = run();
-        let entries = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &run, scatter: None }];
+        let entries = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &run }];
         let layout = PlotLayout { x: PlotX::Altitude, ..layout(&[&["vertical_velocity"]]) };
         let g = group(&entries, 0, UnitSystem::M_KG_S, &layout, 1.0).unwrap();
         assert_eq!(g.x.label, "Altitude");
@@ -687,7 +669,7 @@ mod tests {
     #[test]
     fn a_panel_whose_source_is_the_x_quantity_is_not_drawn_and_ambiguous_events_are_not_marked() {
         let run = run();
-        let entries = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &run, scatter: None }];
+        let entries = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &run }];
         let layout = PlotLayout { x: PlotX::Altitude, ..layout(&[&["altitude"], &["vertical_velocity"]]) };
         let g = group(&entries, 0, UnitSystem::M_KG_S, &layout, 1.0).unwrap();
         assert_eq!(g.panels.len(), 1);
@@ -702,7 +684,7 @@ mod tests {
     #[test]
     fn a_lone_flight_is_ink_and_a_comparison_labels_the_first_plot_and_keeps_the_reference_events() {
         let r = run();
-        let one = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let one = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r }];
         let g = group(&one, 0, UnitSystem::MM_G_S, &PlotLayout::default(), 1.0).unwrap();
         assert_eq!(g.panels.len(), 3);
         assert_eq!(g.panels[0].unit, "m");
@@ -716,7 +698,7 @@ mod tests {
         assert!(!editors[0].can_up && editors[0].can_down && editors[1].can_up && editors[1].can_down && editors[2].can_up && !editors[2].can_down);
         assert!(editors.iter().all(|e| e.can_add && e.can_remove));
 
-        let two = [one[0], Entry { name: "Windy", color: SeriesColor::Series(2), run: &r, scatter: None }];
+        let two = [one[0], Entry { name: "Windy", color: SeriesColor::Series(2), run: &r }];
         let g = group(&two, 1, UnitSystem::MM_G_S, &PlotLayout::default(), 1.0).unwrap();
         assert!(g.panels.iter().all(|p| p.series.iter().all(|s| s.label.is_none())));
         assert!(g.right_margin == 0.0 && g.panels[1].tag == Tag::Auto);
@@ -727,7 +709,7 @@ mod tests {
     #[test]
     fn imperial_systems_plot_feet() {
         let r = run();
-        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r }];
         let g = group(&e, 0, UnitSystem::FT_LB_S, &PlotLayout::default(), 1.0).unwrap();
         assert_eq!((g.panels[0].unit.as_str(), g.panels[1].unit.as_str()), ("ft", "ft/s"));
         assert!((g.panels[0].series[0].points[1].1 - 300.0 / 0.3048).abs() < 1e-9);
@@ -737,7 +719,7 @@ mod tests {
     fn every_axis_uses_the_unit_of_its_family_in_a_mixed_set() {
         use crate::units::Family;
         let r = run();
-        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r }];
         // Altitude in km, speeds in mph, stations in inches, mass in kg: each panel and the x axis follow their own family.
         let set = UnitSystem::MM_G_S.with(Family::Distance, "km").with(Family::Velocity, "mph").with(Family::Length, "in").with(Family::Mass, "kg");
         let g = group(&e, 0, set, &layout(&[&["altitude"], &["vertical_velocity"], &["cg_station"], &["mass"]]), 1.0).unwrap();
@@ -755,7 +737,7 @@ mod tests {
     #[test]
     fn a_panel_draws_any_source_in_its_unit_with_one_line_style_per_source() {
         let r = run();
-        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r }];
         let g = group(&e, 0, UnitSystem::MM_G_S, &layout(&[&["thrust", "drag"], &["cg_station", "cp_station"], &["mach"]]), 1.0).unwrap();
         // Force: both lines in N, the first solid and the second dashed, named by source and listed in the legend.
         let force = &g.panels[0];
@@ -783,8 +765,8 @@ mod tests {
     #[test]
     fn overlaid_flights_and_several_sources_combine_colour_by_flight_and_style_by_source() {
         let r = run();
-        let a = Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r, scatter: None };
-        let b = Entry { name: "Windy", color: SeriesColor::Series(2), run: &r, scatter: None };
+        let a = Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r };
+        let b = Entry { name: "Windy", color: SeriesColor::Series(2), run: &r };
         let g = group(&[a, b], 0, UnitSystem::MM_G_S, &layout(&[&["thrust", "drag"]]), 1.0).unwrap();
         let lines: Vec<_> = g.panels[0].series.iter().map(|s| (s.name.as_str(), s.color, s.style)).collect();
         assert_eq!(
@@ -807,7 +789,7 @@ mod tests {
     #[test]
     fn ground_tracks_start_at_the_pad_and_carry_the_wind_and_field() {
         let r = run();
-        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r }];
         let g = ground(&e, 0, UnitSystem::MM_G_S);
         assert_eq!(g.tracks.len(), 1);
         assert_eq!((g.tracks[0].points[0].east, g.tracks[0].points[0].north), (0.0, 0.0));
@@ -842,7 +824,7 @@ mod tests {
     #[test]
     fn a_dropped_stage_is_a_dashed_line_from_its_separation_named_at_its_end_with_a_strip_row_of_its_own() {
         let r = staged_run();
-        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r }];
         let panels = layout(&[&["altitude"]]);
         let g = group(&e, 0, UnitSystem::MM_G_S, &panels, 1.0).unwrap();
         let series = &g.panels[0].series;
@@ -884,7 +866,7 @@ mod tests {
         result.trajectory.events.sort_by(|a, b| a.t.total_cmp(&b.t));
         result.branches[0].trajectory.events.retain(|e| !matches!(e.kind, EventKind::Deploy(_)));
         r.result = Arc::new(result);
-        let e = [Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r, scatter: None }];
+        let e = [Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r }];
         let g = group(&e, 0, UnitSystem::MM_G_S, &layout(&[&["altitude"]]), 1.0).unwrap();
         assert!(g.events.iter().any(|m| m.label == "Separation 1"));
         let row = &g.rows[0];
@@ -895,44 +877,10 @@ mod tests {
     }
 
     #[test]
-    fn released_bodies_and_dropped_stages_have_their_own_scatter_and_ellipse_on_the_ground_track() {
-        let mut r = staged_run();
-        let mut result = (*r.result).clone();
-        result.branches[0].kind = bowshock_sim::BranchKind::Body;
-        result.branches[0].name = "Nose cone".into();
-        r.result = Arc::new(result);
-        let ring = |c: (f64, f64), n: usize| -> Vec<(f64, f64)> {
-            (0..n).map(|i| (c.0 + (i as f64 * 0.7).cos() * (1.0 + i as f64 % 5.0), c.1 + (i as f64 * 1.3).sin() * (1.0 + i as f64 % 3.0))).collect()
-        };
-        let study = Dispersed {
-            spec: Spec::default(),
-            revision: 0,
-            landings: ring((0.0, -100.0), 40),
-            bodies: vec![("Nose cone".to_string(), ring((30.0, 20.0), 40)), ("Other".to_string(), ring((1.0, 1.0), 40))],
-        };
-        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: Some(&study) }];
-        let g = ground(&e, 0, UnitSystem::MM_G_S);
-        assert_eq!(g.tracks.len(), 2);
-        assert_eq!(g.tracks[0].scatter.len(), 40);
-        assert!(g.tracks[0].ellipse.is_some());
-        // The body's landings are the ones keyed by its name, with an ellipse around them.
-        assert_eq!(g.tracks[1].scatter, study.bodies[0].1);
-        assert!(g.tracks[1].ellipse.is_some_and(|e| (e.centre.0 - 30.0).abs() < 3.0));
-        // A dropped stage gets its own scatter and ellipse the same way, keyed by its name.
-        let staged = staged_run();
-        let booster = staged.result.branches[0].name.clone();
-        let study = Dispersed { bodies: vec![(booster, ring((-40.0, 60.0), 40))], ..study };
-        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &staged, scatter: Some(&study) }];
-        let g = ground(&e, 0, UnitSystem::MM_G_S);
-        assert_eq!(g.tracks[1].scatter, study.bodies[0].1);
-        assert!(g.tracks[1].ellipse.is_some_and(|e| (e.centre.0 + 40.0).abs() < 3.0));
-    }
-
-    #[test]
     fn in_a_comparison_a_dropped_stage_keeps_its_flights_colour_and_is_named_by_flight() {
         let r = staged_run();
-        let a = Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r, scatter: None };
-        let b = Entry { name: "Windy", color: SeriesColor::Series(2), run: &r, scatter: None };
+        let a = Entry { name: "Nominal", color: SeriesColor::Series(1), run: &r };
+        let b = Entry { name: "Windy", color: SeriesColor::Series(2), run: &r };
         let g = group(&[a, b], 0, UnitSystem::MM_G_S, &layout(&[&["altitude"]]), 1.0).unwrap();
         let lines: Vec<_> = g.panels[0].series.iter().map(|s| (s.name.as_str(), s.color, s.style)).collect();
         assert_eq!(
@@ -954,7 +902,7 @@ mod tests {
     #[test]
     fn against_altitude_a_dropped_stage_is_drawn_in_pieces_named_once_and_has_no_strip_row() {
         let r = staged_run();
-        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r, scatter: None }];
+        let e = [Entry { name: "Nominal", color: SeriesColor::Ink, run: &r }];
         let panels = PlotLayout { x: PlotX::Altitude, ..layout(&[&["vertical_velocity"]]) };
         let g = group(&e, 0, UnitSystem::M_KG_S, &panels, 1.0).unwrap();
         let booster: Vec<&Series> = g.panels[0].series.iter().filter(|s| s.name.starts_with("Booster")).collect();
@@ -968,7 +916,7 @@ mod tests {
     #[test]
     fn a_dropped_stage_has_its_own_dashed_ground_track_pointing_at_its_flight() {
         let r = staged_run();
-        let e = [Entry { name: "n", color: SeriesColor::Series(1), run: &r, scatter: None }];
+        let e = [Entry { name: "n", color: SeriesColor::Series(1), run: &r }];
         let g = ground(&e, 0, UnitSystem::MM_G_S);
         assert_eq!(g.tracks.len(), 2);
         assert!(g.tracks[0].dropped.is_none());

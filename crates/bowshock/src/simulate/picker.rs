@@ -4,7 +4,7 @@
 //! clicked.
 //!
 //! One plot has one y-axis, so while adding a series the sources that measure something else stay in the list but are disabled,
-//! and hovering one says why. The sources already on the plot carry an `ON` mark; clicking one removes it.
+//! and hovering one says why (no permanent line says it). The sources already on the plot carry a check mark; clicking one removes it.
 
 use bowshock_model::{PlotLayout, MAX_PANEL_SOURCES};
 use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, stack, text, text_input, tooltip, Space};
@@ -16,19 +16,20 @@ use super::{LayoutEdit, Message};
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::units::UnitSystem;
+use crate::widgets::glyph::{self, Mark, Tone};
 
 /// The widget id of the search field.
 pub(super) const SEARCH_ID: &str = "plot-source-search";
 /// Width of the menu.
-const WIDTH: f32 = 304.0;
+const WIDTH: f32 = 252.0;
 /// Height of a source row.
 const ROW_H: f32 = 26.0;
 /// Height of a group heading.
 const HEAD_H: f32 = 24.0;
 /// The most the list grows to before it scrolls.
-const LIST_MAX: f32 = 312.0;
+const LIST_MAX: f32 = 234.0;
 /// Header, search field and padding around the list.
-const CHROME_H: f32 = 118.0;
+const CHROME_H: f32 = 82.0;
 /// Width of the accent edge on the current row.
 const EDGE_W: f32 = 2.0;
 
@@ -182,24 +183,12 @@ impl Picker {
         }
         let list = scrollable(column(list).width(Fill)).height(list_h).direction(theme::thin_scrollbar()).style(theme::scroll);
         let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed();
-        let mut body: Vec<Element<'a, Message>> = vec![
+        let body: Vec<Element<'a, Message>> = vec![
             container(head).padding(Padding { top: 8.0, left: 12.0, right: 12.0, bottom: SPACE_1 }).boxed(),
             container(search).padding(Padding { top: 0.0, left: 8.0, right: 8.0, bottom: 6.0 }).boxed(),
             rule(),
             list.boxed(),
         ];
-        // The rule behind the disabled rows, stated once where it can be read without hovering.
-        if let (Mode::Add, Some(dim)) = (self.mode, layout.panels.get(self.panel).and_then(panel_dim)) {
-            let unit = dim.unit(units).symbol;
-            let what = if unit.is_empty() { dim.noun().to_string() } else { format!("{} ({unit})", dim.noun()) };
-            body.push(rule());
-            body.push(
-                container(text(format!("One y-axis per plot: only {what} sources can join.")).size(TEXT_LABEL).style(theme::faint))
-                    .width(Fill)
-                    .padding([SPACE_2, 12.0])
-                    .boxed(),
-            );
-        }
         container(mouse_area(column(body)).on_press(Message::KeepPicker)).width(WIDTH).style(theme::overlay).boxed()
     }
 }
@@ -221,25 +210,23 @@ fn source_row<'a>(row_data: Row, units: UnitSystem) -> Element<'a, Message> {
                 background: current.then(|| theme::tokens(theme).accent.into()),
                 ..container::Style::default()
             });
-            let right = if on { "ON".to_string() } else { unit_text(channel, units) };
-            let label = row![
-                text(channel.label).size(TEXT_BODY).style(theme::ink),
-                Space::new().width(Fill),
-                text(right).font(MONO).size(TEXT_LABEL).style(if on { theme::ink } else { theme::faint }),
-            ]
-            .align_y(iced::Center);
+            let right: Element<'a, Message> = if on {
+                glyph::icon(Mark::Check, Tone::Ink, 12.0)
+            } else {
+                text(unit_text(channel, units)).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
+            };
+            let label = row![text(channel.label).size(TEXT_BODY).style(theme::ink), Space::new().width(Fill), right].align_y(iced::Center);
             let press = button(label).width(Fill).height(ROW_H).padding([0.0, 10.0]).style(row_style(current)).on_press(message);
             let line = row![edge, press].boxed();
             hinted(line, channel.hint)
         }
         Row::Disabled { channel, on, reason } => {
-            let right = if on { "ON".to_string() } else { unit_text(channel, units) };
-            let label = row![
-                text(channel.label).size(TEXT_BODY).style(theme::faint),
-                Space::new().width(Fill),
-                text(right).font(MONO).size(TEXT_LABEL).style(theme::faint),
-            ]
-            .align_y(iced::Center);
+            let right: Element<'a, Message> = if on {
+                glyph::icon(Mark::Check, Tone::Faint, 12.0)
+            } else {
+                text(unit_text(channel, units)).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
+            };
+            let label = row![text(channel.label).size(TEXT_BODY).style(theme::faint), Space::new().width(Fill), right].align_y(iced::Center);
             let cell = container(label).width(Fill).height(ROW_H).padding(Padding { top: 0.0, left: 10.0 + EDGE_W, right: 10.0, bottom: 0.0 }).center_y(ROW_H);
             let bubble = container(text(reason).size(TEXT_LABEL).style(theme::ink)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
             tooltip(cell, bubble).position(tooltip::Position::Right).gap(SPACE_1).boxed()

@@ -11,7 +11,7 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, LineJ
 use iced::{alignment, keyboard, mouse, Color, Element, Fill, Font, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use super::ticks::{decimals_for, even_range, even_ticks, fmt_fixed, nice_step, nice_ticks};
-use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PanelEditor, PlotGroup, PlotMessage, PlotState, Series, Tag, YTicks};
+use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PanelEditor, PlotGroup, PlotMessage, PlotState, Readout, Series, Tag, YTicks};
 use crate::theme::{self, MONO, SANS};
 use crate::tokens::{Tokens, TEXT_LABEL};
 
@@ -70,12 +70,60 @@ pub struct PlotView<'a> {
     state: &'a PlotState,
     pinned: bool,
     selection_chip: bool,
+    readout: Readout,
+    names_on_hover: bool,
+    opts: Opts,
+}
+
+/// The options that change where things sit, so [`Layout`] needs them too.
+#[derive(Clone, Copy)]
+struct Opts {
+    /// The boxed event tags above the first plot (and their count chips).
+    tags: bool,
+    /// x tick labels under the last plot only.
+    shared_x: bool,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts { tags: true, shared_x: false }
+    }
 }
 
 impl<'a> PlotView<'a> {
     /// A view of `group` in the zoom/hover/band state `state`.
     pub fn new(group: &'a PlotGroup, state: &'a PlotState) -> Self {
-        PlotView { group, state, pinned: false, selection_chip: false }
+        PlotView { group, state, pinned: false, selection_chip: false, readout: Readout::Each, names_on_hover: false, opts: Opts::default() }
+    }
+
+    /// Where the value of the line under the pointer is written: in every panel ([`Readout::Each`], the default), in the panel
+    /// under the pointer only, or nowhere (the guide line and the dots alone, for a screen that prints the numbers elsewhere).
+    pub fn readout(mut self, readout: Readout) -> Self {
+        self.readout = readout;
+        self
+    }
+
+    /// Draws the lines' names (end labels, reference line labels, panel legends) only while the pointer is over the plots.
+    pub fn names_on_hover(mut self, on: bool) -> Self {
+        self.names_on_hover = on;
+        self
+    }
+
+    /// `false` drops the boxed event tags above the first plot and their count chips; the event lines and the events strip stay,
+    /// and hovering a line or a strip tick still names the event.
+    pub fn event_tags(mut self, on: bool) -> Self {
+        self.opts.tags = on;
+        self
+    }
+
+    /// Writes the x tick labels under the last plot only: the panels share one axis.
+    pub fn last_x_labels_only(mut self, on: bool) -> Self {
+        self.opts.shared_x = on;
+        self
+    }
+
+    fn layout(&self, size: Size) -> Layout {
+        Layout::with(size, self.group, self.state, self.opts)
     }
 
     /// Keeps every editable panel's controls (`+ series`, move, remove) visible, as while a source picker is open; otherwise
@@ -143,7 +191,16 @@ impl Widget<PlotMessage, Theme, Renderer> for Layered<'_> {
         self.canvas.mouse_interaction(tree, layout, cursor, viewport, renderer)
     }
 
-    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: WidgetLayout, cursor: mouse::Cursor, viewport: &Rectangle) {
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: WidgetLayout,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
         Widget::<PlotMessage, Theme, Renderer>::draw(&self.canvas, tree, renderer, theme, style, layout, cursor, viewport);
         let bounds = layout.bounds();
         if bounds.width < 1.0 || bounds.height < 1.0 {
@@ -269,7 +326,12 @@ struct Layout {
 }
 
 impl Layout {
+    #[cfg(test)]
     fn new(size: Size, group: &PlotGroup, state: &PlotState) -> Layout {
+        Layout::with(size, group, state, Opts::default())
+    }
+
+    fn with(size: Size, group: &PlotGroup, state: &PlotState, opts: Opts) -> Layout {
         let x0 = GUTTER;
         // A second y axis keeps a gutter at the right for its tick labels.
         let gutter = if group.panels.iter().any(|p| p.right.is_some()) { RIGHT_GUTTER } else { 0.0 };
@@ -293,6 +355,7 @@ impl Layout {
         let bottom = (size.height - 2.0 - title_h).max(top);
         // The staggered rows of event tags above the first plot.
         let tag_rows = match group.events.len() {
+            _ if !opts.tags => 0,
             0 => 0,
             1 => 1,
             _ => 2,
@@ -307,7 +370,9 @@ impl Layout {
             .map(|(i, p)| {
                 let slot = (bottom - top) * p.weight.max(0.01) / total.max(0.01);
                 let lead = if i == 0 && tag_rows > 0 { tags_h + 2.0 } else { PANEL_TOP };
-                let plot = Rectangle::new(Point::new(x0, y + lead), Size::new(x1 - x0, (slot - lead - TICK_H).max(8.0)));
+                // Panels that share the bottom one's axis keep no room for tick labels.
+                let tick_h = if opts.shared_x && i + 1 < group.panels.len() { 4.0 } else { TICK_H };
+                let plot = Rectangle::new(Point::new(x0, y + lead), Size::new(x1 - x0, (slot - lead - tick_h).max(8.0)));
                 y += slot;
                 plot
             })
@@ -655,7 +720,7 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
     type State = Interaction;
 
     fn update(&self, st: &mut Interaction, event: &Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<PlotMessage>> {
-        let layout = Layout::new(bounds.size(), self.group, self.state);
+        let layout = self.layout(bounds.size());
         let local = cursor.position().map(|p| Point::new(p.x - bounds.x, p.y - bounds.y));
         let over = cursor.is_over(bounds);
         match event {
@@ -765,7 +830,7 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
             _ => {}
         }
         let Some(p) = cursor.position_in(bounds) else { return mouse::Interaction::default() };
-        let layout = Layout::new(bounds.size(), self.group, self.state);
+        let layout = self.layout(bounds.size());
         if layout.in_strip(p) && self.state.is_zoomed() {
             return mouse::Interaction::Grab;
         }
@@ -791,7 +856,7 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
     fn draw(&self, st: &Interaction, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
         let t = theme::tokens(theme);
         let mut frame = Frame::new(renderer, bounds.size());
-        let layout = Layout::new(bounds.size(), self.group, self.state);
+        let layout = self.layout(bounds.size());
         let (ranges, rights) = self.y_ranges(&layout);
 
         // The strip sits on `bg-100`, the plots on `bg-200`, flush with the panel: no frame around the group.
@@ -806,8 +871,9 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
         if let Some(rect) = layout.rows {
             draw_rows(&mut frame, t, self.group, &layout, rect);
         }
+        let names = !self.names_on_hover || hot.is_some_and(|p| layout.in_plots(p));
         for (((panel, plot), range), rrange) in self.group.panels.iter().zip(&layout.plots).zip(&ranges).zip(&rights) {
-            self.draw_panel(&mut frame, t, &layout, panel, *plot, *range, *rrange, &lit);
+            self.draw_panel(&mut frame, t, &layout, panel, *plot, *range, *rrange, &lit, names);
         }
         for (panel, plot) in self.group.panels.iter().zip(&layout.plots) {
             self.draw_chrome(&mut frame, t, panel, *plot, hot);
@@ -856,7 +922,7 @@ impl PlotView<'_> {
     fn draw_over(&self, st: &Interaction, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> [Geometry; 2] {
         let t = theme::tokens(theme);
         let (mut f, mut popups) = (Frame::new(renderer, bounds.size()), Frame::new(renderer, bounds.size()));
-        let layout = Layout::new(bounds.size(), self.group, self.state);
+        let layout = self.layout(bounds.size());
         let (hot, lit) = self.hot_lit(st, &layout, bounds, cursor);
         if let (Some(band), true) = (self.state.band(), self.selection_chip) {
             draw_selection_chip(&mut f, t, self.group, &layout, band);
@@ -864,7 +930,7 @@ impl PlotView<'_> {
         if let (Some(x), false, true) = (self.state.hover_x(), st.shaping_band(), lit.is_empty()) {
             if x >= layout.window.0 && x <= layout.window.1 {
                 let (ranges, rights) = self.y_ranges(&layout);
-                self.draw_hover(&mut f, t, &layout, &ranges, &rights, x);
+                self.draw_hover(&mut f, t, &layout, &ranges, &rights, x, hot);
             }
         }
         for (panel, plot) in self.group.panels.iter().zip(&layout.plots) {
@@ -1087,6 +1153,7 @@ impl PlotView<'_> {
         (ylo, yhi): (f64, f64),
         rrange: Option<(f64, f64)>,
         lit: &[usize],
+        names: bool,
     ) {
         let (w0, w1) = layout.window;
         let bottom = plot.y + plot.height;
@@ -1119,10 +1186,13 @@ impl PlotView<'_> {
         }
         let x_target = ((plot.width / 80.0) as usize).clamp(2, 12);
         let xdec = decimals_for(nice_step(w1 - w0, x_target));
+        let shared_last = !self.opts.shared_x || self.group.panels.last().is_some_and(|p| std::ptr::eq(p, panel));
         for v in nice_ticks(w0, w1, x_target) {
             let x = crisp(layout.px(v));
             line(f, Point::new(x, bottom), Point::new(x, bottom + 3.0), t.line_200, 1.0, LineStyle::Solid);
-            put(f, &fmt_fixed(v, xdec), Point::new(x, bottom + 4.0), t.ink_faint, FONT_TICK, center, alignment::Vertical::Top, MONO);
+            if shared_last {
+                put(f, &fmt_fixed(v, xdec), Point::new(x, bottom + 4.0), t.ink_faint, FONT_TICK, center, alignment::Vertical::Top, MONO);
+            }
         }
         if ylo < 0.0 && yhi > 0.0 {
             let y = crisp(ymap(0.0));
@@ -1215,7 +1285,9 @@ impl PlotView<'_> {
             let color = l.color.resolve(t);
             let y = crisp(ymap(l.y));
             line(f, Point::new(plot.x, y), Point::new(right, y), color, 1.0, l.style);
-            put(f, &l.label.to_uppercase(), Point::new(right - 6.0, y - 3.0), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            if names {
+                put(f, &l.label.to_uppercase(), Point::new(right - 6.0, y - 3.0), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            }
         }
 
         // Lines.
@@ -1261,7 +1333,16 @@ impl PlotView<'_> {
             let rdec = decimals_for(nice_step(rhi - rlo, y_target));
             for v in nice_ticks(rlo, rhi, y_target) {
                 let y = crisp(rmap(v));
-                put(f, &fmt_fixed(v, rdec), Point::new(right + RIGHT_GUTTER - 4.0, y), t.ink_faint, FONT_TICK, Alignment::Right, alignment::Vertical::Center, MONO);
+                put(
+                    f,
+                    &fmt_fixed(v, rdec),
+                    Point::new(right + RIGHT_GUTTER - 4.0, y),
+                    t.ink_faint,
+                    FONT_TICK,
+                    Alignment::Right,
+                    alignment::Vertical::Center,
+                    MONO,
+                );
             }
             let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} · {}", axis.title.to_uppercase(), axis.unit) };
             put(f, &name, Point::new(right - 6.0, bottom - 4.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
@@ -1284,7 +1365,7 @@ impl PlotView<'_> {
         let xs = panel.stack_xs(w0, w1);
         let layers = panel.stack_layers(&xs);
         for (i, s) in panel.series.iter().enumerate() {
-            let Some(at) = s.label else { continue };
+            let Some(at) = s.label.filter(|_| names) else { continue };
             let x_end = s.points.last().map_or(w1, |p| p.0.min(w1));
             let y_end = if s.fill.is_some() {
                 layers.iter().find(|(k, _)| *k == i).and_then(|(_, run)| run.last()).map(|&(_, lo, hi)| (lo + hi) / 2.0)
@@ -1332,7 +1413,9 @@ impl PlotView<'_> {
             put(f, &ellipsize(name, room, FONT_TICK), Point::new(right + 18.0, *y), t.ink_muted, FONT_TICK, Alignment::Left, alignment::Vertical::Center, SANS);
         }
 
-        self.draw_header_legend(f, t, panel, plot);
+        if names {
+            self.draw_header_legend(f, t, panel, plot);
+        }
 
         // Key of the line styles, in the title row after the title, on a backing so no line strikes through it.
         if !panel.key.is_empty() {
@@ -1405,7 +1488,8 @@ impl PlotView<'_> {
         }
     }
 
-    fn draw_hover(&self, f: &mut Frame, t: &Tokens, layout: &Layout, ranges: &[(f64, f64)], rights: &[Option<(f64, f64)>], hx: f64) {
+    #[allow(clippy::too_many_arguments)]
+    fn draw_hover(&self, f: &mut Frame, t: &Tokens, layout: &Layout, ranges: &[(f64, f64)], rights: &[Option<(f64, f64)>], hx: f64, hot: Option<Point>) {
         let cx = crisp(layout.px(hx));
         for (((panel, plot), &(ylo, yhi)), &rrange) in self.group.panels.iter().zip(&layout.plots).zip(ranges).zip(rights) {
             let bottom = plot.y + plot.height;
@@ -1454,7 +1538,13 @@ impl PlotView<'_> {
             }
 
             let xs = self.group.x.format(hx);
-            match panel.tag {
+            // Where the value is written: every panel, the one under the pointer, or none (the dots stay).
+            let shown = match self.readout {
+                Readout::Each => true,
+                Readout::Off => false,
+                Readout::Hovered => hot.is_some_and(|p| p.x >= plot.x && p.x <= plot.x + plot.width && p.y >= plot.y - PANEL_TOP && p.y <= bottom + TICK_H),
+            };
+            match if shown { panel.tag } else { Tag::Off } {
                 Tag::Off => {}
                 Tag::Only(i) => {
                     if let Some(&(_, y)) = rows.iter().find(|(k, _)| *k == i) {
@@ -2279,6 +2369,19 @@ mod tests {
         assert_eq!(without.plots[0].y, PANEL_TOP);
         assert_eq!(tag_text("Drogue parachute"), "Drogue pa…");
         assert_eq!(tag_text("Apogee"), "Apogee");
+    }
+
+    #[test]
+    fn without_event_tags_the_plots_start_at_the_top_and_a_shared_axis_gives_its_room_to_the_plots() {
+        let g = group();
+        let s = PlotState::new((0.0, 100.0));
+        let size = Size::new(800.0, 400.0);
+        assert!(Layout::with(size, &g, &s, Opts { tags: false, ..Opts::default() }).tag_row().is_none());
+        assert_eq!(Layout::with(size, &g, &s, Opts { tags: false, ..Opts::default() }).plots[0].y, PANEL_TOP);
+        // Tick labels only under the last of several panels: the upper panels are taller by the room the labels would take.
+        let (plain, shared) = (Layout::with(size, &g, &s, Opts::default()), Layout::with(size, &g, &s, Opts { shared_x: true, ..Opts::default() }));
+        assert!(shared.plots[0].height > plain.plots[0].height);
+        assert_eq!(shared.plots[1].height, plain.plots[1].height);
     }
 
     #[test]
