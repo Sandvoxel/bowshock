@@ -266,10 +266,14 @@ impl<'w> Builder<'w> {
     pub(in crate::ork) fn mass_component(&mut self, n: Node, p: &Parent, after: f64) -> f64 {
         let len = num(n, "packedlength").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
+        // A generic mass the designer named as the flight electronics is one: OpenRocket users often leave the type at "mass
+        // component", and the role is what makes its coupler an avionics bay for the recovery plan.
+        let avionics = || text(n, "name").is_some_and(|s| ["avionic", "altimeter", "flight computer"].iter().any(|w| s.to_lowercase().contains(w)));
         let role = match text(n, "masscomponenttype") {
             Some("altimeter") | Some("flightcomputer") => MassRole::Altimeter,
             Some("battery") => MassRole::Battery,
             Some("payload") => MassRole::Payload,
+            Some("masscomponent") | None if avionics() => MassRole::Altimeter,
             Some("deploymentcharge") | Some("recoveryhardware") | Some("masscomponent") | None => MassRole::Generic,
             Some(_) => MassRole::Generic,
         };

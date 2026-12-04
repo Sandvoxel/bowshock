@@ -16,6 +16,7 @@ mod assembly;
 mod bands;
 mod cfd;
 mod config;
+mod ejection;
 mod expr;
 mod fin_tab;
 mod flights;
@@ -35,6 +36,7 @@ mod scale;
 mod snap;
 mod stage;
 mod symmetry;
+mod vent;
 
 /// Stable identifier of a part within a [`Rocket`], whatever class of part it is.
 pub type PartId = u64;
@@ -48,10 +50,17 @@ pub use bands::StabilityBands;
 pub use cfd::{CfdGrid, CfdJet, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdStore, CfdTable, MAX_CFD_TABLES};
 pub use config::{Ballast, ConfigError, ConfigId, Configuration, EventKind, MotorMount, MotorRef, MotorSlot, RecoveryTiming, StageEvent, StageTrigger};
 pub use expr::{dim_from_key, dim_key, dim_kind, EvalError, Expr, ExprError, FieldRef, Formula, FormulaError, FormulaStatus, Kind, Op, Value};
+pub use ejection::{
+    backup_mass, charge_mass, charge_pressure, friction_enough, leak_area, pins_for, relative_speed, separation_energy, ChargeRole, ChargeSetup, Compartment,
+    Ejection, JointFit, Packing, PinCheck, PinKind, SizeBy, TestShot, BACKUP_EXTRA, BACKUP_FACTOR, BP_ENERGY, CHARGE_DIAMETER, CHARGE_LENGTH, DEFAULT_MARGIN,
+    DEFAULT_PRESSURE, FRICTION_LOOSE, FRICTION_NORMAL, FRICTION_TIGHT, GAMMA, HIGH_ALTITUDE, HOLDER_MASS, LBF, LEAK_GAP_LOOSE, LEAK_GAP_NORMAL, LEAK_GAP_TIGHT, LEAK_SHARE,
+    MAX_CHARGE, MAX_FRICTION, MAX_PINS, MAX_TESTS, MIN_MARGIN, MIN_PINS, MIN_SIZED_PRESSURE, MIN_STROKE, NYLON_SHEAR_LOWER, NYLON_SHEAR_UPPER, PIN_SAFETY,
+    PIN_TRAVEL, PSI, SEPARATION_EFFICIENCY, TEST_LADDER,
+};
 pub use fin_tab::{TabIssue, TabTarget};
 pub use flights::{
-    example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotX, Turbulence,
-    WindLevel, MAX_LAUNCH_ANGLE, MAX_PANEL_SOURCES, MAX_PLOT_PANELS, MAX_WIND_LEVELS,
+    example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX,
+    Turbulence, WindLevel, MAX_LAUNCH_ANGLE, MAX_PANEL_SOURCES, MAX_PLOT_PANELS, MAX_PLOT_VIEWS, MAX_WIND_LEVELS,
 };
 pub use format::{FormatError, FORMAT_VERSION, MAGIC};
 pub use geometry::{Anchor, FilletShape, FinPlanform, FinSection, FinTab, NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder, MAX_COUNT};
@@ -69,4 +78,5 @@ pub use rocket::{InsertError, InternalError, RadialError, Resolved, Rocket};
 pub use scale::ScaleScope;
 pub use snap::Target;
 pub use stage::{JointOption, Separation, SplitError, Stage, StageIssue};
+pub use vent::{hole_diameter, Vent, VentReport, VENT_AREA_PER_VOLUME, VENT_MAX_COUNT, VENT_MIN_COUNT};
 pub use symmetry::{instance_letter, FieldOverride, InstanceParams, RadialField, Winner};

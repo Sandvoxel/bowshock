@@ -33,8 +33,8 @@ Command-line forms (the usage text of `crates/bowshock/src/main.rs`, printed whe
    guides, Internal, Recovery, Mass, Motors, Presets); `/` searches.
 3. Click a part and change a dimension by dragging its handle in the viewport or typing in the inspector on the right. Both write
    the same number.
-4. Watch the stability margin and the CG (blue) and CP (red) markers. Set a motor through the configuration picker
-   (**Ctrl/Cmd+L**), which searches the bundled ThrustCurve.org catalogue.
+4. Watch the stability margin and the CG (blue) and CP (red) markers. Set a motor in the motor chooser (**Ctrl/Cmd+L**), which
+   searches the bundled ThrustCurve.org catalogue and shows how your rocket flies with each motor.
 5. Switch to **Simulate** and press **F5** (Run all). Switch to **Analyze** to sweep Mach number or angle of attack, or to run the
    dispersion study.
 6. **Ctrl/Cmd+S** saves a `.bowshock` file.

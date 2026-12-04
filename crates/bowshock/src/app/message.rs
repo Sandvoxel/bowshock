@@ -7,7 +7,7 @@ use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
 use super::{import, part_menu, scale, Mode};
-use crate::build::{inspector, lanes, parts_bin};
+use crate::build::{inspector, inspector::ground_tests, lanes, parts_bin};
 use crate::viewport;
 use crate::{analyze, chrome, export, prefs, print, simulate};
 
@@ -117,6 +117,8 @@ pub enum Message {
     Print(print::Message),
     /// The Preferences window.
     Prefs(prefs::Message),
+    /// The Ground tests window: the ground-test plan and log of every ejection charge.
+    GroundTests(ground_tests::Message),
     /// The lookup of the motors a loaded document was missing finished (the load it was started for, what each reference got).
     MotorsFetched(u64, Vec<super::motor_fetch::Outcome>),
 }
@@ -181,6 +183,7 @@ pub(super) fn shortcut(press: &KeyPress) -> Option<Message> {
                 ("l", false) => Some(Message::Chrome(chrome::Message::NewConfiguration)),
                 ("p", false) => Some(Message::Print(print::Message::Open)),
                 (",", false) => Some(Message::Prefs(prefs::Message::Show)),
+                ("t", true) => Some(Message::GroundTests(ground_tests::Message::Show)),
                 _ => None,
             }
         }

@@ -516,6 +516,18 @@ impl Overlay<'_> {
                 alignment::Vertical::Center,
             );
         }
+        // A rail button slid along the tube: the guidance for where it is now, under the tag (or above it at the frame's edge).
+        if dim == Dim::Position {
+            if let Some(radial) = self.rocket.radials().iter().find(|r| r.id == drag.id) {
+                if let bowshock_model::RadialKind::RailButton { diameter, .. } = radial.kind {
+                    let site = crate::build::rail::Site::of(self.rocket, self.balance.as_ref().map(|b| b.cg), Some(drag.id));
+                    if let (Some(site), Some(fore)) = (site, self.rocket.radial_station(radial)) {
+                        let tip = crate::build::rail::Tip::new(&site, fore + diameter / 2.0, self.units);
+                        assembly::tip_box(frame, Point::new(origin.x, origin.y + h + 4.0), origin.y - 4.0, &tip, t);
+                    }
+                }
+            }
+        }
     }
 
     /// A point on screen that stands for part `id` (the middle of its top edge), where a snap guide runs to.

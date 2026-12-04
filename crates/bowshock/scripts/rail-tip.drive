@@ -1,0 +1,23 @@
+# Rail button placement guidance (tooltip, aim marks, inspector line):
+#   BOWSHOCK_ASSEMBLIES_DIR=$(mktemp -d) cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/rail-tip.drive /tmp/rail
+viewport 1280x800
+screenshot rest.png
+click (23, 104)
+screenshot bin.png
+# Carry a new rail button over the airframe in the viewport.
+press "Rail button"
+move (487, 330)
+move (487, 450)
+move (487, 560)
+screenshot carry-a.png
+move (487, 640)
+screenshot carry-b.png
+move (487, 670)
+screenshot carry-c.png
+move (487, 600)
+screenshot carry-d.png
+release (487, 600)
+screenshot placed.png
+# Select the placed button: one muted guidance line in the inspector.
+click (886, 605)
+screenshot inspector.png

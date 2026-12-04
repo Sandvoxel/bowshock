@@ -177,10 +177,11 @@ impl canvas::Program<Message> for Overlay<'_> {
                     let modifiers = state.modifiers.unwrap_or(self.drive_modifiers);
                     let step = pick::step(modifiers, self.snap_step);
                     let mut landing = pick::axis_station(&self.camera, at, size).and_then(|z| carried.carry.landing(self.rocket, z, step));
-                    // Shift: a coupler snaps to straddle an end of its tube 50/50, or to the tube's centre, within 12 px.
+                    // Shift: a motor mount snaps flush with an end of its tube; a coupler straddles an end 50/50 or centres on the
+                    // tube, within 12 px.
                     if modifiers.shift() {
                         let tolerance = f64::from(COUPLER_SNAP_PX / self.camera.scale.max(1e-3));
-                        landing = landing.map(|l| carried.carry.snap_coupler(self.rocket, l, tolerance));
+                        landing = landing.map(|l| carried.carry.snap_shift(self.rocket, l, tolerance));
                     }
                     let place = landing.filter(|l| l.fits).map(|l| (carried.carry.id, l.parent, l.offset)).filter(|p| carried.placed != Some(*p));
                     carried.landing = landing;
@@ -307,7 +308,7 @@ impl canvas::Program<Message> for Overlay<'_> {
         let active = state.drag.as_ref().map(|d| d.placed.spec.dim);
         for p in &vis.placed {
             let live = active == Some(p.spec.dim);
-            handle_shape(&mut frame, t, p, live, self.hover == Hover::Handle(p.spec.dim));
+            handle_shape(&mut frame, t, p, live, self.hover.handle() == Some(p.spec.dim));
         }
         for l in &plan.side {
             if let Some((from, to)) = Request::leader(vis.placed[l.handle].at, l.rect) {
@@ -326,7 +327,7 @@ impl canvas::Program<Message> for Overlay<'_> {
 
         if let Some(drag) = &state.drag {
             self.draw_drag(&mut frame, t, drag, &vis, state.modifiers.unwrap_or(self.drive_modifiers));
-        } else if let (Some(Hover::Handle(dim)), Some(c)) = (Some(self.hover), cursor) {
+        } else if let (Some(dim), Some(c)) = (self.hover.handle(), cursor) {
             // A handle whose label is already shown needs no second tag at the cursor (it would sit over that label and the
             // selection tag).
             let labelled = plan.side.iter().any(|l| vis.placed[l.handle].spec.dim == dim);

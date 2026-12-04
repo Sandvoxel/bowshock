@@ -1,6 +1,7 @@
 use super::cells::{cells_from, cells_text, open_brace};
 use super::logic::scrub;
 use super::*;
+use iced::Point;
 
 #[test]
 fn a_mixed_value_shows_no_number_and_focusing_starts_empty() {
@@ -70,4 +71,42 @@ fn badges_read_as_the_kit_labels_them() {
     assert_eq!(Badge::Refs(2).label(), "→ 2");
     assert_eq!(Badge::PerConfig.label(), "PER CONFIG");
     assert_eq!(Badge::Override.label(), "OVR");
+}
+
+/// Presses and releases the left button at `(x, y)` over a lone field of `AutoOff` state and returns what it published.
+fn click_at(x: f32, y: f32) -> Vec<&'static str> {
+    let input: UnitInput<'_, &'static str> = unit_input("Ø", 0.1, Quantity::Length, &UnitSystem::MM_G_S).state(State::AutoOff).on_badge("reset");
+    let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), Size::new(400.0, 100.0), Element::from(input));
+    sim.point_at(Point::new(x, y));
+    let click = [
+        iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ];
+    let _ = sim.simulate(click);
+    sim.into_messages().collect()
+}
+
+#[test]
+fn clicking_the_inactive_auto_badge_publishes_the_reset_and_the_field_does_not() {
+    // The badge sits left of the unit chip at the right edge; the value text is in the middle of the field.
+    assert_eq!(click_at(350.0, 14.0), ["reset"]);
+    assert_eq!(click_at(395.0, 14.0), Vec::<&str>::new(), "the unit chip is not the badge");
+    assert!(click_at(150.0, 14.0).is_empty());
+}
+
+#[test]
+fn an_overridden_auto_looks_like_a_typed_value_with_a_faint_badge() {
+    let input: UnitInput<'_, ()> = unit_input("Ø", 0.1, Quantity::Length, &UnitSystem::MM_G_S).state(State::AutoOff);
+    assert_eq!(input.effective_badge(), Some(Badge::Auto));
+    assert_eq!(input.tone(&Memory::default()), ValueTone::Ink);
+}
+
+#[test]
+fn a_count_shows_and_steps_as_a_whole_number() {
+    let m = Memory::default();
+    let count: UnitInput<'_, ()> = unit_input("Lines", 3.0, Quantity::Count, &UnitSystem::MM_G_S);
+    assert_eq!(count.display(&m), "3");
+    assert_eq!(Quantity::Count.unit_for(UnitSystem::MM_G_S).step(), 1.0);
+    let (_, value) = scrub(3.0, 2.0, 1.0, keyboard::Modifiers::default());
+    assert_eq!(value, 5.0);
 }

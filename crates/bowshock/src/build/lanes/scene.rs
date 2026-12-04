@@ -316,7 +316,7 @@ fn is_disc(kind: &InternalKind) -> bool {
 
 /// Whether an internal kind has a length to drag.
 fn internal_resizable(kind: &InternalKind) -> bool {
-    !is_disc(kind)
+    !is_disc(kind) && !matches!(kind, InternalKind::EjectionCharge { .. })
 }
 
 /// The group of each assembly instance: its members' bars, from the first station to the last.

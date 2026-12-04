@@ -55,6 +55,13 @@
 //!   of a part counts toward its stage even when a malformed stage boundary falls inside it (the app flags that, see
 //!   [`warnings`]). The motor is the one the **active configuration** puts in the stage's mount; in a cluster only the
 //!   *first* (fore-most) mount that holds a motor is flown and [`warnings`] says so.
+//! * **Internals reaching out of the airframe.** A motor mount (any inner tube) may stick out of the back of its body tube, or run
+//!   up out of the front of it into the section ahead ([`Rocket::internal_offset`](bowshock_model::Rocket::internal_offset)). As in
+//!   OpenRocket, internal components have no aerodynamics: the body, its length and its base (and the base drag, with the exhaust
+//!   taking its share of it) are the airframe's, so they do not move with a mount, and a mount hanging out of the back is not a
+//!   boat-tail or a longer body. What does follow it is everything built on stations: its mass and the motor's (the dry CG, [`balance`],
+//!   the motor's [`StageMotor::mount_aft_station`]) and the staging (a separation joint lies at or aft of the upper stage's mount
+//!   reach, [`Rocket::stages`]). A rocket with nothing outside its airframe builds exactly the vehicle it did.
 //! * **Staging.** The configuration's stage events become [`Timing`]s: a stage's separation event is [`StageMass::separation`]
 //!   and the ignition event of the stage its motor sits in is [`StageMotor::ignition`] (burnout, separation, time from
 //!   launch, altitude, each with its delay; events the configuration does not set take the defaults of
@@ -791,44 +798,65 @@ fn deploy_of(event: DeployEvent) -> Deploy {
 
 /// The recovery devices of `phase` and how the airframe comes apart under them ([`Descent`]): the devices of [`recovery`], then
 /// one device of no drag for every joint that separates at an event with no canopy, and the plan of
-/// [`Rocket::recovery_plan`] cut into sections of the vehicle. The descent is `None` for a phase that flies part of a
-/// staged rocket (the sections would span stages that flew apart; those fly the whole rocket as one body, with the airframe
-/// drag fading out under a canopy) and for a rocket with no device.
+/// [`Rocket::recovery_plan`] cut into the sections of the flown stages. The plan never lets a section or a joint cross a stage
+/// separation, so the upper stack flies the sections of the stages still on it and each dropped stage comes apart under its
+/// own devices (see [`Descent`]). The descent is `None` for a rocket with no device.
 ///
 /// A section's drag area is OpenRocket's tumble drag (`0.56` on the body profile, `1.42` on the fin planform, all copies of
-/// a fin set, see [`bowshock_model::TUMBLE_CD_BODY`]) and its end-on area that of its widest cross-section. The motor mount's
-/// section carries the burnt-out motor; the dry masses of the sections add up to the stage's.
+/// a fin set, see [`bowshock_model::TUMBLE_CD_BODY`]) and its end-on area that of its widest cross-section. Each stage's motor
+/// mount's section carries its burnt-out motor; the dry masses of a stage's sections add up to the stage's.
 pub fn descent(rocket: &Rocket, vehicle: &Vehicle, phase: Phase) -> (Vec<RecoveryDevice>, Option<Descent>) {
     let mut entries = devices(rocket, phase);
-    let whole = phase.first_stage() <= 1 && rocket.stages().len() == 1 && vehicle.stages.len() == 1;
-    if !whole || entries.is_empty() {
+    if entries.is_empty() {
         return (entries.into_iter().map(|(_, d)| d).collect(), None);
     }
     let plan = rocket.recovery_plan();
-    if plan.sections.is_empty() {
+    let first = phase.first_stage();
+    // The flown stages' sections are the fore-most ones (stages are numbered from the aft end).
+    let flown = plan.sections.iter().take_while(|s| s.stage >= first).count();
+    if flown == 0 {
         return (entries.into_iter().map(|(_, d)| d).collect(), None);
     }
+    let local = |s: usize| (s < flown).then_some(s);
     // A joint that separates at its own event (an ejection charge, no canopy) is a device that drags nothing.
     let mut joints: Vec<DescentJoint> = Vec::new();
-    for (i, oj) in plan.joints.iter().enumerate() {
+    for oj in plan.joints.iter().filter(|oj| oj.aft_section < flown) {
         let mut opened_by: Vec<usize> = oj.opened_by.iter().filter_map(|id| entries.iter().position(|(p, _)| *p == Some(*id))).collect();
         if let Some(event) = oj.separation {
-            let stage = stage_of_any(rocket, oj.joint.between.1).map_or(0, |st| st.saturating_sub(phase.first_stage()));
+            let stage = plan.sections[oj.fore_section].stage - first;
             opened_by.push(entries.len());
             entries.push((None, RecoveryDevice { name: "Separation".to_string(), stage, cd_area: 0.0, deploy: deploy_of(event), delay: 0.0 }));
         }
-        joints.push(DescentJoint { fore: i, opened_by, tethered: oj.tethered });
+        joints.push(DescentJoint { fore: oj.fore_section, opened_by, tethered: oj.tethered });
     }
-    let sections: Vec<DescentSection> = plan
-        .sections
+    let sections: Vec<DescentSection> = plan.sections[..flown]
         .iter()
-        .map(|s| DescentSection { name: s.name.clone(), mass: s.mass.mass, tumble_cda: s.tumble_cda(), frontal_area: s.frontal_area() })
+        .map(|s| DescentSection {
+            name: s.name.clone(),
+            stage: s.stage - first,
+            mass: s.mass.mass,
+            tumble_cda: s.tumble_cda(),
+            frontal_area: s.frontal_area(),
+        })
         .collect();
-    // The section holding the motor mount's aft end.
-    let mount_aft = vehicle.stages[0].motor.as_ref().map_or(vehicle.length(), |m| m.mount_aft_station);
-    let motor_section = plan.sections.iter().rposition(|s| s.fore_station < mount_aft - 1e-6).unwrap_or(0);
-    let hangs = entries.iter().map(|(id, _)| id.and_then(|id| plan.device(id)).map(|d| d.hangs_from)).collect();
-    let desc = Descent { sections, joints, hangs, motor_section };
+    // By stage: the section holding the motor mount's aft end (the stage's aft-most section when it flies no motor).
+    let motor_sections: Vec<usize> = vehicle
+        .stages
+        .iter()
+        .enumerate()
+        .map(|(k, st)| {
+            let mount_aft = st.motor.as_ref().map_or(st.aft_station, |m| m.mount_aft_station);
+            let mine = |s: &&DescentSection| s.stage == k;
+            let last = sections.iter().rposition(|s| mine(&s)).unwrap_or(0);
+            plan.sections[..flown].iter().zip(&sections).rposition(|(p, s)| mine(&s) && p.fore_station < mount_aft - 1e-6).unwrap_or(last)
+        })
+        .collect();
+    // A device not in the plan (in a pod) hangs from its stage's motor section.
+    let hangs = entries
+        .iter()
+        .map(|(id, d)| id.and_then(|id| plan.device(id)).and_then(|p| local(p.hangs_from)).or_else(|| motor_sections.get(d.stage).copied()))
+        .collect();
+    let desc = Descent { sections, joints, hangs, motor_sections };
     (entries.into_iter().map(|(_, d)| d).collect(), Some(desc))
 }
 

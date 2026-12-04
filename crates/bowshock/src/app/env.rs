@@ -46,6 +46,13 @@ pub struct Env {
     pub import_file: Option<PathBuf>,
     /// Editing an assembly starts a second Bowshock on its file (the windowed app); headless runs and tests open it in this window.
     pub spawn_windows: bool,
+    /// Download satellite imagery for the Simulate map and 3D replay: in the windowed app, and in a headless run or a test only
+    /// with `BOWSHOCK_IMAGERY=1` (`BOWSHOCK_IMAGERY=0` switches it off in the windowed app too).
+    pub fetch_imagery: bool,
+    /// Where downloaded imagery tiles are kept for offline use: `BOWSHOCK_IMAGERY_CACHE`, else the platform cache directory's
+    /// `bowshock/imagery` when [`Env::fetch_imagery`] is on. `None` with fetching off: no imagery at all (a headless drive draws the
+    /// procedural ground, the same on every machine).
+    pub imagery_cache: Option<PathBuf>,
     /// `BOWSHOCK_CAPTURE_PNG`: where the 4K capture is written.
     #[cfg(test)]
     pub capture_png: Option<PathBuf>,
@@ -87,8 +94,28 @@ pub fn default_motors_dir() -> Option<PathBuf> {
     var("BOWSHOCK_MOTORS_DIR").map(PathBuf::from).or_else(|| config_file("motors"))
 }
 
+/// Whether satellite imagery is downloaded: `BOWSHOCK_IMAGERY` (`0`, `false` or `off` is no, anything else yes) decides when it is set,
+/// else only the windowed app (`animate`) downloads.
+fn fetch_imagery(flag: Option<&str>, animate: bool) -> bool {
+    flag.map_or(animate, |v| !matches!(v.trim(), "0" | "false" | "off"))
+}
+
+/// The platform's per-user cache directory: `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, else `$XDG_CACHE_HOME` (when
+/// absolute) or `~/.cache`. `var` reads the environment.
+fn cache_home(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let set = |name: &str| var(name).filter(|v| !v.is_empty());
+    if cfg!(target_os = "macos") {
+        return set("HOME").map(|home| PathBuf::from(home).join("Library").join("Caches"));
+    }
+    if cfg!(windows) {
+        return set("LOCALAPPDATA").map(PathBuf::from);
+    }
+    set("XDG_CACHE_HOME").map(PathBuf::from).filter(|b| b.is_absolute()).or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))
+}
+
 impl Env {
     pub fn from_process(animate: bool) -> Self {
+        let imagery = fetch_imagery(std::env::var("BOWSHOCK_IMAGERY").ok().as_deref(), animate);
         Env {
             animate,
             freeze_flash: std::env::var_os("BOWSHOCK_FREEZE_FLASH").is_some(),
@@ -116,6 +143,10 @@ impl Env {
             assemblies_dir: var("BOWSHOCK_ASSEMBLIES_DIR").map(PathBuf::from).or_else(|| if animate { config_file("assemblies") } else { None }),
             import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
             spawn_windows: animate,
+            fetch_imagery: imagery,
+            imagery_cache: var("BOWSHOCK_IMAGERY_CACHE")
+                .map(PathBuf::from)
+                .or_else(|| if imagery { cache_home(|name| std::env::var_os(name)).map(|c| c.join("bowshock").join("imagery")) } else { None }),
             #[cfg(test)]
             capture_png: var("BOWSHOCK_CAPTURE_PNG").map(PathBuf::from),
         }
@@ -145,6 +176,8 @@ impl Env {
             assemblies_dir: None,
             import_file: None,
             spawn_windows: false,
+            fetch_imagery: false,
+            imagery_cache: None,
             #[cfg(test)]
             capture_png: None,
         }
@@ -166,6 +199,7 @@ mod tests {
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
         assert!(env.thrustcurve_api.is_none() && !env.fetch_motors && env.capture_png.is_none());
         assert!(env.assemblies_dir.is_none() && env.import_file.is_none() && !env.spawn_windows);
+        assert!(!env.fetch_imagery && env.imagery_cache.is_none());
     }
 
     #[test]
@@ -174,5 +208,24 @@ mod tests {
         assert_eq!(parse_drive_modifiers(" ctrl "), Modifiers::CTRL);
         assert!(parse_drive_modifiers("").is_empty());
         assert!(parse_drive_modifiers("meta+nonsense").is_empty());
+    }
+
+    #[test]
+    fn imagery_downloads_in_the_window_and_in_a_drive_only_when_asked() {
+        assert!(fetch_imagery(None, true) && !fetch_imagery(None, false));
+        assert!(fetch_imagery(Some("1"), false) && !fetch_imagery(Some("0"), true) && !fetch_imagery(Some(" off "), true));
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(v))
+        };
+        let home = cache_home(env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/c"), ("LOCALAPPDATA", "/l")]));
+        let expected = if cfg!(target_os = "macos") {
+            "/h/Library/Caches"
+        } else if cfg!(windows) {
+            "/l"
+        } else {
+            "/c"
+        };
+        assert_eq!(home, Some(PathBuf::from(expected)));
+        assert_eq!(cache_home(env(&[])), None);
     }
 }

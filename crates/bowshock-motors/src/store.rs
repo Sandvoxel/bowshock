@@ -111,6 +111,9 @@ struct TcRecord {
     data_source: String,
     #[serde(rename = "c")]
     case_info: String,
+    /// ThrustCurve's `delayAdjustable` flag (absent when false).
+    #[serde(rename = "j", default, skip_serializing_if = "std::ops::Not::not")]
+    delay_adjustable: bool,
     #[serde(rename = "p")]
     propellant: String,
     #[serde(rename = "u")]
@@ -151,6 +154,7 @@ impl Record {
                 availability: i.availability.clone(),
                 data_source: i.data_source.clone(),
                 case_info: i.case_info.clone(),
+                delay_adjustable: i.delay_adjustable,
                 propellant: i.propellant.clone(),
                 updated_on: i.updated_on.clone(),
                 listed: pack([i.listed_impulse, i.listed_average_thrust, i.listed_burn_time]),
@@ -178,6 +182,7 @@ impl Record {
                     availability: r.availability,
                     data_source: r.data_source,
                     case_info: r.case_info,
+                    delay_adjustable: r.delay_adjustable,
                     propellant: r.propellant,
                     listed_impulse: listed[0],
                     listed_average_thrust: listed[1],
@@ -368,6 +373,7 @@ mod tests {
             availability: "regular".into(),
             cert_org: "Tripoli Rocketry Association, Inc.".into(),
             listed_impulse: 172.9,
+            delay_adjustable: true,
             ..Default::default()
         });
         m

@@ -22,9 +22,11 @@
 //!   (base drag is reduced while any motor burns). Under a deployed recovery device the descent is flown as a point mass and the
 //!   drag is `0.5 rho v^2 (CdA + airframe)`: `CdA` summed over the deployed devices, the airframe's own drag area as below.
 //! * **Descent through the recovery structure** (`descent.rs`, [`Descent`]). The bridge hands the sim the sections of the airframe
-//!   the recovery devices cut (`Rocket::recovery_plan`). Each device deployment may open a joint; the bodies are the sections
-//!   still tied (closed or tethered joints). The body holding the motor mount is the primary track; every other body is flown to
-//!   the ground as a [`Branch`] of kind [`BranchKind::Body`]. A body's airframe drag area, besides its canopies':
+//!   the recovery devices cut (`Rocket::recovery_plan`), stage by stage. Each device deployment may open a joint; the bodies are
+//!   the sections still tied (closed or tethered joints, and the separations of stages not yet dropped). The body holding the
+//!   motor mount of the aft-most stage still flying is the primary track; every other body is flown to the ground as a
+//!   [`Branch`] of kind [`BranchKind::Body`]. A dropped stage comes apart the same way under its own devices (`branch.rs`). A
+//!   body's airframe drag area, besides its canopies':
 //!   * no canopy open: it tumbles, `0.56 A_profile + 1.42 A_fin` summed over its sections (OpenRocket's tumble stepper,
 //!     Niskanen 2013: drop-tested values, terminal velocities within 3-14 % of measured);
 //!   * a canopy open: the sections hang in line, `HANGING_CD = 0.5` on each section's end-on cross-section: an own estimate,
@@ -34,7 +36,7 @@
 //!     rocket, the build-up.
 //!     Without a [`Descent`] the rocket is one body and its airframe drag fades to nothing as the canopies fill (the model before
 //!     2026-11-28). Not modelled: tumbling dynamics (the tumble is a drag area on a point mass), the snatch of a body that stays
-//!     tethered, multi-stage descents (a staged rocket flies the old way).
+//!     tethered.
 //! * Stages are in firing order (see [`StageMass`]). Each stage's ignition and separation are [`Timing`]s (a trigger plus a
 //!   delay: burnout, separation, time from launch, or climbing through an altitude), resolved by [`Timeline`] as the flight
 //!   goes: altitude triggers fire the first step the rocket is at or above the altitude while ascending. A separated stage leaves
@@ -44,6 +46,14 @@
 //! * Wind is the ground wind below the first level of [`Launch::wind_levels`], interpolated linearly in its east and north
 //!   components between levels and held above the top one; turbulence adds an Ornstein-Uhlenbeck gust with standard
 //!   deviation `intensity x` the mean wind speed at the rocket's altitude.
+//! * A Monte Carlo run (and the staging timeline's own flight) is flown for its summary alone (`Fidelity::Summary`): no samples are
+//!   recorded, a motor burns at a 5 ms step off the rail, and a steady descent under open canopies (or tumbling) takes steps of up
+//!   to 0.25 s, sized by how fast the fall relaxes to its terminal speed and shortened again near the ground and every altitude
+//!   deployment. Its landing, flight time and apogee stay within centimetres, milliseconds and 1e-5 of the reported flight's.
+//! * Everything that comes down lands where its altitude above the pad first reaches the ground's height under it: 0 on flat
+//!   ground, [`SimInput::terrain`]'s height over terrain. The touchdown is interpolated within the step on the height above the
+//!   ground at both ends, and the landing sample stands on the ground. Altitudes stay measured from the pad: the wind profile,
+//!   altitude deployments (OpenRocket's are above the launch site too; it has no terrain) and apogee.
 
 mod branch;
 mod descent;
@@ -57,13 +67,14 @@ mod tests;
 
 pub use input::*;
 pub use result::*;
-pub use run::simulate;
 pub(crate) use run::{run, run_with_bodies};
+pub use run::{simulate, simulate_summary};
 
 use crate::aero::{Aero, DragBreakdown};
 use crate::atmosphere::{AirState, Atmosphere};
 use crate::attitude::{normalize, rate, Quat, Vec3};
 use crate::staging::Timeline;
+use crate::vehicle::{ThrustCurve, Vehicle};
 
 /// Perturbations used by Monte Carlo (all 1.0 = nominal).
 #[derive(Clone, Copy, Debug)]
@@ -75,6 +86,101 @@ pub(crate) struct Tweaks {
 
 impl Tweaks {
     pub(crate) const NOMINAL: Tweaks = Tweaks { thrust: 1.0, cd: 1.0, mass: 1.0 };
+}
+
+/// How a flight is flown and what of it is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fidelity {
+    /// The flight [`simulate`] reports: the step rules of the module docs and the samples of the trajectory.
+    Full,
+    /// What a Monte Carlo run or the staging timeline needs: the summary, the events and the landings, without the samples. A motor
+    /// burns at no less than [`SUMMARY_BURN_DT`] off the rail and a steady descent takes the long step of [`steady`].
+    Summary,
+}
+
+impl Fidelity {
+    /// The step while a motor burns off the rail, away from the events, for an input step of `dt`.
+    fn burn_dt(self, dt: f64) -> f64 {
+        match self {
+            Fidelity::Full => dt,
+            Fidelity::Summary => dt.max(SUMMARY_BURN_DT),
+        }
+    }
+}
+
+/// The shortest step of a summary flight while a motor burns (s), the step of the staging timeline's own flight: against the
+/// default millisecond it moves the apogee and the top speed by about 1e-5 of themselves (the bundled examples), and the step
+/// boundaries still land on every ignition, burnout and separation.
+const SUMMARY_BURN_DT: f64 = 0.005;
+
+/// The longest step of a steady descent flown for its summary alone (s); see [`steady`]. Gusts are held over a step, as at every
+/// step; against their 1.5 s correlation time a hold this long changes the drift they cause by a fraction of a percent.
+const STEADY_DT: f64 = 0.25;
+
+/// The long step a summary flight may take from the state of `d` (at time `t`, altitude `alt` above the pad, `clearance` above the
+/// ground under it, falling at `vz`, the ground under it able to rise towards it at `rise`) through a steady descent, or `None`
+/// when the usual step rules apply. A point mass falling near its terminal speed `v` relaxes to it at the rate `lambda = 2 D /
+/// (m v)` (`2 g / v` at the terminal speed: drag grows with `v^2`; the sideways drift relaxes at half that), so the step is
+/// [`STEADY_DT`] or `1 / lambda`, whichever is shorter: RK4 stays well inside its stability limit (`lambda dt < 2.8`) and follows
+/// the relaxation closely (a light body under a big canopy has a large `lambda`), and the steady fall itself RK4 integrates
+/// exactly. Only a summary flight of a point mass in `mode`, past apogee and descending without thrust, under canopies that have all
+/// finished inflating (or none), with no device waiting on a speed or tilt trigger (those are tested once per step) and the ground
+/// and the altitude of every device waiting on one, `pending`, more than three long steps below: the last stretch to each is flown
+/// at the usual step, so the deployment and the touchdown come out as in a full flight. Devices that deploy at a time are step
+/// boundaries already.
+#[allow(clippy::too_many_arguments)]
+fn steady<'d>(
+    fidelity: Fidelity,
+    mode: Mode,
+    t: f64,
+    alt: f64,
+    clearance: f64,
+    vz: f64,
+    rise: f64,
+    descending: bool,
+    d: &Diag,
+    chutes: &[Chute],
+    pending: impl IntoIterator<Item = &'d Deploy>,
+) -> Option<f64> {
+    if fidelity != Fidelity::Summary || mode != Mode::Point || !descending || vz >= 0.0 || d.thrust > 0.0 || d.air_speed < 1e-9 {
+        return None;
+    }
+    if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+        return None;
+    }
+    let lambda = 2.0 * d.drag / (d.mass * d.air_speed);
+    let step = STEADY_DT.min(1.0 / lambda);
+    let margin = 3.0 * -vz * step + 1.0;
+    let clear = clearance > margin + 3.0 * rise * step
+        && pending.into_iter().all(|p| match p {
+            Deploy::Altitude(h) => alt - h > margin,
+            Deploy::SpeedBelow(_) | Deploy::TiltAbove(_) => false,
+            _ => true,
+        });
+    // Below the usual descent step there is nothing to gain.
+    (clear && step > 0.02).then_some(step)
+}
+
+/// How far (m) a body at `pos` moving at `vel` is above the ground of `input` under it, and how fast (m/s) that ground can rise
+/// towards it as it drifts (its horizontal speed, as for a slope of 45°, over terrain; nothing over flat ground): what
+/// [`steady`] keeps clear of.
+fn clearance(input: &SimInput, pos: [f64; 3], vel: [f64; 3]) -> (f64, f64) {
+    match &input.terrain {
+        None => (pos[2], 0.0),
+        Some(t) => (pos[2] - t.height(pos[0], pos[1]), vel[0].hypot(vel[1])),
+    }
+}
+
+/// Whether the step from `pos0` to `pos` met the ground of `input` (an altitude above the pad at or under the ground's height
+/// there), and if so the share of the step at which it did: the crossing found by linear interpolation of the height above the
+/// ground at both ends.
+fn touchdown(input: &SimInput, pos0: [f64; 3], pos: [f64; 3]) -> Option<f64> {
+    let after = pos[2] - input.ground(pos[0], pos[1]);
+    if after > 0.0 {
+        return None;
+    }
+    let before = pos0[2] - input.ground(pos0[0], pos0[1]);
+    Some(if before > after { before / (before - after) } else { 1.0 })
 }
 
 /// One aerodynamic model per separation level (0 = full stack, k = lowest k stages dropped).
@@ -130,6 +236,58 @@ impl Chute {
     }
 }
 
+/// A motor's impulse delivered up to each point of its thrust curve, so the propellant burnt by any instant is a binary search
+/// instead of an integration of the whole curve (the integration ran several times per evaluation of the equations of motion).
+/// The trapezoids are those of [`ThrustCurve::impulse_until`], summed in the same order, so the masses are the same to the bit.
+#[derive(Clone, Debug, Default)]
+struct Burn {
+    /// Impulse delivered up to each point of the curve (N s); empty without a motor.
+    cum: Vec<f64>,
+    /// Total impulse (N s).
+    total: f64,
+}
+
+impl Burn {
+    /// The cumulative impulse of `curve`.
+    fn of(curve: &ThrustCurve) -> Burn {
+        let mut cum = vec![0.0];
+        for w in curve.points.windows(2) {
+            cum.push(cum[cum.len() - 1] + Burn::trapezoid(w[0], w[1], w[1].0));
+        }
+        Burn { total: cum[cum.len() - 1], cum }
+    }
+
+    /// The burns of the motors of `vehicle`'s stages, one per stage (empty for a stage without a motor).
+    fn of_stages(vehicle: &Vehicle) -> Vec<Burn> {
+        vehicle.stages.iter().map(|st| st.motor.as_ref().map(|m| Burn::of(&m.curve)).unwrap_or_default()).collect()
+    }
+
+    /// The impulse of the curve segment between the points `(t0, f0)` and `(t1, f1)` up to time `te` (its trapezoid as
+    /// [`ThrustCurve::impulse_until`] takes it).
+    fn trapezoid((t0, f0): (f64, f64), (t1, f1): (f64, f64), te: f64) -> f64 {
+        let fe = if t1 > t0 { f0 + (f1 - f0) * (te - t0) / (t1 - t0) } else { f1 };
+        0.5 * (f0 + fe) * (te - t0)
+    }
+
+    /// The mass of the motor of `curve` (whose burn this is) `t` seconds after ignition, as [`ThrustCurve::mass`].
+    fn mass(&self, curve: &ThrustCurve, t: f64) -> f64 {
+        if self.total <= 0.0 || t <= 0.0 {
+            return curve.total_mass;
+        }
+        let p = &curve.points;
+        let j = p.partition_point(|q| q.0 < t);
+        let impulse = if j == 0 {
+            0.0
+        } else if j >= p.len() {
+            self.total
+        } else {
+            self.cum[j - 1] + Burn::trapezoid(p[j - 1], p[j], t)
+        };
+        let burned = (impulse / self.total).clamp(0.0, 1.0);
+        curve.total_mass - curve.propellant_mass * burned
+    }
+}
+
 struct Ctx<'a> {
     input: &'a SimInput,
     launch: &'a Launch,
@@ -145,6 +303,8 @@ struct Ctx<'a> {
     g_surface: f64,
     /// The Earth's rotation in the local east-north-up frame (rad/s), with a latitude.
     omega: Option<[f64; 3]>,
+    /// The cumulative impulse of each stage's motor ([`Burn`]), by stage.
+    burns: Vec<Burn>,
 }
 
 impl<'a> Ctx<'a> {
@@ -167,6 +327,7 @@ impl<'a> Ctx<'a> {
             a_ref: input.vehicle.reference_area().max(1e-12),
             g_surface,
             omega,
+            burns: Burn::of_stages(&input.vehicle),
         }
     }
 }
@@ -264,6 +425,8 @@ struct Props {
     i_rot: f64,
     /// Jet damping coefficient `sum mdot (x_exit - x_cg)^2` (kg m^2/s).
     jet: f64,
+    /// Propellant left in the motors (kg).
+    propellant: f64,
 }
 
 /// The air-relative flow and the mass state at one evaluation.
@@ -316,4 +479,6 @@ struct Diag {
     stiff: f64,
     /// Natural frequency of the pitch oscillation (rad/s); zero outside the rigid-body mode or without a restoring moment.
     pitch_freq: f64,
+    /// Attitude quaternion `[w, x, y, z]` rotating body vectors (x along the nose) into the inertial frame.
+    q: Quat,
 }

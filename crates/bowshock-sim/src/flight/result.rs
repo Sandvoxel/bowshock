@@ -128,6 +128,8 @@ pub struct Sample {
     /// Elevation of the rocket's axis above the horizontal (rad): `+pi/2` nose straight up, `-pi/2` nose straight down. It lags the
     /// flight-path angle by the angle of attack.
     pub attitude_angle: f64,
+    /// Attitude quaternion `[w, x, y, z]` rotating body vectors (x along the nose) into x east, y north, z up.
+    pub attitude: [f64; 4],
     /// Natural frequency of the pitch oscillation at this instant (rad/s), `sqrt(q A_ref CNalpha (x_cp - x_cg) / I)` (see
     /// [`crate::roll::pitch_frequency`]); zero where the rocket does not oscillate: in the point-mass model, on the rail, under a
     /// parachute, or when the CP is not aft of the CG. The spin rate [`roll_rate`](Self::roll_rate) is compared against it

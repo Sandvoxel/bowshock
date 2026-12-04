@@ -164,6 +164,8 @@ pub fn internal_outline(kind: &InternalKind) -> Sil {
             MassRole::Payload => Sil::fill(unit(&[(0.0, 0.15), (0.8, 0.15), (1.0, 0.5), (0.8, 0.85), (0.0, 0.85)])),
             MassRole::Ballast | MassRole::Generic => Sil::fill(unit(&[(0.15, 0.1), (0.85, 0.1), (1.0, 0.7), (0.0, 0.7)])),
         },
+        // A canister with a cap and the lead of its e-match.
+        InternalKind::EjectionCharge { .. } => Sil { fills: vec![unit(&rect(0.1, 0.3, 0.8, 0.7))], lines: vec![unit(&[(0.8, 0.5), (1.0, 0.5)])], dashed: vec![] },
     }
 }
 

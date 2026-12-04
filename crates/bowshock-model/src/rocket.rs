@@ -129,6 +129,9 @@ pub struct Rocket {
     /// The Simulate screen's plots (which data sources each panel draws). Not written while they are the defaults.
     #[serde(default, skip_serializing_if = "crate::flights::plots_are_default")]
     pub(crate) plots: crate::flights::PlotLayout,
+    /// The Simulate plots' saved, named layouts. Not written while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) plot_views: Vec<crate::flights::PlotView>,
     /// Solved CFD drag tables of the Analyze screen (a cache: not part of the rocket's equality, see [`crate::cfd`]).
     #[serde(default, skip_serializing_if = "crate::cfd::CfdStore::is_empty")]
     pub(crate) cfd: crate::cfd::CfdStore,
@@ -171,6 +174,7 @@ impl Default for Rocket {
             formulas: Vec::new(),
             bands: crate::bands::StabilityBands::default(),
             plots: crate::flights::PlotLayout::default(),
+            plot_views: Vec::new(),
             cfd: crate::cfd::CfdStore::default(),
             separation_joints: std::collections::BTreeMap::new(),
             recovery: crate::recovery::RecoveryChoices::default(),
@@ -522,25 +526,34 @@ impl Rocket {
         Some(offset.clamp(0.0, (length - extent).max(0.0)))
     }
 
-    /// Where an internal part of `kind` sits in `parent` when asked for `offset`: [`clamp_internal_offset`](Self::clamp_internal_offset),
-    /// except a coupler, which joins two sections and so may hang out past either end of `parent` as long as a tenth of it (or all
-    /// of `parent`, if that is shorter) stays inside.
-    pub fn internal_offset(&self, parent: PartId, offset: f64, kind: &InternalKind) -> Option<f64> {
-        let extent = kind.extent();
-        if !matches!(kind, InternalKind::Coupler { .. }) {
-            return self.clamp_internal_offset(parent, offset, extent);
+    /// The range a part of `kind` may start in within `parent` (offsets of its fore edge): `[0, length - extent]` so it lies wholly
+    /// within the parent, except a part that [may overhang](InternalKind::may_overhang) (a coupler, an inner tube), which may hang
+    /// out past either end as long as a tenth of it (or all of `parent`, if that is shorter) stays inside. `None` if `parent` is not
+    /// an axial part.
+    pub fn internal_offset_range(&self, parent: PartId, kind: &InternalKind) -> Option<(f64, f64)> {
+        let (extent, length) = (kind.extent(), self.part(parent)?.kind.length());
+        if !kind.may_overhang() {
+            return Some((0.0, (length - extent).max(0.0)));
         }
-        let length = self.part(parent)?.kind.length();
         let keep = (0.1 * extent).min(length);
-        Some(offset.clamp(keep - extent, length - keep))
+        Some((keep - extent, length - keep))
     }
 
-    /// Where a *new* internal part of `kind` goes in `parent` when dropped at `offset`: [`internal_offset`](Self::internal_offset),
-    /// except a new coupler, which starts straddling the end of `parent` nearer to it, half in and half out (it joins that section to
-    /// the next).
+    /// Where an internal part of `kind` sits in `parent` when asked for `offset`: [`clamp_internal_offset`](Self::clamp_internal_offset),
+    /// except a part that may overhang (see [`internal_offset_range`](Self::internal_offset_range)): a coupler joins two sections and
+    /// a motor mount may stick out of the back of its tube or run up through the front, so both may hang out past either end of
+    /// `parent` as long as a tenth of them (or all of `parent`, if that is shorter) stays inside.
+    pub fn internal_offset(&self, parent: PartId, offset: f64, kind: &InternalKind) -> Option<f64> {
+        let (lo, hi) = self.internal_offset_range(parent, kind)?;
+        Some(offset.clamp(lo, hi))
+    }
+
+    /// Where a *new* internal part of `kind` goes in `parent` when dropped at `offset`: [`clamp_internal_offset`](Self::clamp_internal_offset)
+    /// (wholly within the parent, an inner tube too: it is moved out of the ends afterwards), except a new coupler, which starts
+    /// straddling the end of `parent` nearer to it, half in and half out (it joins that section to the next).
     pub fn new_internal_offset(&self, parent: PartId, offset: f64, kind: &InternalKind) -> Option<f64> {
         if !matches!(kind, InternalKind::Coupler { .. }) {
-            return self.internal_offset(parent, offset, kind);
+            return self.clamp_internal_offset(parent, offset, kind.extent());
         }
         let (extent, length) = (kind.extent(), self.part(parent)?.kind.length());
         Some(if offset + extent / 2.0 < length / 2.0 { -extent / 2.0 } else { length - extent / 2.0 })
@@ -616,6 +629,13 @@ impl Rocket {
         let (Some(tube), InternalKind::Coupler { .. }) = (self.part(parent), kind) else { return Vec::new() };
         let (length, extent) = (tube.kind.length(), kind.extent());
         vec![-extent / 2.0, (length - extent) / 2.0, length - extent / 2.0]
+    }
+
+    /// Where Shift sets a motor mount of `kind` flush with its tube in `parent`: its fore end on the tube's fore end, its aft end
+    /// on the tube's aft end (offsets of its fore edge). Empty for anything that may not overhang its tube.
+    pub fn mount_flush(&self, parent: PartId, kind: &InternalKind) -> Vec<f64> {
+        let (Some(tube), InternalKind::InnerTube { .. }) = (self.part(parent), kind) else { return Vec::new() };
+        vec![0.0, tube.kind.length() - kind.extent()]
     }
 
     /// Removes internal part `id`, returning it. Motors configured for it are dropped from every configuration. An instance of an
@@ -718,13 +738,15 @@ impl Rocket {
                 (o, oa, 0.0, false)
             }
             InternalKind::Streamer { .. } | InternalKind::ShockCord { .. } => (AUTO_FILL * bore, true, 0.0, false),
+            InternalKind::EjectionCharge { .. } => (crate::ejection::CHARGE_DIAMETER.min(bore), false, 0.0, false),
         };
         Some(Resolved { length: extent, outer_diameter: outer, inner_diameter: inner, outer_auto, inner_auto })
     }
 
     /// Whether an internal part of `kind` fits in axial part `parent` with its fore edge `offset` behind the parent's fore face
-    /// (limited to keep it within the parent): the parent is at least as long as the part (a coupler may be longer: it sticks out
-    /// aft to join the next section), and the shell's bore is at least
+    /// (limited as [`internal_offset`](Self::internal_offset) limits it): the parent is at least as long as the part (a coupler or an
+    /// inner tube may be longer: it sticks out of the tube to join the next section, or hangs out of the back of the rocket), and
+    /// the shell's bore is at least
     /// as wide as the part's outer diameter along its whole length. Parts whose diameter is automatic always fit the bore they
     /// follow. Used to decide whether an internal part dragged from one body part into another may land there.
     pub fn internal_fits(&self, kind: &InternalKind, parent: PartId, offset: f64) -> bool {
@@ -734,9 +756,7 @@ impl Rocket {
         };
         let extent = kind.extent();
         let length = part.kind.length();
-        // A coupler joins two sections: it may be longer than the tube it is put in and stick out of it (into the next one).
-        let coupler = matches!(kind, InternalKind::Coupler { .. });
-        if extent > length + SLACK && !coupler {
+        if extent > length + SLACK && !kind.may_overhang() {
             return false;
         }
         let need = kind.given_outer_diameter().unwrap_or(0.0);
@@ -1037,7 +1057,8 @@ impl Rocket {
 mod tests {
     use super::*;
     use crate::geometry::{FinPlanform, NoseShape};
-    use crate::internal::{Deployment, PartClass, System};
+    use crate::internal::{Deployment, MassRole, PartClass, System};
+    use crate::Dim;
 
     const SHAPES: [NoseShape; 5] = [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Elliptical, NoseShape::Parabolic];
 
@@ -1516,9 +1537,12 @@ mod tests {
         // The wide tube (Ø0.1) takes a Ø0.07 mount anywhere; the Ø0.05 one does not.
         assert!(r.internal_fits(&mount, wide, 0.3));
         assert!(!r.internal_fits(&mount, narrow, 0.1));
-        // Too long for the parent; unknown parent; a part with an automatic diameter follows the bore, so it fits.
-        let long = InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 2.0, motor_mount: false, overhang: 0.0 };
+        // Too long for the parent (a mass; an inner tube may stick out instead); unknown parent; a part with an automatic diameter
+        // follows the bore, so it fits.
+        let long = InternalKind::MassComponent { mass: 0.1, length: 2.0, diameter: None, role: MassRole::Ballast };
         assert!(!r.internal_fits(&long, wide, 0.0) && !r.internal_fits(&mount, 99, 0.0));
+        let long_tube = InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 2.0, motor_mount: false, overhang: 0.0 };
+        assert!(r.internal_fits(&long_tube, wide, 0.0));
         // A coupler longer than the tube still goes in: it sticks out aft to join the next section.
         let coupler = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 5.0 };
         assert!(r.internal_fits(&coupler, wide, 0.0));
@@ -1544,6 +1568,40 @@ mod tests {
         // The nose cone's bore narrows to nothing at the tip: a Ø0.07 tube does not fit there.
         let nose_id = r.parts()[0].id;
         assert!(!r.internal_fits(&mount, nose_id, 0.0));
+    }
+
+    #[test]
+    fn a_motor_mount_may_stick_out_of_either_end_of_its_tube() {
+        let mut r = stack();
+        let wide = r.parts()[1].id;
+        let length = r.part(wide).unwrap().kind.length();
+        let mount = InternalKind::InnerTube { outer_diameter: 0.07, thickness: 0.001, length: 0.2, motor_mount: true, overhang: 0.0 };
+        let id = r.attach_internal(wide, 0.0, mount.clone()).unwrap();
+        // A new mount is put wholly inside; moved, it may stick out aft or fore as long as a tenth of it stays in.
+        assert_eq!(r.new_internal_offset(wide, length, &mount), Some(length - 0.2));
+        assert_eq!(r.internal_offset_range(wide, &mount), Some((-0.18, length - 0.02)));
+        r.move_internal(id, wide, length - 0.2 + 0.04).unwrap();
+        let (_, aft) = r.part_span(id).unwrap();
+        let tube_aft = r.stations()[2];
+        assert!((aft - (tube_aft + 0.04)).abs() < 1e-12);
+        r.move_internal(id, wide, length + 1.0).unwrap();
+        assert!((r.internal(id).unwrap().offset - (length - 0.02)).abs() < 1e-12);
+        r.move_internal(id, wide, -0.05).unwrap();
+        assert!((r.part_span(id).unwrap().0 - (r.stations()[1] - 0.05)).abs() < 1e-12);
+        r.move_internal(id, wide, -5.0).unwrap();
+        assert!((r.internal(id).unwrap().offset + 0.18).abs() < 1e-12);
+        // A length set through the dimension keeps the overhang, and the typed position (negative from the fore face) is allowed.
+        assert_eq!(r.set_dim(id, Dim::Position, -0.03).map(|e| e.limited), Some(None));
+        assert!((r.internal(id).unwrap().offset + 0.03).abs() < 1e-12);
+        assert_eq!(r.set_dim(id, Dim::Position, length - 0.2 + 0.04).map(|e| e.limited), Some(None));
+        // Lengthened from the fore end (the aft end stays 40 mm out of the back), it runs up out of the front of its tube.
+        let aft_now = r.part_span(id).unwrap().1;
+        assert!(r.set_dim(id, Dim::ForeLength, 1.5).is_some());
+        assert!((r.part_span(id).unwrap().1 - aft_now).abs() < 1e-12 && r.internal(id).unwrap().offset < 0.0);
+        // Parts that are not tubes or couplers stay inside.
+        let ring = r.attach_internal(wide, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        r.move_internal(ring, wide, length + 1.0).unwrap();
+        assert!((r.internal(ring).unwrap().offset - (length - 0.006)).abs() < 1e-12);
     }
 
     #[test]

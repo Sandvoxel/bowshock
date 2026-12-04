@@ -15,7 +15,7 @@ use std::fmt::Write;
 
 use bowshock_model::Rocket;
 
-use crate::viewport::{GpuVertex, Marks, Mesh, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
+use crate::viewport::{GpuVertex, Marks, Mesh, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
 /// Smallest triangle area kept, mm².
 const MIN_AREA: f64 = 1e-12;
@@ -64,7 +64,8 @@ fn triangles(rocket: &Rocket, internals: bool) -> Vec<Tri> {
     for range in [mesh.inner.clone(), mesh.outer.clone()] {
         for tri in mesh.vertices[range.start as usize..range.end as usize].as_chunks::<3>().0 {
             let layer = tri[0].layer;
-            let keep = layer == LAYER_SHELL || layer == LAYER_RADIAL || (internals && layer == LAYER_INTERNAL);
+            // A coupler is drawn as skin but is still an internal part.
+            let keep = layer == LAYER_SHELL || layer == LAYER_RADIAL || (internals && (layer == LAYER_INTERNAL || layer == LAYER_SKIN));
             if !keep {
                 continue;
             }

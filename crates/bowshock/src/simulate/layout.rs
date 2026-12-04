@@ -70,19 +70,45 @@ pub fn panel_dim(panel: &PlotPanel) -> Option<Dim> {
     panel.sources.iter().find_map(|k| channels::find(k)).map(|c| c.dim)
 }
 
-/// Makes `layout` drawable: unknown sources (a file from a newer version) and sources that cannot share their panel's axis are
-/// dropped, then empty panels; a layout with nothing left becomes the default.
+/// What a panel's right axis measures: the dimension of its first known right source.
+pub fn right_dim(panel: &PlotPanel) -> Option<Dim> {
+    panel.right.iter().find_map(|k| channels::find(k)).map(|c| c.dim)
+}
+
+/// Which y axis of a panel a source goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The panel's own axis, at the left.
+    Left,
+    /// The second axis, at the right.
+    Right,
+}
+
+/// Keeps the known sources of `keys` that measure `dim` (none when `None`), once each, at most
+/// [`MAX_PANEL_SOURCES`], leaving out those in `taken`.
+fn keep_joining(keys: &mut Vec<String>, dim: Option<Dim>, taken: &[String]) {
+    keys.retain(|k| channels::find(k).is_some_and(|c| dim.is_some_and(|d| c.joins(d))) && !taken.contains(k));
+    let mut seen = Vec::new();
+    keys.retain(|k| {
+        let new = !seen.contains(k);
+        seen.push(k.clone());
+        new
+    });
+    keys.truncate(MAX_PANEL_SOURCES);
+}
+
+/// Makes `layout` drawable: unknown sources (a file from a newer version) and sources that cannot share their axis are
+/// dropped, then empty panels; a layout with nothing left becomes the default. An x source this version does not know goes back
+/// to the [`PlotLayout::x`] choice.
 pub fn repair(layout: &mut PlotLayout) {
+    if layout.x_key.as_deref().is_some_and(|k| channels::find(k).is_none()) {
+        layout.x_key = None;
+    }
     for panel in &mut layout.panels {
         let dim = panel_dim(panel);
-        panel.sources.retain(|k| channels::find(k).is_some_and(|c| dim.is_some_and(|d| c.joins(d))));
-        let mut seen = Vec::new();
-        panel.sources.retain(|k| {
-            let new = !seen.contains(k);
-            seen.push(k.clone());
-            new
-        });
-        panel.sources.truncate(MAX_PANEL_SOURCES);
+        keep_joining(&mut panel.sources, dim, &[]);
+        let dim = right_dim(panel);
+        keep_joining(&mut panel.right, dim, &panel.sources);
     }
     layout.panels.retain(|p| !p.sources.is_empty());
     layout.panels.truncate(MAX_PLOT_PANELS);
@@ -92,35 +118,56 @@ pub fn repair(layout: &mut PlotLayout) {
 }
 
 /// Makes `key` the panel's primary source (the title). Sources that cannot share the new source's axis are dropped; the others
-/// stay, and `key` is not repeated.
+/// stay, and `key` is not repeated (nor kept on the right axis).
 pub fn set_primary(layout: &mut PlotLayout, panel: usize, key: &str) {
     let (Some(channel), Some(p)) = (channels::find(key), layout.panels.get_mut(panel)) else { return };
     let mut sources = vec![key.to_string()];
     sources.extend(p.sources.iter().skip(1).filter(|k| k.as_str() != key && channels::find(k).is_some_and(|c| c.joins(channel.dim))).cloned());
     p.sources = sources;
+    p.right.retain(|k| k != key);
 }
 
-/// Adds `key` to the panel, or removes it when the panel already draws it. Refused (with the reason) when it measures something
-/// else, when the panel is full, or when it would leave the panel with no source.
-pub fn toggle_source(layout: &mut PlotLayout, panel: usize, key: &str, units: UnitSystem) -> Result<(), String> {
+/// Adds `key` to the panel's `side` axis, or removes it when that axis already draws it. Refused (with the reason) when it
+/// measures something else than that axis, when the axis is full, when the other axis draws it, or when it would leave the panel
+/// with no source. The right axis may be emptied (the panel then has one axis again).
+pub fn toggle_source(layout: &mut PlotLayout, panel: usize, key: &str, side: Side, units: UnitSystem) -> Result<(), String> {
     let channel = channels::find(key).ok_or_else(|| format!("Unknown source {key}"))?;
     let p = layout.panels.get_mut(panel).ok_or_else(|| "No such plot".to_string())?;
-    if let Some(at) = p.sources.iter().position(|k| k == key) {
-        if p.sources.len() == 1 {
+    let (dim, other) = match side {
+        Side::Left => (panel_dim(p), &p.right),
+        Side::Right => (right_dim(p), &p.sources),
+    };
+    if other.iter().any(|k| k == key) {
+        let which = if side == Side::Left { "right" } else { "left" };
+        return Err(format!("{} is already on the {which} axis", channel.label));
+    }
+    let keys = match side {
+        Side::Left => &mut p.sources,
+        Side::Right => &mut p.right,
+    };
+    if let Some(at) = keys.iter().position(|k| k == key) {
+        if side == Side::Left && keys.len() == 1 {
             return Err("A plot needs at least one source".to_string());
         }
-        p.sources.remove(at);
+        keys.remove(at);
         return Ok(());
     }
-    if let Some(dim) = panel_dim(p) {
+    if let Some(dim) = dim {
         if let Some(reason) = channel.refusal(dim, units) {
-            return Err(reason);
+            return Err(match side {
+                Side::Left => reason,
+                Side::Right => {
+                    let unit = dim.unit(units).symbol;
+                    let shown = if unit.is_empty() { dim.noun().to_string() } else { format!("{} ({unit})", dim.noun()) };
+                    format!("{} is a {}, but the right axis shows {shown}.", channel.label, channel.dim.noun())
+                }
+            });
         }
     }
-    if p.sources.len() >= MAX_PANEL_SOURCES {
-        return Err(format!("A plot holds at most {MAX_PANEL_SOURCES} sources"));
+    if keys.len() >= MAX_PANEL_SOURCES {
+        return Err(format!("An axis holds at most {MAX_PANEL_SOURCES} sources"));
     }
-    p.sources.push(key.to_string());
+    keys.push(key.to_string());
     Ok(())
 }
 
@@ -211,15 +258,15 @@ mod tests {
     #[test]
     fn a_series_joins_only_a_panel_with_the_same_unit() {
         let mut l = layout(&[&["altitude"]]);
-        assert!(toggle_source(&mut l, 0, "ground_distance", UnitSystem::MM_G_S).is_ok());
+        assert!(toggle_source(&mut l, 0, "ground_distance", Side::Left, UnitSystem::MM_G_S).is_ok());
         assert_eq!(l.panels[0].sources, ["altitude", "ground_distance"]);
         // A speed is refused, with the reason, and the panel is untouched.
-        let why = toggle_source(&mut l, 0, "vertical_velocity", UnitSystem::MM_G_S).unwrap_err();
+        let why = toggle_source(&mut l, 0, "vertical_velocity", Side::Left, UnitSystem::MM_G_S).unwrap_err();
         assert!(why.contains("Vertical velocity") && why.contains("one y-axis"), "{why}");
         assert_eq!(l.panels[0].sources, ["altitude", "ground_distance"]);
         // Toggling a present source removes it, but never the last one.
-        assert!(toggle_source(&mut l, 0, "ground_distance", UnitSystem::MM_G_S).is_ok());
-        assert!(toggle_source(&mut l, 0, "altitude", UnitSystem::MM_G_S).unwrap_err().contains("at least one"));
+        assert!(toggle_source(&mut l, 0, "ground_distance", Side::Left, UnitSystem::MM_G_S).is_ok());
+        assert!(toggle_source(&mut l, 0, "altitude", Side::Left, UnitSystem::MM_G_S).unwrap_err().contains("at least one"));
         assert_eq!(l.panels[0].sources, ["altitude"]);
     }
 
@@ -227,10 +274,32 @@ mod tests {
     fn a_panel_holds_at_most_four_sources() {
         let mut l = layout(&[&["cd"]]);
         for key in ["cd_friction", "cd_pressure", "cd_base"] {
-            assert!(toggle_source(&mut l, 0, key, UnitSystem::MM_G_S).is_ok());
+            assert!(toggle_source(&mut l, 0, key, Side::Left, UnitSystem::MM_G_S).is_ok());
         }
         assert_eq!(l.panels[0].sources.len(), MAX_PANEL_SOURCES);
-        assert!(toggle_source(&mut l, 0, "cd_fins", UnitSystem::MM_G_S).unwrap_err().contains("at most 4"));
+        assert!(toggle_source(&mut l, 0, "cd_fins", Side::Left, UnitSystem::MM_G_S).unwrap_err().contains("at most 4"));
+    }
+
+    #[test]
+    fn the_right_axis_takes_one_unit_of_its_own_and_is_repaired() {
+        let mut l = layout(&[&["altitude"]]);
+        let units = UnitSystem::MM_G_S;
+        // A speed cannot join the altitude axis, but it can go on the right one; then the right axis is a speed axis.
+        assert!(toggle_source(&mut l, 0, "vertical_velocity", Side::Right, units).is_ok());
+        assert!(toggle_source(&mut l, 0, "total_velocity", Side::Right, units).is_ok());
+        assert!(toggle_source(&mut l, 0, "mach", Side::Right, units).unwrap_err().contains("right axis"));
+        // A source is on one side only.
+        assert!(toggle_source(&mut l, 0, "altitude", Side::Right, units).unwrap_err().contains("left axis"));
+        assert_eq!(l.panels[0].right, ["vertical_velocity", "total_velocity"]);
+        // The right axis may be emptied.
+        assert!(toggle_source(&mut l, 0, "vertical_velocity", Side::Right, units).is_ok());
+        assert!(toggle_source(&mut l, 0, "total_velocity", Side::Right, units).is_ok());
+        assert!(l.panels[0].right.is_empty());
+        // Repair drops unknown and mismatched right sources and an unknown x source.
+        l.panels[0].right = vec!["nope".into(), "thrust".into(), "mach".into(), "altitude".into()];
+        l.x_key = Some("nope".into());
+        repair(&mut l);
+        assert_eq!((l.panels[0].right.clone(), l.x_key.clone()), (vec!["thrust".to_string()], None));
     }
 
     #[test]

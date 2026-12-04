@@ -509,14 +509,17 @@ mod tests {
         r.attach_internal(main_bay, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
         r.attach_internal(booster, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
         r.attach_internal(av_bay, 0.10, InternalKind::MassComponent { mass: 0.06, length: 0.07, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
-        // The coupler through the main bay | av bay joint holds it closed.
+        // The av bay: a coupler through the main bay | av bay joint and the altimeter make it an avionics bay, pinned to both
+        // bays, so the main comes out between the main bay and the av bay and the drogue between the av bay and the booster.
         let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
         r.move_internal(coupler, av_bay, -0.1).unwrap();
         let id = r.active_config_id();
         r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
         r.set_motor_delay(id, mount, 14.0).unwrap();
         std::fs::write(&path, r.to_bytes()).unwrap();
-        // The loose variant: no cord in the main bay, so the nose comes down untethered; and the main moved to the booster.
+        // The loose variant: the main chosen to come out of the nose joint and no cord in the main bay, so the nose comes down
+        // untethered.
+        assert!(r.set_device_joint(main, bowshock_model::JointChoice::Joint(main_bay)));
         let cord = r.internals().iter().find(|p| p.parent == main_bay && matches!(p.kind, InternalKind::ShockCord { .. })).map(|p| p.id).unwrap();
         r.remove_internal(cord);
         let mut loose = std::path::PathBuf::from(path);
@@ -527,6 +530,25 @@ mod tests {
         assert!(r.set_device_hangs_from(main, Some(nose)));
         loose.set_file_name("dual_split.bowshock");
         std::fs::write(loose, r.to_bytes()).unwrap();
+    }
+
+    /// The example with its motor mount hanging 40 mm out of the back of its tube (`aft.bowshock`) and 80 mm up out of the front of it
+    /// (`fore.bowshock`), written into `$BOWSHOCK_WRITE_OVERHANG` for screenshots (`BOWSHOCK_OPEN`): `BOWSHOCK_WRITE_OVERHANG=/tmp/overhang
+    /// cargo test -p bowshock --bin bowshock -- --ignored write_the_overhanging_mount_fixtures`.
+    #[test]
+    #[ignore = "writes fixtures for screenshots"]
+    fn write_the_overhanging_mount_fixtures() {
+        let Some(dir) = std::env::var_os("BOWSHOCK_WRITE_OVERHANG").map(std::path::PathBuf::from) else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, offset) in [("aft", 0.5734 + 0.04), ("fore", -0.08)] {
+            let mut r = build_example();
+            let mount = r.motor_mounts()[0];
+            r.move_internal(mount.id, mount.parent, offset).unwrap();
+            let (_, tube_aft) = r.part_span(mount.parent).unwrap();
+            let (fore, aft) = r.part_span(mount.id).unwrap();
+            assert!(if name == "aft" { (aft - tube_aft - 0.04).abs() < 1e-9 } else { fore < r.stations()[1] - 0.079 }, "{name}: {fore}..{aft}");
+            std::fs::write(dir.join(format!("{name}.bowshock")), r.to_bytes()).unwrap();
+        }
     }
 
     /// Keeps `assets/examples/hpr_l1_cert.bowshock` in step with [`build_example`] and the model's save format. Regenerate it

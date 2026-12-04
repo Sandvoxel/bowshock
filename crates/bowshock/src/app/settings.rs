@@ -35,6 +35,12 @@ struct Stored {
     /// feature, so a build without it never switches a user's choice off.
     #[serde(default)]
     experimental_cfd: Option<serde_json::Value>,
+    /// `false` when Preferences > Appearance > Satellite imagery is off (loose, like `compute`).
+    #[serde(default)]
+    imagery: Option<serde_json::Value>,
+    /// `false` when Preferences > Appearance > Terrain is off (loose, like `compute`).
+    #[serde(default)]
+    terrain: Option<serde_json::Value>,
 }
 
 /// Which device the solves that run on this computer use.
@@ -285,6 +291,12 @@ pub struct Settings {
     pub click_to_place: bool,
     /// Preferences > Experimental > CFD: the CFD screens and solves are on. Only a build with the `cfd` feature offers the switch.
     pub experimental_cfd: bool,
+    /// Preferences > Appearance > Satellite imagery: the Simulate map and 3D replay show (and download) satellite imagery of a site
+    /// with a latitude and longitude. On by default.
+    pub satellite_imagery: bool,
+    /// Preferences > Appearance > Terrain: flights at a site with a latitude and longitude land on its terrain, which the 3D replay
+    /// draws. On by default.
+    pub terrain: bool,
 }
 
 impl Default for Settings {
@@ -296,6 +308,8 @@ impl Default for Settings {
             local_solver: LocalSolver::default(),
             click_to_place: false,
             experimental_cfd: false,
+            satellite_imagery: true,
+            terrain: true,
         }
     }
 }
@@ -310,6 +324,8 @@ impl Settings {
         let local_solver = if stored.solver.as_ref().and_then(|v| v.as_str()) == Some("cpu") { LocalSolver::Cpu } else { LocalSolver::Auto };
         let click_to_place = stored.placing.as_ref().and_then(|v| v.as_str()) == Some("click");
         let experimental_cfd = stored.experimental_cfd.as_ref().and_then(|v| v.as_bool()) == Some(true);
+        let satellite_imagery = stored.imagery.as_ref().and_then(|v| v.as_bool()) != Some(false);
+        let terrain = stored.terrain.as_ref().and_then(|v| v.as_bool()) != Some(false);
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -317,6 +333,8 @@ impl Settings {
             local_solver,
             click_to_place,
             experimental_cfd,
+            satellite_imagery,
+            terrain,
         }
     }
 
@@ -333,6 +351,8 @@ impl Settings {
             solver: Some(if self.local_solver == LocalSolver::Cpu { "cpu" } else { "auto" }.into()),
             placing: Some(if self.click_to_place { "click" } else { "drag" }.into()),
             experimental_cfd: Some(self.experimental_cfd.into()),
+            imagery: Some(self.satellite_imagery.into()),
+            terrain: Some(self.terrain.into()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -349,6 +369,8 @@ impl super::Ctx {
             local_solver: self.local_solver,
             click_to_place: self.click_to_place,
             experimental_cfd: self.experimental_cfd,
+            satellite_imagery: self.satellite_imagery,
+            terrain: self.terrain,
         }
     }
 
@@ -360,6 +382,8 @@ impl super::Ctx {
         self.local_solver = settings.local_solver;
         self.click_to_place = settings.click_to_place;
         self.experimental_cfd = settings.experimental_cfd;
+        self.satellite_imagery = settings.satellite_imagery;
+        self.terrain = settings.terrain;
     }
 
     /// Writes every user setting to the settings file; a failure is a status message, never a stop.
@@ -392,6 +416,18 @@ impl super::Ctx {
     #[cfg(feature = "cfd")]
     pub fn set_experimental_cfd(&mut self, on: bool) {
         self.experimental_cfd = on;
+        self.save_settings();
+    }
+
+    /// Switches Preferences > Appearance > Satellite imagery and keeps the choice.
+    pub fn set_satellite_imagery(&mut self, on: bool) {
+        self.satellite_imagery = on;
+        self.save_settings();
+    }
+
+    /// Switches Preferences > Appearance > Terrain and keeps the choice.
+    pub fn set_terrain(&mut self, on: bool) {
+        self.terrain = on;
         self.save_settings();
     }
 

@@ -69,6 +69,7 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: 
                 roll_rate: d.omega[0],
                 pitch_frequency: d.pitch_freq,
                 attitude_angle: d.axis[2].atan2(d.axis[0].hypot(d.axis[1])),
+                attitude: d.q,
             }
         })
         .collect()

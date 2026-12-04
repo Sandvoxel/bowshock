@@ -65,6 +65,9 @@ impl Aero {
             .filter(|m| m.mount_aft_station - m.curve.length < length)
             .map(|m| m.curve.nozzle_exit_diameter())
             .fold(0.0, f64::max);
+        let tube_fins: Vec<TubeFinCalc> = v.tube_fins.iter().map(TubeFinCalc::new).collect();
+        let eps = bodies.iter().map(|b| b.roughness).chain(fins.iter().map(|f| f.roughness)).chain(tube_fins.iter().map(TubeFinCalc::roughness));
+        let rough_limits = eps.map(|eps| 0.032 * (eps / length.max(1e-9)).powf(0.2)).collect();
         Self {
             d_ref: v.reference_diameter,
             a_ref,
@@ -75,8 +78,9 @@ impl Aero {
             perfect_finish: false,
             bodies,
             fins,
-            tube_fins: v.tube_fins.iter().map(TubeFinCalc::new).collect(),
+            tube_fins,
             prots,
+            rough_limits,
             labels: v.labels.clone(),
             table: None,
         }
@@ -321,11 +325,11 @@ impl Aero {
         };
 
         // Skin friction: one flat-plate Cf from the whole-rocket length, floored per finish by the
-        // roughness-limited value 0.032 (eps/L)^0.2 (Schlichting; Niskanen 2009 eq. 3.80).
+        // roughness-limited value 0.032 (eps/L)^0.2 (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
         let cf = skin_cf(re_len, m, self.perfect_finish);
         let rough_corr = roughness_correction(m);
-        let comp_cf = |eps: f64| {
-            let limited = 0.032 * (eps / self.length.max(1e-9)).powf(0.2) * rough_corr;
+        let comp_cf = |k: usize| {
+            let limited = self.rough_limits[k] * rough_corr;
             if self.perfect_finish {
                 if re_len > 1e6 && limited > cf {
                     limited
@@ -341,7 +345,7 @@ impl Aero {
         let body_friction = (1.0 + 1.0 / (2.0 * f_b.max(1e-9))) / ar;
 
         for (i, b) in self.bodies.iter().enumerate() {
-            let friction = comp_cf(b.roughness) * b.wet_area * body_friction;
+            let friction = comp_cf(i) * b.wet_area * body_friction;
             // Pressure drag of bodies: nose/shoulder tables plus stagnation on forward-facing steps.
             let pressure = match &b.pressure {
                 Pressure::None => 0.0,
@@ -358,12 +362,14 @@ impl Aero {
             emit(Comp::Body(i), DragBreakdown { friction, pressure, base: base * area / ar, ..DragBreakdown::default() });
         }
 
+        let nb = self.bodies.len();
         for (i, fin) in self.fins.iter().enumerate() {
-            emit(Comp::Fin(i), DragBreakdown { fins: fin.drag(m, comp_cf(fin.roughness), stag, base, ar), ..DragBreakdown::default() });
+            emit(Comp::Fin(i), DragBreakdown { fins: fin.drag(m, comp_cf(nb + i), stag, base, ar), ..DragBreakdown::default() });
         }
         // Tube fins: friction on the outer surface and the through-flow pressure drag, no base drag (`crate::tube_fins`).
+        let nf = nb + self.fins.len();
         for (i, t) in self.tube_fins.iter().enumerate() {
-            let fins = t.friction_cd(comp_cf(t.roughness()), ar) + t.pressure_cd(re_per_m, stag, base, ar);
+            let fins = t.friction_cd(comp_cf(nf + i), ar) + t.pressure_cd(re_per_m, stag, base, ar);
             emit(Comp::TubeFin(i), DragBreakdown { fins, ..DragBreakdown::default() });
         }
 

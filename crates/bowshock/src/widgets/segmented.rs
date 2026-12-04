@@ -6,11 +6,13 @@
 //! segmented(&[(3, "3"), (4, "4"), (6, "6")], self.fins, Message::Fins)
 //! ```
 
-use iced::widget::{button, column, container, row, text, Space};
+use std::borrow::Cow;
+
+use iced::widget::{button, column, container, row, text, tooltip, Space};
 use iced::{Element, Fill, Length, Theme, Widget};
 
 use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{CONTROL_H, SPACE_3};
+use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 
 /// Label size of a segment (`.bs-seg button`: 12 px Plex Sans 500).
 const SEGMENT_TEXT: f32 = 12.0;
@@ -45,7 +47,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(options, selected, on_select, Layout::Natural, Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: SEGMENT_TEXT })
+    strip(plain(options), selected, on_select, Layout::Natural, Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: SEGMENT_TEXT })
 }
 
 /// Like [`segmented`], but the strip fills the available width and the segments share it, weighted by label length.
@@ -54,7 +56,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(options, selected, on_select, Layout::Equal, Dense { height: CONTROL_H, pad: 2.0, size: SEGMENT_TEXT })
+    strip(plain(options), selected, on_select, Layout::Equal, Dense { height: CONTROL_H, pad: 2.0, size: SEGMENT_TEXT })
 }
 
 /// A dense strip with natural-width segments (`dense` sets height, padding and size). With `stretch` the frame fills the
@@ -64,14 +66,30 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(options, selected, on_select, if stretch { Layout::Stretch } else { Layout::Natural }, dense)
+    strip(plain(options), selected, on_select, if stretch { Layout::Stretch } else { Layout::Natural }, dense)
+}
+
+/// Like [`segmented_dense`] (natural width) with owned labels, each with an optional tooltip: the full text of a label shortened
+/// to fit, say.
+pub fn segmented_dense_tips<'a, T, M>(options: Vec<(T, String, Option<String>)>, selected: T, on_select: impl Fn(T) -> M, dense: Dense) -> Element<'a, M>
+where
+    T: Copy + PartialEq + 'a,
+    M: Clone + 'a,
+{
+    strip(options.into_iter().map(|(value, label, tip)| (value, Cow::Owned(label), tip.map(Cow::Owned))).collect(), selected, on_select, Layout::Natural, dense)
+}
+
+/// Borrowed labels without tooltips, as [`strip`] takes them.
+fn plain<'a, T: Copy>(options: &[(T, &'a str)]) -> Vec<(T, Cow<'a, str>, Option<Cow<'a, str>>)> {
+    options.iter().map(|&(value, label)| (value, Cow::Borrowed(label), None)).collect()
 }
 
 fn is_numeric(label: &str) -> bool {
     !label.is_empty() && label.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '°' | '×' | '-' | '+'))
 }
 
-fn strip<'a, T, M>(options: &[(T, &'a str)], selected: T, on_select: impl Fn(T) -> M, layout: Layout, dense: Dense) -> Element<'a, M>
+/// The strip of `options` (value, label, tooltip) laid out by `layout`.
+fn strip<'a, T, M>(options: Vec<(T, Cow<'a, str>, Option<Cow<'a, str>>)>, selected: T, on_select: impl Fn(T) -> M, layout: Layout, dense: Dense) -> Element<'a, M>
 where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
@@ -88,29 +106,37 @@ where
     };
     let inner_h = dense.height - 2.0;
     let mut cells: Vec<Element<'a, M>> = Vec::with_capacity(options.len() * 2 + 1);
-    for (i, &(value, name)) in options.iter().enumerate() {
+    for (i, (value, name, tip)) in options.into_iter().enumerate() {
         if i > 0 {
             cells.push(container(Space::new()).width(1).height(inner_h).style(theme::hairline).boxed());
         }
         let active = value == selected;
+        let numeric = is_numeric(&name);
+        let width = weight(&name);
         let mut label = text(name).size(dense.size).font(SANS_MEDIUM);
-        if is_numeric(name) {
+        if numeric {
             label = label.font(MONO);
         }
         let label = if equal { container(label).center_x(Fill).boxed() } else { label.boxed() };
-        cells.push(
-            column![
-                button(label)
-                    .width(if equal { Fill } else { Length::Shrink })
-                    .height(inner_h - 2.0)
-                    .padding([0.0, dense.pad])
-                    .style(theme::segment(active))
-                    .on_press(on_select(value)),
-                container(Space::new()).width(Fill).height(2).style(theme::underline(active)),
-            ]
-            .width(weight(name))
-            .boxed(),
-        );
+        let cell: Element<'a, M> = column![
+            button(label)
+                .width(if equal { Fill } else { Length::Shrink })
+                .height(inner_h - 2.0)
+                .padding([0.0, dense.pad])
+                .style(theme::segment(active))
+                .on_press(on_select(value)),
+            container(Space::new()).width(Fill).height(2).style(theme::underline(active)),
+        ]
+        .width(width)
+        .boxed();
+        cells.push(match tip {
+            // The bubble as a button's tooltip draws it (see `widgets::button`).
+            Some(tip) => {
+                let bubble = container(text(tip).size(TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
+                tooltip(cell, bubble).position(tooltip::Position::Top).gap(SPACE_1).boxed()
+            }
+            None => cell,
+        });
     }
     if layout == Layout::Stretch {
         cells.push(Space::new().width(Fill).height(inner_h).boxed());

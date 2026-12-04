@@ -9,17 +9,18 @@
 
 use std::time::{Duration, Instant};
 
-use bowshock_model::{PartClass, PartId, Rocket, System};
+use bowshock_model::{PartClass, PartId, RadialKind, Rocket, System};
 use iced::advanced::text::Alignment;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke};
 use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::edit::{self, End, SNAP_PX};
 use super::filter::{Filter, ALL};
-use super::geometry::{self, Axis, Hit, LaneBox, Zone, Zoom, GUTTER, LABEL_W, RULER_H};
+use super::geometry::{self, Axis, Framing, Hit, LaneBox, Zone, Zoom, GUTTER, LABEL_W, MAX_ZOOM, RULER_H};
 use super::pen::{flip, swap, Pen};
 use super::pods::{self, PodLayout};
 use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
+use crate::build::rail::{Site, Tip};
 use super::Message;
 use crate::app::{ui, Selection};
 use crate::theme::{self, MONO, SANS};
@@ -49,10 +50,16 @@ pub struct Carry {
     pub system: System,
     /// Length along the axis, metres.
     pub extent: f64,
+    /// Whether it is a motor mount: Shift sets its ends flush with the tube's before any other face.
+    pub mount: bool,
     /// Station of its fore edge where it would land, if it would.
     pub landing: Option<f64>,
     /// The margin of the rocket as it would be if released here, calibers.
     pub margin: Option<f64>,
+    /// The rail-button guidance for where it would land, when it is a rail button.
+    pub rail: Option<Tip>,
+    /// The stations to aim a rail button at (marked in every lane while it is carried); empty for any other part.
+    pub aims: Vec<f64>,
 }
 
 /// What the cursor is over.
@@ -98,6 +105,8 @@ pub struct Interaction {
     /// The held modifiers, once the window has reported them (until then the drive script's).
     modifiers: Option<keyboard::Modifiers>,
     last_click: Option<(Instant, Option<BarKey>)>,
+    /// The last legend entry clicked and when: a second click on it soon after is a double-click (show only it).
+    last_legend: Option<(Instant, System)>,
 }
 
 impl Interaction {
@@ -113,8 +122,8 @@ pub struct Lanes<'a> {
     pub scene: Scene,
     /// The document (for the drag tag's container and the hover tag).
     pub rocket: &'a Rocket,
-    /// The user's zoom and pan.
-    pub zoom: Zoom,
+    /// The user's zoom and pan, or the stretch the viewport shows.
+    pub framing: Framing,
     /// The display unit system.
     pub units: UnitSystem,
     /// What is selected (a separation, or the primary part).
@@ -423,7 +432,7 @@ impl Names {
 impl Lanes<'_> {
     /// The axis in force for a canvas `width` px wide.
     pub fn axis(&self, width: f32) -> Axis {
-        self.zoom.apply(Axis::fit(width, self.scene.length))
+        self.framing.axis(width, self.scene.length)
     }
 
     /// The pod brackets and their tags for this axis (which may add a row to a lane for a tag with nowhere else to go).
@@ -605,7 +614,7 @@ impl Lanes<'_> {
     }
 
     /// The station of the fore edge a bar being dragged gets: the cursor minus where on the bar it was grabbed, snapped to faces
-    /// with Shift.
+    /// with Shift (a motor mount first to the ends of its tube).
     fn start_for(&self, key: Option<BarKey>, station: f64, grab: f64, axis: &Axis, shift: bool) -> f64 {
         let start = station - grab;
         let Some(bar) = key.and_then(|k| self.scene.bar(k)) else { return start };
@@ -613,7 +622,7 @@ impl Lanes<'_> {
             return start;
         }
         let tolerance = f64::from(SNAP_PX / axis.ppm.abs().max(1e-3));
-        edit::snap_span(start, bar.extent(), &self.scene.faces(Some(bar.key)), tolerance)
+        edit::snap_span(start, bar.extent(), &edit::flush_ends(self.rocket, bar.part()), &self.scene.faces(Some(bar.key)), tolerance)
     }
 
     fn zoom_message(&self, bounds: Rectangle, next: Axis) -> Message {
@@ -686,7 +695,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                     Mode::Moving { id, grab } => {
                         let station = axis.station(p.x);
                         if let Some(carry) = &self.carry {
-                            let start = self.carry_start(station, carry.extent, grab, &axis, shift);
+                            let start = self.carry_start(station, carry, grab, &axis, shift);
                             return Some(Action::publish(Message::CarryAt(start)).and_capture());
                         }
                         let start = self.start_for(Some(BarKey::Part(id)), station, grab, &axis, shift);
@@ -804,7 +813,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                 let fit = Axis::fit(bounds.width, self.scene.length);
                 // Zoom the axis in force about the cursor; the lanes do not zoom out past the whole rocket.
                 let min = fit.ppm.abs();
-                let next = axis.zoomed(k, p.x, min, fit.ppm.abs() * 400.0);
+                let next = axis.zoomed(k, p.x, min, fit.ppm.abs() * MAX_ZOOM);
                 Some(Action::publish(self.zoom_message(bounds, next)).and_capture())
             }
             _ => None,
@@ -857,10 +866,10 @@ impl canvas::Program<Message> for Lanes<'_> {
     fn mouse_interaction(&self, state: &Interaction, _bounds: Rectangle, _cursor: mouse::Cursor) -> mouse::Interaction {
         match (state.mode, state.over) {
             (Mode::Moving { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
-            (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingVertically,
+            (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingHorizontally,
             (Mode::Panning { .. }, _) => mouse::Interaction::Grabbing,
             _ if self.carry.is_some() => mouse::Interaction::Grabbing,
-            (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingVertically,
+            (_, Some(Over::Bar(Hit { zone: Zone::Fore | Zone::Aft, .. }))) => mouse::Interaction::ResizingHorizontally,
             (_, Some(Over::Bar(_))) => mouse::Interaction::Grab,
             (_, Some(Over::Separation(_))) => mouse::Interaction::Grab,
             (_, Some(Over::CgLabel | Over::Joint(_) | Over::Pod(_) | Over::Name(_) | Over::Legend(_))) => mouse::Interaction::Pointer,
@@ -889,26 +898,28 @@ impl Lanes<'_> {
             return station;
         }
         let tolerance = f64::from(SNAP_PX / axis.ppm.abs().max(1e-3));
-        edit::snap_edge(station, &self.scene.faces(Some(key)), tolerance)
+        let flush = self.scene.bar(key).map(|b| edit::flush_ends(self.rocket, b.part())).unwrap_or_default();
+        edit::snap_edge(station, &flush, &self.scene.faces(Some(key)), tolerance)
     }
 
     /// A carried part over the lanes: where it would land with the cursor here.
     fn carry_at(&self, state: &mut Interaction, axis: &Axis, rows: &[LaneBox], p: Point, bounds: Rectangle) -> Option<Action<Message>> {
         let inside = p.x >= LABEL_W && p.x <= bounds.width && geometry::lane_at(rows, p.y).is_some();
         let carry = self.carry.as_ref()?;
-        let start = self.carry_start(axis.station(p.x), carry.extent, carry.extent / 2.0, axis, state.modifiers.unwrap_or(self.drive_modifiers).shift());
+        let start = self.carry_start(axis.station(p.x), carry, carry.extent / 2.0, axis, state.modifiers.unwrap_or(self.drive_modifiers).shift());
         inside.then(|| Action::publish(Message::CarryAt(start)))
     }
 
     /// Where a carried part's fore edge is with the cursor at `station` having grabbed it `grab` from its fore edge; Shift
     /// snaps either of its faces to a face of the rocket.
-    fn carry_start(&self, station: f64, extent: f64, grab: f64, axis: &Axis, shift: bool) -> f64 {
+    fn carry_start(&self, station: f64, carry: &Carry, grab: f64, axis: &Axis, shift: bool) -> f64 {
         let start = station - grab;
         if !shift {
             return start;
         }
         let tolerance = f64::from(SNAP_PX / axis.ppm.abs().max(1e-3));
-        edit::snap_span(start, extent, &self.scene.faces(None), tolerance)
+        let flush = if carry.mount { edit::flush_ends_at(self.rocket, carry.extent, start) } else { Vec::new() };
+        edit::snap_span(start, carry.extent, &flush, &self.scene.faces(None), tolerance)
     }
 
     /// A left press: selects what is under the cursor and starts a possible drag.
@@ -919,7 +930,10 @@ impl Lanes<'_> {
         let double = |key: Option<BarKey>| state.last_click.is_some_and(|(at, k)| k == key && now.duration_since(at) <= DOUBLE_CLICK);
         if let Some(system) = Self::legend_at(p, size.height) {
             state.last_click = None;
-            let solo = state.modifiers.unwrap_or(self.drive_modifiers).shift();
+            // A double-click shows only that system: the first click toggled it, the second solos it (Shift-click solos at once).
+            let double = state.last_legend.is_some_and(|(at, s)| s == system && now.duration_since(at) <= DOUBLE_CLICK);
+            state.last_legend = if double { None } else { Some((now, system)) };
+            let solo = double || state.modifiers.unwrap_or(self.drive_modifiers).shift();
             return Some(Action::publish(Message::Legend(system, solo)).and_capture());
         }
         if p.y < RULER_H && p.x >= bounds_width - CARET_W {
@@ -1115,10 +1129,14 @@ impl Lanes<'_> {
             if let Some(rect) = geometry::bar_rect(bar, rows, axis) {
                 let x = rect.x;
                 vline(f, x, RULER_H, rect.y, Stroke::default().with_color(t.accent).with_width(1.0));
+                if let Some((_, aims)) = self.rail_tip(bar) {
+                    self.draw_rail_aims(f, t, axis, foot, &aims);
+                }
                 self.draw_move_tag(f, t, bar, x, rect.y);
             }
         }
         if let Some(carry) = &self.carry {
+            self.draw_rail_aims(f, t, axis, foot, &carry.aims);
             self.draw_ghost(f, t, carry, axis, rows, state);
         }
 
@@ -1654,8 +1672,28 @@ impl Lanes<'_> {
     /// what it sits in.
     fn draw_move_tag(&self, f: &mut Pen, t: &Tokens, bar: &Bar, x: f32, across: f32) {
         let text = self.move_tag_text(bar);
-        let lines: Vec<&str> = text.split(" · ").collect();
-        hang_tags(f, across, x, &lines, t.accent_ink, t.accent);
+        let tip = self.rail_tip(bar);
+        let mut lines: Vec<TagLine> = tip.iter().flat_map(|(tip, _)| tip_lines(t, tip)).collect();
+        lines.extend(text.split(" · ").map(|s| (s, t.accent_ink, t.accent, None)));
+        hang_tags(f, across, x, &lines);
+    }
+
+    /// The rail-button guidance for `bar` when it is a rail button of the core: the tip for where it is now and the stations to
+    /// aim at, which the lanes mark while it moves.
+    fn rail_tip(&self, bar: &Bar) -> Option<(Tip, Vec<f64>)> {
+        let id = bar.part();
+        if bar.pod.is_some() || !matches!(self.rocket.radial(id)?.kind, RadialKind::RailButton { .. }) {
+            return None;
+        }
+        let site = Site::of(self.rocket, self.scene.marks.map(|m| m.cg), Some(id))?;
+        Some((Tip::new(&site, (bar.start + bar.end) / 2.0, self.units), site.aims()))
+    }
+
+    /// Faint dotted lines through every lane at the stations to aim for, while a rail button is placed or moved.
+    fn draw_rail_aims(&self, f: &mut Pen, t: &Tokens, axis: &Axis, foot: f32, aims: &[f64]) {
+        for &aim in aims {
+            vline(f, axis.px(aim), RULER_H, foot, dotted(t.ok.scale_alpha(0.55)));
+        }
     }
 
     fn move_tag_text(&self, bar: &Bar) -> String {
@@ -1706,7 +1744,10 @@ impl Lanes<'_> {
         });
         let busy = carry.landing.is_some();
         let text = self.ghost_tag_text(carry, axis, rect);
-        hang_tags(f, rect.y, x, &[text.as_str()], if busy { t.accent_ink } else { t.ink_faint }, if busy { t.accent } else { t.bg_300 });
+        let station = (text.as_str(), if busy { t.accent_ink } else { t.ink_faint }, if busy { t.accent } else { t.bg_300 }, None);
+        let mut lines: Vec<TagLine> = carry.rail.iter().flat_map(|tip| tip_lines(t, tip)).collect();
+        lines.push(station);
+        hang_tags(f, rect.y, x, &lines);
     }
 
     /// The ghost's station tag: its station and, where the landing is known, the margin it would give.
@@ -1720,13 +1761,23 @@ impl Lanes<'_> {
     }
 }
 
+/// One line of a stack of tags: its text, ink, fill and optional edge.
+type TagLine<'a> = (&'a str, Color, Color, Option<Color>);
+
+/// The three short lines of the rail-button guidance (where it is, what to do, the aim), edged in `ok` for a good placement and
+/// `warn` otherwise: short enough for the narrow lanes pane.
+fn tip_lines<'a>(t: &Tokens, tip: &'a Tip) -> [TagLine<'a>; 3] {
+    let edge = Some(if tip.good { t.ok } else { t.warn });
+    [(&tip.place, t.ink, t.bg_200, edge), (&tip.say, if tip.good { t.ok } else { t.warn }, t.bg_200, edge), (&tip.detail, t.ink_muted, t.bg_200, edge)]
+}
+
 /// Tags stacked above `along` (the pixel row of a bar's fore end), left edge at `across`: a live readout beside what is being
 /// dragged. Kept below the lane-name header.
-fn hang_tags(f: &mut Pen, across: f32, along: f32, lines: &[&str], fg: Color, bg: Color) {
+fn hang_tags(f: &mut Pen, across: f32, along: f32, lines: &[TagLine]) {
     let n = lines.len();
-    for (i, text) in lines.iter().enumerate() {
+    for (i, (text, fg, bg, edge)) in lines.iter().enumerate() {
         let y = (along - 11.0 - 16.0 * (n - 1 - i) as f32).max(LABEL_W + 9.0 + 16.0 * i as f32);
-        tag(f.screen(), across, y, text, fg, bg, None, false);
+        tag(f.screen(), across, y, text, *fg, *bg, *edge, false);
     }
 }
 
@@ -1744,7 +1795,7 @@ mod tests {
         Lanes {
             scene,
             rocket,
-            zoom: Zoom::default(),
+            framing: Framing::default(),
             units: UnitSystem::MM_G_S,
             selection: Selection::None,
             parts: Vec::new(),
@@ -1808,5 +1859,32 @@ mod tests {
         assert_eq!(boxes.len(), 5);
         let (system, r) = boxes[1];
         assert_eq!(Lanes::legend_at(swap(Point::new(r.x + 4.0, r.y + 4.0)), 200.0), Some(system));
+    }
+
+    #[test]
+    fn a_double_click_on_a_legend_entry_shows_only_that_system() {
+        let rocket = example();
+        let size = Size::new(700.0, 250.0);
+        let mut filter = Filter::default();
+        let l = lanes(&rocket, filter);
+        let (axis, pods) = (l.axis(size.width), l.pod_layout(&l.axis(size.width), size.width));
+        let rows = l.rows(&pods, size.height);
+        let (system, r) = Lanes::legend_boxes(size.height)[3];
+        let at = swap(Point::new(r.x + 4.0, r.y + 4.0));
+        let mut state = Interaction::default();
+        let click = |state: &mut Interaction| match l.press(state, &axis, &rows, &pods, at, size).and_then(|a| a.into_inner().0) {
+            Some(Message::Legend(s, solo)) => (s, solo),
+            other => panic!("expected a legend click, got {other:?}"),
+        };
+        // The first click hides it, the second (soon after) solos it: only that system shows.
+        let first = click(&mut state);
+        assert_eq!(first, (system, false));
+        filter.toggle(system);
+        let second = click(&mut state);
+        assert_eq!(second, (system, true));
+        filter.solo(system);
+        assert!(ALL.iter().all(|&s| filter.shows(s) == (s == system)));
+        // A third click starts over: a single click again.
+        assert_eq!(click(&mut state), (system, false));
     }
 }

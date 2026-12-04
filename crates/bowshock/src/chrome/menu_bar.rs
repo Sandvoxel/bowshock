@@ -183,6 +183,8 @@ fn view_rows(ctx: &Ctx, view: ViewChecks) -> Vec<Row> {
         toggle(ctx.show_cg, "Show CG marker", ChromeMessage::ToggleCg),
         toggle(ctx.show_cp, "Show CP marker", ChromeMessage::ToggleCp),
         toggle(ctx.compare_configs, "Compare configurations in lanes", ChromeMessage::ToggleCompare),
+        Row::Separator,
+        item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::GroundTests(crate::build::inspector::ground_tests::Message::Show)),
     ]
 }
 

@@ -1,10 +1,11 @@
-//! Picking and screen-space geometry of airframe parts: a ray from the camera against each part's surface of revolution and
-//! the part's screen bounds. (Handles live in `handles`.)
+//! Picking and screen-space geometry of airframe parts: a ray from the camera against each part's surface of revolution (an
+//! internal part's drawn solid) and the part's screen bounds. (Handles live in `handles`.)
 
-use bowshock_model::{PartId, PartKind, RadialKind, RadialPart, Rocket};
+use bowshock_model::{InternalKind, PartId, PartKind, RadialKind, RadialPart, Rocket};
 use glam::{DVec3, Vec3};
 use iced::{Point, Rectangle, Size};
 
+use super::mesh::{self, InternalShape};
 use super::pods::PodView;
 use super::radial::{self, Placement};
 use super::Camera;
@@ -343,7 +344,8 @@ impl Inside {
 }
 
 /// [`pick`] where the view shows the `inside`: an internal part under the cursor is picked rather than the shell around it
-/// (a fin standing out in front of it still wins). Internal parts of pods are never picked.
+/// (a fin standing out in front of it still wins), and one drawn inside a coupler rather than the coupler, which is see-through
+/// like the shell. Internal parts of pods are never picked.
 pub fn pick_inside(rocket: &Rocket, camera: &Camera, at: Point, size: Size, inside: Inside) -> Option<Pick> {
     let core = pick_core(rocket, camera, at, size, inside);
     let pods = rocket
@@ -354,18 +356,94 @@ pub fn pick_inside(rocket: &Rocket, camera: &Camera, at: Point, size: Size, insi
 }
 
 /// The nearest internal part of `rocket`'s own stack that `inside` shows under the ray, with its ray parameter: each is the
-/// cylinder of its (resolved) outer diameter along its length, with `margin` metres of slack so thin rings can be hit.
+/// solid it is drawn as (the shock cord the cylinder its zigzag swings in), grown by `margin` metres so thin rings can be hit.
+/// A coupler is skin, cut away and see-through like the shell it joins: it is what the press is on only where no other part is.
+/// An inner tube that sticks out of the rocket (a motor mount hanging out of the back) is exposed there whatever the view shows:
+/// the stretch outside the rocket can be picked even where the shell hides the rest of it.
 fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64) -> Option<(PartId, f64)> {
-    rocket
+    let length = rocket.length();
+    let hits: Vec<(PartId, f64, bool)> = rocket
         .internals()
         .iter()
-        .filter(|p| inside.shows(p.id) && !matches!(p.kind, bowshock_model::InternalKind::ShockCord { .. }))
         .filter_map(|p| {
-            let (z0, res) = (rocket.part_station(p.id)?, rocket.resolved(p.id)?);
-            let r = res.outer_diameter / 2.0 + margin;
-            hit_profile(o, d, z0 - margin, &[(0.0, r), (res.length + 2.0 * margin, r)]).map(|t| (p.id, t))
+            let (z0, shape) = (rocket.part_station(p.id)?, mesh::internal_shape(rocket, p)?);
+            let hit = if inside.shows(p.id) {
+                hit_shape(o, d, z0, shape, margin)
+            } else {
+                exposed(p, z0, shape, length).into_iter().filter_map(|(z0, shape)| hit_shape(o, d, z0, shape, margin)).min_by(f64::total_cmp)
+            };
+            hit.map(|t| (p.id, t, matches!(p.kind, InternalKind::Coupler { .. })))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .collect();
+    let nearest = |skin: bool| hits.iter().filter(|h| h.2 == skin).min_by(|a, b| a.1.total_cmp(&b.1)).map(|&(id, t, _)| (id, t));
+    nearest(false).or_else(|| nearest(true))
+}
+
+/// The stretches of inner tube `part` (its fore face at station `z0`, drawn as `shape`) that lie outside a rocket `length` long,
+/// each as its own fore station and shape: nothing of the airframe covers them. Empty for any other part.
+fn exposed(part: &bowshock_model::InternalPart, z0: f64, shape: InternalShape, length: f64) -> Vec<(f64, InternalShape)> {
+    let (InternalKind::InnerTube { .. }, InternalShape::Tube { length: extent, outer, bore }) = (&part.kind, shape) else {
+        return Vec::new();
+    };
+    let z1 = z0 + f64::from(extent);
+    let mut out = Vec::new();
+    if z1 > length {
+        let from = z0.max(length);
+        out.push((from, InternalShape::Tube { length: (z1 - from) as f32, outer, bore }));
+    }
+    if z0 < 0.0 {
+        out.push((z0, InternalShape::Tube { length: (z1.min(0.0) - z0) as f32, outer, bore }));
+    }
+    out
+}
+
+/// Ray parameters `(enter, exit)` of the stretch where a ray along one axis (origin `o`, direction `d`) is within `lo..=hi`;
+/// `None` when it never is.
+fn slab(o: f64, d: f64, lo: f64, hi: f64) -> Option<(f64, f64)> {
+    if d.abs() < 1e-12 {
+        return (lo..=hi).contains(&o).then_some((f64::NEG_INFINITY, f64::INFINITY));
+    }
+    let (a, b) = ((lo - o) / d, (hi - o) / d);
+    Some((a.min(b), a.max(b)))
+}
+
+/// Ray parameters `(enter, exit)` of the stretch where `o + t d` is within `r` of the Z axis; `None` when it never is.
+fn within(o: DVec3, d: DVec3, r: f64) -> Option<(f64, f64)> {
+    let a = d.x * d.x + d.y * d.y;
+    let c = o.x * o.x + o.y * o.y - r * r;
+    if a < 1e-12 {
+        return (c <= 0.0).then_some((f64::NEG_INFINITY, f64::INFINITY));
+    }
+    let b = 2.0 * (o.x * d.x + o.y * d.y);
+    let disc = b * b - 4.0 * a * c;
+    (disc >= 0.0).then(|| ((-b - disc.sqrt()) / (2.0 * a), (-b + disc.sqrt()) / (2.0 * a)))
+}
+
+/// Ray parameter where `o + t d` first enters solid `shape` standing with its fore face at station `z0`, grown by `margin` all
+/// round: through its side or an end face (a bulkhead seen end-on), never through the hole down a tube.
+fn hit_shape(o: DVec3, d: DVec3, z0: f64, shape: InternalShape, margin: f64) -> Option<f64> {
+    let span = |length: f32| slab(o.z, d.z, z0 - margin, z0 + f64::from(length) + margin);
+    match shape {
+        InternalShape::Tube { length, outer, bore } => {
+            let ((z_in, z_out), (r_in, r_out)) = (span(length)?, within(o, d, f64::from(outer) + margin)?);
+            let (enter, exit) = (z_in.max(r_in), z_out.min(r_out));
+            if enter > exit {
+                return None;
+            }
+            // Coming in down the hole (looking into a ring end-on): the solid starts where the ray leaves the hole.
+            let hole = f64::from(bore) - margin;
+            match (hole > 0.0).then(|| within(o, d, hole)).flatten() {
+                Some((h_in, h_out)) if h_in <= enter && enter < h_out => (h_out <= exit).then_some(h_out),
+                _ => Some(enter),
+            }
+        }
+        InternalShape::Box { length, half_w, half_h } => {
+            let (w, h) = (f64::from(half_w) + margin, f64::from(half_h) + margin);
+            let (x, y, z) = (slab(o.x, d.x, -w, w)?, slab(o.y, d.y, -h, h)?, span(length)?);
+            let (enter, exit) = (x.0.max(y.0).max(z.0), x.1.min(y.1).min(z.1));
+            (enter <= exit).then_some(enter)
+        }
+    }
 }
 
 /// The nearest part of `rocket`'s own stack (and what stands on or in it) under `at`, with its ray parameter.
@@ -498,7 +576,7 @@ mod tests {
 
     /// Side-on: the nose points left and +Z runs to the right.
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true }
+        Camera { target: Vec3::new(0.0, 0.0, 0.5), yaw: -FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 1000.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
     }
 
     fn rocket() -> Rocket {
@@ -687,6 +765,91 @@ mod tests {
             r.attach_radial(tube, 0.1, 0.0, 3, RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.04, thickness: 0.003 }).unwrap();
         let fin = cam.project(Vec3::new(0.0, 0.08, 0.35), SIZE);
         assert_eq!(pick_inside(&r, &cam, fin, SIZE, Inside::All), Some(Pick::Radial { id: fins, instance: 0 }));
+    }
+
+    #[test]
+    fn the_stretch_of_a_motor_mount_outside_the_rocket_is_picked_in_every_view() {
+        let (mut r, cam) = (rocket(), side());
+        let tube = r.parts()[1].id;
+        let kind = bowshock_model::InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.002, length: 0.2, motor_mount: true, overhang: 0.0 };
+        let mount = r.attach_internal(tube, 0.1, kind).unwrap();
+        // The tube ends at station 0.7: the mount (0.54 to 0.74) hangs 40 mm out of the back.
+        r.move_internal(mount, tube, 0.34).unwrap();
+        let at = |z: f32, y: f32| cam.project(Vec3::new(0.0, y, z), SIZE);
+        // Solid hides the part inside the tube, but not the part behind it.
+        assert_eq!(pick_inside(&r, &cam, at(0.72, 0.01), SIZE, Inside::Hidden), Some(Pick::Internal(mount)));
+        assert_eq!(pick_inside(&r, &cam, at(0.6, 0.01), SIZE, Inside::Hidden), Some(Pick::Axial(tube)));
+        assert_eq!(pick_inside(&r, &cam, at(0.72, 0.01), SIZE, Inside::All), Some(Pick::Internal(mount)));
+        // Beside it there is nothing.
+        assert_eq!(pick_inside(&r, &cam, at(0.72, 0.04), SIZE, Inside::Hidden), None);
+    }
+
+    #[test]
+    fn in_x_ray_whatever_is_drawn_inside_is_picked_over_the_shell_and_the_coupler_round_it() {
+        use bowshock_model::{DeployEvent, Deployment, MassRole, MaterialId};
+        let (mut r, cam) = (rocket(), side());
+        let tube = r.parts()[1].id;
+        // The tube runs from station 0.2 to 0.7. A coupler in its fore end (0.2 to 0.4) holds an altimeter box (0.25 to 0.3,
+        // 9 mm either side of the axis side-on); a shock cord (0.45 to 0.53) runs on under a parachute packed over it (0.5 to 0.6).
+        let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        r.move_internal(coupler, tube, 0.0).unwrap();
+        let box_ = InternalKind::MassComponent { mass: 0.05, length: 0.05, diameter: Some(0.03), role: MassRole::Altimeter };
+        let altimeter = r.attach_internal(tube, 0.05, box_).unwrap();
+        let cord = r.attach_internal(tube, 0.25, InternalKind::ShockCord { length: 2.0, packed_length: 0.08 }).unwrap();
+        let chute = InternalKind::Parachute {
+            diameter: 0.6,
+            cd: 0.8,
+            line_count: 6,
+            line_length: 0.6,
+            line_material: MaterialId::BRAIDED_NYLON_2MM,
+            packed_length: 0.1,
+            packed_diameter: None,
+            deploy: Deployment { event: DeployEvent::Apogee, delay: 0.0 },
+        };
+        let chute = r.attach_internal(tube, 0.3, chute).unwrap();
+        let at = |z: f32, y: f32| cam.project(Vec3::new(0.0, y, z), SIZE);
+        let x_ray = |z: f32, y: f32| pick_inside(&r, &cam, at(z, y), SIZE, Inside::All);
+        // The cord where it is clear of the chute, across the width its zigzag swings; the chute where it is packed over it.
+        assert_eq!(x_ray(0.47, 0.0), Some(Pick::Internal(cord)));
+        assert_eq!(x_ray(0.47, 0.02), Some(Pick::Internal(cord)));
+        assert_eq!(x_ray(0.52, 0.0), Some(Pick::Internal(chute)));
+        // The altimeter, not the see-through coupler round it; the coupler beside the box and where nothing is inside it.
+        assert_eq!(x_ray(0.27, 0.0), Some(Pick::Internal(altimeter)));
+        assert_eq!(x_ray(0.27, 0.03), Some(Pick::Internal(coupler)));
+        assert_eq!(x_ray(0.35, 0.0), Some(Pick::Internal(coupler)));
+        // Solid hides them all in the tube.
+        for z in [0.27, 0.35, 0.47, 0.52] {
+            assert_eq!(pick_inside(&r, &cam, at(z, 0.0), SIZE, Inside::Hidden), Some(Pick::Axial(tube)));
+        }
+    }
+
+    #[test]
+    fn rings_and_bulkheads_seen_end_on_are_picked_by_their_faces() {
+        let (mut r, mut cam) = (rocket(), side());
+        let tube = r.parts()[1].id;
+        // Looking up the tube from aft, as a focused ring or bulkhead is shown: a ring with a Ø 40 mm hole at station 0.6, and a
+        // bulkhead fore of it at 0.3.
+        (cam.yaw, cam.pitch) = (0.0, -FRAC_PI_2);
+        let ring = r.attach_internal(tube, 0.4, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: Some(0.04), thickness: 0.006 }).unwrap();
+        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        let at = |x: f32| cam.project(Vec3::new(x, 0.0, 0.5), SIZE);
+        assert_eq!(pick_inside(&r, &cam, at(0.03), SIZE, Inside::All), Some(Pick::Internal(ring)));
+        // Through the ring's hole: the bulkhead beyond it.
+        assert_eq!(pick_inside(&r, &cam, at(0.0), SIZE, Inside::All), Some(Pick::Internal(bulkhead)));
+    }
+
+    #[test]
+    fn an_ejection_charge_against_a_bulkhead_is_picked_where_the_view_shows_it() {
+        use bowshock_model::ChargeSetup;
+        let (mut r, cam) = (rocket(), side());
+        let tube = r.parts()[1].id;
+        // The tube starts at station 0.2: a bulkhead at 0.3 to 0.31 with a 30 mm charge on its aft face (0.31 to 0.34).
+        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        let charge = r.attach_internal(tube, 0.11, InternalKind::EjectionCharge { setup: ChargeSetup::default() }).unwrap();
+        let at = |z: f32, y: f32| cam.project(Vec3::new(0.0, y, z), SIZE);
+        assert_eq!(pick_inside(&r, &cam, at(0.325, 0.0), SIZE, Inside::All), Some(Pick::Internal(charge)));
+        // On the bulkhead itself the pick is the bulkhead's.
+        assert_eq!(pick_inside(&r, &cam, at(0.305, 0.0), SIZE, Inside::All), Some(Pick::Internal(bulkhead)));
     }
 
     #[test]

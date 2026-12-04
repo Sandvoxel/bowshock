@@ -370,6 +370,13 @@ fn dispersion(out: &Output, units: UnitSystem) -> (PlotGroup, GroundTrack) {
         let color = config_color(i);
         let points = d.nominal.iter().map(|&(t, east, north, alt)| TrackPoint { t, east, north, alt }).collect();
         tracks.push(Track::new(color, points).with_scatter(d.landings.iter().map(|l| (l[0], l[1])).collect()));
+        // Each other piece (a dropped stage, a released body): its nominal track dashed from the separation, its landing a hollow
+        // square labelled with its name, and its own scatter and ellipse, in the configuration's colour.
+        let of = tracks.len() - 1;
+        for b in &d.bodies {
+            let points = b.nominal.iter().map(|&(t, east, north, alt)| TrackPoint { t, east, north, alt }).collect();
+            tracks.push(Track::dropped(color, points, b.name.clone(), of).with_scatter(b.landings.iter().map(|l| (l[0], l[1])).collect()));
+        }
 
         // A frequency polygon: the count of each bin at its centre, closed to zero one bin beyond either end.
         let mut counts = [0usize; BINS];

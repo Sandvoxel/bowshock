@@ -2,14 +2,21 @@
 
 use std::time::{Duration, Instant};
 
+use iced::advanced::graphics::geometry::Renderer as _;
+use iced::advanced::layout::{self, Layout as WidgetLayout};
 use iced::advanced::text::Alignment;
+use iced::advanced::widget::{tree, Meta, Tree};
+use iced::advanced::{renderer, Renderer as _, Shell, Widget};
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, LineJoin, Path, Stroke, Text};
-use iced::{alignment, keyboard, mouse, Color, Element, Fill, Font, Pixels, Point, Rectangle, Renderer, Size, Theme, Widget};
+use iced::{alignment, keyboard, mouse, Color, Element, Fill, Font, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use super::ticks::{decimals_for, even_range, even_ticks, fmt_fixed, nice_step, nice_ticks};
-use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PlotGroup, PlotMessage, PlotState, Tag, YTicks};
+use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PanelEditor, PlotGroup, PlotMessage, PlotState, Series, Tag, YTicks};
 use crate::theme::{self, MONO, SANS};
 use crate::tokens::{Tokens, TEXT_LABEL};
+
+/// Width kept at the right of the plots for a second y axis' tick labels.
+const RIGHT_GUTTER: f32 = 44.0;
 
 /// Left gutter for y tick labels.
 const GUTTER: f32 = 54.0;
@@ -46,6 +53,9 @@ const TAG_GAP: f32 = 3.0;
 const TAG_CHARS: usize = 10;
 /// How near (px) the pointer must be to an event line to light it.
 const EVENT_REACH: f32 = 4.0;
+/// Events closer together than this fraction of the full x range fall at one instant: a count chip of only such events does
+/// not zoom.
+const ONE_INSTANT: f64 = 1e-4;
 const TAG_PAD: f32 = 6.0;
 const FONT_TICK: f32 = TEXT_LABEL;
 const FONT_SMALL: f32 = 10.0;
@@ -54,6 +64,7 @@ const AXIS_TITLE_H: f32 = 14.0;
 
 /// The linked-plot canvas for one [`PlotGroup`], publishing [`PlotMessage`]s for the app to feed into
 /// [`PlotState::update`].
+#[derive(Clone, Copy)]
 pub struct PlotView<'a> {
     group: &'a PlotGroup,
     state: &'a PlotState,
@@ -83,38 +94,123 @@ impl<'a> PlotView<'a> {
 
     /// The canvas as an element filling its space; `.map` it into the app's message.
     pub fn element(self) -> Element<'a, PlotMessage> {
-        canvas::Canvas::new(self).width(Fill).height(Fill).boxed()
+        iced::Widget::boxed(Layered { canvas: canvas::Canvas::new(self).width(Fill).height(Fill), view: self })
     }
 }
 
-/// The thin rows under the events strip, one per dropped stage: its name (upper-case) at the left, a bar over its span in its
-/// colour on a hairline across the strip, and a tick per event in the event's colour with the event's name beside it (to the
-/// right, or to the left where the right has no room; a name that would overprint the one before it is left out).
+/// The plot canvas with render layers of its own over it. A canvas draws all its text over all its shapes (every geometry it
+/// returns goes into one layer), so what must cover the plots' text (the hover tags and tooltips over an end label or a
+/// title, the selection chip), and the popups that cover those (the event tooltip, a panel's chrome tips), are drawn here, a
+/// layer each, from the canvas' own interaction state.
+struct Layered<'a> {
+    canvas: canvas::Canvas<PlotView<'a>, PlotMessage>,
+    view: PlotView<'a>,
+}
+
+impl Meta for Layered<'_> {}
+
+impl Widget<PlotMessage, Theme, Renderer> for Layered<'_> {
+    fn size(&self) -> Size<Length> {
+        Widget::<PlotMessage, Theme, Renderer>::size(&self.canvas)
+    }
+
+    fn tag(&self) -> tree::Tag {
+        Widget::<PlotMessage, Theme, Renderer>::tag(&self.canvas)
+    }
+
+    fn state(&self) -> tree::State {
+        Widget::<PlotMessage, Theme, Renderer>::state(&self.canvas)
+    }
+
+    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        self.canvas.layout(tree, renderer, limits);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: WidgetLayout,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        shell: &mut Shell<'_, PlotMessage>,
+        viewport: &Rectangle,
+    ) {
+        self.canvas.update(tree, event, layout, cursor, renderer, shell, viewport);
+    }
+
+    fn mouse_interaction(&self, tree: &Tree, layout: WidgetLayout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
+        self.canvas.mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: WidgetLayout, cursor: mouse::Cursor, viewport: &Rectangle) {
+        Widget::<PlotMessage, Theme, Renderer>::draw(&self.canvas, tree, renderer, theme, style, layout, cursor, viewport);
+        let bounds = layout.bounds();
+        if bounds.width < 1.0 || bounds.height < 1.0 {
+            return;
+        }
+        let st = tree.state.downcast_ref::<Interaction>();
+        for over in self.view.draw_over(st, renderer, theme, bounds, cursor) {
+            renderer.with_layer(bounds, |renderer| {
+                renderer.with_translation(Vector::new(bounds.x, bounds.y), |renderer| renderer.draw_geometry(over));
+            });
+        }
+    }
+}
+
+/// The thin rows under the events strip, one per dropped stage: a bar over its span in its flight's colour on a hairline across
+/// the strip, its phases (burning, under canopy) over the top of that bar in the events strip's colours, and a tick per event in
+/// the event's colour with the event's name beside it (to the right, or to the left where the right has no room; the key event
+/// (its apogee) placed first, a name that would overprint another left out). The row's name (upper-case) sits in the gutter
+/// when it fits; a longer one (`WINDY · BOOSTER` in a comparison) goes at the right end of the row where its events leave room,
+/// else it is cut to the gutter.
 fn draw_rows(f: &mut Frame, t: &Tokens, group: &PlotGroup, layout: &Layout, rect: Rectangle) {
     let (x0, x1) = (rect.x, rect.x + rect.width);
+    let span = |a: f64, b: f64| (layout.strip_px(a).max(x0), layout.strip_px(b).min(x1));
+    let free = |taken: &[(f32, f32)], a: f32, b: f32| a >= x0 && b <= x1 && taken.iter().all(|&(s, e)| a >= e + 4.0 || b + 4.0 <= s);
+    let mid = alignment::Vertical::Center;
     for (i, row) in group.rows.iter().enumerate() {
         let y = rect.y + STRIP_ROW_H * i as f32;
-        put(f, &row.name.to_uppercase(), Point::new(6.0, y + 6.0), t.ink_faint, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
         f.fill_rectangle(Point::new(x0, y + 12.0), Size::new(rect.width, 1.0), t.line_200);
-        let (a, b) = (layout.strip_px(row.from).max(x0), layout.strip_px(row.to).min(x1));
+        let (a, b) = span(row.from, row.to);
         if b > a {
-            f.fill_rectangle(Point::new(a, y + 11.0), Size::new(b - a, 3.0), row.color.resolve(t));
+            f.fill_rectangle(Point::new(a, y + 11.0), Size::new(b - a, 4.0), row.color.resolve(t));
+        }
+        // The phases over the bar's top half: its lower half keeps the flight's colour.
+        for ph in &row.phases {
+            let (a, b) = span(ph.from, ph.to);
+            if b > a {
+                f.fill_rectangle(Point::new(a, y + 11.0), Size::new(b - a, 2.0), ph.color.resolve(t));
+            }
         }
         let mut events: Vec<&EventMark> = row.events.iter().collect();
-        events.sort_by(|a, b| a.x.total_cmp(&b.x));
-        let mut taken = f32::NEG_INFINITY;
+        events.sort_by(|a, b| b.is_key().cmp(&a.is_key()).then(a.x.total_cmp(&b.x)));
+        let mut taken: Vec<(f32, f32)> = Vec::new();
+        let mut ticks: Vec<(f32, f32)> = Vec::new();
         for e in events {
             let px = crisp(layout.strip_px(e.x));
             let color = e.role.color().resolve(t);
             line(f, Point::new(px, y + 3.0), Point::new(px, y + 15.0), color, 1.0, LineStyle::Solid);
-            let text = tag_text(&e.label).to_uppercase();
+            ticks.push((px - 1.0, px + 1.0));
+            let text = e.label.to_uppercase();
             let w = mono_width(text.chars().count(), FONT_SMALL);
-            let right = px + 3.0;
-            let start = if right + w <= x1 && right >= taken + 4.0 { right } else { px - 3.0 - w };
-            if start >= x0 && start >= taken + 4.0 {
-                put(f, &text, Point::new(start, y + 6.0), color, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
-                taken = start + w;
+            if let Some(start) = [px + 3.0, px - 3.0 - w].into_iter().find(|&s| free(&taken, s, s + w)) {
+                put(f, &text, Point::new(start, y + 6.0), color, FONT_SMALL, Alignment::Left, mid, MONO);
+                taken.push((start, start + w));
             }
+        }
+        let name = row.name.to_uppercase();
+        let w = mono_width(name.chars().count(), FONT_SMALL);
+        let gutter = x0 - 6.0 - 4.0;
+        taken.extend(ticks);
+        if w <= gutter {
+            put(f, &name, Point::new(6.0, y + 6.0), t.ink_faint, FONT_SMALL, Alignment::Left, mid, MONO);
+        } else if free(&taken, x1 - w, x1) {
+            put(f, &name, Point::new(x1, y + 6.0), t.ink_faint, FONT_SMALL, Alignment::Right, mid, MONO);
+        } else {
+            let fit = (gutter / (FONT_SMALL * GLYPH_EM)).floor().max(1.0) as usize;
+            let cut: String = name.chars().take(fit - 1).chain(['…']).collect();
+            put(f, &cut, Point::new(6.0, y + 6.0), t.ink_faint, FONT_SMALL, Alignment::Left, mid, MONO);
         }
     }
 }
@@ -175,7 +271,9 @@ struct Layout {
 impl Layout {
     fn new(size: Size, group: &PlotGroup, state: &PlotState) -> Layout {
         let x0 = GUTTER;
-        let x1 = (size.width - group.right_margin - PAD_R).max(x0 + 1.0);
+        // A second y axis keeps a gutter at the right for its tick labels.
+        let gutter = if group.panels.iter().any(|p| p.right.is_some()) { RIGHT_GUTTER } else { 0.0 };
+        let x1 = (size.width - group.right_margin - PAD_R - gutter).max(x0 + 1.0);
         // Zoomed in, the overview (ALL: a mini curve with the window boxed) replaces the events strip, in the same height so the
         // plots do not jump (PlotZoom).
         let strip = if state.is_zoomed() {
@@ -426,6 +524,16 @@ impl PlotView<'_> {
             put(f, &text, Point::new(at, rect.y + rect.height / 2.0), ink, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
         }
     }
+
+    /// The range a click at `p` zooms to when it lands on a count chip (tags folded together where events crowd): its events'
+    /// span with a margin (see [`cluster_window`]). `None` elsewhere, a single event's tag included, and on a chip whose events
+    /// fall at one instant (no zoom would part them: its tooltip lists them).
+    fn cluster_zoom(&self, layout: &Layout, p: Point) -> Option<(f64, f64)> {
+        let (events, _) = self.tag_boxes(layout).into_iter().find(|(e, r)| e.len() > 1 && r.contains(p))?;
+        let xs = || events.iter().map(|&i| self.group.events[i].x);
+        let spread = xs().fold(f64::NEG_INFINITY, f64::max) - xs().fold(f64::INFINITY, f64::min);
+        (spread > (layout.full.1 - layout.full.0) * ONE_INSTANT).then(|| cluster_window(xs(), layout.window))
+    }
 }
 
 impl PlotView<'_> {
@@ -452,6 +560,10 @@ impl PlotView<'_> {
         if let Some((i, chip)) = self.chip_at(layout, p) {
             st.last_click = None;
             return Some(if chip.enabled { Action::publish(PlotMessage::Panel(i, chip.action, chip.rect)).and_capture() } else { Action::capture() });
+        }
+        if let Some(w) = self.cluster_zoom(layout, p) {
+            st.last_click = None;
+            return Some(Action::publish(PlotMessage::ZoomTo(w)).and_capture());
         }
         if layout.in_strip(p) && self.state.is_zoomed() {
             let x = layout.strip_x_at(p.x);
@@ -660,6 +772,9 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
         if self.chip_at(&layout, p).is_some_and(|(_, chip)| chip.enabled) {
             return mouse::Interaction::Pointer;
         }
+        if self.cluster_zoom(&layout, p).is_some() {
+            return mouse::Interaction::Pointer;
+        }
         if !layout.in_plots(p) {
             return mouse::Interaction::default();
         }
@@ -677,40 +792,22 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
         let t = theme::tokens(theme);
         let mut frame = Frame::new(renderer, bounds.size());
         let layout = Layout::new(bounds.size(), self.group, self.state);
-        let ranges: Vec<(f64, f64)> = self
-            .group
-            .panels
-            .iter()
-            .zip(&layout.plots)
-            .map(|(p, plot)| {
-                let (lo, hi) = below_header(p.y_range(layout.window.0, layout.window.1), plot.height, p.editor.is_some() || !p.legend.is_empty());
-                match self.group.y_ticks {
-                    YTicks::Even(n) => even_range(lo, hi, n),
-                    YTicks::Nice => (lo, hi),
-                }
-            })
-            .collect();
+        let (ranges, rights) = self.y_ranges(&layout);
 
         // The strip sits on `bg-100`, the plots on `bg-200`, flush with the panel: no frame around the group.
         frame.fill_rectangle(Point::ORIGIN, bounds.size(), t.bg_200);
         if layout.top > 0.0 {
             frame.fill_rectangle(Point::ORIGIN, Size::new(bounds.width, layout.top), t.bg_100);
         }
-        // The pointer is also tracked from events, so a hosted canvas without a live cursor (the headless driver) still shows hover.
-        // `lit` is the events under it: their lines, tags and strip ticks highlight together.
-        let hot = cursor.position_in(bounds).or(st.pointer);
-        let lit = match (hot, &st.drag) {
-            (Some(p), None) => self.hot_events(&layout, p),
-            _ => Vec::new(),
-        };
+        let (hot, lit) = self.hot_lit(st, &layout, bounds, cursor);
         if let Some((rect, kind)) = layout.strip {
             self.draw_strip(&mut frame, t, &layout, rect, kind, &lit);
         }
         if let Some(rect) = layout.rows {
             draw_rows(&mut frame, t, self.group, &layout, rect);
         }
-        for ((panel, plot), range) in self.group.panels.iter().zip(&layout.plots).zip(&ranges) {
-            self.draw_panel(&mut frame, t, &layout, panel, *plot, *range, &lit);
+        for (((panel, plot), range), rrange) in self.group.panels.iter().zip(&layout.plots).zip(&ranges).zip(&rights) {
+            self.draw_panel(&mut frame, t, &layout, panel, *plot, *range, *rrange, &lit);
         }
         for (panel, plot) in self.group.panels.iter().zip(&layout.plots) {
             self.draw_chrome(&mut frame, t, panel, *plot, hot);
@@ -719,19 +816,65 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
         self.draw_event_tags(&mut frame, t, &layout, &lit);
         if let Some(band) = self.state.band() {
             self.draw_band(&mut frame, t, &layout, band);
-            if self.selection_chip {
-                draw_selection_chip(&mut frame, t, self.group, &layout, band);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+impl PlotView<'_> {
+    /// Each panel's y range and its right axis' range, fitted to the window and headed so the data clears the title row.
+    #[allow(clippy::type_complexity)]
+    fn y_ranges(&self, layout: &Layout) -> (Vec<(f64, f64)>, Vec<Option<(f64, f64)>>) {
+        let fit = |range: (f64, f64), panel: &Panel, plot: &Rectangle| {
+            let (lo, hi) = below_header(range, plot.height, panel.editor.is_some() || !panel.legend.is_empty());
+            match self.group.y_ticks {
+                YTicks::Even(n) => even_range(lo, hi, n),
+                YTicks::Nice => (lo, hi),
             }
+        };
+        let (w0, w1) = layout.window;
+        let panels = || self.group.panels.iter().zip(&layout.plots);
+        let ranges = panels().map(|(p, plot)| fit(p.y_range(w0, w1), p, plot)).collect();
+        let rights = panels().map(|(p, plot)| p.right.as_ref().map(|r| fit(r.y_range(w0, w1), p, plot))).collect();
+        (ranges, rights)
+    }
+
+    /// The pointer and the events under it (none while dragging): their lines, tags and strip ticks highlight together. The
+    /// pointer is also tracked from events, so a hosted canvas without a live cursor (the headless driver) still shows hover.
+    fn hot_lit(&self, st: &Interaction, layout: &Layout, bounds: Rectangle, cursor: mouse::Cursor) -> (Option<Point>, Vec<usize>) {
+        let hot = cursor.position_in(bounds).or(st.pointer);
+        let lit = match (hot, &st.drag) {
+            (Some(p), None) => self.hot_events(layout, p),
+            _ => Vec::new(),
+        };
+        (hot, lit)
+    }
+
+    /// What is drawn in the layers over the canvas ([`Layered`]), bottom first: the selection chip and the crosshair with its
+    /// hover tags or tooltips; then the popups that cover those (an editable panel's chrome tips, the tooltip of the events under
+    /// the pointer with what a click on a count chip does).
+    fn draw_over(&self, st: &Interaction, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> [Geometry; 2] {
+        let t = theme::tokens(theme);
+        let (mut f, mut popups) = (Frame::new(renderer, bounds.size()), Frame::new(renderer, bounds.size()));
+        let layout = Layout::new(bounds.size(), self.group, self.state);
+        let (hot, lit) = self.hot_lit(st, &layout, bounds, cursor);
+        if let (Some(band), true) = (self.state.band(), self.selection_chip) {
+            draw_selection_chip(&mut f, t, self.group, &layout, band);
         }
         if let (Some(x), false, true) = (self.state.hover_x(), st.shaping_band(), lit.is_empty()) {
             if x >= layout.window.0 && x <= layout.window.1 {
-                self.draw_hover(&mut frame, t, &layout, &ranges, x);
+                let (ranges, rights) = self.y_ranges(&layout);
+                self.draw_hover(&mut f, t, &layout, &ranges, &rights, x);
             }
         }
-        if let (Some(p), false) = (hot, lit.is_empty()) {
-            draw_event_tooltip(&mut frame, t, self.group, bounds.size(), p, &lit);
+        for (panel, plot) in self.group.panels.iter().zip(&layout.plots) {
+            self.draw_chrome_tips(&mut popups, t, panel, *plot, hot);
         }
-        vec![frame.into_geometry()]
+        if let (Some(p), false) = (hot, lit.is_empty()) {
+            let hint = self.cluster_zoom(&layout, p).map(|_| "Click to zoom to these events");
+            draw_event_tooltip(&mut popups, t, self.group, bounds.size(), p, &lit, hint);
+        }
+        [f.into_geometry(), popups.into_geometry()]
     }
 }
 
@@ -933,7 +1076,18 @@ impl PlotView<'_> {
         }
     }
 
-    fn draw_panel(&self, f: &mut Frame, t: &Tokens, layout: &Layout, panel: &Panel, plot: Rectangle, (ylo, yhi): (f64, f64), lit: &[usize]) {
+    #[allow(clippy::too_many_arguments)]
+    fn draw_panel(
+        &self,
+        f: &mut Frame,
+        t: &Tokens,
+        layout: &Layout,
+        panel: &Panel,
+        plot: Rectangle,
+        (ylo, yhi): (f64, f64),
+        rrange: Option<(f64, f64)>,
+        lit: &[usize],
+    ) {
         let (w0, w1) = layout.window;
         let bottom = plot.y + plot.height;
         let right = plot.x + plot.width;
@@ -1083,6 +1237,36 @@ impl PlotView<'_> {
             f.stroke(&path, stroke(s.color.resolve(t), 1.5, s.style));
         }
 
+        // The right axis: its lines against its own y, tick labels in the right gutter, its name at the bottom right.
+        if let (Some(axis), Some((rlo, rhi))) = (&panel.right, rrange) {
+            let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
+            for s in &axis.series {
+                let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
+                if pts.len() < 2 {
+                    continue;
+                }
+                let path = Path::new(|b| {
+                    for (k, p) in pts.iter().enumerate() {
+                        let at = Point::new(layout.px(p.0), rmap(p.1));
+                        if k == 0 {
+                            b.move_to(at);
+                        } else {
+                            b.line_to(at);
+                        }
+                    }
+                });
+                f.stroke(&path, stroke(s.color.resolve(t), 1.5, s.style));
+            }
+            let y_target = ((plot.height / 30.0) as usize).clamp(2, 8);
+            let rdec = decimals_for(nice_step(rhi - rlo, y_target));
+            for v in nice_ticks(rlo, rhi, y_target) {
+                let y = crisp(rmap(v));
+                put(f, &fmt_fixed(v, rdec), Point::new(right + RIGHT_GUTTER - 4.0, y), t.ink_faint, FONT_TICK, Alignment::Right, alignment::Vertical::Center, MONO);
+            }
+            let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} · {}", axis.title.to_uppercase(), axis.unit) };
+            put(f, &name, Point::new(right - 6.0, bottom - 4.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+        }
+
         // Title, top left inside the plot, on a clear inset (drawn over the curves) so no line or grid strikes through it. An
         // editable panel draws its title as a button after the lines (`draw_chrome`).
         if panel.editor.is_none() {
@@ -1221,9 +1405,9 @@ impl PlotView<'_> {
         }
     }
 
-    fn draw_hover(&self, f: &mut Frame, t: &Tokens, layout: &Layout, ranges: &[(f64, f64)], hx: f64) {
+    fn draw_hover(&self, f: &mut Frame, t: &Tokens, layout: &Layout, ranges: &[(f64, f64)], rights: &[Option<(f64, f64)>], hx: f64) {
         let cx = crisp(layout.px(hx));
-        for ((panel, plot), &(ylo, yhi)) in self.group.panels.iter().zip(&layout.plots).zip(ranges) {
+        for (((panel, plot), &(ylo, yhi)), &rrange) in self.group.panels.iter().zip(&layout.plots).zip(ranges).zip(rights) {
             let bottom = plot.y + plot.height;
             let ymap = |y: f64| bottom - ((y - ylo) / (yhi - ylo)) as f32 * plot.height;
             // The crosshair stops short of the panel title when it passes through it.
@@ -1232,16 +1416,7 @@ impl PlotView<'_> {
             line(f, Point::new(cx, top), Point::new(cx, bottom), Color { a: 0.75, ..t.ink_muted }, 1.0, LineStyle::Solid);
 
             // Value precision follows the plot's own scale.
-            let step = nice_step(yhi - ylo, 4);
-            let span = yhi - ylo;
-            let floor = if span < 1.0 {
-                3
-            } else if span < 10.0 {
-                2
-            } else {
-                0
-            };
-            let dec = (decimals_for(step) + 1).max(floor);
+            let dec = hover_decimals(ylo, yhi);
 
             // One dot per line (and for the stacked total), at the snapped value.
             let mut rows: Vec<(usize, f64)> = Vec::new();
@@ -1262,6 +1437,22 @@ impl PlotView<'_> {
                 f.fill(&Path::circle(at, 3.5), t.ink);
             }
 
+            // Right-axis lines: dots at their own y, values with the right unit.
+            let mut right_rows: Vec<(&Series, String, f32)> = Vec::new();
+            if let (Some(axis), Some((rlo, rhi))) = (&panel.right, rrange) {
+                let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
+                let rdec = hover_decimals(rlo, rhi);
+                let suffix = if axis.unit.is_empty() { String::new() } else { format!(" {}", axis.unit) };
+                for s in &axis.series {
+                    if let Some(y) = s.value_at(hx) {
+                        let at = Point::new(cx, rmap(y));
+                        f.fill(&Path::circle(at, 5.0), t.bg_200);
+                        f.fill(&Path::circle(at, 3.5), s.color.resolve(t));
+                        right_rows.push((s, format!("{}{suffix}", fmt_fixed(y, rdec)), at.y));
+                    }
+                }
+            }
+
             let xs = self.group.x.format(hx);
             match panel.tag {
                 Tag::Off => {}
@@ -1271,17 +1462,26 @@ impl PlotView<'_> {
                         draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
                     }
                 }
-                Tag::Auto => match (rows.len(), total) {
-                    (1, None) => {
+                Tag::Auto => match (rows.len(), total, right_rows.len()) {
+                    (1, None, 0) => {
                         let y = rows[0].1;
                         let text = format!("{}{} @ {xs}", fmt_fixed(y, dec), unit_suffix(panel));
                         draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
                     }
-                    (0, Some(y)) => {
+                    (0, Some(y), 0) => {
                         let text = format!("{}{} @ {xs}", fmt_fixed(y, dec), unit_suffix(panel));
                         draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
                     }
-                    (n, _) if n > 1 => draw_tooltip(f, t, *plot, cx, &xs, panel, &rows, dec),
+                    (0, None, 1) => {
+                        let (_, value, y) = &right_rows[0];
+                        draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, *y), &format!("{value} @ {xs}"));
+                    }
+                    (n, _, m) if n + m > 1 => {
+                        let mut all: Vec<(&Series, String)> =
+                            rows.iter().map(|&(i, y)| (&panel.series[i], format!("{}{}", fmt_fixed(y, dec), unit_suffix(panel)))).collect();
+                        all.extend(right_rows.into_iter().map(|(s, v, _)| (s, v)));
+                        draw_tooltip(f, t, *plot, cx, &xs, panel, &all);
+                    }
                     _ => {}
                 },
             }
@@ -1332,11 +1532,10 @@ fn draw_tag(f: &mut Frame, t: &Tokens, plot: Rectangle, avoid: Rectangle, at: Po
     put(f, text, Point::new(origin.x + TAG_PAD, origin.y + TAG_H / 2.0), t.ink, FONT_TICK, Alignment::Left, alignment::Vertical::Center, MONO);
 }
 
-/// The compare tooltip: the x on top, then one row per line (colour square, name, value) in legend order.
-fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, panel: &Panel, rows: &[(usize, f64)], dec: usize) {
-    let name_w = rows.iter().map(|(i, _)| panel.series[*i].name.chars().count()).max().unwrap_or(0);
-    let values: Vec<String> = rows.iter().map(|(_, y)| format!("{}{}", fmt_fixed(*y, dec), unit_suffix(panel))).collect();
-    let value_w = values.iter().map(|v| v.chars().count()).max().unwrap_or(0);
+/// The compare tooltip: the x on top, then one row per line (stroke sample, name, formatted value) in legend order.
+fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, panel: &Panel, rows: &[(&Series, String)]) {
+    let name_w = rows.iter().map(|(s, _)| s.name.chars().count()).max().unwrap_or(0);
+    let value_w = rows.iter().map(|(_, v)| v.chars().count()).max().unwrap_or(0);
     let row_h = 16.0;
     let w = 2.0 * TAG_PAD + 14.0 + mono_width(name_w + 2 + value_w, FONT_TICK).max(mono_width(xs.chars().count(), FONT_SMALL));
     let h = 2.0 * 5.0 + row_h * (rows.len() as f32 + 1.0);
@@ -1367,13 +1566,25 @@ fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, p
     let left = Alignment::Left;
     let mid = alignment::Vertical::Center;
     put(f, xs, Point::new(origin.x + TAG_PAD, origin.y + 5.0 + row_h / 2.0), t.ink_faint, FONT_SMALL, left, mid, MONO);
-    for (k, ((i, _), value)) in rows.iter().zip(&values).enumerate() {
+    for (k, (s, value)) in rows.iter().enumerate() {
         let y = origin.y + 5.0 + row_h * (k as f32 + 1.5);
-        let s = &panel.series[*i];
         line(f, Point::new(origin.x + TAG_PAD, y), Point::new(origin.x + TAG_PAD + 10.0, y), s.color.resolve(t), 2.0, s.style);
         put(f, &s.name, Point::new(origin.x + TAG_PAD + 14.0, y), t.ink, FONT_TICK, left, mid, MONO);
         put(f, value, Point::new(origin.x + w - TAG_PAD, y), t.ink, FONT_TICK, Alignment::Right, mid, MONO);
     }
+}
+
+/// Hover value precision for a plot whose y spans `[ylo, yhi]`.
+fn hover_decimals(ylo: f64, yhi: f64) -> usize {
+    let span = yhi - ylo;
+    let floor = if span < 1.0 {
+        3
+    } else if span < 10.0 {
+        2
+    } else {
+        0
+    };
+    (decimals_for(nice_step(span, 4)) + 1).max(floor)
 }
 
 /// Where one tag sits in a row `x0..x1`: the line's x, the tag's width and whether the event is a key one (apogee), whose
@@ -1466,13 +1677,15 @@ fn event_tip(group: &PlotGroup, i: usize) -> String {
 }
 
 /// The tooltip of the events under the pointer: one row per event (a swatch in its line colour and stroke, then name, x and the
-/// other quantities), and the group's note (`Reference flight · Nominal`) under them. It follows the pointer, kept inside `size`.
-fn draw_event_tooltip(f: &mut Frame, t: &Tokens, group: &PlotGroup, size: Size, at: Point, lit: &[usize]) {
+/// other quantities), then the group's note (`Reference flight · Nominal`) and `hint` (what a click does, on a count chip) under
+/// them. It follows the pointer, kept inside `size`.
+fn draw_event_tooltip(f: &mut Frame, t: &Tokens, group: &PlotGroup, size: Size, at: Point, lit: &[usize], hint: Option<&str>) {
     let rows: Vec<String> = lit.iter().map(|&i| event_tip(group, i)).collect();
-    let note = group.events_note.as_deref();
+    let notes: Vec<&str> = group.events_note.as_deref().into_iter().chain(hint).collect();
     let chars = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0);
-    let w = 2.0 * TAG_PAD + 14.0 + mono_width(chars, FONT_TICK).max(note.map_or(0.0, |n| mono_width(n.chars().count(), FONT_SMALL)));
-    let h = 10.0 + 16.0 * rows.len() as f32 + note.map_or(0.0, |_| 16.0);
+    let notes_w = notes.iter().map(|n| mono_width(n.chars().count(), FONT_SMALL)).fold(0.0, f32::max);
+    let w = 2.0 * TAG_PAD + 14.0 + mono_width(chars, FONT_TICK).max(notes_w);
+    let h = 10.0 + 16.0 * (rows.len() + notes.len()) as f32;
     let x = if at.x + 12.0 + w > size.width - 2.0 { at.x - 12.0 - w } else { at.x + 12.0 }.max(2.0);
     let y = if at.y + 18.0 + h > size.height - 2.0 { at.y - 12.0 - h } else { at.y + 18.0 }.max(2.0);
     let origin = Point::new(x.round(), y.round());
@@ -1485,10 +1698,19 @@ fn draw_event_tooltip(f: &mut Frame, t: &Tokens, group: &PlotGroup, size: Size, 
         line(f, Point::new(origin.x + TAG_PAD, cy), Point::new(origin.x + TAG_PAD + 10.0, cy), e.role.color().resolve(t), 2.0, e.role.style());
         put(f, row, Point::new(origin.x + TAG_PAD + 14.0, cy), t.ink, FONT_TICK, Alignment::Left, mid, MONO);
     }
-    if let Some(note) = note {
-        let cy = origin.y + 5.0 + 16.0 * (rows.len() as f32 + 0.5);
+    for (k, note) in notes.iter().enumerate() {
+        let cy = origin.y + 5.0 + 16.0 * ((rows.len() + k) as f32 + 0.5);
         put(f, note, Point::new(origin.x + TAG_PAD, cy), t.ink_faint, FONT_SMALL, Alignment::Left, mid, MONO);
     }
+}
+
+/// The x range that shows the events at `xs` spread out: their span with a fifth of it as margin each side, and at least a
+/// fiftieth of `window` wide (events at one instant), centred on them.
+fn cluster_window(xs: impl Iterator<Item = f64>, window: (f64, f64)) -> (f64, f64) {
+    let (lo, hi) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
+    let span = (hi - lo).max((window.1 - window.0) / 50.0);
+    let (mid, half) = ((lo + hi) / 2.0, span * 0.7);
+    (mid - half, mid + half)
 }
 
 /// Height of a panel chip.
@@ -1526,19 +1748,23 @@ struct Chip {
     enabled: bool,
 }
 
-/// The chips of an editable panel drawn in `plot`: the title (left) and `+ series`, up, down, remove (right, in that order).
+/// The chips of an editable panel drawn in `plot`: the title (left) and `+ right axis`, `+ series`, up, down, remove (right, in
+/// that order).
 fn chips(plot: Rectangle, panel: &Panel) -> Vec<Chip> {
     let Some(editor) = &panel.editor else { return Vec::new() };
     let chip = |action, x: f32, w: f32, enabled| Chip { action, rect: Rectangle::new(Point::new(x, plot.y + 1.0), Size::new(w, CHIP_H)), enabled };
     let title_w = mono_width(panel_title(panel).chars().count(), FONT_TICK) + 8.0 + CHEVRON_W;
     let add_w = mono_width("+ series".len(), FONT_TICK) + 14.0;
+    let right_w = mono_width("+ right axis".len(), FONT_TICK) + 14.0;
     let right = plot.x + plot.width - 4.0;
     let remove = right - ICON_W;
     let down = remove - 2.0 - ICON_W;
     let up = down - 2.0 - ICON_W;
     let add = up - 6.0 - add_w;
+    let add_right = add - 2.0 - right_w;
     vec![
         chip(PanelAction::Pick, plot.x + 2.0, title_w, true),
+        chip(PanelAction::AddRight, add_right, right_w, editor.can_add_right),
         chip(PanelAction::AddSeries, add, add_w, editor.can_add),
         chip(PanelAction::MoveUp, up, ICON_W, editor.can_up),
         chip(PanelAction::MoveDown, down, ICON_W, editor.can_down),
@@ -1557,19 +1783,16 @@ impl PlotView<'_> {
             .find_map(|(i, (panel, plot))| chips(*plot, panel).into_iter().find(|c| c.rect.contains(p)).map(|c| (i, c)))
     }
 
-    /// An editable panel's title button, legend and controls, over the lines.
+    /// An editable panel's title button, legend and controls, over the lines. Its popups are drawn over everything else, by
+    /// [`PlotView::draw_chrome_tips`].
     fn draw_chrome(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle, hot: Option<Point>) {
         let Some(editor) = &panel.editor else { return };
         let all = chips(plot, panel);
         let mid = alignment::Vertical::Center;
-        let mut limit = plot.x + plot.width;
         // The title is always a button; `+ series`, up, down and remove show only while the pointer is over this panel (or a
         // picker is open).
         let controls = self.pinned || hot.is_some_and(|p| plot.contains(p));
         for chip in &all {
-            if chip.action == PanelAction::AddSeries {
-                limit = chip.rect.x;
-            }
             if chip.action != PanelAction::Pick && !controls {
                 continue;
             }
@@ -1608,7 +1831,7 @@ impl PlotView<'_> {
                     put(f, &panel_title(panel), Point::new(r.x + 4.0, cy), color, FONT_TICK, Alignment::Left, mid, MONO);
                     chevron(f, r.x + r.width - CHEVRON_W / 2.0 - 1.0, cy, true);
                     if over {
-                        // Affordance: an underline under the title and a tooltip below it.
+                        // Affordance: an underline under the title (and a tooltip below it, in the layer above).
                         let text_w = mono_width(panel_title(panel).chars().count(), FONT_TICK);
                         line(
                             f,
@@ -1618,19 +1841,10 @@ impl PlotView<'_> {
                             1.0,
                             LineStyle::Solid,
                         );
-                        let tip = "Choose what this plot shows";
-                        let w = mono_width(tip.chars().count(), FONT_SMALL) + 2.0 * TAG_PAD;
-                        let origin = Point::new(r.x.round(), (r.y + r.height + 4.0).round());
-                        f.fill_rectangle(origin, Size::new(w, 20.0), t.bg_200);
-                        f.stroke_rectangle(
-                            Point::new(origin.x + 0.5, origin.y + 0.5),
-                            Size::new(w - 1.0, 19.0),
-                            Stroke::default().with_color(t.line_200).with_width(1.0),
-                        );
-                        put(f, tip, Point::new(origin.x + TAG_PAD, origin.y + 10.0), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
                     }
                 }
                 PanelAction::AddSeries => put(f, "+ series", Point::new(cx, cy), color, FONT_TICK, Alignment::Center, mid, MONO),
+                PanelAction::AddRight => put(f, "+ right axis", Point::new(cx, cy), color, FONT_TICK, Alignment::Center, mid, MONO),
                 PanelAction::MoveUp => chevron(f, cx, cy, false),
                 PanelAction::MoveDown => chevron(f, cx, cy, true),
                 PanelAction::Remove => {
@@ -1643,13 +1857,12 @@ impl PlotView<'_> {
         // The legend: the line style of each source and its name, inline after the title on the header line. What does not fit is
         // folded into `+N`; hovering the legend lists every source.
         if editor.legend.len() > 1 {
-            let first = all[0].rect.x + all[0].rect.width + 12.0;
-            let widths: Vec<f32> = editor.legend.iter().map(|i| legend_item_w(&i.text)).collect();
-            let shown = legend_fit(&widths, limit - 8.0 - first, mono_width(4, FONT_SMALL));
+            let (first, shown, _) = legend_strip(&all, editor, plot);
             let top = plot.y + 1.0;
             let y = top + CHIP_H / 2.0;
             let mut x = first;
-            for (item, &w) in editor.legend.iter().zip(&widths).take(shown) {
+            for item in editor.legend.iter().take(shown) {
+                let w = legend_item_w(&item.text);
                 f.fill_rectangle(Point::new(x - 3.0, top), Size::new(w + 6.0, CHIP_H), t.bg_200);
                 line(f, Point::new(x, y), Point::new(x + 16.0, y), item.color.resolve(t), 2.0, item.style);
                 put(f, &item.text, Point::new(x + 20.0, y), t.ink_muted, FONT_SMALL, Alignment::Left, mid, MONO);
@@ -1659,28 +1872,58 @@ impl PlotView<'_> {
             if hidden > 0 {
                 put(f, &format!("+{hidden}"), Point::new(x, y), t.ink_muted, FONT_SMALL, Alignment::Left, mid, MONO);
             }
-            let strip = Rectangle::new(
-                Point::new(first - 3.0, top),
-                Size::new((x - first + 6.0 + if hidden > 0 { mono_width(4, FONT_SMALL) } else { 0.0 }).max(1.0), CHIP_H),
+        }
+    }
+
+    /// An editable panel's popups, drawn in the layer over the plots and their hover tooltips: the title button's tooltip under
+    /// the pointer, and every source listed while the pointer is over a header legend that folded some into `+N`.
+    fn draw_chrome_tips(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle, hot: Option<Point>) {
+        let (Some(editor), Some(p)) = (&panel.editor, hot) else { return };
+        let all = chips(plot, panel);
+        let mid = alignment::Vertical::Center;
+        let frame_box = |f: &mut Frame, origin: Point, size: Size| {
+            f.fill_rectangle(origin, size, t.bg_200);
+            f.stroke_rectangle(
+                Point::new(origin.x + 0.5, origin.y + 0.5),
+                Size::new(size.width - 1.0, size.height - 1.0),
+                Stroke::default().with_color(t.line_200).with_width(1.0),
             );
-            if hidden > 0 && hot.is_some_and(|p| strip.contains(p)) {
-                let w = 12.0 + editor.legend.iter().map(|i| 24.0 + mono_width(i.text.chars().count(), FONT_SMALL)).fold(0.0, f32::max);
-                let h = 8.0 + 16.0 * editor.legend.len() as f32;
-                let origin = Point::new(first.round(), (top + CHIP_H + 2.0).round());
-                f.fill_rectangle(origin, Size::new(w, h), t.bg_200);
-                f.stroke_rectangle(
-                    Point::new(origin.x + 0.5, origin.y + 0.5),
-                    Size::new(w - 1.0, h - 1.0),
-                    Stroke::default().with_color(t.line_200).with_width(1.0),
-                );
-                for (k, item) in editor.legend.iter().enumerate() {
-                    let ly = origin.y + 4.0 + 16.0 * (k as f32 + 0.5);
-                    line(f, Point::new(origin.x + 6.0, ly), Point::new(origin.x + 22.0, ly), item.color.resolve(t), 2.0, item.style);
-                    put(f, &item.text, Point::new(origin.x + 26.0, ly), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
-                }
+        };
+        if let Some(r) = all.iter().find(|c| c.action == PanelAction::Pick && c.enabled && c.rect.contains(p)).map(|c| c.rect) {
+            let tip = "Choose what this plot shows";
+            let w = mono_width(tip.chars().count(), FONT_SMALL) + 2.0 * TAG_PAD;
+            let origin = Point::new(r.x.round(), (r.y + r.height + 4.0).round());
+            frame_box(f, origin, Size::new(w, 20.0));
+            put(f, tip, Point::new(origin.x + TAG_PAD, origin.y + 10.0), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
+        }
+        if editor.legend.len() < 2 {
+            return;
+        }
+        let (first, shown, strip) = legend_strip(&all, editor, plot);
+        if shown < editor.legend.len() && strip.contains(p) {
+            let w = 12.0 + editor.legend.iter().map(|i| 24.0 + mono_width(i.text.chars().count(), FONT_SMALL)).fold(0.0, f32::max);
+            let h = 8.0 + 16.0 * editor.legend.len() as f32;
+            let origin = Point::new(first.round(), (plot.y + 1.0 + CHIP_H + 2.0).round());
+            frame_box(f, origin, Size::new(w, h));
+            for (k, item) in editor.legend.iter().enumerate() {
+                let ly = origin.y + 4.0 + 16.0 * (k as f32 + 0.5);
+                line(f, Point::new(origin.x + 6.0, ly), Point::new(origin.x + 22.0, ly), item.color.resolve(t), 2.0, item.style);
+                put(f, &item.text, Point::new(origin.x + 26.0, ly), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
             }
         }
     }
+}
+
+/// Where an editable panel's header legend sits after its title chip (the first of `all`): the x of its first item, how many
+/// items fit before the `+ right axis` chip (or the plot's end), and the strip they and the `+N` of the rest take.
+fn legend_strip(all: &[Chip], editor: &PanelEditor, plot: Rectangle) -> (f32, usize, Rectangle) {
+    let limit = all.iter().find(|c| c.action == PanelAction::AddRight).map_or(plot.x + plot.width, |c| c.rect.x);
+    let first = all[0].rect.x + all[0].rect.width + 12.0;
+    let widths: Vec<f32> = editor.legend.iter().map(|i| legend_item_w(&i.text)).collect();
+    let shown = legend_fit(&widths, limit - 8.0 - first, mono_width(4, FONT_SMALL));
+    let end = first + widths.iter().take(shown).map(|w| w + 12.0).sum::<f32>();
+    let more = if shown < widths.len() { mono_width(4, FONT_SMALL) } else { 0.0 };
+    (first, shown, Rectangle::new(Point::new(first - 3.0, plot.y + 1.0), Size::new((end - first + 6.0 + more).max(1.0), CHIP_H)))
 }
 
 /// Text size of a header legend.
@@ -1861,7 +2104,14 @@ mod tests {
         let s = PlotState::new((0.0, 100.0));
         let plain = Layout::new(Size::new(800.0, 400.0), &g, &s);
         assert!(plain.rows.is_none());
-        g.rows.push(super::super::StripRow { name: "Booster".into(), from: 10.0, to: 60.0, color: super::super::SeriesColor::Muted, events: Vec::new() });
+        g.rows.push(super::super::StripRow {
+            name: "Booster".into(),
+            from: 10.0,
+            to: 60.0,
+            color: super::super::SeriesColor::Muted,
+            phases: Vec::new(),
+            events: Vec::new(),
+        });
         let l = Layout::new(Size::new(800.0, 400.0), &g, &s);
         let (strip, _) = l.strip.unwrap();
         let rows = l.rows.expect("a row under the strip");
@@ -2029,5 +2279,58 @@ mod tests {
         assert_eq!(without.plots[0].y, PANEL_TOP);
         assert_eq!(tag_text("Drogue parachute"), "Drogue pa…");
         assert_eq!(tag_text("Apogee"), "Apogee");
+    }
+
+    #[test]
+    fn a_count_chip_lists_its_events_and_a_click_zooms_to_all_of_them_one_esc_back() {
+        use crate::widgets::plot::EventRole;
+        // Staging events crowded into the first seconds of a long flight, the apogee far from them.
+        let mut g = group();
+        g.events[0] = EventMark::new(50.0, "Apogee").role(EventRole::Apogee);
+        for (x, name) in [(0.1, "Rail exit"), (1.0, "Burnout 1"), (1.05, "Separation 1"), (1.1, "Ignition 2"), (3.2, "Burnout 2"), (3.6, "Drogue")] {
+            g.events.push(EventMark::new(x, name).role(EventRole::Other));
+        }
+        let s = PlotState::new((0.0, 100.0));
+        let v = PlotView::new(&g, &s);
+        let l = Layout::new(Size::new(800.0, 500.0), &g, &s);
+        let tags = v.tag_boxes(&l);
+        let (members, chip) = tags.iter().find(|(e, _)| e.len() > 1).cloned().expect("the crowded events fold into a count chip");
+        let centre = Point::new(chip.x + chip.width / 2.0, chip.y + chip.height / 2.0);
+        // Its hover lights (and the tooltip lists, with their times) every event it holds, in time order.
+        assert_eq!(v.hot_events(&l, centre), members);
+        assert!(members.windows(2).all(|w| g.events[w[0]].x <= g.events[w[1]].x));
+        assert!(event_tip(&g, members[0]).contains(" s"));
+        // A click zooms to a range holding every one of them; Esc steps back to the full range.
+        let w = v.cluster_zoom(&l, centre).expect("a count chip zooms");
+        let mut zoom = s.clone();
+        zoom.update(PlotMessage::ZoomTo(w));
+        let (w0, w1) = zoom.window();
+        assert!(members.iter().all(|&i| g.events[i].x > w0 && g.events[i].x < w1), "{:?} not all in {:?}", members, zoom.window());
+        assert!(w1 - w0 < 50.0, "the zoom is narrow: {:?}", zoom.window());
+        zoom.update(PlotMessage::Back);
+        assert_eq!(zoom.window(), (0.0, 100.0));
+        // A single event's tag (the apogee) does not zoom.
+        let (_, apogee) = tags.iter().find(|(e, _)| e == &vec![0]).cloned().expect("the apogee keeps its own tag");
+        assert!(v.cluster_zoom(&l, Point::new(apogee.x + 3.0, apogee.y + 3.0)).is_none());
+        // Nor does a chip of events at one instant (a burnout, separation and ignition in one step): no zoom would part them.
+        let mut same = group();
+        same.events[0] = EventMark::new(50.0, "Apogee").role(EventRole::Apogee);
+        for name in ["Burnout 1", "Separation 1", "Ignition 2"] {
+            same.events.push(EventMark::new(2.16, name));
+        }
+        let v = PlotView::new(&same, &s);
+        let l = Layout::new(Size::new(800.0, 500.0), &same, &s);
+        let (members, chip) = v.tag_boxes(&l).into_iter().find(|(e, _)| e.len() > 1).expect("the three fold");
+        let centre = Point::new(chip.x + chip.width / 2.0, chip.y + chip.height / 2.0);
+        assert_eq!(v.hot_events(&l, centre), members);
+        assert!(v.cluster_zoom(&l, centre).is_none());
+    }
+
+    #[test]
+    fn a_cluster_window_keeps_a_margin_and_has_a_width_for_one_instant() {
+        let (a, b) = cluster_window([2.0, 4.0, 3.0].into_iter(), (0.0, 100.0));
+        assert!((a - 1.6).abs() < 1e-9 && (b - 4.4).abs() < 1e-9, "{a} {b}");
+        let (a, b) = cluster_window([5.0, 5.0].into_iter(), (0.0, 100.0));
+        assert!(a < 5.0 && b > 5.0 && (b - a - 2.8).abs() < 1e-9);
     }
 }

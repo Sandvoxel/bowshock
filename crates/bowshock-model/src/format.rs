@@ -399,6 +399,18 @@ mod tests {
     }
 
     #[test]
+    fn a_mount_reaching_out_of_its_tube_is_saved_and_loaded_where_it_is() {
+        let mut r = full_rocket();
+        let m = r.motor_mounts()[1];
+        let (tube_aft, length) = (r.part_span(m.parent).unwrap().1, r.part(m.parent).unwrap().kind.length());
+        r.move_internal(m.id, m.parent, length - 0.2 + 0.04).unwrap();
+        assert!((r.part_span(m.id).unwrap().1 - (tube_aft + 0.04)).abs() < 1e-9);
+        let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
+        assert_eq!(back, r);
+        assert_eq!(back.internal(m.id).unwrap().offset, r.internal(m.id).unwrap().offset);
+    }
+
+    #[test]
     fn default_rocket_round_trips() {
         let r = Rocket::default();
         assert_eq!(Rocket::from_bytes(&r.to_bytes()).unwrap(), r);

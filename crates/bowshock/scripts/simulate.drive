@@ -1,4 +1,4 @@
-# The Simulate screen: flights + conditions, events strip and linked plots, results, ground track, compare.
+# The Simulate screen: flights + conditions, the key-numbers strip, the Plots / Map / 3D / Table views, the summary, compare.
 # Run with the example rocket loaded:
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate.drive out/simulate
 viewport 1280x800
@@ -31,6 +31,46 @@ type escape
 click "Time to apogee"
 screenshot SimulateScreen-seek.png
 
+# Plot freedom: a second y axis (`+ right axis` on the hovered altitude plot), saved as a named view, then plotted against any
+# source (`Other…`).
+move (700, 380)
+click (776, 278)
+type "total"
+click "Total velocity"
+click (531, 171)
+type "Speed check"
+type enter
+screenshot SimulatePlots-right-axis.png
+click "Other…"
+type "dynamic"
+click "Dynamic pressure"
+screenshot SimulatePlots-x-source.png
+click "Flight profile"
+click "Time"
+
+# The other centre views: the map at full size, the phase table.
+click "Map"
+screenshot SimulateScreen-map.png
+click "Table"
+screenshot SimulateScreen-table.png
+
+# The 3D replay: the rocket on the pad at t = 0, then scrubbed half way (the slider in the playback bar), then the whole flight.
+click "3D"
+screenshot SimulateScreen-3d.png
+click (625, 742)
+screenshot SimulateScreen-3d-scrub.png
+click "Overview"
+screenshot SimulateScreen-3d-overview.png
+click "Follow"
+
+# Fold the Conditions drawer and the summary: the centre widens.
+click (15, 269)
+click (1257, 64)
+screenshot SimulateScreen-collapsed.png
+click (1266, 66)
+click (15, 269)
+click "Plots"
+
 # Run all four flights, then tick three of them (colours follow the tick order).
 click "Run all"
 click (17, 94)
@@ -39,6 +79,11 @@ click (17, 226)
 move (640, 300)
 move (650, 300)
 screenshot SimulateCompare-dark.png
+click "Table"
+screenshot SimulateCompare-table.png
+click "3D"
+screenshot SimulateCompare-3d.png
+click "Plots"
 
 # A flight's own conditions: pick Windy and change the wind; its result goes stale (ink-faint) until it is run again.
 click "Windy"
