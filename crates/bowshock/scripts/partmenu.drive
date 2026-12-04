@@ -10,12 +10,12 @@ screenshot viewport-menu.png
 click (1000, 100)
 screenshot closed.png
 move (857, 300)
-click right(857, 300)
+click right lane "Body tube"
 screenshot lanes-body-menu.png
 click "Rename"
 screenshot lanes-rename.png
 type "Fin can"
 type enter
 move (857, 600)
-click right(857, 600)
+click right lane "Fin can"
 screenshot lanes-tube-menu.png

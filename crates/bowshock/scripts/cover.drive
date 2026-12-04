@@ -15,5 +15,5 @@ click "Dark"
 click "Done"
 
 # Adding the first part (click = attach): the Cover is gone and the viewport shows the model on its sheet.
-click (79, 130)
+click tile "Nose cone"
 screenshot Cover-nose.png

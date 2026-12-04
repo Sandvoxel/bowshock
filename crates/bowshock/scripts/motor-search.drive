@@ -8,7 +8,7 @@
 viewport 1280x800
 
 # The parts bin's Motors tab: the motors of the mount's bore that are still made, ranked by the search text, and the chooser's button.
-click (23, 282)
+click rail "Motors"
 screenshot motors-bin.png
 click "Search motors"
 type "at j"

@@ -2,7 +2,7 @@
 viewport 1280x800
 scale 1
 click (119, 705)
-click (23, 104)
+click rail "Fins & guides"
 press (134, 178)
 move (300, 560)
 move (500, 400)

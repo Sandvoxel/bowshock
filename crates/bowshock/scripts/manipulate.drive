@@ -1,8 +1,8 @@
 # Direct manipulation: `cargo run -q -p bowshock -- drive crates/bowshock/scripts/manipulate.drive out/manipulate`
 viewport 1280x800
-click (78, 129)
-click (132, 129)
-click (187, 129)
+click tile "Nose cone"
+click tile "Body tube"
+click tile "Transition"
 # Hover the tube: it brightens and a label gives its name and size.
 move (689, 302)
 screenshot hover.png

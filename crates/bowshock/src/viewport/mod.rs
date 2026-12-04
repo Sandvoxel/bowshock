@@ -1049,14 +1049,14 @@ impl View {
         let choices: Vec<GridChoice> = GridStep::ALL.iter().map(|s| GridChoice(*s, units)).collect();
         let step = toolbar::flat_select(choices, GridChoice(GridStep(self.snap_step), units), |c| Message::Step(c.0));
         cells.push(
-            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(68)]
+            row![container(toolbar::icon(Glyph::Magnet, false)).padding([0.0, SPACE_2]), container(step).width(68).id(iced::widget::Id::new("snap-step"))]
                 .align_y(alignment::Vertical::Center)
                 .boxed(),
         );
         cells.push(toolbar::rule());
         let shells = [InsideView::Solid, InsideView::Cutaway, InsideView::XRay, InsideView::Exploded];
         let inside = toolbar::flat_select(shells, self.inside, Message::InsideView);
-        cells.push(tip::hover(container(inside).width(92).boxed(), "Shell view · keys 1 to 4"));
+        cells.push(tip::hover(container(inside).width(92).id(iced::widget::Id::new("shell-view")).boxed(), "Shell view · keys 1 to 4"));
         if self.inside == InsideView::Cutaway {
             cells.push(toolbar::rule());
             let (lo, hi) = Cut::SPAN_RANGE;

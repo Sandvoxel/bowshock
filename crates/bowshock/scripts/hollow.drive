@@ -10,20 +10,20 @@ move (756, 135)
 move (706, 150)
 release (706, 150)
 screenshot hollow-1-solid.png
-click (530, 70)
+click #shell-view
 click "Cutaway"
 screenshot hollow-2-cutaway.png
-click (530, 70)
+click #shell-view
 click "X-ray"
 screenshot hollow-3-xray.png
-click (530, 70)
+click #shell-view
 click "Solid"
 # Looking straight at the tail face (TAIL on the view cube).
 click (920, 130)
 screenshot hollow-4-tail.png
-click (530, 70)
+click #shell-view
 click "Cutaway"
 screenshot hollow-5-tail-cutaway.png
-click (530, 70)
+click #shell-view
 click "X-ray"
 screenshot hollow-6-tail-xray.png

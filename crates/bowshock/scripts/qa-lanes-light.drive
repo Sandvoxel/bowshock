@@ -7,7 +7,7 @@ click "Done"
 move (640, 400)
 click (923, 624)
 screenshot selected-fin.png
-click (22, 149)
+click rail "Internal"
 press (143, 224)
 move (170, 240)
 move (400, 420)

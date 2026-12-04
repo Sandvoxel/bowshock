@@ -7,8 +7,8 @@ viewport 1280x800
 move (640, 400)
 screenshot rest.png
 # Shift-click two bars in different lanes: brackets on each, one selection tag, the Inspector shows what they share.
-click (857, 300)
-click (874, 640)
+click lane "Body tube"
+click lane "Fins"
 screenshot lanes-two.png
 # A third bar joins.
 click (935, 300)

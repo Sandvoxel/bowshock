@@ -22,7 +22,7 @@ move (816, 247)
 release (816, 247)
 click "Undo"
 click "2D"
-press (132, 129)
+press tile "Body tube"
 move (300, 400)
 move (380, 320)
 move (372, 312)
@@ -48,7 +48,7 @@ screenshot light-fin-move-2d.png
 move (861, 284)
 release (861, 284)
 click "Undo"
-press (132, 129)
+press tile "Body tube"
 move (300, 400)
 move (380, 320)
 move (372, 312)

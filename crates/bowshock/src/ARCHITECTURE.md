@@ -47,7 +47,7 @@ analyze/solve.rs         Live state of a CFD solve (`Tracker`): units (Mach poin
 analyze/solve_view.rs    The solve on screen: headline, bar, the Cd(Mach) (or CN) curve filling in, the point in flight with its monitor trace, the points list; replaces the plots while a solve runs.
 analyze/solve_demo.rs    `BOWSHOCK_CFD_DEMO`: scripted solve events for screenshots (the driver cannot wait on a minutes-long real solve) and the screen-level tests. `flow3d-mid` / `flow3d-done` stream the committed finned 3D fixture (`BOWSHOCK_FLOW3_FIXTURE` overrides the file) as the flow of each point, two angles of attack per Mach node when done.
 analyze/flow_view.rs     The flow viewer, in the solve screen (the live picture) and as the `Flow field` view of a finished table. `State` (mode, scalar, grid, camera, Mach and angle steppers), the side view's screen transform `Xf`, canvas overlay (body, ticks, hover readout, wall Cp under it) and the Cd(Mach) picker. Two modes (`Mode`): `Side` (a meridian plane, drawn by `gpu.rs`) and `Scene` (a 3D scene, `gpu3.rs`). Files in `flow_view/`: `meridian.rs` (one cell layer of a `Field3` as a 2D quad mesh), `prepared.rs` (a meridian made ready: Mach, Cp, schlieren per cell, ranges, one vertex per node, the cell under the pointer), `map.rs` (colour maps), `gpu.rs` + `flow.wgsl` (the side view: a `shader` primitive per half-plane), `scene3.rs` (`Prepared3`: ranges, wall mesh, sheet builders, the plane through the axis), `gpu3.rs` + `scene3.wgsl` (the scene), `pick3.rs` (CPU ray picking for the hover), `scene_view.rs` (`SceneState`, the palette, the overlay canvas, orbit / pan / zoom), `axi.rs` (the 2D `Field` adapter). See "The flow viewer" below.
-widgets/                 shared widgets (read-only for screens; do not edit from a screen task); `modal.rs` (modal card + `scrim`), `unit_input/` (the unit field: `builder`, `logic`, `widget`, `cells`); the revamp set: `accordion.rs` (`Accordion` state + `Message`, `Section`: numbered heads, one open per key, remembered), `tip.rs` (`Tip`: hover tip drawn into a canvas `Frame` clamped in given bounds, or wrapped round a widget; `place`), `disclosure.rs` (`advanced`, `disclosure`, `Disclosed` state), `empty.rs` (`empty`: one message, one optional action), `info.rs` (`Infos` state + `Message`: the `i` popover), `issue_chip.rs` (`issue_chip`, `Issue<C>`: hover lists, click selects the cause)
+widgets/                 shared widgets (read-only for screens; do not edit from a screen task); `modal.rs` (modal card + `scrim`), `unit_input/` (the unit field: `builder`, `logic`, `widget`, `cells`); the revamp set: `accordion.rs` (`Accordion` state + `Message`, `Section`: numbered heads, one open per key, remembered), `tip.rs` (`Tip`: hover tip drawn into a canvas `Frame` clamped in given bounds, or wrapped round a widget; `place`), `disclosure.rs` (`advanced`, `disclosure`, `Disclosed` state), `empty.rs` (`empty`: one message, one optional action), `info.rs` (`Infos` state + `Message`: the `i` popover), `issue_chip.rs` (`issue_chip`, `Issue<C>`: hover lists, click selects the cause); `target.rs` (drive targets: `mark`, `id`, `over`, `KINDS`; see Drive targets)
 units.rs                 unit set (UnitSystem), all SI/display formatting (`readout`, `with_unit`, `bare`, `len`, `len_unit`, `num_scaled`, `with_unit_scaled`, `signed`), expression parsing
 ```
 
@@ -340,5 +340,22 @@ cargo run -q -p bowshock -- drive [--example] <script> [out-dir]
 
 `--example` loads the built-in example rocket (`assets/examples/hpr_l1_cert.bowshock`, kept in step with the model by
 `app::files::tests::example_is_current`; regenerate with `BOWSHOCK_WRITE_EXAMPLE=1 cargo test -p bowshock example_is_current`).
-Script syntax is in `drive.rs`; `scripts/shell.drive` exercises the chrome. A drive script cannot press shortcuts with
+Script syntax (including named targets) is in `drive.rs`; `scripts/shell.drive` exercises the chrome. A drive script cannot press shortcuts with
 modifiers, so click the top-bar buttons or use `--example`.
+
+### Drive targets
+
+A script presses a *name*, not a pixel, wherever text cannot say what a thing is. `widgets/target.rs` is the one mechanism: a target
+is a widget `Id` that the emulator finds the way it finds any widget (`click #id`), read only by the harness.
+
+* **Singleton**: wrap the widget with `target::mark(content, Id::new("shell-view"))` (or give a `container` the id). Current ones:
+  `#shell-view`, `#snap-step` (viewport toolbar), `#compare-menu`, `#export-menu` (Analyze triggers), `#inspector-more`,
+  `#inspector-pencil` (Inspector header), `#run-menu` (top-bar Run caret). Text fields keep their own ids (`#parts-search`).
+* **Family**: an id `kind:name` (`target::id(KIND, name)`), written in a script as `click tile "Nose cone"`; the kinds are listed in
+  `target::KINDS` and parsed by `drive.rs`. `tile` (parts-bin tiles and motor / preset rows, by the name of their hover tip), `rail` (the bin's category buttons), `lane` (Station Lanes bars).
+* **Canvas items** have no widget to carry an id. `target::over(canvas, |size| targets)` wraps one and reports a rectangle per item
+  from the same geometry the canvas draws (`Lanes::drive_targets`: a bar's name without its count, `#n` for the n-th of a name,
+  `:fore` / `:aft` for a resize edge, each at a spot that a press lands on that bar). A new canvas with named items does the same.
+
+Add a target when a new control has no text of its own; name it for what the user would call it, never for where it is. A target a
+screen does not show fails the instruction like a missing text does (`failed.png`).

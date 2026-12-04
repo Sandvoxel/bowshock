@@ -6,7 +6,7 @@ click (540, 596)
 click (1050, 62)
 screenshot click-title.png
 type enter
-click (1103, 62)
+click #inspector-pencil
 screenshot click-pencil.png
 type "Pipe"
 type enter

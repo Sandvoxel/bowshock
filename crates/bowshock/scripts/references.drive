@@ -4,7 +4,7 @@ viewport 1280x1100
 scale 1
 
 # Select the fin set in Station Lanes.
-click (922, 924)
+click lane "Fins"
 screenshot 01-fins.png
 
 # Height: type `0.5 * {` -- pick mode. The field gets the accent ring, the other numeric fields dashed accent outlines.
@@ -38,11 +38,11 @@ screenshot 07-circular.png
 # Click a part in Station Lanes during a pick: its value menu opens (Tip chord = 2 x {Body tube, ...}).
 click (1180, 343)
 type "2 * {"
-click (870, 896)
+click lane "Fins"
 screenshot 08-part-menu.png
 
 # Pick "Outer Ø" of the Body tube from the menu: it lands as a chip with the part's system colour.
-click (910, 947)
+click lane "H128W"
 screenshot 09-menu-picked.png
 type enter
 screenshot 10-part-formula.png
@@ -65,17 +65,17 @@ click (1224, 255)
 # Sweep length takes a value of the ballast, picked in Station Lanes (the menu slides back inside the window).
 click (1180, 357)
 type "0.5 * {"
-click (510, 1029)
+click lane "Ballast"
 screenshot 14-ballast-menu.png
 click (550, 1045)
 type enter
 screenshot 15-ballast-formula.png
 
 # Delete the ballast: the reference breaks. The chip turns red and struck through; the value is kept.
-click (510, 1029)
-click (1257, 62)
+click lane "Ballast"
+click #inspector-more
 click "Delete"
-click (922, 924)
+click lane "Fins"
 screenshot 16-broken.png
 click "Re-pick"
 screenshot 17-broken-chip.png

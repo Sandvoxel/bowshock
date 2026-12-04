@@ -1,17 +1,17 @@
 # Parts bin: `BOWSHOCK_PRESETS_DIR=/tmp/bs-presets cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/partsbin.drive out/partsbin`
 viewport 1280x800
 screenshot airframe.png
-click (22, 106)
+click rail "Fins & guides"
 screenshot fins.png
-click (22, 150)
+click rail "Internal"
 screenshot internal.png
-click (22, 194)
+click rail "Recovery"
 screenshot recovery.png
-click (22, 238)
+click rail "Mass"
 screenshot mass.png
-click (22, 282)
+click rail "Motors"
 screenshot motors.png
-click (22, 326)
+click rail "Presets"
 screenshot presets.png
 # Search spans every category.
 click (160, 88)
@@ -32,9 +32,9 @@ type backspace
 type backspace
 type backspace
 type backspace
-click (22, 194)
+click rail "Recovery"
 click (78, 129)
 screenshot added-chute.png
-click (22, 326)
+click rail "Presets"
 click (78, 129)
 screenshot added-preset.png

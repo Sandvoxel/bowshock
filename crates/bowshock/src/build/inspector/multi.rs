@@ -22,9 +22,8 @@ use crate::theme::{self, MONO, SANS_SEMIBOLD};
 use crate::tokens::{text as type_scale, SPACE_2};
 use crate::units::{Quantity, UnitSystem};
 use crate::widgets::accordion::Section;
-use crate::widgets::button::{button, icon_button, Weight};
+use crate::widgets::button::{button, Weight};
 use crate::widgets::field::{labeled, select};
-use crate::widgets::glyph::Mark;
 use crate::widgets::unit_input::{unit_input, State as InputState};
 
 /// How many silhouettes the header draws before `+N`.
@@ -276,7 +275,7 @@ fn header<'a>(ctx: &'a Ctx, ids: &[PartId], menu_open: bool) -> Element<'a, Mess
     }
     let silhouettes = row(cells).spacing(2).align_y(iced::Center);
     let title = text(format!("{} parts", ids.len())).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink);
-    let more: Element<'a, Message> = icon_button(Mark::Ellipsis, "More").on_press(Message::MenuOpen(!menu_open)).into();
+    let more: Element<'a, Message> = super::more_button(Message::MenuOpen(!menu_open));
     container(row![silhouettes, title, Space::new().width(Fill), more].spacing(SPACE_2).align_y(iced::Center))
         .padding([0.0, SPACE_2 + 2.0])
         .height(HEADER_H)

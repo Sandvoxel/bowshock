@@ -848,7 +848,7 @@ impl State {
         // Read only: the top bar's title is the one place the rocket is renamed.
         let title: Element<'a, Message> =
             text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).wrapping(text::Wrapping::None).boxed();
-        let more: Element<'a, Message> = icon_button(Mark::Ellipsis, "More").on_press(Message::MenuOpen(self.menu != Some(Selection::None))).into();
+        let more: Element<'a, Message> = more_button(Message::MenuOpen(self.menu != Some(Selection::None)));
         let header = container(
             row![
                 silhouette::rocket_silhouette(ctx.doc.rocket()),
@@ -963,7 +963,7 @@ impl State {
         if let Some(subtype) = subtype(rocket, id) {
             cells.push(container(subtype).width(SUBTYPE_W).boxed());
         }
-        cells.push(icon_button(Mark::Ellipsis, "More").on_press(Message::MenuOpen(self.menu != Some(Selection::Part(id)))).into());
+        cells.push(more_button(Message::MenuOpen(self.menu != Some(Selection::Part(id)))));
         container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_2 + 2.0]).height(HEADER_H).center_y(HEADER_H).boxed()
     }
 }
@@ -1013,5 +1013,11 @@ fn rename_title<'a>(name: Element<'a, Message>) -> Element<'a, Message> {
 
 /// The pencil beside a title: the visible way to start the rename.
 fn pencil<'a>() -> Element<'a, Message> {
-    icon_button(Mark::Pencil, "Rename").shortcut("F2").on_press(Message::StartRename).width(24).into()
+    let button = icon_button(Mark::Pencil, "Rename").shortcut("F2").on_press(Message::StartRename).width(24);
+    container(Element::from(button)).id(iced::widget::Id::new("inspector-pencil")).boxed()
+}
+
+/// The header's `…` button (drive target `#inspector-more`).
+pub(super) fn more_button<'a>(on_press: Message) -> Element<'a, Message> {
+    container(Element::from(icon_button(Mark::Ellipsis, "More").on_press(on_press))).id(iced::widget::Id::new("inspector-more")).boxed()
 }

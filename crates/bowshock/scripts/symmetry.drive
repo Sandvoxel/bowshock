@@ -12,7 +12,7 @@ move (800, 118)
 release (800, 118)
 click (916, 124)
 # Select the fin group in the Station Lanes, then copy B with the letter after the name.
-click (925, 824)
+click lane "Fins"
 click (1092, 62)
 screenshot sym-1-linked.png
 # Right-click a field: Unlink for this fin.

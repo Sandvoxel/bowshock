@@ -4,7 +4,7 @@ viewport 1280x760
 scale 1
 click "Solid"
 click "Cutaway"
-click (925, 583)
+click lane "Fins"
 screenshot builder-dark.png
 click "Prefs"
 click "Light"

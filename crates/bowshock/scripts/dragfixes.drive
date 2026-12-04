@@ -26,7 +26,7 @@ screenshot 1e-dark-undone.png
 
 # ---- 2. In the cutaway a press on an internal part picks that part (not the tube around it); it slides inside its parent
 # and, dragged past the end, into the next body part (a Ø42 mount does not fit the nose cone: refused).
-click (530, 70)
+click #shell-view
 click "Cutaway"
 press (800, 308)
 move (790, 308)
@@ -59,11 +59,11 @@ screenshot 3d-dark-undone.png
 
 # ---- 4. An internal part dragged in from the parts bin: the view goes to X-ray while it is over the viewport, the ghost sits
 # inside the body part under the cursor (a Ø76 ring fits; a motor mount does not fit the nose cone), and the view comes back.
-click (530, 70)
+click #shell-view
 click "Solid"
-click (22, 150)
-click (23, 150)
-press (134, 128)
+click rail "Internal"
+click rail "Internal"
+press tile "Centering ring"
 move (200, 300)
 move (600, 312)
 screenshot 4a-dark-bin-ring-over-bay.png
@@ -72,8 +72,8 @@ screenshot 4b-dark-bin-ring-over-booster.png
 release (820, 312)
 screenshot 4c-dark-bin-ring-dropped.png
 click "Undo"
-click (23, 150)
-press (246, 128)
+click rail "Internal"
+press tile "Coupler"
 move (200, 300)
 move (420, 312)
 screenshot 4d-dark-bin-mount-refused-nose.png
@@ -86,7 +86,7 @@ click "Undo"
 click "Prefs"
 click "Light"
 click "Done"
-click (530, 70)
+click #shell-view
 click "Solid"
 
 press (870, 278)
@@ -104,7 +104,7 @@ screenshot 1d-light-removed.png
 click "Undo"
 screenshot 1e-light-undone.png
 
-click (530, 70)
+click #shell-view
 click "Cutaway"
 press (800, 308)
 move (790, 308)
@@ -134,18 +134,18 @@ click "Undo"
 click "Undo"
 screenshot 3d-light-undone.png
 
-click (530, 70)
+click #shell-view
 click "Solid"
-click (23, 150)
-press (134, 128)
+click rail "Internal"
+press tile "Centering ring"
 move (200, 300)
 move (820, 312)
 screenshot 4a-light-bin-ring-over-booster.png
 release (820, 312)
 screenshot 4b-light-bin-ring-dropped.png
 click "Undo"
-click (23, 150)
-press (246, 128)
+click rail "Internal"
+press tile "Coupler"
 move (200, 300)
 move (420, 312)
 screenshot 4c-light-bin-mount-refused-nose.png
