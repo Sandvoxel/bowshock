@@ -8,9 +8,10 @@ scale 1
 click "2D"
 move (640, 300)
 screenshot 0-before.png
+click "SAVED"
 
 # ---- 1. Select the body tube and group it: Edit > Group. The shelf gains a tile, the Inspector shows the assembly panel.
-click (600, 314)
+click lane "Body tube"
 screenshot 1-tube-selected.png
 click "Edit"
 screenshot 1b-edit-menu.png
@@ -18,24 +19,25 @@ click "Group"
 screenshot 2-grouped.png
 
 # ---- 2. A double click on one of its parts opens that part alone, read-only, with the note.
-click (600, 314)
+click lane "Body tube"
 screenshot 3-part-alone.png
-click (600, 400)
+click (1000, 100)
 
 # ---- 3. A tile carried off the shelf: first in the air (the fragment as a small rocket at the cursor), then snapped by its fore end
 # to the node behind the nose cone. Letting go places an instance (one undo step, `Place Assembly 1`).
-press (160, 637)
+press (140, 740)
 move (200, 600)
-move (700, 250)
+move (546, 300)
 screenshot 4-tile-carried-free.png
-move (712, 316)
+move (546, 222)
 screenshot 5-tile-snapped.png
-release (712, 316)
+release (546, 222)
 screenshot 6-two-instances.png
 
 # ---- 4. Right-click a tile: Rename, Duplicate as new assembly, Delete (disabled while it is used, with the hint).
-move (160, 637)
-click right (160, 637)
+move (140, 740)
+screenshot 6b-shelf.png
+click right (140, 740)
 screenshot 7-tile-menu.png
 click "Rename"
 screenshot 8-tile-rename.png
@@ -45,17 +47,17 @@ screenshot 9-renamed.png
 
 # ---- 5. An instance picked up and carried over the shelf reads `Drop to save` (it goes back: already saved); over the rest of the bin
 # `Drop to delete`.
-move (640, 314)
-press (640, 314)
-move (630, 314)
+move (546, 400)
+press (546, 400)
+move (546, 380)
 move (400, 450)
-move (150, 637)
+move (140, 740)
 screenshot 10-drop-to-save.png
 move (150, 250)
 move (152, 252)
 screenshot 11-drop-to-delete.png
-move (150, 637)
-release (150, 637)
+move (140, 740)
+release (140, 740)
 screenshot 12-put-back.png
 
 # ---- 6. The light theme.
@@ -64,9 +66,10 @@ click "Preferences…"
 click "Appearance"
 click "Light"
 click "Done"
-move (160, 637)
-click right (160, 637)
+move (140, 740)
+screenshot 12b-shelf-light.png
+click right (140, 740)
 screenshot 13-light-tile-menu.png
 click (1000, 100)
-click (640, 314)
+click lane "Body tube"
 screenshot 14-light-instance.png

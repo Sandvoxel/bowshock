@@ -10,23 +10,27 @@ viewport 1280x800
 scale 1
 click "2D"
 move (640, 300)
+click "SAVED"
 
 # The body tube (with what it carries) and the nose cone, each grouped.
-click (600, 314)
+click lane "Body tube"
 click "Edit"
 click "Group"
-click (360, 314)
+click lane "Nose cone"
 click "Edit"
 click "Group"
+screenshot fill-0-grouped.png
 
 # Name them from their tiles: renaming a copy that came from the library writes the new name (version 2) back to the library.
-move (160, 500)
-click right (160, 500)
+move (140, 740)
+screenshot fill-0b-shelf.png
+click right (140, 740)
+screenshot fill-0c-menu.png
 click "Rename"
 type "Payload section"
 type enter
-move (160, 545)
-click right (160, 545)
+move (140, 700)
+click right (140, 700)
 click "Rename"
 type "Nose"
 type enter
