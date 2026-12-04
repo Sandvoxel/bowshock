@@ -16,6 +16,7 @@ click "Build"
 click (1180, 372)
 type "1"
 type enter
+click section "Material & finish"
 click "Birch plywood"
 click "Balsa"
 screenshot inspector-balsa.png
