@@ -7,11 +7,13 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use bowshock_model::{ConfigId, MotorMount, Rocket, Stage};
 use bowshock_motors::{Motor, MotorDb, FILE_ID_PREFIX};
 use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning};
 
+use crate::build::inspector::health::{self, Flight};
 use crate::widgets::gauge::GaugeState;
 
 /// Mach number of the builder's balance readout.
@@ -200,6 +202,12 @@ pub struct Physics {
     /// The health list of the rocket as a carried part would leave it (see [`show_warnings`](Self::show_warnings)), shown in
     /// place of `warnings` while the carry lasts.
     previewed: Option<Vec<Warning>>,
+    /// What the flight (default launch, whole stack) says is wrong: a fin set flutters, an ejection delay is off. Counted by
+    /// [`issues`](Physics::issues) beside `warnings`, and kept while a previewed list is shown.
+    flight_issues: Vec<Warning>,
+    /// The flight of the document at revision `flight_for`, which the Inspector's chips judge against.
+    flight: Option<Rc<Flight>>,
+    flight_for: Option<u64>,
     stages: Vec<Stage>,
     /// Margin of every configuration (whole stack, liftoff), in the document's order.
     config_margins: Vec<(ConfigId, Option<f64>)>,
@@ -238,6 +246,9 @@ impl Physics {
             burnout: Err(BridgeError::EmptyRocket),
             warnings: Vec::new(),
             previewed: None,
+            flight_issues: Vec::new(),
+            flight: None,
+            flight_for: None,
             stages: Vec::new(),
             config_margins: Vec::new(),
             gauge: GaugeState::new(0.0),
@@ -281,6 +292,7 @@ impl Physics {
         self.downloaded.insert(motor.id.clone());
         // A motor that was missing changes the balance and the warnings of the document already computed.
         self.computed_for = None;
+        self.flight_for = None;
         (self.motors.upsert(motor), note)
     }
 
@@ -295,6 +307,7 @@ impl Physics {
             .and_then(|dir| keep_as_eng(dir, &motor).err())
             .map(|e| format!("{}: thrust curve not kept for next time ({e})", motor.designation));
         self.computed_for = None;
+        self.flight_for = None;
         self.motors.upsert(motor);
         note
     }
@@ -328,6 +341,13 @@ impl Physics {
             }
             self.compute(rocket, stages);
             self.computed_for = Some((revision, self.phase));
+        }
+        if !geom_same || self.flight_for != Some(revision) {
+            if self.flight_for != Some(revision) {
+                self.flight = health::fly(rocket, &self.motors).map(Rc::new);
+                self.flight_for = Some(revision);
+            }
+            self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f)).unwrap_or_default();
         }
         self.cfd_plans = (1..=self.stages.len().max(1))
             .map(|stage| {
@@ -419,14 +439,19 @@ impl Physics {
         self.liftoff.as_ref().err()
     }
 
+    /// The flight of the document the health chips and the status strip judge against; `None` when the rocket cannot fly.
+    pub fn flight(&self) -> Option<Rc<Flight>> {
+        self.flight.clone()
+    }
+
     /// The health list of the active configuration, worst first within each topic, including `Ok` readings.
     pub fn warnings(&self) -> &[Warning] {
         self.previewed.as_deref().unwrap_or(&self.warnings)
     }
 
-    /// The warnings that are not mere `Ok` readings: what the status strip's chip counts.
+    /// The warnings that are not mere `Ok` readings, and what the flight flags: what the status strip's chip counts.
     pub fn issues(&self) -> impl Iterator<Item = &Warning> {
-        self.warnings().iter().filter(|w| w.level != Level::Ok)
+        self.warnings().iter().chain(&self.flight_issues).filter(|w| w.level != Level::Ok)
     }
 
     /// The worst level among [`issues`](Self::issues), `Ok` when there are none.

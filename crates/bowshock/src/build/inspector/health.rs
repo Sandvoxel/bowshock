@@ -4,11 +4,8 @@
 //! tested; the view turns it into a chip.
 //!
 //! The flutter and descent chips need a flight (the margin along it, the descent rate). It is flown with the default launch,
-//! cached for the document revision it was flown for and reflown only when the document changes, so a field that is scrubbed
-//! does not fly the rocket on every frame ([`FlightCache::needs_flight`] says when it is stale).
-
-use std::cell::RefCell;
-use std::rc::Rc;
+//! kept by [`Physics`](crate::app::physics::Physics) for the document revision it was flown for and reflown only when the document
+//! changes; the status strip counts its [`issues`] too.
 
 use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use bowshock_motors::MotorDb;
@@ -94,30 +91,47 @@ pub fn delay_tip(optimum: f64, set: f64, delays: Option<&[f64]>) -> DelayTip {
     DelayTip { optimum, chip, nearest, plugged_only: delays.is_some_and(<[f64]>::is_empty) }
 }
 
-/// The flight of the document at a revision, flown on demand.
-#[derive(Default)]
-pub struct FlightCache {
-    slot: RefCell<Option<(u64, Option<Rc<Flight>>)>>,
-}
-
-impl FlightCache {
-    /// The last flight flown, whatever revision it was for (what a scrubbed field keeps showing until it is released).
-    pub fn latest(&self) -> Option<Rc<Flight>> {
-        self.slot.borrow().as_ref().and_then(|(_, f)| f.clone())
-    }
-
-    /// Whether the cache holds a flight for `revision`.
-    pub fn needs_flight(&self, revision: u64) -> bool {
-        self.slot.borrow().as_ref().is_none_or(|(rev, _)| *rev != revision)
-    }
-
-    /// The flight for `revision`, flown now if the cache is for another revision.
-    pub fn get(&self, rocket: &Rocket, motors: &MotorDb, revision: u64) -> Option<Rc<Flight>> {
-        if self.needs_flight(revision) {
-            *self.slot.borrow_mut() = Some((revision, fly(rocket, motors).map(Rc::new)));
+/// What the flight says is wrong with the document, as health-list lines the status strip counts: a fin set whose flutter margin
+/// is below [`FLUTTER_MIN_MARGIN`] and an ejection delay more than [`DELAY_OK`] off the optimum (the last stage's, the one that
+/// fires at apogee). Each names the part to select. Numbers are in seconds and multiples so the text needs no units.
+pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight) -> Vec<Warning> {
+    let mut out = Vec::new();
+    let mut seen = Vec::new();
+    for stock in flight.flutter.iter().flat_map(|a| a.stocks.iter()) {
+        if seen.contains(&stock.source) {
+            continue;
         }
-        self.slot.borrow().as_ref().and_then(|(_, f)| f.clone())
+        seen.push(stock.source);
+        let Some(group) = flight.flutter.as_ref().and_then(|a| a.for_group(stock.source)) else { continue };
+        let margin = group.min_margin();
+        if !margin.is_finite() || margin >= FLUTTER_MIN_MARGIN {
+            continue;
+        }
+        let name = rocket.radial(stock.source).map_or_else(|| stock.name.clone(), |r| r.display_name());
+        let (level, verb) = if margin < 1.0 { (Level::Err, "flutters") } else { (Level::Warn, "has a thin flutter margin") };
+        let message = format!("{name} {verb}: {margin:.2}\u{00D7}, below {FLUTTER_MIN_MARGIN:.2}\u{00D7}");
+        out.push(Warning { level, message, part: Some(stock.source), field: None });
     }
+    let Some(optimum) = flight.optimum_delay else { return out };
+    let last = rocket.stages().len();
+    let config = rocket.active_configuration();
+    for mount in rocket.motor_mounts() {
+        let Some(slot) = config.slot(mount.id).filter(|s| !s.is_plugged() && s.delay.is_finite()) else { continue };
+        let Some(motor) = slot.motor.as_ref().and_then(|m| from_model::find_motor(motors, m)) else { continue };
+        if motor.delays.is_empty() || rocket.stage_of(mount.id).unwrap_or(1) != last {
+            continue;
+        }
+        let (severity, label) = delay_tip(optimum, slot.delay, Some(&motor.delays)).chip;
+        let level = match severity {
+            Severity::Err => Level::Err,
+            Severity::Warn => Level::Warn,
+            _ => continue,
+        };
+        let name = rocket.internal(mount.id).map_or_else(|| "Motor mount".to_string(), |p| p.display_name());
+        let message = format!("{name}: ejection delay {:.1} s is {label} (optimum {optimum:.1} s)", slot.delay);
+        out.push(Warning { level, message, part: Some(mount.id), field: None });
+    }
+    out
 }
 
 /// The flutter check of fin group `id`: `None` for anything that is not a fin or when there is no flight to judge against. The
@@ -335,18 +349,6 @@ mod tests {
         // A ring is not a mount.
         let ring = id_of(rocket, |p| matches!(p.kind, InternalKind::CenteringRing { .. }));
         assert!(motor(rocket, ring, ctx.physics.warnings()).is_empty());
-    }
-
-    #[test]
-    fn the_cache_flies_once_per_revision() {
-        let app = app();
-        let ctx = app.ctx();
-        let cache = FlightCache::default();
-        assert!(cache.needs_flight(7));
-        let a = cache.get(ctx.doc.rocket(), ctx.physics.motors(), 7).unwrap();
-        assert!(!cache.needs_flight(7) && cache.needs_flight(8));
-        let b = cache.get(ctx.doc.rocket(), ctx.physics.motors(), 7).unwrap();
-        assert!(Rc::ptr_eq(&a, &b));
     }
 }
 

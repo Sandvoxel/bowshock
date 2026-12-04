@@ -182,22 +182,22 @@
     },
     "series-1": {
       "$type": "color",
-      "$value": "#199e70",
-      "$description": "Chart categorical slot 1 (aqua). Fixed order, never cycled. Validated with slots 2–4: CVD ΔE ≥ 8.4 dark / 9.1 light."
+      "$value": "#2dbedc",
+      "$description": "Chart categorical slot 1 (cyan). Fixed order, never cycled. The four slots avoid the status and accent hues (accent, ok, warn, err, cp)."
     },
     "series-2": {
       "$type": "color",
-      "$value": "#c98500",
-      "$description": "Chart categorical slot 2 (yellow). Below 3:1 on light, so ship direct labels or a table."
+      "$value": "#6e8cff",
+      "$description": "Chart categorical slot 2 (blue)."
     },
     "series-3": {
       "$type": "color",
-      "$value": "#9085e9",
+      "$value": "#aa73f0",
       "$description": "Chart categorical slot 3 (violet)."
     },
     "series-4": {
       "$type": "color",
-      "$value": "#d55181",
+      "$value": "#e15fcd",
       "$description": "Chart categorical slot 4 (magenta). More than 4 series → fold into Other or use small multiples."
     }
   },

@@ -76,9 +76,9 @@ pub struct Palette {
     pub cut_face: Color,
     /// The inside of the airframe exposed by Cutaway, behind the internals.
     pub cut_interior: Color,
-    /// Chart categorical slot 1 (aqua). Fixed order, never cycled. Validated with slots 2–4: CVD ΔE ≥ 8.4 dark / 9.1 light.
+    /// Chart categorical slot 1 (cyan). Fixed order, never cycled. The four slots avoid the status and accent hues (accent, ok, warn, err, cp).
     pub series_1: Color,
-    /// Chart categorical slot 2 (yellow). Below 3:1 on light, so ship direct labels or a table.
+    /// Chart categorical slot 2 (blue).
     pub series_2: Color,
     /// Chart categorical slot 3 (violet).
     pub series_3: Color,
@@ -124,10 +124,10 @@ impl Palette {
     lane_avionics: Color::from_rgba8(44, 58, 34, 1.00),
     cut_face: Color::from_rgba8(135, 148, 165, 1.00),
     cut_interior: Color::from_rgba8(20, 25, 32, 1.00),
-    series_1: Color::from_rgba8(25, 158, 112, 1.00),
-    series_2: Color::from_rgba8(201, 133, 0, 1.00),
-    series_3: Color::from_rgba8(144, 133, 233, 1.00),
-    series_4: Color::from_rgba8(213, 81, 129, 1.00),
+    series_1: Color::from_rgba8(45, 190, 220, 1.00),
+    series_2: Color::from_rgba8(110, 140, 255, 1.00),
+    series_3: Color::from_rgba8(170, 115, 240, 1.00),
+    series_4: Color::from_rgba8(225, 95, 205, 1.00),
     };
     pub const LIGHT: Palette = Palette {
     bg_000: Color::from_rgba8(233, 237, 242, 1.00),
@@ -151,25 +151,25 @@ impl Palette {
     axis_x: Color::from_rgba8(192, 57, 43, 1.00),
     axis_y: Color::from_rgba8(46, 125, 50, 1.00),
     axis_z: Color::from_rgba8(31, 95, 191, 1.00),
-    grid_minor: Color::from_rgba8(221, 226, 232, 1.00),
-    grid_major: Color::from_rgba8(205, 212, 220, 1.00),
-    part_body: Color::from_rgba8(185, 194, 205, 1.00),
-    part_fin: Color::from_rgba8(143, 160, 180, 1.00),
+    grid_minor: Color::from_rgba8(185, 193, 204, 1.00),
+    grid_major: Color::from_rgba8(142, 153, 167, 1.00),
+    part_body: Color::from_rgba8(132, 143, 158, 1.00),
+    part_fin: Color::from_rgba8(112, 132, 158, 1.00),
     sys_aero: Color::from_rgba8(17, 128, 122, 1.00),
     sys_propulsion: Color::from_rgba8(163, 52, 143, 1.00),
     sys_recovery: Color::from_rgba8(90, 69, 214, 1.00),
     sys_avionics: Color::from_rgba8(77, 125, 22, 1.00),
-    lane_structure: Color::from_rgba8(213, 219, 226, 1.00),
-    lane_aero: Color::from_rgba8(211, 236, 234, 1.00),
-    lane_propulsion: Color::from_rgba8(241, 216, 236, 1.00),
-    lane_recovery: Color::from_rgba8(227, 222, 250, 1.00),
-    lane_avionics: Color::from_rgba8(225, 237, 210, 1.00),
+    lane_structure: Color::from_rgba8(196, 204, 214, 1.00),
+    lane_aero: Color::from_rgba8(190, 226, 223, 1.00),
+    lane_propulsion: Color::from_rgba8(234, 196, 226, 1.00),
+    lane_recovery: Color::from_rgba8(214, 207, 246, 1.00),
+    lane_avionics: Color::from_rgba8(208, 228, 184, 1.00),
     cut_face: Color::from_rgba8(107, 119, 135, 1.00),
     cut_interior: Color::from_rgba8(223, 228, 234, 1.00),
-    series_1: Color::from_rgba8(27, 175, 122, 1.00),
-    series_2: Color::from_rgba8(237, 161, 0, 1.00),
-    series_3: Color::from_rgba8(98, 80, 214, 1.00),
-    series_4: Color::from_rgba8(232, 123, 164, 1.00),
+    series_1: Color::from_rgba8(0, 128, 160, 1.00),
+    series_2: Color::from_rgba8(70, 110, 235, 1.00),
+    series_3: Color::from_rgba8(130, 80, 215, 1.00),
+    series_4: Color::from_rgba8(190, 40, 160, 1.00),
     };
 }
 

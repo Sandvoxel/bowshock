@@ -107,22 +107,22 @@
     },
     "grid-minor": {
       "$type": "color",
-      "$value": "#dde2e8",
+      "$value": "#b9c1cc",
       "$description": "Viewport minor grid on bg-000."
     },
     "grid-major": {
       "$type": "color",
-      "$value": "#cdd4dc",
+      "$value": "#8e99a7",
       "$description": "Viewport major grid lines and the rocket axis centreline."
     },
     "part-body": {
       "$type": "color",
-      "$value": "#b9c2cd",
+      "$value": "#848f9e",
       "$description": "Structure system colour, and the default airframe shading base in the viewport (nose, tubes, rings, bulkheads)."
     },
     "part-fin": {
       "$type": "color",
-      "$value": "#8fa0b4",
+      "$value": "#70849e",
       "$description": "Default fin / flat-plate shading base in Solid view."
     },
     "sys-aero": {
@@ -147,27 +147,27 @@
     },
     "lane-structure": {
       "$type": "color",
-      "$value": "#d5dbe2",
+      "$value": "#c4ccd6",
       "$description": "Station Lanes: Structure bar fill. Text on it is ink."
     },
     "lane-aero": {
       "$type": "color",
-      "$value": "#d3ecea",
+      "$value": "#bee2df",
       "$description": "Station Lanes: Aero bar fill."
     },
     "lane-propulsion": {
       "$type": "color",
-      "$value": "#f1d8ec",
+      "$value": "#eac4e2",
       "$description": "Station Lanes: Propulsion bar fill."
     },
     "lane-recovery": {
       "$type": "color",
-      "$value": "#e3defa",
+      "$value": "#d6cff6",
       "$description": "Station Lanes: Recovery bar fill."
     },
     "lane-avionics": {
       "$type": "color",
-      "$value": "#e1edd2",
+      "$value": "#d0e4b8",
       "$description": "Station Lanes: Avionics & payload bar fill."
     },
     "cut-face": {
@@ -182,22 +182,22 @@
     },
     "series-1": {
       "$type": "color",
-      "$value": "#1baf7a",
-      "$description": "Chart categorical slot 1 (aqua). Fixed order, never cycled. Validated with slots 2–4: CVD ΔE ≥ 8.4 dark / 9.1 light."
+      "$value": "#0080a0",
+      "$description": "Chart categorical slot 1 (cyan). Fixed order, never cycled. The four slots avoid the status and accent hues (accent, ok, warn, err, cp)."
     },
     "series-2": {
       "$type": "color",
-      "$value": "#eda100",
-      "$description": "Chart categorical slot 2 (yellow). Below 3:1 on light, so ship direct labels or a table."
+      "$value": "#466eeb",
+      "$description": "Chart categorical slot 2 (blue)."
     },
     "series-3": {
       "$type": "color",
-      "$value": "#6250d6",
+      "$value": "#8250d7",
       "$description": "Chart categorical slot 3 (violet)."
     },
     "series-4": {
       "$type": "color",
-      "$value": "#e87ba4",
+      "$value": "#be28a0",
       "$description": "Chart categorical slot 4 (magenta). More than 4 series → fold into Other or use small multiples."
     }
   },

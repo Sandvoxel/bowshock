@@ -256,10 +256,6 @@ pub struct State {
     rejoin_picking: Option<PartId>,
     /// The dimension that was last limited, and why (shown under its field).
     limit: Option<(PartId, Dim, &'static str)>,
-    /// A field is being scrubbed: the flight behind the health chips is not reflown until it ends.
-    scrubbing: bool,
-    /// The flight the health chips judge against.
-    flight: health::FlightCache,
 }
 
 impl State {
@@ -318,9 +314,6 @@ impl State {
                 multi::update(ctx, message);
             }
             return Task::none();
-        }
-        if !matches!(message, Message::Edit(_, _, true)) {
-            self.scrubbing = false;
         }
         // The unlink menu, a pending count change and the rejoin picker belong to the interaction that opened them.
         if !matches!(message, Message::FieldMenu(_)) {
@@ -486,12 +479,10 @@ impl State {
                 ctx.doc.edit("Set joint separation", |r| r.set_joint_separation(aft, event));
             }
             Message::Charge(id, change, live) => {
-                self.scrubbing = live;
                 ejection::edit(ctx, id, change, live);
             }
             Message::OpenGroundTests => return Task::done(app::Message::GroundTests(ground_tests::Message::Show)),
             Message::Vent(id, change, live) => {
-                self.scrubbing = live;
                 let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));
                 if live {
                     ctx.doc.edit_merging(change.undo_label(), &format!("vent:{id}:{}", change.key()), apply);
@@ -520,7 +511,6 @@ impl State {
 
     /// A numeric field changed.
     fn edit_field(&mut self, ctx: &mut Ctx, field: Field, value: f64, live: bool) {
-        self.scrubbing = live;
         let label = field.undo_label();
         match ctx.selection {
             Selection::Part(id) => {
@@ -937,14 +927,9 @@ impl State {
         (self.part_header(ctx, id), sections, bar)
     }
 
-    /// The flight the health chips judge against, flown now unless a field is being scrubbed.
+    /// The flight the health chips judge against (the one the physics cache holds for this revision).
     fn flight_for(&self, ctx: &Ctx) -> Option<std::rc::Rc<health::Flight>> {
-        if self.scrubbing {
-            if let Some(stale) = self.flight.latest() {
-                return Some(stale);
-            }
-        }
-        self.flight.get(ctx.doc.rocket(), ctx.physics.motors(), ctx.doc.revision())
+        ctx.physics.flight()
     }
 
     fn part_header<'a>(&'a self, ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
