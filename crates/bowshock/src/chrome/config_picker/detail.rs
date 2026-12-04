@@ -9,7 +9,7 @@ use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{Background, Center, Element, Fill, Theme, Widget};
 
 use super::quick::Quick;
-use super::{coarse, fine, number, symbol, Choice, Message, Picker, MAX_PINS};
+use super::{coarse, fine, number, rail_speed, symbol, Choice, Message, Picker, MAX_PINS};
 use crate::app::ui::label;
 use crate::app::Ctx;
 use crate::build::inspector::drill::{Limit, Tool};
@@ -191,7 +191,7 @@ fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
             vec![
                 kv("Apogee", value(with(coarse(q.apogee, Quantity::Altitude, units), Quantity::Altitude))),
                 kv("Max velocity", value(with(coarse(q.max_velocity, Quantity::Velocity, units), Quantity::Velocity))),
-                kv("Rail exit", with_chip(with(coarse(q.rail_exit, Quantity::Velocity, units), Quantity::Velocity), rail_chip(q.rail_exit))),
+                kv("Rail exit", with_chip(with(rail_speed(q.rail_exit, units), Quantity::Velocity), rail_chip(q.rail_exit))),
                 kv("Off the rail", with_chip(format!("{} cal", number(q.stability, 1)), margin_chip(ctx, q.stability))),
             ]
         }
@@ -378,7 +378,7 @@ pub(super) fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
         };
         quick("Apogee", Quantity::Altitude, &|q| coarse(q.apogee, Quantity::Altitude, units));
         quick("Max velocity", Quantity::Velocity, &|q| coarse(q.max_velocity, Quantity::Velocity, units));
-        quick("Rail exit", Quantity::Velocity, &|q| coarse(q.rail_exit, Quantity::Velocity, units));
+        quick("Rail exit", Quantity::Velocity, &|q| rail_speed(q.rail_exit, units));
         quick("Off the rail", Quantity::Calibers, &|q| number(q.stability, 1));
         quick("Optimum delay", Quantity::Time, &|q| if q.optimum_delay.is_finite() { number(q.optimum_delay, 1) } else { "—".to_string() });
     } else if let Some(info) = db[motors[0]].thrustcurve.as_ref() {

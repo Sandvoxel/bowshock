@@ -1191,6 +1191,19 @@ fn coarse(value: f64, quantity: Quantity, units: UnitSystem) -> String {
     number(shown, decimals)
 }
 
+/// A rail exit speed as [`coarse`] shows it, but with one decimal within 1 m/s of
+/// [`MIN_RAIL_EXIT`](crate::simulate::flight::MIN_RAIL_EXIT), rounded down under it, so a speed just short of the minimum never
+/// reads as the minimum (14.96 shows 14.9, not 15.0).
+fn rail_speed(value: f64, units: UnitSystem) -> String {
+    let min = crate::simulate::flight::MIN_RAIL_EXIT;
+    if (value - min).abs() < 1.0 {
+        let shown = Quantity::Velocity.unit_for(units).from_si(value);
+        number(if value < min { (shown * 10.0).floor() / 10.0 } else { shown }, 1)
+    } else {
+        coarse(value, Quantity::Velocity, units)
+    }
+}
+
 /// Like [`coarse`], three significant figures: for the smaller numbers (burn time, masses, calibers, delays).
 fn fine(value: f64, quantity: Quantity, units: UnitSystem) -> String {
     let shown = quantity.unit_for(units).from_si(value);

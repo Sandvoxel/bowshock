@@ -9,7 +9,7 @@ use iced::widget::{button, column, container, mouse_area, row, scrollable, text,
 use iced::{Background, Center, Element, Fill, Length, Theme, Widget};
 
 use super::{
-    coarse, err_text, number, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID,
+    coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID,
 };
 use crate::app::physics::MotorOrigin;
 use crate::app::Ctx;
@@ -25,8 +25,8 @@ const W_THRUST: f32 = 52.0;
 const W_BURN: f32 = 50.0;
 const W_DELAYS: f32 = 46.0;
 const W_APOGEE: f32 = 58.0;
-const W_RAIL: f32 = 58.0;
-const W_STAB: f32 = 62.0;
+const W_RAIL: f32 = 76.0;
+const W_STAB: f32 = 72.0;
 /// Width of the three performance columns together (where a row that does not fit gives its reason).
 const W_PERF: f32 = W_APOGEE + W_RAIL + W_STAB;
 /// Table text sizes: designations, numbers, the second line and the column heads.
@@ -264,9 +264,9 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
         Some(None) => container(text("—").font(MONO).size(NUM_SIZE).style(theme::faint)).width(W_PERF).boxed(),
         Some(Some(q)) => {
             let apogee = cell(format!("{} {}", coarse(q.apogee, Quantity::Altitude, units), symbol(Quantity::Altitude, units)), W_APOGEE, false);
-            let speed = format!("{} {}", coarse(q.rail_exit, Quantity::Velocity, units), symbol(Quantity::Velocity, units));
+            let speed = format!("{} {}", rail_speed(q.rail_exit, units), symbol(Quantity::Velocity, units));
             let rail: Element<'a, Message> = if q.rail_exit <= 0.0 {
-                chip("off rail?".to_string(), err)
+                chip("no exit".to_string(), err)
             } else if q.rail_exit < MIN_RAIL_EXIT {
                 chip(speed, warn)
             } else {
