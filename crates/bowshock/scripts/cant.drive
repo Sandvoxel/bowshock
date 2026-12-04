@@ -31,6 +31,6 @@ click (1175, 763)
 type "3"
 type enter
 click "Simulate"
-click "Run selected"
+click "Run"
 click "Roll"
 screenshot cant-3-simulate-roll.png

@@ -52,7 +52,7 @@ screenshot dispersion.png
 click "Aerodynamics"
 move (500, 300)
 move (502, 302)
-click "Table view"
+click "Table"
 screenshot table.png
 click "Plots"
 screenshot back-to-plots.png
@@ -64,7 +64,7 @@ click "New configuration…"
 click #motor-search
 type "I284"
 click "I284W"
-click "Add configuration"
+click "Use motor"
 move (500, 300)
 move (502, 302)
 screenshot compare-aero.png

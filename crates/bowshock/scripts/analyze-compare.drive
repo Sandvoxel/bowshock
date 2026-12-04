@@ -24,9 +24,9 @@ screenshot drag-file-dark.png
 
 # The menu, then the other built-in method.
 click "Aerodynamics"
-click "Compare ▾"
+click (50, 400)
 screenshot menu.png
-click "Compare with Barrowman"
+click "With Barrowman"
 move (700, 300)
 move (702, 302)
 screenshot aero-method-dark.png
@@ -38,6 +38,6 @@ click "Done"
 move (700, 300)
 move (702, 302)
 screenshot aero-method-light.png
-click "Compare ▾"
+click (50, 400)
 click "Clear comparison"
 screenshot cleared-light.png

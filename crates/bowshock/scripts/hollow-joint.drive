@@ -5,10 +5,13 @@ scale 3
 click "Prefs"
 click "Light"
 click "Done"
+click (530, 70)
 click "Cutaway"
 screenshot hollowj-1-cutaway-light.png
+click (530, 70)
 click "X-ray"
 screenshot hollowj-2-xray-light.png
+click (530, 70)
 click "Solid"
 press (906, 118)
 move (856, 118)
@@ -17,5 +20,6 @@ move (756, 135)
 move (706, 150)
 release (706, 150)
 screenshot hollowj-3-aft-light.png
+click (530, 70)
 click "Exploded"
 screenshot hollowj-4-exploded-light.png
