@@ -256,7 +256,8 @@ impl App {
     /// Station Lanes follow the viewport's camera.
     fn after_update(&mut self) {
         let ctx = &mut self.ctx;
-        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units);
+        let live = ctx.doc.editing_live();
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, live);
         let reloaded = std::mem::take(&mut ctx.reloaded);
         if reloaded {
             ctx.physics.snap_gauge();
