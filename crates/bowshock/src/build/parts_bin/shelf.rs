@@ -32,7 +32,7 @@ use crate::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::widgets::button::{button as kit_button, Weight};
 use crate::widgets::dashed;
 use crate::widgets::field::chevron;
-use crate::widgets::tip;
+use crate::widgets::{target, tip};
 
 /// The modifier of the group shortcut as the menu bar writes it (`chrome/menu_bar.rs`, `MOD`).
 const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
@@ -481,11 +481,20 @@ impl State {
         if renaming.is_some() {
             return ruled;
         }
-        let (menu, enter, leave) = match side {
-            Side::Rocket => (Message::TileMenu(id.clone()), Message::TileEnter(id.clone()), Message::TileLeave(id.clone())),
-            Side::Library => (Message::LibraryTileMenu(id.clone()), Message::LibraryTileEnter(id.clone()), Message::LibraryTileLeave(id.clone())),
+        let (menu, enter, leave, kind) = match side {
+            Side::Rocket => (Message::TileMenu(id.clone()), Message::TileEnter(id.clone()), Message::TileLeave(id.clone()), target::SHELF),
+            Side::Library => {
+                (Message::LibraryTileMenu(id.clone()), Message::LibraryTileEnter(id.clone()), Message::LibraryTileLeave(id.clone()), target::LIBRARY)
+            }
         };
-        mouse_area(ruled).on_press(Message::TilePress(id)).on_right_press(menu).on_enter(enter).on_exit(leave).interaction(mouse::Interaction::Grab).boxed()
+        let tile = mouse_area(ruled)
+            .on_press(Message::TilePress(id))
+            .on_right_press(menu)
+            .on_enter(enter)
+            .on_exit(leave)
+            .interaction(mouse::Interaction::Grab)
+            .boxed();
+        target::mark(tile, target::id(kind, &def.name))
     }
 
     /// How many assemblies the shelf holds: this rocket's and the library's.
