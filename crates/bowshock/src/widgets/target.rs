@@ -23,9 +23,11 @@ pub const TILE: &str = "tile";
 pub const RAIL: &str = "rail";
 /// A bar of Station Lanes (the part's name, or the motor's; `lane "Body tube" 2` is the second of that name).
 pub const LANE: &str = "lane";
+/// An accordion section's head, by its title as written (`section "Geometry"`).
+pub const SECTION: &str = "section";
 
 /// The kinds `drive.rs` accepts in `click <kind> "<name>"`.
-pub const KINDS: [&str; 3] = [TILE, RAIL, LANE];
+pub const KINDS: [&str; 4] = [TILE, RAIL, LANE, SECTION];
 
 /// The id of the `name` of a family `kind`.
 pub fn id(kind: &str, name: &str) -> Id {
