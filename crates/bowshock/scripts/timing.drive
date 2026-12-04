@@ -1,3 +1,4 @@
+# env: BOWSHOCK_EXAMPLE=two_stage
 # Staging and recovery timing per configuration: `BOWSHOCK_EXAMPLE=two_stage cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/timing.drive out/timing`
 # The separation inspector (Separates on / Ignites on with each trigger kind, the sequence and the long-coast chip), the
 # configuration menu with ballast, and a parachute's per-configuration deployment.
@@ -5,10 +6,10 @@ viewport 1280x800
 move (640, 400)
 click "2D"
 # Select the separation: the default timing (burnout, then ignition on separation).
-click (690, 300)
+click (546, 469)
 screenshot timing-1-default.png
 # Open the "Ignites on" select: Separation, burnout, time from launch, altitude.
-click (1175, 447)
+click (1180, 473)
 screenshot timing-2-ignites-menu.png
 click "Time from launch"
 screenshot timing-3-ignition-time.png
@@ -18,7 +19,7 @@ type "6"
 type enter
 screenshot timing-4-long-coast.png
 # "Separates on": burnout, time from launch, altitude.
-click (1175, 315)
+click (1180, 307)
 screenshot timing-5-separates-menu.png
 click "Altitude"
 screenshot timing-6-separation-altitude.png

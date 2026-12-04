@@ -5,9 +5,10 @@ click "Simulate"
 click "Custom"
 click "FAR (Mojave, CA)"
 # The wind profile's Edit, by position: the text "Edit" is also the top bar's Edit menu.
-click (240, 483)
+click (240, 406)
 click "Power law"
 screenshot wind-profile.png
-click "Hide"
+click "Done"
+click "Launch"
 click "Air start"
 screenshot air-start.png
