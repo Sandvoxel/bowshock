@@ -32,13 +32,12 @@ pub fn allowed_on_member(message: &Message) -> bool {
     matches!(
         message,
         Message::Noop
-            | Message::NotesOpen(_)
-            | Message::FilletOpen(_)
+            | Message::Section(_)
+            | Message::Disclose(_)
             | Message::MenuOpen(_)
             | Message::Dependants(_)
             | Message::Jump(_)
             | Message::SelectPart(_)
-            | Message::SelectSeparation(_)
             | Message::StartRename
             | Message::RenameInput(_)
             | Message::RenameCommit
@@ -51,8 +50,6 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::RocketName(_)
             | Message::RocketDesigner(_)
             | Message::Band(..)
-            | Message::BallastMass(_)
-            | Message::BallastStation(_)
             | Message::StageOn(..)
             | Message::TiltLockout(..)
             | Message::SeparationJoint(..)

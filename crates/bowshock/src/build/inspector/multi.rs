@@ -21,8 +21,9 @@ use crate::app::{refs, ui, Ctx};
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
 use crate::tokens::{text as type_scale, SPACE_2};
 use crate::units::{Quantity, UnitSystem};
+use crate::widgets::accordion::Section;
 use crate::widgets::button::{button, icon_button, Weight};
-use crate::widgets::field::{labeled, section, select};
+use crate::widgets::field::{labeled, select};
 use crate::widgets::glyph::Mark;
 use crate::widgets::unit_input::{unit_input, State as InputState};
 
@@ -262,9 +263,9 @@ fn field<'a>(units: &UnitSystem, label: &'a str, value: Shared<f64>, quantity: Q
 }
 
 /// The header, and the sections of the shared fields.
-pub fn view<'a>(ctx: &'a Ctx, menu_open: bool) -> (Element<'a, Message>, Vec<Element<'a, Message>>) {
+pub fn view<'a>(ctx: &'a Ctx, state: &'a super::State, menu_open: bool) -> (Element<'a, Message>, Vec<Element<'a, Message>>) {
     let ids = ctx.selected_parts();
-    (header(ctx, &ids, menu_open), sections(ctx, &ids))
+    (header(ctx, &ids, menu_open), sections(ctx, state, &ids))
 }
 
 fn header<'a>(ctx: &'a Ctx, ids: &[PartId], menu_open: bool) -> Element<'a, Message> {
@@ -283,19 +284,20 @@ fn header<'a>(ctx: &'a Ctx, ids: &[PartId], menu_open: bool) -> Element<'a, Mess
         .boxed()
 }
 
-fn sections<'a>(ctx: &'a Ctx, ids: &[PartId]) -> Vec<Element<'a, Message>> {
+fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<Element<'a, Message>> {
     let rocket = ctx.doc.rocket();
     let units = &ctx.units;
-    let mut out: Vec<Element<'a, Message>> = Vec::new();
+    let mut out: Vec<Section<'a, Message>> = Vec::new();
 
     let geometry: Vec<Element<'a, Message>> =
         shared_dims(rocket, ids, &GEOMETRY_DIMS).into_iter().map(|f| field(units, f.label, f.value, f.quantity, Field::Dim(f.dim))).collect();
-    out.push(section(1, "Geometry", false, if geometry.is_empty() { vec![none_shared()] } else { geometry }));
+    let geometry = if geometry.is_empty() { vec![none_shared()] } else { geometry };
+    out.push(Section::new("geometry", "Geometry", "", move || geometry));
 
     let position: Vec<Element<'a, Message>> =
         shared_dims(rocket, ids, &POSITION_DIMS).into_iter().map(|f| field(units, f.label, f.value, f.quantity, Field::Dim(f.dim))).collect();
     if !position.is_empty() {
-        out.push(section(2, "Position", true, position));
+        out.push(Section::new("position", "Position", "", move || position));
     }
 
     let mut material: Vec<Element<'a, Message>> = Vec::new();
@@ -308,7 +310,7 @@ fn sections<'a>(ctx: &'a Ctx, ids: &[PartId]) -> Vec<Element<'a, Message>> {
         material.push(labeled("Finish", select_of(options, shared.value(), Message::Finish)));
     }
     if !material.is_empty() {
-        out.push(section(3, "Material & finish", true, material));
+        out.push(Section::new("material", "Material & finish", "", move || material));
     }
 
     if let Some(row) = mass_row(rocket, ids) {
@@ -327,9 +329,10 @@ fn sections<'a>(ctx: &'a Ctx, ids: &[PartId]) -> Vec<Element<'a, Message>> {
         } else {
             mass.push(labeled("Override", button("Override all…", Weight::Ghost).on_press(Message::StartOverride(Field::MassOverride)).into()));
         }
-        out.push(section(4, "Mass", true, mass));
+        let total = ui::with_unit(row.total, Quantity::Mass, ctx.units);
+        out.push(Section::new("mass", "Mass", total, move || mass));
     }
-    out
+    vec![state.accordion.view("multi", Some("geometry"), out, Message::Section)]
 }
 
 fn none_shared<'a>() -> Element<'a, Message> {

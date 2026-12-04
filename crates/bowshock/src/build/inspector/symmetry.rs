@@ -17,7 +17,7 @@ use super::silhouette;
 use super::{Message, State};
 use crate::app::Ctx;
 use crate::theme::{self, MONO};
-use crate::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use crate::tokens::{text as type_scale, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use crate::units::Quantity;
 use crate::widgets::button::{button, Weight};
 use crate::widgets::unit_input::State as InputState;
@@ -121,28 +121,18 @@ pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a,
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     let candidates = rocket.rejoin_candidates(id);
     if r.count > 1 {
-        let copy = ctx.symmetry.copy_in(rocket, id);
         let overrides = r.overrides.len();
         let (label, color): (String, fn(&crate::tokens::Tokens) -> iced::Color) =
             if overrides > 0 { (format!("LINKED ×{} · {overrides} OVR", r.count), |t| t.warn) } else { (format!("LINKED ×{}", r.count), |t| t.accent) };
         let glyph = silhouette::link(11.0, color);
-        let mut buttons: Vec<Element<'a, Message>> = Vec::new();
-        if r.overridden_fields(copy).is_empty() {
-            buttons.push(button("Detach", Weight::Secondary).small().on_press(Message::Detach).into());
-        } else {
-            // The kit swaps Detach for Relink while this copy has unlinked fields.
-            buttons.push(button("Relink", Weight::Secondary).small().on_press(Message::RelinkAll).into());
-        }
-        buttons.push(button("Split all", Weight::Secondary).small().on_press(Message::SplitAll).into());
-        let buttons = row(buttons).spacing(SPACE_1 + 2.0);
         if overrides > 0 {
-            // The longer tag leaves no room beside the actions: they drop to their own line.
-            rows.push(tag(label, Some(glyph), color));
-            rows.push(buttons.boxed());
-        } else {
+            // The kit swaps Detach for Relink while this copy has unlinked fields; Detach and Split all are in the header's menu.
+            let relink = button("Relink", Weight::Secondary).small().on_press(Message::RelinkAll);
             rows.push(
-                row(vec![tag(label, Some(glyph), color), Space::new().width(Fill).boxed(), buttons.boxed()]).spacing(SPACE_2).align_y(iced::Center).boxed(),
+                row(vec![tag(label, Some(glyph), color), Space::new().width(Fill).boxed(), relink.into()]).spacing(SPACE_2).align_y(iced::Center).boxed(),
             );
+        } else {
+            rows.push(tag(label, Some(glyph), color));
         }
     } else if r.kind.is_fin() || !candidates.is_empty() {
         let mut rejoin = button("Rejoin group", Weight::Secondary).small();
