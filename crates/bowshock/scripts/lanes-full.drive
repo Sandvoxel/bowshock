@@ -5,6 +5,6 @@ click "2D"
 move (640, 300)
 screenshot before.png
 # Double-click the fin bar: the viewport turns square-on and frames the fins.
-click (923, 624)
-click (923, 624)
+click lane "Fins"
+click lane "Fins"
 screenshot fins.png

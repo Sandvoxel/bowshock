@@ -144,8 +144,9 @@ fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     if !caret_wanted {
         return run;
     }
-    let menu: Element<'a, Message> =
+    let caret: Element<'a, Message> =
         button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::Chrome(ChromeMessage::ToggleRunMenu)).into();
+    let menu = container(caret).id(iced::widget::Id::new("run-menu")).boxed();
     // The caret is its own cell, divided from Run by a hairline of the accent's shadow.
     let divider = container(Space::new())
         .width(1)

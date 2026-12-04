@@ -2,13 +2,13 @@
 # The fin set is the Aero bar in Station Lanes (x 874). Linked, the menu, the header "..." menu, then light and dark.
 viewport 1280x1000
 scale 1
-click (874, 830)
+click lane "Fins"
 screenshot sym-1-linked.png
-click right(874, 830)
+click right lane "Fins"
 screenshot sym-2-menu.png
 click (600, 300)
-click (874, 830)
-click (1257, 62)
+click lane "Fins"
+click #inspector-more
 screenshot sym-3-unlinked.png
 click (600, 300)
 click "Prefs"
@@ -19,8 +19,8 @@ screenshot sym-3-unlinked-light.png
 click "Prefs"
 click "Dark"
 click "Done"
-click (874, 830)
-click (1257, 62)
+click lane "Fins"
+click #inspector-more
 screenshot sym-4-detached.png
 click "Prefs"
 click "Light"

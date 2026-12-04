@@ -1,8 +1,8 @@
 # Detached group header: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/chromefix-group.drive /tmp/chromefix3
 viewport 1280x800
 scale 1
-click (936, 668)
-click (1274, 63)
+click lane "Fins"
+click #inspector-more
 click "Detach this copy"
 click (925, 619)
 screenshot group-dark.png

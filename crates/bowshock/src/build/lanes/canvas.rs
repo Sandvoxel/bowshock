@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use bowshock_model::{PartClass, PartId, RadialKind, Rocket, System};
 use iced::advanced::text::Alignment;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke};
-use iced::{alignment, keyboard, mouse, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
+use iced::{alignment, keyboard, mouse, widget, Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::edit::{self, End, SNAP_PX};
 use super::geometry::{self, Axis, Framing, Hit, LaneBox, Zone, Zoom, FOOT, LABEL_W, MAX_ZOOM, RULER_H};
@@ -28,6 +28,7 @@ use crate::build::rail::{Site, Tip};
 use crate::theme::{self, MONO, SANS, SANS_MEDIUM};
 use crate::tokens::{Tokens, TEXT_BODY, TEXT_LABEL};
 use crate::units::{Quantity, UnitSystem};
+use crate::widgets::target;
 use crate::widgets::tip::{place as place_tip, Tip as HoverTip};
 
 const TEXT_BAR: f32 = 11.5;
@@ -478,6 +479,83 @@ impl Lanes<'_> {
     fn zoom_message(&self, bounds: Rectangle, next: Axis) -> Message {
         let fit = Axis::fit(bounds.width, self.scene.length);
         Message::SetZoom(Zoom::between(fit, next))
+    }
+}
+
+/// The lanes behind a shared pointer, so the drive targets can be worked out from the same data the canvas draws.
+pub struct Shared<'a>(pub std::rc::Rc<Lanes<'a>>);
+
+impl canvas::Program<Message> for Shared<'_> {
+    type State = Interaction;
+
+    fn update(&self, state: &mut Interaction, event: &Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
+        self.0.update(state, event, bounds, cursor)
+    }
+
+    fn draw(&self, state: &Interaction, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
+        self.0.draw(state, renderer, theme, bounds, cursor)
+    }
+
+    fn mouse_interaction(&self, state: &Interaction, bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Interaction {
+        self.0.mouse_interaction(state, bounds, cursor)
+    }
+}
+
+impl Lanes<'_> {
+    /// The bars as drive targets (`click lane "Body tube"`), each with its rectangle in a canvas `screen` wide and high: the
+    /// bar's name without its count or copies (`Fin set ×3 (A, C)` is `Fin set`, `H128W ×2` is `H128W`), `#2` for the second of one
+    /// name, and `:fore` / `:aft` for the resize edge of a bar that has one. A target is the spot a press there lands on that
+    /// bar (and zone): the middle of the bar, or the nearest to it that no other bar covers; a bar that is covered all along has
+    /// none.
+    pub fn drive_targets(&self, screen: Size) -> Vec<(widget::Id, Rectangle)> {
+        // Lane space: the panel laid on its side.
+        let (width, height) = (screen.height, screen.width);
+        let axis = self.axis(width);
+        let pods = self.pod_layout(&axis, width);
+        let rows = self.rows(&pods, height);
+        // A spot of `rect` (lane space) at `along` of its length, as the 1 px wide screen rectangle a press there is at.
+        let spot = |rect: Rectangle, along: f32| {
+            let at = Point::new(rect.x + rect.width * along, rect.y + rect.height / 2.0);
+            (at, Rectangle { x: rect.y, y: at.x - 0.5, width: rect.height, height: 1.0 })
+        };
+        let lands = |at: Point, key: BarKey, zone: Zone| geometry::hit(&self.scene, &rows, &axis, at).is_some_and(|h| h.key == key && h.zone == zone);
+        let mut seen: Vec<(&str, usize)> = Vec::new();
+        let mut out = Vec::new();
+        for bar in &self.scene.bars {
+            let Some(rect) = geometry::bar_rect(bar, &rows, &axis) else { continue };
+            let name = bar.name.split(" ×").next().unwrap_or(&bar.name);
+            let nth = match seen.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, n)) => {
+                    *n += 1;
+                    *n
+                }
+                None => {
+                    seen.push((name, 1));
+                    1
+                }
+            };
+            let named = if nth == 1 { name.to_string() } else { format!("{name}#{nth}") };
+            let mut push = |suffix: &str, zone: Zone, spots: &[(Rectangle, f32)]| {
+                let found = spots.iter().map(|&(r, along)| spot(r, along)).find(|&(at, _)| lands(at, bar.key, zone));
+                if let Some((_, screen_rect)) = found {
+                    out.push((target::id(target::LANE, &format!("{named}{suffix}")), screen_rect));
+                }
+            };
+            push("", Zone::Body, &[0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95].map(|along| (rect, along)));
+            if rect.width >= 20.0 {
+                // The zones `geometry::hit` finds: the left edge is the fore end unless the axis is flipped.
+                let edge = geometry::EDGE_W.min(rect.width / 3.0);
+                let (left, right) = if axis.ppm < 0.0 { (Zone::Aft, Zone::Fore) } else { (Zone::Fore, Zone::Aft) };
+                let name_of = |zone| if zone == Zone::Fore { ":fore" } else { ":aft" };
+                if bar.edit.resize_fore {
+                    push(name_of(left), left, &[(Rectangle { width: edge, ..rect }, 0.5)]);
+                }
+                if bar.edit.resize_aft {
+                    push(name_of(right), right, &[(Rectangle { x: rect.x + rect.width - edge, width: edge, ..rect }, 0.5)]);
+                }
+            }
+        }
+        out
     }
 }
 
@@ -1448,5 +1526,36 @@ mod tests {
         for p in [Point::new(100.0, 50.0), Point::new(100.0, 100.0), Point::new(10.0, 10.0)] {
             assert_eq!(hover(&l, p), None);
         }
+    }
+    #[test]
+    fn every_bar_is_a_drive_target_that_a_press_on_it_hits() {
+        let rocket = example();
+        let l = lanes(&rocket);
+        let screen = Size::new(160.0, 723.0);
+        let targets = l.drive_targets(screen);
+        let id = |name: &str| target::id(target::LANE, name);
+        let rect = |name: &str| targets.iter().find(|(i, _)| *i == id(name)).unwrap_or_else(|| panic!("no target {name}")).1;
+        for (_, r) in &targets {
+            assert!(r.x >= 0.0 && r.y >= 0.0 && r.x + r.width <= screen.width + 0.01 && r.y + r.height <= screen.height + 0.01, "{r:?}");
+        }
+        // The bars are named as the part is, a repeated name counts up, a resizable bar has its edges.
+        for name in ["Nose cone", "Body tube", "Fins", "Rail", "Rail#2", "Fins:aft", "Motor mount:fore", "Centering ring#2"] {
+            rect(name);
+        }
+        // The aft edge of the body tube is under the last centering ring: no press there lands on it.
+        assert!(!targets.iter().any(|(i, _)| *i == id("Body tube:aft")));
+        assert!(!targets.iter().any(|(i, _)| *i == id("Fins:fore") || *i == id("Fins ×3")));
+        // Pressing at a target lands on that bar (lane space is the screen transposed), at an edge target on that edge.
+        let axis = l.axis(screen.height);
+        let pods = l.pod_layout(&axis, screen.height);
+        let rows = l.rows(&pods, screen.width);
+        let at = |name: &str| geometry::hit(&l.scene, &rows, &axis, swap(rect(name).center())).map(|h| (h.key, h.zone));
+        let key = |name: &str| l.scene.bars.iter().find(|b| b.name.starts_with(name)).unwrap().key;
+        assert_eq!(at("Nose cone"), Some((key("Nose cone"), Zone::Body)));
+        assert_eq!(at("Body tube"), Some((key("Body tube"), Zone::Body)));
+        assert_eq!(at("Fins"), Some((key("Fins"), Zone::Body)));
+        assert_eq!(at("Fins:aft"), Some((key("Fins"), Zone::Aft)));
+        assert_eq!(at("Motor mount:fore"), Some((key("Motor mount"), Zone::Fore)));
+        assert_eq!(targets.len(), targets.iter().map(|(i, _)| i).collect::<std::collections::HashSet<_>>().len(), "ids are unique");
     }
 }

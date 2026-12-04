@@ -48,6 +48,7 @@ use crate::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use crate::units::{num_scaled, with_unit_scaled, Quantity, UnitSystem};
 use crate::widgets::icons::{rail_button, RailIcon};
 use crate::widgets::segmented::{segmented_dense, Dense};
+use crate::widgets::target;
 use crate::widgets::tip::{self, Tip};
 
 /// Movement in px after pressing a row beyond which the press is a drag rather than a click.
@@ -649,8 +650,11 @@ impl State {
     /// The bin: rail, header, the list, the shelf, and what is only there for the moment (the copies, the delete strip).
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
-        let rail = column(Category::ALL.iter().map(|&c| rail_button(c.icon(), c == self.category && self.search.trim().is_empty(), Message::Category(c))))
-            .width(RAIL_W);
+        let rail = column(Category::ALL.iter().map(|&c| {
+            let button = rail_button(c.icon(), c == self.category && self.search.trim().is_empty(), Message::Category(c));
+            target::mark(button, target::id(target::RAIL, c.icon().name()))
+        }))
+        .width(RAIL_W);
         let rail = container(rail)
             .height(Fill)
             .style(|theme: &Theme| container::Style { background: Some(Background::Color(theme::tokens(theme).bg_100)), ..container::Style::default() });

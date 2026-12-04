@@ -43,6 +43,7 @@ use crate::app::{self, Ctx, Selection};
 use crate::chrome;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
+use crate::widgets::target;
 use canvas::{Carry, Lanes};
 pub use edit::End;
 use geometry::{Framing, Zoom};
@@ -313,7 +314,10 @@ impl State {
             lane_h: geometry::TRACK_H,
             drive_modifiers: ctx.env.drive_modifiers,
         };
-        let drawing = canvas_widget(lanes).width(Fill).height(Fill);
+        let lanes = std::rc::Rc::new(lanes);
+        let targets = std::rc::Rc::clone(&lanes);
+        let drawing = canvas_widget(canvas::Shared(lanes)).width(Fill).height(Fill).boxed();
+        let drawing = target::over(drawing, move |size| targets.drive_targets(size));
         let body: Element<'a, Message> = match (&self.menu, self.collapsed) {
             (Some(open), false) => stack![drawing, menu::view(open, ctx)].boxed(),
             _ => drawing.boxed(),

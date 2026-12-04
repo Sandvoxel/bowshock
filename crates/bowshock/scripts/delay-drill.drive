@@ -3,7 +3,7 @@
 # says so, then the supplied delay is set to the 14 s motor in hand and the suggestion is applied.
 viewport 1280x1100
 scale 1
-click (895, 839)
+click lane "Motor mount"
 screenshot mount.png
 # Shipped delay: the 14 s motor. Drill off is 0 and the suggestion is a cut of that motor.
 click (1170, 405)

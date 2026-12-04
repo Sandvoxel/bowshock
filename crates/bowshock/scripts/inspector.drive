@@ -4,20 +4,20 @@ viewport 1280x1100
 scale 1
 # Nothing selected: the Rocket inspector.
 screenshot rocket.png
-click (392, 896)
+click lane "Nose cone"
 screenshot nose.png
-click (580, 896)
+click lane "Body tube"
 screenshot tube.png
 # The linked fin set: LINKED x3, Detach / Split all, AUTO sweep angle, flutter chip.
-click (922, 924)
+click lane "Fins"
 screenshot fins.png
-click (665, 1002)
+click lane "Chute"
 screenshot chute.png
-click (824, 951)
+click lane "Motor mount"
 screenshot mount.png
-click (735, 1030)
+click lane "Altimeter"
 screenshot altimeter.png
-click (922, 924)
+click lane "Fins"
 # Typing into a field commits on Enter: a 130 mm root chord.
 click (1180, 226)
 type "130"
@@ -32,10 +32,10 @@ screenshot fins-sweep.png
 click (1157, 106)
 screenshot fins-detached.png
 # A second motor mount in the recovery bay makes a second stage: the separation appears.
-click (580, 896)
-click (22, 150)
-click (139, 135)
-click (22, 282)
+click lane "Body tube"
+click rail "Internal"
+click tile "Centering ring"
+click rail "Motors"
 click (139, 135)
 click (700, 140)
 screenshot rocket-staged.png
@@ -43,9 +43,9 @@ click (1061, 415)
 screenshot separation.png
 # The overflow menu and the light theme on the free fin A.
 click (922, 938)
-click (1257, 62)
+click #inspector-more
 screenshot menu.png
-click (1257, 62)
+click #inspector-more
 click "Prefs"
 click "Light"
 click "Done"

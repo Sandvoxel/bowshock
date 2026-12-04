@@ -2,7 +2,7 @@
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/polish.drive out/polish
 viewport 1280x1000
 # Select the fin group in the lanes, detach copy B (lanes keep the remaining fins at their angles).
-click (925, 824)
+click lane "Fins"
 screenshot polish-1-fins-selected.png
 click (1092, 62)
 click (1020, 136)

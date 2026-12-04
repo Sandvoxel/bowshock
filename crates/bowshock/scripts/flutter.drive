@@ -4,7 +4,7 @@
 viewport 1280x1100
 scale 1
 # The example's linked fin set, picked in the Aero lane: the stiffness rows of 03 Material & finish and the flutter chip of 04.
-click (922, 924)
+click lane "Fins"
 screenshot inspector-example.png
 click "Analyze"
 click "Fin flutter"

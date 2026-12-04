@@ -9,9 +9,9 @@ screenshot c2-issues.png
 click (975, 589)
 screenshot c2-field.png
 # The Simulate caret opens its menu.
-click (1262, 20)
+click #run-menu
 screenshot c2-run-menu.png
-click (1262, 20)
+click #run-menu
 # Unit chip: a click cycles the unit (mm -> cm); right-click (not scriptable) makes it project-wide.
 click (1253, 135)
 screenshot c2-unit-cycle.png

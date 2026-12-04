@@ -20,7 +20,7 @@ screenshot nose-xray.png
 # Fins: fillet radius (01 Geometry) and fillet material (03).
 click "X-ray"
 click "Solid"
-click (865, 924)
+click lane "Fins"
 screenshot fins.png
 click (1180, 493)
 type "6"

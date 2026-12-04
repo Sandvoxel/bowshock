@@ -1,12 +1,12 @@
 # Placing a carried part: held by its ends, the free ghost, dropping on the bin, and click to place.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/placing.drive /tmp/placing
-# 2D profile so the coordinates are the same every run. Bin tiles (4-wide grid): Nose (78,129), Body tube (132,129), Boattail (78,177).
+# 2D profile so the coordinates are the same every run. Bin tiles are pressed by name (`press tile "Body tube"`).
 viewport 1280x800
 scale 1
 click "2D"
 
 # ---- 1. A boattail from the bin, free: its ghost at the cursor with a ring at each end (hollow, ink-muted).
-press (78, 177)
+press tile "Boattail"
 move (200, 300)
 move (700, 200)
 screenshot 1-free-with-end-markers.png
@@ -30,7 +30,7 @@ screenshot 4-deleted.png
 click "Undo"
 
 # ---- 4. A part from the bin carried over the bin: `Drop to put back`.
-press (132, 129)
+press tile "Body tube"
 move (200, 360)
 move (150, 300)
 screenshot 5-drop-to-put-back.png
@@ -43,7 +43,7 @@ click "Editor"
 click "Click to place"
 screenshot 6-preferences-editor.png
 click "Done"
-press (132, 129)
+press tile "Body tube"
 move (200, 360)
 move (600, 200)
 release (600, 200)
@@ -68,7 +68,7 @@ move (150, 300)
 screenshot 10-light-drop-to-delete.png
 click (150, 300)
 click "Undo"
-press (132, 129)
+press tile "Body tube"
 move (200, 360)
 move (150, 300)
 screenshot 11-light-drop-to-put-back.png

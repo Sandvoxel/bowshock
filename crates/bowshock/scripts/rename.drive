@@ -1,7 +1,8 @@
 # Renaming a part: select it in Station Lanes, double-click the Inspector title (or press F2), type, Enter.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/rename.drive out/rename
 viewport 1280x1100
 scale 1
-click (580, 896)
+click lane "Body tube"
 click (1050, 62)
 click (1050, 62)
 type "Avionics bay"

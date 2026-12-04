@@ -94,3 +94,27 @@ fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
     app.update(Message::Undo);
     assert!((app.viewport.camera().target.z - before).abs() < 1e-5);
 }
+
+/// The icon-only controls of the Build screen are drive targets: `drive.rs` scripts press them by name, not by pixel.
+#[test]
+fn the_icon_controls_of_the_build_screen_are_drive_targets() {
+    use crate::widgets::target::{self, LANE, RAIL, TILE};
+    let (mut app, [_, tube, _]) = app();
+    app.ctx.select_parts(&[tube]);
+    app.after_update();
+    let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
+    let found = [
+        target::id(TILE, "Nose cone"),
+        target::id(RAIL, "Fins & guides"),
+        target::id(LANE, "Body tube"),
+        target::id(LANE, "Nose cone"),
+        iced::widget::Id::new("shell-view"),
+        iced::widget::Id::new("snap-step"),
+        iced::widget::Id::new("inspector-more"),
+        iced::widget::Id::new("inspector-pencil"),
+    ];
+    for id in found {
+        assert!(sim.find(id.clone()).is_ok(), "{id:?}");
+    }
+    assert!(sim.find(target::id(TILE, "No such part")).is_err());
+}

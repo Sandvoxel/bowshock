@@ -13,7 +13,7 @@ move (860, 118)
 move (800, 118)
 release (800, 118)
 click (916, 124)
-click (925, 824)
+click lane "Fins"
 # Type 3 degrees into Cant: positive is clockwise seen from behind (the aft view says CW).
 click (1175, 763)
 type "3"

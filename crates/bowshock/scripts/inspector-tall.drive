@@ -1,13 +1,13 @@
 # Full-height inspector columns (nothing below the fold): `drive --example crates/bowshock/scripts/inspector-tall.drive out/inspector`
 viewport 1280x1100
 scale 1
-click (580, 896)
+click lane "Body tube"
 screenshot tall-tube.png
-click (922, 924)
+click lane "Fins"
 screenshot tall-fins.png
-click (665, 1002)
+click lane "Chute"
 screenshot tall-chute.png
-click (824, 951)
+click lane "Motor mount"
 screenshot tall-mount.png
-click (735, 1030)
+click lane "Altimeter"
 screenshot tall-altimeter.png

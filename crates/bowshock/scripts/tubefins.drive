@@ -5,7 +5,7 @@
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/tubefins.drive out/tubefins
 viewport 1280x800
 click (142, 705)
-press (132, 129)
+press tile "Body tube"
 move (300, 560)
 move (500, 400)
 move (700, 300)
@@ -18,7 +18,7 @@ move (102, 702)
 screenshot analyze-open-tubes.png
 click "Build"
 # The pod's tube is selected: a click on the Nose cone row puts the nose on that pod (the core already has its own).
-click "Nose cone"
+click tile "Nose cone"
 screenshot build-pod-nosed.png
 click "Analyze"
 move (100, 700)

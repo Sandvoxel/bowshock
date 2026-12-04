@@ -49,7 +49,7 @@ click "Undo"
 
 # Cutaway: internal dimensions get handles too (the motor mount selected from its lane, then the nose cone's wall).
 click (600, 500)
-click (560, 69)
+click #shell-view
 click "Cutaway"
 click (767, 651)
 screenshot mount-cutaway.png
@@ -57,12 +57,12 @@ click (600, 500)
 click (420, 316)
 screenshot nose-cutaway.png
 click (600, 500)
-click (560, 69)
+click #shell-view
 click "Solid"
 
 # A fin set, framed (double-click focuses): every handle, the aft-view inset, a root chord drag.
-click (873, 286)
-click (873, 286)
+click lane "Fins"
+click lane "Fins"
 screenshot fin-selected.png
 press (784, 272)
 move (796, 272)

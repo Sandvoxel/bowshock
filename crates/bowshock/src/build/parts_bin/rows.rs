@@ -10,6 +10,7 @@ use super::presets::Preset;
 use super::Message;
 use crate::theme::{self, MONO};
 use crate::tokens::{PART_ROW_H, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use crate::widgets::target;
 use crate::widgets::tip::Tip;
 
 /// Size of a row's silhouette canvas, in logical px.
@@ -319,7 +320,7 @@ pub fn tile<'a>(view: RowView) -> Element<'a, Message> {
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let tip = part_tip(&name, &size, &reason);
     let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
-    let ground = container(icon).center(Fill).width(Fill).height(TILE_H).style(move |theme: &Theme| {
+    let ground = container(icon).id(target::id(target::TILE, &name)).center(Fill).width(Fill).height(TILE_H).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         let (bg, edge) = match state {
             RowState::Dragging => (Some(t.accent_soft), t.accent),
@@ -364,6 +365,7 @@ pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
     let RowView { id, name, size, sil, state, reason, deletable, .. } = view;
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let off = state == RowState::Unavailable;
+    let label = name.clone();
     let name = text(name).size(TEXT_BODY).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if off { t.ink_faint } else { t.ink }), selection: None }
@@ -374,7 +376,7 @@ pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
     });
     let silhouette = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
     let content = row![silhouette, column![name, size].spacing(2)].spacing(SPACE_2).align_y(Center);
-    let ruled = ruled(content.boxed(), state);
+    let ruled = target::mark(ruled(content.boxed(), state), target::id(target::TILE, &label));
 
     if state == RowState::Unavailable {
         return Tip::text(reason).over(ruled, tooltip::Position::Right);

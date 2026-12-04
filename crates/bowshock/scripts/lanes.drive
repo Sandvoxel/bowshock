@@ -1,12 +1,14 @@
 # Station Lanes on the example rocket (Build, 2D): one column per system, names on hover, selection, a drag that resizes the
 # stack live, and the lane's right-click menu.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/lanes.drive /tmp/lanes
-# Columns at 1280x800: Structure x 857, Aero 874, Propulsion 890, Recovery 920, Avionics 935; the ruler runs y 124 (0 mm) to 717 (1200 mm).
+# Bars are pressed by name (`click lane "Fins"`, `lane "Body tube" 2`, `lane "Body tube" aft` for an edge); hovers and drags that depend on
+# where the cursor is use coordinates. Columns at 1280x800: Structure x 857, Aero 874, Propulsion 890, Recovery 920, Avionics 935; the
+# ruler runs y 124 (0 mm) to 717 (1200 mm).
 viewport 1280x800
 move (640, 400)
 screenshot rest.png
 # Select the fin set in the Aero lane: accent corner brackets, never a fill.
-click (874, 640)
+click lane "Fins"
 screenshot selected-fin.png
 # Hover a bar in Structure: its name shows in a tooltip inside the lane.
 move (857, 400)

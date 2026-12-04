@@ -283,12 +283,12 @@ fn method<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 }
 
 /// A text button that opens a menu: its caption and a caret.
-fn menu_trigger<'a>(caption: String, on_press: Message) -> Element<'a, Message> {
-    button(text(format!("{caption} ▾")).size(TEXT_BODY))
+fn menu_trigger<'a>(caption: String, id: &'static str, on_press: Message) -> Element<'a, Message> {
+    let trigger = button(text(format!("{caption} ▾")).size(TEXT_BODY))
         .padding([SPACE_1, SPACE_2])
         .on_press(on_press)
-        .style(|theme: &Theme, status| theme::ghost(theme, status))
-        .boxed()
+        .style(|theme: &Theme, status| theme::ghost(theme, status));
+    container(trigger).id(iced::widget::Id::new(id)).boxed()
 }
 
 /// A menu: `trigger` and, while `open`, `items` under it; a press anywhere else closes it.
@@ -327,7 +327,7 @@ fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message
         items.push(rule());
         items.push(menu_item("Clear comparison", Message::ClearCompare, None));
     }
-    menu(menu_trigger(caption, Message::CompareMenu), state.compare_open, items)
+    menu(menu_trigger(caption, "compare-menu", Message::CompareMenu), state.compare_open, items)
 }
 
 /// `Export ▾`: the numbers as a CSV, and the other tools' formats.
@@ -338,7 +338,7 @@ fn export_menu<'a>(state: &'a State, ctx: &Ctx) -> Element<'a, Message> {
         let reason = state.cfd.table.is_none().then_some("Solve a CFD table first");
         items.push(menu_item("OpenRocket CFD tables", Message::ExportOpenRocket, reason));
     }
-    menu(menu_trigger("Export".to_string(), Message::ExportMenu), state.export_open, items)
+    menu(menu_trigger("Export".to_string(), "export-menu", Message::ExportMenu), state.export_open, items)
 }
 
 /// `Runs on: This computer`, `Runs on: <gpu> on <host>` or `Runs on: Shared: 3 machines`, and the button that opens Preferences at Compute.

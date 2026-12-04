@@ -1,7 +1,7 @@
 # QA UnitInput reference states vs the kit: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-references.drive out/qa-references
 viewport 1280x1000
 scale 1
-click (925, 824)
+click lane "Fins"
 click (1180, 270)
 type "0.5 * {"
 screenshot pick-dark.png

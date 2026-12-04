@@ -3,14 +3,14 @@
 viewport 1280x800
 scale 1
 move (640, 400)
-click (897, 672)
+click lane "H128W"
 click "Duplicate current"
 click (500, 400)
 click (820, 652)
-click (22, 281)
+click rail "Motors"
 screenshot bin.png
 click (120, 231)
-click (897, 672)
+click lane "G339N"
 screenshot menu.png
 click "Compare all in lanes"
 screenshot menu2.png

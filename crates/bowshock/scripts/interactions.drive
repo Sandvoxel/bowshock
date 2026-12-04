@@ -8,8 +8,8 @@ viewport 1280x800
 screenshot 1-start.png
 
 # Drag a body tube out of the parts bin onto the rocket: attach nodes show, the ghost follows the nearest one.
-click (23, 62)
-press (134, 128)
+click rail "Airframe"
+press tile "Body tube"
 move (200, 200)
 move (400, 300)
 move (600, 330)

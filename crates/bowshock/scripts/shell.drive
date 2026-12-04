@@ -24,7 +24,7 @@ click "Redo"
 screenshot redone.png
 
 # A part added from the bin is one undo step too.
-click (132, 129)
+click tile "Body tube"
 screenshot added-tube.png
 click "Undo"
 screenshot added-tube-undone.png

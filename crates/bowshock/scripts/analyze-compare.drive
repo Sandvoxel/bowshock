@@ -1,5 +1,5 @@
 # Analyze > Compare: an imported OpenRocket / RASAero result overlaid on the margin, CP and Cd plots (dashed, labelled), the
-# values at the cursor with the difference, and the other built-in method.
+# values at the cursor with the difference, and the other built-in method (the --example rocket).
 # Run with a file loaded through the env hook (the same as Compare ▾ > Import …, without the dialog):
 #   BOWSHOCK_COMPARE_FILE=crates/bowshock/assets/test-data/openrocket-sim.csv \
 #     cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-compare.drive out/analyze-compare
@@ -24,7 +24,7 @@ screenshot drag-file-dark.png
 
 # The menu, then the other built-in method.
 click "Aerodynamics"
-click (50, 400)
+click #compare-menu
 screenshot menu.png
 click "With Barrowman"
 move (700, 300)
@@ -38,6 +38,6 @@ click "Done"
 move (700, 300)
 move (702, 302)
 screenshot aero-method-light.png
-click (50, 400)
+click #compare-menu
 click "Clear comparison"
 screenshot cleared-light.png

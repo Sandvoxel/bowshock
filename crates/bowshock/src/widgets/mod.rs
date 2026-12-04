@@ -20,5 +20,6 @@ pub mod plot;
 pub mod segmented;
 pub mod spinner;
 pub mod status;
+pub mod target;
 pub mod tip;
 pub mod unit_input;
