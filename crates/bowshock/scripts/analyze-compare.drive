@@ -1,3 +1,4 @@
+# env: BOWSHOCK_COMPARE_FILE=crates/bowshock/assets/test-data/openrocket-sim.csv
 # Analyze > Compare: an imported OpenRocket / RASAero result overlaid on the margin, CP and Cd plots (dashed, labelled), the
 # values at the cursor with the difference, and the other built-in method (the --example rocket).
 # Run with a file loaded through the env hook (the same as Compare ▾ > Import …, without the dialog):

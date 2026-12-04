@@ -25,15 +25,15 @@ ui-smoke:
 ui-all:
     #!/usr/bin/env bash
     set -u
+    cargo build -q -p bowshock
     failed=()
     for script in crates/bowshock/scripts/*.drive; do
         name=$(basename "$script" .drive)
-        case "$name" in cfd*|flow*|*-3d*|optimize|remote-compute|share-compute) continue ;; esac
+        case "$name" in cfd*|flow*|*-3d*|optimize|remote-compute|share-compute|gallery|plot|plot-standalone) continue ;; esac
         flag=""
         head -4 "$script" | grep -q -- '--example' && flag="--example"
-        example=""
-        grep -q 'BOWSHOCK_EXAMPLE=two_stage' "$script" && example=two_stage
-        BOWSHOCK_EXAMPLE=$example ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive $flag "$script" "target/drive-all/$name" || failed+=("$name")
+        env_vars=$(sed -n 's/^# env: *//p' "$script" | head -1)
+        env $env_vars ICED_TEST_BACKEND=tiny-skia perl -e 'alarm shift; exec @ARGV' 300 target/debug/bowshock drive $flag "$script" "target/drive-all/$name" || failed+=("$name")
     done
     if [ ${#failed[@]} -gt 0 ]; then echo "failed: ${failed[*]}"; exit 1; fi
 

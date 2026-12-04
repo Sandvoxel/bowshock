@@ -1,0 +1,11 @@
+; Bowshock drive fixture: a user motor (not in the bundled database), loaded through BOWSHOCK_MOTORS_DIR.
+; A 38 mm, 150 mm motor of 4 s burn, roughly 1.4 kN peak.
+UserMotor 38 150 6 0.080 0.150 Bowshock
+   0.00      0.00
+   0.05   1200.00
+   0.20   1400.00
+   1.00   1100.00
+   2.50    800.00
+   3.50    300.00
+   3.90     60.00
+   4.00      0.00
