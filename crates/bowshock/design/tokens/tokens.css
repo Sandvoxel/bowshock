@@ -36,10 +36,10 @@
   --lane-avionics: #2c3a22;
   --cut-face: #8794a5;
   --cut-interior: #141920;
-  --series-1: #199e70;
-  --series-2: #c98500;
-  --series-3: #9085e9;
-  --series-4: #d55181;
+  --series-1: #2dbedc;
+  --series-2: #6e8cff;
+  --series-3: #aa73f0;
+  --series-4: #e15fcd;
 }
 [data-theme="light"] {
   --bg-000: #e9edf2;
@@ -63,25 +63,25 @@
   --axis-x: #c0392b;
   --axis-y: #2e7d32;
   --axis-z: #1f5fbf;
-  --grid-minor: #dde2e8;
-  --grid-major: #cdd4dc;
-  --part-body: #b9c2cd;
-  --part-fin: #8fa0b4;
+  --grid-minor: #b9c1cc;
+  --grid-major: #8e99a7;
+  --part-body: #848f9e;
+  --part-fin: #70849e;
   --sys-aero: #11807a;
   --sys-propulsion: #a3348f;
   --sys-recovery: #5a45d6;
   --sys-avionics: #4d7d16;
-  --lane-structure: #d5dbe2;
-  --lane-aero: #d3ecea;
-  --lane-propulsion: #f1d8ec;
-  --lane-recovery: #e3defa;
-  --lane-avionics: #e1edd2;
+  --lane-structure: #c4ccd6;
+  --lane-aero: #bee2df;
+  --lane-propulsion: #eac4e2;
+  --lane-recovery: #d6cff6;
+  --lane-avionics: #d0e4b8;
   --cut-face: #6b7787;
   --cut-interior: #dfe4ea;
-  --series-1: #1baf7a;
-  --series-2: #eda100;
-  --series-3: #6250d6;
-  --series-4: #e87ba4;
+  --series-1: #0080a0;
+  --series-2: #466eeb;
+  --series-3: #8250d7;
+  --series-4: #be28a0;
 }
 :root {
   --space-1: 4px;

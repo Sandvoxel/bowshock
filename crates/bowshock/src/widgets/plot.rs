@@ -1538,4 +1538,19 @@ mod tests {
         assert_eq!(SeriesColor::Series(9).resolve(t), t.series_4);
         assert_eq!(SeriesColor::Series(0).resolve(t), t.series_1);
     }
+
+    #[test]
+    fn series_colours_keep_clear_of_the_accent_and_status_colours() {
+        let apart = |a: iced::Color, b: iced::Color| {
+            let d = |x: f32, y: f32| ((x - y) * 255.0).powi(2);
+            (d(a.r, b.r) + d(a.g, b.g) + d(a.b, b.b)).sqrt() >= 70.0
+        };
+        for t in [&tokens::DARK, &tokens::LIGHT] {
+            for series in [t.series_1, t.series_2, t.series_3, t.series_4] {
+                for reserved in [t.accent, t.ok, t.warn, t.err, t.cp] {
+                    assert!(apart(reserved, series), "series {series:?} too close to {reserved:?}");
+                }
+            }
+        }
+    }
 }

@@ -16,8 +16,8 @@ use crate::widgets::tip::Tip;
 const SILHOUETTE: (f32, f32) = (40.0, 24.0);
 /// Space the drawn profile occupies inside it: full width less a margin, and the largest radius mapped to this height.
 const SILHOUETTE_FIT: (f32, f32) = (36.0, 18.0);
-/// Opacity of an unavailable row.
-const UNAVAILABLE: f32 = 0.45;
+/// Opacity of an unavailable tile's icon: `ink-muted` at this is still about 3:1 on the bin in both themes.
+const UNAVAILABLE: f32 = 0.65;
 
 /// How a row is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,16 +214,17 @@ pub fn assembly_outline(def: &AssemblyDef) -> Sil {
     }
 }
 
-/// A silhouette, filled `part-body`.
+/// A silhouette, filled `part-body` or, in the bin (`bin`), `ink-muted`: readable on the panel in both themes.
 struct Silhouette {
     sil: Sil,
     alpha: f32,
     scale: f32,
+    bin: bool,
 }
 
 /// A silhouette as a widget, `scale` times its natural size.
 pub fn silhouette<'a, M: 'a>(sil: Sil, scale: f32) -> Element<'a, M> {
-    canvas_widget(Silhouette { sil, alpha: 1.0, scale }).width(SILHOUETTE.0 * scale).height(SILHOUETTE.1 * scale).boxed()
+    canvas_widget(Silhouette { sil, alpha: 1.0, scale, bin: false }).width(SILHOUETTE.0 * scale).height(SILHOUETTE.1 * scale).boxed()
 }
 
 /// `content` as a ruled row of the bin: the row's height, the edge mark and ground of `state` and the hairline under it.
@@ -269,12 +270,13 @@ impl<Message> canvas::Program<Message> for Silhouette {
         let t = theme::tokens(theme);
         let mut frame = Frame::new(renderer, bounds.size());
         frame.scale(self.scale);
+        let body = if self.bin { t.ink_muted } else { t.part_body };
         for fill in &self.sil.fills {
             if let Some(path) = polygon(fill, true) {
-                frame.fill(&path, t.part_body.scale_alpha(self.alpha));
+                frame.fill(&path, body.scale_alpha(self.alpha));
             }
         }
-        let solid = Stroke::default().with_color(t.part_body.scale_alpha(self.alpha)).with_width(1.25);
+        let solid = Stroke::default().with_color(body.scale_alpha(self.alpha)).with_width(1.25);
         for line in &self.sil.lines {
             if let Some(path) = polygon(line, false) {
                 frame.stroke(&path, solid);
@@ -316,7 +318,7 @@ pub fn tile<'a>(view: RowView) -> Element<'a, Message> {
     let RowView { id, name, size, sil, state, reason, deletable, start } = view;
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let tip = part_tip(&name, &size, &reason);
-    let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0 }).width(SILHOUETTE.0).height(SILHOUETTE.1);
+    let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
     let ground = container(icon).center(Fill).width(Fill).height(TILE_H).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         let (bg, edge) = match state {
@@ -361,13 +363,16 @@ pub fn grid<'a>(tiles: Vec<Element<'a, Message>>) -> Element<'a, Message> {
 pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
     let RowView { id, name, size, sil, state, reason, deletable, .. } = view;
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
-    let name = text(name).size(TEXT_BODY).style(move |theme: &Theme| text::Style { color: Some(theme::tokens(theme).ink.scale_alpha(alpha)), selection: None });
-    let size = text(size)
-        .font(MONO)
-        .size(TEXT_LABEL)
-        .wrapping(iced::widget::text::Wrapping::None)
-        .style(move |theme: &Theme| text::Style { color: Some(theme::tokens(theme).ink_muted.scale_alpha(alpha)), selection: None });
-    let silhouette = canvas_widget(Silhouette { sil, alpha, scale: 1.0 }).width(SILHOUETTE.0).height(SILHOUETTE.1);
+    let off = state == RowState::Unavailable;
+    let name = text(name).size(TEXT_BODY).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        text::Style { color: Some(if off { t.ink_faint } else { t.ink }), selection: None }
+    });
+    let size = text(size).font(MONO).size(TEXT_LABEL).wrapping(iced::widget::text::Wrapping::None).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        text::Style { color: Some(if off { t.ink_faint } else { t.ink_muted }), selection: None }
+    });
+    let silhouette = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
     let content = row![silhouette, column![name, size].spacing(2)].spacing(SPACE_2).align_y(Center);
     let ruled = ruled(content.boxed(), state);
 

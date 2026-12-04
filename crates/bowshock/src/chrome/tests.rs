@@ -76,7 +76,22 @@ fn a_new_rocket_shows_no_issue_chip_and_the_example_with_a_fault_shows_one() {
 
     let mut app = App::with_example();
     let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
-    assert_eq!(super::status_strip::chips(app.ctx()).len(), 1, "one warning chip");
+    // The example's fins flutter inside its flight (an error the strip now counts) and the raised band is a warning: two chips.
+    assert_eq!(super::status_strip::chips(app.ctx()).len(), 2, "an error chip for the flutter and a warning chip");
+}
+
+#[test]
+fn the_flights_flutter_and_ejection_delay_findings_are_issues_with_a_cause_part() {
+    let mut app = App::with_example();
+    app.sync();
+    let flutter = app.ctx().physics.issues().find(|w| w.message.contains("flutter")).cloned().expect("the example's fins flutter");
+    assert_eq!(flutter.level, Level::Err);
+    let fins = app.ctx().doc.rocket().radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+    assert_eq!(flutter.part, Some(fins));
+    assert!(!app.ctx().physics.warnings().iter().any(|w| w.message.contains("flutter")), "the health list the inspector reads is unchanged");
+    // The example's 14 s delay is far from the flight's burnout-to-apogee time: flagged on its mount.
+    let delay = app.ctx().physics.issues().find(|w| w.message.contains("ejection delay")).cloned().expect("a delay off its optimum");
+    assert!(matches!(app.ctx().doc.rocket().kind_of(delay.part.unwrap()), Some(bowshock_model::PartRef::Internal(p)) if p.kind.is_motor_mount()));
 }
 
 #[test]
