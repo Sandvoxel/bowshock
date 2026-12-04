@@ -194,9 +194,6 @@ pub struct Overlay<'a> {
     pub snap_angle: u8,
     /// The view toolbar's grid step, metres.
     pub snap_step: f64,
-    /// The margin of the rocket as it would be if released now, calibers: appended to the cursor tag in its stability band's
-    /// colour. `None` shows nothing (no valid target).
-    pub margin: Option<f64>,
     /// The display unit set the tag's stations are written in.
     pub units: UnitSystem,
     /// The assembly instance in hand, when the carry is one: its nodes are the assembly's, not the single part's.
@@ -507,7 +504,7 @@ impl Overlay<'_> {
     }
 
     /// What releasing here would do, as a tag.
-    fn tag(&self, snap: Snap, station: f64) -> String {
+    fn tag(&self, snap: Snap) -> String {
         let name = self.drag.name;
         match snap {
             Snap::Core(snap) => {
@@ -517,7 +514,7 @@ impl Overlay<'_> {
                 } else if snap == parts {
                     format!("{name} → snap aft")
                 } else {
-                    format!("{name} → insert at {} {}", len(station, self.units), len_unit(self.units))
+                    format!("{name} → insert")
                 }
             }
             Snap::Pod(pod, index) => {
@@ -529,7 +526,7 @@ impl Overlay<'_> {
                 } else if index == parts {
                     "aft".to_string()
                 } else {
-                    format!("at {} {}", len(station, self.units), len_unit(self.units))
+                    "between".to_string()
                 };
                 format!("{name} → pod{times}, {place}")
             }
@@ -655,7 +652,7 @@ impl canvas::Program<Message> for Overlay<'_> {
                 len_unit(self.units),
                 target.angle.to_degrees().round() % 360.0
             );
-            tag_with(&mut frame, cursor, 0.0, &label, margin_suffix(self.rocket, t, self.margin), t.ink, t.line_200, t.bg_200);
+            tag(&mut frame, cursor, 0.0, &label, t.ink, t.line_200, t.bg_200);
             return vec![frame.into_geometry()];
         }
 
@@ -671,7 +668,7 @@ impl canvas::Program<Message> for Overlay<'_> {
                 let leader = Path::line(cursor, node.at);
                 let dashed = Stroke { line_dash: LineDash { segments: &[4.0, 3.0], offset: 0 }, ..Stroke::default().with_color(t.ok).with_width(1.0) };
                 frame.stroke(&leader, dashed);
-                self.tag(node.snap, node.station)
+                self.tag(node.snap)
             }
             None => {
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
@@ -680,8 +677,7 @@ impl canvas::Program<Message> for Overlay<'_> {
         };
         // The tag sits down-right of the cursor (after the no-entry glyph when there is one).
         let glyph = if target.is_some() { 0.0 } else { 18.0 };
-        let suffix = margin_suffix(self.rocket, t, self.margin.filter(|_| target.is_some()));
-        tag_with(&mut frame, cursor, glyph, &label, suffix, t.ink, t.line_200, t.bg_200);
+        tag(&mut frame, cursor, glyph, &label, t.ink, t.line_200, t.bg_200);
         vec![frame.into_geometry()]
     }
 
@@ -694,22 +690,11 @@ impl canvas::Program<Message> for Overlay<'_> {
     }
 }
 
-/// A framed square tag with `label` in MONO, down-right of `cursor` (`indent` px further right), flipped to stay inside the frame.
+/// A framed square tag with `label` in MONO, down-right of `cursor` (`indent` px further right), flipped and then pinned to stay
+/// inside the frame (the viewport: never over the parts bin or the lanes beside it).
 pub fn tag(frame: &mut Frame, cursor: Point, indent: f32, label: &str, ink: Color, edge: Color, bg: Color) {
-    tag_with(frame, cursor, indent, label, None, ink, edge, bg);
-}
-
-/// The text the tag appends for the previewed margin: ` · 2.07 cal` in the colour of the margin's stability band.
-pub fn margin_suffix(rocket: &Rocket, t: &crate::tokens::Tokens, margin: Option<f64>) -> Option<(String, Color)> {
-    margin.map(|m| (format!(" · {m:.2} cal"), super::markers::margin_color(t, rocket.stability_bands(), m)))
-}
-
-/// [`tag`] with `suffix` after the label, in its own colour (the previewed margin).
-#[allow(clippy::too_many_arguments)]
-pub fn tag_with(frame: &mut Frame, cursor: Point, indent: f32, label: &str, suffix: Option<(String, Color)>, ink: Color, edge: Color, bg: Color) {
     let size = frame.size();
-    let chars = label.chars().count() + suffix.as_ref().map_or(0, |(s, _)| s.chars().count());
-    let (w, h) = (chars as f32 * TEXT_LABEL * GLYPH_EM + 2.0 * TAG_PAD, TEXT_LABEL + 2.0 * TAG_PAD - 2.0);
+    let (w, h) = (label.chars().count() as f32 * TEXT_LABEL * GLYPH_EM + 2.0 * TAG_PAD, TEXT_LABEL + 2.0 * TAG_PAD - 2.0);
     let mut origin = cursor + iced::Vector::new(14.0 + indent, 14.0);
     if origin.x + w > size.width {
         origin.x = cursor.x - 14.0 - w;
@@ -717,21 +702,19 @@ pub fn tag_with(frame: &mut Frame, cursor: Point, indent: f32, label: &str, suff
     if origin.y + h > size.height {
         origin.y = cursor.y - 14.0 - h;
     }
+    origin.x = origin.x.min(size.width - w).max(0.0);
+    origin.y = origin.y.min(size.height - h).max(0.0);
     frame.fill_rectangle(origin, Size::new(w, h), bg);
     frame.stroke_rectangle(origin, Size::new(w, h), Stroke::default().with_color(edge).with_width(1.0));
-    let text = |content: String, x: f32, color: Color| Text {
-        content,
-        position: Point::new(x, origin.y + h / 2.0),
-        color,
+    frame.fill_text(Text {
+        content: label.to_string(),
+        position: Point::new(origin.x + TAG_PAD, origin.y + h / 2.0),
+        color: ink,
         size: TEXT_LABEL.into(),
         font: MONO,
         align_y: alignment::Vertical::Center,
         ..Text::default()
-    };
-    frame.fill_text(text(label.to_string(), origin.x + TAG_PAD, ink));
-    if let Some((suffix, color)) = suffix {
-        frame.fill_text(text(suffix, origin.x + TAG_PAD + label.chars().count() as f32 * TEXT_LABEL * GLYPH_EM, color));
-    }
+    });
 }
 
 /// The rail-button guidance box ([`crate::build::rail::Tip`]): the verdict line in `ink` and the aim line in `ink-muted` on a
@@ -800,8 +783,7 @@ mod tests {
     }
 
     fn choose(rocket: &Rocket, drag: &Drag, camera: Camera, at: Point) -> Option<Choice> {
-        let overlay =
-            Overlay { rocket, drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default(), instance: None };
+        let overlay = Overlay { rocket, drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
         overlay.choice(at, SIZE)
     }
 
@@ -861,8 +843,7 @@ mod tests {
 
     /// What the overlay decides for the cursor at `at`.
     fn decide(rocket: &Rocket, drag: &Drag, at: Point) -> Option<(Choice, Option<End>)> {
-        let overlay =
-            Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, margin: None, units: UnitSystem::default(), instance: None };
+        let overlay = Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
         overlay.decide(at, SIZE)
     }
 
@@ -930,17 +911,8 @@ mod tests {
         // well inside it. The tube's ends are 225 px either side of the cursor, so no node catches an end, but the part's centre (the
         // cursor: it is held by its middle) is in the joint's disc: it stacks there rather than becoming a pod on the body's side.
         let camera = Camera { scale: 1500.0, ..side() };
-        let overlay = Overlay {
-            rocket: &rocket,
-            drag: &drag,
-            camera,
-            cursor: None,
-            snap_angle: 0,
-            snap_step: 0.001,
-            margin: None,
-            units: UnitSystem::default(),
-            instance: None,
-        };
+        let overlay =
+            Overlay { rocket: &rocket, drag: &drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
         let joint = camera.project(Vec3::new(0.0, 0.0, 0.2), SIZE);
         let cursor = Point::new(joint.x + 60.0, joint.y);
         assert!(cursor.distance(joint) < 86.0);

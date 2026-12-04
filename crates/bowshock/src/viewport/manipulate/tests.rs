@@ -245,7 +245,7 @@ mod label_tests {
             units: UnitSystem::default(),
             drive_modifiers: keyboard::Modifiers::empty(),
             pod: None,
-            balance: Some(BalanceMarks { cg: 0.7035, cp: 0.8517, margin: 1.94, show: (true, true), staged: false }),
+            balance: Some(BalanceMarks { cg: 0.7035, cp: 0.8517, staged: false }),
             hand: Hand::default(),
         }
     }
@@ -269,48 +269,63 @@ mod label_tests {
     }
 
     #[test]
-    fn no_two_labels_of_a_selected_fin_set_overlap_and_the_inset_stays_clear() {
+    fn no_handle_is_named_until_it_is_hovered() {
+        let (r, fins) = example();
+        let size = Size::new(704.0, 580.0);
+        for profile in [true, false] {
+            let o = overlay(&r, fins, camera(profile, size), profile);
+            let b = o.bounds_of_selection(size).expect("the fin set is on screen");
+            let vis = o.visible(size, keyboard::Modifiers::ALT);
+            let plan = o.plan(fins, "FIN SET ×3", b, size, &vis, None);
+            assert!(plan.side.is_empty() && plan.inset.is_empty() && plan.hidden.is_empty(), "profile={profile}: a label with nothing hovered");
+        }
+    }
+
+    #[test]
+    fn the_label_of_a_hovered_handle_stays_off_the_tag_the_inset_and_the_markers() {
         let (r, fins) = example();
         // A viewport at 1280x800 and at 1000x700 (window minus the parts bin and the inspector).
         for size in [Size::new(704.0, 580.0), Size::new(404.0, 480.0)] {
             // 2D side (every handle), 3D home with Alt (every handle), 3D home on plain select (primary handles).
-            for (profile, all) in [(true, true), (false, true), (false, false)] {
+            for (profile, alt) in [(true, false), (false, true), (false, false)] {
                 let o = overlay(&r, fins, camera(profile, size), profile);
-                let modifiers = if all && !profile { keyboard::Modifiers::ALT } else { keyboard::Modifiers::empty() };
+                let modifiers = if alt { keyboard::Modifiers::ALT } else { keyboard::Modifiers::empty() };
                 let selection = o.selection();
                 let tag = o.tag_text(fins, &selection);
                 let b = o.bounds_of_selection(size).expect("the fin set is on screen");
                 let vis = o.visible(size, modifiers);
-                let plan = o.plan(fins, &tag, b, size, &vis, all, modifiers.alt());
-                let case = format!("{size:?} profile={profile} all={all}");
-
-                let mut rects = vec![plan.tag];
-                rects.extend(plan.side.iter().map(|l| l.rect));
-                disjoint(&rects);
-                // The CG / CP value labels and the margin label (the CP label sits over the fins here) are kept clear too.
                 let marks = o.balance.expect("the fixture has balance markers");
-                for m in markers::balance_label_rects(&r, &o.camera, size, &marks, o.units) {
-                    // (As for the inset below: the long linked-group tag may not find a free spot in the narrow viewport.)
-                    for r in &rects[usize::from(size.width < 500.0)..] {
-                        assert!(!r.intersects(&m), "{case}: {r:?} over a marker label {m:?}");
+                let marker_rects = markers::balance_rects(&r, &o.camera, size, &marks);
+                for placed in &vis.placed {
+                    let dim = placed.spec.dim;
+                    let plan = o.plan(fins, &tag, b, size, &vis, Some(dim));
+                    let case = format!("{size:?} profile={profile} alt={alt} {dim:?}");
+                    if !o.label_text(fins, dim).is_empty() {
+                        assert!(plan.side.len() + plan.inset.len() + plan.hidden.len() == 1, "{case}: the hovered handle is labelled, or named as hidden");
                     }
-                }
-                if all {
-                    assert!(!plan.side.is_empty() || !plan.hidden.is_empty(), "{case}: handle labels were planned");
-                }
-                if let Some(ins) = &vis.inset {
-                    // In a viewport this narrow the long linked-group tag (215 px) has no free spot beside a 170 px inset: the tag
-                    // is never dropped, so it may overlap there; the handle labels still must not.
+                    let mut rects = vec![plan.tag];
+                    rects.extend(plan.side.iter().map(|l| l.rect));
+                    disjoint(&rects);
+                    // (In a viewport this narrow the tag is never dropped, so it may land on a marker or the inset; the label still must not.)
                     let skip_tag = usize::from(size.width < 500.0);
-                    for r in &rects[skip_tag..] {
-                        assert!(!r.intersects(&ins.panel), "{case}: {r:?} over the inset {:?}", ins.panel);
+                    for rect in &rects[skip_tag..] {
+                        assert!(marker_rects.iter().all(|m| !rect.intersects(m)), "{case}: {rect:?} over a marker");
                     }
-                    // The inset keeps off the fin set itself.
-                    assert!(!ins.panel.intersects(&b), "{case}: the inset covers the part");
-                    let inner: Vec<Rectangle> = plan.inset.iter().map(|l| l.rect).collect();
-                    disjoint(&inner);
-                    for l in &inner {
-                        assert!(l.x >= ins.panel.x && l.x + l.width <= ins.panel.x + ins.panel.width, "{case}: inset label outside its panel");
+                    if let Some(ins) = &vis.inset {
+                        for rect in &rects[skip_tag..] {
+                            assert!(!rect.intersects(&ins.panel), "{case}: {rect:?} over the inset {:?}", ins.panel);
+                        }
+                        // The inset keeps off the fin set itself.
+                        assert!(!ins.panel.intersects(&b), "{case}: the inset covers the part");
+                        let radius = ins.base + ins.reach.max(handles::CANT_LEVER) + 6.0;
+                        let picture = Rectangle::new(ins.centre - Vector::new(radius, radius), Size::new(2.0 * radius, 2.0 * radius));
+                        for l in &plan.inset {
+                            assert!(!l.rect.intersects(&picture), "{case}: {:?} over the inset picture", l.text);
+                            assert!(
+                                l.rect.x >= ins.panel.x && l.rect.x + l.rect.width <= ins.panel.x + ins.panel.width,
+                                "{case}: inset label outside its panel"
+                            );
+                        }
                     }
                 }
             }
@@ -318,37 +333,23 @@ mod label_tests {
     }
 
     #[test]
-    fn inset_labels_stay_off_the_picture_and_a_tube_keeps_clear_of_the_marker_labels() {
-        let (r, fins) = example();
+    fn a_tube_keeps_its_tag_and_label_off_the_markers() {
+        let (r, _) = example();
         let tube = r.parts()[2].id;
         for size in [Size::new(704.0, 580.0), Size::new(404.0, 480.0)] {
             for profile in [true, false] {
-                // The fin set: the inset's labels sit in the bands round the picture, never over it.
-                let o = overlay(&r, fins, camera(profile, size), profile);
-                let b = o.bounds_of_selection(size).unwrap();
-                let vis = o.visible(size, keyboard::Modifiers::empty());
-                let plan = o.plan(fins, "FIN SET", b, size, &vis, true, false);
-                if let Some(ins) = &vis.inset {
-                    let radius = ins.base + ins.reach.max(handles::CANT_LEVER) + 6.0;
-                    let picture = Rectangle::new(ins.centre - Vector::new(radius, radius), Size::new(2.0 * radius, 2.0 * radius));
-                    for l in &plan.inset {
-                        assert!(!l.rect.intersects(&picture), "{size:?} profile={profile}: {:?} over the inset picture", l.text);
-                    }
-                }
-                // Without Alt only the primary handles are labelled.
-                assert!(plan.side.iter().all(|l| vis.placed[l.handle].spec.primary));
-                // A tube: its tag and labels stay off the CG / CP / margin labels.
                 let o = overlay(&r, tube, camera(profile, size), profile);
                 let b = o.bounds_of_selection(size).unwrap();
                 let vis = o.visible(size, keyboard::Modifiers::empty());
                 let tag = o.tag_text(tube, &o.selection());
-                let plan = o.plan(tube, &tag, b, size, &vis, true, false);
-                let mut rects = vec![plan.tag];
-                rects.extend(plan.side.iter().map(|l| l.rect));
-                disjoint(&rects);
-                for m in markers::balance_label_rects(&r, &o.camera, size, &o.balance.unwrap(), o.units) {
+                let marker_rects = markers::balance_rects(&r, &o.camera, size, &o.balance.unwrap());
+                for placed in &vis.placed {
+                    let plan = o.plan(tube, &tag, b, size, &vis, Some(placed.spec.dim));
+                    let mut rects = vec![plan.tag];
+                    rects.extend(plan.side.iter().map(|l| l.rect));
+                    disjoint(&rects);
                     for rect in &rects {
-                        assert!(!rect.intersects(&m), "{size:?} profile={profile}: {rect:?} over a marker label {m:?}");
+                        assert!(marker_rects.iter().all(|m| !rect.intersects(m)), "{size:?} profile={profile}: {rect:?} over a marker");
                     }
                 }
             }

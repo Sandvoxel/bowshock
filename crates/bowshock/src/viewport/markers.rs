@@ -1,48 +1,55 @@
 //! The viewport's drawn overlays and the small HUD panels (design/README.md section 8, InsideViews, Staging, Navigation).
 //!
-//! [`Markers`] is one canvas above the model and the manipulation overlay: CG and CP markers on the centreline with value
-//! labels and the margin bracket, the separation seams, diamonds and stage brackets of a staged rocket, the exploded view's
-//! dashed leaders and the cutaway's section handle. It is interactive only where it draws something clickable (a separation's
-//! diamond, the section handle, a part in the exploded view) and otherwise lets events through to the layers below.
+//! [`Markers`] is one canvas above the model and the manipulation overlay: the CG and CP markers (a glyph each, right of the body)
+//! with the margin bracket between them, the separation seams, diamonds and stage brackets of a staged rocket and the exploded
+//! view's dashed leaders. The markers carry no numbers: they are always on show, and the values come up as a hover tip on a marker
+//! or the bracket. A marker whose station is out of the viewport is pinned to its edge with an arrow towards it. The canvas is
+//! interactive only where it draws something clickable (a separation's diamond, a part in the exploded view) and otherwise lets
+//! events through to the layers below.
 //!
-//! The framed HUD panels are widgets: [`legend`] (bottom left), [`hints`] (bottom centre) and the toolbar in `mod.rs`.
+//! The framed HUD panel is a widget: [`hints_bar`] (bottom centre); the toolbar is in `mod.rs`.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{PI, TAU};
 
-use bowshock_model::{PartId, Rocket, Stage};
+use bowshock_model::{PartId, Rocket, StabilityBands, Stage};
 use glam::Vec3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::widget::{container, responsive, row, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
 
-use super::mesh::{Cut, Mesh};
+use super::mesh::Mesh;
 use super::{Camera, InsideView, Message};
+use crate::app::physics::BALANCE_MACH;
 use crate::app::ui::bare;
 use crate::app::Selection;
 use crate::theme::{self, MONO};
-use crate::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, SPACE_4, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::glyph;
+use crate::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
+use crate::units::{with_unit, Quantity, UnitSystem};
+use crate::widgets::tip::Tip;
 
 /// Radius of the CG and CP glyphs.
 const GLYPH_R: f32 = 6.5;
-/// How close (px) a click must be to a diamond or the section handle to hit it.
+/// How close (px) a click must be to a diamond to hit it.
 const HIT: f32 = 10.0;
 /// Half-diagonal of a separation's diamond.
 const DIAMOND: f32 = 5.5;
-/// Radius of the cutaway's section handle.
-const HANDLE_R: f32 = 8.0;
-/// Distance from the nose tip to the section handle, px.
-const HANDLE_GAP: f32 = 26.0;
 /// How far (px) a pressed separation diamond must move before it drags instead of selecting.
 const SEP_SLOP: f32 = 4.0;
-/// |view direction . rocket axis| where the CG / CP labels start to fade, and where they are gone.
+/// |view direction . rocket axis| where the CG / CP markers start to fade, and where they are gone.
 const AXIAL_FADE_FROM: f32 = 0.7;
 const AXIAL_FADE_TO: f32 = 0.9;
 /// Space kept on each side of a stage's label inside its bracket, px.
 const STAGE_PAD: f32 = 8.0;
 /// Where the pinned stage strip ends, px in from the viewport's right edge (clear of the scale and the view cube).
 const STAGE_STRIP_EDGE: f32 = 24.0;
+/// How far the arrow of a marker pinned to the viewport's edge reaches past its glyph, px.
+const ARROW: f32 = 7.0;
+/// The closest a pinned marker's centre comes to the left, right and bottom edges of the viewport, px (room for its arrow).
+const PIN_EDGE: f32 = 24.0;
+/// The top of the area the markers stand in: under the toolbar row and the ViewCube's top.
+const PIN_TOP: f32 = super::CUBE_TOP + GLYPH_R + ARROW + 2.0;
+/// Width of the hover target of the margin bracket, px, and the extra reach above and below it.
+const BRACKET_HIT: f32 = 16.0;
 
 /// What the markers draw, and the state they read.
 pub struct Markers<'a> {
@@ -53,32 +60,27 @@ pub struct Markers<'a> {
     pub balance: Option<(f64, f64, f64)>,
     /// The committed `(cg, cp)` while a change is previewed: drawn faint where they were, joined to the previewed ones.
     pub ghost: Option<(f64, f64)>,
-    /// Whether the CG and the CP are drawn (the status strip's cells toggle them); the margin bracket needs both.
-    pub show: (bool, bool),
     pub stages: &'a [Stage],
     /// The motors of each stage in the active configuration, `(stage index, "H128W")`.
     pub motors: Vec<(usize, String)>,
     pub selection: Selection,
     pub inside: InsideView,
     pub explode: f32,
-    pub cut: Cut,
     pub units: UnitSystem,
     /// Clickable things react (off while a part is being dragged in).
     pub interactive: bool,
+    /// The cursor in window coordinates (what the hover tips follow).
+    pub cursor: Option<Point>,
     /// The stage whose separation diamond is being dragged: its eligible joints show as hollow diamonds.
     pub dragging: Option<usize>,
-    /// This is the transparent layer above the manipulation overlay that takes clicks (it draws nothing); the other instance
-    /// draws and takes none.
+    /// This is the transparent layer above the manipulation overlay that takes clicks and draws the hover tips; the other
+    /// instance draws the marks and takes none.
     pub hit: bool,
 }
 
-/// Interaction state: the section handle being dragged, and the modifiers.
+/// Interaction state: the separation diamond pressed.
 #[derive(Debug, Default)]
 pub struct State {
-    modifiers: keyboard::Modifiers,
-    /// Cursor y and the span when the handle was grabbed.
-    handle: Option<(f32, f32)>,
-    /// The separation diamond pressed (and maybe being dragged).
     sep: Option<SepPress>,
 }
 
@@ -113,70 +115,157 @@ fn radius_at_of(rocket: &Rocket, z: f32) -> f32 {
     rocket.parts().iter().enumerate().find(|(i, _)| z as f64 <= stations[i + 1] + 1e-9).map_or(0.0, |(i, p)| p.kind.radius_at(z as f64 - stations[i]) as f32)
 }
 
-/// What the CG / CP markers show, for working out where their labels fall.
+/// Screen length of the largest radius at the middle of the rocket, px (the rows beside the body hang from it).
+fn body_px_of(rocket: &Rocket, camera: &Camera, size: Size) -> f32 {
+    let p = Vec3::new(0.0, 0.0, rocket.length() as f32 / 2.0);
+    camera.project(p, size).distance(camera.project(p + camera.right() * rmax_of(rocket).max(0.005), size))
+}
+
+/// Screen length of the airframe's outer radius at station `z`, px.
+fn radius_px_of(rocket: &Rocket, camera: &Camera, z: f32, size: Size) -> f32 {
+    let p = Vec3::new(0.0, 0.0, z);
+    camera.project(p, size).distance(camera.project(p + camera.right() * radius_at_of(rocket, z).max(0.005), size))
+}
+
+/// Where the stage brackets and the CG / CP glyphs stand, px to the right of the axis.
+fn rows_of(rocket: &Rocket, camera: &Camera, size: Size, staged: bool) -> (f32, f32) {
+    let body = body_px_of(rocket, camera, size);
+    (body + 30.0, body + if staged { 78.0 } else { 40.0 })
+}
+
+/// What the CG / CP markers show, for working out where they fall.
 #[derive(Debug, Clone, Copy)]
 pub struct BalanceMarks {
     pub cg: f64,
     pub cp: f64,
-    pub margin: f64,
-    /// Whether the CG and the CP are drawn.
-    pub show: (bool, bool),
-    /// A staged rocket puts the values beside the glyphs instead of above the body.
+    /// A staged rocket stands the glyphs further from the body, clear of the stage brackets.
     pub staged: bool,
 }
 
-/// Screen rectangles of the CG and CP value labels and of the margin label, as [`Markers`] draws them (px in the viewport), so
-/// other overlays can keep their text off them.
-pub fn balance_label_rects(rocket: &Rocket, camera: &Camera, size: Size, marks: &BalanceMarks, units: UnitSystem) -> Vec<Rectangle> {
-    let axis = |z: f32| camera.project(Vec3::new(0.0, 0.0, z), size);
-    let z = rocket.length() as f32 / 2.0;
-    let body = axis(z).distance(camera.project(Vec3::new(0.0, 0.0, z) + camera.right() * rmax_of(rocket).max(0.005), size));
-    let glyph_row = body + if marks.staged { 78.0 } else { 40.0 };
-    let width = |s: &str| s.chars().count() as f32 * TEXT_LABEL * 0.6;
-    let (a, b) = (axis(marks.cg as f32), axis(marks.cp as f32));
-    let mut out = Vec::new();
-    // The labels lean away from each other (see [`label_sides`]).
-    let (cg_up, cp_up) = label_sides(a, b);
-    for (zc, at, name, value, up) in [(marks.cg as f32, a, "CG", marks.cg, cg_up), (marks.cp as f32, b, "CP", marks.cp, cp_up)] {
-        if !(if name == "CG" { marks.show.0 } else { marks.show.1 }) {
-            continue;
-        }
-        let text = format!("{name} {}", bare(value, Quantity::Length, units));
-        let w = width(&text);
-        // Above the marker when it leans up, below when it leans down.
-        let lean = |y: f32| if up { y - TEXT_LABEL - 2.0 } else { y + 2.0 };
-        if marks.staged {
-            out.push(Rectangle::new(Point::new(at.x + glyph_row + GLYPH_R + 5.0, lean(at.y)), Size::new(w, TEXT_LABEL)));
-        } else {
-            let r = radius_at_of(rocket, zc).max(0.005);
-            let r_px = axis(zc).distance(camera.project(Vec3::new(0.0, 0.0, zc) + camera.right() * r, size)).max(body * 0.2);
-            out.push(Rectangle::new(Point::new(at.x - r_px - 24.0 - w, lean(at.y)), Size::new(w, TEXT_LABEL)));
-            // The stem out to the label.
-            out.push(Rectangle::new(Point::new(at.x - r_px - 22.0, at.y - 1.0), Size::new(22.0, 2.0)));
-        }
+/// A marker: where it belongs on screen, and where it is drawn (the same, unless that is outside the viewport).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Pin {
+    at: Point,
+    shown: Point,
+}
+
+impl Pin {
+    /// Pinned to the viewport's edge: its station is out of sight.
+    fn pinned(&self) -> bool {
+        self.at.distance(self.shown) > 0.5
     }
-    if marks.show.0 && marks.show.1 {
-        let text = format!("{:.2} cal", marks.margin);
-        let w = width(&text);
-        let x = a.x.max(b.x) + glyph_row + 22.0;
-        out.push(Rectangle::new(Point::new(x + 4.0, (a.y + b.y) / 2.0 - TEXT_LABEL / 2.0), Size::new(w, TEXT_LABEL)));
-        out.push(Rectangle::new(Point::new(x - 5.0, a.y.min(b.y) - 2.0), Size::new(6.0, (a.y - b.y).abs() + 4.0)));
+
+    /// The unit vector from the drawn glyph towards where it belongs (the way its arrow points), when pinned.
+    fn towards(&self) -> Option<Vector> {
+        let d = self.at - self.shown;
+        let len = d.x.hypot(d.y);
+        (self.pinned() && len > 0.0).then(|| d * (1.0 / len))
     }
-    // The glyphs stand to the right of the body.
-    for (at, shown) in [(a, marks.show.0), (b, marks.show.1)] {
-        if shown {
-            out.push(Rectangle::new(Point::new(at.x + glyph_row - GLYPH_R, at.y - GLYPH_R), Size::new(2.0 * GLYPH_R, 2.0 * GLYPH_R)));
-        }
+}
+
+/// The marker for the point `at` of a viewport of `size`: kept inside the viewport, clear of the toolbar row at the top.
+fn pin(size: Size, at: Point) -> Pin {
+    let right = (size.width - PIN_EDGE).max(PIN_EDGE);
+    let bottom = (size.height - PIN_EDGE).max(PIN_TOP);
+    Pin { at, shown: Point::new(at.x.clamp(PIN_EDGE, right), at.y.clamp(PIN_TOP, bottom)) }
+}
+
+/// Where the CG and CP glyphs and the margin bracket stand.
+#[derive(Debug, Clone, Copy)]
+struct Glyphs {
+    cg: Pin,
+    cp: Pin,
+    /// The bracket's x.
+    bracket_x: f32,
+}
+
+/// The glyphs of stations `cg` and `cp`: `glyph_row` right of the axis, no nearer the left than `floor`, pinned inside the viewport.
+fn glyphs(camera: &Camera, size: Size, cg: f64, cp: f64, glyph_row: f32, floor: f32) -> Glyphs {
+    let at = |z: f64| {
+        let a = camera.project(Vec3::new(0.0, 0.0, z as f32), size);
+        pin(size, Point::new((a.x + glyph_row).max(floor), a.y))
+    };
+    let (cg, cp) = (at(cg), at(cp));
+    let bracket_x = (cg.shown.x.max(cp.shown.x) + 22.0).min(size.width - 8.0);
+    Glyphs { cg, cp, bracket_x }
+}
+
+impl Glyphs {
+    /// The screen rectangle of the margin bracket's hover target.
+    fn bracket(&self) -> Rectangle {
+        let (top, bottom) = (self.cg.shown.y.min(self.cp.shown.y), self.cg.shown.y.max(self.cp.shown.y));
+        Rectangle::new(Point::new(self.bracket_x - BRACKET_HIT / 2.0, top - 3.0), Size::new(BRACKET_HIT, bottom - top + 6.0))
     }
+}
+
+/// What a hover tip is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hovered {
+    Cg,
+    Cp,
+    Margin,
+}
+
+/// What is under `cursor`: a glyph, else the bracket.
+fn hovered(g: &Glyphs, cursor: Point) -> Option<Hovered> {
+    let near = |p: &Pin| p.shown.distance(cursor) <= GLYPH_R + 4.0;
+    if near(&g.cg) {
+        Some(Hovered::Cg)
+    } else if near(&g.cp) {
+        Some(Hovered::Cp)
+    } else if g.bracket().contains(cursor) {
+        Some(Hovered::Margin)
+    } else {
+        None
+    }
+}
+
+/// Whether station `z` is off the rocket.
+fn outside(z: f64, length: f64) -> bool {
+    z < 0.0 || z > length
+}
+
+/// The tip of the CG marker.
+fn cg_tip(cg: f64, units: UnitSystem) -> Tip {
+    Tip::new("Centre of gravity").row("Station", with_unit(cg, Quantity::Length, units))
+}
+
+/// The tip of the CP marker. A CP that is off the rocket is not a position anyone can use: no value, the reason instead.
+fn cp_tip(cp: f64, length: f64, units: UnitSystem) -> Tip {
+    let tip = Tip::new("Centre of pressure");
+    if outside(cp, length) {
+        tip.body("Outside the rocket").line("Stability is not valid")
+    } else {
+        tip.row("Station", with_unit(cp, Quantity::Length, units)).line(format!("At Mach {BALANCE_MACH:.2}"))
+    }
+}
+
+/// The tip of the margin bracket: the margin and the band it falls in.
+fn margin_tip(margin: f64, bands: StabilityBands) -> Tip {
+    let band = if margin >= bands.over {
+        "Over-stable"
+    } else if margin >= bands.stable {
+        "Stable"
+    } else if margin >= bands.marginal {
+        "Marginal"
+    } else {
+        "Unstable"
+    };
+    Tip::new("Stability margin").row("Margin", format!("{margin:.2} cal")).line(band)
+}
+
+/// Screen rectangles of the CG and CP markers (glyph each, and the margin bracket), as [`Markers`] draws them (px in the
+/// viewport), so other overlays can keep their text off them.
+pub fn balance_rects(rocket: &Rocket, camera: &Camera, size: Size, marks: &BalanceMarks) -> Vec<Rectangle> {
+    let (_, glyph_row) = rows_of(rocket, camera, size, marks.staged);
+    let g = glyphs(camera, size, marks.cg, marks.cp, glyph_row, f32::MIN);
+    let mut out: Vec<Rectangle> =
+        [g.cg, g.cp].iter().map(|p| Rectangle::new(Point::new(p.shown.x - GLYPH_R, p.shown.y - GLYPH_R), Size::new(2.0 * GLYPH_R, 2.0 * GLYPH_R))).collect();
+    out.push(g.bracket());
     out
 }
 
 impl Markers<'_> {
-    /// Largest outer radius of the airframe, metres.
-    fn rmax(&self) -> f32 {
-        rmax_of(self.rocket)
-    }
-
     /// Outer radius of the airframe at station `z`.
     fn radius_at(&self, z: f32) -> f32 {
         radius_at_of(self.rocket, z)
@@ -188,16 +277,12 @@ impl Markers<'_> {
 
     /// Screen length of the airframe's outer radius, px.
     fn radius_px(&self, z: f32, size: Size) -> f32 {
-        let p = Vec3::new(0.0, 0.0, z);
-        let (a, b) = (self.camera.project(p, size), self.camera.project(p + self.camera.right() * self.radius_at(z).max(0.005), size));
-        a.distance(b)
+        radius_px_of(self.rocket, &self.camera, z, size)
     }
 
-    /// Screen length of the largest radius at the middle of the rocket, px (the rows under and over the body hang from it).
+    /// Screen length of the largest radius at the middle of the rocket, px (the rows beside the body hang from it).
     fn body_px(&self, size: Size) -> f32 {
-        let z = self.rocket.length() as f32 / 2.0;
-        let p = Vec3::new(0.0, 0.0, z);
-        self.camera.project(p, size).distance(self.camera.project(p + self.camera.right() * self.rmax().max(0.005), size))
+        body_px_of(self.rocket, &self.camera, size)
     }
 
     /// Nearest eligible joint to the cursor `at` while a separation diamond is pressed: past the slop the drag is live, and
@@ -235,11 +320,6 @@ impl Markers<'_> {
             .collect()
     }
 
-    /// Centre and radius of the section handle, Cutaway only.
-    fn handle(&self, size: Size) -> Option<(Point, f32)> {
-        (self.inside == InsideView::Cutaway).then(|| (self.axis(0.0, size) + Vector::new(-HANDLE_GAP, 0.0), HANDLE_R))
-    }
-
     /// Screen rectangle of a part's box moved by `explode`, for picking in the exploded view.
     fn exploded_rect(&self, min: Vec3, max: Vec3, offset: Vec3, size: Size) -> Rectangle {
         let (mut lo, mut hi) = (Point::new(f32::MAX, f32::MAX), Point::new(f32::MIN, f32::MIN));
@@ -263,20 +343,49 @@ impl Markers<'_> {
 
     /// Where the stage brackets, CG/CP glyphs and margin bracket stand, px to the right of the axis.
     fn rows(&self, size: Size) -> (f32, f32) {
-        let body = self.body_px(size);
-        let staged = self.stages.len() > 1;
-        let stage_row = body + 30.0;
-        let glyph_row = body + if staged { 78.0 } else { 40.0 };
-        (stage_row, glyph_row)
+        rows_of(self.rocket, &self.camera, size, self.stages.len() > 1)
     }
-}
 
-/// Which of the CG (`.0`) and CP (`.1`) value labels lean up from their marker: the marker higher on screen leans up and the
-/// other down, so the two never run into each other however close they are or in which order; together (`a.y == b.y`) the CG
-/// leans up. `a` is the CG's screen point, `b` the CP's.
-fn label_sides(a: Point, b: Point) -> (bool, bool) {
-    let cg_up = a.y <= b.y;
-    (cg_up, !cg_up)
+    /// How much of the CG and CP markers shows: they are meaningless looking down the axis (everything stacks at the centre), so
+    /// they fade out as the view turns axial, and in the exploded view (the parts leave the stations they stand for) as it opens.
+    fn fade(&self) -> f32 {
+        let axial = self.camera.back().z.abs();
+        (1.0 - ((axial - AXIAL_FADE_FROM) / (AXIAL_FADE_TO - AXIAL_FADE_FROM)).clamp(0.0, 1.0)) * (1.0 - self.explode).clamp(0.0, 1.0)
+    }
+
+    /// The right edge of the stage brackets, a staged rocket's glyph column never slides left of: in a tilted view the tail can
+    /// sit well to one side of the nose, and the glyphs would run into the brackets.
+    fn glyph_floor(&self, size: Size) -> f32 {
+        if self.stages.len() > 1 && self.explode < 0.01 {
+            let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
+            right + self.rows(size).0 + 24.0 + GLYPH_R
+        } else {
+            f32::MIN
+        }
+    }
+
+    /// The glyphs of a station pair as this layer draws them.
+    fn glyphs(&self, size: Size, cg: f64, cp: f64) -> Glyphs {
+        glyphs(&self.camera, size, cg, cp, self.rows(size).1, self.glyph_floor(size))
+    }
+
+    /// The hover tip of the marker or bracket under `cursor`, drawn into `frame`.
+    fn hover_tip(&self, frame: &mut Frame, t: &Tokens, cursor: Point) {
+        let Some((cg, cp, margin)) = self.balance.filter(|_| self.fade() > 0.5) else {
+            return;
+        };
+        let size = frame.size();
+        let g = self.glyphs(size, cg, cp);
+        let Some(over) = hovered(&g, cursor) else {
+            return;
+        };
+        let (tip, anchor) = match over {
+            Hovered::Cg => (cg_tip(cg, self.units), g.cg.shown),
+            Hovered::Cp => (cp_tip(cp, self.rocket.length(), self.units), g.cp.shown),
+            Hovered::Margin => (margin_tip(margin, self.rocket.stability_bands()), cursor),
+        };
+        tip.draw(frame, t, anchor, Rectangle::with_size(size));
+    }
 }
 
 pub(super) fn margin_color(t: &Tokens, bands: bowshock_model::StabilityBands, margin: f64) -> iced::Color {
@@ -295,6 +404,7 @@ fn label(frame: &mut Frame, content: String, at: Point, color: iced::Color, alig
 
 /// The CG glyph: a ring with two opposite quadrants filled.
 fn cg_glyph(frame: &mut Frame, c: Point, color: iced::Color, bg: iced::Color) {
+    use std::f32::consts::FRAC_PI_2;
     frame.fill(&Path::circle(c, GLYPH_R), bg);
     // Top-left and bottom-right quadrants (screen y is down), as polygons sampled along the arc.
     for start in [PI, 0.0] {
@@ -318,6 +428,19 @@ fn cp_glyph(frame: &mut Frame, c: Point, color: iced::Color, bg: iced::Color) {
     frame.fill(&Path::circle(c, 2.4), color);
 }
 
+/// The arrow beside a glyph pinned to the viewport's edge, pointing along unit `dir` to where the marker really is.
+fn pointer(frame: &mut Frame, c: Point, dir: Vector, color: iced::Color) {
+    let perp = Vector::new(-dir.y, dir.x);
+    let (tip, base) = (c + dir * (GLYPH_R + ARROW), c + dir * (GLYPH_R + 2.0));
+    let head = Path::new(|b| {
+        b.move_to(tip);
+        b.line_to(base + perp * 3.5);
+        b.line_to(base - perp * 3.5);
+        b.close();
+    });
+    frame.fill(&head, color);
+}
+
 fn diamond(c: Point, half: f32) -> Path {
     Path::new(|b| {
         b.move_to(Point::new(c.x, c.y - half));
@@ -333,24 +456,13 @@ impl canvas::Program<Message> for Markers<'_> {
 
     fn update(&self, state: &mut State, event: &Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
         if !self.hit || !self.interactive {
-            state.handle = None;
             state.sep = None;
             return None;
         }
         let size = bounds.size();
         match event {
-            Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
-                state.modifiers = *m;
-                None
-            }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let at = cursor.position_in(bounds)?;
-                if let Some((c, r)) = self.handle(size) {
-                    if at.distance(c) <= r + 3.0 {
-                        state.handle = Some((at.y, self.cut.span));
-                        return Some(Action::capture());
-                    }
-                }
                 if let Some(seam) = self.seams().into_iter().find(|s| !s.issue && self.axis(s.station, size).distance(at) <= HIT) {
                     // A plain click selects; a drag past the slop slides the separation along its joints.
                     let joint = self.stages.iter().find(|s| s.index == seam.stage).and_then(|s| s.separation).map(|s| s.joint_between.1);
@@ -363,25 +475,14 @@ impl canvas::Program<Message> for Markers<'_> {
                 None
             }
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                if let Some(press) = state.sep.as_mut() {
-                    let at = Point::new(position.x - bounds.x, position.y - bounds.y);
-                    return self.drag_separation(press, at, size);
-                }
-                let (y0, span0) = state.handle?;
-                // One degree per pixel dragged up; Shift snaps to quarter turns (a quarter, half or three-quarter cut).
-                let y = position.y - bounds.y;
-                let mut span = span0 + (y0 - y) * PI / 180.0;
-                if state.modifiers.shift() {
-                    span = (span / FRAC_PI_2).round() * FRAC_PI_2;
-                }
-                let (lo, hi) = Cut::SPAN_RANGE;
-                let span = span.clamp(if state.modifiers.shift() { FRAC_PI_2 } else { lo }, hi);
-                Some(Action::publish(Message::Cut(Cut { span, ..self.cut })).and_capture())
+                let press = state.sep.as_mut()?;
+                let at = Point::new(position.x - bounds.x, position.y - bounds.y);
+                self.drag_separation(press, at, size)
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => match state.sep.take() {
                 Some(press) if press.live => Some(Action::publish(Message::SeparationEnd(true)).and_capture()),
                 Some(_) => Some(Action::capture()),
-                None => state.handle.take().map(|_| Action::capture()),
+                None => None,
             },
             Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => match state.sep.take() {
                 Some(press) if press.live => Some(Action::publish(Message::SeparationEnd(false)).and_capture()),
@@ -395,34 +496,42 @@ impl canvas::Program<Message> for Markers<'_> {
         if !self.hit || !self.interactive {
             return mouse::Interaction::None;
         }
-        if state.handle.is_some() || state.sep.as_ref().is_some_and(|p| p.live) {
+        if state.sep.as_ref().is_some_and(|p| p.live) {
             return mouse::Interaction::Grabbing;
         }
         let Some(at) = cursor.position_in(bounds) else {
             return mouse::Interaction::None;
         };
         let size = bounds.size();
-        let on_handle = self.handle(size).is_some_and(|(c, r)| at.distance(c) <= r + 3.0);
-        let on_seam = self.seams().iter().any(|s| !s.issue && self.axis(s.station, size).distance(at) <= HIT);
-        if on_handle || on_seam {
+        if self.seams().iter().any(|s| !s.issue && self.axis(s.station, size).distance(at) <= HIT) {
             mouse::Interaction::Grab
         } else {
             mouse::Interaction::None
         }
     }
 
-    fn draw(&self, _: &State, renderer: &Renderer, theme: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
+    fn draw(&self, _: &State, renderer: &Renderer, theme: &Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
         let t = theme::tokens(theme);
         let size = bounds.size();
         let mut frame = Frame::new(renderer, size);
-        if self.hit || self.mesh.is_empty() {
+        if self.mesh.is_empty() {
+            return vec![frame.into_geometry()];
+        }
+        if self.hit {
+            // The top layer draws only the hover tips, above everything else. The cursor is the app's (window coordinates), as
+            // the manipulation overlay reads it.
+            let local = Rectangle::with_size(size);
+            let at = self.cursor.map(|c| Point::new(c.x - bounds.x, c.y - bounds.y)).filter(|c| self.interactive && local.contains(*c));
+            if let Some(at) = at {
+                self.hover_tip(&mut frame, t, at);
+            }
             return vec![frame.into_geometry()];
         }
         let dotted =
             |color: iced::Color| Stroke { line_dash: LineDash { segments: &[2.0, 3.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) };
         let dashed =
             |color: iced::Color| Stroke { line_dash: LineDash { segments: &[5.0, 3.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) };
-        let (stage_row, glyph_row) = self.rows(size);
+        let (stage_row, _) = self.rows(size);
         let body = self.body_px(size);
 
         // Exploded view: dashed leaders from each internal part back to its station.
@@ -542,28 +651,22 @@ impl canvas::Program<Message> for Markers<'_> {
             }
         }
 
-        // CG and CP: value labels left of the body with a stem, glyphs right of it, and the margin bracket between them.
-        // They are meaningless looking down the axis (everything stacks at the centre): fade out as the view turns axial.
-        let axial = self.camera.back().z.abs();
-        let fade = 1.0 - ((axial - AXIAL_FADE_FROM) / (AXIAL_FADE_TO - AXIAL_FADE_FROM)).clamp(0.0, 1.0);
+        // CG and CP: a glyph each right of the body on a thin stem, and the margin bracket between them. No numbers: they come up
+        // on hover (`hover_tip`). A glyph whose station is out of the viewport is pinned to its edge with an arrow towards it.
+        let fade = self.fade();
         if let Some((cg, cp, margin)) = self.balance.filter(|_| fade > 0.02) {
-            let (zc, zp) = (cg as f32, cp as f32);
-            // The stage brackets stand right of the rocket's rightmost end, which in a tilted view is not the CG's: the glyph
-            // column never slides into them (their labels would collide with the value labels and the margin).
-            let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
-            let floor = if self.stages.len() > 1 && self.explode < 0.01 { right + stage_row + 24.0 + GLYPH_R } else { f32::MIN };
-            let glyph_x = |at: Point| (at.x + glyph_row).max(floor);
-            let (a, b) = (self.axis(zc, size), self.axis(zp, size));
-            let side = |leans_up: bool| if leans_up { alignment::Vertical::Bottom } else { alignment::Vertical::Top };
-            let (cg_up, cp_up) = label_sides(a, b);
+            let g = self.glyphs(size, cg, cp);
             if let Some((gcg, gcp)) = self.ghost {
-                for (z, now, color, show, cp) in [(gcg, cg, t.cg, self.show.0, false), (gcp, cp, t.cp, self.show.1, true)] {
-                    if !show || (z - now).abs() < 1e-9 {
+                for (z, now, color, cp) in [(gcg, cg, t.cg, false), (gcp, cp, t.cp, true)] {
+                    if (z - now).abs() < 1e-9 {
                         continue;
                     }
                     let (from, to) = (self.axis(z as f32, size), self.axis(now as f32, size));
                     let faint = color.scale_alpha(0.45 * fade);
-                    let (g0, g1) = (Point::new(glyph_x(from), from.y), Point::new(glyph_x(to), to.y));
+                    let (_, glyph_row) = self.rows(size);
+                    let floor = self.glyph_floor(size);
+                    let g0 = pin(size, Point::new((from.x + glyph_row).max(floor), from.y)).shown;
+                    let g1 = pin(size, Point::new((to.x + glyph_row).max(floor), to.y)).shown;
                     let r = self.radius_px(z as f32, size).max(body * 0.2);
                     let thin = Stroke::default().with_color(faint).with_width(1.0);
                     frame.stroke(&Path::line(Point::new(from.x + r, from.y), Point::new(g0.x - GLYPH_R, g0.y)), thin);
@@ -577,91 +680,33 @@ impl canvas::Program<Message> for Markers<'_> {
                     }
                 }
             }
-            for (z, at, color, name, value, dash, up) in
-                [(zc, a, t.cg.scale_alpha(fade), "CG", cg, false, cg_up), (zp, b, t.cp.scale_alpha(fade), "CP", cp, true, cp_up)]
-            {
-                if !(if name == "CG" { self.show.0 } else { self.show.1 }) {
-                    continue;
+            for (z, mark, color, is_cp) in [(cg as f32, g.cg, t.cg.scale_alpha(fade), false), (cp as f32, g.cp, t.cp.scale_alpha(fade), true)] {
+                // The stem from the body to the glyph, and a glyph.
+                if !mark.pinned() {
+                    let from = Point::new(self.axis(z, size).x + self.radius_px(z, size).max(body * 0.2), mark.at.y);
+                    frame.stroke(&Path::line(from, Point::new(mark.shown.x - GLYPH_R, mark.shown.y)), dotted(color.scale_alpha(0.7)));
                 }
-                let r = self.radius_px(z, size).max(body * 0.2);
-                let value = bare(value, Quantity::Length, self.units);
-                let left = at.x - r;
-                let g = Point::new(glyph_x(at), at.y);
-                let dy = if up { -2.0 } else { 2.0 };
-                if self.stages.len() > 1 {
-                    // A staged rocket has the separation's tag left of the body: the values sit beside the glyphs instead.
-                    label(&mut frame, format!("{name} {value}"), Point::new(g.x + GLYPH_R + 5.0, g.y + dy), color, alignment::Horizontal::Left, side(up));
+                if is_cp {
+                    cp_glyph(&mut frame, mark.shown, color, t.bg_000.scale_alpha(fade));
                 } else {
-                    let stem = Path::line(Point::new(left - 22.0, at.y), Point::new(left, at.y));
-                    frame.stroke(&stem, if dash { dashed(color) } else { Stroke::default().with_color(color).with_width(1.0) });
-                    label(&mut frame, format!("{name} {value}"), Point::new(left - 24.0, at.y + dy), color, alignment::Horizontal::Right, side(up));
+                    cg_glyph(&mut frame, mark.shown, color, t.bg_000.scale_alpha(fade));
                 }
-                // The glyph stands right of the body on a thin stem.
-                frame.stroke(&Path::line(Point::new(at.x + r, at.y), Point::new(g.x - GLYPH_R, g.y)), dotted(color.scale_alpha(0.7)));
-                if dash {
-                    cp_glyph(&mut frame, g, color, t.bg_000.scale_alpha(fade));
-                } else {
-                    cg_glyph(&mut frame, g, color, t.bg_000.scale_alpha(fade));
+                if let Some(dir) = mark.towards() {
+                    pointer(&mut frame, mark.shown, dir, color);
                 }
             }
-            if self.show.0 && self.show.1 {
-                let x = glyph_x(a).max(glyph_x(b)) + 22.0;
-                let color = margin_color(t, self.rocket.stability_bands(), margin).scale_alpha(fade);
-                let bracket = Path::new(|p| {
-                    p.move_to(Point::new(x - 5.0, a.y));
-                    p.line_to(Point::new(x, a.y));
-                    p.line_to(Point::new(x, b.y));
-                    p.line_to(Point::new(x - 5.0, b.y));
-                });
-                frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
-                label(
-                    &mut frame,
-                    format!("{margin:.2} cal"),
-                    Point::new(x + 4.0, (a.y + b.y) / 2.0),
-                    color,
-                    alignment::Horizontal::Left,
-                    alignment::Vertical::Center,
-                );
-            }
-        }
-
-        // The cutaway's section handle: a round dial at the nose end of the axis.
-        if let Some((c, r)) = self.handle(size) {
-            let hot = cursor.position_in(bounds).is_some_and(|p| p.distance(c) <= r + 3.0);
-            let color = if hot { t.accent } else { t.ink_muted };
-            frame.fill(&Path::circle(c, r), t.bg_000);
-            frame.stroke(&Path::circle(c, r), Stroke::default().with_color(color).with_width(1.5));
-            frame.stroke(&Path::line(Point::new(c.x - 3.5, c.y), Point::new(c.x + 3.5, c.y)), Stroke::default().with_color(color).with_width(1.5));
-            label(
-                &mut frame,
-                format!("CUT {:.0}°", self.cut.span.to_degrees()),
-                Point::new(c.x, c.y - r - 6.0),
-                t.ink_faint,
-                alignment::Horizontal::Center,
-                alignment::Vertical::Bottom,
-            );
+            let color = margin_color(t, self.rocket.stability_bands(), margin).scale_alpha(fade);
+            let x = g.bracket_x;
+            let bracket = Path::new(|p| {
+                p.move_to(Point::new(x - 5.0, g.cg.shown.y));
+                p.line_to(Point::new(x, g.cg.shown.y));
+                p.line_to(Point::new(x, g.cp.shown.y));
+                p.line_to(Point::new(x - 5.0, g.cp.shown.y));
+            });
+            frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
         }
         vec![frame.into_geometry()]
     }
-}
-
-/// The bottom-left legend: `◐ CG  ◉ CP  M 0.30 · α 0.0°`, framed like every overlay.
-pub fn legend<'a, M: 'a>(mach: f64, alpha_deg: f64) -> Element<'a, M> {
-    let mono = |s: String| text(s).font(MONO).size(TEXT_LABEL).style(theme::muted);
-    let rule = || container(Space::new()).width(1).height(TEXT_LABEL + 6.0).style(theme::hairline);
-    container(
-        row![
-            row![glyph::cg(14.0), mono("CG".into())].spacing(SPACE_1).align_y(iced::Center),
-            row![glyph::cp(14.0), mono("CP".into())].spacing(SPACE_1).align_y(iced::Center),
-            rule(),
-            mono(format!("M {mach:.2} · α {alpha_deg:.1}°")),
-        ]
-        .spacing(SPACE_3)
-        .align_y(iced::Center),
-    )
-    .padding([SPACE_1, SPACE_2])
-    .style(theme::overlay)
-    .boxed()
 }
 
 /// The bottom-centre key-hint bar: pairs of `(key, what it does)`, a key drawn as a framed mono keycap; an empty key is plain
@@ -679,8 +724,7 @@ pub fn hints<'a, M: 'a>(pairs: &[(&'static str, &'static str)]) -> Element<'a, M
     container(row(items).spacing(SPACE_3).align_y(iced::Center)).padding([SPACE_1 + 2.0, SPACE_3]).style(theme::overlay).boxed()
 }
 
-/// Width the legend takes at the bottom left and the scale bar at the bottom right, px (see `sheet`).
-const LEGEND_W: f32 = 226.0;
+/// Width the scale bar takes at the bottom right, px (see `sheet`).
 const SCALE_W: f32 = 120.0;
 
 /// The pairs of `pairs` that fit in `room` px: the first always, then each next while the bar stays within `room`. The widths are
@@ -702,18 +746,21 @@ fn fit_hints(pairs: &[(&'static str, &'static str)], room: f32) -> usize {
     count
 }
 
-/// The bottom row of the viewport, `space-4` from the edges: the legend at the left, the key hints in the middle (when there
-/// are any) and room at the right for the scale bar. The hint bar keeps to the room between the legend and the scale bar: pairs
-/// that do not fit are left off (the last ones, `Esc cancel` before the main verb), so it never covers either.
-pub fn bottom_bar<'a, M: 'a>(mach: f64, alpha_deg: f64, pairs: Vec<(&'static str, &'static str)>) -> Element<'a, M> {
+/// The bottom row of the viewport, `space-4` from the edges: the key hints in the middle (when there are any) and room at the right
+/// for the scale bar. The hint bar keeps to the room left of the scale bar: pairs that do not fit are left off (the last ones,
+/// `Esc cancel` before the main verb), so it never covers it.
+pub fn hints_bar<'a, M: 'a>(pairs: Vec<(&'static str, &'static str)>) -> Element<'a, M> {
+    if pairs.is_empty() {
+        return Space::new().boxed();
+    }
     responsive(move |size| {
-        let room = size.width - 2.0 * SPACE_4 - LEGEND_W - SCALE_W - 2.0 * SPACE_3;
-        let mut items: Vec<Element<'a, M>> = vec![legend(mach, alpha_deg), Space::new().width(Fill).boxed()];
-        if !pairs.is_empty() {
-            items.push(hints(&pairs[..fit_hints(&pairs, room)]));
-        }
-        items.push(Space::new().width(Fill).boxed());
-        items.push(Space::new().width(SCALE_W).boxed());
+        let room = size.width - 2.0 * SPACE_4 - SCALE_W - 2.0 * SPACE_3;
+        let items: Vec<Element<'a, M>> = vec![
+            Space::new().width(Fill).boxed(),
+            hints(&pairs[..fit_hints(&pairs, room)]),
+            Space::new().width(Fill).boxed(),
+            Space::new().width(SCALE_W).boxed(),
+        ];
         container(row(items).align_y(alignment::Vertical::Bottom)).width(Fill).height(Fill).padding(SPACE_4).align_y(alignment::Vertical::Bottom).boxed()
     })
     .boxed()
@@ -723,14 +770,44 @@ pub fn bottom_bar<'a, M: 'a>(mach: f64, alpha_deg: f64, pairs: Vec<(&'static str
 mod tests {
     use super::*;
 
+    const SIZE: Size = Size { width: 400.0, height: 300.0 };
+
     #[test]
-    fn the_cg_and_cp_labels_lean_away_from_each_other_in_either_order() {
-        // CG fore of the CP (a stable rocket, nose up): CG label above, CP label below.
-        assert_eq!(label_sides(Point::new(0.0, 100.0), Point::new(0.0, 110.0)), (true, false));
-        // CP fore of the CG (a preview of an unstable rocket, however far apart): the other way round, never towards each other.
-        assert_eq!(label_sides(Point::new(0.0, 200.0), Point::new(0.0, 110.0)), (false, true));
-        // Together: one each way.
-        let (cg, cp) = label_sides(Point::new(0.0, 50.0), Point::new(0.0, 50.0));
-        assert_ne!(cg, cp);
+    fn a_marker_inside_the_viewport_stays_where_it_is() {
+        let p = pin(SIZE, Point::new(200.0, 150.0));
+        assert_eq!(p.shown, p.at);
+        assert!(!p.pinned() && p.towards().is_none());
+    }
+
+    #[test]
+    fn a_marker_out_of_the_viewport_is_pinned_to_its_edge_with_an_arrow_towards_it() {
+        // Far above (an unstable rocket's CP is metres up the page) and far to the right.
+        let above = pin(SIZE, Point::new(200.0, -900.0));
+        assert_eq!((above.shown.x, above.shown.y), (200.0, PIN_TOP));
+        let dir = above.towards().expect("pinned");
+        assert!(dir.y < -0.99 && dir.x.abs() < 0.01, "points up: {dir:?}");
+        let corner = pin(SIZE, Point::new(5000.0, 5000.0));
+        assert_eq!((corner.shown.x, corner.shown.y), (SIZE.width - PIN_EDGE, SIZE.height - PIN_EDGE));
+        assert!(corner.towards().is_some_and(|d| d.x > 0.0 && d.y > 0.0));
+    }
+
+    #[test]
+    fn a_tiny_viewport_never_inverts_the_pin_area() {
+        let p = pin(Size::new(10.0, 10.0), Point::new(-50.0, -50.0));
+        assert!(p.shown.x.is_finite() && p.shown.y.is_finite());
+    }
+
+    #[test]
+    fn a_station_off_the_rocket_is_outside() {
+        assert!(outside(-0.646, 1.142) && outside(1.2, 1.142));
+        assert!(!outside(0.0, 1.142) && !outside(0.7, 1.142) && !outside(1.142, 1.142));
+    }
+
+    #[test]
+    fn the_cursor_picks_the_glyph_before_the_bracket() {
+        let g = glyphs(&Camera::default(), SIZE, 0.0, 0.0, 40.0, f32::MIN);
+        assert_eq!(hovered(&g, g.cg.shown), Some(Hovered::Cg));
+        assert_eq!(hovered(&g, Point::new(g.bracket_x, g.cg.shown.y)), Some(Hovered::Margin));
+        assert_eq!(hovered(&g, Point::new(0.0, 0.0)), None);
     }
 }

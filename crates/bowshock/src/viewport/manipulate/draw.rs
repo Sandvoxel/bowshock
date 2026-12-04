@@ -8,7 +8,7 @@ use super::{Carried, Drag, Hover, Overlay, Selection, Visible, BRACKET_GAP, GLYP
 use crate::app::ui::{radial_size_label, size_label};
 use crate::tokens::{Tokens, TEXT_LABEL};
 use crate::viewport::assembly::{self, tag};
-use crate::viewport::{InsideView, CUBE_SIZE, TRIAD_GUTTER};
+use crate::viewport::{InsideView, CUBE_SIZE, CUBE_TOP};
 use bowshock_model::{Dim, PartId, PartRef};
 use glam::Vec3;
 use iced::widget::canvas::{Frame, LineDash, Path, Stroke};
@@ -36,42 +36,23 @@ impl Overlay<'_> {
         };
         let parent = self.rocket.part(landing.parent).map_or_else(String::new, |p| p.display_name());
         if landing.fits {
-            let station = self.rocket.part_station(landing.parent).unwrap_or(0.0) + landing.offset;
-            let margin = self.balance.as_ref().map(|b| b.margin);
-            let suffix = assembly::margin_suffix(self.rocket, t, margin);
-            assembly::tag_with(
-                frame,
-                cursor,
-                0.0,
-                &format!("{name} → {parent} @ {} {}", crate::app::ui::len(station, self.units), crate::app::ui::len_unit(self.units)),
-                suffix,
-                t.ink,
-                t.line_200,
-                t.bg_200,
-            );
+            tag(frame, cursor, 0.0, &format!("{name} → {parent}"), t.ink, t.line_200, t.bg_200);
         } else {
             assembly::no_entry(frame, cursor + Vector::new(14.0, 14.0), t.err);
             tag(frame, cursor, 18.0, &format!("{name} does not fit the {parent}"), t.ink, t.line_200, t.bg_200);
         }
     }
 
-    /// The tag over the selection: what it is, and for a linked group how many copies and whether they follow.
+    /// The tag over the selection: what it is, and for a group how many copies (and how many carry their own values).
     pub(super) fn tag_text(&self, id: PartId, selection: &Option<Selection<'_>>) -> String {
         match selection {
             Some(Selection::Axial { kind, .. }) => kind.name().to_uppercase(),
-            Some(Selection::Radial { radial, .. }) if radial.kind.is_pod() => {
-                if radial.count > 1 {
-                    format!("POD ×{} · LINKED", radial.count)
-                } else {
-                    "POD".to_string()
-                }
-            }
             Some(Selection::Radial { radial, .. }) => {
-                if radial.count > 1 {
-                    let tag = if radial.has_overrides() { format!("{} OVR", radial.overridden_copies().len()) } else { "ALL FOLLOW".to_string() };
-                    format!("{} ×{} · LINKED · {tag}", radial.kind.name().to_uppercase(), radial.count)
-                } else {
-                    radial.kind.name().to_uppercase()
+                let name = if radial.kind.is_pod() { "POD".to_string() } else { radial.kind.name().to_uppercase() };
+                match (radial.count > 1, radial.has_overrides()) {
+                    (false, _) => name,
+                    (true, false) => format!("{name} ×{}", radial.count),
+                    (true, true) => format!("{name} ×{} · {} OVR", radial.count, radial.overridden_copies().len()),
                 }
             }
             Some(Selection::Internal) => self.rocket.kind_of(id).map(|p| p.kind_name().to_uppercase()).unwrap_or_default(),
@@ -102,27 +83,25 @@ impl Overlay<'_> {
         }
     }
 
-    /// Places the selection tag, the handle labels and the inset's labels so that none overprints another, the inset, the
-    /// toolbar, the ViewCube or a handle (see [`labels`]). Labels are most important first: the tag, the primary dimensions,
-    /// the others. A label with no free spot is dropped and named in `Plan::hidden`.
-    pub(super) fn plan(&self, id: PartId, tag_text: &str, b: Rectangle, size: Size, vis: &Visible, with_labels: bool, alt: bool) -> Plan {
+    /// Places the selection tag, the label of handle `label` (the one under the cursor; the others name themselves only when
+    /// hovered or dragged) and the inset's label so that none overprints another, the inset, the toolbar, the ViewCube or a
+    /// handle (see [`labels`]). The tag goes first. A label with no free spot is dropped and named in `Plan::hidden`.
+    pub(super) fn plan(&self, id: PartId, tag_text: &str, b: Rectangle, size: Size, vis: &Visible, label: Option<Dim>) -> Plan {
         let area = Rectangle::new(Point::ORIGIN, size);
         let mut blocked = vec![
             Rectangle::new(Point::ORIGIN, Size::new(TOOLBAR_X.min(size.width), TOOLBAR_Y)),
             Rectangle::new(Point::new(0.0, (size.height - BOTTOM_STRIP).max(0.0)), Size::new(size.width, BOTTOM_STRIP)),
         ];
         if !self.profile {
-            let w = TRIAD_GUTTER + CUBE_SIZE;
-            blocked.push(Rectangle::new(Point::new(size.width - CUBE_MARGIN - w, CUBE_MARGIN), Size::new(w, CUBE_SIZE)));
+            blocked.push(Rectangle::new(Point::new(size.width - CUBE_MARGIN - CUBE_SIZE, CUBE_TOP), Size::new(CUBE_SIZE, CUBE_SIZE)));
         }
         if let Some(ins) = &vis.inset {
             blocked.push(ins.panel);
         }
         blocked.extend(vis.placed.iter().map(|p| labels::around(p.at, Size::new(HANDLE_BLOCK, HANDLE_BLOCK))));
         if let Some(marks) = &self.balance {
-            blocked.extend(markers::balance_label_rects(self.rocket, &self.camera, size, marks, self.units));
+            blocked.extend(markers::balance_rects(self.rocket, &self.camera, size, marks));
         }
-        blocked.extend(self.cut_label(size));
         if let Some((_, chip, _)) = self.pod_chip(size) {
             blocked.push(chip);
         }
@@ -145,13 +124,11 @@ impl Overlay<'_> {
         ];
         let mut requests = vec![labels::Request { size: tag_size, priority: 0, spots }];
         let mut wanted = Vec::new();
-        if with_labels {
-            // Without Alt the 2D profile labels at most two primary dimensions (the selection tag and a couple of names).
-            let cap = if self.profile && !alt { 2 } else { usize::MAX };
-            for (i, p) in vis.placed.iter().enumerate().filter(|(_, p)| !handles::in_inset(&p.spec) && (alt || p.spec.primary)).take(cap) {
+        if let Some(dim) = label {
+            for (i, p) in vis.placed.iter().enumerate().filter(|(_, p)| p.spec.dim == dim && !handles::in_inset(&p.spec)) {
                 let text = self.label_text(id, p.spec.dim);
                 if !text.is_empty() {
-                    requests.push(Request::at_handle(p.at, label_size(&text), if p.spec.primary { 1 } else { 2 }));
+                    requests.push(Request::at_handle(p.at, label_size(&text), 1));
                     wanted.push((i, text));
                 }
             }
@@ -175,6 +152,7 @@ impl Overlay<'_> {
             let mut blocked = vec![title, Rectangle::new(ins.centre - Vector::new(r, r), Size::new(2.0 * r, 2.0 * r))];
             let members: Vec<(usize, &Placed)> = vis.placed.iter().enumerate().filter(|(_, p)| handles::in_inset(&p.spec)).collect();
             blocked.extend(members.iter().map(|(_, p)| labels::around(p.at, Size::new(HANDLE_BLOCK, HANDLE_BLOCK))));
+            let members: Vec<(usize, &Placed)> = members.into_iter().filter(|(_, p)| label == Some(p.spec.dim)).collect();
             let texts: Vec<String> = members.iter().map(|(_, p)| self.label_text(id, p.spec.dim)).collect();
             let panel = Rectangle::new(ins.panel.position() + Vector::new(2.0, 2.0), ins.panel.size() - Size::new(4.0, 4.0));
             let requests: Vec<Request> =

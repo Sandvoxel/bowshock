@@ -78,7 +78,7 @@ impl View {
         let aligned = camera.back().abs().max_element();
         // Ease from orthographic (face-on) to full perspective within a few degrees of a face.
         let t = ((1.0 - aligned) * 20.0).clamp(0.0, 1.0);
-        // The cube fills the square at the right of the canvas; the strip left of it holds the axis triad.
+        // The cube fills the canvas, a square.
         let side = size.height.min(size.width);
         Self { camera, centre: Point::new(size.width - side / 2.0, size.height / 2.0), s: CUBE_FRACTION * side, k: PERSPECTIVE * t }
     }
@@ -271,19 +271,6 @@ fn label_text(content: &str, color: Color) -> Text {
     }
 }
 
-fn small_text(content: &str, position: Point, color: Color) -> Text {
-    Text {
-        content: content.to_string(),
-        position,
-        color,
-        size: Pixels(crate::tokens::TEXT_LABEL),
-        font: MONO,
-        align_x: Alignment::Center,
-        align_y: alignment::Vertical::Center,
-        ..Text::default()
-    }
-}
-
 impl canvas::Program<Message> for ViewCube {
     type State = State;
 
@@ -443,18 +430,6 @@ impl canvas::Program<Message> for ViewCube {
             let tri = polygon(&[tip, base + perp * 5.0, base - perp * 5.0]);
             let color = if state.hover == Some(Hit::Arrow(target)) { tk.accent } else { tk.ink_muted };
             frame.fill(&tri, Fill::from(color));
-        }
-
-        // Axis triad, bottom-left in its own strip so it never overlaps the cube: 14 px axes, letters at the kit's label size.
-        let origin = Point::new(super::TRIAD_GUTTER / 2.0, bounds.height - 30.0);
-        let triad = View { camera: self.camera, centre: origin, s: 14.0, k: 0.0 };
-        for (axis, color, name) in [(Vec3::X, tk.axis_x, "X"), (Vec3::Y, tk.axis_y, "Y"), (Vec3::Z, tk.axis_z, "Z")] {
-            let d = triad.dir(axis);
-            let end = origin + d;
-            frame.stroke(&Path::line(origin, end), Stroke::default().with_color(color).with_width(1.5));
-            let len = d.x.hypot(d.y).max(1e-3);
-            let label_at = end + d * (7.0 / len);
-            frame.fill_text(small_text(name, label_at, color));
         }
 
         vec![frame.into_geometry()]

@@ -38,12 +38,12 @@ pub(super) fn text(frame: &mut Frame, content: impl Into<String>, at: Point, col
 }
 
 /// The floating view toolbar's extent in the viewport (logical px): handle labels stay clear of it.
-pub(super) const TOOLBAR_X: f32 = 600.0;
-pub(super) const TOOLBAR_Y: f32 = 76.0;
-/// Height of the viewport's bottom row (legend, key hints, scale bar) that labels stay out of, and the free band of that row:
-/// the legend (and its gap) at the left, the scale bar (and its gap) at the right.
+pub(super) const TOOLBAR_X: f32 = 460.0;
+pub(super) const TOOLBAR_Y: f32 = 52.0;
+/// Height of the viewport's bottom row (key hints, scale bar) that labels stay out of, and the free band of that row: the left
+/// margin, and the scale bar (and its gap) at the right.
 pub(super) const BOTTOM_STRIP: f32 = 44.0;
-pub(super) const BAR_LEFT: f32 = 16.0 + 226.0 + 12.0;
+pub(super) const BAR_LEFT: f32 = 16.0;
 pub(super) const BAR_RIGHT: f32 = 16.0 + 120.0 + 12.0;
 /// The ViewCube's distance from the viewport's top-right corner.
 pub(super) const CUBE_MARGIN: f32 = 16.0;
@@ -128,7 +128,7 @@ pub(super) fn label_in(frame: &mut Frame, t: &Tokens, content: &str, rect: Recta
     text(frame, content, Point::new(rect.x + 2.0, rect.y + rect.height - 2.0), color, TEXT_LABEL, alignment::Horizontal::Left, alignment::Vertical::Bottom);
 }
 
-/// A note in the viewport's bottom row, framed like the key-hint bar and centred in the free band between the CG/CP legend and the
+/// A note in the viewport's bottom row, framed like the key-hint bar and centred in the free band between the left margin and the
 /// scale bar: the handles left out (`Zoom in for more handles`) or the way to the hidden aft view of a fin set. The words after a
 /// ` · ` are dropped, then the note shortens to `shortest`, until it fits.
 pub(super) fn draw_note(frame: &mut Frame, t: &Tokens, size: Size, note: &str, shortest: &str) {

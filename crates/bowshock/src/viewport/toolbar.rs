@@ -1,12 +1,14 @@
-//! The view toolbar's pieces (design/components/BuilderScreen, SegmentedControl): one framed strip holding the 3D / 2D cells
-//! (each with a small drawn icon), the inside views and the snap step as a flat magnet cell, split by hairline rules.
+//! The view toolbar's pieces (design/components/BuilderScreen, SegmentedControl): one framed row holding the 3D / 2D cells
+//! (each with a small drawn icon), the snap step as a flat magnet cell, the inside-view select and, in the cutaway, the cut
+//! stepper, split by hairline rules.
 
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, column, container, pick_list, row, text, Space};
 use iced::{alignment, mouse, Background, Border, Element, Length, Point, Rectangle, Renderer, Theme, Widget};
 
-use crate::theme::{self, SANS_MEDIUM};
+use crate::theme::{self, MONO, SANS_MEDIUM};
 use crate::tokens::{CONTROL_H, SPACE_1, SPACE_3};
+use crate::widgets::tip;
 
 /// Label size of a cell (the same as every SegmentedControl).
 const TEXT: f32 = 12.0;
@@ -150,6 +152,24 @@ where
         );
     }
     cells
+}
+
+/// A `−  label  +` stepper as cells of the strip (a value changed in small steps: the cutaway's wedge). `less` and `more` are
+/// each button's message and hover name.
+pub fn stepper<'a, M: Clone + 'a>(label: String, less: (M, &'static str), more: (M, &'static str)) -> Vec<Element<'a, M>> {
+    let inner_h = CONTROL_H - 2.0;
+    let step = |glyph: &'static str, (message, name): (M, &'static str)| -> Element<'a, M> {
+        let cell = button(text(glyph).size(TEXT + 2.0).font(SANS_MEDIUM).center())
+            .width(inner_h)
+            .height(inner_h)
+            .padding(0)
+            .style(theme::segment(false))
+            .on_press(message);
+        tip::hover(cell.boxed(), name)
+    };
+    let value =
+        container(text(label).size(TEXT).font(MONO).style(theme::muted)).padding([0.0, SPACE_3 - 2.0]).height(inner_h).align_y(alignment::Vertical::Center);
+    vec![step("−", less), value.boxed(), step("+", more)]
 }
 
 /// The snap step as a flat cell of the strip: the choice and its caret, no frame of its own, hot (`bg-400`) under the cursor.
