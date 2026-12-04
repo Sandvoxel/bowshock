@@ -25,7 +25,7 @@ screenshot pod-profile.png
 screenshot pod-set.png
 screenshot ip-pod-part.png
 # The pod set's own inspector: Count, Gap, Inside links.
-click "Body tube"
+click lane "Body tube"
 screenshot ip-pod-body.png
 # An inner tube dragged into the pod's body tube.
 click rail "Internal"
