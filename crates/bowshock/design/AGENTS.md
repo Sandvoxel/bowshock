@@ -30,7 +30,7 @@ This folder is the UI design system for **Bowshock**, an open-source rocket desi
 - System colours (`part-body`, `sys-aero`, `sys-propulsion`, `sys-recovery`, `sys-avionics`) are shared by Station Lanes and the Cutaway / X-ray views.
 - Every number uses the mono font with tabular figures. Values are stored in SI and formatted only at the view.
 - No component tree: structure is shown by Station Lanes (one preset lane per system), which stay quiet at rest and show extra information only during a drag.
-- Symmetry is picked in the Parts bin footer (KSP-style). Linked groups can be unlinked per value, detached or split.
+- Symmetry is picked in the Parts bin (copies and angle snap on the Fins & guides tab, or while a radial part is carried). Linked groups can be unlinked per value, detached or split.
 - Every geometric dimension has a direct-edit handle on the model: squares for lengths, circles for angles and shapes. Diamonds mark separations.
 - Snapping: a plain drag moves on the grid step, **`Shift` snaps** to meaningful targets (part faces, neighbouring tube diameters, stock sizes, calibers), `Ctrl` is coarse. On Mac `Ctrl` is `⌘`. Double-click a part to focus it in an orthographic view; trackpad pinch zooms.
 - A **configuration** is the motor (and timing) choice for one airframe. It is switched from the first cell of the status strip.
@@ -42,15 +42,16 @@ This folder is the UI design system for **Bowshock**, an open-source rocket desi
 - `components/AnalyzeScreen/`: Analyze: aero vs Mach (margin, CP/CG, stacked Cd), method + conditions, values at cursor
 - `components/BuilderScreen/`: Build mode in Cutaway: fin A of a linked set selected, height mid-drag; lane colours match the cutaway
 - `components/Button/`: Primary, secondary, ghost, icon; hover, focus, disabled
+- `components/Widgets/`: Shared W0 widgets: accordion, hover tip, disclosure row, empty state, info popover, issue chip
 - `components/ConfigPicker/`: One airframe, several motor configurations; switched from the first cell of the status strip
 - `components/Cover/`: 
 - `components/DirectEdit/`: Click a part on the rocket, then drag its handles to resize it in place
 - `components/GroundTrack/`: Top-down view of where each flight goes and lands, for drift and recovery distance
 - `components/InsideViews/`: Solid, Cutaway, X-ray, Exploded; colours match the Station Lanes
-- `components/Inspector/`: Selection properties in fixed sections
+- `components/Inspector/`: Selection properties in an accordion, one section open at a time; empty and Rocket views show only what exists
 - `components/Logo/`: The mark: a detached bow shock ahead of a Von Kármán nose, Mach 2.4
 - `components/Navigation/`: Double-click a part to focus it in an orthographic view; mouse and Mac trackpad controls
-- `components/PartsBin/`: Category rail + sized part list; replaces a tile grid
+- `components/PartsBin/`: Category rail + icon grid of parts; names and sizes on hover
 - `components/PlotZoom/`: Graph zoom: drag an x-range band, Enter to zoom in, repeat; Esc steps back out
 - `components/SegmentedControl/`: Mutually exclusive modes: view mode, fin count, cross-section
 - `components/SimulateCompare/`: Simulate with three flights overlaid: one colour per flight across every plot, the ground track and the results

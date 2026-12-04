@@ -19,10 +19,10 @@ Everything else (tubes, fins, motor mounts, and so where the rocket separates) b
 **The menu** opens upward from the cell, as wide as the Parts bin.
 - One row per configuration: name on the left, its stability margin on the right in `ok`, `warn` or `err`, so an unstable configuration is visible before you pick it. The current one is highlighted.
 - **New configuration…** (`Ctrl L`) opens the motor picker. **Duplicate current** copies timing and ballast so only the motor needs changing. **Rename…** (`F2`); names default to the motor designations.
-- **Compare all in lanes** toggles the dashed motors and CG ticks in Station Lanes.
+- **Compare all in lanes** is a check-mark item that toggles the dashed motors and CG ticks in Station Lanes.
 - Deleting is on the row's right-click menu. The last configuration can't be deleted.
 
-**The motor picker**
+**The motor picker** is a centred dialog. It opens from **New configuration…** only (the Inspector has no configuration section).
 - The header states the constraint it filters by: mount diameter and maximum length, read from the selected motor mount.
 - Search by designation or maker; the impulse-class segmented control narrows by class and allows several at once.
 - Columns: motor, total impulse, length, mass, and **With this motor**, the stability margin the rocket would have, computed before you commit.
@@ -31,7 +31,7 @@ Everything else (tubes, fins, motor mounts, and so where the rocket separates) b
 - **Add configuration** is the single primary button. The new configuration becomes current.
 
 **In other modes**
-- **Simulate:** the Simulate button runs every flight, and *One flight per configuration* in its menu makes a flight for each configuration.
+- **Simulate:** the Run control runs every flight, and its menu's *One flight per configuration* makes a flight for each configuration.
 - **Analyze:** with more than one configuration, plots draw one series per configuration using the chart series colours, labelled by name.
 
 **iced:** `Rocket { parts, configs: Vec<Config>, current: ConfigId }`, with `Config { name, motors: BTreeMap<MountId, MotorChoice>, events, ballast }`. The margin column is a cheap recompute of CG only, since CP doesn't depend on the motor. The menu is an `overlay` anchored to the cell's top edge.
