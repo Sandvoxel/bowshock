@@ -8,7 +8,7 @@ move (640, 400)
 click (923, 624)
 screenshot selected-fin.png
 click rail "Internal"
-press (143, 224)
+press tile "Bulkhead"
 move (170, 240)
 move (400, 420)
 move (680, 590)

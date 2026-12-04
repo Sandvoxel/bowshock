@@ -1,5 +1,5 @@
-//! The parts bin: the rail of seven categories, an icon grid of the parts of each (name and default size on hover, the reason a part
-//! cannot be added in its tooltip), the search across every category, the "size to rocket" toggle, a one-line `SAVED` shelf and, only
+//! The parts bin: the rail of seven categories, a grid of labelled tiles for the parts of each (default size on hover, the reason a
+//! part cannot be added in its tooltip), the search across every category, the "size to rocket" toggle, a one-line `SAVED` shelf and, only
 //! while a radial part is being placed, the copies and angle snap for the next part (design/components/PartsBin, Symmetry).
 //! Motors and presets stay ruled rows: their names are what tells them apart.
 //!

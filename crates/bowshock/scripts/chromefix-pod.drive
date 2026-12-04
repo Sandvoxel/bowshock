@@ -2,8 +2,8 @@
 viewport 1280x800
 scale 1
 click (119, 705)
-click rail "Fins & guides"
-press (134, 178)
+click rail "Airframe"
+press tile "Pod / strap-on"
 move (300, 560)
 move (500, 400)
 move (700, 300)

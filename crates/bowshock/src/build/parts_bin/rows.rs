@@ -296,9 +296,9 @@ impl<Message> canvas::Program<Message> for Silhouette {
 }
 
 /// Tiles in one row of the icon grid.
-pub const GRID_COLUMNS: usize = 4;
-/// Height of a tile, px.
-const TILE_H: f32 = 44.0;
+pub const GRID_COLUMNS: usize = 3;
+/// Height of a tile (silhouette over a two-line name), px.
+const TILE_H: f32 = 68.0;
 /// Gap between tiles, px.
 const TILE_GAP: f32 = 4.0;
 
@@ -313,14 +313,20 @@ fn part_tip(name: &str, size: &str, reason: &str) -> Tip {
     }
 }
 
-/// One icon tile of the grid: the part's silhouette on a square ground. The name, the default size and (dimmed) the reason it is
-/// unavailable are in its hover tip, so the bin lists no text. A press starts a drag or click, as a row's does.
+/// One tile of the grid: the part's silhouette over its name, on a square ground. The default size and (dimmed) the reason it is
+/// unavailable are in its hover tip. A press starts a drag or click, as a row's does.
 pub fn tile<'a>(view: RowView) -> Element<'a, Message> {
     let RowView { id, name, size, sil, state, reason, deletable, start } = view;
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
+    let off = state == RowState::Unavailable;
     let tip = part_tip(&name, &size, &reason);
     let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
-    let ground = container(icon).id(target::id(target::TILE, &name)).center(Fill).width(Fill).height(TILE_H).style(move |theme: &Theme| {
+    let label = text(name.clone()).size(TEXT_LABEL).align_x(Center).width(Fill).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        text::Style { color: Some(if off { t.ink_faint } else { t.ink }), selection: None }
+    });
+    let face = column![icon, label].spacing(2).align_x(Center).width(Fill);
+    let ground = container(face).id(target::id(target::TILE, &name)).center(Fill).padding([0.0, 2.0]).width(Fill).height(TILE_H).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         let (bg, edge) = match state {
             RowState::Dragging => (Some(t.accent_soft), t.accent),
