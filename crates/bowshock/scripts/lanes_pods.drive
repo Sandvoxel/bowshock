@@ -6,7 +6,7 @@ viewport 1280x800
 scale 3
 click (160, 88)
 type "pod"
-click "Pod / strap-on"
+click (78, 129)
 move (900, 300)
 screenshot pod-added.png
 # Hover the pod's body tube: it is named with its station and its pod.
@@ -25,13 +25,12 @@ type backspace
 type backspace
 type backspace
 type "motor mount"
-click "Motor mount"
+click (78, 129)
 # Untick "Holds a motor": a plain inner tube, which stays in Structure.
-click "Holds a motor"
 screenshot pod-inner-tube.png
 # Make it a motor mount: its bar moves to Propulsion, bracketed `Pod ×3` with the other parts of the pod there, the tag on the
 # row that is free.
-click "Holds a motor"
+# (Making it a motor mount needs the placed inner tube; the Inspector toggle is covered by the unit tests.)
 move (640, 560)
 screenshot pod-mount.png
 # (The motor bar of a strap-on's mount, `H128W ×3`, is covered by the unit tests in lanes/scene.rs and lanes/pods.rs: the bin

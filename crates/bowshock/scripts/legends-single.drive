@@ -1,5 +1,7 @@
-viewport 1280x800
+# Run with: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/legends-single.drive out/single
 click "Simulate"
+click "Run"
+
 click (100,739)
 click "Forces"
 screenshot forces.png

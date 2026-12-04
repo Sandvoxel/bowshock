@@ -3,7 +3,7 @@
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/plotsources.drive out/plotsources
 viewport 1280x800
 click "Simulate"
-click "Run selected"
+click "Run"
 screenshot 01-default.png
 
 # Click a panel's title: a searchable menu of every source, grouped. Choosing one replaces the panel's source.
@@ -28,7 +28,7 @@ click "Wind speed"
 screenshot 07-two-sources.png
 
 # Add a plot: it starts with a source no panel shows yet; the third panel's title picks again.
-click "Add plot"
+click (682, 100)
 screenshot 08-add-panel.png
 
 # Presets.
@@ -41,10 +41,10 @@ screenshot 11-preset-forces.png
 
 # Compare two flights with two sources each: colour by flight, line style by source.
 click "Flight profile"
-click "Run all"
+click "Run"
 click (17, 94)
 click (17, 138)
-click (767, 421)
+click (856, 400)
 screenshot 12-compare-add-menu.png
 type "total"
 click "Total velocity"

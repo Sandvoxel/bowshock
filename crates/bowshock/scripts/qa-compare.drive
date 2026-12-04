@@ -6,7 +6,7 @@ click "New configuration…"
 click #motor-search
 type "I284"
 click "I284W"
-click "Add configuration"
+click "Use motor"
 click "CONFIG"
 click "Compare all in lanes"
 click (500, 300)

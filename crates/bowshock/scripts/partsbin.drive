@@ -25,7 +25,7 @@ type backspace
 type "ring"
 screenshot search-ring.png
 # Click-add an internal and a recovery part; each selects what it added.
-click "Centering ring"
+click (78, 129)
 screenshot added-ring.png
 click (160, 88)
 type backspace
@@ -33,8 +33,8 @@ type backspace
 type backspace
 type backspace
 click (22, 194)
-click "Parachute"
+click (78, 129)
 screenshot added-chute.png
 click (22, 326)
-click "3-fin can"
+click (78, 129)
 screenshot added-preset.png

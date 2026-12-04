@@ -2,4 +2,6 @@
 viewport 1280x800
 click (78, 782)
 click "New configuration…"
+click #motor-search
+type "usermotor"
 screenshot user-motor-picker.png
