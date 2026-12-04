@@ -171,6 +171,8 @@ pub enum Message {
     Section(accordion::Message),
     /// A press on a disclosure row (`Fillet`, `Tab`, `Shoulders`, `Motor and ejection`, `Advanced`).
     Disclose(&'static str),
+    /// Open the selected motor mount's `Motor and ejection` disclosure (Simulate's read-only optimum delay links here).
+    RevealMotor,
     /// The part's note.
     Note(String),
     /// Double-click on the name.
@@ -389,6 +391,15 @@ impl State {
             Message::MenuOpen(open) => self.menu = open.then_some(ctx.selection),
             Message::Section(message) => self.accordion.update(message),
             Message::Disclose(key) => self.disclosed.toggle(key),
+            Message::RevealMotor => {
+                if let Selection::Part(id) = ctx.selection {
+                    let key = part::accordion_key(ctx.doc.rocket(), id);
+                    self.accordion.update(accordion::Message::Set { key, open: Some("geometry") });
+                }
+                if !self.disclosed.is_open("motor") {
+                    self.disclosed.toggle("motor");
+                }
+            }
             Message::NextInstance => {
                 if let Selection::Part(id) = ctx.selection {
                     let next = ctx.symmetry.copy_in(ctx.doc.rocket(), id) + 1;

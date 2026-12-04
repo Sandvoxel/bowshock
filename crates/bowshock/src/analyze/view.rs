@@ -7,7 +7,7 @@
 
 use std::time::Instant;
 
-use iced::widget::{button, column, container, popover, row, scrollable, text, tooltip, Space};
+use iced::widget::{button, column, container, popover, responsive, row, scrollable, text, tooltip, Space};
 use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
 use super::cfd;
@@ -651,40 +651,58 @@ fn dispersion<'a>(state: &'a State, built: &'a Built) -> Element<'a, Message> {
     .boxed()
 }
 
-/// Width in px of a character of the table's 12 px mono text, and the padding each side of a column.
+/// Width in px of a character of the table's 12 px mono text, and the padding each side of a column: roomy while the table fits
+/// the centre, tight when it would not (it then scrolls sideways for the rest).
 const CHAR_W: f32 = 7.4;
 const CELL_PAD: f32 = 8.0;
+const CELL_PAD_TIGHT: f32 = 4.0;
+/// Room kept at the right of the table for the vertical scroll bar, so the last column is never under it.
+const SCROLL_GUTTER: f32 = 12.0;
 
-fn table(state: &State) -> Element<'_, Message> {
+fn table<'a>(state: &'a State) -> Element<'a, Message> {
     let Some(table) = &state.table else { return Space::new().boxed() };
     // Each column is as wide as its widest cell or heading, padded, so neighbours never touch; numbers are right-aligned under
     // right-aligned headings, the configuration's name on the left.
-    let widths: Vec<f32> = (0..table.headers.len())
-        .map(|c| {
-            let longest = table.rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).chain([table.headers[c].chars().count()]).max().unwrap_or(1);
-            longest as f32 * CHAR_W + 2.0 * CELL_PAD
-        })
-        .collect();
-    let cell = |s: &str, c: usize, header: bool| -> Element<'_, Message> {
-        let t = text(s.to_string())
-            .font(MONO)
-            .size(if header { TEXT_LABEL } else { 12.0 })
-            .width(Length::Fixed(widths[c]))
-            .wrapping(text::Wrapping::None)
-            .align_x(if c == 0 { alignment::Horizontal::Left } else { alignment::Horizontal::Right });
-        let t = container(t).padding([0.0, CELL_PAD]);
-        (if header { t.style(|theme: &Theme| container::Style { text_color: Some(theme::tokens(theme).ink_faint), ..container::Style::default() }) } else { t })
+    let content = move |pad: f32| -> Vec<f32> {
+        (0..table.headers.len())
+            .map(|c| {
+                let longest =
+                    table.rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).chain([table.headers[c].chars().count()]).max().unwrap_or(1);
+                longest as f32 * CHAR_W + 2.0 * pad
+            })
+            .collect()
+    };
+    responsive(move |size: iced::Size| -> Element<'a, Message> {
+        let roomy = content(CELL_PAD);
+        let pad = if roomy.iter().sum::<f32>() + SCROLL_GUTTER <= size.width { CELL_PAD } else { CELL_PAD_TIGHT };
+        let widths = content(pad);
+        let cell = |s: &str, c: usize, header: bool| -> Element<'a, Message> {
+            let t = text(s.to_string())
+                .font(MONO)
+                .size(if header { TEXT_LABEL } else { 12.0 })
+                .width(Length::Fixed(widths[c] - 2.0 * pad))
+                .wrapping(text::Wrapping::None)
+                .align_x(if c == 0 { alignment::Horizontal::Left } else { alignment::Horizontal::Right });
+            let t = container(t).padding([0.0, pad]);
+            (if header {
+                t.style(|theme: &Theme| container::Style { text_color: Some(theme::tokens(theme).ink_faint), ..container::Style::default() })
+            } else {
+                t
+            })
             .boxed()
-    };
-    let head = row(table.headers.iter().enumerate().map(|(c, h)| cell(h, c, true)).collect::<Vec<_>>()).padding([SPACE_2, 0.0]);
-    let rows = column(table.rows.iter().map(|r| row(r.iter().enumerate().map(|(c, s)| cell(s, c, false)).collect::<Vec<_>>()).boxed()).collect::<Vec<_>>())
-        .spacing(2)
-        .padding(iced::Padding { top: 0.0, right: 0.0, bottom: SPACE_3, left: 0.0 });
-    let both = scrollable::Direction::Both {
-        vertical: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
-        horizontal: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
-    };
-    scrollable(column![head, rule(), rows]).direction(both).style(theme::scroll).width(Fill).height(Fill).boxed()
+        };
+        let head = row(table.headers.iter().enumerate().map(|(c, h)| cell(h, c, true)).collect::<Vec<_>>()).padding([SPACE_2, 0.0]);
+        let rows = column(table.rows.iter().map(|r| row(r.iter().enumerate().map(|(c, s)| cell(s, c, false)).collect::<Vec<_>>()).boxed()).collect::<Vec<_>>())
+            .spacing(2)
+            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: SPACE_3, left: 0.0 });
+        let both = scrollable::Direction::Both {
+            vertical: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
+            horizontal: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
+        };
+        let grid = container(column![head, rule(), rows]).padding(iced::Padding { right: SCROLL_GUTTER, ..iced::Padding::ZERO });
+        scrollable(grid).direction(both).style(theme::scroll).width(Fill).height(Fill).boxed()
+    })
+    .boxed()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

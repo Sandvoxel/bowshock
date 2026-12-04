@@ -291,7 +291,14 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
         vec![
             headline(alt, alt_unit, stale, t.apogee),
             line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)),
-            line("Opt. delay", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, Some(t.apogee)),
+            // Read-only: the ejection delay is edited in the mount's Inspector, which the row opens.
+            tip::hover(
+                mouse_area(line("Opt. delay ›", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, None))
+                    .on_press(Message::OpenDelay)
+                    .interaction(mouse::Interaction::Pointer)
+                    .boxed(),
+                "The delay this flight asks for. Set the motor's ejection delay on its mount: Inspector, Motor and ejection.",
+            ),
         ]
     })
     .tone(tone)
@@ -638,10 +645,11 @@ impl Spin {
 }
 
 /// Width of a column of the comparison table.
-const CELL_W: f32 = 62.0;
+const CELL_W: f32 = 56.0;
 
-/// The comparison: one table against the reference, a row per flight. The flights are named once, in the Flights list (whose
-/// colour squares these are; hovering one names it): the reference's row has the numbers, every other row the difference from it.
+/// The comparison: one table against the reference, a row per flight, each named on its row beside its colour square (the
+/// Flights list's): the reference's row has the numbers, every other row the difference from it. A `!` after a landing marks a
+/// landing outside the field radius; a line under the table says so.
 fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
     let flights: Vec<&Flight> = state.shown.ids.iter().filter_map(|id| state.flight(*id)).collect();
@@ -660,14 +668,10 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
             .align_right(CELL_W)
             .boxed()
     };
-    let head = row![
-        Space::new().width(8.0 + SPACE_2),
-        column_head("APOGEE", altitude.symbol),
-        column_head("MAX V", velocity.symbol),
-        column_head("LANDS", altitude.symbol)
-    ]
-    .spacing(SPACE_2)
-    .align_y(iced::Center);
+    let head =
+        row![Space::new().width(Fill), column_head("APOGEE", altitude.symbol), column_head("MAX V", velocity.symbol), column_head("LANDS", altitude.symbol)]
+            .spacing(SPACE_2)
+            .align_y(iced::Center);
     let mut rows: Vec<Element<'a, Message>> = vec![head.boxed()];
     for f in &flights {
         let Some(run) = f.run.as_ref() else { continue };
@@ -710,8 +714,22 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
             pointer(cell.boxed(), Some(run.times.landing))
         };
         let cells = row![
-            tip::hover(swatch(f), if is_ref { format!("{} · reference", f.name) } else { f.name.clone() }),
-            Space::new().width(SPACE_2),
+            tip::hover(
+                row![
+                    swatch(f),
+                    text(f.name.as_str())
+                        .size(TEXT_BODY)
+                        .style(if is_ref { theme::ink } else { theme::muted })
+                        .width(Fill)
+                        .wrapping(text::Wrapping::None)
+                        .ellipsis(text::Ellipsis::End)
+                ]
+                .spacing(SPACE_2)
+                .align_y(iced::Center)
+                .width(Fill)
+                .boxed(),
+                if is_ref { format!("{} · reference", f.name) } else { f.name.clone() },
+            ),
             cell(apogee, run.times.apogee, apogee_diff),
             cell(max_v, run.times.max_speed, max_v_diff),
             lands_cell,
@@ -720,6 +738,9 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         .align_y(iced::Center)
         .height(ROW_H);
         rows.push(cells.boxed());
+    }
+    if flights.iter().any(|f| f.run.as_ref().is_some_and(|r| !r.in_field())) {
+        rows.push(text("! lands outside the field radius").size(TEXT_LABEL).style(theme::faint).boxed());
     }
     if stale {
         rows.push(badge(Severity::Warn, "Changed · run again"));

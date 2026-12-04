@@ -426,7 +426,7 @@ pub fn launch_of(spec: &Spec) -> Launch {
 }
 
 /// The first motor mount of `rocket`'s first stage, else its first mount (see [`first_mount`]).
-fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
+pub(super) fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
     let mounts = rocket.motor_mounts();
     let first = rocket.stages().into_iter().find(|s| s.index == 1);
     let of_stage = first.and_then(|s| mounts.iter().find(|m| s.mounts.contains(&m.id)).cloned());

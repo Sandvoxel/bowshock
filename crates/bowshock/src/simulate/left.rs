@@ -7,7 +7,7 @@ use std::fmt;
 
 use bowshock_model::DragSource;
 use bowshock_sim::Turbulence;
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, tooltip, Space};
+use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, text_input, tooltip, Space};
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::flight::{self, Flight, Shared, Spec};
@@ -37,7 +37,7 @@ pub(super) const RENAME_ID: &str = "flight-rename";
 /// Width of the accent edge of the selected row.
 const EDGE_W: f32 = 2.0;
 /// Width of the wind profile popover.
-const WIND_CARD_W: f32 = 320.0;
+const WIND_CARD_W: f32 = 272.0;
 
 /// What `compare +` explains: the ticks, the reference and what the plots draw of it.
 const COMPARE_TIP: &str = "Add a flight to compare. Tick up to four flights to overlay them: the highlighted one is the reference, its events are \
@@ -132,7 +132,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         fields.push(fixed("Wind", value(spec.wind_speed, Quantity::Velocity)));
         fields.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
     }
-    fields.push(wind_profile(state, spec, system));
+    fields.push(wind_profile(state, spec, &shared, count, system));
     fields.push(field("Launch angle", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle));
     if spec.air_start.is_none() {
         fields.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
@@ -280,7 +280,7 @@ fn power_law(ground: f64, h: f64) -> f64 {
 
 /// The Wind profile row: `Constant`, or how many levels and the speeds they span, with the button that opens the editor (a card
 /// beside the column, [`wind_card`]). With several flights the table is the selected flight's, and an edit sets every one of them.
-fn wind_profile<'a>(state: &'a State, spec: &'a Spec, system: &'a UnitSystem) -> Element<'a, Message> {
+fn wind_profile<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usize, system: &'a UnitSystem) -> Element<'a, Message> {
     let levels = &spec.wind_levels;
     let summary = match levels.len() {
         0 => "Constant".to_string(),
@@ -304,16 +304,18 @@ fn wind_profile<'a>(state: &'a State, spec: &'a Spec, system: &'a UnitSystem) ->
         push(if open { "Done" } else { "Edit" }, Weight::Ghost).tooltip("The wind at altitudes above the ground").on_press(Message::WindTable(!open)).into();
     let summary: Element<'a, Message> = text(summary).font(MONO).size(TEXT_BODY - 1.0).boxed();
     let summary = if levels.is_empty() { summary } else { tip::hover(summary, span) };
-    let shown = row![summary, Space::new().width(Fill), toggle].align_y(iced::Center).boxed();
+    let shown = row![summary, Space::new().width(Fill), toggle].align_y(iced::Center);
+    // The editor is a card anchored under this row, as tall as its levels need; a press outside it closes it.
+    let shown: Element<'a, Message> = if open {
+        popover(shown, Some(wind_editor(state, spec, shared, count, system)))
+            .position(popover::Position::Bottom)
+            .gap(SPACE_1)
+            .on_close(Message::WindTable(false))
+            .boxed()
+    } else {
+        shown.boxed()
+    };
     labeled("Wind profile", shown)
-}
-
-/// The wind profile editor as the card the screen floats beside the column while it is open (see [`State::view`]); `None` closed.
-pub(super) fn wind_card<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
-    state.wind_open.then(|| {
-        let flights = state.edit_flights();
-        wind_editor(state, &state.selected_flight().spec, &Shared::of(&flights), flights.len(), &ctx.units)
-    })
 }
 
 /// The editor of the wind profile: one line a level (`1000 m · 4.2 m/s · 250°`; clicking it opens its three fields under it),
@@ -400,14 +402,8 @@ fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usi
     let clear: Element<'a, Message> = clear.into();
     out.push(row![add, power, clear].spacing(SPACE_1).boxed());
     out.extend(forecast_rows(state));
-    out.push(text("Weather data by Open-Meteo.com").size(TEXT_LABEL).style(theme::faint).boxed());
-    let height = (levels.len() as f32 * 34.0 + 170.0).clamp(220.0, 460.0);
     let body = column(out).spacing(SPACE_2).padding(iced::Padding { right: SPACE_2, ..iced::Padding::ZERO });
-    container(scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll).height(height))
-        .width(WIND_CARD_W)
-        .padding(SPACE_3)
-        .style(theme::overlay)
-        .boxed()
+    container(scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll)).width(WIND_CARD_W).padding(SPACE_3).style(theme::overlay).boxed()
 }
 
 /// `Fetch forecast…`, or while it is open the forecast row: the launch hour (site local time), whether the forecast also sets the
@@ -415,13 +411,13 @@ fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usi
 fn forecast_rows<'a>(state: &'a State) -> Vec<Element<'a, Message>> {
     let Some(row) = &state.forecast else {
         let open: Element<'a, Message> = push("Fetch forecast…", Weight::Ghost)
-            .tooltip("Ground and upper winds forecast at the launch location")
+            .tooltip("Ground and upper winds forecast at the launch location. Weather data by Open-Meteo.com")
             .on_press(Message::ForecastOpen(true))
             .into();
         return vec![open];
     };
     let (date, hour) = picker_parts(&row.time);
-    let mut fetch = push("Fetch", Weight::Secondary);
+    let mut fetch = push("Fetch", Weight::Secondary).tooltip("Weather data by Open-Meteo.com");
     if !row.busy {
         fetch = fetch.on_press(Message::ForecastFetch);
     }

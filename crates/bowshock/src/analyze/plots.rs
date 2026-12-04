@@ -266,7 +266,11 @@ fn drag(out: &Output, overlay: Option<&Overlay>, active: ConfigId) -> PlotGroup 
     let runs = mach_runs(out);
     let active = active_index(&runs, active);
     // The shares are the active configuration's, like the stack above them: the other configurations only add their totals.
-    let mut shares = Panel::new("Share of drag", "% of total").value_unit("%").zero_based();
+    let shares_of = match runs.get(active) {
+        Some((_, run, _)) if runs.len() > 1 => format!("% of total · {}", run.name),
+        _ => "% of total".to_string(),
+    };
+    let mut shares = Panel::new("Share of drag", shares_of).value_unit("%").zero_based();
     if let Some((_, _, points)) = runs.get(active) {
         let show_other = other_visible(points);
         let part = |i: usize| move |p: &MachPoint| 100.0 * drag_parts(&p.drag, show_other)[i] / p.drag.total.max(1e-12);
