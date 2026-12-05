@@ -621,6 +621,14 @@ mod tests {
         Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap()
     }
 
+    /// The example with its motor's delay set to 14 s, far from the flight's burnout-to-apogee time (the shipped example fires at 8 s).
+    fn late_example() -> Rocket {
+        let mut r = example();
+        let (id, mount) = (r.active_config_id(), r.motor_mounts()[0].id);
+        r.set_motor_delay(id, mount, 14.0).unwrap();
+        r
+    }
+
     fn messages(physics: &Physics) -> Vec<String> {
         physics.issues().map(|w| w.message.clone()).collect()
     }
@@ -630,7 +638,7 @@ mod tests {
     fn a_disabled_check_is_not_an_issue() {
         use crate::app::checks::{Checks, Id};
         let units = crate::units::UnitSystem::MM_G_S;
-        let (mut physics, rocket) = (Physics::new(), example());
+        let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
         let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
         assert!(has(&physics, "flutter") && has(&physics, "ejection delay"), "{:?}", messages(&physics));
@@ -668,7 +676,7 @@ mod tests {
     fn a_changed_threshold_changes_the_verdict() {
         use crate::app::checks::{Checks, Id};
         let units = crate::units::UnitSystem::MM_G_S;
-        let (mut physics, rocket) = (Physics::new(), example());
+        let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
         let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
         assert!(has(&physics, "ejection delay") && !has(&physics, "Thrust/weight"));

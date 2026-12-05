@@ -387,7 +387,11 @@ mod delay_tests {
     fn the_flight_issues_follow_the_checks() {
         let app = App::with_example();
         let ctx = app.ctx();
-        let rocket = ctx.doc.rocket();
+        // The example fires its charge near the optimum; a 14 s delay is far off it.
+        let mut late = ctx.doc.rocket().clone();
+        let (id, mount) = (late.active_config_id(), late.motor_mounts()[0].id);
+        late.set_motor_delay(id, mount, 14.0).unwrap();
+        let rocket = &late;
         let flight = fly(rocket, ctx.physics.motors()).expect("the example flies");
         let (mut checks, text) = (Checks::default(), |i: &[Warning]| i.iter().map(|w| w.message.clone()).collect::<Vec<_>>().join(" | "));
         let all = issues(rocket, ctx.physics.motors(), &flight, &checks);

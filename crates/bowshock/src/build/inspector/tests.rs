@@ -316,6 +316,8 @@ fn drilling_the_example_motor_records_the_supplied_delay_and_is_one_undoable_ste
     let motor = bowshock_sim::from_model::find_motor(motors, slot(&fx).motor.as_ref().unwrap()).unwrap();
     // The H128W is an AeroTech RMS reload: its tool makes the cuts it lists (4, 6, 8, 10 s), 10 s as supplied.
     assert_eq!(motor.shipped_delay(), Some(10.0));
+    // The example's motor is supplied with 10 s and drilled to 8 s.
+    assert_eq!((slot(&fx).delay, slot(&fx).shipped, slot(&fx).drilled()), (8.0, Some(10.0), Some(2.0)));
     // The flyer's motor is the 14 s one: record that, then drill 4 s off it.
     fx.send(Message::Edit(Field::ShippedDelay, 14.0, false));
     assert_eq!(slot(&fx).shipped, Some(14.0));
@@ -333,11 +335,11 @@ fn drilling_the_example_motor_records_the_supplied_delay_and_is_one_undoable_ste
     fx.undo();
     assert_eq!(slot(&fx).delay, 10.0, "typing is one step");
     fx.undo();
-    assert_eq!(slot(&fx).delay, 14.0, "drilling is one step: delay and supplied delay together");
+    assert_eq!(slot(&fx).delay, 8.0, "drilling is one step: delay and supplied delay together");
     assert_eq!(slot(&fx).shipped, Some(14.0));
     // Reset goes back to the database's delay without moving the firing delay.
     fx.send(Message::ResetAuto(Field::ShippedDelay));
-    assert_eq!((slot(&fx).delay, slot(&fx).shipped), (14.0, None));
+    assert_eq!((slot(&fx).delay, slot(&fx).shipped), (8.0, None));
     fx.undo();
     assert_eq!(slot(&fx).shipped, Some(14.0));
 }

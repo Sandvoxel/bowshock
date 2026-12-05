@@ -52,7 +52,8 @@ fn dual_deploy(motor: &str, main: f64, main_at: f64) -> Rocket {
     r.move_internal(coupler, av_bay, -0.1).unwrap();
     let id = r.active_config_id();
     r.set_motor(id, mount, Some(bowshock_model::MotorRef::new(motor, "AeroTech"))).unwrap();
-    r.set_motor_delay(id, mount, 14.0).unwrap();
+    r.set_motor_shipped(id, mount, Some(10.0)).unwrap();
+    r.set_motor_delay(id, mount, 8.0).unwrap();
     r
 }
 
