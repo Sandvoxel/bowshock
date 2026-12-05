@@ -169,6 +169,8 @@ pub enum Message {
     Orbit(Vector),
     /// Pan by a drag of this many px.
     Pan(Vector),
+    /// Move the view this many metres along the rocket's axis (positive: towards the tail), as the zoomed lanes travel.
+    Travel(f32),
     /// Zoom by `factor` about `offset` px from the viewport centre (y down).
     Zoom { factor: f32, offset: Vector },
     /// Fit the model into a viewport of this logical size.
@@ -906,6 +908,12 @@ impl View {
                 self.navigated = true;
                 self.settle();
                 self.camera.pan(delta);
+            }
+            Message::Travel(along) => {
+                self.navigated = true;
+                self.settle();
+                // Stations run along world +Z (see `Camera::axis_stations`).
+                self.camera.target.z += along;
             }
             Message::Zoom { factor, offset } => {
                 self.navigated = true;
