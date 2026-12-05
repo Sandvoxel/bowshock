@@ -19,6 +19,7 @@ mod editor;
 #[cfg(feature = "cfd")]
 mod experimental;
 mod nav;
+mod registry;
 pub mod storage;
 mod units;
 
@@ -33,6 +34,7 @@ use crate::theme::{self, SANS_MEDIUM};
 use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use crate::units::UnitSystem;
 use crate::widgets::button::{button as push, Weight};
+use crate::widgets::empty::empty;
 use crate::widgets::modal::modal;
 #[cfg(feature = "cfd")]
 use crate::widgets::segmented::segmented;
@@ -131,6 +133,10 @@ pub enum Message {
     Nothing,
     /// A page of the list.
     Select(Section),
+    /// The search box's text changed.
+    Search(String),
+    /// Empty the search box (Escape while it has text).
+    ClearSearch,
     /// Appearance: dark (`true`) or light.
     Theme(bool),
     /// Appearance: satellite imagery on (`true`) or off.
@@ -169,6 +175,8 @@ pub enum Message {
 pub struct State {
     open: bool,
     section: Section,
+    /// What the search box holds; a non-empty query replaces the page with the matching settings.
+    query: String,
     #[cfg(feature = "cfd")]
     compute: compute::ComputeState,
     storage: storage::State,
@@ -185,6 +193,23 @@ impl State {
         self.open
     }
 
+    /// Whether the search box holds a query (Escape then clears it instead of closing the window).
+    pub fn searching(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    /// Whether the search results list the Storage page's setting.
+    fn storage_listed(&self, ctx: &Ctx) -> bool {
+        self.searching() && registry::find(&self.query, ctx).iter().any(|e| e.body == registry::Body::Storage)
+    }
+
+    /// Whether the window draws with the query as it is (tests).
+    #[cfg(test)]
+    fn view_for_test(&mut self, ctx: &Ctx) -> bool {
+        self.open = true;
+        self.view(ctx).is_some()
+    }
+
     /// The Storage page's unanswered `Clear` question (tests).
     #[cfg(test)]
     fn storage_confirm(&self) -> Option<storage::Kind> {
@@ -199,6 +224,7 @@ impl State {
 
     /// Shows `section`: leaving Storage drops an unanswered `Clear` question, entering it measures the places again.
     fn go(&mut self, section: Section, ctx: &Ctx) -> Task<app::Message> {
+        self.query.clear();
         if self.section == Section::Storage && section != Section::Storage {
             self.storage.leave();
         }
@@ -216,14 +242,32 @@ impl State {
         match message {
             Message::Show => {
                 self.open = true;
-                return self.go(self.section, ctx);
+                return Task::batch([self.go(self.section, ctx), iced::widget::operation::focus(nav::SEARCH_ID)]);
             }
             Message::Open(section) => {
                 self.open = true;
-                return self.go(section, ctx);
+                return Task::batch([self.go(section, ctx), iced::widget::operation::focus(nav::SEARCH_ID)]);
+            }
+            Message::Search(query) => {
+                let was = self.storage_listed(ctx);
+                self.query = query;
+                let now = self.storage_listed(ctx);
+                if now && !was {
+                    return self.storage.refresh(ctx);
+                }
+                if was && !now && self.section != Section::Storage {
+                    self.storage.leave();
+                }
+            }
+            Message::ClearSearch => {
+                self.query.clear();
+                if self.section != Section::Storage {
+                    self.storage.leave();
+                }
             }
             Message::Close => {
                 self.open = false;
+                self.query.clear();
                 self.storage.leave();
             }
             Message::Nothing => {}
@@ -283,20 +327,21 @@ impl State {
         if !self.open {
             return None;
         }
-        let list = nav::list(self.section, ctx);
-        let page: Element<'a, Message> = match self.section {
-            Section::Appearance => appearance::view(ctx),
-            Section::Editor => editor::view(ctx),
-            Section::Units => units::view(ctx),
-            Section::Checks => checks::view(ctx),
-            #[cfg(feature = "cfd")]
-            Section::Compute => self.compute_page(ctx),
-            Section::Storage => self.storage.view(),
-            #[cfg(feature = "cfd")]
-            Section::Experimental => experimental::view(ctx),
+        let hits = if self.searching() { registry::find(&self.query, ctx) } else { Vec::new() };
+        let sections: Vec<Section> = hits.iter().map(|e| e.section).collect();
+        let list = nav::list(self.section, ctx, &self.query, &sections);
+        let (title, blurb, page) = if self.searching() {
+            let title = "Search";
+            let blurb = match hits.len() {
+                0 => "No settings match.".to_string(),
+                1 => "1 setting".to_string(),
+                n => format!("{n} settings"),
+            };
+            (title, blurb, self.results(&hits, ctx))
+        } else {
+            (self.section.label(), self.section.blurb().to_string(), self.page(ctx))
         };
-        let head =
-            column![text(self.section.label()).font(SANS_MEDIUM).size(16), text(self.section.blurb()).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
+        let head = column![text(title).font(SANS_MEDIUM).size(16), text(blurb).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
         let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
         let content = scrollable(column![head, rule, page].spacing(SPACE_3 + 4.0).width(Fill).padding(iced::Padding { right: SPACE_3, ..iced::Padding::ZERO }))
             .width(Fill)
@@ -310,6 +355,55 @@ impl State {
         Some(modal("Preferences", body, buttons, CARD_W, Message::Nothing, Message::Close).map(app::Message::Prefs).boxed())
     }
 
+    /// The body of the page on show: its settings in order (the Checks page groups its rows).
+    fn page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        if self.section == Section::Checks {
+            return checks::view(ctx);
+        }
+        let mut page = column![].spacing(SPACE_3 + 4.0);
+        for entry in registry::all().iter().filter(|e| e.section == self.section) {
+            page = page.push(self.draw(entry, ctx));
+        }
+        page.boxed()
+    }
+
+    /// The matching settings, each under its page's name.
+    fn results<'a>(&'a self, hits: &[registry::Entry], ctx: &'a Ctx) -> Element<'a, Message> {
+        if hits.is_empty() {
+            let note = format!("Nothing matches \u{201c}{}\u{201d}.", self.query.trim());
+            return container(Element::from(empty(note))).width(Fill).height(220).center_x(Fill).center_y(220).boxed();
+        }
+        let mut page = column![].spacing(SPACE_3 + 4.0);
+        let mut last = None;
+        for entry in hits {
+            if last != Some(entry.section) {
+                last = Some(entry.section);
+                page = page.push(text(entry.section.label()).font(SANS_MEDIUM).size(TEXT_BODY).style(theme::muted).boxed());
+            }
+            page = page.push(self.draw(entry, ctx));
+        }
+        page.boxed()
+    }
+
+    /// One setting, the same on its page and in the search results.
+    fn draw<'a>(&'a self, entry: &registry::Entry, ctx: &'a Ctx) -> Element<'a, Message> {
+        use registry::Body;
+        match entry.body {
+            Body::Theme => appearance::theme(ctx),
+            Body::Maps => appearance::maps(ctx),
+            Body::Placing => editor::placing(ctx),
+            Body::UnitSet => units::unit_set(ctx),
+            Body::PerQuantity => units::per_quantity(ctx),
+            Body::Check(id) => checks::card_of(ctx, id),
+            Body::Storage => self.storage.view(),
+            #[cfg(feature = "cfd")]
+            Body::Compute => self.compute_page(ctx),
+            #[cfg(feature = "cfd")]
+            Body::Cfd => experimental::cfd(ctx),
+        }
+    }
+
+    #[cfg(feature = "cfd")]
     #[cfg(feature = "cfd")]
     fn compute_page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let device = segmented(&[(LocalSolver::Auto, "Auto"), (LocalSolver::Cpu, "CPU only")], ctx.local_solver, Message::Solver);

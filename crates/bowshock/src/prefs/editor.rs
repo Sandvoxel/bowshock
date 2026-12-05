@@ -11,8 +11,8 @@ use crate::widgets::segmented::segmented;
 /// What the setting's note says.
 pub const PLACING_NOTE: &str = "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.";
 
-/// The page body.
-pub fn view(ctx: &Ctx) -> Element<'_, Message> {
+/// The placing setting.
+pub fn placing(ctx: &Ctx) -> Element<'_, Message> {
     let control = segmented(&[(false, "Drag and drop"), (true, "Click to place")], ctx.click_to_place, Message::Placing);
     group("BUILD", card(vec![setting("Placing parts", Some(PLACING_NOTE), control)]), None)
 }

@@ -54,7 +54,9 @@ impl App {
         }
         if self.prefs.is_open() {
             match message {
-                Message::Cancel => *message = Message::Prefs(prefs::Message::Close),
+                Message::Cancel => {
+                    *message = Message::Prefs(if self.prefs.searching() { prefs::Message::ClearSearch } else { prefs::Message::Close })
+                }
                 Message::Frame(_)
                 | Message::Cursor(_)
                 | Message::Resized(_)

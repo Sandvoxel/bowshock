@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use iced::widget::{column, container, row, text};
+use iced::widget::{container, row, text};
 use iced::{Center, Element, Fill, Widget};
 
 use super::{card, group, setting, Message};
@@ -66,16 +66,15 @@ fn sample<'a>(units: UnitSystem) -> Element<'a, Message> {
     container(body).padding(SPACE_3).width(Fill).boxed()
 }
 
-/// The page body.
-pub fn view(ctx: &Ctx) -> Element<'_, Message> {
+/// The unit set select, with a sample of how values read in it.
+pub fn unit_set(ctx: &Ctx) -> Element<'_, Message> {
     let select = container(units_select(ctx.units)).width(220);
-    let set = card(vec![setting("Unit set", None, select.boxed()), sample(ctx.units)]);
-    column![
-        group("UNIT SET", set, None),
-        group("PER QUANTITY", unit_rows(ctx.units), Some("Areas and roughness follow length; angles are degrees, time is seconds.")),
-    ]
-    .spacing(SPACE_3 + 4.0)
-    .boxed()
+    group("UNIT SET", card(vec![setting("Unit set", None, select.boxed()), sample(ctx.units)]), None)
+}
+
+/// One unit selector per quantity.
+pub fn per_quantity(ctx: &Ctx) -> Element<'_, Message> {
+    group("PER QUANTITY", unit_rows(ctx.units), Some("Areas and roughness follow length; angles are degrees, time is seconds."))
 }
 
 #[cfg(test)]
