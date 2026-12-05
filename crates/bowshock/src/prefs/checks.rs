@@ -57,6 +57,11 @@ fn check_row<'a>(ctx: &'a Ctx, id: Id) -> Element<'a, Message> {
     container(body).padding([SPACE_2 + 2.0, SPACE_3]).width(Fill).boxed()
 }
 
+/// One check as a card of its own (the search results).
+pub fn card_of<'a>(ctx: &'a Ctx, id: Id) -> Element<'a, Message> {
+    card(vec![check_row(ctx, id)])
+}
+
 /// The rows of one group, with the link to the stability bands under the stability row.
 fn rows<'a>(ctx: &'a Ctx, which: Group, locked: bool) -> Vec<Element<'a, Message>> {
     let mut out = Vec::new();

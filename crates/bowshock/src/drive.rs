@@ -20,7 +20,7 @@
 //!
 //! * **`#id`** for a one-off widget: `click #shell-view` (the viewport's shell-view select), `#snap-step` (its snap-step select),
 //!   `#compare-menu` / `#export-menu` (Analyze's `Compare ▾` / `Export ▾` triggers), `#inspector-more` (the Inspector header's
-//!   `…`), `#inspector-pencil` (its rename pencil), `#parts-search` (the bin's search field).
+//!   `…`), `#inspector-pencil` (its rename pencil), `#parts-search` (the bin's search field), `#prefs-search` (Preferences' search box).
 //! * **`<kind> "<name>"`** for a family, with `click`, `press`, `release` or `move` (and `right` for a right click):
 //!   * `tile "Nose cone"`: a parts-bin tile or row, by the name its hover tip shows (`tile "H128W"` for a motor row);
 //!   * `rail "Fins & guides"`: a bin category button (`Airframe`, `Fins & guides`, `Internal`, `Recovery`, `Mass`, `Presets`);

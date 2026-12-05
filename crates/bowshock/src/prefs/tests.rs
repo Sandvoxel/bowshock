@@ -202,3 +202,87 @@ fn placing_parts_is_set_in_the_editor_section_and_kept() {
     assert_eq!(super::editor::PLACING_NOTE, "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.");
     let _ = std::fs::remove_file(&file);
 }
+
+fn found(state: &State, ctx: &Ctx) -> Vec<(Section, &'static str)> {
+    registry::find(&state.query, ctx).iter().map(|e| (e.section, e.label)).collect()
+}
+
+#[test]
+fn a_query_finds_a_setting_on_another_page_and_draws_it_in_place() {
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Show, &mut ctx);
+    assert_eq!(state.section(), Section::Appearance);
+    state.update(Message::Search("flutter".into()), &mut ctx);
+    assert!(state.searching());
+    assert_eq!(found(&state, &ctx), [(Section::Checks, "Fin flutter")]);
+    assert!(state.view(&ctx).is_some());
+    assert_eq!(state.section(), Section::Appearance, "searching does not change the page");
+    // The result is the page's own control: its message is the page's message.
+    state.update(Message::CheckOn(Id::Flutter, false), &mut ctx);
+    assert!(!ctx.checks.on(Id::Flutter));
+}
+
+#[test]
+fn keywords_find_settings_too() {
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Search("dark".into()), &mut ctx);
+    assert_eq!(found(&state, &ctx), [(Section::Appearance, "Theme")], "dark is a keyword of the theme");
+    state.update(Message::Search("warning".into()), &mut ctx);
+    let hits = found(&state, &ctx);
+    assert!(hits.len() > 10 && hits.iter().all(|(s, _)| *s == Section::Checks), "warning finds the checks");
+    state.update(Message::Search("UNITS inch".into()), &mut ctx);
+    assert!(found(&state, &ctx).iter().all(|(s, _)| *s == Section::Units) && !found(&state, &ctx).is_empty(), "every word must match, case aside");
+}
+
+#[test]
+fn an_empty_query_restores_the_page() {
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Open(Section::Units), &mut ctx);
+    state.update(Message::Search("theme".into()), &mut ctx);
+    assert!(state.searching());
+    state.update(Message::Search(String::new()), &mut ctx);
+    assert!(!state.searching() && state.section() == Section::Units);
+    state.update(Message::Search("theme".into()), &mut ctx);
+    state.update(Message::ClearSearch, &mut ctx);
+    assert!(!state.searching() && state.view(&ctx).is_some());
+    state.update(Message::Search("theme".into()), &mut ctx);
+    state.update(Message::Select(Section::Editor), &mut ctx);
+    assert!(!state.searching() && state.section() == Section::Editor, "choosing a page leaves the search");
+}
+
+#[test]
+fn a_query_with_no_match_says_so() {
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Show, &mut ctx);
+    state.update(Message::Search("zzzzqx".into()), &mut ctx);
+    assert!(found(&state, &ctx).is_empty());
+    assert!(state.view(&ctx).is_some(), "the empty block draws");
+}
+
+#[test]
+fn escape_clears_the_search_before_it_closes_the_window() {
+    let (mut app, file) = open_app("search_escape");
+    app.update(app::Message::Prefs(Message::Show));
+    app.update(app::Message::Prefs(Message::Search("theme".into())));
+    let esc = |app: &mut App| key(app, keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty());
+    esc(&mut app);
+    assert!(app.prefs().is_open() && !app.prefs().searching(), "the first Escape empties the box");
+    esc(&mut app);
+    assert!(!app.prefs().is_open(), "the second closes the window");
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn every_entry_draws_in_the_results() {
+    let ctx = Ctx::new();
+    let mut state = State::new();
+    for entry in registry::all() {
+        state.query = entry.label.to_string();
+        assert!(registry::find(&state.query, &ctx).iter().any(|e| e.label == entry.label), "{}", entry.label);
+        assert!(state.view_for_test(&ctx));
+    }
+}

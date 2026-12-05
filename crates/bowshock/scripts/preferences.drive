@@ -1,4 +1,4 @@
-# Edit > Preferences…: every page in dark and in light (Appearance, Editor, Units, Checks, Storage).
+# Edit > Preferences…: every page in dark and in light (Appearance, Editor, Units, Checks, Storage), and the search box.
 # The settings are a user setting and the Storage page lists real folders, so make the run hermetic (the sizes below are fixtures):
 #   rm -rf /tmp/bowshock-prefs && mkdir -p /tmp/bowshock-prefs/motors /tmp/bowshock-prefs/luma
 #   for i in 1 2 3 4 5 6 7 8; do head -c 4200 /dev/urandom > /tmp/bowshock-prefs/motors/$i.motor; done
@@ -36,6 +36,40 @@ screenshot storage-dark.png
 click "Clear…"
 screenshot storage-clear-confirm-dark.png
 click "Cancel"
+
+# Search: a setting of another page, used in place; a keyword; no match; emptying the box brings the page back (Escape does too in the app; the driver has no global keys).
+click #prefs-search
+type "flutter"
+screenshot search-flutter-dark.png
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type "dark"
+screenshot search-theme-dark.png
+type backspace
+type backspace
+type backspace
+type backspace
+type "warning"
+screenshot search-warning-dark.png
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type "zzzq"
+screenshot search-none-dark.png
+type backspace
+type backspace
+type backspace
+type backspace
+screenshot search-cleared-dark.png
 click "Done"
 
 # The same pages in light: the theme is switched on the Appearance page itself (Preferences opens on the page it was left on, so
@@ -54,4 +88,19 @@ screenshot storage-light.png
 click "Clear…"
 screenshot storage-clear-confirm-light.png
 click "Cancel"
+click "Done"
+
+# Search in light.
+click "Edit"
+click "Preferences…"
+click #prefs-search
+type "theme"
+screenshot search-theme-light.png
+type backspace
+type backspace
+type backspace
+type backspace
+type backspace
+type "flutter"
+screenshot search-flutter-light.png
 click "Done"

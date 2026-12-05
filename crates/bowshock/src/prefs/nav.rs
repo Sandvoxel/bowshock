@@ -3,7 +3,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use iced::widget::canvas::path::Arc;
-use iced::widget::{button, canvas, column, container, row, stack, text, Space};
+use iced::widget::{button, canvas, column, container, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{Message, Section};
@@ -13,14 +13,20 @@ use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
 
 /// Width of the section list, its right edge line included.
 const NAV_W: f32 = 168.0;
+/// The id of the search box (drive scripts: `#prefs-search`).
+pub(super) const SEARCH_ID: &str = "prefs-search";
 /// Edge of a glyph.
 const GLYPH: f32 = 16.0;
 
 /// The list: the sections, then (pinned to the bottom) the version.
-pub(super) fn list<'a>(current: Section, ctx: &Ctx) -> Element<'a, Message> {
-    let mut items = column![].spacing(SPACE_1).width(Fill);
+///
+/// While `query` is not empty no page is current, and the pages with no match (not in `hits`) are dimmed.
+pub(super) fn list<'a>(current: Section, ctx: &Ctx, query: &'a str, hits: &[Section]) -> Element<'a, Message> {
+    let searching = !query.trim().is_empty();
+    let search = text_input("Search settings", query).id(SEARCH_ID).on_input(Message::Search).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
+    let mut items = column![search, Space::new().height(SPACE_1)].spacing(SPACE_1).width(Fill);
     for section in Section::listed(ctx) {
-        items = items.push(item(section, section == current));
+        items = items.push(item(section, !searching && section == current, searching && !hits.contains(&section)));
     }
     let version = container(text(concat!("Bowshock ", env!("CARGO_PKG_VERSION"))).font(MONO).size(11).style(theme::faint)).padding([0.0, SPACE_2]);
     let panel = container(column![items, Space::new().height(Fill), version].height(Fill)).width(NAV_W - 1.0).height(Fill).padding(SPACE_2).style(recessed);
@@ -29,10 +35,10 @@ pub(super) fn list<'a>(current: Section, ctx: &Ctx) -> Element<'a, Message> {
 }
 
 /// One item: the button, with the current item's 2 px accent bar laid over its left edge.
-fn item<'a>(section: Section, current: bool) -> Element<'a, Message> {
+fn item<'a>(section: Section, current: bool, dim: bool) -> Element<'a, Message> {
     let body =
         row![canvas(Glyph { section, current }).width(GLYPH).height(GLYPH), text(section.label()).size(TEXT_BODY)].spacing(SPACE_2 + 2.0).align_y(Center);
-    let item = button(body).width(Fill).padding([6.0, SPACE_2 + 2.0]).style(nav_item(current)).on_press(Message::Select(section));
+    let item = button(body).width(Fill).padding([6.0, SPACE_2 + 2.0]).style(nav_item(current, dim)).on_press(Message::Select(section));
     let bar = container(Space::new().width(2).height(Fill)).height(Fill).style(move |theme: &Theme| container::Style {
         background: current.then(|| Background::Color(theme::tokens(theme).accent)),
         ..container::Style::default()
@@ -46,7 +52,7 @@ fn recessed(theme: &Theme) -> container::Style {
 }
 
 /// A row of the list: the accent's soft ground when current, `bg-400` on hover.
-fn nav_item(current: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+fn nav_item(current: bool, dim: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let t = theme::tokens(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -57,7 +63,18 @@ fn nav_item(current: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
         } else {
             None
         };
-        button::Style { background, text_color: if current { t.ink } else { t.ink_muted }, border: iced::Border::default(), ..button::Style::default() }
+        button::Style {
+            background,
+            text_color: if current {
+                t.ink
+            } else if dim {
+                t.ink_faint
+            } else {
+                t.ink_muted
+            },
+            border: iced::Border::default(),
+            ..button::Style::default()
+        }
     }
 }
 

@@ -26,17 +26,17 @@ const MINI_H: f32 = 110.0;
 /// Padding of a tile, so its 2 px border never meets the miniature.
 const TILE_PAD: f32 = 2.0;
 
-/// The page body.
-pub fn view(ctx: &Ctx) -> Element<'_, Message> {
+/// The theme setting.
+pub fn theme(ctx: &Ctx) -> Element<'_, Message> {
     let tiles = row![tile(true, ctx.dark), tile(false, ctx.dark)].spacing(SPACE_3);
+    group("THEME", tiles.boxed(), None)
+}
+
+/// The satellite imagery and terrain settings.
+pub fn maps(ctx: &Ctx) -> Element<'_, Message> {
     let imagery = segmented(&[(true, "On"), (false, "Off")], ctx.satellite_imagery, Message::Imagery);
     let terrain = segmented(&[(true, "On"), (false, "Off")], ctx.terrain, Message::Terrain);
-    column![
-        group("THEME", tiles.boxed(), None),
-        group("MAPS", card(vec![setting("Satellite imagery", Some(IMAGERY_NOTE), imagery), setting("Terrain", Some(TERRAIN_NOTE), terrain)]), None),
-    ]
-    .spacing(SPACE_3 + 4.0)
-    .boxed()
+    group("MAPS", card(vec![setting("Satellite imagery", Some(IMAGERY_NOTE), imagery), setting("Terrain", Some(TERRAIN_NOTE), terrain)]), None)
 }
 
 /// The tile of one theme: its miniature and a radio mark with its name.
