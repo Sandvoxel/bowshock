@@ -5,7 +5,7 @@ use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::MachPoint;
 
-use super::compute::{alpha_at, mach_at, Analysis, Data, Output, Run, FLUTTER_MIN_MARGIN};
+use super::compute::{alpha_at, mach_at, Analysis, Data, Output, Run};
 use super::flutter::FlutterAnalysis;
 use super::overlay::{Field, Overlay};
 use crate::app::ui;
@@ -164,7 +164,7 @@ pub fn help(label: &str) -> Option<&'static str> {
         "Normal force CN" => "Side-force coefficient at this angle of attack (CNα times the angle, plus body lift).",
         "Peak CN" => "The largest side-force coefficient of the sweep, at the largest angle.",
         "Lowest margin" => {
-            "Flutter speed divided by the rocket's speed, at the worst moment of the flight up to apogee. 1.0 is the estimated flutter onset; keep it above 1.25."
+            "Flutter speed divided by the rocket's speed, at the worst moment of the flight up to apogee. 1.0 is the estimated flutter onset; keep it above the minimum in Preferences > Checks."
         }
         "Margin here" => "Flutter speed divided by the rocket's speed at the cursor.",
         "Flutter speed V_f" => "The speed at which the estimate says the fin starts to flutter, in the air at that moment (it rises as the air thins).",
@@ -260,13 +260,13 @@ pub fn drag_parts(d: &bowshock_sim::DragBreakdown, show_other: bool) -> [f64; 4]
 /// Builds the right panel for `out` at `x_si` (Mach, radians of angle of attack, or seconds of flight by analysis; `None` =
 /// the default cursor), for configuration `active`, in `units`. `overlays` is whether the CP and CG curves are on the plots (the rows
 /// then carry their colour).
-pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool) -> Readout {
+pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>) -> Readout {
     let Some(run) = active_run(out, active) else { return Readout::none() };
     let x = x_si.unwrap_or_else(|| default_cursor(out, active));
     match &run.data {
         Data::Mach(points) => mach(out, run, points, x, units, overlays),
         Data::Alpha(_) => alpha(out, run, x, units, overlays),
-        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units),
+        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min),
         Data::Dispersion(_) => dispersion(out, units),
     }
 }
@@ -510,7 +510,7 @@ fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: b
     Readout { heading: "At cursor", cursor: format!("α {:.1}°", alpha_rad.to_degrees()), sections: vec![stability, force, worst] }
 }
 
-fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem) -> Readout {
+fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem, flutter_min: Option<f64>) -> Readout {
     let Some(f) = analysis else {
         let rows = vec![Row::new("No fins or no motor", "—", "")];
         return Readout { heading: "At cursor", cursor: String::new(), sections: vec![Section::new("margin", "Flutter margin", "", rows)] };
@@ -518,19 +518,26 @@ fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, 
     let vel = |v: f64| ui::readout(v, Quantity::Velocity, units);
     let worst = f.trace.worst();
     let margin = worst.margin();
-    let verdict = if margin >= FLUTTER_MIN_MARGIN {
-        Severity::Ok
-    } else if margin >= 1.0 {
-        Severity::Warn
-    } else {
-        Severity::Err
-    };
+    // With the check off the margin stays but carries no verdict.
+    let verdict = flutter_min.map(|min| {
+        if margin >= min {
+            Severity::Ok
+        } else if margin >= 1.0 {
+            Severity::Warn
+        } else {
+            Severity::Err
+        }
+    });
     let vu = vel(0.0).1;
     let (alt, au) = ui::readout(worst.altitude, Quantity::Altitude, units);
     let length_unit = Quantity::Length.unit_for(units).symbol;
     let single = out.runs.len() == 1;
     // The lowest margin is printed here and nowhere else; the cursor's speeds follow (the cursor starts at the lowest margin).
-    let mut rows = vec![Row::new("Lowest margin", format!("{margin:.2}"), "×").big().tag(Tag::Chip(verdict, format!("min {FLUTTER_MIN_MARGIN:.2}")))];
+    let mut lowest = Row::new("Lowest margin", format!("{margin:.2}"), "×").big();
+    if let (Some(v), Some(min)) = (verdict, flutter_min) {
+        lowest = lowest.tag(Tag::Chip(v, format!("min {min:.2}")));
+    }
+    let mut rows = vec![lowest];
     if !single {
         for (i, r) in out.runs.iter().enumerate() {
             if let Data::Flutter(Some(g)) = &r.data {
@@ -541,7 +548,11 @@ fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, 
     rows.push(Row::new("at time", format!("{:.1}", worst.t), "s"));
     rows.push(Row::new("at altitude", alt, au));
     rows.push(Row::new("Mach", format!("{:.2}", worst.mach), ""));
-    let mut sections = vec![Section::new("margin", named("Lowest margin", out, run), format!("{margin:.2}× lowest"), rows).tone(tone_of(verdict))];
+    let mut margin_section = Section::new("margin", named("Lowest margin", out, run), format!("{margin:.2}× lowest"), rows);
+    if let Some(v) = verdict {
+        margin_section = margin_section.tone(tone_of(v));
+    }
+    let mut sections = vec![margin_section];
     // The cursor's own values are a section of their own, so the lowest margin's time and Mach are not read as the cursor's.
     if let Some((vf, v)) = f.at_time(t) {
         let local = if v > 1.0 { format!("{:.2}", vf / v) } else { "—".into() };
@@ -583,10 +594,10 @@ fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, 
             Row::new("+10 % thickness", format!("{:+.0}", (1.1f64.powf(1.5) - 1.0) * 100.0), "% V_f"),
             Row::new("+10 % shear modulus", format!("{:+.1}", (1.1f64.sqrt() - 1.0) * 100.0), "% V_f"),
         ];
-        if margin.is_finite() && margin > 0.0 {
-            let needed = i.thickness * (FLUTTER_MIN_MARGIN / margin).powf(2.0 / 3.0);
-            let tag = if margin >= FLUTTER_MIN_MARGIN { Tag::Plain("met".into()) } else { Tag::Chip(Severity::Warn, "thicker".into()) };
-            hints.push(Row::new(format!("Thickness for {FLUTTER_MIN_MARGIN:.2}×"), ui::bare(needed, Quantity::Length, units), length_unit).tag(tag));
+        if let (true, Some(min)) = (margin.is_finite() && margin > 0.0, flutter_min) {
+            let needed = i.thickness * (min / margin).powf(2.0 / 3.0);
+            let tag = if margin >= min { Tag::Plain("met".into()) } else { Tag::Chip(Severity::Warn, "thicker".into()) };
+            hints.push(Row::new(format!("Thickness for {min:.2}×"), ui::bare(needed, Quantity::Length, units), length_unit).tag(tag));
         }
         sections.push(Section::new("moves", "What moves it", "", hints));
     }
@@ -737,7 +748,7 @@ mod tests {
     #[test]
     fn aerodynamics_readout_has_the_kit_sections() {
         let (o, id) = out(Analysis::Aerodynamics);
-        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false);
+        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25));
         assert_eq!(r.cursor, "M 1.10");
         let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
         assert_eq!(titles, ["Stability", "Drag", "Worst case"]);
@@ -774,7 +785,7 @@ mod tests {
         assert!(flight_mach > 0.2 && flight_mach < 1.0, "{flight_mach}");
         let x = default_cursor(&o, id);
         assert_eq!(x, flight_mach);
-        assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S, false).cursor, format!("M {x:.2}"));
+        assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25)).cursor, format!("M {x:.2}"));
     }
 
     #[test]
@@ -796,7 +807,7 @@ mod tests {
     fn every_readout_row_explains_itself() {
         for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             let (o, id) = out(analysis);
-            for section in readout(&o, None, id, UnitSystem::MM_G_S, false).sections {
+            for section in readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25)).sections {
                 for row in section.rows {
                     // Rows that are plain measurements (altitude, apogee, spreads, means) need no sentence; the rest do.
                     let plain = ["Apogee", "at altitude", "Mean distance", "Bearing", "σ east / north", "Mean", "σ", "Min", "Max"];
@@ -809,7 +820,7 @@ mod tests {
     #[test]
     fn drag_rows_carry_their_share_and_the_four_sources_have_the_kit_sentences() {
         let (o, id) = out(Analysis::Drag);
-        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false);
+        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25));
         assert_eq!(r.sections.len(), 1, "the Drag breakdown shows drag only");
         let drag = &r.sections[0];
         let sources: Vec<_> = drag.rows.iter().filter(|row| row.share.is_some()).collect();
@@ -839,15 +850,31 @@ mod tests {
     fn other_analyses_have_readouts() {
         for a in [Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             let (o, id) = out(a);
-            let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
+            let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
             assert!(!r.sections.is_empty() && r.sections.iter().all(|s| !s.rows.is_empty()), "{a:?}");
         }
     }
 
     #[test]
+    fn the_flutter_verdict_follows_the_check_threshold_and_off_hides_it() {
+        let (o, id) = out(Analysis::Flutter);
+        let chip = |min: Option<f64>| {
+            let r = readout(&o, None, id, UnitSystem::MM_G_S, false, min);
+            let hint = r.sections.iter().find(|s| s.id == "moves").map(|s| s.rows.iter().any(|row| row.label.starts_with("Thickness for"))).unwrap_or(false);
+            (r.sections[0].rows[0].tag.clone(), hint)
+        };
+        let (Some(Tag::Chip(_, label)), true) = chip(Some(1.5)) else { panic!("a verdict chip with its threshold") };
+        assert_eq!(label, "min 1.50");
+        let (Some(Tag::Chip(_, label)), _) = chip(Some(3.0)) else { panic!("chip") };
+        assert_eq!(label, "min 3.00");
+        let (tag, hint) = chip(None);
+        assert!(tag.is_none() && !hint, "off: no verdict chip and no thickness hint");
+    }
+
+    #[test]
     fn the_flutter_panel_leads_with_the_margin_and_has_no_method_section_or_repeated_name() {
         let (o, id) = out(Analysis::Flutter);
-        let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
         let ids: Vec<&str> = r.sections.iter().map(|s| s.id).collect();
         assert_eq!(ids[..4], ["margin", "cursor", "inputs", "moves"]);
         assert!(!r.sections.iter().any(|s| s.title == "Method"), "the method is said once, behind the `i`");
@@ -863,7 +890,7 @@ mod tests {
     #[test]
     fn the_monte_carlo_panel_is_a_summary_that_names_the_nominal_landing() {
         let (o, id) = out(Analysis::Dispersion);
-        let r = readout(&o, None, id, UnitSystem::MM_G_S, false);
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
         assert_eq!((r.heading, r.cursor.as_str()), ("Summary", ""), "there is no cursor in a Monte Carlo");
         let landing = &r.sections[0];
         assert_eq!(landing.title, "Landing");
@@ -875,7 +902,7 @@ mod tests {
     fn the_cp_and_cg_rows_carry_their_colour_only_while_their_curves_are_drawn() {
         let (o, id) = out(Analysis::Aerodynamics);
         let swatched = |overlays| {
-            let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, overlays);
+            let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, overlays, Some(1.25));
             r.sections[0].rows.iter().filter(|row| row.swatch.is_some()).count()
         };
         assert_eq!((swatched(false), swatched(true)), (0, 2));
