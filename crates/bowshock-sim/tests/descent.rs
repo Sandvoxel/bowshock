@@ -397,3 +397,21 @@ fn each_stage_comes_apart_at_its_own_joints_and_the_pieces_land_on_their_own() {
         assert_eq!(b.trajectory.events.last().map(|e| e.kind.clone()), Some(EventKind::Landing), "{}", b.name);
     }
 }
+
+#[test]
+fn a_plugged_motor_never_fires_a_deploy_on_ejection_chute() {
+    let build = |delay: f64| {
+        let (mut r, [.., mount]) = dual_deploy(true);
+        // Both canopies wait for the ejection charge.
+        let cfg = r.active_config_id();
+        let chutes: Vec<PartId> = r.internals().iter().filter(|p| matches!(p.kind, InternalKind::Parachute { .. })).map(|p| p.id).collect();
+        for id in chutes {
+            r.set_deployment(cfg, id, Deployment { event: DeployEvent::Ejection, delay: 0.0 }).unwrap();
+        }
+        r.set_motor_delay(cfg, mount, delay).unwrap();
+        simulate(&input_of(&r))
+    };
+    let deploys = |f: &FlightResult| f.trajectory.events.iter().filter(|e| matches!(e.kind, EventKind::Deploy(_))).count();
+    assert!(deploys(&build(8.0)) > 0, "a charge that fires deploys the chutes");
+    assert_eq!(deploys(&build(f64::INFINITY)), 0, "a plugged motor has no charge, so nothing deploys on ejection");
+}

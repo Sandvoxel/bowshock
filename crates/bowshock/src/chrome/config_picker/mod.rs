@@ -344,7 +344,7 @@ impl Picker {
             let Some(reference) = &slot.motor else { continue };
             if let Some(motor) = from_model::find_motor_index(motors, reference) {
                 let keep = editing.is_some() || (slot.delay.is_finite() && slot.delay > 0.0);
-                let delay = if keep { slot.delay } else { motors.motors[motor].delays.first().copied().unwrap_or(0.0) };
+                let delay = if keep { slot.delay } else { motors.motors[motor].delays.first().copied().unwrap_or(f64::INFINITY) };
                 choices.insert(slot.mount, Choice { motor, delay });
             }
         }
@@ -569,7 +569,7 @@ impl Picker {
     fn select(&mut self, ctx: &Ctx, motor: usize) {
         let Some(mount) = self.mount(ctx) else { return };
         if self.choices.get(&mount.id).is_none_or(|c| c.motor != motor) {
-            let delay = ctx.physics.motors().motors[motor].delays.first().copied().unwrap_or(0.0);
+            let delay = ctx.physics.motors().motors[motor].delays.first().copied().unwrap_or(f64::INFINITY);
             self.choices.insert(mount.id, Choice { motor, delay });
         }
         self.rebuild_curve(ctx);
@@ -599,7 +599,7 @@ impl Picker {
         self.order_chosen = false;
         self.rebuild(ctx);
         if let Some(mount) = self.mount(ctx) {
-            let delay = ctx.physics.motors().motors[index].delays.first().copied().unwrap_or(0.0);
+            let delay = ctx.physics.motors().motors[index].delays.first().copied().unwrap_or(f64::INFINITY);
             self.choices.insert(mount.id, Choice { motor: index, delay });
         }
         self.relist(ctx);

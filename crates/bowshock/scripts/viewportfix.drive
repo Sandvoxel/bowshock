@@ -15,7 +15,7 @@ screenshot cutaway-3d-dark.png
 click "Cutaway"
 click "Solid"
 click "2D"
-click lane "H128W"
+click lane "H128W-14"
 screenshot fin-lane-2d-dark.png
 click (600, 500)
 click "Prefs"

@@ -1187,7 +1187,7 @@ impl View {
             .flat_map(|s| {
                 s.mounts.iter().filter_map(move |m| {
                     let slot = rocket.active_configuration().slot(*m)?;
-                    Some((s.index, slot.motor.as_ref()?.designation.clone()))
+                    Some((s.index, slot.fitted_label()?))
                 })
             })
             .collect::<Vec<(usize, String)>>();

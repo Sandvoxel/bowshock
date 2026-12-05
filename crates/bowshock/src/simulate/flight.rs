@@ -384,11 +384,11 @@ pub fn motor_label(ctx: &Ctx, spec: &Spec) -> String {
 fn designations(rocket: &Rocket, id: ConfigId) -> String {
     let Some(config) = rocket.configuration(id) else { return "—".to_string() };
     let mounts = rocket.motor_mounts();
-    let mut motors: Vec<(f64, &str)> = config
+    let mut motors: Vec<(f64, String)> = config
         .motors
         .iter()
         .filter_map(|s| {
-            let d = s.motor.as_ref()?.designation.as_str();
+            let d = s.fitted_label()?;
             Some((mounts.iter().find(|m| m.id == s.mount).map_or(0.0, |m| m.fore_station), d))
         })
         .collect();
@@ -396,7 +396,7 @@ fn designations(rocket: &Rocket, id: ConfigId) -> String {
     if motors.is_empty() {
         "No motor".to_string()
     } else {
-        motors.iter().map(|m| m.1).collect::<Vec<_>>().join(" → ")
+        motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ")
     }
 }
 

@@ -202,6 +202,19 @@ fn remote(id: &str, designation: &str) -> RemoteMotor {
 }
 
 #[test]
+fn a_motor_that_lists_no_delays_is_picked_plugged() {
+    let (mut app, mut picker, mount) = chooser();
+    let ctx = app.ctx_mut();
+    let db = ctx.physics.motors();
+    let plugged = db.motors.iter().position(|m| m.delays.is_empty()).expect("the catalogue has plugged-only motors");
+    let with_delays = db.motors.iter().position(|m| !m.delays.is_empty()).unwrap();
+    picker.select(ctx, with_delays);
+    assert!(picker.choices[&mount].delay.is_finite());
+    picker.select(ctx, plugged);
+    assert!(picker.choices[&mount].delay.is_infinite(), "no ejection charge: plugged, not a 0 s delay");
+}
+
+#[test]
 fn picking_an_online_result_downloads_caches_and_selects_it() {
     let (mut app, mut picker, mount) = chooser();
     let ctx = app.ctx_mut();

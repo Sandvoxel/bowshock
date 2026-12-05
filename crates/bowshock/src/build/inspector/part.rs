@@ -511,9 +511,9 @@ fn motor_section<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         let in_pod = p.rocket.motor_mounts().into_iter().any(|m| m.id == p.id && m.pod.is_some());
         return if in_pod { vec![labeled("Motor", change_motor("Choose\u{2026}"))] } else { Vec::new() };
     };
-    let designation = slot.motor.as_ref().map_or_else(String::new, |m| m.designation.clone());
+    let designation = slot.fitted_label().unwrap_or_default();
     let rows = motor_rows(p, slot);
-    let hint = if slot.is_plugged() { format!("{designation} \u{00B7} plugged") } else { format!("{designation} \u{00B7} {}", secs(slot.delay)) };
+    let hint = designation;
     vec![disclosure("Motor and ejection", Some(hint), p.state.disclosed.is_open("motor"), Message::Disclose("motor"), rows)]
 }
 
@@ -526,7 +526,7 @@ fn change_motor<'a>(label: &'static str) -> Element<'a, Message> {
 fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let config = p.rocket.active_configuration();
-    let designation = slot.motor.as_ref().map_or_else(String::new, |m| m.designation.clone());
+    let designation = slot.fitted_label().unwrap_or_default();
     let mount = p.rocket.motor_mounts().into_iter().find(|m| m.id == p.id);
     let pod_copies = mount.as_ref().filter(|m| m.pod.is_some()).map(|m| m.copies);
     let shown = match pod_copies {
