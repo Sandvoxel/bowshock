@@ -163,6 +163,8 @@ pub enum Message {
     AddCharge(PartId),
     /// Open the Ground tests window.
     OpenGroundTests,
+    /// Open the configuration picker on the active configuration (the motor row's button).
+    OpenChooser,
     /// *Override…*: give the mass or CG an explicit value, starting from the computed one.
     StartOverride(Field),
     /// *Clear*: compute the mass or CG again.
@@ -496,6 +498,7 @@ impl State {
             Message::Charge(id, change, live) => {
                 ejection::edit(ctx, id, change, live);
             }
+            Message::OpenChooser => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
             Message::OpenGroundTests => return Task::done(app::Message::GroundTests(ground_tests::Message::Show)),
             Message::Vent(id, change, live) => {
                 let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));

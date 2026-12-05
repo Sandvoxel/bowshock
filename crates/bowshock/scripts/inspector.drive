@@ -34,9 +34,7 @@ screenshot fins-detached.png
 # A second motor mount in the recovery bay makes a second stage: the separation appears.
 click lane "Body tube"
 click rail "Internal"
-click tile "Centering ring"
-click rail "Motors"
-click (139, 135)
+click tile "Motor mount"
 click (700, 140)
 screenshot rocket-staged.png
 click (1061, 415)

@@ -2,9 +2,7 @@
 //!
 //! Everything here is a function of the rocket and the selection, so it is unit tested without a window.
 
-use bowshock_model::{
-    DeployEvent, Deployment, InternalKind, MassRole, MaterialId, MotorMount, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System,
-};
+use bowshock_model::{DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System};
 
 use super::Category;
 use crate::app::{drag, Ctx, Selection};
@@ -34,8 +32,6 @@ pub enum Item {
     Radial(&'static str, RadialKind),
     /// Something that lives inside an axial part.
     Internal(&'static str, InternalKind),
-    /// A motor, by index into the motor database; a click puts it in the active configuration.
-    Motor(usize),
     /// A saved assembly, by index into the bin's preset list.
     Preset(usize),
 }
@@ -330,57 +326,6 @@ pub fn attach_axial(ctx: &mut Ctx, kind: PartKind) -> Option<PartId> {
     Some(id)
 }
 
-/// The mount motors go in: the selected motor mount (or the one in the selected part), else the first one.
-pub fn motor_mount(rocket: &Rocket, selection: Selection) -> Option<MotorMount> {
-    let mounts = rocket.motor_mounts();
-    let chosen = selection.part().and_then(|id| mounts.iter().find(|m| m.id == id || m.parent == id));
-    chosen.or_else(|| mounts.iter().find(|m| m.pod.is_none()).or(mounts.first())).copied()
-}
-
-/// How far a motor's diameter may differ from the bore of the mount it goes in, m.
-const BORE_TOL: f64 = 0.0005;
-
-/// Whether `motor` is the size of `mount`'s bore (within 0.5 mm) and no longer than the mount takes.
-pub fn motor_fits(motor: &bowshock_motors::Motor, mount: &MotorMount) -> bool {
-    (motor.diameter - mount.inner_diameter).abs() <= BORE_TOL + 1e-9 && motor.length <= mount.length + mount.overhang + 1e-9
-}
-
-/// Why `motor` cannot go in `mount` at all: wider than its bore or longer than it takes. (A narrower motor can, with an adapter.)
-pub fn motor_problem(motor: &bowshock_motors::Motor, mount: &MotorMount) -> Option<&'static str> {
-    if motor.diameter > mount.inner_diameter + BORE_TOL + 1e-9 {
-        Some("Too wide for the mount")
-    } else if motor.length > mount.length + mount.overhang + 1e-9 {
-        Some("Too long for the mount")
-    } else {
-        None
-    }
-}
-
-/// Indices into `motors` of the motors the bin lists for `mount`: the ones that fit it, or with `any_size` every motor.
-pub fn candidate_motors(motors: &bowshock_motors::MotorDb, mount: &MotorMount, any_size: bool) -> Vec<usize> {
-    (0..motors.motors.len()).filter(|&i| any_size || motor_fits(&motors.motors[i], mount)).collect()
-}
-
-/// Puts motor `index` of the database in `mount` in the active configuration (first available delay; an adjustable motor's
-/// supplied delay is recorded for drilling) as one undo step.
-pub fn set_motor(ctx: &mut Ctx, mount: PartId, index: usize) -> bool {
-    let Some(motor) = ctx.physics.motors().motors.get(index) else {
-        return false;
-    };
-    let (reference, delay, shipped) = (bowshock_sim::from_model::motor_ref(motor), motor.delays.first().copied().unwrap_or(0.0), motor.shipped_delay());
-    let name = motor.designation.clone();
-    let config = ctx.doc.rocket().active_config_id();
-    let ok = ctx.doc.edit(&format!("Set motor {name}"), |r| {
-        r.set_motor(config, mount, Some(reference)).is_ok()
-            && r.set_motor_delay(config, mount, delay).is_ok()
-            && r.set_motor_shipped(config, mount, shipped).is_ok()
-    });
-    if ok {
-        ctx.notify(format!("{name} in the active configuration"));
-    }
-    ok
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,21 +392,6 @@ mod tests {
         let InternalKind::InnerTube { outer_diameter, .. } = fitted(&mount, 0.03) else { panic!("an inner tube") };
         assert!((outer_diameter - 0.024).abs() < 1e-9);
         assert_eq!(fitted(&mount, 0.0762), mount);
-    }
-
-    #[test]
-    fn motors_fit_the_mount_bore() {
-        let db = bowshock_motors::MotorDb::bundled();
-        let (mut r, tube, _) = rocket();
-        r.attach_internal(tube, 0.3, structure_catalogue()[0].1.clone()).unwrap();
-        let mount = motor_mount(&r, Selection::None).unwrap();
-        let found = candidate_motors(&db, &mount, false);
-        assert!(!found.is_empty() && found.iter().all(|&i| (db.motors[i].diameter - 0.0381).abs() < 0.001));
-        // Any size lists every motor; the ones that cannot go in say why.
-        let all = candidate_motors(&db, &mount, true);
-        assert_eq!(all.len(), db.motors.len());
-        assert!(all.iter().any(|&i| motor_problem(&db.motors[i], &mount) == Some("Too wide for the mount")));
-        assert!(found.iter().all(|&i| motor_problem(&db.motors[i], &mount).is_none()));
     }
 
     #[test]

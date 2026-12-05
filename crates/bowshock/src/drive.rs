@@ -23,7 +23,7 @@
 //!   `…`), `#inspector-pencil` (its rename pencil), `#parts-search` (the bin's search field).
 //! * **`<kind> "<name>"`** for a family, with `click`, `press`, `release` or `move` (and `right` for a right click):
 //!   * `tile "Nose cone"`: a parts-bin tile or row, by the name its hover tip shows (`tile "H128W"` for a motor row);
-//!   * `rail "Fins & guides"`: a bin category button (`Airframe`, `Fins & guides`, `Internal`, `Recovery`, `Mass`, `Motors`, `Presets`);
+//!   * `rail "Fins & guides"`: a bin category button (`Airframe`, `Fins & guides`, `Internal`, `Recovery`, `Mass`, `Presets`);
 //!   * `lane "Fin set"`: a bar of Station Lanes, by its part's name without the count (`Fin set ×3` is `Fin set`). The second bar of
 //!     one name is `lane "Centering ring" 2`; a bar's resize edge is `lane "Body tube" aft` (or `fore`), and both go together:
 //!     `lane "Body tube" 2 fore`. A press on the bar itself lands at its centre.

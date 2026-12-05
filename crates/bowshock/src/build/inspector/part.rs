@@ -503,17 +503,22 @@ fn deployment_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> 
 
 /// The `Motor and ejection` disclosure of a motor mount: what the active configuration holds in it (the ejection delay, its
 /// charge and, above stage 1, its ignition). Nothing for a mount with no motor (the status strip owns that); a pod's mount, whose
-/// motor is chosen in the parts bin, says so.
+/// motor is chosen in the configuration picker, offers it.
 fn motor_section<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     let config = p.rocket.active_configuration();
     let Some(slot) = config.slot(p.id).filter(|s| s.motor.is_some()) else {
         let in_pod = p.rocket.motor_mounts().into_iter().any(|m| m.id == p.id && m.pod.is_some());
-        return if in_pod { vec![note("Pick the motor in the parts bin (Motors).")] } else { Vec::new() };
+        return if in_pod { vec![labeled("Motor", change_motor("Choose\u{2026}"))] } else { Vec::new() };
     };
     let designation = slot.motor.as_ref().map_or_else(String::new, |m| m.designation.clone());
     let rows = motor_rows(p, slot);
     let hint = if slot.is_plugged() { format!("{designation} \u{00B7} plugged") } else { format!("{designation} \u{00B7} {}", secs(slot.delay)) };
     vec![disclosure("Motor and ejection", Some(hint), p.state.disclosed.is_open("motor"), Message::Disclose("motor"), rows)]
+}
+
+/// The button that opens the configuration picker on the active configuration, where motors are chosen.
+fn change_motor<'a>(label: &'static str) -> Element<'a, Message> {
+    button(label, Weight::Ghost).small().tooltip("Choose the motor in the configuration picker").on_press(Message::OpenChooser).into()
 }
 
 /// The rows inside that disclosure for a mount holding a motor: the motor, one delay and its single fix, the ejection charge.
@@ -527,7 +532,8 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
         Some(n) => format!("{designation} \u{00D7}{n}"),
         None => designation,
     };
-    let mut rows = vec![text_row("Motor", shown)];
+    let motor_line = row![text(shown).size(TEXT_BODY).style(theme::ink).width(Fill), change_motor("Change\u{2026}")].spacing(SPACE_2).align_y(iced::Center);
+    let mut rows = vec![labeled("Motor", motor_line.boxed())];
     let ctx = p.form.ctx;
     let motor = slot.motor.as_ref().and_then(|m| bowshock_sim::from_model::find_motor(ctx.physics.motors(), m));
     // A motor that lists no delays comes plugged: it has no ejection charge to set, plug or drill.

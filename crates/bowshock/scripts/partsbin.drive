@@ -9,8 +9,6 @@ click rail "Recovery"
 screenshot recovery.png
 click rail "Mass"
 screenshot mass.png
-click rail "Motors"
-screenshot motors.png
 click rail "Presets"
 screenshot presets.png
 # Search spans every category.

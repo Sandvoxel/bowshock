@@ -9,7 +9,6 @@ The seven category icons from the Parts bin rail (left edge of the Build screen)
 | `bs-rail-internal` | Internal |
 | `bs-rail-recovery` | Recovery |
 | `bs-rail-mass` | Mass |
-| `bs-rail-motors` | Motors |
 | `bs-rail-presets` | Presets |
 
 ## Files

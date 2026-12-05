@@ -26,16 +26,13 @@ pub enum RailIcon {
     Recovery,
     /// Ballast and payload masses.
     Mass,
-    /// Motors.
-    Motors,
     /// Saved assemblies and vendor parts.
     Presets,
 }
 
 impl RailIcon {
     /// All categories in rail order.
-    pub const ALL: [RailIcon; 7] =
-        [RailIcon::Airframe, RailIcon::FinsGuides, RailIcon::Internal, RailIcon::Recovery, RailIcon::Mass, RailIcon::Motors, RailIcon::Presets];
+    pub const ALL: [RailIcon; 6] = [RailIcon::Airframe, RailIcon::FinsGuides, RailIcon::Internal, RailIcon::Recovery, RailIcon::Mass, RailIcon::Presets];
 
     /// The category name shown in the tooltip.
     pub fn name(self) -> &'static str {
@@ -45,7 +42,6 @@ impl RailIcon {
             RailIcon::Internal => "Internal",
             RailIcon::Recovery => "Recovery",
             RailIcon::Mass => "Mass",
-            RailIcon::Motors => "Motors",
             RailIcon::Presets => "Presets",
         }
     }
@@ -57,7 +53,6 @@ impl RailIcon {
             RailIcon::Internal => include_bytes!("../../assets/icons/bs-rail-internal.svg"),
             RailIcon::Recovery => include_bytes!("../../assets/icons/bs-rail-recovery.svg"),
             RailIcon::Mass => include_bytes!("../../assets/icons/bs-rail-mass.svg"),
-            RailIcon::Motors => include_bytes!("../../assets/icons/bs-rail-motors.svg"),
             RailIcon::Presets => include_bytes!("../../assets/icons/bs-rail-presets.svg"),
         }
     }

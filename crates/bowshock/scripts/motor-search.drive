@@ -1,4 +1,4 @@
-# The motor chooser (Ctrl/Cmd+L, or CONFIG > New configuration…; Edit on a configuration; the parts bin's Open motor chooser…):
+# The motor chooser (Ctrl/Cmd+L, or CONFIG > New configuration…; Edit on a configuration; the Inspector's Motor row on a motor mount, Change…):
 # the filters, the sortable table with this rocket's apogee, rail exit and margin, the detail pane, pinning and the online offer.
 # Run with the example rocket loaded (the ThrustCurve.org address is unreachable here, so the online row shows its offline state):
 #   BOWSHOCK_THRUSTCURVE_API=http://127.0.0.1:9 BOWSHOCK_ASSEMBLIES_DIR=$(mktemp -d) cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/motor-search.drive out/motors
@@ -8,12 +8,13 @@
 # env: BOWSHOCK_THRUSTCURVE_API=http://127.0.0.1:9
 viewport 1280x800
 
-# The parts bin's Motors tab: the motors of the mount's bore that are still made, ranked by the search text, and the chooser's button.
-click rail "Motors"
-screenshot motors-bin.png
-click "Search motors"
-type "at j"
-screenshot motors-bin-search.png
+# The Inspector's Motor row on a motor mount opens the same chooser, on the active configuration.
+click lane "Motor mount"
+click "Motor and ejection"
+screenshot motors-inspector.png
+click "Change…"
+screenshot motors-inspector-chooser.png
+click "Cancel"
 
 # The chooser from the status strip's CONFIG cell: filters, table, detail of the motor now in the mount.
 click (78, 782)
