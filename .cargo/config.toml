@@ -1,0 +1,5 @@
+# Incremental compilation for the workspace's own crates. The dev profile asks for it by default, but the current nightly
+# Cargo does not pass `-C incremental` to the app crate without this (measured 2026-12-05: a one-line edit to `bowshock`
+# rebuilt the whole 106k-line crate in ~40 s; with this, ~3 s). Same effect as `CARGO_INCREMENTAL=1`.
+[build]
+incremental = true
