@@ -40,6 +40,7 @@ use crate::app::drag;
 use crate::app::physics::BALANCE_MACH;
 use crate::app::symmetry::Rejoin;
 use crate::app::{self, Ctx, Selection};
+use crate::build::parts_bin::items;
 use crate::chrome;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
@@ -408,7 +409,12 @@ fn carry_at(ctx: &mut Ctx, start: f64) {
             d.target = target;
         }
     } else if let Some(d) = &ctx.drag.internal {
-        let target = edit::internal_landing(rocket, &d.kind, start).map(|(parent, offset)| drag::InternalTarget { parent, offset });
+        let landing = if d.name == items::EBAY_NAME {
+            items::ebay_landing(rocket, d.kind.extent(), start + d.kind.extent() / 2.0)
+        } else {
+            edit::internal_landing(rocket, &d.kind, start)
+        };
+        let target = landing.map(|(parent, offset)| drag::InternalTarget { parent, offset });
         if let Some(d) = ctx.drag.internal.as_mut() {
             d.target = target;
         }

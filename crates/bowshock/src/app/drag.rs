@@ -630,6 +630,9 @@ fn land_internal(r: &mut Rocket, drag: &InternalDrag, t: InternalTarget, base: O
                 let length = r.part(t.parent).map_or(0.0, |p| p.kind.length());
                 let aft = drag.kind.is_motor_mount() || t.offset + drag.kind.extent() / 2.0 > length / 2.0;
                 r.set_anchor(id, if aft { Anchor::Bottom } else { Anchor::Top });
+                if drag.name == crate::build::parts_bin::items::EBAY_NAME {
+                    crate::build::parts_bin::items::make_ebay(r, id);
+                }
                 number_new(r, id);
                 true
             }

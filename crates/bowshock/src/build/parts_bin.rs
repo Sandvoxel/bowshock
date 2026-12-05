@@ -287,6 +287,9 @@ impl State {
                     .then(|| "Payload bay needs a coupler above it".into())
             }
             Item::Radial(..) => rocket.parts().is_empty().then(|| "Needs an airframe part to attach to".into()),
+            Item::Internal(name, _) if *name == items::EBAY_NAME && !rocket.internals().iter().any(|i| matches!(i.kind, InternalKind::Coupler { .. })) => {
+                Some(items::EBAY_NEEDS_COUPLER.into())
+            }
             Item::Internal(_, kind) => items::host_for(rocket, ctx.selection, items::zone_of(kind)).is_none().then(|| "Needs a body tube to go in".into()),
             Item::Preset(i) => self.presets[*i].preset.unavailable(rocket, ctx.selection).map(Into::into),
         }
@@ -881,7 +884,7 @@ mod tests {
 
     #[test]
     fn size_lines_follow_the_kit() {
-        let coupler = &structure_catalogue()[3].1;
+        let coupler = &structure_catalogue()[4].1;
         let u = UnitSystem::MM_G_S;
         assert_eq!(internal_size(coupler, None, u), "Ø auto × 152.4");
         assert_eq!(internal_size(&mass_catalogue()[4].1, None, u), "100 g · 30.0");
