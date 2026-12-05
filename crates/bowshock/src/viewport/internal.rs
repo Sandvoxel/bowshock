@@ -12,6 +12,7 @@ use super::assembly::{no_entry, tag};
 use super::carry::{centred_landing, Landing};
 use super::{handles, pick, Camera, Message};
 use crate::app::drag::InternalDrag;
+use crate::build::parts_bin::items::{ebay_landing, EBAY_NAME};
 use crate::theme;
 
 pub struct Overlay<'a> {
@@ -33,6 +34,10 @@ impl Overlay<'_> {
     /// Where the part lands with the cursor at `at` (viewport px).
     fn landing_at(&self, at: Point, size: Size, modifiers: keyboard::Modifiers) -> Option<Landing> {
         let z = pick::axis_station(&self.camera, at, size)?;
+        if self.drag.name == EBAY_NAME {
+            let (parent, offset) = ebay_landing(self.rocket, self.drag.kind.extent(), z)?;
+            return Some(Landing { parent, offset, fits: self.rocket.internal_fits(&self.drag.kind, parent, offset) });
+        }
         centred_landing(self.rocket, &self.drag.kind, z, pick::step(modifiers, self.snap_step))
     }
 }

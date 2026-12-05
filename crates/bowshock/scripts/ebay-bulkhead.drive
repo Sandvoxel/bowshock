@@ -1,0 +1,23 @@
+# E-bay bulkhead: a bulkhead that closes the end of a coupler (an avionics bay's), flush inside it at the coupler's bore.
+#   --example: the example rocket, to which the script adds a Tube coupler first; the bin's E-bay bulkhead tile is then available.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/ebay-bulkhead.drive /tmp/ebay
+viewport 1280x800
+click "2D"
+# No coupler yet: the tile is dimmed (hover tip: "Needs a coupler: drop it on a coupler end").
+click rail "Internal"
+move tile "E-bay bulkhead"
+screenshot 0-no-coupler.png
+# Add a coupler (it is selected), then click the tile: the bulkhead goes in its fore end, a second click in its aft end.
+click rail "Airframe"
+click tile "Tube coupler"
+click rail "Internal"
+screenshot 1-coupler.png
+click tile "E-bay bulkhead"
+screenshot 2-fore-end.png
+click tile "E-bay bulkhead"
+screenshot 3-both-ends.png
+# The selected bulkhead in the lanes, and the inside view.
+click lane "E-bay bulkhead"
+click #shell-view
+click "X-ray"
+screenshot 4-xray.png

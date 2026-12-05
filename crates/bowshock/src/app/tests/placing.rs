@@ -474,3 +474,59 @@ fn the_bin_lists_every_nose_shape() {
     assert_eq!(parts_bin::items::airframe_row("Nose cone"), 0);
     assert!(parts_bin::items::airframe_row("Von Kármán nose") > 0);
 }
+
+fn ebay_row() -> parts_bin::RowId {
+    let index = parts_bin::structure_catalogue().iter().position(|(n, _)| *n == parts_bin::items::EBAY_NAME).unwrap();
+    parts_bin::RowId::new(parts_bin::Category::Internal, index)
+}
+
+#[test]
+fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore() {
+    use parts_bin::items;
+    let (mut app, [_, tube, _]) = app();
+    // A second tube behind the first: the joint is at station 0.7.
+    assert!(drag::place(&mut app.ctx, 2, TUBE));
+    let aft_tube = app.ctx.doc.rocket().parts()[2].id;
+    // No coupler: unavailable, with the reason.
+    assert_eq!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).as_deref(), Some(items::EBAY_NEEDS_COUPLER));
+    assert!(items::ebay_landing(app.ctx.doc.rocket(), 0.00635, 0.7).is_none());
+    assert!(items::attach_internal(&mut app.ctx, items::EBAY_NAME, parts_bin::structure_catalogue()[2].1.clone()).is_none());
+
+    // A coupler straddling the joint (stations 0.6238 to 0.7762), 2 mm wall, so a bore of 94 mm.
+    let coupler = app
+        .ctx
+        .doc
+        .edit("Coupler", |r| r.attach_internal(tube, 0.45, InternalKind::Coupler { outer_diameter: Some(0.098), thickness: 0.002, length: 0.1524 }).unwrap());
+    let (cf, ca) = app.ctx.doc.rocket().part_span(coupler).unwrap();
+    assert!((cf - 0.6238).abs() < 1e-9 && (ca - 0.7762).abs() < 1e-9, "{cf} {ca}");
+    assert!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).is_none());
+    let t = 0.00635;
+    // Far from the coupler: nowhere to go. Near its fore end and its aft end: flush inside each, in the tube that end is in.
+    assert!(items::ebay_landing(app.ctx.doc.rocket(), t, 0.4).is_none());
+    let (parent, fore) = items::ebay_landing(app.ctx.doc.rocket(), t, 0.64).unwrap();
+    assert_eq!(parent, tube);
+    assert!((fore - (cf - 0.2)).abs() < 1e-9, "fore end at {fore}");
+    let (aft_parent, aft) = items::ebay_landing(app.ctx.doc.rocket(), t, 0.75).unwrap();
+    assert_eq!(aft_parent, aft_tube);
+    assert!((aft - (ca - t - 0.7)).abs() < 1e-9, "aft end at {aft}");
+
+    // Carried and dropped at the aft end.
+    let kind = parts_bin::structure_catalogue()[2].1.clone();
+    drag::start_internal(&mut app.ctx, Some(2), items::EBAY_NAME, kind);
+    app.ctx.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent: aft_parent, offset: aft });
+    drag::finish_internal(&mut app.ctx, true);
+    let r = app.ctx.doc.rocket();
+    let placed = r.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead { .. })).unwrap();
+    assert_eq!(placed.display_name(), "E-bay bulkhead");
+    assert!(matches!(placed.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - 0.094).abs() < 1e-9), "{:?}", placed.kind);
+    let (f, a) = r.part_span(placed.id).unwrap();
+    assert!((a - ca).abs() < 1e-9 && (f - (ca - t)).abs() < 1e-9, "{f} {a}");
+
+    // A click with the coupler selected takes the free fore end; the name is numbered.
+    app.ctx.selection = Selection::Part(coupler);
+    let kind = parts_bin::structure_catalogue()[2].1.clone();
+    let id = items::attach_internal(&mut app.ctx, items::EBAY_NAME, kind).unwrap();
+    let r = app.ctx.doc.rocket();
+    assert!((r.part_station(id).unwrap() - cf).abs() < 1e-9);
+    assert_eq!(r.internal(id).unwrap().display_name(), "E-bay bulkhead 2");
+}

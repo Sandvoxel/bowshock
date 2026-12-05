@@ -95,8 +95,10 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
         }
         Entry::Internal(name, kind) => {
             let extent = kind.extent();
-            let Some((mut parent, mut offset)) = edit::internal_landing(rocket, &kind, station - extent / 2.0) else {
-                ctx.notify("Nothing to put it in");
+            let ebay = name == items::EBAY_NAME;
+            let landing = if ebay { items::ebay_landing(rocket, extent, station) } else { edit::internal_landing(rocket, &kind, station - extent / 2.0) };
+            let Some((mut parent, mut offset)) = landing else {
+                ctx.notify(if ebay { items::EBAY_NEEDS_COUPLER } else { "Nothing to put it in" });
                 return;
             };
             // A nose cone holds nothing: go on into the part behind it.
@@ -111,7 +113,14 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
             }
             let kind = items::host_inner(rocket, parent).map_or(kind.clone(), |inner| items::fitted(&kind, inner));
             let label = format!("Add {}", name.to_lowercase());
-            if let Some(id) = ctx.doc.edit(&label, |r| r.attach_internal(parent, offset, kind).ok()) {
+            if let Some(id) = ctx.doc.edit(&label, |r| {
+                r.attach_internal(parent, offset, kind).ok().inspect(|&id| {
+                    if ebay {
+                        items::make_ebay(r, id);
+                    }
+                    drag::number_new(r, id);
+                })
+            }) {
                 ctx.selection = Selection::Part(id);
             }
         }
