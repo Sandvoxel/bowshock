@@ -161,7 +161,7 @@ fn the_online_search_is_offered_only_for_a_text_that_finds_few_motors() {
     picker.take_effects();
     picker.update(Message::SearchOnline, ctx);
     assert!(picker.busy());
-    assert!(matches!(picker.take_effects().as_slice(), [Effect::Search(1, text)] if text == "zzq"));
+    assert!(matches!(picker.take_effects().as_slice(), [Effect::Search(1, text), Effect::ScrollTo(_)] if text == "zzq"));
     picker.update(Message::Results(0, Ok(vec![remote("a", "OLD")])), ctx);
     assert_eq!(picker.remote, Remote::Searching);
     picker.update(Message::Results(1, Ok(vec![remote("b", "ZZQ1")])), ctx);
@@ -180,6 +180,11 @@ fn the_online_search_is_offered_only_for_a_text_that_finds_few_motors() {
     // Clearing the text and searching for nothing asks nothing.
     picker.update(Message::SearchOnline, ctx);
     assert_eq!(picker.remote, Remote::Idle);
+    // A text with many motors here (no offer row in the table) still goes online from the search button.
+    picker.update(Message::Search("cesaroni".into()), ctx);
+    assert!(!picker.offers_online());
+    picker.update(Message::SearchOnline, ctx);
+    assert!(picker.busy() && picker.remote_query == "cesaroni");
 }
 
 fn remote(id: &str, designation: &str) -> RemoteMotor {
