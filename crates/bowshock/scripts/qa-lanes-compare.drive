@@ -6,10 +6,14 @@ move (640, 400)
 click lane "H128W"
 click "Duplicate current"
 click (500, 400)
-click (820, 652)
-click rail "Motors"
+click lane "Motor mount"
+# The motor of the copy is chosen in the configuration picker, opened from the mount's Motor row.
+click "Motor and ejection"
+click "Change…"
+type "G339N"
 screenshot bin.png
-click (120, 231)
+click (400, 170)
+click "Apply"
 click lane "G339N"
 screenshot menu.png
 click "Compare all in lanes"

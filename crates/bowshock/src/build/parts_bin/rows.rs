@@ -175,11 +175,6 @@ pub fn internal_outline(kind: &InternalKind) -> Sil {
     }
 }
 
-/// The silhouette of a motor: case and nozzle.
-pub fn motor_outline() -> Sil {
-    Sil { fills: vec![unit(&rect(0.0, 0.25, 0.8, 0.75)), unit(&[(0.8, 0.4), (1.0, 0.15), (1.0, 0.85), (0.8, 0.6)])], ..Sil::default() }
-}
-
 /// The silhouette of a preset: a fin can, a mount with rings, or a stack of parts.
 pub fn preset_outline(preset: &Preset) -> Sil {
     if preset.has_fins() {
