@@ -553,8 +553,9 @@ pub fn finish_internal(ctx: &mut Ctx, drop: bool) {
     };
     if placed && drag.origin.is_none() {
         // Select what was just added.
-        if let Some(id) = ctx.doc.rocket().internals().last().map(|p| p.id) {
-            ctx.selection = Selection::Part(id);
+        let added = ctx.doc.rocket().internals().last().map(|p| p.id);
+        if added.is_some() {
+            ctx.select_one(added);
         }
     }
     ctx.doc.end_drag(placed);

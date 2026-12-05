@@ -78,8 +78,8 @@ pub fn radial_catalogue() -> Vec<(&'static str, RadialKind)> {
     ]
 }
 
-/// The bin's name for a bulkhead that closes the end of a coupler (an avionics bay's). It is a plain bulkhead of the model: the
-/// bin places it flush inside a coupler end, at the coupler's inner diameter.
+/// The bin's name for the stepped bulkhead that closes the end of a coupler (an avionics bay's): two bulkheads of the model, a plug
+/// in the coupler's end at its bore and a cap against the outside of that end at its outer diameter, grouped.
 pub const EBAY_NAME: &str = "E-bay bulkhead";
 
 /// Why an E-bay bulkhead cannot be placed in `rocket`, if it cannot.
@@ -128,15 +128,34 @@ fn ebay_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(Par
     ebay_place(rocket, fore, extent)
 }
 
-/// Makes the bulkhead `id` just placed an E-bay bulkhead: named so, and as wide as the bore of the coupler it closes.
+/// Thickness of the cap of an E-bay bulkhead, metres (the plug, the bin's bulkhead tile, is the 6.35 mm one).
+const EBAY_CAP: f64 = 0.0032;
+
+/// Makes the bulkhead `id` just placed (the plug, in the end of a coupler) a stepped E-bay bulkhead: the plug as wide as the
+/// coupler's bore, and a cap of the coupler's outer diameter against the outside of that end, the two grouped as one assembly
+/// ("E-bay bulkhead", numbered when there is one already) so they move, copy and delete together.
 pub fn make_ebay(rocket: &mut Rocket, id: PartId) {
-    let Some(InternalKind::Bulkhead { thickness, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return };
-    let mid = rocket.part_span(id).map(|(a, b)| (a + b) / 2.0);
-    let coupler = mid.and_then(|mid| couplers(rocket).find(|&(_, fore, aft)| mid >= fore - 1e-6 && mid <= aft + 1e-6));
-    if let Some(inner) = coupler.and_then(|(c, ..)| rocket.resolved(c)).map(|r| r.inner_diameter) {
-        rocket.set_internal_kind(id, InternalKind::Bulkhead { diameter: Some(inner), thickness });
+    let Some((InternalKind::Bulkhead { thickness, .. }, parent, offset, anchor)) = rocket.internal(id).map(|p| (p.kind.clone(), p.parent, p.offset, p.anchor)) else {
+        return;
+    };
+    let Some((fore, aft)) = rocket.part_span(id) else { return };
+    let mid = (fore + aft) / 2.0;
+    let Some((coupler, c_fore, c_aft)) = couplers(rocket).find(|&(_, f, a)| mid >= f - 1e-6 && mid <= a + 1e-6) else { return };
+    let Some(size) = rocket.resolved(coupler) else { return };
+    let at_fore = mid < (c_fore + c_aft) / 2.0;
+    let taken = rocket.assemblies().iter().filter(|d| d.name.starts_with(EBAY_NAME)).count();
+    let suffix = if taken == 0 { String::new() } else { format!(" {}", taken + 1) };
+    rocket.set_internal_kind(id, InternalKind::Bulkhead { diameter: Some(size.inner_diameter), thickness });
+    rocket.set_name(id, Some(format!("{EBAY_NAME} plug{suffix}")));
+    let cap_offset = if at_fore { offset - EBAY_CAP } else { offset + thickness };
+    let cap_kind = InternalKind::Bulkhead { diameter: Some(size.outer_diameter), thickness: EBAY_CAP };
+    let Ok(cap) = rocket.attach_internal(parent, cap_offset, cap_kind) else { return };
+    rocket.set_name(cap, Some(format!("{EBAY_NAME} cap{suffix}")));
+    if let Some(anchor) = anchor {
+        rocket.set_anchor(cap, anchor);
     }
-    rocket.set_name(id, Some(EBAY_NAME.into()));
+    // Grouping is a convenience: if the two cannot be grouped (a cap across a joint), they stay as the plug and the cap.
+    let _ = rocket.group(&[id, cap], &format!("{EBAY_NAME}{suffix}"));
 }
 
 fn coupler() -> InternalKind {
@@ -313,7 +332,7 @@ pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<
                 drag::number_new(r, id);
             })
         })?;
-        ctx.selection = Selection::Part(id);
+        ctx.select_one(Some(id));
         return Some(id);
     }
     let host = host_for(rocket, ctx.selection, zone_of(&kind))?;
