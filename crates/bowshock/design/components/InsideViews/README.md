@@ -6,7 +6,7 @@ How you see inside the rocket in 3D. These are four view modes, chosen from one 
 |---|---|---|
 | **Solid** | Materials and paint. Nothing hidden | Overall shape, fins, finish |
 | **Cutaway** | A section plane along the axis removes half the airframe. Cut walls, rings and bulkheads are **hatched** (`cut-face`), the exposed inside is `cut-interior`, and internals are solid in their **system colour** | Placing and checking internals: the main working view for anything inside |
-| **X-ray** | The shell becomes a faint outline (`part-body` at 10 % fill) and every part, front and back, shows in system colour | A quick look at everything at once; checking clearances |
+| **X-ray** | The shell becomes a faint outline (`part-body` at 10 % fill) and every part, front and back, shows in system colour. The end of every airframe part is stroked as a ring in `ink` (a thin `bg-000` halo keeps it legible over the sky, the shell and the parts inside, in both themes), so each joint shows, a thin switch band between two tubes as a pair of rings; coupler ends are quieter | A quick look at everything at once; checking clearances and where sections join |
 | **Exploded** | Airframe sections separate along the axis, fins pull outward, and internals drop below their station on dashed leaders. Animates out and back in about 250 ms | Seeing stacking order; build docs and screenshots |
 
 **System colours are shared with Station Lanes.** `part-body` = Structure, `sys-aero`, `sys-propulsion`, `sys-recovery`, `sys-avionics`. A part looks the same colour in the lanes and inside the rocket, so the two views read as one.
