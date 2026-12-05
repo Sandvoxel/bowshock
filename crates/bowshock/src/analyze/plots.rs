@@ -9,7 +9,7 @@ use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
 use super::cfd;
-use super::compute::{Analysis, Data, Output, Run, FLUTTER_MIN_MARGIN};
+use super::compute::{Analysis, Data, Output, Run};
 use super::overlay::{Field, Overlay};
 use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
 use crate::units::{Quantity, Unit, UnitSystem};
@@ -55,12 +55,12 @@ fn unit(q: Quantity, units: UnitSystem) -> &'static Unit {
 /// Builds the plots of `out` for `units`, with the comparison `overlay` drawn dashed where it has the quantity. `active` is
 /// the document's active configuration: the Cd panels stack its drag by source whatever else is drawn. `cpcg` adds the CP and CG
 /// curves to the margin plots (the margin is their difference, so they are an overlay, off until asked for).
-pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool) -> Built {
+pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool, flutter_min: Option<f64>) -> Built {
     let (mut group, ground, scale) = match out.analysis {
         Analysis::Aerodynamics => (aero(out, units, overlay, active, cpcg), None, Scale { x_si: 1.0 }),
         Analysis::Drag => (drag(out, overlay, active), None, Scale { x_si: 1.0 }),
         Analysis::Stability => (stability(out, units, overlay, cpcg), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
-        Analysis::Flutter => (flutter(out, units), None, Scale { x_si: 1.0 }),
+        Analysis::Flutter => (flutter(out, units, flutter_min), None, Scale { x_si: 1.0 }),
         // The optimiser has no plot (it is parked; see `compute::Analysis::Optimize`).
         Analysis::Optimize => (PlotGroup::new(Axis::mach()), None, Scale { x_si: 1.0 }),
         Analysis::Dispersion => {
@@ -105,11 +105,11 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
             }
         }
     }
-    Built { group, ground, scale, beyond, help: help(out) }
+    Built { group, ground, scale, beyond, help: help(out, flutter_min) }
 }
 
 /// What the plots leave unsaid (the panel's rows carry the colours of the curves).
-fn help(out: &Output) -> Vec<String> {
+fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
     match out.analysis {
         Analysis::Aerodynamics | Analysis::Stability => {
             vec![format!(
@@ -118,7 +118,10 @@ fn help(out: &Output) -> Vec<String> {
             )]
         }
         Analysis::Flutter => {
-            let mut lines = vec![format!("Dashed line in the margin plot: the minimum, {FLUTTER_MIN_MARGIN:.2}×. The marker is the lowest margin (Min).")];
+            let mut lines = Vec::new();
+            if let Some(min) = flutter_min {
+                lines.push(format!("Dashed line in the margin plot: the minimum, {min:.2}×. The marker is the lowest margin (Min)."));
+            }
             lines.push(
                 "Speed plot: the dashed amber line is Mach 1.5, where Martin's data end; green shading is room, red is where the rocket is faster than the estimated flutter speed."
                     .to_string(),
@@ -333,11 +336,14 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, cpcg_on
 /// The highest margin the margin panel draws (a rocket nearly at rest has an unbounded one).
 const MARGIN_CAP: f64 = 5.0;
 
-fn flutter(out: &Output, units: UnitSystem) -> PlotGroup {
+fn flutter(out: &Output, units: UnitSystem, flutter_min: Option<f64>) -> PlotGroup {
     let vel = unit(Quantity::Velocity, units);
     let single = out.runs.len() == 1;
     let mut speed = Panel::new("Speed and flutter speed", vel.symbol).value_unit(vel.symbol);
-    let mut margin = Panel::new("Flutter margin", "flutter speed ÷ speed").value_unit("×").hline(HLine::dashed(FLUTTER_MIN_MARGIN, "", SeriesColor::Warn));
+    let mut margin = Panel::new("Flutter margin", "flutter speed ÷ speed").value_unit("×");
+    if let Some(min) = flutter_min {
+        margin = margin.hline(HLine::dashed(min, "", SeriesColor::Warn));
+    }
     let mut group_events = Vec::new();
     let mut end: f64 = 0.0;
     for (i, run) in out.runs.iter().enumerate() {
@@ -479,7 +485,7 @@ mod tests {
             cfd: None,
             drag_tables: Vec::new(),
         });
-        build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg)
+        build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg, Some(1.25))
     }
 
     fn built(analysis: Analysis, configs: usize) -> Built {

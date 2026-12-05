@@ -22,6 +22,7 @@ use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_sim::from_model::Phase;
 use iced::{keyboard, Element, Task};
 
+use crate::app::checks::Id;
 use crate::app::{self, Ctx};
 use crate::units::UnitSystem;
 use crate::widgets::accordion::{self, Accordion};
@@ -183,7 +184,7 @@ pub struct State {
     pub(crate) done: Option<Arc<compute::Output>>,
     pub(crate) computed_at: Option<Instant>,
     generation: u64,
-    built_for: Option<(u64, UnitSystem, u64, bool)>,
+    built_for: Option<(u64, UnitSystem, u64, bool, Option<u64>)>,
     pub(crate) built: Option<plots::Built>,
     pub(crate) table: Option<compute::Table>,
     pub(crate) show_table: bool,
@@ -886,7 +887,8 @@ impl State {
             self.readout = None;
             return;
         };
-        let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg);
+        let flutter_min = ctx.checks.on(Id::Flutter).then(|| ctx.checks.flutter_min());
+        let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg, flutter_min.map(f64::to_bits));
         if self.built_for != Some(stamp) {
             let active = ctx.doc.rocket().active_config_id();
             self.overlay = match &self.compare {
@@ -896,7 +898,7 @@ impl State {
                 }
                 None => None,
             };
-            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg);
+            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min);
             self.plot.set_full(built.group.x_extent());
             self.table = Some(out.table(ctx.units));
             self.built = Some(built);
@@ -915,7 +917,7 @@ impl State {
         }
         // The right panel's rows at the crosshair, and the comparison's beside them.
         let hover = self.plot.hover_x().map(|x| scale.to_si(x));
-        let mut readout = readout::readout(&out, hover, active, ctx.units, self.show_cpcg);
+        let mut readout = readout::readout(&out, hover, active, ctx.units, self.show_cpcg, flutter_min);
         readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(&out, o, hover, active, ctx.units)));
         // What was open is gone (the comparison ended, another configuration's sections): the first section opens.
         let key = accordion_key(self.analysis);
