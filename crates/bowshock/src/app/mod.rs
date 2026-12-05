@@ -2,6 +2,7 @@
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
 pub mod assembly;
+pub mod checks;
 mod ctx;
 pub mod dialogs;
 pub mod document;

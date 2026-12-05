@@ -94,6 +94,9 @@ pub struct Ctx {
     /// Preferences > Appearance > Terrain: Simulate flights land on the site's terrain and the 3D replay draws it. Kept in the
     /// user's settings.
     pub terrain: bool,
+    /// Preferences > Checks: which warnings and verdicts are on and their thresholds. Kept in the user's settings; every change goes
+    /// through [`Ctx::set_checks`] so the health list follows.
+    pub checks: super::checks::Checks,
     /// Where the user's settings (the unit set) are written; `None` keeps them for the session only.
     pub settings_file: Option<PathBuf>,
     /// The process environment as read at start-up (see [`env`]).
@@ -191,6 +194,7 @@ impl Ctx {
             experimental_cfd: env.experimental_cfd,
             satellite_imagery: true,
             terrain: true,
+            checks: super::checks::Checks::default(),
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,

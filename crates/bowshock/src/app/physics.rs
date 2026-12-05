@@ -13,6 +13,7 @@ use bowshock_model::{ConfigId, MotorMount, Rocket, Stage};
 use bowshock_motors::{Motor, MotorDb, FILE_ID_PREFIX};
 use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning};
 
+use super::checks::Checks;
 use crate::build::inspector::health::{self, Flight};
 use crate::widgets::gauge::GaugeState;
 
@@ -205,6 +206,10 @@ pub struct Physics {
     /// What the flight (default launch, whole stack) says is wrong: a fin set flutters, an ejection delay is off. Counted by
     /// [`issues`](Physics::issues) beside `warnings`, and kept while a previewed list is shown.
     flight_issues: Vec<Warning>,
+    /// The checks that are on and their thresholds (Preferences > Checks), as the health list and the flight issues are judged by.
+    checks: Checks,
+    /// `checks` changed since the flight issues were last made.
+    checks_changed: bool,
     /// The flight of the document at revision `flight_for`, which the Inspector's chips judge against.
     flight: Option<Rc<Flight>>,
     flight_for: Option<u64>,
@@ -247,6 +252,8 @@ impl Physics {
             warnings: Vec::new(),
             previewed: None,
             flight_issues: Vec::new(),
+            checks: Checks::default(),
+            checks_changed: false,
             flight: None,
             flight_for: None,
             stages: Vec::new(),
@@ -334,7 +341,7 @@ impl Physics {
     pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: crate::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
         let fly = !live && self.flight_for != Some(revision);
-        if geom_same && !fly && self.cfd_units == Some(units) {
+        if geom_same && !fly && !self.checks_changed && self.cfd_units == Some(units) {
             return false;
         }
         if !geom_same {
@@ -349,7 +356,10 @@ impl Physics {
         if fly {
             self.flight = health::fly(rocket, &self.motors).map(Rc::new);
             self.flight_for = Some(revision);
-            self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f)).unwrap_or_default();
+        }
+        if fly || self.checks_changed {
+            self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &self.checks)).unwrap_or_default();
+            self.checks_changed = false;
         }
         self.cfd_plans = (1..=self.stages.len().max(1))
             .map(|stage| {
@@ -421,7 +431,16 @@ impl Physics {
     /// The health list of `rocket` with its liftoff `balance` (`None`: it has none, judged as weightless).
     pub fn warnings_for(&self, rocket: &Rocket, balance: Option<&Balance>) -> Vec<Warning> {
         let none = Balance { mass: 0.0, length: 0.0, reference_diameter: 0.0, cg: 0.0, cp: 0.0, margin_cal: 0.0, cn_alpha: 0.0, motor_mass: 0.0 };
-        from_model::warnings(rocket, &self.motors, balance.unwrap_or(&none))
+        from_model::warnings_with(rocket, &self.motors, balance.unwrap_or(&none), &self.checks.limits())
+    }
+
+    /// Judges by `checks` from the next [`sync`](Self::sync) on: the health list and the flight's issues are made again.
+    pub fn set_checks(&mut self, checks: &Checks) {
+        if self.checks != *checks {
+            self.checks = checks.clone();
+            self.checks_changed = true;
+            self.computed_for = None;
+        }
     }
 
     /// Shows `warnings` (the health of a previewed rocket) in place of the document's, or the document's again when `None`.
@@ -596,6 +615,88 @@ mod tests {
         physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false);
         let after: Vec<String> = physics.issues().filter(|w| w.level == Level::Err).map(|w| w.message.clone()).collect();
         assert!(after.iter().any(|m| m.starts_with("Unstable")), "{after:?}");
+    }
+
+    fn example() -> Rocket {
+        Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap()
+    }
+
+    fn messages(physics: &Physics) -> Vec<String> {
+        physics.issues().map(|w| w.message.clone()).collect()
+    }
+
+    /// A check that is off is not among the issues, whether the health list or the flight raised it.
+    #[test]
+    fn a_disabled_check_is_not_an_issue() {
+        use crate::app::checks::{Checks, Id};
+        let units = crate::units::UnitSystem::MM_G_S;
+        let (mut physics, rocket) = (Physics::new(), example());
+        physics.sync(&rocket, 1, units, false);
+        let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
+        assert!(has(&physics, "flutter") && has(&physics, "ejection delay"), "{:?}", messages(&physics));
+        let before = physics.issues().count();
+        let mut checks = Checks::default();
+        checks.set_on(Id::Flutter, false);
+        physics.set_checks(&checks);
+        assert!(physics.sync(&rocket, 1, units, false), "the lists are made again for the same revision");
+        assert!(!has(&physics, "flutter") && has(&physics, "ejection delay"), "{:?}", messages(&physics));
+        checks.set_on(Id::EjectionDelay, false);
+        physics.set_checks(&checks);
+        physics.sync(&rocket, 1, units, false);
+        assert!(!has(&physics, "ejection delay"));
+        assert!(physics.issues().count() < before);
+        // Switching it back on brings the issue back.
+        checks.reset_all();
+        physics.set_checks(&checks);
+        physics.sync(&rocket, 1, units, false);
+        assert_eq!(physics.issues().count(), before);
+        // A health-list check goes the same way.
+        let mut bare = example();
+        let fins = bare.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
+        bare.remove_radial(fins);
+        physics.sync(&bare, 2, units, false);
+        assert!(has(&physics, "Unstable"));
+        checks.set_on(Id::Stability, false);
+        physics.set_checks(&checks);
+        physics.sync(&bare, 2, units, false);
+        assert!(!has(&physics, "Unstable") && !has(&physics, "Marginal"), "{:?}", messages(&physics));
+    }
+
+    /// A threshold changes the verdict: an ejection delay far off is fine under a wide tolerance, and a thrust-to-weight of 5 is
+    /// not under a minimum of 50.
+    #[test]
+    fn a_changed_threshold_changes_the_verdict() {
+        use crate::app::checks::{Checks, Id};
+        let units = crate::units::UnitSystem::MM_G_S;
+        let (mut physics, rocket) = (Physics::new(), example());
+        physics.sync(&rocket, 1, units, false);
+        let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
+        assert!(has(&physics, "ejection delay") && !has(&physics, "Thrust/weight"));
+        let mut checks = Checks::default();
+        checks.set_value(Id::EjectionDelay, 100.0);
+        checks.set_value(Id::ThrustToWeight, 500.0);
+        physics.set_checks(&checks);
+        physics.sync(&rocket, 1, units, false);
+        assert!(!has(&physics, "ejection delay"), "{:?}", messages(&physics));
+        assert!(has(&physics, "Thrust/weight"), "{:?}", messages(&physics));
+        assert!(has(&physics, "min 500.0"), "the message names the threshold in force");
+    }
+
+    /// The checks that make a flight impossible stay on whatever the settings say.
+    #[test]
+    fn locked_checks_stay_among_the_issues() {
+        use crate::app::checks::{Checks, Id};
+        let (mut physics, rocket) = (Physics::new(), finned());
+        let mut checks = Checks::default();
+        for id in Id::ALL {
+            checks.set_on(id, false);
+        }
+        physics.set_checks(&checks);
+        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        assert_eq!(messages(&physics), ["No motor in the current configuration"]);
+        let empty = Rocket::default();
+        physics.sync(&empty, 2, crate::units::UnitSystem::MM_G_S, false);
+        assert_eq!(messages(&physics), ["Rocket has no parts"]);
     }
 
     #[test]

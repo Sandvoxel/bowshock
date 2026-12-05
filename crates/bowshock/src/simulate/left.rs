@@ -551,7 +551,7 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
     ]
     .spacing(1);
 
-    let severity = if flight.error.is_some() { Some(Severity::Err) } else { flight.run.as_ref().map(|r| r.severity()) };
+    let severity = if flight.error.is_some() { Some(Severity::Err) } else { flight.run.as_ref().map(|r| r.severity(&ctx.checks)) };
     let pick = status_color(severity, stale);
     let square = container(Space::new()).width(6).height(6).style(move |theme: &Theme| {
         let c = pick(theme::tokens(theme));

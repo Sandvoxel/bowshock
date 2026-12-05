@@ -53,7 +53,6 @@ use crate::units::{Quantity, UnitSystem};
 use crate::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};
 
 /// Tolerance for a motor wider or longer than its mount (the bridge's own).
-const FIT_TOL: f64 = 0.5e-3;
 /// Labels of the stage tabs (a rocket with more stages than this does not exist in practice).
 const STAGE_LABELS: [&str; 6] = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"];
 /// Height of a table row, hairline included, px.
@@ -459,10 +458,10 @@ impl Picker {
     }
 
     /// Why motor of size `diameter` × `length` does not fit `mount`, if it does not.
-    fn problem(mount: &MotorMount, diameter: f64, length: f64) -> Option<&'static str> {
-        if diameter > mount.inner_diameter + FIT_TOL {
+    fn problem(mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Option<&'static str> {
+        if diameter > mount.inner_diameter + tolerance {
             Some("Too wide for mount")
-        } else if length > mount.length + mount.overhang + FIT_TOL {
+        } else if length > mount.length + mount.overhang + tolerance {
             Some("Too long for mount")
         } else {
             None
@@ -473,7 +472,7 @@ impl Picker {
     fn rebuild(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
         self.problems = match self.mount(ctx) {
-            Some(mount) => motors.iter().map(|m| Self::problem(&mount, m.diameter, m.length)).collect(),
+            Some(mount) => motors.iter().map(|m| Self::problem(&mount, m.diameter, m.length, ctx.checks.fit_tolerance())).collect(),
             None => Vec::new(),
         };
         let listable = (0..motors.len()).filter(|&i| self.problems.get(i).is_some_and(|p| self.any_size || p.is_none()));
@@ -1002,7 +1001,7 @@ impl Picker {
         let motors = &ctx.physics.motors().motors;
         let misfit = changed.iter().any(|id| {
             let (mount, choice) = (mounts.iter().find(|m| m.id == *id), self.choices.get(id));
-            mount.zip(choice).is_some_and(|(m, c)| Self::problem(m, motors[c.motor].diameter, motors[c.motor].length).is_some())
+            mount.zip(choice).is_some_and(|(m, c)| Self::problem(m, motors[c.motor].diameter, motors[c.motor].length, ctx.checks.fit_tolerance()).is_some())
         });
         if misfit {
             Some("That motor does not fit the mount")
@@ -1191,10 +1190,9 @@ fn coarse(value: f64, quantity: Quantity, units: UnitSystem) -> String {
 }
 
 /// A rail exit speed as [`coarse`] shows it, but with one decimal within 1 m/s of
-/// [`MIN_RAIL_EXIT`](crate::simulate::flight::MIN_RAIL_EXIT), rounded down under it, so a speed just short of the minimum never
+/// the rail-exit minimum, rounded down under it, so a speed just short of the minimum never
 /// reads as the minimum (14.96 shows 14.9, not 15.0).
-fn rail_speed(value: f64, units: UnitSystem) -> String {
-    let min = crate::simulate::flight::MIN_RAIL_EXIT;
+fn rail_speed(value: f64, units: UnitSystem, min: f64) -> String {
     if (value - min).abs() < 1.0 {
         let shown = Quantity::Velocity.unit_for(units).from_si(value);
         number(if value < min { (shown * 10.0).floor() / 10.0 } else { shown }, 1)

@@ -9,8 +9,9 @@ use bowshock_sim::EventKind;
 use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
 use iced::{font, mouse, Element, Fill, Theme, Widget};
 
-use super::flight::{lands_hard, Flight, Run, DELAY_TOLERANCE, MAX_GROUND_HIT, MAX_LANDING_ENERGY, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
+use super::flight::{Flight, Run};
 use super::{format, Message, State};
+use crate::app::checks::{Checks, Id};
 use crate::app::Ctx;
 use crate::theme::{self, MONO, SANS_SEMIBOLD};
 use crate::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -68,7 +69,7 @@ impl KeyCell {
 
 /// The cells of the strip for `run`, in order: apogee, max speed, Mach, flight time, where it lands, the last descent rate, the
 /// ground hit, then each dropped stage's ground hit (`Booster hit`), warn-coloured when it lands hard.
-fn key_cells(run: &Run, sys: units::UnitSystem) -> Vec<KeyCell> {
+fn key_cells(run: &Run, sys: units::UnitSystem, checks: &Checks) -> Vec<KeyCell> {
     let (s, t) = (&run.result.summary, &run.times);
     let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
     let cell =
@@ -83,10 +84,10 @@ fn key_cells(run: &Run, sys: units::UnitSystem) -> Vec<KeyCell> {
     if let Some((_, rate)) = s.descent_rates.last() {
         cells.push(cell("Descent", vel(*rate, 1), None, 2));
     }
-    cells.push(KeyCell { warn: lands_hard(s.ground_hit_velocity, s.landing_mass), ..cell("Hit", vel(s.ground_hit_velocity, 1), None, 6) });
+    cells.push(KeyCell { warn: checks.lands_hard(s.ground_hit_velocity, s.landing_mass), ..cell("Hit", vel(s.ground_hit_velocity, 1), None, 6) });
     for b in run.result.branches.iter().filter(|b| b.kind == bowshock_sim::BranchKind::Stage) {
         let (speed, mass) = (b.summary.ground_hit_velocity, b.summary.landing_mass);
-        cells.push(KeyCell { warn: lands_hard(speed, mass), ..cell(&format!("{} hit", b.name), vel(speed, 1), Some(b.summary.flight_time), 4) });
+        cells.push(KeyCell { warn: checks.lands_hard(speed, mass), ..cell(&format!("{} hit", b.name), vel(speed, 1), Some(b.summary.flight_time), 4) });
     }
     cells
 }
@@ -123,7 +124,7 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
         return Space::new().height(0).boxed();
     };
     let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
-    let cells = key_cells(run, ctx.units);
+    let cells = key_cells(run, ctx.units, &ctx.checks);
     let suffix = state.shown.compare.then(|| format!("· {} (reference)", flight.name));
     strip(
         iced::widget::responsive(move |size| {
@@ -274,16 +275,17 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
     let s = &run.result.summary;
     let sys = ctx.units;
     let off = run.delay - s.optimum_delay;
-    let tone = if run.delay.is_finite() && off.abs() > DELAY_TOLERANCE { Tone::Warn } else { Tone::Faint };
+    let (checks, tolerance) = (&ctx.checks, ctx.checks.delay_tolerance());
+    let tone = if checks.on(Id::EjectionDelay) && run.delay.is_finite() && off.abs() > tolerance { Tone::Warn } else { Tone::Faint };
     let summary = units::with_unit_scaled(s.apogee, Quantity::Altitude, sys, 0);
     Section::new("apogee", "Apogee", summary, move || {
         let t = &run.times;
         let (alt, alt_unit) = units::num_scaled(s.apogee, Quantity::Altitude, sys, 0);
-        let delay_chip = if !run.delay.is_finite() {
+        let delay_chip = if !run.delay.is_finite() || !checks.on(Id::EjectionDelay) {
             None
-        } else if off > DELAY_TOLERANCE {
+        } else if off > tolerance {
             Some(badge(Severity::Warn, format!("{off:.1} s late")))
-        } else if off < -DELAY_TOLERANCE {
+        } else if off < -tolerance {
             Some(badge(Severity::Warn, format!("{:.1} s early", -off)))
         } else {
             None
@@ -308,8 +310,9 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
 fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
-    let stable = s.stability_off_rail_cal >= MIN_OFF_RAIL_CAL;
-    let rail_ok = s.rail_exit_velocity >= MIN_RAIL_EXIT;
+    let checks = &ctx.checks;
+    let stable = !checks.on(Id::OffRail) || s.stability_off_rail_cal >= checks.value(Id::OffRail);
+    let rail_ok = !checks.on(Id::RailExit) || s.rail_exit_velocity >= checks.rail_exit();
     let tone = if !stable {
         Tone::Err
     } else if !rail_ok {
@@ -323,14 +326,19 @@ fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
         let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
         let (max_v, v_unit) = vel(s.max_velocity, 0);
         let (rail, rail_unit) = vel(s.rail_exit_velocity, 1);
-        let rail_chip = badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(MIN_RAIL_EXIT, 0).0));
-        let stab_chip = badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {MIN_OFF_RAIL_CAL:.1}", if stable { "≥" } else { "<" }));
+        let rail_chip = checks.on(Id::RailExit).then(|| {
+            badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(checks.rail_exit(), 0).0))
+        });
+        let stab_chip = checks.on(Id::OffRail).then(|| {
+            let min = checks.value(Id::OffRail);
+            badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {min:.1}", if stable { "≥" } else { "<" }))
+        });
         let mut rows = vec![
             line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed)),
             line("Max Mach", None, format!("{:.2}", s.max_mach), "", stale, Some(t.max_mach)),
             line("Max accel", None, format!("{:.1}", s.max_acceleration_g), "g", stale, Some(t.max_accel)),
-            line("Rail exit", Some(rail_chip), rail, rail_unit, stale, Some(t.rail_exit)),
-            line("Stability off rail", Some(stab_chip), format!("{:.2}", s.stability_off_rail_cal), "cal", stale, Some(t.rail_exit)),
+            line("Rail exit", rail_chip, rail, rail_unit, stale, Some(t.rail_exit)),
+            line("Stability off rail", stab_chip, format!("{:.2}", s.stability_off_rail_cal), "cal", stale, Some(t.rail_exit)),
         ];
         // Canted fins: how fast the rocket spins, and whether the spin meets its pitch frequency on the way.
         if let Some(spin) = Spin::of(s) {
@@ -352,15 +360,22 @@ fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
 fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
-    let tone = if s.ground_hit_velocity > MAX_GROUND_HIT || !run.in_field() { Tone::Warn } else { Tone::Faint };
+    let checks = &ctx.checks;
+    let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !run.in_field()) {
+        Tone::Warn
+    } else {
+        Tone::Faint
+    };
     let summary =
         format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
-        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale);
+        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, checks);
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
-        let lands = badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" });
-        rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
+        let lands = checks
+            .on(Id::OutsideField)
+            .then(|| badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" }));
+        rows.push(line("Lands", lands, format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
         if let Some(at) = run.spec.location {
             let (lat, lon) = landing_coordinates(at, s.landing_position);
             rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
@@ -387,10 +402,15 @@ fn descent_rows<'a>(
     landing: f64,
     sys: units::UnitSystem,
     stale: bool,
+    checks: &Checks,
 ) -> Vec<Element<'a, Message>> {
     let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
-    let hard = hit > MAX_GROUND_HIT;
-    let hit_chip = || badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(MAX_GROUND_HIT).0));
+    let hard = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
+    let hit_chip = || {
+        checks
+            .on(Id::LandingSpeed)
+            .then(|| badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0)))
+    };
     let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     if rates.is_empty() {
@@ -401,11 +421,11 @@ fn descent_rows<'a>(
     }
     for (name, rate) in rates {
         let (n, u) = vel(*rate);
-        rows.push(line(descent_label(name), merged.then(hit_chip), n, u, stale, deploy));
+        rows.push(line(descent_label(name), if merged { hit_chip() } else { None }, n, u, stale, deploy));
     }
     if !merged {
         let (n, u) = vel(hit);
-        rows.push(line("Ground hit", Some(hit_chip()), n, u, stale, Some(landing)));
+        rows.push(line("Ground hit", hit_chip(), n, u, stale, Some(landing)));
     }
     rows
 }
@@ -491,6 +511,7 @@ struct BodyRow<'a> {
 /// plots' crosshair to its landing.
 fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
+    let checks = &ctx.checks;
     let s = &run.result.summary;
     let mut bodies = vec![BodyRow {
         name: &s.body,
@@ -519,11 +540,13 @@ fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, 
     let mut out: Vec<Element<'a, Message>> = vec![text("Landing by body").size(TEXT_LABEL).style(theme::faint).boxed()];
     for b in bodies {
         let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
-        let hard = lands_hard(b.speed, b.mass);
-        let limit = units::num_scaled(MAX_GROUND_HIT, Quantity::Velocity, sys, 1).0;
-        let chip = badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > MAX_GROUND_HIT { ">" } else { "<" }));
+        let hard = checks.lands_hard(b.speed, b.mass);
+        let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
+        let chip = checks
+            .on(Id::LandingSpeed)
+            .then(|| badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" })));
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
-        out.push(line(name, Some(chip), hit, unit, stale, Some(b.time)));
+        out.push(line(name, chip, hit, unit, stale, Some(b.time)));
         let rates: Vec<String> = b
             .phases
             .iter()
@@ -532,7 +555,7 @@ fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, 
         let canopy = if b.canopies.is_empty() { "no canopy".to_string() } else { b.canopies.join(", ") };
         let energy = 0.5 * b.mass * b.speed * b.speed;
         let mut detail = format!("{canopy} · {} {unit} · {} · {:.0} s", rates.join(" → "), format::landing(b.landing.0, b.landing.1, sys), b.time);
-        if energy > MAX_LANDING_ENERGY {
+        if checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy) {
             detail.push_str(&format!(" · {energy:.0} J"));
         }
         out.push(pointer(text(detail).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).boxed(), Some(b.time)));
@@ -558,7 +581,12 @@ fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'
             let in_field = s.landing.0 <= run.spec.field_radius;
             let summary =
                 format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
-            let tone = if s.ground_hit_velocity > MAX_GROUND_HIT || !in_field { Tone::Warn } else { Tone::Faint };
+            let checks = &ctx.checks;
+            let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !in_field) {
+                Tone::Warn
+            } else {
+                Tone::Faint
+            };
             Section::new(BRANCH_IDS[i.min(BRANCH_IDS.len() - 1)], b.name.as_str(), summary, move || {
                 let landing_t = s.flight_time;
                 let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
@@ -567,7 +595,7 @@ fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'
                 let mut rows: Vec<Element<'a, Message>> = vec![line("Separation", None, format!("{:.1}", b.start), "s", stale, Some(b.start))];
                 let (max_v, v_unit) = vel(s.max_velocity, 0);
                 rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
-                rows.extend(descent_rows(&s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, sys, stale));
+                rows.extend(descent_rows(&s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, sys, stale, &ctx.checks));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
                 let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
                 rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
@@ -697,7 +725,7 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let lands_cell = {
             // A landing outside the field gets a `!` after the number: the number worth a second look, without a colour that
             // is some flight's.
-            let outside = !run.in_field();
+            let outside = ctx.checks.on(Id::OutsideField) && !run.in_field();
             let style = if faded {
                 theme::faint
             } else if lands_diff {
@@ -739,7 +767,7 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         .height(ROW_H);
         rows.push(cells.boxed());
     }
-    if flights.iter().any(|f| f.run.as_ref().is_some_and(|r| !r.in_field())) {
+    if flights.iter().any(|f| f.run.as_ref().is_some_and(|r| ctx.checks.on(Id::OutsideField) && !r.in_field())) {
         rows.push(text("! lands outside the field radius").size(TEXT_LABEL).style(theme::faint).boxed());
     }
     if stale {
@@ -854,13 +882,13 @@ mod tests {
     fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
         let rates = [("Parachute".to_string(), 5.3)];
         // Descent and ground hit are one number: one row; a drogue then main, or a different hit, keep the ground hit apart.
-        assert_eq!(descent_rows(&rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false).len(), 1);
-        assert_eq!(descent_rows(&rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false).len(), 2);
+        assert_eq!(descent_rows(&rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
+        assert_eq!(descent_rows(&rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
         let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
-        assert_eq!(descent_rows(&two, None, 5.3, None, 100.0, units::UnitSystem::default(), false).len(), 3);
+        assert_eq!(descent_rows(&two, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 3);
         // Nothing to descend under: the ground hit alone, or with the fallback rate of a tumbling stage.
-        assert_eq!(descent_rows(&[], None, 22.0, None, 9.0, units::UnitSystem::default(), false).len(), 1);
-        assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false).len(), 2);
+        assert_eq!(descent_rows(&[], None, 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
+        assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
     }
 
     #[test]
@@ -893,8 +921,9 @@ mod tests {
         // A caption, then two elements (the row and its detail) for each of the two bodies.
         assert_eq!(bodies_table(&run, app.ctx(), false).len(), 1 + 2 * 2);
         // Slow with a canopy lands softly; fast, or heavy enough that the energy is over 75 ft-lbf, lands hard.
-        assert!(!lands_hard(5.0, 0.7) && lands_hard(13.8, 0.07) && lands_hard(6.0, 6.0));
-        assert!(lands_hard(6.2, 0.1) && !lands_hard(6.0, 5.0));
+        let checks = Checks::default();
+        assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && checks.lands_hard(6.0, 6.0));
+        assert!(checks.lands_hard(6.2, 0.1) && !checks.lands_hard(6.0, 5.0));
     }
 }
 
@@ -917,20 +946,39 @@ mod strip_tests {
         run
     }
 
+    /// A flight's verdict follows which checks are on and their thresholds.
+    #[test]
+    fn a_runs_verdict_follows_the_checks() {
+        let run = staged();
+        let mut checks = Checks::default();
+        assert_eq!(run.severity(&checks), Severity::Err, "no stability off the rail in the fixture");
+        checks.set_on(Id::OffRail, false);
+        assert_eq!(run.severity(&checks), Severity::Warn, "the rail exit and the booster's landing are slow and hard");
+        for id in [Id::RailExit, Id::LandingSpeed, Id::LandingEnergy, Id::OutsideField] {
+            checks.set_on(id, false);
+        }
+        assert_eq!(run.severity(&checks), Severity::Ok, "every simulate check is off");
+        checks.set_on(Id::RailExit, true);
+        checks.set_value(Id::RailExit, 0.0);
+        assert_eq!(run.severity(&checks), Severity::Ok, "a rail exit of zero meets a zero minimum");
+        checks.set_value(Id::RailExit, 1.0);
+        assert_eq!(run.severity(&checks), Severity::Warn, "a higher minimum fails it");
+    }
+
     #[test]
     fn a_dropped_stage_gets_a_booster_hit_cell_in_warn_when_it_lands_hard() {
-        let cells = key_cells(&staged(), units::UnitSystem::default());
+        let cells = key_cells(&staged(), units::UnitSystem::default(), &Checks::default());
         let booster = cells.iter().find(|c| c.label == "Booster hit").expect("a booster hit cell");
         assert_eq!((booster.value.as_str(), booster.warn, booster.seek), ("37.2", true, Some(29.0)));
         assert!(!cells.iter().find(|c| c.label == "Hit").expect("the flight's hit").warn);
         // A released body is not a stage: no cell.
         assert!(cells.iter().all(|c| c.label != "Nose hit"));
-        assert!(key_cells(&super::tests::run_with(0), units::UnitSystem::default()).iter().all(|c| !c.label.ends_with(" hit")));
+        assert!(key_cells(&super::tests::run_with(0), units::UnitSystem::default(), &Checks::default()).iter().all(|c| !c.label.ends_with(" hit")));
     }
 
     #[test]
     fn a_narrow_strip_drops_mach_then_flight_and_keeps_the_apogee() {
-        let cells = key_cells(&staged(), units::UnitSystem::default());
+        let cells = key_cells(&staged(), units::UnitSystem::default(), &Checks::default());
         let all: f32 = cells.iter().map(|c| c.width() + SPACE_3).sum();
         assert!(fit_cells(&cells, all, SPACE_3).iter().all(|s| *s));
         let label = |shown: &[bool]| cells.iter().zip(shown).filter(|(_, s)| **s).map(|(c, _)| c.label.as_str()).collect::<Vec<_>>();

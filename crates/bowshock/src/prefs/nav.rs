@@ -101,6 +101,12 @@ impl canvas::Program<Message> for Glyph {
                     line(&mut frame, p(x, 11.0), p(x, 8.0));
                 }
             }
+            Section::Checks => {
+                // A check mark in a box: a rule that passes.
+                frame.stroke(&canvas::Path::rectangle(p(2.0, 2.0), Size::new(12.0, 12.0)), stroke);
+                line(&mut frame, p(5.0, 8.5), p(7.2, 10.8));
+                line(&mut frame, p(7.2, 10.8), p(11.0, 5.5));
+            }
             #[cfg(feature = "cfd")]
             Section::Experimental => {
                 // A flask: a neck, then a body widening to the base.

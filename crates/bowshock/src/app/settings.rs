@@ -41,6 +41,9 @@ struct Stored {
     /// `false` when Preferences > Appearance > Terrain is off (loose, like `compute`).
     #[serde(default)]
     terrain: Option<serde_json::Value>,
+    /// Preferences > Checks: which checks are off and their thresholds (loose, like `compute`).
+    #[serde(default)]
+    checks: Option<serde_json::Value>,
 }
 
 /// Which device the solves that run on this computer use.
@@ -277,7 +280,7 @@ impl Compute {
 }
 
 /// The user's settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// The display unit set.
     pub units: UnitSystem,
@@ -297,6 +300,8 @@ pub struct Settings {
     /// Preferences > Appearance > Terrain: flights at a site with a latitude and longitude land on its terrain, which the 3D replay
     /// draws. On by default.
     pub terrain: bool,
+    /// Preferences > Checks: the warnings and verdicts that are off and the thresholds that were changed.
+    pub checks: super::checks::Checks,
 }
 
 impl Default for Settings {
@@ -310,6 +315,7 @@ impl Default for Settings {
             experimental_cfd: false,
             satellite_imagery: true,
             terrain: true,
+            checks: super::checks::Checks::default(),
         }
     }
 }
@@ -326,6 +332,7 @@ impl Settings {
         let experimental_cfd = stored.experimental_cfd.as_ref().and_then(|v| v.as_bool()) == Some(true);
         let satellite_imagery = stored.imagery.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let terrain = stored.terrain.as_ref().and_then(|v| v.as_bool()) != Some(false);
+        let checks = stored.checks.as_ref().map(super::checks::Checks::from_json).unwrap_or_default();
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -335,6 +342,7 @@ impl Settings {
             experimental_cfd,
             satellite_imagery,
             terrain,
+            checks,
         }
     }
 
@@ -353,6 +361,7 @@ impl Settings {
             experimental_cfd: Some(self.experimental_cfd.into()),
             imagery: Some(self.satellite_imagery.into()),
             terrain: Some(self.terrain.into()),
+            checks: Some(self.checks.to_json()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -371,6 +380,7 @@ impl super::Ctx {
             experimental_cfd: self.experimental_cfd,
             satellite_imagery: self.satellite_imagery,
             terrain: self.terrain,
+            checks: self.checks.clone(),
         }
     }
 
@@ -384,6 +394,7 @@ impl super::Ctx {
         self.experimental_cfd = settings.experimental_cfd;
         self.satellite_imagery = settings.satellite_imagery;
         self.terrain = settings.terrain;
+        self.set_checks_unsaved(settings.checks);
     }
 
     /// Writes every user setting to the settings file; a failure is a status message, never a stop.
@@ -431,6 +442,18 @@ impl super::Ctx {
         self.save_settings();
     }
 
+    /// Switches checks on and off and sets their thresholds (Preferences > Checks): the health list is judged afresh, and the choice
+    /// is kept.
+    pub fn set_checks(&mut self, checks: super::checks::Checks) {
+        self.set_checks_unsaved(checks);
+        self.save_settings();
+    }
+
+    fn set_checks_unsaved(&mut self, checks: super::checks::Checks) {
+        self.physics.set_checks(&checks);
+        self.checks = checks;
+    }
+
     /// Chooses how parts are placed (Preferences > Editor): `true` to click to place, `false` to drag and drop. A part in hand
     /// when it changes is put back, so one gesture never ends under the other's rules.
     pub fn set_click_to_place(&mut self, click: bool) {
@@ -462,6 +485,31 @@ mod tests {
         assert_eq!(loaded.units, units);
         assert_eq!(loaded.units.label(), "in · kg · s");
         assert_eq!(loaded.compute, Compute::default(), "compute is this computer unless chosen");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn the_checks_survive_a_restart() {
+        use super::super::checks::{Checks, Id};
+        let file = temp("checks.json");
+        let mut checks = Checks::default();
+        checks.set_on(Id::NoNose, false);
+        checks.set_on(Id::Flutter, false);
+        checks.set_value(Id::RailExit, 20.0);
+        checks.set_value(Id::EjectionDelay, 1.5);
+        Settings { checks: checks.clone(), ..Settings::default() }.save(Some(&file)).unwrap();
+        let loaded = Settings::load(Some(&file));
+        assert_eq!(loaded.checks, checks);
+        assert!(!loaded.checks.on(Id::Flutter) && loaded.checks.on(Id::Stability));
+        assert_eq!(loaded.checks.rail_exit(), 20.0);
+        // The other settings are untouched, and a file without checks is every check on at its default.
+        assert_eq!(loaded.units, UnitSystem::default());
+        std::fs::write(&file, r#"{"theme":"light"}"#).unwrap();
+        assert!(Settings::load(Some(&file)).checks.all_default());
+        // Locked checks cannot be written off by hand.
+        std::fs::write(&file, r#"{"checks":{"off":["no_parts","flutter"]}}"#).unwrap();
+        let hand = Settings::load(Some(&file)).checks;
+        assert!(hand.on(Id::NoParts) && !hand.on(Id::Flutter));
         let _ = std::fs::remove_file(&file);
     }
 
