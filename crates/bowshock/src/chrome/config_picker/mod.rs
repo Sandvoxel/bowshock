@@ -873,6 +873,8 @@ impl Picker {
                 } else {
                     self.remote = Remote::Searching;
                     self.effects.push(Effect::Search(self.generation, self.remote_query.clone()));
+                    // The online results sit under the local ones: bring them into view.
+                    self.effects.push(Effect::ScrollTo(self.y_of(self.listed.len())));
                 }
             }
             Message::Results(generation, result) => {

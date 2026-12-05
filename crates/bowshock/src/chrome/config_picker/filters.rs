@@ -76,6 +76,13 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
         .size(TEXT_BODY)
         .padding([5.0, SPACE_2])
         .style(theme::input);
+    // The live search is always one press away, not only when few motors match here.
+    let query = p.search.trim().chars().count() >= 2;
+    let style: fn(&iced::Theme) -> text::Style = if query { |t| text::Style { color: Some(theme::tokens(t).accent), selection: None } } else { theme::faint };
+    let online = button(text("Search ThrustCurve.org").size(TEXT_LABEL).style(style))
+        .padding([2.0, 0.0])
+        .style(theme::ghost)
+        .on_press_maybe(query.then_some(Message::SearchOnline));
     let fit = segmented_dense(&[(false, "Fits mount"), (true, "Any size")], p.any_size, Message::AnySize, Dense { height: 24.0, pad: 6.0, size: 12.0 }, true);
     let mut makers = vec![MakerChoice(None)];
     makers.extend(p.makers.iter().cloned().map(|m| MakerChoice(Some(m))));
@@ -95,7 +102,7 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
     let credit = format!("{} · {}", tc::CREDIT, MotorDb::catalogue_info().snapshot);
 
     column![
-        search,
+        column![search, online].spacing(SPACE_1),
         labeled("CLASS", range_text(p), classes(p)),
         labeled("SIZE", String::new(), fit),
         labeled("MAKER", String::new(), maker),
