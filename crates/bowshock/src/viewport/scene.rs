@@ -269,6 +269,7 @@ impl shader::Program<Message> for Scene {
             t.cut_face,
             t.cut_interior,
             t.bg_000,
+            t.ink,
         ]
         // Packed like the rest of the UI's colours: iced's default (web-colors) draws them as written, an sRGB build wants them
         // linear.

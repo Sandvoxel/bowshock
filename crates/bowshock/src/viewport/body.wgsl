@@ -16,8 +16,8 @@ struct Uniforms {
     cut: vec4<f32>,
     // Physical pixels per metre at the target, device pixel ratio.
     screen: vec4<f32>,
-    // body, fin, accent, structure, aero, propulsion, recovery, avionics, cut-face, cut-interior, bg-000 (linear).
-    colors: array<vec4<f32>, 11>,
+    // body, fin, accent, structure, aero, propulsion, recovery, avionics, cut-face, cut-interior, bg-000, ink (linear).
+    colors: array<vec4<f32>, 12>,
     // The environment's view rays (environment.wgsl): screen right in world space, w the half-width (tangent of the half angle
     // in perspective, metres when orthographic); screen up likewise; drawn, linear output, ground z, unused.
     sky_right: vec4<f32>,
@@ -95,6 +95,14 @@ const STRUCTURE = 3;
 const CUT_FACE = 8;
 const CUT_INTERIOR = 9;
 const BG = 10;
+const INK = 11;
+
+// How far (physical px) a fragment of an airframe wall is from the fore or aft face of the part it belongs to; huge where the
+// surface carries no end distances (bores, end faces, internals). The edge distances are mesh metres: the instance's scale (the
+// replay draws a far-off rocket larger than life) turns them into world metres before the pixels per metre do.
+fn seam_distance(edge: vec2<f32>) -> f32 {
+    return min(edge.x, edge.y) * length(inst.model[0].xyz) * u.screen.x;
+}
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -102,7 +110,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let reveal = u.params.y > 0.5;
     // Skin (6) is shaded as shell (0).
     var layer = i32(in.layer + 0.5);
-    if layer == 6 {
+    let skin = layer == 6;
+    if skin {
         layer = 0;
     }
     let sys = i32(in.system + 0.5);
@@ -155,6 +164,9 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         base = u.colors[STRUCTURE + sys].rgb;
         shaded = false;
     } else if layer == 0 {
+        // X-ray's shell is a faint pane: nothing but its rim says where one section ends and the next begins, so each part's
+        // ends are stroked as rings (see the end of main). The far side of a ring is kept too; every other far face is dropped.
+        let ring_halo = 1.0 - smoothstep(1.5, 2.7, seam_distance(in.edge) / max(u.screen.y, 1.0));
         // material 2 marks the bore: the inner surface of a hollow shell, which faces the axis.
         let bore = in.material > 1.5;
         if (!front || bore) && mode == 1 {
@@ -162,11 +174,11 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
             // as a lit pale shell with the internals opened above it (the design kit's InsideViews 02).
             base = mix(u.colors[BODY].rgb, u.colors[CUT_INTERIOR].rgb, 0.3) * (0.78 + 0.22 * lit);
         } else if ghosted {
-            if !front {
+            if !front && ring_halo <= 0.0 {
                 discard;
             }
             base = u.colors[BODY].rgb;
-            alpha = 0.10 + 0.75 * pow(1.0 - facing, 2.0);
+            alpha = select(0.0, 0.10 + 0.75 * pow(1.0 - facing, 2.0), front);
             if bore {
                 alpha = alpha * 0.5;
             }
@@ -230,12 +242,25 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         alpha = max(0.34, k);
     }
 
-    // A thin bg-000 line (50 %) where stacked parts meet. The edge distances are mesh metres: the instance's scale (the replay
-    // draws a far-off rocket larger than life) turns them into world metres before the pixels per metre do.
+    // A thin bg-000 line (50 %) where stacked parts meet.
     if layer == 0 && front && !ghosted {
-        let e = min(in.edge.x, in.edge.y) * length(inst.model[0].xyz) * u.screen.x;
-        let line = 1.0 - smoothstep(0.6, 1.4, e);
+        let line = 1.0 - smoothstep(0.6, 1.4, seam_distance(in.edge));
         c = mix(c, u.colors[BG].rgb, 0.5 * line);
+    }
+    // The same seams in the see-through shell (X-ray, or a selected internal part's reveal): a ring of ink with a faint bg-000
+    // halo round it, so it reads over the sky, the shell and the parts inside alike in either theme. The parts either side of a
+    // joint each draw one, so a thin band shows as two rings. The far side of a ring is quieter, and so are the ends of a coupler
+    // (inside the tubes it joins) beside the joints between airframe parts.
+    if layer == 0 && ghosted {
+        let d = seam_distance(in.edge) / max(u.screen.y, 1.0);
+        let k = select(0.55, 1.0, front) * select(1.0, 0.5, skin);
+        let halo = (1.0 - smoothstep(1.5, 2.7, d)) * k;
+        let core = (1.0 - smoothstep(0.7, 1.5, d)) * k;
+        let ring = select(u.colors[INK].rgb, accent, in.state > 0.5 && in.state < 1.5);
+        c = mix(c, u.colors[BG].rgb, 0.6 * halo);
+        alpha = max(alpha, 0.5 * halo);
+        c = mix(c, ring, core);
+        alpha = max(alpha, 0.9 * core);
     }
     // The instance's tint (a compared flight's colour), over the lit surface.
     c = mix(c, inst.tint.rgb, inst.tint.w);

@@ -35,8 +35,8 @@ pub struct Uniforms {
     pub cut: [f32; 4],
     /// Logical px per metre (the pipeline multiplies by the device pixel ratio), device pixel ratio.
     pub screen: [f32; 4],
-    /// Body, fin, accent, structure, aero, propulsion, recovery, avionics, cut-face, cut-interior, bg-000 (linear).
-    pub colors: [[f32; 4]; 11],
+    /// Body, fin, accent, structure, aero, propulsion, recovery, avionics, cut-face, cut-interior, bg-000, ink (linear).
+    pub colors: [[f32; 4]; 12],
     /// The environment's view rays (see `environment.wgsl`): screen right in world space, `w` the view's half-width (the tangent
     /// of the half angle in perspective, metres when orthographic).
     pub sky_right: [f32; 4],
