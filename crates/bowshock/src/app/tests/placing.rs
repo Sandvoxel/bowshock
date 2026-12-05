@@ -516,17 +516,28 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     app.ctx.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent: aft_parent, offset: aft });
     drag::finish_internal(&mut app.ctx, true);
     let r = app.ctx.doc.rocket();
-    let placed = r.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead { .. })).unwrap();
-    assert_eq!(placed.display_name(), "E-bay bulkhead");
-    assert!(matches!(placed.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - 0.094).abs() < 1e-9), "{:?}", placed.kind);
-    let (f, a) = r.part_span(placed.id).unwrap();
+    let find = |name: &str| r.internals().iter().find(|p| p.display_name() == name).unwrap_or_else(|| panic!("no part {name}")).clone();
+    let (plug, cap) = (find("E-bay bulkhead plug"), find("E-bay bulkhead cap"));
+    // The plug is inside the coupler's end at its bore; the cap, at the coupler's outer diameter, is against the outside of that end.
+    assert!(matches!(plug.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - 0.094).abs() < 1e-9), "{:?}", plug.kind);
+    assert!(matches!(cap.kind, InternalKind::Bulkhead { diameter: Some(d), thickness } if (d - 0.098).abs() < 1e-9 && (thickness - 0.0032).abs() < 1e-9), "{:?}", cap.kind);
+    let (f, a) = r.part_span(plug.id).unwrap();
     assert!((a - ca).abs() < 1e-9 && (f - (ca - t)).abs() < 1e-9, "{f} {a}");
+    let (f, a) = r.part_span(cap.id).unwrap();
+    assert!((f - ca).abs() < 1e-9 && (a - (ca + 0.0032)).abs() < 1e-9, "{f} {a}");
+    // One assembly: they select, move and delete as one "E-bay bulkhead".
+    let instance = r.instance_of(plug.id).expect("grouped");
+    assert_eq!(r.instance_of(cap.id).map(|i| i.id), Some(instance.id));
+    assert_eq!(r.assembly(&instance.assembly).unwrap().name, "E-bay bulkhead");
 
-    // A click with the coupler selected takes the free fore end; the name is numbered.
+    // A click with the coupler selected takes the free fore end (cap just fore of it); the second is numbered.
     app.ctx.selection = Selection::Part(coupler);
     let kind = parts_bin::structure_catalogue()[2].1.clone();
     let id = items::attach_internal(&mut app.ctx, items::EBAY_NAME, kind).unwrap();
     let r = app.ctx.doc.rocket();
     assert!((r.part_station(id).unwrap() - cf).abs() < 1e-9);
-    assert_eq!(r.internal(id).unwrap().display_name(), "E-bay bulkhead 2");
+    assert_eq!(r.internal(id).unwrap().display_name(), "E-bay bulkhead plug 2");
+    let cap2 = r.internals().iter().find(|p| p.display_name() == "E-bay bulkhead cap 2").unwrap();
+    assert!((r.part_station(cap2.id).unwrap() - (cf - 0.0032)).abs() < 1e-9);
+    assert_eq!(r.assembly(&r.instance_of(id).unwrap().assembly).unwrap().name, "E-bay bulkhead 2");
 }

@@ -121,7 +121,7 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
                     drag::number_new(r, id);
                 })
             }) {
-                ctx.selection = Selection::Part(id);
+                ctx.select_one(Some(id));
             }
         }
     }
