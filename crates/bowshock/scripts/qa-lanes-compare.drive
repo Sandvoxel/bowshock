@@ -3,7 +3,7 @@
 viewport 1280x800
 scale 1
 move (640, 400)
-click lane "H128W"
+click lane "H128W-14"
 click "Duplicate current"
 click (500, 400)
 click lane "Motor mount"
@@ -14,7 +14,7 @@ type "G339N"
 screenshot bin.png
 click (400, 170)
 click "Apply"
-click lane "G339N"
+click lane "G339N-P"
 screenshot menu.png
 click "Compare all in lanes"
 screenshot menu2.png

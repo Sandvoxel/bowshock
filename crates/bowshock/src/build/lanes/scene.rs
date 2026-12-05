@@ -541,12 +541,14 @@ impl Scene {
                 continue;
             }
             for mount in &mounts {
-                let Some(motor) = config.slot(mount.id).and_then(|s| s.motor.as_ref()).and_then(|m| find_motor(motors, m)) else {
+                let slot = config.slot(mount.id);
+                let Some(motor) = slot.and_then(|s| s.motor.as_ref()).and_then(|m| find_motor(motors, m)) else {
                     continue;
                 };
                 let (end, start) = (mount.motor_aft_station, mount.motor_aft_station - motor.length);
                 // A pod's mount holds one motor per copy of the pod: one bar, `×N`, in the pod's bracket.
-                let name = if mount.copies > 1 { format!("{} ×{}", motor.designation, mount.copies) } else { motor.designation.clone() };
+                let fitted = slot.and_then(|s| s.fitted_label()).unwrap_or_else(|| motor.designation.clone());
+                let name = if mount.copies > 1 { format!("{fitted} ×{}", mount.copies) } else { fitted };
                 bars.push(Bar {
                     key: BarKey::Motor { mount: mount.id, config: config.id },
                     system: System::Propulsion,
@@ -1095,7 +1097,7 @@ mod pod_tests {
         assert_eq!(motors.len(), 2);
         let bar = motors.iter().find(|b| b.part() == in_pod).expect("the pod's motor has a bar");
         let motor = MotorDb::bundled().find("H128W").unwrap().length;
-        assert_eq!((bar.system, bar.name.as_str(), bar.count), (System::Propulsion, "H128W ×2", 2));
+        assert_eq!((bar.system, bar.name.as_str(), bar.count), (System::Propulsion, "H128W-0 ×2", 2));
         // At the mount's own station (its aft end is the motor's), inside the pod's bracket, under the pod's inner tube.
         assert!((bar.end - m.motor_aft_station).abs() < 1e-9 && (bar.start - (m.motor_aft_station - motor)).abs() < 1e-9);
         assert_eq!(bar.container, Some((m.fore_station, m.aft_station)));
@@ -1105,7 +1107,7 @@ mod pod_tests {
         assert!((scene.part_bar(in_pod).unwrap().start - m.fore_station).abs() < 1e-9);
         // The core's motor is a plain bar.
         let plain = motors.iter().find(|b| b.part() == core_mount).unwrap();
-        assert_eq!((plain.name.as_str(), plain.count, plain.pod.is_none()), ("I284W", 1, true));
+        assert_eq!((plain.name.as_str(), plain.count, plain.pod.is_none()), ("I284W-0", 1, true));
         // Hovering names the motor and its pod.
         assert!(describe(bar, &rocket).what.ends_with("in Pod ×2"));
         // The pod's mount is not a stage: the core's one mount is the only one the stage lists.

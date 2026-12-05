@@ -151,6 +151,11 @@ impl MotorSlot {
         let shipped = self.shipped.filter(|s| s.is_finite())?;
         (self.delay.is_finite() && self.delay < shipped - 1e-9).then_some(shipped - self.delay)
     }
+
+    /// The motor as fitted, see [`fitted_motor_label`]; `None` for an empty slot.
+    pub fn fitted_label(&self) -> Option<String> {
+        Some(fitted_motor_label(&self.motor.as_ref()?.designation, self.delay))
+    }
 }
 
 /// A named choice of motors and timing.
@@ -191,7 +196,7 @@ impl Configuration {
         if !self.name.is_empty() {
             return self.name.clone();
         }
-        let motors: Vec<&str> = self.motors.iter().filter_map(|s| s.motor.as_ref().map(|m| m.designation.as_str())).collect();
+        let motors: Vec<String> = self.motors.iter().filter_map(MotorSlot::fitted_label).collect();
         if motors.is_empty() {
             "No motor".to_string()
         } else {
@@ -468,16 +473,16 @@ impl Rocket {
             return Some(c.name.clone());
         }
         let mounts = self.motor_mounts();
-        let mut motors: Vec<(f64, &str)> = c
+        let mut motors: Vec<(f64, String)> = c
             .motors
             .iter()
             .filter_map(|s| {
-                let designation = s.motor.as_ref()?.designation.as_str();
-                Some((mounts.iter().find(|m| m.id == s.mount).map_or(0.0, |m| m.fore_station), designation))
+                let label = s.fitted_label()?;
+                Some((mounts.iter().find(|m| m.id == s.mount).map_or(0.0, |m| m.fore_station), label))
             })
             .collect();
         motors.sort_by(|a, b| b.0.total_cmp(&a.0));
-        Some(if motors.is_empty() { "No motor".to_string() } else { motors.iter().map(|m| m.1).collect::<Vec<_>>().join(" → ") })
+        Some(if motors.is_empty() { "No motor".to_string() } else { motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ") })
     }
 
     /// The motor mounts (inner tubes with `motor_mount`) of the core and of pods, fore to aft by their fore end. A mount in a pod
@@ -547,6 +552,18 @@ mod plugged_delay {
     }
 }
 
+/// A motor named as fitted: its designation, `-`, the delay it fires at (whole seconds, else one decimal) or `-P` when plugged
+/// (infinite delay), `H128W-14`, `H128W-6.5`, `H128W-P`.
+pub fn fitted_motor_label(designation: &str, delay: f64) -> String {
+    if delay.is_infinite() {
+        format!("{designation}-P")
+    } else if (delay - delay.round()).abs() < 0.05 {
+        format!("{designation}-{:.0}", delay)
+    } else {
+        format!("{designation}-{delay:.1}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,6 +576,21 @@ mod tests {
             .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.01 })
             .unwrap();
         (r, mount)
+    }
+
+    #[test]
+    fn a_fitted_motor_is_named_with_the_delay_it_fires_at() {
+        assert_eq!(fitted_motor_label("H128W", 14.0), "H128W-14");
+        assert_eq!(fitted_motor_label("H128W", 6.5), "H128W-6.5");
+        assert_eq!(fitted_motor_label("H128W", f64::INFINITY), "H128W-P");
+        let (mut r, mount) = rocket_with_mount();
+        let id = r.active_config_id();
+        r.set_motor(id, mount, Some(MotorRef::new("H128W", "Aerotech"))).unwrap();
+        r.set_motor_delay(id, mount, 14.0).unwrap();
+        assert_eq!(r.configuration_name(id).as_deref(), Some("H128W-14"));
+        assert_eq!(r.active_configuration().display_name(), "H128W-14");
+        r.set_motor_delay(id, mount, f64::INFINITY).unwrap();
+        assert_eq!(r.configuration_name(id).as_deref(), Some("H128W-P"));
     }
 
     #[test]
@@ -616,7 +648,7 @@ mod tests {
         let first = r.active_config_id();
         r.set_motor(first, mount, Some(MotorRef::new("H128W", "Aerotech"))).unwrap();
         r.set_motor_delay(first, mount, 8.0).unwrap();
-        assert_eq!(r.active_configuration().display_name(), "H128W");
+        assert_eq!(r.active_configuration().display_name(), "H128W-8");
 
         let copy = r.duplicate_configuration(first).unwrap();
         assert_ne!(copy, first);

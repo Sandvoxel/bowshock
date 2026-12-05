@@ -82,7 +82,7 @@ impl Picker {
                         .mounts_of_stage(ctx.doc.rocket(), s.index)
                         .first()
                         .and_then(|m| self.choices.get(&m.id))
-                        .map_or_else(|| "none".to_string(), |c| motors[c.motor].designation.clone());
+                        .map_or_else(|| "none".to_string(), |c| bowshock_model::fitted_motor_label(&motors[c.motor].designation, c.delay));
                     (s.index, format!("{label} · {held}"), None)
                 })
                 .collect();

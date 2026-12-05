@@ -203,7 +203,7 @@ pub fn view<'a>(ctx: &'a Ctx, n: usize) -> Option<(String, String, Vec<Element<'
 
     let name = |id: PartId| rocket.part(id).map_or_else(|| "?".to_string(), |p| p.display_name());
     let found_from = {
-        let name = config.slot(separation.found_from).and_then(|s| s.motor.as_ref()).map(|m| m.designation.clone());
+        let name = config.slot(separation.found_from).and_then(|s| s.fitted_label());
         format!("Aft end of {}", name.unwrap_or_else(|| "the upper motor mount".to_string()))
     };
     // The joint is a property of the rocket (not of a configuration): the select lists every joint it can take.
