@@ -106,6 +106,9 @@ pub enum Message {
     },
     /// The user zoomed or panned the lanes (the new zoom of the whole-rocket fit). It stays until the viewport's camera next moves.
     SetZoom(Zoom),
+    /// The wheel travelled the zoomed lanes along the rocket: their new zoom, and how far (metres, positive towards the tail) the
+    /// view moved, which the viewport's camera follows.
+    Travel(Zoom, f64),
     /// Back to the whole rocket.
     ResetView,
     /// Right click on empty lane space: open the add menu there.
@@ -143,6 +146,9 @@ pub struct State {
     framing: Framing,
     /// The viewport's camera and size the lanes last followed ([`State::follow`]).
     followed: Option<(viewport::Camera, Size)>,
+    /// The camera's next move is the lanes' own travel: take it as followed rather than reframing to it (which would undo the
+    /// lanes' zoom when it differs from the viewport's).
+    led: bool,
     menu: Option<menu::Open>,
     others: RefCell<OtherCache>,
 }
@@ -195,6 +201,13 @@ impl State {
                 }
             }
             Message::SetZoom(zoom) => self.framing = Framing::Zoom(zoom),
+            Message::Travel(zoom, along) => {
+                self.framing = Framing::Zoom(zoom);
+                if along != 0.0 {
+                    self.led = true;
+                    return Task::done(app::Message::Viewport(viewport::Message::Travel(along as f32)));
+                }
+            }
             Message::ResetView => self.framing = Framing::default(),
             Message::PartMenu(key) => {
                 let part = key.part();
@@ -236,6 +249,9 @@ impl State {
     pub fn follow(&mut self, view: &viewport::View) {
         let key = (view.camera(), view.size());
         if self.followed.replace(key) == Some(key) {
+            return;
+        }
+        if std::mem::take(&mut self.led) {
             return;
         }
         if view.framed() {
@@ -616,6 +632,24 @@ mod tests {
         app.update(App_::Viewport(Vp::Fit(size)));
         app.update(App_::Frame(std::time::Instant::now() + std::time::Duration::from_secs(5)));
         assert_eq!(app.lanes().framing, Framing::default());
+    }
+
+    #[test]
+    fn the_lanes_own_travel_moves_the_viewport_without_undoing_the_lanes_zoom() {
+        use crate::viewport::Message as Vp;
+        use iced::{Rectangle, Vector};
+        let mut app = App::with_example();
+        let size = Size::new(450.0, 724.0);
+        app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
+        let own = Zoom { factor: 4.0, offset: -900.0 };
+        // The travel keeps the lanes' zoom and asks the viewport to follow (the task carries `Vp::Travel`, delivered here by hand).
+        app.update(App_::Lanes(Message::Travel(own, 0.05)));
+        assert_eq!(app.lanes().framing, Framing::Zoom(own));
+        app.update(App_::Viewport(Vp::Travel(0.05)));
+        assert_eq!(app.lanes().framing, Framing::Zoom(own), "the camera move the lanes led is not reframed to");
+        // A move of the viewport's own is followed again.
+        app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
+        assert!(matches!(app.lanes().framing, Framing::Stations { .. }));
     }
 
     /// The example with a pod set of two on its first body tube, 0.1 m along it: the app, the pod, its tube and its fins.

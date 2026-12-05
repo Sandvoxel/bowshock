@@ -482,6 +482,31 @@ impl Lanes<'_> {
     }
 }
 
+/// Pixels the lanes travel per wheel notch when zoomed in.
+const WHEEL_LINE_PX: f32 = 48.0;
+
+/// `axis` moved `dy` px along the rocket (positive: towards the nose), stopping where the nose or the tail reaches the edge the
+/// whole-rocket `fit` puts it at, so the rocket never scrolls out of the panel.
+fn travel(axis: Axis, fit: Axis, length: f64, width: f32, dy: f32) -> Axis {
+    let ends = |a: &Axis| {
+        let (n, t) = (a.px(0.0), a.px(length));
+        (n.min(t), n.max(t))
+    };
+    let (lo, hi) = ends(&fit);
+    let (lo, hi) = (lo.min(width), hi.max(0.0));
+    let next = axis.panned(dy);
+    let (a, b) = ends(&next);
+    // The rocket's first pixel may not come below the fit's, nor its last above the fit's.
+    let fix = if a > lo {
+        lo - a
+    } else if b < hi {
+        hi - b
+    } else {
+        0.0
+    };
+    next.panned(fix)
+}
+
 /// The lanes behind a shared pointer, so the drive targets can be worked out from the same data the canvas draws.
 pub struct Shared<'a>(pub std::rc::Rc<Lanes<'a>>);
 
@@ -718,22 +743,31 @@ impl canvas::Program<Message> for Lanes<'_> {
             },
             Event::Mouse(mouse::Event::WheelScrolled { .. } | mouse::Event::PinchGesture { .. }) => {
                 let p = local.filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= bounds.width && p.y <= bounds.height)?;
-                // The wheel steps by notch (or by pixels of trackpad scroll); a pinch zooms by the gesture's own amount.
+                let fit = Axis::fit(bounds.width, self.scene.length);
+                let zoomed = axis.ppm.abs() > fit.ppm.abs() * 1.001;
+                let held = state.modifiers.unwrap_or(self.drive_modifiers);
+                // Zoomed in, the wheel (or a two-finger scroll) travels along the rocket; a pinch, or the wheel with Ctrl / ⌘, zooms.
+                // At the whole-rocket fit there is nowhere to travel, so the wheel zooms in from there.
                 let k = match event {
                     Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => crate::widgets::pinch::factor(*delta),
                     Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
-                        let y = match delta {
-                            mouse::ScrollDelta::Lines { y, .. } => *y,
-                            mouse::ScrollDelta::Pixels { y, .. } => *y / 40.0,
+                        let (y, px) = match delta {
+                            mouse::ScrollDelta::Lines { y, .. } => (*y, *y * WHEEL_LINE_PX),
+                            mouse::ScrollDelta::Pixels { y, .. } => (*y / 40.0, *y),
                         };
                         if y == 0.0 {
                             return None;
+                        }
+                        if zoomed && !held.control() && !held.logo() {
+                            let next = travel(axis, fit, self.scene.length, bounds.width, px);
+                            // The 3D view travels the same stretch of the rocket.
+                            let along = next.station(0.0) - axis.station(0.0);
+                            return Some(Action::publish(Message::Travel(Zoom::between(fit, next), along)).and_capture());
                         }
                         1.15f32.powf(y)
                     }
                     _ => return None,
                 };
-                let fit = Axis::fit(bounds.width, self.scene.length);
                 // Zoom the axis in force about the cursor; the lanes do not zoom out past the whole rocket.
                 let min = fit.ppm.abs();
                 let next = axis.zoomed(k, p.x, min, fit.ppm.abs() * MAX_ZOOM);
@@ -1381,6 +1415,21 @@ mod tests {
     use crate::build::lanes::scene::{Inputs, Marks};
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;
+
+    #[test]
+    fn zoomed_wheel_travel_moves_along_the_rocket_and_stops_at_its_ends() {
+        let (width, length) = (600.0, 1.2);
+        let fit = Axis::fit(width, length);
+        let zoomed = fit.zoomed(4.0, width / 2.0, fit.ppm.abs(), fit.ppm.abs() * MAX_ZOOM);
+        // A step towards the tail moves the view, keeping the scale.
+        let down = travel(zoomed, fit, length, width, -48.0);
+        assert!((down.x0 - (zoomed.x0 - 48.0)).abs() < 1e-3 && down.ppm == zoomed.ppm);
+        // However far it goes, the nose stops at the fit's nose edge and the tail at the fit's tail edge.
+        let top = travel(zoomed, fit, length, width, 1e6);
+        assert!((top.px(0.0) - fit.px(0.0)).abs() < 1e-3);
+        let bottom = travel(zoomed, fit, length, width, -1e6);
+        assert!((bottom.px(length) - fit.px(length)).abs() < 1e-3);
+    }
 
     /// The lanes of `rocket` as they are drawn, with the balance marks of a stable rocket.
     fn lanes(rocket: &Rocket) -> Lanes<'_> {
