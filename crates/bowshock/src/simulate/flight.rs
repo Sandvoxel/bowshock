@@ -14,6 +14,7 @@ use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, Flig
 use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::{BranchKind, DragTable, EventKind, FlightResult, Launch, SimInput, Turbulence, WindPoint};
 
+use crate::app::checks::{Checks, Id};
 use crate::app::Ctx;
 use crate::widgets::chip::Severity;
 
@@ -30,8 +31,6 @@ pub const MAX_GROUND_HIT: f64 = 6.1;
 pub const MAX_LANDING_ENERGY: f64 = 101.69;
 /// Static margin (calibers) off the rail that counts as stable.
 pub const MIN_OFF_RAIL_CAL: f64 = 1.0;
-/// How far the ejection delay may be from the optimum before the screen warns (s).
-pub const DELAY_TOLERANCE: f64 = 0.5;
 
 /// What the flight burns.
 #[derive(Debug, Clone, PartialEq)]
@@ -254,14 +253,14 @@ pub struct Run {
 impl Run {
     /// The worst thing wrong with this flight, `Ok` when nothing: unstable off the rail is an error; a slow rail exit, a hard
     /// landing or a landing outside the field is a warning.
-    pub fn severity(&self) -> Severity {
+    pub fn severity(&self, checks: &Checks) -> Severity {
         let s = &self.result.summary;
-        if s.stability_off_rail_cal < MIN_OFF_RAIL_CAL {
+        if checks.on(Id::OffRail) && s.stability_off_rail_cal < checks.value(Id::OffRail) {
             Severity::Err
-        } else if s.rail_exit_velocity < MIN_RAIL_EXIT
-            || s.ground_hit_velocity > MAX_GROUND_HIT
-            || !self.in_field()
-            || self.result.branches.iter().any(|b| b.kind == BranchKind::Body && lands_hard(b.summary.ground_hit_velocity, b.summary.landing_mass))
+        } else if (checks.on(Id::RailExit) && s.rail_exit_velocity < checks.rail_exit())
+            || (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed())
+            || (checks.on(Id::OutsideField) && !self.in_field())
+            || self.result.branches.iter().any(|b| b.kind == BranchKind::Body && checks.lands_hard(b.summary.ground_hit_velocity, b.summary.landing_mass))
         {
             Severity::Warn
         } else {
@@ -273,12 +272,6 @@ impl Run {
     pub fn in_field(&self) -> bool {
         self.result.summary.landing.0 <= self.spec.field_radius
     }
-}
-
-/// Whether a body of `mass` kg landing at `speed` m/s lands hard: faster than [`MAX_GROUND_HIT`] or with more than
-/// [`MAX_LANDING_ENERGY`] of kinetic energy.
-pub fn lands_hard(speed: f64, mass: f64) -> bool {
-    speed > MAX_GROUND_HIT || 0.5 * mass * speed * speed > MAX_LANDING_ENERGY
 }
 
 /// One flight of the list.

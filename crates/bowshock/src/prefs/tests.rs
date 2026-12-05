@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use iced::keyboard;
 
 use super::*;
+use crate::app::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
@@ -32,9 +33,9 @@ fn key(app: &mut App, key: keyboard::Key, modifiers: keyboard::Modifiers) {
 fn the_list_has_the_sections_in_order() {
     let labels: Vec<_> = Section::ALL.iter().map(|s| s.label()).collect();
     #[cfg(feature = "cfd")]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Compute", "Storage", "Experimental"]);
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental"]);
     #[cfg(not(feature = "cfd"))]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Storage"], "no Compute and no Experimental without the cfd feature");
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage"], "no Compute and no Experimental without the cfd feature");
 }
 
 #[cfg(feature = "cfd")]
@@ -42,9 +43,9 @@ fn the_list_has_the_sections_in_order() {
 fn compute_is_listed_only_while_cfd_is_on() {
     let mut ctx = Ctx::new();
     let names = |ctx: &Ctx| Section::listed(ctx).iter().map(|s| s.label()).collect::<Vec<_>>();
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Compute", "Storage", "Experimental"], "the tests start with CFD on");
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental"], "the tests start with CFD on");
     ctx.experimental_cfd = false;
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Storage", "Experimental"]);
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Storage", "Experimental"]);
 }
 
 #[cfg(feature = "cfd")]
@@ -60,6 +61,35 @@ fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
     assert!(app.ctx().cfd_enabled());
     assert!(Settings::load(Some(&file)).experimental_cfd);
     let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn the_checks_page_switches_checks_sets_thresholds_and_resets_them() {
+    let (mut app, file) = open_app("checks");
+    app.update(app::Message::Prefs(Message::Open(Section::Checks)));
+    app.update(app::Message::Prefs(Message::CheckOn(Id::Flutter, false)));
+    app.update(app::Message::Prefs(Message::CheckValue(Id::RailExit, 22.0)));
+    app.update(app::Message::Prefs(Message::CheckOn(Id::NoMotor, false)));
+    assert!(!app.ctx().checks.on(Id::Flutter) && app.ctx().checks.on(Id::NoMotor), "a locked check stays on");
+    assert_eq!(app.ctx().checks.rail_exit(), 22.0);
+    let kept = Settings::load(Some(&file)).checks;
+    assert_eq!(kept, app.ctx().checks, "every change is kept at once");
+    assert!(!kept.is_default(Id::Flutter) && !kept.is_default(Id::RailExit) && kept.is_default(Id::NoNose));
+    app.update(app::Message::Prefs(Message::CheckReset(Id::Flutter)));
+    assert!(app.ctx().checks.on(Id::Flutter) && app.ctx().checks.rail_exit() == 22.0, "one row back to its default");
+    app.update(app::Message::Prefs(Message::CheckResetAll));
+    assert!(app.ctx().checks.all_default() && Settings::load(Some(&file)).checks.all_default());
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn the_stability_link_closes_preferences_and_shows_the_rocket() {
+    let mut app = App::with_example();
+    app.update(app::Message::Prefs(Message::Open(Section::Checks)));
+    app.ctx_mut().selection = app::Selection::Part(app.ctx().doc.rocket().parts()[0].id);
+    app.update(app::Message::Prefs(Message::StabilityLimits));
+    assert!(!app.prefs().is_open());
+    assert_eq!(app.ctx().selection, app::Selection::None, "nothing selected: the Inspector shows the rocket and its limits");
 }
 
 #[test]

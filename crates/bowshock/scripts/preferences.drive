@@ -1,4 +1,4 @@
-# Edit > Preferences…: every page in dark and in light (Appearance, Editor, Units, Storage).
+# Edit > Preferences…: every page in dark and in light (Appearance, Editor, Units, Checks, Storage).
 # The settings are a user setting and the Storage page lists real folders, so make the run hermetic (the sizes below are fixtures):
 #   rm -rf /tmp/bowshock-prefs && mkdir -p /tmp/bowshock-prefs/motors /tmp/bowshock-prefs/luma
 #   for i in 1 2 3 4 5 6 7 8; do head -c 4200 /dev/urandom > /tmp/bowshock-prefs/motors/$i.motor; done
@@ -21,6 +21,16 @@ click "kg"
 screenshot units-custom-dark.png
 click "mm"
 click "g"
+click "Checks"
+screenshot checks-dark.png
+# Switch Fin flutter off and raise the rail-exit minimum: each row gains a Reset, and the page can reset them all.
+click (903, 396)
+click (790, 574)
+type "20"
+type enter
+screenshot checks-changed-dark.png
+click "Reset all to default"
+screenshot checks-reset-dark.png
 click "Storage"
 screenshot storage-dark.png
 click "Clear…"
@@ -37,6 +47,8 @@ click "Light"
 screenshot appearance-light.png
 click "Units"
 screenshot units-light.png
+click "Checks"
+screenshot checks-light.png
 click "Storage"
 screenshot storage-light.png
 click "Clear…"

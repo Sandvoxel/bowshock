@@ -13,16 +13,11 @@ use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::from_model::{self, Level, Phase, Warning};
 use bowshock_sim::{simulate, Launch};
 
-use crate::analyze::compute::FLUTTER_MIN_MARGIN;
 use crate::analyze::flutter::{stocks, FlutterAnalysis};
+use crate::app::checks::{Checks, Id};
 use crate::app::{ui, Ctx};
 use crate::units::Quantity;
 use crate::widgets::chip::Severity;
-
-/// A descent rate up to this is a comfortable landing, m/s (20 ft/s; the 15 to 20 ft/s range most club rules ask for).
-pub const DESCENT_OK: f64 = 6.1;
-/// Up to this a landing is hard but survivable, m/s (30 ft/s); beyond it the rocket is likely to break.
-pub const DESCENT_WARN: f64 = 9.1;
 
 /// One chip: a severity and the words (what, by how much, the limit).
 #[derive(Clone, Debug, PartialEq)]
@@ -59,10 +54,9 @@ pub fn fly(rocket: &Rocket, motors: &MotorDb) -> Option<Flight> {
     Some(Flight { flutter, descent_rates: flight.summary.descent_rates.clone(), optimum_delay, joints })
 }
 
-/// Within this of the optimum the delay is fine, s (the tolerance Simulate's results use before flagging a delay).
+/// Within this of the optimum the delay is fine, s: the default of the ejection-delay tolerance (Preferences > Checks), and the
+/// slack the drilling advice of [`drill`](super::drill) allows.
 pub const DELAY_OK: f64 = 0.5;
-/// Within this of the optimum a delay is a warning, s; beyond it an error.
-pub const DELAY_WARN: f64 = 3.0;
 
 /// What the ejection-delay field says about the motor of a mount: the optimum, how far off the set delay is, and the delay
 /// the motor offers that is nearest the optimum.
@@ -78,13 +72,14 @@ pub struct DelayTip {
     pub plugged_only: bool,
 }
 
-/// The tip for a motor with `delays` listed flown with `set` seconds of delay and an `optimum` burnout-to-apogee time.
-pub fn delay_tip(optimum: f64, set: f64, delays: Option<&[f64]>) -> DelayTip {
+/// The tip for a motor with `delays` listed flown with `set` seconds of delay and an `optimum` burnout-to-apogee time, judged by
+/// the delay tolerance of `checks`. With the delay check off the chip always reads `on time`.
+pub fn delay_tip(optimum: f64, set: f64, delays: Option<&[f64]>, checks: &Checks) -> DelayTip {
     let off = set - optimum;
-    let chip = if !set.is_finite() || off.abs() <= DELAY_OK {
+    let chip = if !set.is_finite() || !checks.on(Id::EjectionDelay) || off.abs() <= checks.delay_tolerance() {
         (Severity::Ok, "on time".to_string())
     } else {
-        let severity = if off.abs() <= DELAY_WARN { Severity::Warn } else { Severity::Err };
+        let severity = if off.abs() <= checks.delay_error() { Severity::Warn } else { Severity::Err };
         (severity, if off > 0.0 { format!("{off:.1} s late") } else { format!("{:.1} s early", -off) })
     };
     let nearest = delays.and_then(|d| d.iter().copied().min_by(|a, b| (a - optimum).abs().total_cmp(&(b - optimum).abs())));
@@ -92,27 +87,29 @@ pub fn delay_tip(optimum: f64, set: f64, delays: Option<&[f64]>) -> DelayTip {
 }
 
 /// What the flight says is wrong with the document, as health-list lines the status strip counts: a fin set whose flutter margin
-/// is below [`FLUTTER_MIN_MARGIN`] and an ejection delay more than [`DELAY_OK`] off the optimum (the last stage's, the one that
-/// fires at apogee). Each names the part to select. Numbers are in seconds and multiples so the text needs no units.
-pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight) -> Vec<Warning> {
+/// is below the flutter minimum and an ejection delay more than the tolerance off the optimum (the last stage's, the one that
+/// fires at apogee), each only while its check is on in `checks`. Each names the part to select. Numbers are in seconds and
+/// multiples so the text needs no units.
+pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight, checks: &Checks) -> Vec<Warning> {
     let mut out = Vec::new();
     let mut seen = Vec::new();
-    for stock in flight.flutter.iter().flat_map(|a| a.stocks.iter()) {
+    for stock in flight.flutter.iter().filter(|_| checks.on(Id::Flutter)).flat_map(|a| a.stocks.iter()) {
         if seen.contains(&stock.source) {
             continue;
         }
         seen.push(stock.source);
         let Some(group) = flight.flutter.as_ref().and_then(|a| a.for_group(stock.source)) else { continue };
         let margin = group.min_margin();
-        if !margin.is_finite() || margin >= FLUTTER_MIN_MARGIN {
+        let min = checks.flutter_min();
+        if !margin.is_finite() || margin >= min {
             continue;
         }
         let name = rocket.radial(stock.source).map_or_else(|| stock.name.clone(), |r| r.display_name());
         let (level, verb) = if margin < 1.0 { (Level::Err, "flutters") } else { (Level::Warn, "has a thin flutter margin") };
-        let message = format!("{name} {verb}: {margin:.2}\u{00D7}, below {FLUTTER_MIN_MARGIN:.2}\u{00D7}");
-        out.push(Warning { level, message, part: Some(stock.source), field: None });
+        let message = format!("{name} {verb}: {margin:.2}\u{00D7}, below {min:.2}\u{00D7}");
+        out.push(Warning { level, message, part: Some(stock.source), field: None, check: None });
     }
-    let Some(optimum) = flight.optimum_delay else { return out };
+    let Some(optimum) = flight.optimum_delay.filter(|_| checks.on(Id::EjectionDelay)) else { return out };
     let last = rocket.stages().len();
     let config = rocket.active_configuration();
     for mount in rocket.motor_mounts() {
@@ -121,7 +118,7 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight) -> Vec<Warning
         if motor.delays.is_empty() || rocket.stage_of(mount.id).unwrap_or(1) != last {
             continue;
         }
-        let (severity, label) = delay_tip(optimum, slot.delay, Some(&motor.delays)).chip;
+        let (severity, label) = delay_tip(optimum, slot.delay, Some(&motor.delays), checks).chip;
         let level = match severity {
             Severity::Err => Level::Err,
             Severity::Warn => Level::Warn,
@@ -129,7 +126,7 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight) -> Vec<Warning
         };
         let name = rocket.internal(mount.id).map_or_else(|| "Motor mount".to_string(), |p| p.display_name());
         let message = format!("{name}: ejection delay {:.1} s is {label} (optimum {optimum:.1} s)", slot.delay);
-        out.push(Warning { level, message, part: Some(mount.id), field: None });
+        out.push(Warning { level, message, part: Some(mount.id), field: None, check: None });
     }
     out
 }
@@ -137,22 +134,25 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight) -> Vec<Warning
 /// The flutter check of fin group `id`: `None` for anything that is not a fin or when there is no flight to judge against. The
 /// margin is the lowest of `V_f / V` over the whole flight up to apogee for the group's fins (each copy with its own overrides
 /// counts), the same number the Analyze screen shows for the rocket when this group governs. The message names the cause and
-/// the cheapest fix: the thickness that reaches [`FLUTTER_MIN_MARGIN`] (`V_f` grows with `t^1.5`).
+/// the cheapest fix: the thickness that reaches the flutter minimum (`V_f` grows with `t^1.5`). `None` while the flutter check is
+/// off.
 pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
+    let min = ctx.checks.flutter_min();
+    ctx.checks.on(Id::Flutter).then_some(())?;
     rocket.radial(id).filter(|r| r.kind.is_fin())?;
     let group = flight.flutter.as_ref()?.for_group(id)?;
     let worst = group.trace.worst();
     let margin = group.min_margin();
     let inputs = group.inputs()?;
     let beyond = group.warnings().into_iter().find_map(|w| if let FlutterWarning::BeyondMach(m) = w { Some(m) } else { None });
-    let needed = ui::with_unit(inputs.thickness * (FLUTTER_MIN_MARGIN / margin).powf(2.0 / 3.0), Quantity::Length, ctx.units);
+    let needed = ui::with_unit(inputs.thickness * (min / margin).powf(2.0 / 3.0), Quantity::Length, ctx.units);
     let (severity, text) = if !margin.is_finite() {
         (Severity::Ok, "No flutter".to_string())
     } else if margin < 1.0 {
         let at = ui::with_unit(worst.speed, Quantity::Velocity, ctx.units);
-        (Severity::Err, format!("Flutters at {at} (M {:.2}) · fins too thin or soft: {needed} thick for {FLUTTER_MIN_MARGIN:.2}×", worst.mach))
-    } else if margin < FLUTTER_MIN_MARGIN {
-        (Severity::Warn, format!("{margin:.2}× (min {FLUTTER_MIN_MARGIN:.2}) · fins too thin or soft: {needed} thick for {FLUTTER_MIN_MARGIN:.2}×"))
+        (Severity::Err, format!("Flutters at {at} (M {:.2}) · fins too thin or soft: {needed} thick for {min:.2}×", worst.mach))
+    } else if margin < min {
+        (Severity::Warn, format!("{margin:.2}× (min {min:.2}) · fins too thin or soft: {needed} thick for {min:.2}×"))
     } else if let Some(mach) = beyond {
         (Severity::Warn, format!("{margin:.1}× margin · reaches M {mach:.1}, beyond Martin's Mach 1.5"))
     } else {
@@ -161,17 +161,19 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     Some(Check { severity, text, row: "Flutter" })
 }
 
-/// The descent-rate check of recovery device `id`.
+/// The descent-rate check of recovery device `id`, against the landing speed limit; `None` while that check is off.
 pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
+    ctx.checks.on(Id::LandingSpeed).then_some(())?;
     let part = rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. }))?;
     let name = part.display_name();
     let (_, rate) = flight.descent_rates.iter().find(|(n, _)| *n == name)?;
     let rate_text = ui::with_unit(*rate, Quantity::Velocity, ctx.units);
-    let limit = ui::bare(DESCENT_OK, Quantity::Velocity, ctx.units);
+    let (ok, warn) = (ctx.checks.landing_speed(), ctx.checks.descent_error());
+    let limit = ui::bare(ok, Quantity::Velocity, ctx.units);
     let text = format!("{rate_text} (max {limit})");
-    let severity = if *rate <= DESCENT_OK {
+    let severity = if *rate <= ok {
         Severity::Ok
-    } else if *rate <= DESCENT_WARN {
+    } else if *rate <= warn {
         Severity::Warn
     } else {
         Severity::Err
@@ -180,8 +182,9 @@ pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
 }
 
 /// Whether recovery device `id` packs in its tube: its packed bundle must be no wider than the bore and lie within the tube's
-/// length.
+/// length. `None` while the packing check is off.
 pub fn packing(rocket: &Rocket, id: PartId, ctx: &Ctx) -> Option<Check> {
+    ctx.checks.on(Id::Packing).then_some(())?;
     let part =
         rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. }))?;
     let parent = rocket.part(part.parent)?;
@@ -355,10 +358,11 @@ mod tests {
 #[cfg(test)]
 mod delay_tests {
     use super::*;
+    use crate::app::App;
 
     #[test]
     fn the_chip_grades_how_far_the_delay_is_off() {
-        let chip = |set: f64| delay_tip(8.6, set, Some(&[6.0, 10.0, 14.0])).chip;
+        let chip = |set: f64| delay_tip(8.6, set, Some(&[6.0, 10.0, 14.0]), &Checks::default()).chip;
         assert_eq!(chip(9.0), (Severity::Ok, "on time".into()));
         assert_eq!(chip(10.0), (Severity::Warn, "1.4 s late".into()));
         assert_eq!(chip(6.0), (Severity::Warn, "2.6 s early".into()));
@@ -367,11 +371,46 @@ mod delay_tests {
     }
 
     #[test]
+    fn the_delay_tolerance_and_the_switch_decide_the_chip() {
+        let mut checks = Checks::default();
+        let chip = |checks: &Checks| delay_tip(8.6, 10.0, Some(&[6.0, 10.0, 14.0]), checks).chip.0;
+        assert_eq!(chip(&checks), Severity::Warn);
+        checks.set_value(Id::EjectionDelay, 2.0);
+        assert_eq!(chip(&checks), Severity::Ok, "1.4 s late is within a 2 s tolerance");
+        checks.set_value(Id::EjectionDelay, 0.2);
+        assert_eq!(chip(&checks), Severity::Err, "beyond six times a 0.2 s tolerance is an error");
+        checks.set_on(Id::EjectionDelay, false);
+        assert_eq!(chip(&checks), Severity::Ok);
+    }
+
+    #[test]
+    fn the_flight_issues_follow_the_checks() {
+        let app = App::with_example();
+        let ctx = app.ctx();
+        let rocket = ctx.doc.rocket();
+        let flight = fly(rocket, ctx.physics.motors()).expect("the example flies");
+        let (mut checks, text) = (Checks::default(), |i: &[Warning]| i.iter().map(|w| w.message.clone()).collect::<Vec<_>>().join(" | "));
+        let all = issues(rocket, ctx.physics.motors(), &flight, &checks);
+        assert!(text(&all).contains("flutters") && text(&all).contains("ejection delay"), "{}", text(&all));
+        checks.set_on(Id::Flutter, false);
+        assert!(!text(&issues(rocket, ctx.physics.motors(), &flight, &checks)).contains("flutter"));
+        checks.set_on(Id::EjectionDelay, false);
+        assert!(issues(rocket, ctx.physics.motors(), &flight, &checks).is_empty());
+        // The Inspector's chips go with them.
+        let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+        assert!(flutter(rocket, fins, &flight, ctx).is_some());
+        let mut app = App::with_example();
+        app.ctx_mut().set_checks(checks);
+        let ctx = app.ctx();
+        assert!(flutter(ctx.doc.rocket(), fins, &flight, ctx).is_none());
+    }
+
+    #[test]
     fn the_nearest_listed_delay_and_plugged_only_motors() {
-        assert_eq!(delay_tip(8.6, 6.0, Some(&[6.0, 10.0, 14.0])).nearest, Some(10.0));
-        assert_eq!(delay_tip(7.0, 6.0, Some(&[6.0, 10.0])).nearest, Some(6.0));
-        let plugged = delay_tip(8.6, 6.0, Some(&[]));
+        assert_eq!(delay_tip(8.6, 6.0, Some(&[6.0, 10.0, 14.0]), &Checks::default()).nearest, Some(10.0));
+        assert_eq!(delay_tip(7.0, 6.0, Some(&[6.0, 10.0]), &Checks::default()).nearest, Some(6.0));
+        let plugged = delay_tip(8.6, 6.0, Some(&[]), &Checks::default());
         assert!(plugged.plugged_only && plugged.nearest.is_none());
-        assert!(!delay_tip(8.6, 6.0, None).plugged_only);
+        assert!(!delay_tip(8.6, 6.0, None, &Checks::default()).plugged_only);
     }
 }

@@ -12,6 +12,7 @@
 //! `app::Message::Prefs`); the app intercepts every other message while it is open and Escape closes it.
 
 mod appearance;
+mod checks;
 #[cfg(feature = "cfd")]
 pub mod compute;
 mod editor;
@@ -24,6 +25,7 @@ mod units;
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Background, Element, Fill, Task, Theme, Widget};
 
+use crate::app::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::{self, ui, Ctx};
@@ -50,6 +52,8 @@ pub enum Section {
     Editor,
     /// The display unit set.
     Units,
+    /// The warnings and verdicts: which are on, and their thresholds.
+    Checks,
     /// Where solves run (listed while CFD is switched on).
     #[cfg(feature = "cfd")]
     Compute,
@@ -63,10 +67,11 @@ pub enum Section {
 impl Section {
     /// Every section of this build, in the order of the list.
     #[cfg(feature = "cfd")]
-    pub const ALL: [Section; 6] = [Section::Appearance, Section::Editor, Section::Units, Section::Compute, Section::Storage, Section::Experimental];
+    pub const ALL: [Section; 7] =
+        [Section::Appearance, Section::Editor, Section::Units, Section::Checks, Section::Compute, Section::Storage, Section::Experimental];
     /// Every section of this build, in the order of the list.
     #[cfg(not(feature = "cfd"))]
-    pub const ALL: [Section; 4] = [Section::Appearance, Section::Editor, Section::Units, Section::Storage];
+    pub const ALL: [Section; 5] = [Section::Appearance, Section::Editor, Section::Units, Section::Checks, Section::Storage];
 
     /// The sections the list shows: [`Section::Compute`] only while CFD is switched on.
     pub fn listed(ctx: &Ctx) -> Vec<Section> {
@@ -88,6 +93,7 @@ impl Section {
             Section::Appearance => "Appearance",
             Section::Editor => "Editor",
             Section::Units => "Units",
+            Section::Checks => "Checks",
             #[cfg(feature = "cfd")]
             Section::Compute => "Compute",
             Section::Storage => "Storage",
@@ -101,6 +107,7 @@ impl Section {
             Section::Appearance => "How Bowshock looks.",
             Section::Editor => "How you work in the Build screen.",
             Section::Units => "The units every length, mass, pressure and speed is shown in.",
+            Section::Checks => "Which warnings the app raises, and the thresholds they judge by.",
             #[cfg(feature = "cfd")]
             Section::Compute => "Where the CFD solve runs.",
             Section::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
@@ -134,6 +141,16 @@ pub enum Message {
     Placing(bool),
     /// Units: the unit set.
     Units(UnitSystem),
+    /// Checks: a check on or off.
+    CheckOn(Id, bool),
+    /// Checks: a threshold, SI.
+    CheckValue(Id, f64),
+    /// Checks: one check back to its default.
+    CheckReset(Id),
+    /// Checks: every check back to its default.
+    CheckResetAll,
+    /// Checks: close Preferences and show the rocket's stability limits.
+    StabilityLimits,
     /// Compute: the device local solves use.
     #[cfg(feature = "cfd")]
     Solver(LocalSolver),
@@ -216,6 +233,31 @@ impl State {
             Message::Imagery(on) => ctx.set_satellite_imagery(on),
             Message::Terrain(on) => ctx.set_terrain(on),
             Message::Units(units) => ctx.set_units(units),
+            Message::CheckOn(id, on) => {
+                let mut checks = ctx.checks.clone();
+                checks.set_on(id, on);
+                ctx.set_checks(checks);
+            }
+            Message::CheckValue(id, value) => {
+                let mut checks = ctx.checks.clone();
+                checks.set_value(id, value);
+                ctx.set_checks(checks);
+            }
+            Message::CheckReset(id) => {
+                let mut checks = ctx.checks.clone();
+                checks.reset(id);
+                ctx.set_checks(checks);
+            }
+            Message::CheckResetAll => {
+                let mut checks = ctx.checks.clone();
+                checks.reset_all();
+                ctx.set_checks(checks);
+            }
+            Message::StabilityLimits => {
+                self.open = false;
+                ctx.selection = app::Selection::None;
+                return Task::done(app::Message::Mode(app::Mode::Build));
+            }
             #[cfg(feature = "cfd")]
             Message::Solver(solver) => {
                 ctx.local_solver = solver;
@@ -246,6 +288,7 @@ impl State {
             Section::Appearance => appearance::view(ctx),
             Section::Editor => editor::view(ctx),
             Section::Units => units::view(ctx),
+            Section::Checks => checks::view(ctx),
             #[cfg(feature = "cfd")]
             Section::Compute => self.compute_page(ctx),
             Section::Storage => self.storage.view(),

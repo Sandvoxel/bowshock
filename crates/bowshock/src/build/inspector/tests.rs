@@ -285,7 +285,7 @@ fn the_delay_tip_is_the_flights_burnout_to_apogee_and_use_sets_the_nearest_liste
     let delays = motors.find(&designation).unwrap().delays.clone();
     assert!(!delays.is_empty());
     let nearest = delays.iter().copied().min_by(|a, b| (a - sim.optimum_delay).abs().total_cmp(&(b - sim.optimum_delay).abs())).unwrap();
-    let tip = super::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays));
+    let tip = super::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays), &Default::default());
     assert_eq!(tip.nearest, Some(nearest));
     fx.send(Message::Edit(Field::EjectionDelay, 0.0, false));
     fx.send(Message::UseDelay(nearest));
@@ -303,7 +303,7 @@ fn the_example_h128w_carries_thrustcurves_delays_and_the_tip_offers_8_s() {
     let delays = &motors.find("H128W").unwrap().delays;
     assert!(delays.contains(&8.0), "{delays:?}");
     let optimum = super::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
-    assert_eq!(super::health::delay_tip(optimum, 14.0, Some(delays)).nearest, Some(8.0), "optimum {optimum}");
+    assert_eq!(super::health::delay_tip(optimum, 14.0, Some(delays), &Default::default()).nearest, Some(8.0), "optimum {optimum}");
 }
 
 #[test]

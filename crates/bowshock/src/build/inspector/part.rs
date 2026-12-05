@@ -19,6 +19,7 @@ use super::health::{self, Flight};
 use super::separation;
 use super::symmetry::{linked, Link};
 use super::{Message, State};
+use crate::app::checks::Id;
 use crate::app::ui;
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
@@ -630,11 +631,14 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
         return Vec::new();
     };
     let ctx = p.form.ctx;
-    let tip = health::delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()));
+    let tip = health::delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.checks);
     let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
     let (severity, label) = tip.chip.clone();
-    let mut cells: Vec<Element<'a, Message>> =
-        vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed(), chip(severity, label).into(), Space::new().width(Fill).boxed()];
+    let mut cells: Vec<Element<'a, Message>> = vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed()];
+    if ctx.checks.on(Id::EjectionDelay) {
+        cells.push(chip(severity, label).into());
+    }
+    cells.push(Space::new().width(Fill).boxed());
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     if let Some(tool) = tool {
         let (action, warning) = suggestion(set, optimum, tool);
