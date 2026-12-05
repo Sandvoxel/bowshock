@@ -116,13 +116,32 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
         }
         return;
     }
-    match ctx.doc.load(path) {
+    let db = ctx.physics.motors();
+    match ctx.doc.load(path, |rocket| plug_delayless_motors(rocket, db)) {
         Ok(()) => {
             ctx.loaded();
             ctx.fetch_wanted = true;
             ctx.recent.push(path);
         }
         Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
+    }
+}
+
+/// Plugs the slots of `rocket` that hold a delay of 0 s in a motor whose catalogue entry lists no delays. Such a motor has no
+/// ejection charge, and only the configuration picker of earlier versions stored 0 s for it (it now stores a plugged motor), so
+/// the 0 means "plugged". A motor that lists delays keeps its 0 s, which is a delay that can be chosen.
+fn plug_delayless_motors(rocket: &mut Rocket, db: &bowshock_motors::MotorDb) {
+    let mut plug = Vec::new();
+    for config in rocket.configurations() {
+        for slot in &config.motors {
+            let delayless = slot.motor.as_ref().and_then(|m| find_motor(db, m)).is_some_and(|m| m.delays.is_empty());
+            if delayless && slot.delay == 0.0 {
+                plug.push((config.id, slot.mount));
+            }
+        }
+    }
+    for (config, mount) in plug {
+        let _ = rocket.set_motor_delay(config, mount, f64::INFINITY);
     }
 }
 
@@ -462,7 +481,9 @@ mod tests {
         let motor = db.find("H128W").expect("H128W is bundled");
         let id = r.active_config_id();
         r.set_motor(id, mount, Some(bowshock_model::MotorRef::new(motor.designation.clone(), motor.manufacturer.clone()))).unwrap();
-        r.set_motor_delay(id, mount, 14.0).unwrap();
+        // Supplied with a 10 s delay (the longest listed) and drilled to 8 s, near the flight's optimum.
+        r.set_motor_shipped(id, mount, motor.shipped_delay()).unwrap();
+        r.set_motor_delay(id, mount, 8.0).unwrap();
         // The kit's four flights (Nominal, Windy, Hot day, Bigger motor) ship with the example; a new document has only Nominal.
         r.set_flights(bowshock_model::example_flights());
         r
@@ -515,7 +536,8 @@ mod tests {
         r.move_internal(coupler, av_bay, -0.1).unwrap();
         let id = r.active_config_id();
         r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
-        r.set_motor_delay(id, mount, 14.0).unwrap();
+        r.set_motor_shipped(id, mount, Some(10.0)).unwrap();
+        r.set_motor_delay(id, mount, 8.0).unwrap();
         std::fs::write(&path, r.to_bytes()).unwrap();
         // The loose variant: the main chosen to come out of the nose joint and no cord in the main bay, so the nose comes down
         // untethered.
@@ -549,6 +571,35 @@ mod tests {
             assert!(if name == "aft" { (aft - tube_aft - 0.04).abs() < 1e-9 } else { fore < r.stations()[1] - 0.079 }, "{name}: {fore}..{aft}");
             std::fs::write(dir.join(format!("{name}.bowshock")), r.to_bytes()).unwrap();
         }
+    }
+
+    /// A saved 0 s delay in a motor that lists no delays came from the old picker and means plugged; a motor that lists delays
+    /// keeps its 0 s. Opening a file applies this and leaves the document unsaved-clean.
+    #[test]
+    fn opening_a_file_plugs_a_zero_delay_on_a_motor_with_no_delays() {
+        let mut ctx = Ctx::new();
+        let db = MotorDb::bundled();
+        let plugged_only = db.motors.iter().find(|m| m.delays.is_empty()).expect("a plugged-only motor").clone();
+        let with_delays = db.find("H128W").unwrap().clone();
+        let mut r = Rocket::default();
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
+        let mount = |r: &mut Rocket, at: f64| {
+            r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.1, motor_mount: true, overhang: 0.0 }).unwrap()
+        };
+        let (a, b) = (mount(&mut r, 0.1), mount(&mut r, 0.3));
+        let id = r.active_config_id();
+        for (m, motor) in [(a, &plugged_only), (b, &with_delays)] {
+            r.set_motor(id, m, Some(bowshock_model::MotorRef::new(motor.designation.clone(), motor.manufacturer.clone()))).unwrap();
+            r.set_motor_delay(id, m, 0.0).unwrap();
+        }
+        let path = std::env::temp_dir().join(format!("bowshock-plug-{}.bowshock", std::process::id()));
+        std::fs::write(&path, r.to_bytes()).unwrap();
+        open(&mut ctx, &path);
+        std::fs::remove_file(&path).ok();
+        let slot = |m| ctx.doc.rocket().active_configuration().slot(m).unwrap().delay;
+        assert!(slot(a).is_infinite(), "no delays listed: the 0 s was the old picker's, so plugged");
+        assert_eq!(slot(b), 0.0, "a motor that lists delays keeps its 0 s");
+        assert!(!ctx.doc.is_dirty());
     }
 
     /// Keeps `assets/examples/hpr_l1_cert.bowshock` in step with [`build_example`] and the model's save format. Regenerate it
@@ -647,6 +698,9 @@ mod tests {
         for (mount, name) in [(upper, "H128W"), (lower, "I284W")] {
             let motor = db.find(name).expect("bundled");
             r.set_motor(id, mount, Some(bowshock_model::MotorRef::new(motor.designation.clone(), motor.manufacturer.clone()))).unwrap();
+            // Supplied with the longest listed delay; the sustainer's is drilled to 8 s, the booster's charge is left at its 10 s.
+            r.set_motor_shipped(id, mount, motor.shipped_delay()).unwrap();
+            r.set_motor_delay(id, mount, if name == "H128W" { 8.0 } else { 10.0 }).unwrap();
         }
         r.set_flights(bowshock_model::example_flights().into_iter().take(3).collect());
         r

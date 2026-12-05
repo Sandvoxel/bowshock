@@ -89,7 +89,10 @@ fn the_flights_flutter_and_ejection_delay_findings_are_issues_with_a_cause_part(
     let fins = app.ctx().doc.rocket().radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
     assert_eq!(flutter.part, Some(fins));
     assert!(!app.ctx().physics.warnings().iter().any(|w| w.message.contains("flutter")), "the health list the inspector reads is unchanged");
-    // The example's 14 s delay is far from the flight's burnout-to-apogee time: flagged on its mount.
+    // A 14 s delay is far from the flight's burnout-to-apogee time (the example's 8 s is not): flagged on its mount.
+    let mount = app.ctx().doc.rocket().motor_mounts()[0].id;
+    let _ = app.ctx_mut().doc.edit("Set ejection delay", |r| r.set_motor_delay(r.active_config_id(), mount, 14.0).is_ok());
+    app.sync();
     let delay = app.ctx().physics.issues().find(|w| w.message.contains("ejection delay")).cloned().expect("a delay off its optimum");
     assert!(matches!(app.ctx().doc.rocket().kind_of(delay.part.unwrap()), Some(bowshock_model::PartRef::Internal(p)) if p.kind.is_motor_mount()));
 }

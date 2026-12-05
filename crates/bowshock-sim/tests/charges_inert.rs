@@ -40,7 +40,8 @@ fn dual_deploy() -> (Rocket, PartId, PartId) {
     assert!(r.set_device_joint(main, JointChoice::Joint(av_bay)));
     let id = r.active_config_id();
     r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
-    r.set_motor_delay(id, mount, 14.0).unwrap();
+    r.set_motor_shipped(id, mount, Some(10.0)).unwrap();
+    r.set_motor_delay(id, mount, 8.0).unwrap();
     (r, main_bay, av_bay)
 }
 

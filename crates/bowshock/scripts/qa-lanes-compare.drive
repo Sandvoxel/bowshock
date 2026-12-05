@@ -3,7 +3,7 @@
 viewport 1280x800
 scale 1
 move (640, 400)
-click lane "H128W-14"
+click lane "H128W-8"
 click "Duplicate current"
 click (500, 400)
 click lane "Motor mount"

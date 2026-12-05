@@ -337,7 +337,7 @@ fn flights_are_saved_with_the_file_and_loaded_back_without_results() {
     assert!(saved.flights().iter().any(|f| f.name == "Hot day"));
 
     let mut fresh = App::new();
-    fresh.ctx_mut().doc.load(&path).expect("loads");
+    fresh.ctx_mut().doc.load(&path, |_| {}).expect("loads");
     let _ = std::fs::remove_file(&path);
     let mut loaded = State::new();
     loaded.sync(fresh.ctx(), true);
@@ -551,7 +551,7 @@ fn the_layout_is_saved_with_the_file_and_loaded_back() {
     assert!(saved.plot_layout().panels.iter().any(|p| p.sources.iter().any(|s| s == "cp_station")));
 
     let mut fresh = App::new();
-    fresh.ctx_mut().doc.load(&path).expect("loads");
+    fresh.ctx_mut().doc.load(&path, |_| {}).expect("loads");
     let _ = std::fs::remove_file(&path);
     let mut loaded = State::new();
     loaded.sync(fresh.ctx(), true);
@@ -1236,7 +1236,9 @@ fn the_replay_opens_at_its_own_time_and_steps_finely_and_by_event() {
     assert!((state.replay.t - 4.1).abs() < 1e-9);
     let apogee = state.flights[0].run.as_ref().unwrap().result.summary.time_to_apogee;
     state.update(Message::Replay(ReplayMsg::Event(true)), app.ctx_mut());
-    assert!((state.replay.t - apogee).abs() < 1e-6, "{} vs apogee {apogee}", state.replay.t);
+    // The next event after 4.1 s (the ejection charge, 8 s after burnout, then the apogee).
+    let events: Vec<f64> = state.flights[0].run.as_ref().unwrap().result.trajectory.events.iter().map(|e| e.t).collect();
+    assert!(events.iter().any(|t| (state.replay.t - t).abs() < 1e-6) && state.replay.t > 4.1 && state.replay.t <= apogee + 1e-6, "{} vs apogee {apogee}", state.replay.t);
     state.update(Message::Replay(ReplayMsg::Event(false)), app.ctx_mut());
     assert!(state.replay.t < apogee && state.replay.t > 0.0, "the burnout before it");
     let home = key(&state, app.ctx(), Named::Home, false).expect("home");

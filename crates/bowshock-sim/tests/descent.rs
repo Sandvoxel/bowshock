@@ -53,7 +53,8 @@ fn dual_deploy(tether_nose: bool) -> (Rocket, [PartId; 5]) {
     }
     let id = r.active_config_id();
     r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
-    r.set_motor_delay(id, mount, 14.0).unwrap();
+    r.set_motor_shipped(id, mount, Some(10.0)).unwrap();
+    r.set_motor_delay(id, mount, 8.0).unwrap();
     (r, [nose, main_bay, av_bay, booster, mount])
 }
 
@@ -226,8 +227,8 @@ fn the_dispersion_study_varies_the_canopy_and_the_deployment_altitude() {
     let nominal = simulate(&input);
     let sigma = Dispersion { canopy_cda: 0.1, ..Dispersion::default() };
     let study = monte_carlo(&input, 400, &sigma);
-    // Only the canopy varies: the apogee does not, and the landing spreads along the wind (it blows towards the south).
-    assert!(study.stats.apogee_std < 1e-6, "{}", study.stats.apogee_std);
+    // Only the canopy varies: the apogee hardly does (the 8 s charge opens it a moment before the apogee), and the landing spreads along the wind (it blows towards the south).
+    assert!(study.stats.apogee_std < 1e-4, "{}", study.stats.apogee_std);
     // The time under the canopy is ~ sqrt(CdA) / rate: sigma_t / t = sigma_CdA / 2, and the drift of the descent (from the apogee
     // to the ground, wind x time, the climb's own offset left out) spreads by that fraction.
     let t_apogee = nominal.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).unwrap().t;

@@ -351,9 +351,11 @@ impl Document {
         self.replace(Rocket::default(), None);
     }
 
-    /// Opens the file at `path`, replacing the document. On failure the document is untouched.
-    pub fn load(&mut self, path: &Path) -> Result<(), DocError> {
-        let opened = Document::open(path)?;
+    /// Opens the file at `path`, replacing the document, after `fix` has brought the rocket up to date (what an older version
+    /// stored differently; it is not an edit, so the document is clean and has no history). On failure the document is untouched.
+    pub fn load(&mut self, path: &Path, fix: impl FnOnce(&mut Rocket)) -> Result<(), DocError> {
+        let mut opened = Document::open(path)?;
+        fix(&mut opened.rocket);
         self.replace(opened.rocket, opened.path);
         Ok(())
     }
@@ -541,7 +543,7 @@ mod tests {
         assert_eq!(doc.title(), "rocket");
 
         let mut other = Document::default();
-        other.load(&dir.join("rocket.bowshock")).unwrap();
+        other.load(&dir.join("rocket.bowshock"), |_| {}).unwrap();
         assert_eq!(other.rocket(), doc.rocket());
         assert!(!other.is_dirty() && !other.can_undo());
 
@@ -555,7 +557,7 @@ mod tests {
         assert!(!other.is_dirty());
         // Plain text (including the old JSON format) is refused with the plain message.
         std::fs::write(dir.join("bad.bowshock"), "{\"format_version\":2}").unwrap();
-        let refused = other.load(&dir.join("bad.bowshock"));
+        let refused = other.load(&dir.join("bad.bowshock"), |_| {});
         assert!(matches!(refused, Err(DocError::Format(FormatError::NotBowshock))));
         assert_eq!(refused.unwrap_err().to_string(), "Not a Bowshock document");
         assert_eq!(other.rocket().parts()[1].kind.length(), 0.6);

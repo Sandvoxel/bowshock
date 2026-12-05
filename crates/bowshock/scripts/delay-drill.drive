@@ -1,6 +1,6 @@
 # Delay drilling in the motor mount inspector: `BOWSHOCK_ASSEMBLIES_DIR=$(mktemp -d) cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/delay-drill.drive out/delay-drill`
-# The example's H128W has a 14 s delay, which the database does not list (4 to 10 s, drilled with the RMS tool): the inspector
-# says so, then the supplied delay is set to the 14 s motor in hand and the suggestion is applied.
+# The example's H128W is supplied with a 10 s delay (the longest the database lists, 4 to 10 s) and drilled to 8 s with the RMS
+# tool: the inspector shows the 8 s it fires at, the tool and the supplied delay; the stepper walks the tool's stops.
 # (Layout-dependent clicks: the Inspector has no per-field drive targets; re-check the PNGs if the Motor and ejection rows move.)
 viewport 1280x1100
 scale 1
@@ -9,15 +9,7 @@ screenshot mount.png
 # The Motor and ejection disclosure (closed until asked for) holds every delay row.
 click (1050, 335)
 screenshot open.png
-# Shipped delay: the 14 s motor. Drill off is 0 and the suggestion is a cut of that motor.
-click (1160, 437)
-type "14"
-type enter
-screenshot shipped.png
-# Apply: the cut closest to the optimum (never more than half a second late): 6 s off, firing at 8 s.
-click (1252, 543)
-screenshot applied.png
-# The stepper walks the tool's stops: one step back toward the supplied delay is 4 s off, firing at 10 s.
+# The stepper walks the tool's stops: one step back toward the supplied delay is 0 s off, firing at 10 s (1.6 s late).
 click (1107, 471)
 screenshot stepped.png
 # Simulate no longer repeats the delay in Conditions (the mount owns it): the flight is ready to run at the drilled delay.
