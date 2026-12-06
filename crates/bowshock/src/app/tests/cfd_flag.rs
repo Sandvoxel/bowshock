@@ -2,9 +2,9 @@
 
 use super::*;
 #[cfg(feature = "cfd")]
-use crate::analyze::Message as Analyze;
+use bowshock_analyze::analyze::Message as Analyze;
 #[cfg(feature = "cfd")]
-use crate::app::aero::Method;
+use bowshock_app_core::aero::Method;
 use crate::app::Mode;
 
 fn analyze_app(cfd: bool) -> App {

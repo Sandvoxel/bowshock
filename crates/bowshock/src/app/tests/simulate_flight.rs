@@ -1,5 +1,5 @@
 use super::App;
-use crate::app::flight::{drag_note, Spec};
+use bowshock_app_core::flight::{drag_note, Spec};
 use bowshock_model::DragSource;
 
 #[test]

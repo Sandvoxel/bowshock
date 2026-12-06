@@ -31,10 +31,10 @@ mod tests {
         assert_eq!(check.severity, Severity::Err, "{}", check.text);
         assert!(check.text.starts_with("Flutters at") && check.text.contains("thick for 1.25×"), "{}", check.text);
         // The Analyze screen's number is the same: one fin group, one margin.
-        let (jobs, _) = crate::app::aero::jobs(rocket, ctx.physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
-        let out = crate::app::aero::compute(&crate::app::aero::Request {
-            analysis: crate::app::aero::Analysis::Flutter,
-            method: crate::app::aero::Method::Extended,
+        let (jobs, _) = bowshock_app_core::aero::jobs(rocket, ctx.physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
+        let out = bowshock_app_core::aero::compute(&bowshock_app_core::aero::Request {
+            analysis: bowshock_app_core::aero::Analysis::Flutter,
+            method: bowshock_app_core::aero::Method::Extended,
             conditions: Default::default(),
             jobs,
             bands: Default::default(),
@@ -43,7 +43,7 @@ mod tests {
             #[cfg(feature = "cfd")]
             drag_tables: Vec::new(),
         });
-        let crate::app::aero::Data::Flutter(Some(on_screen)) = &out.runs[0].data else { panic!("the example has fins") };
+        let bowshock_app_core::aero::Data::Flutter(Some(on_screen)) = &out.runs[0].data else { panic!("the example has fins") };
         assert_eq!(on_screen.min_margin(), flight.flutter.as_ref().unwrap().min_margin());
         // The fix the message names works: fins 5 mm thick.
         let mut thicker = rocket.clone();

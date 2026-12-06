@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::App;
-use crate::app::flight::MotorChoice;
+use bowshock_app_core::flight::MotorChoice;
 use bowshock_simulate::simulate::flight::{self, Flight};
 use crate::app::Ctx;
-use crate::app::flight::{FlightId, Spec};
+use bowshock_app_core::flight::{FlightId, Spec};
 use bowshock_simulate::simulate::layout::{self, Preset};
 use bowshock_simulate::simulate::picker::Mode;
 use bowshock_simulate::simulate::{ejection, forecast, format, imagery, left, results, sites, terrain, CentreView, Done, Edit, LayoutEdit, Message, State};
@@ -22,7 +22,7 @@ fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
     let _task = state.launch(id, ctx);
     let f = state.flight(id).unwrap();
     let (ticket, spec) = (f.ticket, f.spec.clone());
-    let (input, delay) = crate::app::flight::prepare(ctx, &spec).expect("the example flies");
+    let (input, delay) = bowshock_app_core::flight::prepare(ctx, &spec).expect("the example flies");
     let started = Instant::now();
     let result = Arc::new(bowshock_sim::simulate(&input));
     let revision = state.stamp(ctx, &spec);
@@ -51,7 +51,7 @@ fn run_report_fills_as_flights_land() {
     for (n, id) in ids.iter().enumerate() {
         let f = state.flight(*id).unwrap();
         let (ticket, spec) = (f.ticket, f.spec.clone());
-        let (input, delay) = crate::app::flight::prepare(app.ctx(), &spec).expect("the example flies");
+        let (input, delay) = bowshock_app_core::flight::prepare(app.ctx(), &spec).expect("the example flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         let revision = state.stamp(app.ctx(), &spec);
         let done = Done { flight: *id, ticket, spec, revision, flat_ground: false, delay, dt: input.dt, outcome: Ok((result, Duration::ZERO)) };
@@ -185,7 +185,7 @@ fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
     let old = state.flight(id).unwrap().ticket;
     let _ = state.launch(id, app.ctx());
     let spec = state.flight(id).unwrap().spec.clone();
-    let (input, delay) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, delay) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     let late = Done {
         flight: id,
         ticket: old,
@@ -786,7 +786,7 @@ fn a_launch_site_is_one_step_and_the_location_and_wind_profile_fly() {
     state.update(Message::CoordCommit, app.ctx_mut());
     assert_eq!(spec(&state).location, Some(bowshock_model::Location { latitude: 45.5, longitude: 0.0 }));
     assert_eq!(app.ctx().doc.undo_label(), Some("Set launch location"));
-    let launch = crate::app::flight::launch_of(&spec(&state));
+    let launch = bowshock_app_core::flight::launch_of(&spec(&state));
     assert!((launch.latitude.unwrap() - 45.5f64.to_radians()).abs() < 1e-12);
     state.update(Message::CoordInput(false, " ".into()), app.ctx_mut());
     state.update(Message::CoordCommit, app.ctx_mut());
@@ -798,7 +798,7 @@ fn a_launch_site_is_one_step_and_the_location_and_wind_profile_fly() {
     assert_eq!(app.ctx().doc.undo_label(), Some("Set wind profile"));
     let stored = &app.ctx().doc.rocket().flights().iter().find(|f| f.id == nominal).unwrap().conditions.wind_levels;
     assert_eq!(stored.iter().map(|l| l.altitude).collect::<Vec<_>>(), [300.0, 1000.0]);
-    assert_eq!(crate::app::flight::launch_of(&spec(&state)).wind_levels.len(), 2);
+    assert_eq!(bowshock_app_core::flight::launch_of(&spec(&state)).wind_levels.len(), 2);
 }
 
 #[test]
@@ -886,7 +886,7 @@ fn cfd_table(geometry: u64) -> bowshock_model::CfdTable {
 fn current_geometry(app: &App) -> u64 {
     let rocket = app.ctx().doc.rocket();
     let v = bowshock_sim::from_model::vehicle(rocket, app.ctx().physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
-    crate::app::cfd_plan::plan(rocket, &v, app.ctx().units).unwrap().geometry
+    bowshock_app_core::cfd_plan::plan(rocket, &v, app.ctx().units).unwrap().geometry
 }
 
 #[cfg(feature = "cfd")]
@@ -894,7 +894,7 @@ fn current_geometry(app: &App) -> u64 {
 fn current_jet(app: &App) -> bowshock_model::CfdJet {
     let rocket = app.ctx().doc.rocket();
     let v = bowshock_sim::from_model::vehicle(rocket, app.ctx().physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
-    crate::app::cfd_plan::plan(rocket, &v, app.ctx().units).unwrap().jet().expect("the example has a motor")
+    bowshock_app_core::cfd_plan::plan(rocket, &v, app.ctx().units).unwrap().jet().expect("the example has a motor")
 }
 
 #[cfg(feature = "cfd")]
@@ -905,25 +905,25 @@ fn the_cfd_drag_source_attaches_a_matching_table_and_says_why_it_cannot() {
     state.update(Message::Edit(Edit::Drag(bowshock_model::DragSource::CfdTable)), app.ctx_mut());
     let spec = state.selected_flight().spec.clone();
 
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert!(input.drag_tables.iter().all(Option::is_none));
-    assert!(crate::app::flight::drag_note(app.ctx(), &spec).unwrap().contains("No CFD table"));
+    assert!(bowshock_app_core::flight::drag_note(app.ctx(), &spec).unwrap().contains("No CFD table"));
 
     let geometry = current_geometry(&app);
     assert!(app.ctx_mut().doc.store_cfd_table(cfd_table(geometry ^ 1)));
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert!(input.drag_tables.iter().all(Option::is_none), "another geometry is not used");
-    assert!(crate::app::flight::drag_note(app.ctx(), &spec).unwrap().contains("stale"));
+    assert!(bowshock_app_core::flight::drag_note(app.ctx(), &spec).unwrap().contains("stale"));
 
     assert!(app.ctx_mut().doc.store_cfd_table(cfd_table(geometry)));
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert_eq!(input.drag_tables[0].as_ref().map(|t| t.points.len()), Some(3));
     // the solved jet is opt-in (DESIGN3D item 58): by default the flight keeps the exit-area correction and says nothing about a jet
     assert!(!app.ctx().physics.solved_jet, "off by default");
-    assert_eq!(crate::app::flight::drag_note(app.ctx(), &spec), None);
+    assert_eq!(bowshock_app_core::flight::drag_note(app.ctx(), &spec), None);
     app.ctx_mut().physics.solved_jet = true;
     assert!(
-        crate::app::flight::drag_note(app.ctx(), &spec).unwrap().contains("no solved jet"),
+        bowshock_app_core::flight::drag_note(app.ctx(), &spec).unwrap().contains("no solved jet"),
         "asked for, a table without a power-on part says the exit area is taken out"
     );
 
@@ -938,19 +938,19 @@ fn the_cfd_drag_source_attaches_a_matching_table_and_says_why_it_cannot() {
     let jet = current_jet(&app);
     let other = bowshock_model::CfdJet { exit_diameter: 1.1 * jet.exit_diameter, ..jet };
     assert!(app.ctx_mut().doc.store_cfd_table(bowshock_model::CfdTable { power_on: Some(Box::new(power(other))), ..cfd_table(geometry) }));
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert!(input.drag_tables[0].as_ref().unwrap().power_on.is_empty(), "another motor's jet is not used");
     assert!(app.ctx_mut().doc.store_cfd_table(bowshock_model::CfdTable { power_on: Some(Box::new(power(jet))), ..cfd_table(geometry) }));
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert_eq!(input.drag_tables[0].as_ref().map(|t| t.power_on.len()), Some(1));
-    assert_eq!(crate::app::flight::drag_note(app.ctx(), &spec), None);
+    assert_eq!(bowshock_app_core::flight::drag_note(app.ctx(), &spec), None);
     // not asked for, the same table's power-on part is not flown
     app.ctx_mut().physics.solved_jet = false;
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     assert!(input.drag_tables[0].as_ref().unwrap().power_on.is_empty(), "the solved jet is opt-in");
 
     let extended = Spec { drag: bowshock_model::DragSource::Extended, ..spec };
-    assert!(crate::app::flight::prepare(app.ctx(), &extended).unwrap().0.drag_tables.is_empty());
+    assert!(bowshock_app_core::flight::prepare(app.ctx(), &extended).unwrap().0.drag_tables.is_empty());
 }
 
 #[cfg(feature = "cfd")]
@@ -1017,7 +1017,7 @@ fn a_cant_typed_in_the_inspector_is_one_undo_step_and_the_next_flight_spins_cloc
     // The result that was on show is out of date, and the next flight carries the cant into the simulation as a positive roll.
     assert!(named(&state, "Nominal").is_stale(state.stamp(app.ctx(), &named(&state, "Nominal").spec)));
     let spec = named(&state, "Nominal").spec.clone();
-    let (input, _) = crate::app::flight::prepare(app.ctx(), &spec).expect("flies");
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).expect("flies");
     assert!(input.vehicle.fin_sets.iter().all(|f| (f.cant - 3.0_f64.to_radians()).abs() < 1e-12), "{:?}", input.vehicle.fin_sets);
     let (max, summary) = nominal_spin(&app);
     // A 3 inch rocket on an H128W with 3 degrees of cant turns at about 20 turns a second at burnout: over a thousand rpm,
@@ -1334,7 +1334,7 @@ fn flights_land_on_the_sites_terrain_once_it_has_arrived() {
     assert!(!waiting && terrain.as_ref().is_some_and(|t| t.id() == slope.id()));
 
     // Flown again it lands on the slope.
-    let (mut input, _) = crate::app::flight::prepare(app.ctx(), &spec).unwrap();
+    let (mut input, _) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
     input.terrain = terrain;
     let result = bowshock_sim::simulate(&input);
     let last = result.trajectory.samples.last().unwrap();

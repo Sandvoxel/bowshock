@@ -1,5 +1,5 @@
-use crate::analyze::optimize::{self, Event};
-use crate::analyze::optimize_view::{End, Msg, State};
+use bowshock_analyze::analyze::optimize::{self, Event};
+use bowshock_analyze::analyze::optimize_view::{End, Msg, State};
 use crate::app::worker;
 use crate::app::{App, Message as AppMessage};
 

@@ -1,5 +1,5 @@
 //! The inspector's inline health chips: the checks specific to the selected part (design/components/WarningChip). Fin flutter
-//! (Martin, NACA TN 4197, through [`crate::app::flutter`]: the same margin the Analyze screen shows), parachute descent rate, whether
+//! (Martin, NACA TN 4197, through [`bowshock_app_core::flutter`]: the same margin the Analyze screen shows), parachute descent rate, whether
 //! a recovery device packs in its tube, and whether the motor fits its mount. A check is plain data ([`Check`]) so it can be
 //! tested; the view turns it into a chip.
 //!
