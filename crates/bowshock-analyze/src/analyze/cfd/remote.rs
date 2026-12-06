@@ -47,7 +47,6 @@ pub(super) struct Session {
     pub label: String,
 }
 
-
 /// Opens the session of machine `index`, called `name`, at `host`: sends [`Event::Machine`] for each step of the set-up and once
 /// connected. Blocks (the first connection to a computer that has no worker builds one, minutes).
 #[cfg(feature = "cfd")]
@@ -101,4 +100,3 @@ impl Session {
         Err(Failed::Message(format!("Remote GPU {}: this build has no remote compute", self.label)))
     }
 }
-

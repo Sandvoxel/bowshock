@@ -21,12 +21,12 @@ use iced::{keyboard, Element, Task};
 use bowshock_app_core::aero::{self, Analysis, Conditions, FinishChoice, Method};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::{Action, Ctx, Mode, Request};
+#[cfg(feature = "cfd")]
+use bowshock_model::CfdGrid;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
 use bowshock_ui::widgets::plot::{PlotMessage, PlotState};
-#[cfg(feature = "cfd")]
-use bowshock_model::CfdGrid;
 
 #[cfg(feature = "cfd")]
 pub mod cfd;

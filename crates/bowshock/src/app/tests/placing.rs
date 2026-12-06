@@ -1,11 +1,11 @@
 //! Placing a carried part: the free ghost, snapping by the part's ends, click to place, and the parts bin as a way to delete.
 
-use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
 use crate::app::Mode;
-use bowshock_build::viewport::assembly::{self, End};
 use bowshock_app_core::render::scene::GHOST;
 use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
+use bowshock_build::build::{BuildCtx, BuildRef};
+use bowshock_build::viewport::assembly::{self, End};
 use bowshock_model::{Dim, InternalKind};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
@@ -614,7 +614,11 @@ fn the_avionics_bay_needs_a_body_tube() {
     let mut app = App::new();
     // An empty rocket has nowhere to put it at all.
     assert!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).is_some());
-    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::place(
+        &mut BuildCtx::new(&mut app.ctx, &mut app.drag),
+        0,
+        PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 },
+    );
     assert_eq!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).as_deref(), Some(parts_bin::items::BAY_NEEDS_TUBE));
 }
 

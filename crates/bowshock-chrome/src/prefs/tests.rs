@@ -135,4 +135,3 @@ fn every_entry_draws_in_the_results() {
         assert!(state.view_for_test(&ctx));
     }
 }
-

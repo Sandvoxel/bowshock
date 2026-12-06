@@ -10,15 +10,15 @@ use std::time::Instant;
 use iced::widget::{button, column, container, popover, responsive, row, scrollable, text, tooltip, Space};
 use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
-use bowshock_app_core::aero::{Analysis, FinishChoice, Method, Output};
 use super::import::Source;
 use super::plots::Built;
 use super::readout::{Row, Tag};
 use super::{MachField, Message, State};
+use bowshock_app_core::aero::{Analysis, FinishChoice, Method, Output};
 use bowshock_app_core::Ctx;
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{BIN_W, CONTROL_H, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::accordion;
 use bowshock_ui::widgets::button::{button as push, Weight};

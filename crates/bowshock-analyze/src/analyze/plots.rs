@@ -8,9 +8,9 @@
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
-use bowshock_app_core::aero::{Analysis, Data, Output, Run};
 use super::overlay::{Field, Overlay};
 use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
+use bowshock_app_core::aero::{Analysis, Data, Output, Run};
 use bowshock_ui::units::{Quantity, Unit, UnitSystem};
 use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint};
 use bowshock_ui::widgets::plot::{Axis, EventMark, EventRole, HLine, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks};
@@ -453,9 +453,9 @@ fn dispersion(out: &Output, units: UnitSystem) -> (PlotGroup, GroundTrack) {
 
 #[cfg(test)]
 mod tests {
-    use bowshock_app_core::aero::{compute, jobs, Conditions, Method, Request};
     use super::super::overlay::Sample;
     use super::*;
+    use bowshock_app_core::aero::{compute, jobs, Conditions, Method, Request};
     use bowshock_model::Rocket;
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;

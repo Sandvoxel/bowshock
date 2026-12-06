@@ -3,8 +3,8 @@
 
 use bowshock_model::ConfigId;
 
-use bowshock_app_core::aero::{Analysis, Data, Output};
 use super::readout::active_run;
+use bowshock_app_core::aero::{Analysis, Data, Output};
 
 /// One point of a comparison curve; fields the source does not have are `None`.
 #[derive(Debug, Clone, Copy, PartialEq)]

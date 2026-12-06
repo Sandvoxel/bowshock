@@ -37,13 +37,13 @@ use iced::widget::{canvas as canvas_widget, container, stack};
 use iced::{keyboard, Element, Fill, Point, Size, Task, Widget};
 
 use super::rail;
+use crate::build::parts_bin::items;
 use crate::drag;
+use crate::viewport;
+use crate::viewport::pick::{Pick, SurfaceTarget};
 use bowshock_app_core::physics::BALANCE_MACH;
 use bowshock_app_core::symmetry::Rejoin;
 use bowshock_app_core::{Action, Ctx, Request, Selection};
-use crate::build::parts_bin::items;
-use crate::viewport;
-use crate::viewport::pick::{Pick, SurfaceTarget};
 use bowshock_ui::widgets::target;
 use canvas::{Carry, Lanes};
 pub use edit::End;

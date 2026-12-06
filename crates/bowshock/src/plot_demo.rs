@@ -17,12 +17,12 @@
 use iced::widget::{column, container, row, text};
 use iced::{Element, Length, Widget};
 
-use bowshock_ui::widgets::plot::{
-    header, legend, Axis, EventMark, EventRole, HLine, LabelAt, LineStyle, Panel, Phase, PlotGroup, PlotMessage, PlotState, PlotView, Series, SeriesColor, Tag,
-};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens;
 use bowshock_ui::widgets::ground_track::{GroundMessage, GroundTrack, GroundTrackView, Track, TrackPoint, Wind};
+use bowshock_ui::widgets::plot::{
+    header, legend, Axis, EventMark, EventRole, HLine, LabelAt, LineStyle, Panel, Phase, PlotGroup, PlotMessage, PlotState, PlotView, Series, SeriesColor, Tag,
+};
 
 const G: f64 = 9.81;
 
@@ -476,8 +476,9 @@ impl Demo {
     /// The switcher above the active section.
     pub fn view(&self) -> Element<'_, DemoMessage> {
         let options = Section::ALL.map(|s| (s, s.label()));
-        let switcher =
-            container(bowshock_ui::widgets::segmented::segmented(&options, self.section, DemoMessage::Section)).height(tokens::CONTROL_H).align_left(Length::Shrink);
+        let switcher = container(bowshock_ui::widgets::segmented::segmented(&options, self.section, DemoMessage::Section))
+            .height(tokens::CONTROL_H)
+            .align_left(Length::Shrink);
         column![switcher, self.show.view(self.section).map(DemoMessage::Show)].spacing(tokens::SPACE_3).height(Length::Fill).boxed()
     }
 

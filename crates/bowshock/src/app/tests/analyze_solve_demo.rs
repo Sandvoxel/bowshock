@@ -2,13 +2,13 @@
 // solve, the script's events go in as the worker's would, and what the app and the document hold afterwards is what the user
 // would have. Nothing runs a solver.
 
+use crate::app::{App, Message as AppMessage, Mode};
 use bowshock_analyze::analyze::cfd::{self, Event, Job};
 use bowshock_analyze::analyze::solve::{MachineState, Tracker};
-use bowshock_core as solver;
 use bowshock_analyze::analyze::solve_demo::*;
 use bowshock_analyze::analyze::{solve_view, Message};
 use bowshock_app_core::aero::Method;
-use crate::app::{App, Message as AppMessage, Mode};
+use bowshock_core as solver;
 
 /// The Analyze screen with the CFD table method chosen and `scripts` queued: the drag solve has started (scripted).
 fn app_with(scripts: &[Demo]) -> (App, u64) {
@@ -466,7 +466,10 @@ fn the_3d_demos_show_a_finned_field_live_at_an_angle_node_and_two_angles_per_sta
     press(&mut app, Message::Flow(flow_view::Msg::Open(true)));
     press(&mut app, Message::Flow(flow_view::Msg::Pick(mach)));
     let flow = &app.analyze().flow;
-    assert_eq!((flow.alphas.clone(), flow.selected_alpha), (bowshock_app_core::cfd_plan::LIFT_ALPHAS.to_vec(), Some(bowshock_app_core::cfd_plan::LIFT_ALPHAS[0])));
+    assert_eq!(
+        (flow.alphas.clone(), flow.selected_alpha),
+        (bowshock_app_core::cfd_plan::LIFT_ALPHAS.to_vec(), Some(bowshock_app_core::cfd_plan::LIFT_ALPHAS[0]))
+    );
     assert!(flow.caption().contains(&format!("α {:.1}°", bowshock_app_core::cfd_plan::LIFT_ALPHAS[0])), "{}", flow.caption());
 }
 
@@ -527,13 +530,7 @@ fn a_real_solve_through_the_app_ends_with_its_table_and_fields_in_the_store() {
     }
     let flow = &app.analyze().flow;
     let picture = flow.scene.picture().expect("the 3D scene shows the real field");
-    println!(
-        "REAL field {} cells, {} wall faces, {} tiles, caption {}",
-        picture.field.cells(),
-        picture.field.walls.len(),
-        picture.tiles.len(),
-        flow.caption()
-    );
+    println!("REAL field {} cells, {} wall faces, {} tiles, caption {}", picture.field.cells(), picture.field.walls.len(), picture.tiles.len(), flow.caption());
     assert!(picture.field.cells() > 100_000 && !picture.field.fin_theta.is_empty() && picture.field.iteration > 100);
 }
 
@@ -572,13 +569,7 @@ fn a_real_finless_3d_engine_table_through_the_app_has_wedge_fields() {
     assert!(table.lift.is_some(), "the angles are in the table");
     let store = &app.analyze().cfd.fields;
     let drag_field = store.get(&table, table.points[table.points.len() / 2].mach, 0.0).expect("a wedge field at a drag node").clone();
-    println!(
-        "ENGINE3D drag field: {} cells, symmetry {:?}, caption M {} a {}",
-        drag_field.cells(),
-        drag_field.symmetry,
-        drag_field.mach,
-        drag_field.alpha_deg
-    );
+    println!("ENGINE3D drag field: {} cells, symmetry {:?}, caption M {} a {}", drag_field.cells(), drag_field.symmetry, drag_field.mach, drag_field.alpha_deg);
     assert!(matches!(drag_field.symmetry, solver::Symmetry::Axisymmetric { .. }));
     // the viewer shows it side-on, like a 2D field
     let mach = drag_field.mach;

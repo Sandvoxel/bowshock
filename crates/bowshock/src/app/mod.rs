@@ -11,24 +11,24 @@ pub mod scale;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use ctx::Pending;
 pub use bowshock_app_core::{ctx, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
+pub(crate) use ctx::Pending;
 pub use message::{KeyPress, Message};
 
 use bowshock_model::PartId;
 use iced::widget::{column, mouse_area};
 use iced::{keyboard, mouse, Element, Task, Theme, Widget};
 
-use bowshock_build::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
-use bowshock_chrome::chrome;
-use bowshock_ui::theme;
-use bowshock_build::drag;
-use bowshock_build::viewport;
 use bowshock_analyze::analyze;
+use bowshock_build::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
+use bowshock_build::drag;
 use bowshock_build::export;
-use bowshock_simulate::simulate;
+use bowshock_build::viewport;
+use bowshock_chrome::chrome;
 use bowshock_chrome::{prefs, print};
+use bowshock_simulate::simulate;
+use bowshock_ui::theme;
 use route::part_ids;
 
 /// The application state.

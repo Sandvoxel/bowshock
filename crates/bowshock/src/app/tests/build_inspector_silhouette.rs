@@ -1,7 +1,7 @@
 //! Every part of the example has a silhouette.
 
-use bowshock_build::build::inspector::silhouette::*;
 use crate::app::App;
+use bowshock_build::build::inspector::silhouette::*;
 use bowshock_model::System;
 
 #[test]

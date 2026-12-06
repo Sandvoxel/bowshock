@@ -21,7 +21,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::flutter::{FinStock, FlutterAnalysis};
-use bowshock_ui::units::{Quantity, UnitSystem};
 #[cfg(feature = "cfd")]
 use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_model::{ConfigId, Finish, Rocket, StabilityBands};
@@ -32,6 +31,7 @@ use bowshock_sim::DragTable;
 use bowshock_sim::{
     monte_carlo, simulate, vs_alpha, vs_mach, AlphaPoint, Atmosphere, Dispersion, DragBreakdown, Launch, MachPoint, MonteCarloStats, SimInput, Vehicle,
 };
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// The Mach number of the static balance the status strip shows (kept in step with `app::physics`).
 pub const BALANCE_MACH: f64 = crate::physics::BALANCE_MACH;
@@ -682,7 +682,9 @@ pub fn compute(request: &Request) -> Output {
                             let zero = (alpha != 0.0).then(|| sweep(0.0));
                             let points = crate::cfd_interp::mach_points(t, sweep(alpha), zero.as_deref());
                             match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
-                                Some(l) => crate::cfd_interp::lift_mach_points(l, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, cond.altitude)),
+                                Some(l) => {
+                                    crate::cfd_interp::lift_mach_points(l, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, cond.altitude))
+                                }
                                 None => points,
                             }
                         }
@@ -700,9 +702,14 @@ pub fn compute(request: &Request) -> Output {
                         Some(t) => {
                             let points = crate::cfd_interp::alpha_points(t, cond.mach_fixed, points);
                             match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
-                                Some(l) => {
-                                    crate::cfd_interp::lift_alpha_points(l, cond.mach_fixed, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, 0.0))
-                                }
+                                Some(l) => crate::cfd_interp::lift_alpha_points(
+                                    l,
+                                    cond.mach_fixed,
+                                    points,
+                                    cg,
+                                    vehicle.reference_diameter,
+                                    &extended_at_2(&vehicle, cg, 0.0),
+                                ),
                                 None => points,
                             }
                         }

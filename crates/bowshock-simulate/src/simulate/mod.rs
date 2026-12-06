@@ -80,8 +80,8 @@ use bowshock_ui::widgets::ground_track::{self, GroundMessage, GroundTrack};
 use bowshock_ui::widgets::plot::{zoom_crumbs, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, Readout, SeriesColor};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
-use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
 use bowshock_app_core::flight::{FlightId, MotorChoice, Spec};
+use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
 use flight::{Flight, Run, Times};
 use layout::{Preset, Side};
 use picker::{Mode, Picker};
@@ -1758,4 +1758,3 @@ fn replayed<'a>(flights: &'a [Flight], shown: &Shown, primary: FlightId) -> (Vec
     }
     (out, reference)
 }
-

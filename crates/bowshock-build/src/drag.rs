@@ -17,15 +17,15 @@ use bowshock_model::{
 };
 use bowshock_sim::from_model::Phase;
 
-use bowshock_app_core::{Ctx, Selection};
-use bowshock_ui::ui;
 use crate::build::parts_bin::items;
 use crate::build::{BuildCtx, BuildRef};
-use bowshock_ui::units::UnitSystem;
-use bowshock_app_core::render::held::{land_carried, restore_motors, Origin};
 use crate::viewport::assembly::{body_of, Drag};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::RadialDrag;
+use bowshock_app_core::render::held::{land_carried, restore_motors, Origin};
+use bowshock_app_core::{Ctx, Selection};
+use bowshock_ui::ui;
+use bowshock_ui::units::UnitSystem;
 
 /// The drags in progress (at most one) and the placement settings the radial ones use.
 #[derive(Debug, Clone)]

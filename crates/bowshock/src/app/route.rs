@@ -4,14 +4,14 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use bowshock_build::{assembly, drag};
 use crate::app::{files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
 use bowshock_build::build::inspector::{self, ground_tests};
 use bowshock_build::build::parts_bin;
 use bowshock_build::build::BuildCtx;
-use bowshock_build::viewport;
-use bowshock_chrome::{chrome, prefs, print};
 use bowshock_build::export;
+use bowshock_build::viewport;
+use bowshock_build::{assembly, drag};
+use bowshock_chrome::{chrome, prefs, print};
 use bowshock_simulate::simulate;
 
 impl App {

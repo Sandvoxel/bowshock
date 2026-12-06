@@ -5,9 +5,9 @@ use super::super::snap;
 use super::super::Camera;
 use super::paint::bounds;
 use super::{visible, Drag, Edit, Hover, Live, Overlay, Selection, Visible, GLYPH_EM, HIT};
+use bowshock_model::{Dim, PartId, Rocket};
 use bowshock_ui::tokens::TEXT_LABEL;
 use bowshock_ui::units::{self, Quantity};
-use bowshock_model::{Dim, PartId, Rocket};
 use glam::Vec3;
 use iced::{keyboard, Point, Rectangle, Size};
 

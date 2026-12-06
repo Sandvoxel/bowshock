@@ -1,10 +1,12 @@
 use super::fields::FieldRef;
 use super::fresh::{now, Status};
-use bowshock_app_core::cfd_plan::{lift_key, nodes, table_key, Plan, DRAG_SIZING_MACH_FLOOR, DRAG_TOLERANCE, LIFT_ALPHAS, SHARED_GRID, SOLVER_CEILING, WARM_START};
 use super::remote::{self, Failed};
 use super::share::{self, Lost, Stop};
-use bowshock_app_core::cfd_wording;
 use crate::analyze::solve::{Iteration, MachineInfo, MachineState, Outcome, PointDone, Slot, Tracker};
+use bowshock_app_core::cfd_plan::{
+    lift_key, nodes, table_key, Plan, DRAG_SIZING_MACH_FLOOR, DRAG_TOLERANCE, LIFT_ALPHAS, SHARED_GRID, SOLVER_CEILING, WARM_START,
+};
+use bowshock_app_core::cfd_wording;
 use bowshock_app_core::settings::{Compute, Where};
 use bowshock_core as solver;
 use bowshock_model::{CfdGrid, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdTable};

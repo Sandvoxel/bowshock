@@ -11,8 +11,8 @@ use iced::{keyboard, mouse, Point, Rectangle, Renderer, Size, Theme, Vector};
 use super::assembly::{no_entry, tag};
 use super::carry::{centred_landing, Landing};
 use super::{handles, pick, Camera, Message};
-use crate::drag::InternalDrag;
 use crate::build::parts_bin::items::{ebay_landing, EBAY_NAME};
+use crate::drag::InternalDrag;
 use bowshock_ui::theme;
 
 pub struct Overlay<'a> {
@@ -58,10 +58,8 @@ impl canvas::Program<Message> for Overlay<'_> {
         if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) = event {
             return Some(Action::publish(Message::PlaceHere).and_capture());
         }
-        let target = self
-            .landing_at(at, bounds.size(), state.modifiers)
-            .filter(|l| l.fits)
-            .map(|l| crate::drag::InternalTarget { parent: l.parent, offset: l.offset });
+        let target =
+            self.landing_at(at, bounds.size(), state.modifiers).filter(|l| l.fits).map(|l| crate::drag::InternalTarget { parent: l.parent, offset: l.offset });
         (target != self.drag.target).then(|| Action::publish(Message::InternalTarget(target)))
     }
 

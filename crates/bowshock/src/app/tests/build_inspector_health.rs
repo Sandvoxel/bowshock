@@ -1,12 +1,12 @@
 //! The inspector's health chips against a real app.
 
 mod tests {
+    use crate::app::App;
     use bowshock_app_core::health::*;
     use bowshock_build::build::inspector::health::*;
     use bowshock_model::{InternalKind, PartId, Rocket};
-    use bowshock_ui::widgets::chip::Severity;
-    use crate::app::App;
     use bowshock_model::{MassRole, MaterialId};
+    use bowshock_ui::widgets::chip::Severity;
 
     fn app() -> App {
         App::with_example()
@@ -127,12 +127,12 @@ mod tests {
 }
 
 mod delay_tests {
+    use crate::app::App;
     use bowshock_app_core::checks::{Checks, Id};
     use bowshock_app_core::health::*;
     use bowshock_build::build::inspector::health::*;
     use bowshock_sim::from_model::Warning;
     use bowshock_ui::widgets::chip::Severity;
-    use crate::app::App;
 
     #[test]
     fn the_chip_grades_how_far_the_delay_is_off() {
@@ -192,4 +192,3 @@ mod delay_tests {
         assert!(!delay_tip(8.6, 6.0, None, &Checks::default()).plugged_only);
     }
 }
-

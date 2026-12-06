@@ -61,8 +61,7 @@ impl PrefsSection {
     ];
     /// Every section of this build, in the order of the list.
     #[cfg(not(feature = "cfd"))]
-    pub const ALL: [PrefsSection; 5] =
-        [PrefsSection::Appearance, PrefsSection::Editor, PrefsSection::Units, PrefsSection::Checks, PrefsSection::Storage];
+    pub const ALL: [PrefsSection; 5] = [PrefsSection::Appearance, PrefsSection::Editor, PrefsSection::Units, PrefsSection::Checks, PrefsSection::Storage];
 
     /// The sections the list shows: [`PrefsSection::Compute`] only while CFD is switched on.
     pub fn listed(ctx: &Ctx) -> Vec<PrefsSection> {

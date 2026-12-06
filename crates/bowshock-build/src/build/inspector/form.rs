@@ -6,16 +6,16 @@ use std::fmt;
 
 use super::edit::Field;
 use super::Message;
+use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
 use bowshock_app_core::refs;
 use bowshock_app_core::{Ctx, Selection};
-use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
+use bowshock_model::{Dim, FieldRef};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_2, TEXT_BODY};
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::field::{labeled, select, LABEL_W};
 use bowshock_ui::widgets::unit_input::{unit_input, Badge, State, UnitInput};
-use bowshock_model::{Dim, FieldRef};
 use iced::widget::Id;
 use iced::widget::{column, container, row, text, tooltip, Space};
 use iced::{Element, Fill, Widget};

@@ -1,6 +1,6 @@
 use super::App;
-use bowshock_simulate::simulate::results::run_with;
 use bowshock_app_core::checks::Checks;
+use bowshock_simulate::simulate::results::run_with;
 use bowshock_simulate::simulate::results::{bodies_table, branch_sections};
 
 #[test]

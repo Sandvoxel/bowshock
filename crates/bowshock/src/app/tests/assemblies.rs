@@ -1,9 +1,9 @@
 //! Assemblies in the app: Group / Ungroup, an instance selected and moved as one thing, members that cannot be edited directly, the
 //! bin as a way to delete an instance, and the shelf's tiles carried onto the rocket.
 
-use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
 use bowshock_build::build::lanes::{self, BarKey};
+use bowshock_build::build::{BuildCtx, BuildRef};
 use bowshock_build::viewport::manipulate::Edit as HandleEdit;
 use bowshock_model::{AssemblyError, AssemblyId, FragmentKind, InstanceId, InternalKind, MassRole, Placement};
 
@@ -299,7 +299,11 @@ fn dropping_an_instance_on_the_parts_bin_deletes_it_in_one_undo_step() {
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None, "no cue until the cursor is over the bin");
     over_bin(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)), "over the bin an instance is deleted");
+    assert_eq!(
+        app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }),
+        Some((parts_bin::DROP_TO_DELETE, true)),
+        "over the bin an instance is deleted"
+    );
     app.update(Message::Released);
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().radial(fins).is_none());
     assert!(app.ctx.doc.rocket().instances().is_empty() && app.ctx.doc.rocket().assemblies().len() == 1, "the definition stays");
@@ -635,9 +639,9 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
 
 #[test]
 fn hovering_a_member_lights_the_whole_instance_in_the_viewport() {
-    use bowshock_build::viewport::manipulate::Hover;
     use bowshock_app_core::render::scene::HOVERED;
     use bowshock_app_core::render::solids::{LAYER_RADIAL, LAYER_SHELL};
+    use bowshock_build::viewport::manipulate::Hover;
     let (mut app, [_, tube, _], _, _) = grouped();
     app.update(Message::Cancel);
     let lit = |app: &App, layer: f32| app.viewport.mesh().vertices.iter().any(|v| v.state == HOVERED && v.layer == layer);

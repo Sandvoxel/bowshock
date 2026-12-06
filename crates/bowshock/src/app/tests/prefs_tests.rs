@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use iced::keyboard;
 
 use super::*;
-use bowshock_app_core::checks::Id;
+use crate::app::menu::PrefsSection;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
-use crate::app::menu::PrefsSection;
+use bowshock_app_core::checks::Id;
 use bowshock_chrome::prefs::Message as Prefs;
 #[cfg(feature = "cfd")]
 use bowshock_ui::units::Family;
@@ -114,11 +114,7 @@ fn the_window_takes_the_screen_until_it_closes() {
     app.update(Message::Mode(crate::app::Mode::Analyze));
     assert_eq!(app.ctx().mode, crate::app::Mode::Build);
     assert_eq!(app.ctx().doc.revision(), revision);
-    app.update(Message::Key(KeyPress {
-        key: keyboard::Key::Named(keyboard::key::Named::Escape),
-        modifiers: keyboard::Modifiers::empty(),
-        captured: false,
-    }));
+    app.update(Message::Key(KeyPress { key: keyboard::Key::Named(keyboard::key::Named::Escape), modifiers: keyboard::Modifiers::empty(), captured: false }));
     assert!(!app.prefs().is_open());
     app.update(Message::Mode(crate::app::Mode::Analyze));
     assert_eq!(app.ctx().mode, crate::app::Mode::Analyze, "the page answers again once it is closed");

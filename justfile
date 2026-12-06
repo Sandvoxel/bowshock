@@ -9,10 +9,15 @@ lint:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p bowshock --all-targets -- -D warnings
     cargo clippy -p bowshock --all-targets --features cfd -- -D warnings
+    cargo clippy -p bowshock-app-core --all-targets --features cfd -- -D warnings
+    cargo clippy -p bowshock-chrome --all-targets --features cfd -- -D warnings
+    cargo clippy -p bowshock-simulate --all-targets --features cfd -- -D warnings
+    cargo clippy -p bowshock-analyze --all-targets --features cfd -- -D warnings
+    cargo clippy -p bowshock-build --all-targets --features cfd -- -D warnings
 
 test:
-    cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock
-    cargo test -p bowshock --features cfd
+    cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock-ui -p bowshock-app-core -p bowshock-chrome -p bowshock-simulate -p bowshock-analyze -p bowshock-build -p bowshock
+    cargo test -p bowshock-app-core -p bowshock-analyze -p bowshock-build -p bowshock-chrome -p bowshock-simulate -p bowshock --features cfd
 
 test-cfd:
     cargo test --release -p bowshock-cfd -p bowshock-reference -p bowshock-cases -p bowshock-core

@@ -344,8 +344,8 @@ fn nice_step(at_least: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_ui::units::{Quantity, UnitSystem};
     use bowshock_model::System;
+    use bowshock_ui::units::{Quantity, UnitSystem};
 
     fn mm() -> Unit {
         *Quantity::Length.unit_for(UnitSystem::MM_G_S)

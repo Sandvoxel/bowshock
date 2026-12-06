@@ -2,12 +2,12 @@
 
 use bowshock_model::{Dim, FieldRef, FormulaStatus};
 
+use crate::app::{App, Message as AppMessage, Selection};
 use bowshock_build::build::inspector::edit::Field;
 use bowshock_build::build::inspector::{Message, State};
-use crate::app::{App, Message as AppMessage, Selection};
-use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_build::viewport::pick::Pick;
 use bowshock_build::viewport::Message as Viewport;
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// An app with the example rocket, an inspector state of its own, and the example's fin set selected.
 struct Fx {

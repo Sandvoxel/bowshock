@@ -10,9 +10,9 @@ use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 use super::Message;
 use bowshock_app_core::menu::{ExportKind, TopMenu};
 use bowshock_app_core::{Ctx, Mode, Request, Selection};
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::ui;
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark and `BOWSHOCK`).
@@ -110,7 +110,12 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
     for p in ctx.recent.paths() {
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
         let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        rows.push(Row::Item(Box::new(Item { label: name, hint: dir, message: p.exists().then(|| Message::Request(Request::OpenRecent(p.clone()))), checked: false })));
+        rows.push(Row::Item(Box::new(Item {
+            label: name,
+            hint: dir,
+            message: p.exists().then(|| Message::Request(Request::OpenRecent(p.clone()))),
+            checked: false,
+        })));
     }
     rows
 }
@@ -163,7 +168,8 @@ fn label_row<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Mes
         let b = button(body).width(LABEL_W).height(CONTROL_H).padding([4.0, 0.0]).style(style).on_press(click);
         // Only the other labels switch on hover: a fresh `mouse_area` reports an enter on the next event of any kind, so one on
         // the open label would re-open its menu right after Escape closed it.
-        let cell: Element<'a, Message> = if hover_switches && !is_open { mouse_area(b).on_enter(Message::Request(Request::Menu(Some(menu)))).boxed() } else { b.boxed() };
+        let cell: Element<'a, Message> =
+            if hover_switches && !is_open { mouse_area(b).on_enter(Message::Request(Request::Menu(Some(menu)))).boxed() } else { b.boxed() };
         cells = cells.push(cell);
     }
     cells.boxed()

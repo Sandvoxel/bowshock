@@ -5,9 +5,9 @@ use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::MachPoint;
 
+use super::overlay::{Field, Overlay};
 use bowshock_app_core::aero::{alpha_at, mach_at, Analysis, Data, Output, Run};
 use bowshock_app_core::flutter::FlutterAnalysis;
-use super::overlay::{Field, Overlay};
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::chip::Severity;
@@ -732,7 +732,14 @@ fn dispersion(out: &Output, units: UnitSystem) -> Readout {
 
 /// The section `title` of a landing spread: mean distance and bearing from the pad, the nominal flight's landing (the one the map
 /// labels), CEP, the 1-sigma ellipse and the east / north deviations, in `units`.
-fn landing(id: &'static str, title: String, s: &bowshock_app_core::aero::Spread, nominal: Option<[f64; 2]>, swatch: Option<SeriesColor>, units: UnitSystem) -> Section {
+fn landing(
+    id: &'static str,
+    title: String,
+    s: &bowshock_app_core::aero::Spread,
+    nominal: Option<[f64; 2]>,
+    swatch: Option<SeriesColor>,
+    units: UnitSystem,
+) -> Section {
     let len = |m: f64| {
         let (v, u) = ui::readout(m, Quantity::Altitude, units);
         (v, u.to_string())
@@ -764,8 +771,8 @@ fn landing(id: &'static str, title: String, s: &bowshock_app_core::aero::Spread,
 
 #[cfg(test)]
 mod tests {
-    use bowshock_app_core::aero::{compute, jobs, Conditions, Method, Request};
     use super::*;
+    use bowshock_app_core::aero::{compute, jobs, Conditions, Method, Request};
     use bowshock_model::Rocket;
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;

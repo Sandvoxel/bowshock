@@ -7,12 +7,12 @@ use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
 use crate::app::{import, part_menu, scale, Mode};
-use bowshock_build::build::{inspector, inspector::ground_tests, lanes, parts_bin};
-use bowshock_build::viewport;
 use bowshock_analyze::analyze;
+use bowshock_build::build::{inspector, inspector::ground_tests, lanes, parts_bin};
 use bowshock_build::export;
-use bowshock_simulate::simulate;
+use bowshock_build::viewport;
 use bowshock_chrome::{chrome, prefs, print};
+use bowshock_simulate::simulate;
 
 /// A key press, as the subscription reports it.
 #[derive(Debug, Clone)]
