@@ -1,8 +1,8 @@
 //! The inspector's health chips against a real app.
 
 mod tests {
-    use crate::app::health::*;
-    use crate::build::inspector::health::*;
+    use bowshock_app_core::health::*;
+    use bowshock_build::build::inspector::health::*;
     use bowshock_model::{InternalKind, PartId, Rocket};
     use bowshock_ui::widgets::chip::Severity;
     use crate::app::App;
@@ -103,7 +103,7 @@ mod tests {
         let chute = id_of(&rocket, |p| matches!(p.kind, InternalKind::Parachute { .. }));
         assert_eq!(packing(&rocket, chute, ctx).unwrap().severity, Severity::Ok);
         // A packed bundle wider than the bore.
-        assert!(crate::build::inspector::edit::set_auto_diameter(&mut rocket, chute, Some(0.2)));
+        assert!(bowshock_build::build::inspector::edit::set_auto_diameter(&mut rocket, chute, Some(0.2)));
         let wide = packing(&rocket, chute, ctx).unwrap();
         assert_eq!(wide.severity, Severity::Warn);
         assert!(wide.text.starts_with("Too wide ·"), "{}", wide.text);
@@ -127,9 +127,9 @@ mod tests {
 }
 
 mod delay_tests {
-    use crate::app::checks::{Checks, Id};
-    use crate::app::health::*;
-    use crate::build::inspector::health::*;
+    use bowshock_app_core::checks::{Checks, Id};
+    use bowshock_app_core::health::*;
+    use bowshock_build::build::inspector::health::*;
     use bowshock_sim::from_model::Warning;
     use bowshock_ui::widgets::chip::Severity;
     use crate::app::App;

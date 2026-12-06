@@ -1,4 +1,4 @@
-use crate::build::BuildCtx;
+use bowshock_build::build::BuildCtx;
 use super::*;
 
 #[test]
@@ -96,7 +96,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     let (before, was) = (app.ctx.doc.rocket().clone(), committed(&app));
     let ring = bowshock_model::InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
     let mount = bowshock_model::InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.002, length: 0.15, motor_mount: true, overhang: 0.0 };
-    let target = |offset| crate::app::drag::InternalTarget { parent: tube, offset };
+    let target = |offset| bowshock_build::drag::InternalTarget { parent: tube, offset };
     assert_eq!(app.viewport.inside(), InsideView::Solid);
     // A centering ring: the view goes to X-ray, the preview moves the CG, the drop inserts it (anchored to the nearer end).
     drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);

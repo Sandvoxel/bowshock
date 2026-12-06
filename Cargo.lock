@@ -363,6 +363,7 @@ version = "0.1.0"
 dependencies = [
  "bowshock-analyze",
  "bowshock-app-core",
+ "bowshock-build",
  "bowshock-chrome",
  "bowshock-core",
  "bowshock-model",
@@ -371,23 +372,13 @@ dependencies = [
  "bowshock-sim",
  "bowshock-simulate",
  "bowshock-ui",
- "bytemuck",
- "chrono",
- "ciborium",
- "flate2",
  "glam",
  "iced",
  "iced_test",
- "image",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "png",
- "rfd",
- "serde",
- "serde_json",
- "tiny-skia",
- "ureq",
 ]
 
 [[package]]
@@ -427,6 +418,23 @@ dependencies = [
  "iced_test",
  "png",
  "rfd",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bowshock-build"
+version = "0.1.0"
+dependencies = [
+ "bowshock-app-core",
+ "bowshock-model",
+ "bowshock-motors",
+ "bowshock-sim",
+ "bowshock-ui",
+ "glam",
+ "iced",
+ "image",
+ "png",
  "serde",
  "serde_json",
 ]

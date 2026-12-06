@@ -68,7 +68,7 @@ fn a_drop_flashes_the_part_once_and_a_cancel_does_not() {
 
 #[test]
 fn only_a_committed_inspector_edit_flashes_the_part() {
-    use crate::build::inspector::{Field, Message as Insp};
+    use bowshock_build::build::inspector::{Field, Message as Insp};
     let (mut app, [_, tube, _]) = app();
     vp(&mut app, Vp::Select(Some(Pick::Axial(tube))));
     let field = Field::Dim(bowshock_model::Dim::Length);

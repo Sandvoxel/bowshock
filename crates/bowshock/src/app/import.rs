@@ -13,7 +13,7 @@ use iced::{Element, Fill, Task, Widget};
 
 use super::overlay::{ImportDialog, ImportRow};
 use crate::app::{dialogs, library, Ctx, Message as AppMessage};
-use crate::build::parts_bin::shelf::detail;
+use bowshock_build::build::parts_bin::shelf::detail;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button, Weight};

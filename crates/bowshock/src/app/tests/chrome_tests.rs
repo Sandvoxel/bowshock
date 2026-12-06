@@ -3,7 +3,7 @@
 use bowshock_sim::from_model::Level;
 
 use crate::app::{App, Message, Mode, Selection};
-use crate::build::inspector::{Band, Message as Insp};
+use bowshock_build::build::inspector::{Band, Message as Insp};
 use bowshock_chrome::chrome::Message as Chrome;
 
 #[test]

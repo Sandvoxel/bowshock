@@ -268,7 +268,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let pod_tube = body.parts()[1].id;
     // Fins land on the pod's tube; a part of the pod joins at a node of its stack.
     app.ctx.doc.begin_drag("Add fins");
-    app.drag.radial = Some(crate::viewport::surface::RadialDrag {
+    app.drag.radial = Some(bowshock_build::viewport::surface::RadialDrag {
         row: None,
         kind: RadialKind::FinSet { root_chord: 0.05, tip_chord: 0.02, span: 0.03, sweep: 0.02, thickness: 0.002 },
         count: 3,
@@ -280,7 +280,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let fins = app.ctx.doc.rocket().pod_of(pod_tube).and_then(|p| p.kind.pod_body()).unwrap().radials()[0].id;
     assert_eq!(app.ctx.doc.rocket().parent_of(fins), Some(pod_tube));
     app.ctx.doc.begin_drag("Add tube");
-    app.drag.axial = Some(crate::viewport::assembly::Drag {
+    app.drag.axial = Some(bowshock_build::viewport::assembly::Drag {
         row: None,
         origin: None,
         name: "Body tube",

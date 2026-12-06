@@ -12,16 +12,11 @@ name = "bowshock"
 path = "src/main.rs"
 
 [dependencies]
-# iced master (0.15-dev) is on wgpu 30, the same major as Luma; 0.14 is on wgpu 27. Pinned like Luma. `image-without-codecs`: the
-# Simulate map draws satellite tiles the app decodes itself (with `image` below).
+# iced master (0.15-dev) is on wgpu 30, the same major as Luma; 0.14 is on wgpu 27. Pinned like Luma.
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
 # Headless driver for `bowshock drive` (scripted interaction + screenshots); same rev as iced.
 iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13" }
 png = "0.18"
-# Fin outlines are traced from a PNG or JPEG photo or drawing (`build::fin_trace`); the Simulate satellite tiles are JPEG or PNG.
-image = { workspace = true, features = ["png", "jpeg"] }
-glam = { version = "0.33", features = ["bytemuck"] }
-bytemuck = { version = "1", features = ["derive"] }
 bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
 # The motor picker searches and downloads from ThrustCurve.org.
@@ -31,36 +26,20 @@ bowshock-app-core = { path = "../bowshock-app-core" }
 bowshock-chrome = { path = "../bowshock-chrome" }
 bowshock-simulate = { path = "../bowshock-simulate" }
 bowshock-analyze = { path = "../bowshock-analyze" }
-# The CFD solver behind the Analyze screen's `CFD table` method and the uncertainty bands of its table. `cfd` only: without the feature the app
-# does not build it. The saved table (`bowshock_model::CfdTable`) is the model crate's, so a document with one opens and saves in every build.
+bowshock-build = { path = "../bowshock-build" }
+# The CFD solver and remote compute, which the app's own `cfd` tests drive directly (the screens own them otherwise). `cfd` only.
 bowshock-core = { workspace = true, features = ["serde"], optional = true }
-# Remote compute: the CFD solves run on another computer's GPU over SSH (`Compute::Remote`). `cfd` only.
 bowshock-remote = { path = "../bowshock-remote", optional = true }
-# Flow fixtures (`bowshock_core::Field3`, written by the `field3_dump` example) are CBOR, raw-deflated. `cfd` only.
-ciborium = { version = "0.2", optional = true }
-flate2 = { version = "1", optional = true }
-rfd = "0.18"
-# Parts-bin presets are JSON files.
-serde = { version = "1", features = ["derive"] }
-# float_roundtrip: a preset saved and read back must be bit-identical.
-serde_json = { version = "1", features = ["float_roundtrip"] }
-# The Simulate wind forecast is fetched from Open-Meteo (same major as bowshock-motors' client).
-ureq = "3"
-# Local wall-clock time: the forecast's default launch hour.
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-# Rasterises the application icon (the same version iced's software renderer uses).
-tiny-skia = "0.12"
 
-# The Dock icon of an un-bundled macOS run (`platform::set_dock_icon`); the versions winit already pulls in.
-# The flow-field fixtures of the viewer's tests are read in every build.
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
 bowshock-chrome = { path = "../bowshock-chrome", features = ["test-support"] }
 bowshock-simulate = { path = "../bowshock-simulate", features = ["test-support"] }
 bowshock-analyze = { path = "../bowshock-analyze", features = ["test-support"] }
-ciborium = "0.2"
-flate2 = "1"
+bowshock-build = { path = "../bowshock-build", features = ["test-support"] }
+glam = { version = "0.33", features = ["bytemuck"] }
 
+# The Dock icon of an un-bundled macOS run (`platform::set_dock_icon`); the versions winit already pulls in.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSImage", "NSResponder"] }
@@ -71,7 +50,7 @@ default = []
 # Everything CFD: `bowshock-core` and its GPU solver (Luma), remote compute, the flow viewer, the solve screens and the
 # Preferences > Compute page. The screens are shown only while Preferences > Experimental > CFD is on. Off by default: the app builds without
 # the solver and the GPU stack.
-cfd = ["bowshock-app-core/cfd", "bowshock-analyze/cfd", "bowshock-chrome/cfd", "bowshock-simulate/cfd", "dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
+cfd = ["bowshock-app-core/cfd", "bowshock-analyze/cfd", "bowshock-build/cfd", "bowshock-chrome/cfd", "bowshock-simulate/cfd", "dep:bowshock-core", "dep:bowshock-remote"]
 
 [lints]
 workspace = true

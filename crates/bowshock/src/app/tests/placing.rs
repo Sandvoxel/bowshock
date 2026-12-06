@@ -1,9 +1,9 @@
 //! Placing a carried part: the free ghost, snapping by the part's ends, click to place, and the parts bin as a way to delete.
 
-use crate::build::{BuildCtx, BuildRef};
+use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
 use crate::app::Mode;
-use crate::viewport::assembly::{self, End};
+use bowshock_build::viewport::assembly::{self, End};
 use bowshock_app_core::render::scene::GHOST;
 use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
 use bowshock_model::{Dim, InternalKind};
@@ -202,7 +202,7 @@ fn click_to_place_with_no_snap_does_nothing_and_escape_puts_a_picked_up_part_bac
     drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     vp(&mut app, Vp::PlaceHere);
     assert!(app.drag.internal.is_some());
-    vp(&mut app, Vp::InternalTarget(Some(crate::app::drag::InternalTarget { parent: tube, offset: 0.05 })));
+    vp(&mut app, Vp::InternalTarget(Some(bowshock_build::drag::InternalTarget { parent: tube, offset: 0.05 })));
     vp(&mut app, Vp::DropInternal);
     assert!(app.drag.internal.is_some());
     vp(&mut app, Vp::PlaceHere);
@@ -403,7 +403,7 @@ fn the_bin_shows_what_letting_go_there_does() {
 
 #[test]
 fn the_snap_is_decided_again_when_the_view_changes_under_a_cursor_that_has_not_moved() {
-    use crate::viewport::Projection;
+    use bowshock_build::viewport::Projection;
     let (mut app, _) = fitted();
     let size = iced::Size::new(900.0, 560.0);
     // Where the side view puts a tube's fore end on the tail node (0.8 m): the cursor is half the tube (0.05 m) aft of it.

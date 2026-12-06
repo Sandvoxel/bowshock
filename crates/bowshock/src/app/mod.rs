@@ -1,8 +1,6 @@
 //! The application: one [`App`] holding the shared context ([`Ctx`]) and one state per area, one top-level [`Message`] that wraps
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
-pub mod assembly;
-pub mod drag;
 mod files;
 pub mod import;
 mod message;
@@ -14,10 +12,7 @@ pub mod scale;
 mod tests;
 
 pub(crate) use ctx::Pending;
-pub use bowshock_app_core::{
-    checks, ctx, dialogs, document, env, files_name, flash, health, library, menu, overlay, physics, recent, refs, request,
-    settings, symmetry, worker,
-};
+pub use bowshock_app_core::{ctx, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
 pub use message::{KeyPress, Message};
 
@@ -25,12 +20,13 @@ use bowshock_model::PartId;
 use iced::widget::{column, mouse_area};
 use iced::{keyboard, mouse, Element, Task, Theme, Widget};
 
-use crate::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
+use bowshock_build::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
 use bowshock_chrome::chrome;
 use bowshock_ui::theme;
-use crate::viewport;
+use bowshock_build::drag;
+use bowshock_build::viewport;
 use bowshock_analyze::analyze;
-use crate::export;
+use bowshock_build::export;
 use bowshock_simulate::simulate;
 use bowshock_chrome::{prefs, print};
 use route::part_ids;

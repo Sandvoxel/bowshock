@@ -6,13 +6,10 @@
 #![recursion_limit = "256"]
 
 mod app;
-mod build;
 mod drive;
-mod export;
 mod gallery;
 mod platform;
 mod plot_demo;
-mod viewport;
 
 use iced::Size;
 use iced::Theme;
