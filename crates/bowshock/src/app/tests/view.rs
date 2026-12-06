@@ -1,4 +1,4 @@
-use crate::build::{BuildCtx, BuildRef};
+use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
 
 #[test]
@@ -48,7 +48,7 @@ fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_n
     use bowshock_ui::widgets::pinch::Phase as GesturePhase;
     let (mut app, _) = app();
     // Two-finger scroll orbits in 3D (the viewport starts in 2D, where orbiting is locked).
-    land(&mut app, Vp::Projection(crate::viewport::Projection::ThreeD));
+    land(&mut app, Vp::Projection(bowshock_build::viewport::Projection::ThreeD));
     let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
     // Over the viewport (the pane between the parts bin and Station Lanes).
     let over = Point::new(430.0, 400.0);

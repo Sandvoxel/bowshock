@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use iced::keyboard;
 
 use super::*;
-use crate::app::checks::Id;
+use bowshock_app_core::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;

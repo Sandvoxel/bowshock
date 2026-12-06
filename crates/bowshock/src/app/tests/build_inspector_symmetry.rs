@@ -2,8 +2,8 @@
 
 use bowshock_model::{Dim, PartId, RadialField, Rocket, Winner};
 
-use crate::build::inspector::edit::Field;
-use crate::build::inspector::{Message, State};
+use bowshock_build::build::inspector::edit::Field;
+use bowshock_build::build::inspector::{Message, State};
 use crate::app::{App, Message as AppMessage, Selection};
 
 /// The example rocket (three fins A, B, C) with the fins selected and an inspector state of its own.
@@ -175,7 +175,7 @@ fn rejoin_can_be_cancelled_or_the_group_can_win() {
     fx.send(Message::RejoinCancel);
     assert_eq!(fx.app.ctx().symmetry.rejoin, None);
     // Dropping on a group's bar in the lanes sets the same pending choice.
-    fx.app.ctx_mut().symmetry.rejoin = Some(crate::app::symmetry::Rejoin { part: free, group: fx.fins });
+    fx.app.ctx_mut().symmetry.rejoin = Some(bowshock_app_core::symmetry::Rejoin { part: free, group: fx.fins });
     fx.views();
     fx.send(Message::RejoinChoose(Winner::Group));
     assert_eq!((fx.rocket().radial(fx.fins).unwrap().count, fx.rocket().radial(free).is_none()), (3, true));

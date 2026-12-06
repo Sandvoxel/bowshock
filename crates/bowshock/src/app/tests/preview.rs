@@ -15,7 +15,7 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
     // the camera's own wheel handler (zoom) never sees it.
     let camera = app.viewport.camera();
     let drag = app.drag.radial.clone().unwrap();
-    let overlay = crate::viewport::surface::Overlay {
+    let overlay = bowshock_build::viewport::surface::Overlay {
         rocket: app.ctx.doc.rocket(),
         drag: &drag,
         camera,
@@ -29,7 +29,7 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
     let bounds = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(800.0, 600.0));
     let cursor = mouse::Cursor::Available(Point::new(400.0, 300.0));
     let wheel = |y: f32| iced::Event::Mouse(mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Lines { x: 0.0, y } });
-    let mut state = crate::viewport::surface::State::default();
+    let mut state = bowshock_build::viewport::surface::State::default();
     let (up, _, status) = overlay.update(&mut state, &wheel(1.0), bounds, cursor).expect("the overlay handles the wheel").into_inner();
     assert!(matches!(up, Some(Vp::CopiesStep(true))), "a notch up is the next count, not a zoom: {up:?}");
     assert_eq!(status, iced::event::Status::Captured);

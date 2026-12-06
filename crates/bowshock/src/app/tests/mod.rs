@@ -40,18 +40,19 @@ mod prefs_compute;
 
 mod multi;
 
-use crate::build::BuildCtx;
+use bowshock_build::build::BuildCtx;
 use super::message::shortcut;
-use super::{drag, part_menu, scale, settings};
+use super::{part_menu, scale, settings};
+use bowshock_build::drag;
 use bowshock_app_core::live;
 use bowshock_ui::ui;
 use super::{App, KeyPress, Message, Pending, Selection};
-use crate::build::{inspector, parts_bin};
+use bowshock_build::build::{inspector, parts_bin};
 use bowshock_chrome::chrome;
 use bowshock_ui::units::UnitSystem;
-use crate::viewport::manipulate::Edit;
-use crate::viewport::pick::{Pick, SurfaceTarget};
-use crate::viewport::Message as Vp;
+use bowshock_build::viewport::manipulate::Edit;
+use bowshock_build::viewport::pick::{Pick, SurfaceTarget};
+use bowshock_build::viewport::Message as Vp;
 use bowshock_model::{Dim, NoseShape, PartId, PartKind, RadialKind};
 use iced::{keyboard, mouse, Point};
 

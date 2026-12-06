@@ -9,7 +9,7 @@ use bowshock_sim::from_model::{find_motor, motor_ref};
 use iced::Task;
 
 use super::dialogs;
-use crate::build::BuildCtx;
+use bowshock_build::build::BuildCtx;
 use super::document::{AssemblyDoc, EXTENSION};
 use crate::app::{library, Ctx, Message, Mode, Pending};
 
@@ -377,7 +377,7 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::drag::Drags;
+    use bowshock_build::drag::Drags;
 
     /// Opening an `.ork` imports it as a new untitled document and says so in the status strip.
     #[test]
@@ -705,7 +705,7 @@ mod menu_tests {
     fn save_clears_dirty_and_reports() {
         let path = temp("hpr_l1_cert.bowshock");
         let mut ctx = Ctx::new();
-        example(&mut BuildCtx::new(&mut ctx, &mut crate::app::drag::Drags::default()));
+        example(&mut BuildCtx::new(&mut ctx, &mut bowshock_build::drag::Drags::default()));
         ctx.doc.edit("Rename", |r| r.name = "x".to_string());
         assert!(ctx.doc.is_dirty());
         save_to(&mut ctx, &path);
@@ -719,7 +719,7 @@ mod menu_tests {
     #[test]
     fn the_export_and_print_dialogs_are_modal() {
         use crate::app::App;
-        use crate::export;
+        use bowshock_build::export;
         use bowshock_chrome::print;
         let mut app = App::with_example();
         let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Image)));
@@ -805,7 +805,7 @@ mod menu_tests {
         entries.extend(names.iter().zip(curves).map(|(n, (_, text))| (n.as_str(), text.as_bytes())));
         let path = std::env::temp_dir().join(format!("bowshock-embedded-{tag}-{}.ork", std::process::id()));
         std::fs::write(&path, stored_zip(&entries)).unwrap();
-        open(&mut BuildCtx::new(ctx, &mut crate::app::drag::Drags::default()), &path);
+        open(&mut BuildCtx::new(ctx, &mut bowshock_build::drag::Drags::default()), &path);
         std::fs::remove_file(&path).ok();
     }
 

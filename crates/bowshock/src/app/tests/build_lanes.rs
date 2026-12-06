@@ -1,11 +1,12 @@
 //! Station Lanes against a real app.
 
-use crate::build::lanes::*;
+use bowshock_build::build::lanes::*;
 use crate::app::{App, Message as App_};
 use bowshock_model::{InternalKind, MassRole, PartKind};
-use crate::app::{drag, Selection};
-use crate::build::lanes::geometry::{Axis, Framing, Zoom};
-use crate::build::lanes::{carry_of, edit, menu};
+use bowshock_build::drag;
+use crate::app::Selection;
+use bowshock_build::build::lanes::geometry::{Axis, Framing, Zoom};
+use bowshock_build::build::lanes::{carry_of, edit, menu};
 use bowshock_model::{PartId, System};
 use iced::{Point, Size};
 
@@ -190,7 +191,7 @@ fn the_lanes_show_the_whole_rocket_until_zoomed_and_a_reset_returns_to_it() {
 
 #[test]
 fn the_lanes_follow_the_viewports_zoom_and_pan_until_they_are_zoomed_themselves() {
-    use crate::viewport::Message as Vp;
+    use bowshock_build::viewport::Message as Vp;
     use iced::{Rectangle, Vector};
     let mut app = App::with_example();
     let size = Size::new(450.0, 724.0);
@@ -222,7 +223,7 @@ fn the_lanes_follow_the_viewports_zoom_and_pan_until_they_are_zoomed_themselves(
 
 #[test]
 fn the_lanes_own_travel_moves_the_viewport_without_undoing_the_lanes_zoom() {
-    use crate::viewport::Message as Vp;
+    use bowshock_build::viewport::Message as Vp;
     use iced::{Rectangle, Vector};
     let mut app = App::with_example();
     let size = Size::new(450.0, 724.0);

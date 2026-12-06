@@ -4,13 +4,14 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use crate::app::{assembly, drag, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
-use crate::build::inspector::{self, ground_tests};
-use crate::build::parts_bin;
-use crate::build::BuildCtx;
-use crate::viewport;
+use bowshock_build::{assembly, drag};
+use crate::app::{files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
+use bowshock_build::build::inspector::{self, ground_tests};
+use bowshock_build::build::parts_bin;
+use bowshock_build::build::BuildCtx;
+use bowshock_build::viewport;
 use bowshock_chrome::{chrome, prefs, print};
-use crate::export;
+use bowshock_build::export;
 use bowshock_simulate::simulate;
 
 impl App {
@@ -480,8 +481,8 @@ pub(super) fn lift<M>(wrap: fn(M) -> Message) -> impl Fn(Action<M>) -> Message {
 }
 
 /// The app message a Build pane's message stands for.
-pub(super) fn build_message(m: crate::build::Message) -> Message {
-    use crate::build::Message as Build;
+pub(super) fn build_message(m: bowshock_build::build::Message) -> Message {
+    use bowshock_build::build::Message as Build;
     match m {
         Build::PartsBin(m) => Message::PartsBin(m),
         Build::Viewport(m) => Message::Viewport(m),

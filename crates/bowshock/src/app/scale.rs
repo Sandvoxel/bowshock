@@ -55,7 +55,7 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
         Message::OpenParts => {
             let parts = ctx.selected_parts();
             if let Some(&member) = parts.iter().find(|&&id| ctx.is_member(id)) {
-                crate::app::assembly::refuse_member(ctx, member);
+                bowshock_build::assembly::refuse_member(ctx, member);
                 return iced::Task::none();
             }
             if !parts.is_empty() {

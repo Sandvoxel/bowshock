@@ -2,8 +2,8 @@
 
 use bowshock_model::{DeployEvent, Dim, EventKind, InternalKind, InternalPart, PartId, Rocket, StageTrigger};
 
-use crate::build::inspector::edit::{Field, StageOn, Trigger};
-use crate::build::inspector::{part, separation, Message, State};
+use bowshock_build::build::inspector::edit::{Field, StageOn, Trigger};
+use bowshock_build::build::inspector::{part, separation, Message, State};
 use crate::app::{App, Message as AppMessage, Selection};
 use bowshock_model::Anchor;
 
@@ -166,13 +166,13 @@ fn deploy_conditions_and_tilt_lockout_edit_in_single_steps() {
     let chute = fx.internal(|p| matches!(p.kind, InternalKind::Parachute { .. }));
     fx.select(chute);
     fx.send(Message::Trigger(Trigger::SpeedBelow));
-    assert_eq!(fx.rocket().active_deployment(chute).unwrap().event, DeployEvent::SpeedBelow(crate::build::inspector::edit::DEFAULT_DEPLOY_SPEED));
+    assert_eq!(fx.rocket().active_deployment(chute).unwrap().event, DeployEvent::SpeedBelow(bowshock_build::build::inspector::edit::DEFAULT_DEPLOY_SPEED));
     fx.send(Message::Edit(Field::DeploySpeed, 12.0, false));
     assert_eq!(fx.rocket().active_deployment(chute).unwrap().event, DeployEvent::SpeedBelow(12.0));
 
     fx.send(Message::TiltLockout(2, true));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set tilt lockout"));
-    assert_eq!(fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout, Some(crate::build::inspector::edit::DEFAULT_TILT_LOCKOUT));
+    assert_eq!(fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout, Some(bowshock_build::build::inspector::edit::DEFAULT_TILT_LOCKOUT));
     fx.send(Message::TiltLockout(2, false));
     assert_eq!(fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout, None);
 }
@@ -275,7 +275,7 @@ fn the_delay_tip_is_the_flights_burnout_to_apogee_and_use_sets_the_nearest_liste
     let mount = fx.internal(|p| p.kind.is_motor_mount());
     fx.select(mount);
     let motors = fx.app.ctx().physics.motors();
-    let flight = crate::app::health::fly(fx.rocket(), motors).expect("the example flies");
+    let flight = bowshock_app_core::health::fly(fx.rocket(), motors).expect("the example flies");
     // The Simulate screen's number: the summary of the same default flight.
     let input = bowshock_sim::from_model::sim_input(fx.rocket(), motors, bowshock_sim::from_model::Phase::Full, bowshock_sim::Launch::default()).unwrap();
     let sim = bowshock_sim::simulate(&input).summary;
@@ -285,7 +285,7 @@ fn the_delay_tip_is_the_flights_burnout_to_apogee_and_use_sets_the_nearest_liste
     let delays = motors.find(&designation).unwrap().delays.clone();
     assert!(!delays.is_empty());
     let nearest = delays.iter().copied().min_by(|a, b| (a - sim.optimum_delay).abs().total_cmp(&(b - sim.optimum_delay).abs())).unwrap();
-    let tip = crate::app::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays), &Default::default());
+    let tip = bowshock_app_core::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays), &Default::default());
     assert_eq!(tip.nearest, Some(nearest));
     fx.send(Message::Edit(Field::EjectionDelay, 0.0, false));
     fx.send(Message::UseDelay(nearest));
@@ -302,8 +302,8 @@ fn the_example_h128w_carries_thrustcurves_delays_and_the_tip_offers_8_s() {
     let motors = fx.app.ctx().physics.motors();
     let delays = &motors.find("H128W").unwrap().delays;
     assert!(delays.contains(&8.0), "{delays:?}");
-    let optimum = crate::app::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
-    assert_eq!(crate::app::health::delay_tip(optimum, 14.0, Some(delays), &Default::default()).nearest, Some(8.0), "optimum {optimum}");
+    let optimum = bowshock_app_core::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
+    assert_eq!(bowshock_app_core::health::delay_tip(optimum, 14.0, Some(delays), &Default::default()).nearest, Some(8.0), "optimum {optimum}");
 }
 
 #[test]
@@ -350,13 +350,13 @@ fn apply_drills_to_the_cut_nearest_the_flights_optimum() {
     let mount = fx.internal(|p| p.kind.is_motor_mount());
     fx.select(mount);
     let motors = fx.app.ctx().physics.motors();
-    let optimum = crate::app::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
+    let optimum = bowshock_app_core::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
     let motor = bowshock_sim::from_model::find_motor(motors, fx.rocket().active_configuration().slot(mount).unwrap().motor.as_ref().unwrap()).unwrap();
-    let tool = crate::build::inspector::drill::Tool::of(motor, Some(14.0)).unwrap();
+    let tool = bowshock_build::build::inspector::drill::Tool::of(motor, Some(14.0)).unwrap();
     let suggestion = tool.suggest(optimum);
     assert!(tool.off(suggestion.fires).is_some(), "the suggestion is a stop of the tool");
     // Never more than half a second late unless the tool cannot go shorter.
-    assert!(suggestion.early >= -crate::app::checks::DELAY_OK - 1e-9 || suggestion.fires == tool.shortest(), "{suggestion:?}");
+    assert!(suggestion.early >= -bowshock_app_core::checks::DELAY_OK - 1e-9 || suggestion.fires == tool.shortest(), "{suggestion:?}");
     fx.send(Message::Drill(14.0, suggestion.fires));
     let slot = fx.rocket().active_configuration().slot(mount).unwrap().clone();
     assert_eq!((slot.delay, slot.drilled()), (suggestion.fires, Some(14.0 - suggestion.fires).filter(|d| *d > 0.0)));
@@ -368,7 +368,7 @@ fn a_fixed_delay_motor_has_no_drilling_tool() {
     let motors = fx.app.ctx().physics.motors();
     // The catalogue's AeroTech single-use motors without ThrustCurve's adjustable flag come in fixed delays.
     let fixed = motors.motors.iter().find(|m| !m.delay_adjustable() && m.delays.len() > 1).expect("a fixed-delay motor");
-    assert!(crate::build::inspector::drill::Tool::of(fixed, None).is_none());
+    assert!(bowshock_build::build::inspector::drill::Tool::of(fixed, None).is_none());
     let adjustable = motors.motors.iter().filter(|m| m.delay_adjustable()).count();
     assert!(adjustable > 100, "the catalogue's adjustable flags came through: {adjustable}");
     assert!(motors.find("J1265T").unwrap().delay_adjustable());
@@ -377,7 +377,7 @@ fn a_fixed_delay_motor_has_no_drilling_tool() {
 #[test]
 fn a_selected_separation_edits_the_configuration_timing() {
     let mut fx = Fx::new();
-    fx.app.ctx_mut().doc.replace(separation::tests::two_stage(), None);
+    fx.app.ctx_mut().doc.replace(separation::two_stage(), None);
     fx.app.sync();
     fx.app.ctx_mut().selection = Selection::Separation(1);
     fx.app.sync();
@@ -462,7 +462,7 @@ fn a_pod_set_edits_its_count_gap_and_position_and_has_no_symmetry_actions() {
     fx.send(Message::Edit(Field::Dim(Dim::Angle), 0.5, false));
     assert!((fx.rocket().radial(pod).unwrap().angle - 0.5).abs() < 1e-9);
     // Its copies cannot be detached or split: the bar has nothing to show, and the messages change nothing.
-    assert!(crate::build::inspector::symmetry::bar(&fx.state, fx.app.ctx(), pod).is_none());
+    assert!(bowshock_build::build::inspector::symmetry::bar(&fx.state, fx.app.ctx(), pod).is_none());
     let before = fx.rocket().clone();
     fx.send(Message::Detach);
     fx.send(Message::SplitAll);
@@ -533,7 +533,7 @@ fn a_motor_mount_in_a_pod_belongs_to_the_stage_the_pod_stands_on() {
     fx.app.sync();
     let _ = fx.state.view(fx.app.ctx());
     let ctx = fx.app.ctx();
-    let _ = crate::build::inspector::health::motor(fx.rocket(), mount, ctx.physics.warnings());
+    let _ = bowshock_build::build::inspector::health::motor(fx.rocket(), mount, ctx.physics.warnings());
 }
 
 #[test]
@@ -600,7 +600,7 @@ fn a_fin_tab_is_toggled_reached_to_the_motor_mount_and_edited_with_undo() {
 /// The two-stage fixture with an interstage tube between the stages: three airframe joints, two of them eligible. Returns
 /// the interstage and the booster tube (the parts just aft of the two joints).
 fn staged_with_interstage(fx: &mut Fx) -> (PartId, PartId) {
-    let mut r = separation::tests::two_stage();
+    let mut r = separation::two_stage();
     let inter = r.insert(2, bowshock_model::PartKind::BodyTube { length: 0.2, diameter: 0.0762 }).unwrap();
     let booster = r.parts()[3].id;
     fx.app.ctx_mut().doc.replace(r, None);
@@ -631,7 +631,7 @@ fn the_separation_select_chooses_the_joint_as_one_undo_step() {
 
 #[test]
 fn dragging_the_separation_over_two_joints_commits_one_step_and_escape_puts_it_back() {
-    use crate::viewport;
+    use bowshock_build::viewport;
     let mut fx = Fx::new();
     let (inter, booster) = staged_with_interstage(&mut fx);
     let before = fx.rocket().clone();
@@ -693,8 +693,8 @@ fn the_recovery_rows_edit_the_plan_one_undo_step_each() {
 }
 
 /// The rows' parameters for part `id` of the fixture's rocket, with `flight` (if any).
-fn params<'a>(fx: &'a Fx, id: PartId, flight: Option<std::rc::Rc<crate::app::health::Flight>>) -> part::Params<'a> {
-    let form = crate::build::inspector::form::Form { ctx: fx.app.ctx(), limit: None, first: None };
+fn params<'a>(fx: &'a Fx, id: PartId, flight: Option<std::rc::Rc<bowshock_app_core::health::Flight>>) -> part::Params<'a> {
+    let form = bowshock_build::build::inspector::form::Form { ctx: fx.app.ctx(), limit: None, first: None };
     part::Params { form, state: &fx.state, rocket: fx.rocket(), id, flight, link: None, copy: 0 }
 }
 
@@ -714,22 +714,22 @@ fn the_parachute_hint_shows_only_while_no_charge_fires_its_joint_and_adding_one_
     let tube = fx.rocket().parts()[1].id;
     let joints = |r: &Rocket| (r.recovery_issues(), format!("{:?}", r.recovery_plan().devices), format!("{:?}", r.recovery_plan().joints));
     let before = joints(fx.rocket());
-    assert_eq!(crate::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).len(), 1);
+    assert_eq!(bowshock_build::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).len(), 1);
     // The old per-joint rows are gone: the rows of a parachute are the recovery rows and nothing about pins.
     let charge = add_charge(&mut fx);
     assert!(fx.rocket().charge_setup(charge).is_some());
     assert_eq!(fx.rocket().charges_at(tube), vec![charge], "it fires the joint the chute opens");
-    assert!(crate::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).is_empty());
+    assert!(bowshock_build::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).is_empty());
     // A charge is planning only: the recovery plan and its issues are the same with it.
     assert_eq!(joints(fx.rocket()), before);
     fx.undo();
     assert!(fx.rocket().charge_parts().is_empty());
-    assert_eq!(crate::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).len(), 1);
+    assert_eq!(bowshock_build::build::inspector::ejection::hint(&params(&fx, chute, None), chute, tube).len(), 1);
 }
 
 #[test]
 fn the_charge_rows_edit_the_setup_one_undo_step_each_and_scrubs_merge() {
-    use crate::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
     use bowshock_model::{JointFit, PinKind, PSI};
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
@@ -764,12 +764,12 @@ fn the_charge_rows_edit_the_setup_one_undo_step_each_and_scrubs_merge() {
     assert_eq!(fx.rocket().charge_setup(id).unwrap().pin, PinKind::Custom(120.0));
 
     // The rows build.
-    assert!(crate::build::inspector::ejection::rows(&params(&fx, id, None), id).len() > 8);
+    assert!(bowshock_build::build::inspector::ejection::rows(&params(&fx, id, None), id).len() > 8);
 }
 
 #[test]
 fn a_backup_charge_is_sized_from_its_primary_and_the_joint_is_chosen_by_the_part_aft_of_it() {
-    use crate::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
     use bowshock_model::{backup_mass, ChargeRole, ChargeSetup};
     let mut fx = Fx::new();
     let primary = add_charge(&mut fx);
@@ -794,7 +794,7 @@ fn a_backup_charge_is_sized_from_its_primary_and_the_joint_is_chosen_by_the_part
     assert_eq!(fx.rocket().charges_at(tube).len(), 2);
     assert!((fx.rocket().charge(backup).unwrap().recommended - backup_mass(0.004)).abs() < 1e-12);
     // The rows say the pins follow the primary: no pin rows, so fewer rows than for the primary.
-    let (follow, own) = (crate::build::inspector::ejection::rows(&params(&fx, backup, None), backup).len(), crate::build::inspector::ejection::rows(&params(&fx, primary, None), primary).len());
+    let (follow, own) = (bowshock_build::build::inspector::ejection::rows(&params(&fx, backup, None), backup).len(), bowshock_build::build::inspector::ejection::rows(&params(&fx, primary, None), primary).len());
     assert!(follow < own);
 
     // The joint: the ends of the tube are offered, the choice is stored by the part aft of the joint and undone as a step.
@@ -810,7 +810,7 @@ fn a_backup_charge_is_sized_from_its_primary_and_the_joint_is_chosen_by_the_part
 
 #[test]
 fn the_vent_rows_store_holes_on_a_tube_one_undo_step_each() {
-    use crate::build::inspector::ejection::VentEdit;
+    use bowshock_build::build::inspector::ejection::VentEdit;
     use bowshock_model::{Vent, VENT_MIN_COUNT};
     let mut fx = Fx::new();
     let tube = fx.rocket().parts()[1].id;
@@ -831,20 +831,20 @@ fn the_vent_rows_store_holes_on_a_tube_one_undo_step_each() {
     fx.send(Message::Vent(tube, VentEdit::On(false), false));
     assert!(fx.rocket().vent(tube).is_none());
     // The rows build either way, and a part that cannot be vented has none.
-    assert!(!crate::build::inspector::ejection::vent_rows(&params(&fx, tube, None), tube).is_empty());
+    assert!(!bowshock_build::build::inspector::ejection::vent_rows(&params(&fx, tube, None), tube).is_empty());
     let nose = fx.rocket().parts()[0].id;
-    assert!(crate::build::inspector::ejection::vent_rows(&params(&fx, nose, None), nose).is_empty());
+    assert!(bowshock_build::build::inspector::ejection::vent_rows(&params(&fx, nose, None), nose).is_empty());
 }
 
 #[test]
 fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
-    use crate::build::inspector::ejection::VentEdit;
+    use bowshock_build::build::inspector::ejection::VentEdit;
     use bowshock_model::Vent;
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
     // Sealed: the trapped air adds to the load.
-    let sealed = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
+    let sealed = bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
     let before = sealed.joints.iter().find(|j| j.aft == tube).expect("the joint opens").load;
     assert!(!fx.rocket().charge(id).unwrap().vented);
     // The suggestion from the charge's own row is the tube's stored vent, one undo step.
@@ -853,18 +853,18 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
     assert_eq!(fx.rocket().vent(tube), Some(Vent { count, diameter: None }));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Apply suggested vent holes"));
     assert!(fx.rocket().charge(id).unwrap().vented);
-    let vented = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
+    let vented = bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
     let after = vented.joints.iter().find(|j| j.aft == tube).unwrap().load;
     assert!(before.trapped_air > 0.0 && after.trapped_air < before.trapped_air, "{} -> {}", before.trapped_air, after.trapped_air);
     // More holes bleed more: the bay's over-pressure falls with the count.
     let bay_peak =
-        |fx: &Fx| crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+        |fx: &Fx| bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let few = bay_peak(&fx);
     fx.send(Message::Vent(tube, VentEdit::Count(12), false));
     assert!(bay_peak(&fx) <= few);
     assert!(after.peak <= before.peak);
     // The rows build with and without the holes.
-    assert!(!crate::build::inspector::ejection::rows(&params(&fx, id, Some(std::rc::Rc::new(vented))), id).is_empty());
+    assert!(!bowshock_build::build::inspector::ejection::rows(&params(&fx, id, Some(std::rc::Rc::new(vented))), id).is_empty());
     fx.undo();
     fx.undo();
     assert!(fx.rocket().vent(tube).is_none());
@@ -872,12 +872,12 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
 
 #[test]
 fn the_flight_asks_the_pins_of_each_joint_that_opens_and_the_charge_rows_say_so() {
-    use crate::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
     use bowshock_model::PIN_SAFETY;
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let tube = fx.rocket().parts()[1].id;
-    let flight = std::rc::Rc::new(crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies"));
+    let flight = std::rc::Rc::new(bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies"));
     let report = flight.joints.iter().find(|j| j.aft == tube).expect("the nose joint opens in the flight");
     assert!(report.open_at > 1.0, "it opens at the top, not on the pad: {}", report.open_at);
     assert!(report.load.peak >= 0.0 && report.load.peak.is_finite() && report.load.drag.is_finite());
@@ -890,14 +890,14 @@ fn the_flight_asks_the_pins_of_each_joint_that_opens_and_the_charge_rows_say_so(
     let held = fx.rocket().charge(id).unwrap();
     assert!(held.pin_check(report.load.peak).holds, "{} N holds {} N with the safety", held.holds, report.load.peak);
     // The rows show the flight's load once there is a flight.
-    let with = crate::build::inspector::ejection::rows(&params(&fx, id, Some(flight)), id).len();
-    let without = crate::build::inspector::ejection::rows(&params(&fx, id, None), id).len();
+    let with = bowshock_build::build::inspector::ejection::rows(&params(&fx, id, Some(flight)), id).len();
+    let without = bowshock_build::build::inspector::ejection::rows(&params(&fx, id, None), id).len();
     assert!(with > without);
 }
 
 #[test]
 fn the_fit_sets_the_friction_hold_and_the_leak_and_the_hold_is_typed_over_per_joint() {
-    use crate::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
     use bowshock_model::{JointFit, FRICTION_LOOSE, FRICTION_NORMAL};
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
@@ -917,7 +917,7 @@ fn the_fit_sets_the_friction_hold_and_the_leak_and_the_hold_is_typed_over_per_jo
     // The fit changes the bay's over-pressure in the flight: a looser fit bleeds more.
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
     let peak =
-        |fx: &Fx| crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+        |fx: &Fx| bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let slack = peak(&fx);
     fx.send(Message::Charge(id, ChargeEdit::Fit(JointFit::Tight), false));
     assert!(peak(&fx) > slack, "a tight fit leaks less than a loose one");
@@ -929,24 +929,24 @@ fn a_low_flight_gets_the_friction_fit_recommendation_and_a_high_load_still_gets_
     let id = add_charge(&mut fx);
     let tube = fx.rocket().parts()[1].id;
     let system = fx.app.ctx().units;
-    let flight = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies");
+    let flight = bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies");
     let report = flight.joints.iter().find(|j| j.aft == tube).expect("the nose joint opens in the flight");
     let e = fx.rocket().charge(id).unwrap();
     let check = e.pin_check(report.load.peak);
     assert!(check.friction_enough && check.recommended == 0, "{} N of load against {} N of friction", report.load.peak, check.friction);
-    let (_, chip, note) = crate::build::inspector::ejection::pins_needed(&e, &check, system);
+    let (_, chip, note) = bowshock_build::build::inspector::ejection::pins_needed(&e, &check, system);
     assert_eq!(chip, "none");
     assert!(note.starts_with("Friction fit is enough (no shear pins)"), "{note}");
     // A load the friction cannot hold with the safety: pins, at least two.
     let high = e.pin_check(e.friction);
     assert!(!high.friction_enough && high.recommended >= 2);
-    let (_, chip, note) = crate::build::inspector::ejection::pins_needed(&e, &high, system);
+    let (_, chip, note) = bowshock_build::build::inspector::ejection::pins_needed(&e, &high, system);
     assert!(chip.contains("too few") && note.contains("× 2-56"), "{chip} / {note}");
 }
 
 #[test]
 fn the_test_log_adds_edits_and_deletes_shots() {
-    use crate::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let grams = fx.rocket().charge(id).unwrap().charge;
@@ -964,17 +964,17 @@ fn the_test_log_adds_edits_and_deletes_shots() {
     assert!(fx.rocket().charge_setup(id).unwrap().tests.is_empty());
     fx.undo();
     // The inspector keeps one line for the tests, whatever the log holds: the log itself is in the Ground tests window.
-    let with = crate::build::inspector::ejection::rows(&params(&fx, id, None), id).len();
+    let with = bowshock_build::build::inspector::ejection::rows(&params(&fx, id, None), id).len();
     for _ in 0..3 {
         fx.send(Message::Charge(id, ChargeEdit::AddTest, false));
     }
-    assert_eq!(crate::build::inspector::ejection::rows(&params(&fx, id, None), id).len(), with, "the rows do not grow with the log");
+    assert_eq!(bowshock_build::build::inspector::ejection::rows(&params(&fx, id, None), id).len(), with, "the rows do not grow with the log");
 }
 
 #[test]
 fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
-    use crate::build::inspector::ejection::ChargeEdit;
-    use crate::build::inspector::ground_tests::{self, Message as Window};
+    use bowshock_build::build::inspector::ejection::ChargeEdit;
+    use bowshock_build::build::inspector::ground_tests::{self, Message as Window};
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let setup = fx.rocket().charge_setup(id).unwrap().clone();

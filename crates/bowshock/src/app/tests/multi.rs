@@ -1,9 +1,10 @@
 //! The multi-selection against a real app: plain selection, shift-click toggles and undo keeping the selection valid.
 
-use crate::app::{drag, App, Message, Selection};
-use crate::build::BuildCtx;
-use crate::viewport::pick::Pick;
-use crate::viewport::Message as Vp;
+use bowshock_build::drag;
+use crate::app::{App, Message, Selection};
+use bowshock_build::build::BuildCtx;
+use bowshock_build::viewport::pick::Pick;
+use bowshock_build::viewport::Message as Vp;
 use bowshock_model::{NoseShape, PartId, PartKind};
 
 /// An app holding a nose, a tube and a transition (fore to aft).

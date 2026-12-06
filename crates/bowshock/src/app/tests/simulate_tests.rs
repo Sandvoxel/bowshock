@@ -997,7 +997,7 @@ fn nominal_spin(app: &App) -> (f64, bowshock_sim::Summary) {
 #[test]
 fn a_cant_typed_in_the_inspector_is_one_undo_step_and_the_next_flight_spins_clockwise_seen_from_behind() {
     use crate::app::Message as AppMessage;
-    use crate::build::inspector::{Field, Message as Inspector, State as InspectorState};
+    use bowshock_build::build::inspector::{Field, Message as Inspector, State as InspectorState};
     use bowshock_model::Dim;
 
     let (mut app, fins) = example_with_fins();
@@ -1048,7 +1048,7 @@ fn a_cant_typed_in_the_inspector_is_one_undo_step_and_the_next_flight_spins_cloc
 
 #[test]
 fn the_other_way_of_cant_spins_the_other_way_and_fin_b_alone_a_third_as_fast() {
-    use crate::build::inspector::{Field, Message as Inspector, State as InspectorState};
+    use bowshock_build::build::inspector::{Field, Message as Inspector, State as InspectorState};
     use bowshock_model::Dim;
 
     let (mut app, fins) = example_with_fins();

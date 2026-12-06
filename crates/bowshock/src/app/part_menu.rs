@@ -197,13 +197,13 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, app::Message>> {
 
 /// The messages that carry out `action` for part `id`, in the order they run.
 pub fn messages(ctx: &Ctx, id: PartId, action: Action) -> Vec<app::Message> {
-    use crate::build::inspector::Message as Inspector;
-    let select = || app::Message::Viewport(crate::viewport::Message::SelectPart(Some(id)));
+    use bowshock_build::build::inspector::Message as Inspector;
+    let select = || app::Message::Viewport(bowshock_build::viewport::Message::SelectPart(Some(id)));
     if ctx.is_member(id) {
         // A member's menu is its assembly's: everything that would edit the part is refused.
         return match action {
             Action::Close => Vec::new(),
-            Action::Focus => vec![app::Message::Viewport(crate::viewport::Message::Focus(id))],
+            Action::Focus => vec![app::Message::Viewport(bowshock_build::viewport::Message::Focus(id))],
             Action::Ungroup if ctx.doc.rocket().is_member(id) => vec![select(), app::Message::Ungroup],
             Action::Delete if ctx.doc.rocket().is_member(id) => vec![select(), app::Message::Delete],
             // Scale answers for itself (the overlay refuses a selection with a member); the menu offers nothing else.
@@ -217,14 +217,14 @@ pub fn messages(ctx: &Ctx, id: PartId, action: Action) -> Vec<app::Message> {
         Action::Rename => vec![app::Message::Rename],
         Action::Duplicate => vec![app::Message::Inspector(Inspector::Duplicate)],
         Action::Delete => vec![app::Message::Delete],
-        Action::Focus => vec![app::Message::Viewport(crate::viewport::Message::Focus(id))],
+        Action::Focus => vec![app::Message::Viewport(bowshock_build::viewport::Message::Focus(id))],
         Action::Scale => vec![app::Message::Scale(app::scale::Message::OpenParts)],
         Action::Count(n) => vec![app::Message::Inspector(Inspector::Count(n))],
         Action::Detach => vec![app::Message::Inspector(Inspector::Detach)],
         Action::SplitAll => vec![app::Message::Inspector(Inspector::SplitAll)],
         Action::MotorMount(on) => vec![app::Message::Inspector(Inspector::MotorMount(on))],
         Action::SelectParent => match ctx.doc.rocket().kind_of(id).and_then(|p| p.parent()) {
-            Some(parent) => vec![app::Message::Viewport(crate::viewport::Message::SelectPart(Some(parent)))],
+            Some(parent) => vec![app::Message::Viewport(bowshock_build::viewport::Message::SelectPart(Some(parent)))],
             None => Vec::new(),
         },
     }

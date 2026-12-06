@@ -1,10 +1,10 @@
 //! Assemblies in the app: Group / Ungroup, an instance selected and moved as one thing, members that cannot be edited directly, the
 //! bin as a way to delete an instance, and the shelf's tiles carried onto the rocket.
 
-use crate::build::{BuildCtx, BuildRef};
+use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
-use crate::build::lanes::{self, BarKey};
-use crate::viewport::manipulate::Edit as HandleEdit;
+use bowshock_build::build::lanes::{self, BarKey};
+use bowshock_build::viewport::manipulate::Edit as HandleEdit;
 use bowshock_model::{AssemblyError, AssemblyId, FragmentKind, InstanceId, InternalKind, MassRole, Placement};
 
 fn press(c: &str, shift: bool) -> Message {
@@ -480,7 +480,7 @@ fn the_tile_menu_renames_duplicates_and_deletes_but_refuses_while_the_assembly_i
     let id = identity(&app);
     let menu = |app: &mut App, action| app.update(Message::PartsBin(parts_bin::Message::MenuAction(action)));
     let open = |app: &mut App, id: &AssemblyId| app.update(Message::PartsBin(parts_bin::Message::TileMenu(id.clone())));
-    use crate::build::parts_bin::shelf::MenuAction;
+    use bowshock_build::build::parts_bin::shelf::MenuAction;
 
     // Rename: the tile's name becomes a field; Enter renames the definition (one undo step).
     open(&mut app, &id);
@@ -506,8 +506,8 @@ fn the_tile_menu_renames_duplicates_and_deletes_but_refuses_while_the_assembly_i
     open(&mut app, &id);
     menu(&mut app, MenuAction::Delete);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    assert_eq!(crate::app::assembly::used_hint(1), "Used 1 time");
-    assert_eq!(crate::app::assembly::used_hint(2), "Used 2 times");
+    assert_eq!(bowshock_build::assembly::used_hint(1), "Used 1 time");
+    assert_eq!(bowshock_build::assembly::used_hint(2), "Used 2 times");
     assert_eq!(app.parts_bin.shelf().menu_open(), Some(&id), "the refused entry leaves the menu open");
     assert_eq!(rocket(&app).remove_assembly(&id), Err(AssemblyError::InUse { instances: 1 }));
     // The unused copy deletes; and the original does too once its instance is gone.
@@ -635,7 +635,7 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
 
 #[test]
 fn hovering_a_member_lights_the_whole_instance_in_the_viewport() {
-    use crate::viewport::manipulate::Hover;
+    use bowshock_build::viewport::manipulate::Hover;
     use bowshock_app_core::render::scene::HOVERED;
     use bowshock_app_core::render::solids::{LAYER_RADIAL, LAYER_SHELL};
     let (mut app, [_, tube, _], _, _) = grouped();

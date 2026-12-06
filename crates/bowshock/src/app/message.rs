@@ -7,10 +7,10 @@ use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
 use crate::app::{import, part_menu, scale, Mode};
-use crate::build::{inspector, inspector::ground_tests, lanes, parts_bin};
-use crate::viewport;
+use bowshock_build::build::{inspector, inspector::ground_tests, lanes, parts_bin};
+use bowshock_build::viewport;
 use bowshock_analyze::analyze;
-use crate::export;
+use bowshock_build::export;
 use bowshock_simulate::simulate;
 use bowshock_chrome::{chrome, prefs, print};
 
@@ -151,8 +151,8 @@ impl Message {
 /// What a click means while a field is in pick mode (the viewport and the lanes are pickable): `Some(Some(part))` opens the part's
 /// value menu, `Some(None)` is swallowed (a click on nothing, a grab, a drag of a bar), `None` is not a pick at all.
 pub(super) fn pick_intercept(message: &Message) -> Option<Option<PartId>> {
-    use crate::build::lanes::Message as Lanes;
-    use crate::viewport::Message as Viewport;
+    use bowshock_build::build::lanes::Message as Lanes;
+    use bowshock_build::viewport::Message as Viewport;
     match message {
         Message::Viewport(Viewport::Select(Some(pick)) | Viewport::Toggle(pick)) => Some(Some(pick.id())),
         Message::Viewport(Viewport::SelectPart(Some(id))) => Some(Some(*id)),
