@@ -46,7 +46,7 @@ const COMPARE_TIP: &str = "Add a flight to compare. Tick up to four flights to o
                            drawn and the others are compared against it.";
 
 /// The whole column.
-pub(super) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+pub(crate) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let title = if state.shown.compare { format!("FLIGHTS · {} COMPARED", state.ticked()) } else { "FLIGHTS".to_string() };
     let add: Element<'a, Message> = push("compare +", Weight::Ghost).tooltip(COMPARE_TIP).on_press(Message::AddFlight).into();
     let head = container(row![ui::label(title), Space::new().width(Fill), add].align_y(iced::Center)).padding([0.0, SPACE_2]).height(32);

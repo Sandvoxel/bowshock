@@ -2,9 +2,9 @@
 
 use bowshock_sim::from_model::Level;
 
-use super::Message as Chrome;
 use crate::app::{App, Message, Mode, Selection};
 use crate::build::inspector::{Band, Message as Insp};
+use crate::chrome::Message as Chrome;
 
 #[test]
 fn an_openrocket_import_lists_its_notes_until_the_next_load() {
@@ -72,12 +72,12 @@ fn a_new_rocket_shows_no_issue_chip_and_the_example_with_a_fault_shows_one() {
     app.sync();
     assert!(app.ctx().doc.rocket().parts().is_empty());
     assert!(app.ctx().physics.issues().count() > 0, "an empty rocket is not flyable");
-    assert!(super::status_strip::chips(app.ctx()).is_empty(), "but the strip does not call a new rocket an error");
+    assert!(crate::chrome::status_strip::chips(app.ctx()).is_empty(), "but the strip does not call a new rocket an error");
 
     let mut app = App::with_example();
     let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
     // The example's fins flutter inside its flight (an error the strip now counts) and the raised band is a warning: two chips.
-    assert_eq!(super::status_strip::chips(app.ctx()).len(), 2, "an error chip for the flutter and a warning chip");
+    assert_eq!(crate::chrome::status_strip::chips(app.ctx()).len(), 2, "an error chip for the flutter and a warning chip");
 }
 
 #[test]
@@ -113,9 +113,9 @@ fn the_run_menu_has_rows_only_where_there_is_a_choice() {
     let mut app = App::with_example();
     let flights = app.ctx().doc.rocket().flights().len();
     let configs = app.ctx().doc.rocket().configurations().len();
-    assert_eq!(super::run_menu_wanted(app.ctx()), flights >= 2 || configs >= 2);
+    assert_eq!(crate::chrome::run_menu_wanted(app.ctx()), flights >= 2 || configs >= 2);
     let single = App::new();
-    assert!(!super::run_menu_wanted(single.ctx()), "a new rocket has one flight and one configuration at most");
+    assert!(!crate::chrome::run_menu_wanted(single.ctx()), "a new rocket has one flight and one configuration at most");
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
-    assert!(super::run_menu_wanted(app.ctx()));
+    assert!(crate::chrome::run_menu_wanted(app.ctx()));
 }

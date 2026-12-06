@@ -11,7 +11,7 @@ use iced::widget::{column, container, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
 use super::{card, Message as PrefsMessage};
-use crate::app::{self, worker, Ctx};
+use crate::app::{worker, Action, Ctx};
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::widgets::button::{button, Weight};
@@ -102,7 +102,7 @@ pub struct State {
 
 impl State {
     /// Reads where everything is from `ctx` and starts measuring each place.
-    pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+    pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<PrefsMessage>> {
         self.confirm = None;
         self.entries = Kind::ALL
             .iter()
@@ -122,7 +122,7 @@ impl State {
         self.confirm
     }
 
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<PrefsMessage>> {
         match message {
             Message::Sized(kind, bytes) => {
                 if let Some(e) = self.entries.iter_mut().find(|e| e.kind == kind) {
@@ -131,7 +131,7 @@ impl State {
             }
             Message::OpenFolder(kind) => {
                 if let Some(folder) = self.entries.iter().find(|e| e.kind == kind).and_then(folder_of) {
-                    return worker::perform(move || open_folder(&folder), |_| app::Message::Chrome(crate::chrome::Message::Nothing));
+                    return worker::perform(move || open_folder(&folder), |_| Action::Own(PrefsMessage::Nothing));
                 }
             }
             Message::Ask(kind) => self.confirm = Some(kind),
@@ -141,7 +141,7 @@ impl State {
                 let Some(path) = self.entries.iter().find(|e| e.kind == kind).and_then(|e| e.path.clone()) else { return Task::none() };
                 return worker::perform(
                     move || clear(kind, &path),
-                    move |done| app::Message::Prefs(PrefsMessage::Storage(Message::Cleared(kind, done.unwrap_or_else(|| Err("the work stopped".into()))))),
+                    move |done| Action::Own(PrefsMessage::Storage(Message::Cleared(kind, done.unwrap_or_else(|| Err("the work stopped".into()))))),
                 );
             }
             Message::Cleared(kind, result) => match result {
@@ -214,9 +214,9 @@ fn tag<'a>(size: String) -> Element<'a, Message> {
         .boxed()
 }
 
-fn measure(kind: Kind, path: Option<PathBuf>) -> Task<app::Message> {
-    let Some(path) = path else { return Task::done(app::Message::Prefs(PrefsMessage::Storage(Message::Sized(kind, None)))) };
-    worker::perform(move || size_of(&path), move |bytes| app::Message::Prefs(PrefsMessage::Storage(Message::Sized(kind, bytes.flatten()))))
+fn measure(kind: Kind, path: Option<PathBuf>) -> Task<Action<PrefsMessage>> {
+    let Some(path) = path else { return Task::done(Action::Own(PrefsMessage::Storage(Message::Sized(kind, None)))) };
+    worker::perform(move || size_of(&path), move |bytes| Action::Own(PrefsMessage::Storage(Message::Sized(kind, bytes.flatten()))))
 }
 
 /// Where `kind` is kept for this session.

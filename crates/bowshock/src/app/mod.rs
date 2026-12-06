@@ -18,6 +18,7 @@ mod multi;
 pub mod part_menu;
 pub mod physics;
 pub mod refs;
+pub mod request;
 mod route;
 mod run_report;
 pub mod scale;
@@ -31,6 +32,7 @@ pub mod worker;
 pub(crate) use ctx::Pending;
 pub use ctx::{Ctx, Mode, Selection};
 pub use message::{KeyPress, Message};
+pub use request::{Action, Request};
 pub use run_report::{RunLine, RunReport, RunSummary};
 
 use bowshock_model::PartId;
@@ -199,11 +201,11 @@ impl App {
         self.ctx.sync_shown();
         // The Analyze screen starts its off-thread computations (and rebuilds its plots) after every message while it shows.
         if self.ctx.mode == Mode::Analyze {
-            return Task::batch([task, self.analyze.refresh(&self.ctx)]);
+            return Task::batch([task, self.analyze.refresh(&self.ctx).map(route::lift(Message::Analyze))]);
         }
         // The Simulate screen starts the satellite tiles and the 3D replay's rope and cloth simulations it lacks.
         if self.ctx.mode == Mode::Simulate {
-            return Task::batch([task, self.simulate.refresh(&self.ctx)]);
+            return Task::batch([task, self.simulate.refresh(&self.ctx).map(route::lift(Message::Simulate))]);
         }
         task
     }
@@ -315,24 +317,24 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         let ctx = &self.ctx;
         let screen: Element<'_, Message> = match ctx.mode {
-            Mode::Build => build::view(&self.layout, &self.parts_bin, &self.viewport, &self.lanes, &self.inspector, ctx),
+            Mode::Build => build::view(&self.layout, &self.parts_bin, &self.viewport, &self.lanes, &self.inspector, ctx).map(route::build_message).boxed(),
             Mode::Simulate => self.simulate.view(ctx).map(Message::Simulate).boxed(),
             Mode::Analyze => self.analyze.view(ctx).map(Message::Analyze).boxed(),
         };
-        let page = column![chrome::top_bar(ctx), screen, chrome::status_strip(&self.chrome, ctx)];
+        let page = column![chrome::top_bar(ctx).map(from_chrome), screen, chrome::status_strip(&self.chrome, ctx).map(from_chrome)];
         // The page is always the first layer of one stack, so its widgets (a field being edited, say) keep their state while
         // a menu or the part menu of a pick comes and goes above it.
         let mut layers: Vec<Element<'_, Message>> = vec![page.boxed()];
-        layers.extend(self.chrome.overlay(ctx));
-        layers.extend(chrome::menu_overlay(ctx));
-        layers.extend(chrome::run_toast(ctx));
+        layers.extend(self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()));
+        layers.extend(chrome::menu_overlay(ctx).map(|e| e.map(from_chrome).boxed()));
+        layers.extend(chrome::run_toast(ctx).map(|e| e.map(from_chrome).boxed()));
         layers.extend(self.parts_bin.shelf().menu_layer(ctx).map(|e| e.map(Message::PartsBin).boxed()));
         layers.extend(import::view(ctx));
         layers.extend(files::unsaved_modal(ctx));
-        layers.extend(self.export.view());
-        layers.extend(self.print.view());
-        layers.extend(self.prefs.view(ctx));
-        layers.extend(self.ground_tests.view(ctx));
+        layers.extend(self.export.view().map(|e| e.map(Message::Export).boxed()));
+        layers.extend(self.print.view().map(|e| e.map(Message::Print).boxed()));
+        layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
+        layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));
         layers.extend(refs::menu_view(ctx));
         layers.extend(part_menu::view(ctx));
         layers.extend(scale::view(ctx));
@@ -340,5 +342,13 @@ impl App {
         // The root sees every cursor move and any release the widgets below leave alone: that is what lets a drag begun in the
         // parts bin follow the cursor anywhere, and end (or be cancelled) wherever it is released.
         mouse_area(root).on_move(Message::Cursor).on_release(Message::Released).boxed()
+    }
+}
+
+/// A chrome view's message as the app's: its requests go straight to the app (no extra update cycle), the rest to the chrome.
+fn from_chrome(message: chrome::Message) -> Message {
+    match message {
+        chrome::Message::Request(request) => Message::Request(request),
+        message => Message::Chrome(message),
     }
 }

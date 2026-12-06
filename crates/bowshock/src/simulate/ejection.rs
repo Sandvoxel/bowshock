@@ -24,7 +24,7 @@ thread_local! {
 
 /// The load on every joint that opens in `run`, against the document's rocket now; empty when the rocket cannot be built.
 /// Computed on first use and kept (see the [module](self)); the caller only asks for a run that is not stale.
-pub(super) fn loads(run: &Run, ctx: &Ctx) -> Rc<Vec<JointReport>> {
+pub(crate) fn loads(run: &Run, ctx: &Ctx) -> Rc<Vec<JointReport>> {
     if let Some(found) = CACHE.with(|c| c.borrow().iter().find(|(r, _)| Arc::ptr_eq(r, &run.result)).map(|(_, l)| l.clone())) {
         return found;
     }

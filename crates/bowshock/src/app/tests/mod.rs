@@ -11,6 +11,33 @@ mod pods;
 mod preview;
 mod view;
 
+mod analyze_optimize_view;
+#[cfg(feature = "cfd")]
+mod analyze_solve_demo;
+// Moved from analyze/ (add here).
+
+// Moved from build/, viewport/, export/ (add here).
+mod build_inspector_formulas;
+mod build_inspector_health;
+mod build_inspector_multi;
+mod build_inspector_silhouette;
+mod build_inspector_symmetry;
+mod build_inspector_tests;
+mod build_lanes;
+
+#[cfg(feature = "cfd")]
+mod simulate_flight;
+mod simulate_results;
+mod simulate_tests;
+// Moved from simulate/ (add here).
+
+// Moved from chrome/, prefs/, print/ (add here).
+mod chrome_tests;
+mod chrome_config_picker;
+mod prefs_tests;
+#[cfg(feature = "cfd")]
+mod prefs_compute;
+
 use super::message::shortcut;
 use super::{drag, live, part_menu, scale, settings};
 use bowshock_ui::ui;

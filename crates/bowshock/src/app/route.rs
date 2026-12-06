@@ -4,7 +4,7 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use super::{assembly, drag, files, import, motor_fetch, part_menu, scale, App, KeyPress, Message, Mode, Pending, Selection};
+use super::{assembly, drag, files, import, motor_fetch, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
 use crate::build::inspector::{self, ground_tests};
 use crate::build::parts_bin;
 use crate::viewport;
@@ -143,6 +143,10 @@ impl App {
     }
 
     pub(super) fn route(&mut self, mut message: Message) -> Task<Message> {
+        // A screen's request is routed as the message it stands for, before anything looks at it.
+        if let Message::Request(r) = message {
+            return self.route(request_message(r));
+        }
         if self.intercept_modals(&mut message) {
             return Task::none();
         }
@@ -238,10 +242,10 @@ impl App {
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
                 ctx.refresh_over();
-                return self.parts_bin.update(parts_bin::Message::CursorMoved, ctx);
+                return self.parts_bin.update(parts_bin::Message::CursorMoved, ctx).map(lift(Message::PartsBin));
             }
             Message::Released => {
-                let task = self.parts_bin.update(parts_bin::Message::Released, ctx);
+                let task = self.parts_bin.update(parts_bin::Message::Released, ctx).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
                 ctx.refresh_over();
@@ -254,7 +258,7 @@ impl App {
                 if !ctx.drag.active() {
                     ctx.clear_multi();
                 }
-                let task = self.parts_bin.update(parts_bin::Message::Cancel, ctx);
+                let task = self.parts_bin.update(parts_bin::Message::Cancel, ctx).map(lift(Message::PartsBin));
                 drag::cancel(ctx);
                 self.chrome.dismiss();
                 self.viewport.cancel(ctx.env.animate);
@@ -366,25 +370,25 @@ impl App {
             // Running never changes the screen: the flights fly in the background and Simulate shows them when it is opened.
             Message::Run => {
                 self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::RunAll, ctx);
+                return self.simulate.update(simulate::Message::RunAll, ctx).map(lift(Message::Simulate));
             }
             Message::DismissRun => ctx.run = None,
             Message::RunSelected => {
                 self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::Run, ctx);
+                return self.simulate.update(simulate::Message::Run, ctx).map(lift(Message::Simulate));
             }
             Message::RunPerConfiguration => {
                 self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::PerConfiguration, ctx);
+                return self.simulate.update(simulate::Message::PerConfiguration, ctx).map(lift(Message::Simulate));
             }
-            Message::PartsBin(m) => return self.parts_bin.update(m, ctx),
-            Message::Viewport(m) => return self.viewport.update(m, ctx),
-            Message::Lanes(m) => return self.lanes.update(m, ctx),
+            Message::PartsBin(m) => return self.parts_bin.update(m, ctx).map(lift(Message::PartsBin)),
+            Message::Viewport(m) => return self.viewport.update(m, ctx).map(lift(Message::Viewport)),
+            Message::Lanes(m) => return self.lanes.update(m, ctx).map(lift(Message::Lanes)),
             Message::Inspector(m) => {
                 // A committed edit (not every tick of a scrub) flashes the part it changed.
                 let (scrub, commit) = (matches!(m, inspector::Message::Edit(_, _, true)), matches!(m, inspector::Message::Edit(_, _, false)));
                 let revision = ctx.doc.revision();
-                let task = self.inspector.update(m, ctx);
+                let task = self.inspector.update(m, ctx).map(lift(Message::Inspector));
                 if commit || (!scrub && ctx.doc.revision() != revision) {
                     if let Some(id) = ctx.selection.part() {
                         ctx.flash_part(id);
@@ -392,26 +396,27 @@ impl App {
                 }
                 return task;
             }
-            Message::Simulate(m) => return self.simulate.update(m, ctx),
-            Message::Analyze(m) => return self.analyze.update(m, ctx),
-            Message::Chrome(m) => return self.chrome.update(m, ctx),
-            Message::Export(m) => return self.export.update(m, ctx, &mut self.viewport),
-            Message::Print(m) => return self.print.update(m, ctx),
+            Message::Simulate(m) => return self.simulate.update(m, ctx).map(lift(Message::Simulate)),
+            Message::Analyze(m) => return self.analyze.update(m, ctx).map(lift(Message::Analyze)),
+            Message::Chrome(m) => return self.chrome.update(m, ctx).map(lift(Message::Chrome)),
+            Message::Export(m) => return self.export.update(m, ctx, &mut self.viewport).map(lift(Message::Export)),
+            Message::Print(m) => return self.print.update(m, ctx).map(lift(Message::Print)),
             Message::Prefs(m) => {
                 // The window takes the screen: a part in hand goes back first.
                 if matches!(m, prefs::Message::Show | prefs::Message::Open(_)) {
                     drag::cancel(ctx);
                 }
-                return self.prefs.update(m, ctx);
+                return self.prefs.update(m, ctx).map(lift(Message::Prefs));
             }
             Message::GroundTests(m) => {
                 // The window takes the screen: a part in hand goes back first.
                 if matches!(m, ground_tests::Message::Show) {
                     drag::cancel(ctx);
                 }
-                return self.ground_tests.update(m, ctx);
+                return self.ground_tests.update(m, ctx).map(lift(Message::GroundTests));
             }
             Message::MotorsFetched(ticket, results) => motor_fetch::apply(ctx, ticket, results),
+            Message::Request(_) => unreachable!("requests are routed as their message first"),
         }
         Task::none()
     }
@@ -460,6 +465,75 @@ impl App {
 }
 
 /// Every part id in `rocket`: axial parts first, then radial, then internal.
+/// A screen's task output as the app's message: its own message wrapped by `wrap`, a request as [`Message::Request`].
+pub(super) fn lift<M>(wrap: fn(M) -> Message) -> impl Fn(Action<M>) -> Message {
+    move |a| match a {
+        Action::Own(m) => wrap(m),
+        Action::Request(r) => Message::Request(r),
+    }
+}
+
+/// The app message a Build pane's message stands for.
+pub(super) fn build_message(m: crate::build::Message) -> Message {
+    use crate::build::Message as Build;
+    match m {
+        Build::PartsBin(m) => Message::PartsBin(m),
+        Build::Viewport(m) => Message::Viewport(m),
+        Build::Lanes(m) => Message::Lanes(m),
+        Build::Inspector(m) => Message::Inspector(m),
+        Build::Resized(e) => Message::Resized(e),
+    }
+}
+
+/// The app message a screen's request stands for: exactly what the screen sent before it named requests.
+pub(super) fn request_message(r: Request) -> Message {
+    match r {
+        Request::Mode(mode) => Message::Mode(mode),
+        Request::Undo => Message::Undo,
+        Request::Delete => Message::Delete,
+        Request::Ungroup => Message::Ungroup,
+        Request::New => Message::New,
+        Request::RunSelected => Message::RunSelected,
+        Request::RunPerConfiguration => Message::RunPerConfiguration,
+        Request::DismissRun => Message::DismissRun,
+        Request::OpenPartMenu(id) => Message::OpenPartMenu(id),
+        Request::ShowAnalysis(a) => Message::Analyze(crate::analyze::Message::Select(a)),
+        Request::InspectorFocus(dim) => Message::Inspector(inspector::Message::Focus(dim)),
+        Request::InspectorRevealMotor => Message::Inspector(inspector::Message::RevealMotor),
+        Request::GroundTestsShow => Message::GroundTests(ground_tests::Message::Show),
+        Request::ViewportTravel(along) => Message::Viewport(viewport::Message::Travel(along)),
+        Request::ViewportFocus(id) => Message::Viewport(viewport::Message::Focus(id)),
+        Request::ChromeEditConfig(id) => Message::Chrome(chrome::Message::EditConfig(id)),
+        Request::ChromeToggleConfigMenu => Message::Chrome(chrome::Message::ToggleConfigMenu),
+        Request::ChromeSelectIssue(part, dim) => Message::Chrome(chrome::Message::SelectIssue(part, dim)),
+        #[cfg(feature = "cfd")]
+        Request::PrefsOpen(section) => Message::Prefs(prefs::Message::Open(section)),
+        Request::PrefsShow => Message::Prefs(prefs::Message::Show),
+        Request::ScaleOpenWhole => Message::Scale(scale::Message::OpenWhole),
+        Request::ExportOpen(kind) => Message::Export(export::Message::Open(kind)),
+        Request::PrintOpen => Message::Print(print::Message::Open),
+        // analyze/ (add here)
+
+        // build/, viewport/, export/ (add here)
+
+        // simulate/ (add here)
+
+        // chrome/, prefs/, print/ (add here)
+        Request::Redo => Message::Redo,
+        Request::Run => Message::Run,
+        Request::Open => Message::Open,
+        Request::Example => Message::Example,
+        Request::Save => Message::Save,
+        Request::SaveAs => Message::SaveAs,
+        Request::ImportOrk => Message::ImportOrk,
+        Request::ImportPick => Message::Import(import::Message::Pick),
+        Request::OpenRecent(path) => Message::OpenRecent(path),
+        Request::Rename => Message::Rename,
+        Request::Group => Message::Group,
+        Request::Menu(menu) => Message::Menu(menu),
+    }
+}
+
 pub(super) fn part_ids(rocket: &bowshock_model::Rocket) -> Vec<PartId> {
     rocket.parts().iter().map(|p| p.id).chain(rocket.radials().iter().map(|p| p.id)).chain(rocket.internals().iter().map(|p| p.id)).collect()
 }

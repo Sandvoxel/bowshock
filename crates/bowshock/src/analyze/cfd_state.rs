@@ -13,7 +13,7 @@ use bowshock_sim::from_model::Phase;
 use iced::Task;
 
 use super::{cfd, compute, flow_view, openrocket, solve, solve_demo, Analysis, Comparison, Message, Method, State};
-use crate::app::{self, worker, Ctx};
+use crate::app::{worker, Action, Ctx};
 
 /// What the CFD table method hands the refresh: the table the plots draw, the tables Dispersion flies on, and whether the method has
 /// nothing to draw.
@@ -61,7 +61,7 @@ impl State {
     /// The one verdict on the stored table as a whole solve: the drag points and, when the solve takes them (Conditions: 3D angles), the
     /// 3D angles. Stale when either part was solved for other geometry or conditions, or the angles were left out of the solve and are
     /// wanted now.
-    pub(super) fn solve_status(&self) -> cfd::Status {
+    pub(crate) fn solve_status(&self) -> cfd::Status {
         let lift = cfd::lift_status(&self.cfd.plan, self.cfd.table.as_ref().and_then(|t| t.lift.as_ref()), self.cond.mach);
         // a draft table has no 3D angles and the coarse solve that follows it brings them: they are not missing while that solve is on its way
         let refining = self.cfd.refine.is_some() || (self.cfd.solving.is_some() && self.cfd.table.as_ref().is_some_and(|t| t.grid == CfdGrid::Draft));
@@ -70,13 +70,13 @@ impl State {
 
     /// File > Export > *OpenRocket CFD tables*: the stored CFD table (fresh or stale, as the screen labels it) as OpenRocket's drag and stability lookup tables
     /// ([`openrocket`]): `<name>-drag.csv` and, with a 3D solve, `<name>-stability.csv`.
-    pub(super) fn export_openrocket(&self, ctx: &Ctx) -> Task<app::Message> {
+    pub(super) fn export_openrocket(&self, ctx: &Ctx) -> Task<Action<Message>> {
         let Some(table) = self.cfd.table.clone() else {
             return Task::none();
         };
         let files = openrocket::export(&table);
         let name = format!("{}-openrocket.csv", ctx.doc.title());
-        app::dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket CFD tables", name, ("CSV", &["csv"]), move |path| {
+        crate::app::dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket CFD tables", name, ("CSV", &["csv"]), move |path| {
             let res = match path {
                 Some(p) => {
                     let (drag, stability) = openrocket::file_names(&p);
@@ -86,7 +86,7 @@ impl State {
                 }
                 None => Ok(None),
             };
-            app::Message::Analyze(Message::ExportedOpenRocket(res))
+            Action::Own(Message::ExportedOpenRocket(res))
         })
     }
 
@@ -126,7 +126,7 @@ impl State {
 
     /// Keeps what the CFD table method knows about the document current (the mapped geometry, the stored table, whether it is
     /// stale) and starts a solve when the method is on and there is no table for what is on screen.
-    pub(super) fn refresh_cfd(&mut self, ctx: &Ctx, phase: Phase) -> Task<app::Message> {
+    pub(super) fn refresh_cfd(&mut self, ctx: &Ctx, phase: Phase) -> Task<Action<Message>> {
         if !uses_cfd(self.analysis) {
             return Task::none();
         }
@@ -407,10 +407,10 @@ pub(crate) struct Cfd {
     pub(super) refine: Option<CfdGrid>,
     /// Whether a solve of a missing or stale table may go through the draft grid first (see [`cfd::draft_first`]); on, except in the tests of the scripted single solve (the 3D
     /// engine is the default engine now, and the draft-first flow is two solves).
-    pub(super) draft_first: bool,
+    pub(crate) draft_first: bool,
     pub(super) serial: u64,
     /// Scripted solves the next solves play instead of running the solver (`BOWSHOCK_CFD_DEMO`, for screenshots).
-    pub(super) demo: VecDeque<solve_demo::Demo>,
+    pub(crate) demo: VecDeque<solve_demo::Demo>,
 }
 
 impl Cfd {
@@ -453,7 +453,7 @@ pub(crate) struct Solving {
     /// What the worker has reported.
     pub(crate) tracker: solve::Tracker,
     /// The job, for the table of a solve that is stopped early.
-    pub(super) job: Option<Arc<cfd::Job>>,
+    pub(crate) job: Option<Arc<cfd::Job>>,
     /// The grid it solves on.
     pub(crate) grid: CfdGrid,
     /// The grid the solve hands on to when its table is stored: a draft-first solve (see [`cfd::draft_first`]) is followed by this one, which replaces its table.
@@ -468,7 +468,7 @@ pub(crate) struct Solving {
     pub(super) scripted: bool,
     /// The key of the table it will produce.
     pub(super) key: Option<u64>,
-    pub(super) stream: worker::StreamHandle,
+    pub(crate) stream: worker::StreamHandle,
     /// The latest picture of the flow of a point in flight (or the final field of the point that ended last): the live view.
     pub(crate) picture: Option<Arc<Field3>>,
     /// The final fields of the points that ended, for the store of the table the solve makes.
@@ -504,7 +504,7 @@ pub(super) fn uses_cfd(analysis: Analysis) -> bool {
 const BEAT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Runs `job` on its own thread and delivers its progress and its end as [`Message::Cfd`], with a beat so the clock on screen moves.
-fn spawn_solve(job: Arc<cfd::Job>, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
+fn spawn_solve(job: Arc<cfd::Job>, serial: u64) -> (Task<Action<Message>>, worker::StreamHandle) {
     worker::spawn_stream(
         serial,
         Some((BEAT, || cfd::Event::Tick)),
@@ -513,11 +513,11 @@ fn spawn_solve(job: Arc<cfd::Job>, serial: u64) -> (Task<app::Message>, worker::
                 let _ = tx.unbounded_send(event);
             }))
         },
-        |serial, event| app::Message::Analyze(Message::Cfd(serial, event)),
+        |serial, event| Action::Own(Message::Cfd(serial, event)),
     )
 }
 
 /// Plays `events` as the messages of the solve `serial` instead of running the solver (see [`solve_demo`]).
-fn spawn_script(events: Vec<cfd::Event>, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
-    worker::spawn_iter(serial, events, |serial, event| app::Message::Analyze(Message::Cfd(serial, event)))
+fn spawn_script(events: Vec<cfd::Event>, serial: u64) -> (Task<Action<Message>>, worker::StreamHandle) {
+    worker::spawn_iter(serial, events, |serial, event| Action::Own(Message::Cfd(serial, event)))
 }

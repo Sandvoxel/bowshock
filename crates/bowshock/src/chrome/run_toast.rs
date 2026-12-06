@@ -7,8 +7,8 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{Center, Element, Fill, Padding, Widget};
 
-use super::Message as ChromeMessage;
-use crate::app::{self, Ctx, Mode, RunLine, RunReport};
+use super::Message;
+use crate::app::{Ctx, Mode, Request, RunLine, RunReport};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TOPBAR_H};
 use bowshock_ui::units::{self, Quantity};
@@ -25,12 +25,12 @@ const STATS_SIZE: f32 = 11.5;
 /// The toast layer, when there is a report to show and the screen is not Simulate. A finished report that has outlived its time is
 /// not drawn even if the frame clock that clears it has not ticked (it stops while nothing animates), so a stale toast never
 /// covers the panel of another screen.
-pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, app::Message>> {
+pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, Message>> {
     let report = ctx.run.as_ref()?;
     if ctx.mode == Mode::Simulate || report.until.is_some_and(|until| Instant::now() >= until) {
         return None;
     }
-    let panel = container(mouse_area(content(report, ctx)).on_press(app::Message::Chrome(ChromeMessage::Nothing))).width(TOAST_W).style(theme::overlay);
+    let panel = container(mouse_area(content(report, ctx)).on_press(Message::Nothing)).width(TOAST_W).style(theme::overlay);
     Some(
         container(panel)
             .width(Fill)
@@ -55,11 +55,11 @@ fn title(report: &RunReport) -> String {
     }
 }
 
-fn hairline<'a>() -> Element<'a, app::Message> {
+fn hairline<'a>() -> Element<'a, Message> {
     container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed()
 }
 
-fn content<'a>(report: &'a RunReport, ctx: &'a Ctx) -> Element<'a, app::Message> {
+fn content<'a>(report: &'a RunReport, ctx: &'a Ctx) -> Element<'a, Message> {
     let failed = report.failed();
     let (mark, tone) = if report.pending > 0 {
         (Mark::Play, Tone::Muted)
@@ -70,7 +70,7 @@ fn content<'a>(report: &'a RunReport, ctx: &'a Ctx) -> Element<'a, app::Message>
     } else {
         (Mark::Warning, Tone::Warn)
     };
-    let close: Element<'a, app::Message> = icon_button(Mark::Close, "Dismiss").on_press(app::Message::DismissRun).into();
+    let close: Element<'a, Message> = icon_button(Mark::Close, "Dismiss").on_press(Message::Request(Request::DismissRun)).into();
     let head = row![icon(mark, tone, 14.0), text(title(report)).size(TEXT_BODY).style(theme::ink).width(Fill), close].spacing(SPACE_2).align_y(Center);
 
     let mut body = column![container(head).padding([SPACE_1, SPACE_3])];
@@ -81,15 +81,15 @@ fn content<'a>(report: &'a RunReport, ctx: &'a Ctx) -> Element<'a, app::Message>
         let more = text(format!("+{} more", report.lines.len() - MAX_ROWS)).size(STATS_SIZE).style(theme::faint);
         body = body.push(hairline()).push(container(more).padding([SPACE_1, SPACE_3]).boxed());
     }
-    let open: Element<'a, app::Message> = button("Open Simulate", Weight::Secondary).on_press(app::Message::Mode(Mode::Simulate)).into();
+    let open: Element<'a, Message> = button("Open Simulate", Weight::Secondary).on_press(Message::Request(Request::Mode(Mode::Simulate))).into();
     let foot = container(open).width(Fill).align_right(Fill).padding([SPACE_2, SPACE_3]);
     body.push(hairline()).push(foot.boxed()).boxed()
 }
 
-fn flight_row<'a>(line: &'a RunLine, ctx: &'a Ctx) -> Element<'a, app::Message> {
+fn flight_row<'a>(line: &'a RunLine, ctx: &'a Ctx) -> Element<'a, Message> {
     let name = container(text(line.name.as_str()).size(TEXT_BODY).style(theme::ink).wrapping(Wrapping::None)).width(Fill).clip(true);
     let mono = |s: String| text(s).font(theme::MONO).size(STATS_SIZE);
-    let inner: Element<'a, app::Message> = match &line.outcome {
+    let inner: Element<'a, Message> = match &line.outcome {
         None => row![name, mono("…".to_string()).style(theme::faint)].spacing(SPACE_2).align_y(Center).boxed(),
         Some(Ok(s)) => {
             let stats = format!(

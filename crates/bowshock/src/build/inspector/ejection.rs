@@ -482,7 +482,7 @@ fn flight_rows<'a>(p: &Params<'a>, e: &bowshock_model::Ejection) -> Vec<Element<
 
 /// The recommendation for a joint's hold against the flight's peak load `check`: the chip (severity and words) and the muted
 /// note under it. Either the friction fit is enough (no shear pins), or the pins that hold it together with the friction.
-pub(super) fn pins_needed(e: &bowshock_model::Ejection, check: &bowshock_model::PinCheck, system: UnitSystem) -> (Severity, String, String) {
+pub(crate) fn pins_needed(e: &bowshock_model::Ejection, check: &bowshock_model::PinCheck, system: UnitSystem) -> (Severity, String, String) {
     let friction = units::with_unit_scaled(check.friction, Quantity::Force, system, 0);
     if check.friction_enough {
         let note = format!(

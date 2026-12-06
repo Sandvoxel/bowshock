@@ -119,6 +119,8 @@ pub enum Message {
     Prefs(prefs::Message),
     /// The Ground tests window: the ground-test plan and log of every ejection charge.
     GroundTests(ground_tests::Message),
+    /// A screen's request (another screen's action or an app command); the router turns it into the message it stands for.
+    Request(super::request::Request),
     /// The lookup of the motors a loaded document was missing finished (the load it was started for, what each reference got).
     MotorsFetched(u64, Vec<super::motor_fetch::Outcome>),
 }

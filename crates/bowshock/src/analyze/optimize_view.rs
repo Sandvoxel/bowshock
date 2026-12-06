@@ -14,7 +14,7 @@ use super::readout::{Row as ReadoutRow, Section, Tag};
 use super::Message;
 use crate::app::refs::{dim_name, dim_quantity};
 use crate::app::worker;
-use crate::app::{self, Ctx};
+use crate::app::{Action, Ctx};
 use bowshock_ui::ui;
 use crate::simulate::flight::{prepare_rocket, Spec};
 use bowshock_ui::theme::{self, MONO};
@@ -198,7 +198,7 @@ impl Limit {
 
 /// One variable row.
 #[derive(Debug, Clone, PartialEq)]
-struct VarRow {
+pub(crate) struct VarRow {
     part: PartId,
     dim: Dim,
     min: f64,
@@ -207,7 +207,7 @@ struct VarRow {
 
 /// One flown design as the table keeps it.
 #[derive(Debug, Clone, PartialEq)]
-struct Evaluation {
+pub(crate) struct Evaluation {
     index: usize,
     values: Vec<f64>,
     goal: f64,
@@ -218,13 +218,13 @@ struct Evaluation {
 
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq)]
-enum End {
+pub(crate) enum End {
     Done { best: Vec<f64>, reason: &'static str },
     Failed(String),
 }
 
 /// A search in progress or finished, with what it was asked (the left panel may change meanwhile).
-struct Run {
+pub(crate) struct Run {
     stream: worker::StreamHandle,
     variables: Vec<Variable>,
     /// The variables' names and quantities, as the table heads them.
@@ -235,10 +235,10 @@ struct Run {
     budget: usize,
     /// The variables' values when the run began.
     base: Vec<f64>,
-    rows: Vec<Evaluation>,
+    pub(crate) rows: Vec<Evaluation>,
     started: Instant,
     elapsed: f64,
-    end: Option<End>,
+    pub(crate) end: Option<End>,
     cancelling: bool,
 }
 
@@ -256,21 +256,21 @@ impl Run {
 /// The Optimize screen's state.
 pub struct State {
     flight: Option<FlightId>,
-    variables: Vec<VarRow>,
+    pub(crate) variables: Vec<VarRow>,
     goal: GoalKind,
     target_apogee: f64,
     target_margin: f64,
     limits: [(bool, f64); 6],
-    evaluations: usize,
-    run: Option<Run>,
-    serial: u64,
+    pub(crate) evaluations: usize,
+    pub(crate) run: Option<Run>,
+    pub(crate) serial: u64,
     seeded: bool,
     /// Whether the chosen flight can fly (for the document revision and flight it was checked at).
     flight_check: Option<(u64, Option<FlightId>, Result<(), String>)>,
     /// Why Run is not possible, as of the last message.
     blocked: Option<String>,
     plot: PlotState,
-    group: Option<PlotGroup>,
+    pub(crate) group: Option<PlotGroup>,
 }
 
 impl Default for State {
@@ -392,7 +392,7 @@ impl State {
     }
 
     /// Checks that a run may begin and returns the problem to search. `Err` is why not.
-    fn prepare(&mut self, ctx: &Ctx) -> Result<Problem, String> {
+    pub(crate) fn prepare(&mut self, ctx: &Ctx) -> Result<Problem, String> {
         self.sync(ctx);
         if let Some(why) = self.blocker() {
             return Err(why);
@@ -414,7 +414,7 @@ impl State {
     }
 
     /// Records the run of `problem` that `stream` (of serial `self.serial`) delivers.
-    fn begin(&mut self, problem: &Problem, stream: worker::StreamHandle) {
+    pub(crate) fn begin(&mut self, problem: &Problem, stream: worker::StreamHandle) {
         let base = problem.variables.iter().map(|v| problem.rocket.dim(v.field.part, v.field.dim).unwrap_or(v.min)).collect();
         let names = self
             .variables
@@ -444,7 +444,7 @@ impl State {
     }
 
     /// Handles one of the screen's messages.
-    pub fn update(&mut self, msg: Msg, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, msg: Msg, ctx: &mut Ctx) -> Task<Action<Message>> {
         self.sync(ctx);
         let task = self.apply_message(msg, ctx);
         self.sync(ctx);
@@ -452,7 +452,7 @@ impl State {
         task
     }
 
-    fn apply_message(&mut self, msg: Msg, ctx: &mut Ctx) -> Task<app::Message> {
+    fn apply_message(&mut self, msg: Msg, ctx: &mut Ctx) -> Task<Action<Message>> {
         match msg {
             Msg::Flight(id) => {
                 self.flight = Some(id);
@@ -1014,7 +1014,7 @@ fn table<'a>(run: &'a Run, units: UnitSystem) -> Element<'a, Message> {
 
 /// Runs the search on its own thread and delivers its events as [`Message::OptEvent`]; a beat sends [`Event::Tick`] every
 /// quarter second until the search is over, so the clock on screen moves between evaluations.
-fn spawn(problem: Problem, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
+fn spawn(problem: Problem, serial: u64) -> (Task<Action<Message>>, worker::StreamHandle) {
     worker::spawn_stream(
         serial,
         Some((BEAT, || Event::Tick)),
@@ -1024,40 +1024,6 @@ fn spawn(problem: Problem, serial: u64) -> (Task<app::Message>, worker::StreamHa
                 let _ = sender.lock().unwrap_or_else(|p| p.into_inner()).unbounded_send(e);
             })
         },
-        |serial, event| app::Message::Analyze(Message::OptEvent(serial, event)),
+        |serial, event| Action::Own(Message::OptEvent(serial, event)),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::{App, Message as AppMessage};
-
-    #[test]
-    fn apply_best_is_one_undo_step_and_a_run_fills_the_table() {
-        let mut app = App::with_example();
-        let mut state = State::new();
-        state.evaluations = 20;
-        state.sync(app.ctx());
-        assert_eq!(state.variables.len(), 1, "the first variable is the fin span");
-        let before = app.ctx().doc.rocket().clone();
-        let problem = state.prepare(app.ctx()).unwrap();
-        let serial = state.serial;
-        let (_task, stream) = worker::spawn_iter(serial, Vec::new(), |_, e: Event| e);
-        state.begin(&problem, stream);
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let events = std::sync::Mutex::new(Vec::new());
-        let end = optimize::run(&problem, &cancel, &|e| events.lock().unwrap().push(e));
-        let events = events.into_inner().unwrap();
-        for e in events {
-            state.event(serial, e, app.ctx_mut());
-        }
-        state.event(serial, end, app.ctx_mut());
-        let run = state.run.as_ref().unwrap();
-        assert!(!run.rows.is_empty() && matches!(run.end, Some(End::Done { .. })) && state.group.is_some());
-        let _ = state.update(Msg::Apply, app.ctx_mut());
-        assert_eq!(app.ctx().doc.undo_label(), Some("Apply optimization"));
-        let _ = app.update(AppMessage::Undo);
-        assert_eq!(app.ctx().doc.rocket(), &before, "one undo step restores the design");
-    }
 }

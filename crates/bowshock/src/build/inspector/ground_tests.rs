@@ -7,14 +7,14 @@
 //! document as one undo step ([`ejection::edit`], the call the inspector makes too), so Undo and Redo work with the window open.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages (wrapped in
-//! `app::Message::GroundTests`); the app intercepts every other message while it is open and Escape closes it.
+//! the app's `GroundTests` message); the app intercepts every other message while it is open and Escape closes it.
 
 use bowshock_model::{ChargeRole, ChargeSetup, PartId, Rocket, MAX_TESTS, TEST_LADDER};
 use iced::widget::{column, container, row, scrollable, text, text_input, Space};
 use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
 
 use super::ejection::{self, ChargeEdit};
-use crate::app::{self, Ctx};
+use crate::app::{Action, Ctx};
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
@@ -59,7 +59,7 @@ impl State {
     }
 
     /// Handles a message. Edits go through `ctx.doc`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             Message::Show => self.open = true,
             Message::Close => self.open = false,
@@ -74,7 +74,7 @@ impl State {
     }
 
     /// The window over a dimmed backdrop, `None` while closed.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, app::Message>> {
+    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
         if !self.open {
             return None;
         }
@@ -90,7 +90,7 @@ impl State {
         ]
         .align_y(iced::Center)
         .boxed();
-        Some(modal("Ground tests", list.boxed(), buttons, CARD_W, Message::Nothing, Message::Close).map(app::Message::GroundTests).boxed())
+        Some(modal("Ground tests", list.boxed(), buttons, CARD_W, Message::Nothing, Message::Close))
     }
 }
 

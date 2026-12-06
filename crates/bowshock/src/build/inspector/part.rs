@@ -724,7 +724,7 @@ pub(super) fn placement(rocket: &Rocket, id: u64) -> Option<(String, f64, f64, f
 }
 
 /// Where an axial part sits in its stack: `After <previous part>`, or `First (nose)` / `First in the pod` for the first.
-pub(super) fn order_label(rocket: &Rocket, id: PartId) -> String {
+pub(crate) fn order_label(rocket: &Rocket, id: PartId) -> String {
     let (stack, index, first): (Vec<&Part>, Option<usize>, &str) = match rocket.pod_part_index(id) {
         Some((pod, index)) => {
             (rocket.radial(pod).and_then(|r| r.kind.pod_body()).map_or_else(Vec::new, |b| b.parts().iter().collect()), Some(index), "First in the pod")

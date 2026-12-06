@@ -13,22 +13,20 @@
 
 mod assembly;
 pub(crate) mod drill;
-mod edit;
-mod ejection;
-mod form;
-mod formulas;
+pub(crate) mod edit;
+pub(crate) mod ejection;
+pub(crate) mod form;
+pub(crate) mod formulas;
 pub mod ground_tests;
 pub(crate) mod health;
-mod multi;
-mod part;
+pub(crate) mod multi;
+pub(crate) mod part;
 mod recovery;
 mod reveal;
 mod rocket_view;
-mod separation;
-mod silhouette;
-mod symmetry;
-#[cfg(test)]
-mod tests;
+pub(crate) mod separation;
+pub(crate) mod silhouette;
+pub(crate) mod symmetry;
 
 use std::mem::discriminant;
 
@@ -42,7 +40,7 @@ use self::edit::{StageOn, Trigger};
 use self::form::{choose, Form};
 use self::part::Params;
 use crate::app::symmetry::Rejoin;
-use crate::app::{self, Ctx, Selection};
+use crate::app::{self, Action, Ctx, Request, Selection};
 use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{text as type_scale, SPACE_2, SPACE_3};
@@ -247,21 +245,21 @@ pub enum Message {
 #[derive(Default)]
 pub struct State {
     /// The name being edited, and the selection it belongs to.
-    renaming: Option<(Selection, String)>,
+    pub(crate) renaming: Option<(Selection, String)>,
     /// The selection the overflow menu is open for.
     menu: Option<Selection>,
     /// The open section of each part type's accordion.
-    accordion: Accordion,
+    pub(crate) accordion: Accordion,
     /// The disclosure rows (`Fillet`, `Tab`, `Shoulders`, ...) that are open.
-    disclosed: Disclosed,
+    pub(crate) disclosed: Disclosed,
     /// The field whose *Unlink for this fin* / *Relink field* menu is open: the group, the copy and the field.
-    field_menu: Option<(PartId, usize, Field)>,
+    pub(crate) field_menu: Option<(PartId, usize, Field)>,
     /// A count change the user must confirm because it would drop the group's per-copy overrides.
-    confirm_count: Option<(PartId, u8)>,
+    pub(crate) confirm_count: Option<(PartId, u8)>,
     /// A free part choosing which group to rejoin.
     rejoin_picking: Option<PartId>,
     /// The dimension that was last limited, and why (shown under its field).
-    limit: Option<(PartId, Dim, &'static str)>,
+    pub(crate) limit: Option<(PartId, Dim, &'static str)>,
 }
 
 impl State {
@@ -271,7 +269,7 @@ impl State {
     }
 
     /// The edge the offset of part `id` is measured from (the part's own anchor; see [`Rocket::anchor_of`]).
-    fn anchor(&self, rocket: &Rocket, id: PartId) -> Anchor {
+    pub(crate) fn anchor(&self, rocket: &Rocket, id: PartId) -> Anchor {
         rocket.anchor_of(id).unwrap_or(Anchor::Top)
     }
 
@@ -297,12 +295,12 @@ impl State {
     }
 
     /// The stage (from 1) the motor mount `mount` belongs to.
-    fn stage_of_mount(&self, rocket: &Rocket, mount: PartId) -> usize {
+    pub(crate) fn stage_of_mount(&self, rocket: &Rocket, mount: PartId) -> usize {
         rocket.stage_of(mount).unwrap_or(1)
     }
 
     /// Handles one of the inspector's messages. Edits go through `ctx.doc`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         // A member of an assembly is never edited through the inspector: only navigation and the rocket's own fields go through.
         if !assembly::allowed_on_member(&message) {
             let member = ctx.peeked().into_iter().chain(ctx.selected_parts()).find(|&id| ctx.is_member(id));
@@ -348,7 +346,7 @@ impl State {
                 }
                 return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]);
             }
-            Message::Ungroup => return Task::done(app::Message::Ungroup),
+            Message::Ungroup => return Task::done(Action::Request(Request::Ungroup)),
             Message::Peek(id) => ctx.peek_one(id),
             Message::SelectAssembly(id) => ctx.select_one(Some(id)),
             Message::StartRename => {
@@ -361,7 +359,7 @@ impl State {
                 if let Some(name) = name {
                     self.renaming = Some((ctx.selection, name));
                     // The field does not exist until the view is rebuilt: select its text one message later.
-                    return iced::widget::operation::focus(RENAME_ID).chain(Task::done(app::Message::Inspector(Message::SelectRename)));
+                    return iced::widget::operation::focus(RENAME_ID).chain(Task::done(Action::Own(Message::SelectRename)));
                 }
             }
             Message::SelectRename => return iced::widget::operation::text_input::select_all(RENAME_ID),
@@ -423,17 +421,17 @@ impl State {
             }
             Message::Delete => {
                 self.menu = None;
-                return Task::done(app::Message::Delete);
+                return Task::done(Action::Request(Request::Delete));
             }
             Message::ScaleRocket => {
                 self.menu = None;
-                return Task::done(app::Message::Scale(app::scale::Message::OpenWhole));
+                return Task::done(Action::Request(Request::ScaleOpenWhole));
             }
             Message::OutlineFromImage => {
                 if let Selection::Part(id) = ctx.selection {
                     return app::dialogs::pick_bytes("Fin outline from image", ("Image", &["png", "jpg", "jpeg"]), move |res| {
                         let res = res.map(|r| r.map_err(|e| format!("Could not read the image: {e}")));
-                        app::Message::Inspector(Message::FinImage(id, res))
+                        Action::Own(Message::FinImage(id, res))
                     });
                 }
             }
@@ -498,8 +496,8 @@ impl State {
             Message::Charge(id, change, live) => {
                 ejection::edit(ctx, id, change, live);
             }
-            Message::OpenChooser => return Task::done(app::Message::Chrome(crate::chrome::Message::EditConfig(ctx.doc.rocket().active_config_id()))),
-            Message::OpenGroundTests => return Task::done(app::Message::GroundTests(ground_tests::Message::Show)),
+            Message::OpenChooser => return Task::done(Action::Request(Request::ChromeEditConfig(ctx.doc.rocket().active_config_id()))),
+            Message::OpenGroundTests => return Task::done(Action::Request(Request::GroundTestsShow)),
             Message::Vent(id, change, live) => {
                 let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));
                 if live {

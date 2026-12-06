@@ -68,7 +68,7 @@ use glam::{IVec3, Vec3};
 use iced::widget::{canvas, column, container, row, shader, stack, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Size, Task, Vector, Widget};
 
-use crate::app::{self, drag, Ctx, Selection};
+use crate::app::{drag, Action, Ctx, Request, Selection};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
 use crate::viewport::manipulate::{Hover, Overlay as Manipulator};
@@ -656,7 +656,7 @@ impl View {
     }
 
     /// Handles a message: camera and toolbar changes stay here; edits go to the document and drags to `app::drag`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             Message::Projection(p) => {
                 self.focus = None;
@@ -709,7 +709,7 @@ impl View {
                 if let (Pick::Radial { id, instance }, true) = (pick, ctx.selection.part() == Some(id)) {
                     ctx.symmetry.instance = Some((id, instance));
                 }
-                return Task::done(app::Message::OpenPartMenu(id));
+                return Task::done(Action::Request(Request::OpenPartMenu(id)));
             }
             Message::SelectSeparation(stage) => ctx.selection = Selection::Separation(stage),
             Message::SeparationTo(stage, joint) => {
