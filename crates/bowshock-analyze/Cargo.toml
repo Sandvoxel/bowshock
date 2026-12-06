@@ -1,0 +1,43 @@
+[package]
+name = "bowshock-analyze"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Bowshock desktop app: the Analyze screen (aerodynamics, stability, flutter, optimisation, CFD tables and the flow viewer)"
+
+[dependencies]
+bowshock-ui = { path = "../bowshock-ui" }
+bowshock-app-core = { path = "../bowshock-app-core" }
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
+png = "0.18"
+glam = { version = "0.33", features = ["bytemuck"] }
+bytemuck = { version = "1", features = ["derive"] }
+bowshock-model = { path = "../bowshock-model" }
+bowshock-sim = { path = "../bowshock-sim" }
+bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
+# The CFD solver behind the `CFD table` method and the uncertainty bands of its table. `cfd` only.
+bowshock-core = { workspace = true, features = ["serde"], optional = true }
+# Remote compute: the CFD solves run on another computer's GPU over SSH. `cfd` only.
+bowshock-remote = { path = "../bowshock-remote", optional = true }
+# Flow fixtures (`bowshock_core::Field3`) are CBOR, raw-deflated. `cfd` only.
+ciborium = { version = "0.2", optional = true }
+flate2 = { version = "1", optional = true }
+
+# The flow-field fixtures of the viewer's tests are read in every build.
+[dev-dependencies]
+bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
+ciborium = "0.2"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[features]
+default = []
+cfd = ["bowshock-app-core/cfd", "dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
+# Accessors the app's own tests use; the app enables it for its tests only.
+test-support = []
+
+[lints]
+workspace = true

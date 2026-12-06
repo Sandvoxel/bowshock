@@ -5,7 +5,6 @@
 // wgpu-core's auto-trait chain (Pipeline: Sync -> ... -> Hub: Send) exceeds the default depth on current nightly.
 #![recursion_limit = "256"]
 
-mod analyze;
 mod app;
 mod build;
 mod drive;

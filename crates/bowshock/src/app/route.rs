@@ -503,7 +503,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::RunPerConfiguration => Message::RunPerConfiguration,
         Request::DismissRun => Message::DismissRun,
         Request::OpenPartMenu(id) => Message::OpenPartMenu(id),
-        Request::ShowAnalysis(a) => Message::Analyze(crate::analyze::Message::Select(a)),
+        Request::ShowAnalysis(a) => Message::Analyze(bowshock_analyze::analyze::Message::Select(a)),
         Request::InspectorFocus(dim) => Message::Inspector(inspector::Message::Focus(dim)),
         Request::InspectorRevealMotor => Message::Inspector(inspector::Message::RevealMotor),
         Request::GroundTestsShow => Message::GroundTests(ground_tests::Message::Show),

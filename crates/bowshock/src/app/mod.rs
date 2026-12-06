@@ -14,10 +14,8 @@ pub mod scale;
 mod tests;
 
 pub(crate) use ctx::Pending;
-#[cfg(feature = "cfd")]
-pub use bowshock_app_core::{cfd_plan, cfd_remote, cfd_wording};
 pub use bowshock_app_core::{
-    aero, checks, ctx, dialogs, document, env, files_name, flash, flight, flutter, health, library, menu, overlay, physics, recent, refs, request,
+    checks, ctx, dialogs, document, env, files_name, flash, health, library, menu, overlay, physics, recent, refs, request,
     settings, symmetry, worker,
 };
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
@@ -31,7 +29,8 @@ use crate::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
 use bowshock_chrome::chrome;
 use bowshock_ui::theme;
 use crate::viewport;
-use crate::{analyze, export};
+use bowshock_analyze::analyze;
+use crate::export;
 use bowshock_simulate::simulate;
 use bowshock_chrome::{prefs, print};
 use route::part_ids;

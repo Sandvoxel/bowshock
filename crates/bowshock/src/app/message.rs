@@ -9,7 +9,8 @@ use iced::{keyboard, Point};
 use crate::app::{import, part_menu, scale, Mode};
 use crate::build::{inspector, inspector::ground_tests, lanes, parts_bin};
 use crate::viewport;
-use crate::{analyze, export};
+use bowshock_analyze::analyze;
+use crate::export;
 use bowshock_simulate::simulate;
 use bowshock_chrome::{chrome, prefs, print};
 

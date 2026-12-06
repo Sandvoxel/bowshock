@@ -361,6 +361,7 @@ dependencies = [
 name = "bowshock"
 version = "0.1.0"
 dependencies = [
+ "bowshock-analyze",
  "bowshock-app-core",
  "bowshock-chrome",
  "bowshock-core",
@@ -387,6 +388,27 @@ dependencies = [
  "serde_json",
  "tiny-skia",
  "ureq",
+]
+
+[[package]]
+name = "bowshock-analyze"
+version = "0.1.0"
+dependencies = [
+ "bowshock-app-core",
+ "bowshock-core",
+ "bowshock-model",
+ "bowshock-motors",
+ "bowshock-remote",
+ "bowshock-sim",
+ "bowshock-ui",
+ "bytemuck",
+ "ciborium",
+ "flate2",
+ "glam",
+ "iced",
+ "png",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
