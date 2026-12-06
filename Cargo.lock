@@ -457,9 +457,6 @@ dependencies = [
 [[package]]
 name = "bowshock-reference"
 version = "0.1.0"
-dependencies = [
- "bowshock-cfd",
-]
 
 [[package]]
 name = "bowshock-remote"

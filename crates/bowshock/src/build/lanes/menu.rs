@@ -60,7 +60,7 @@ pub fn entries(system: System) -> Vec<Entry> {
             out.extend(
                 parts_bin::axial_catalogue()
                     .into_iter()
-                    .filter(|(n, _)| ["Nose cone", "Body tube", "Transition", "Boattail"].contains(n))
+                    .filter(|(n, _)| ["Nose cone", "Body tube", "Transition", "Boattail", items::BAY_NAME].contains(n))
                     .map(|(n, k)| Entry::Axial(n, k)),
             );
         }
@@ -76,6 +76,18 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
     let Some(entry) = entries(system).into_iter().nth(index) else { return };
     let rocket = ctx.doc.rocket();
     match entry {
+        Entry::Axial(name, kind) if name == items::BAY_NAME => {
+            if !items::has_body_tube(rocket) {
+                ctx.notify(items::BAY_NEEDS_TUBE);
+                return;
+            }
+            match edit::nearest_node(rocket, &kind, station) {
+                Some((node, _)) => {
+                    drag::place_bay(ctx, node, kind);
+                }
+                None => ctx.notify("It does not fit there"),
+            }
+        }
         Entry::Axial(_, kind) => match edit::nearest_node(rocket, &kind, station) {
             Some((node, _)) => {
                 drag::place(ctx, node, kind);
@@ -113,15 +125,22 @@ pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
             }
             let kind = items::host_inner(rocket, parent).map_or(kind.clone(), |inner| items::fitted(&kind, inner));
             let label = format!("Add {}", name.to_lowercase());
+            let mut joint = items::NoseJoint::Elsewhere;
             if let Some(id) = ctx.doc.edit(&label, |r| {
                 r.attach_internal(parent, offset, kind).ok().inspect(|&id| {
                     if ebay {
                         items::make_ebay(r, id);
                     }
                     drag::number_new(r, id);
+                    if name == items::COUPLER_NAME {
+                        joint = items::fit_coupler_to_nose(r, id);
+                    }
                 })
             }) {
                 ctx.select_one(Some(id));
+                if joint == items::NoseJoint::Shouldered {
+                    ctx.notify(items::NOSE_SHOULDERED);
+                }
             }
         }
     }
