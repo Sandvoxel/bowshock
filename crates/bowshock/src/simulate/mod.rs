@@ -37,26 +37,26 @@
 //!   Stability, Roll, Custom) sets whole layouts. With several flights overlaid the colour is the flight and the line style is the source.
 //!   The layout is stored in the document (`Rocket::plot_layout`), so it saves, loads and undoes; [`State::edit_layout`] writes it.
 
-mod channels;
-mod ejection;
+pub(crate) mod channels;
+pub(crate) mod ejection;
 pub(crate) mod flight;
-mod forecast;
-mod format;
-mod imagery;
-mod keys;
-mod layout;
-mod left;
-mod map;
-mod phases;
-mod picker;
-mod plots;
-mod replay;
-mod results;
-mod rig;
-mod ropesim;
+pub(crate) mod forecast;
+pub(crate) mod format;
+pub(crate) mod imagery;
+pub(crate) mod keys;
+pub(crate) mod layout;
+pub(crate) mod left;
+pub(crate) mod map;
+pub(crate) mod phases;
+pub(crate) mod picker;
+pub(crate) mod plots;
+pub(crate) mod replay;
+pub(crate) mod results;
+pub(crate) mod rig;
+pub(crate) mod ropesim;
 pub(crate) mod sites;
-mod table;
-mod terrain;
+pub(crate) mod table;
+pub(crate) mod terrain;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -66,7 +66,7 @@ use iced::widget::{column, container, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Point, Rectangle, Task, Widget};
 
 use crate::app::selection_set::{MultiSet, PickMode};
-use crate::app::{self, Ctx};
+use crate::app::{Action, Ctx, Mode as AppMode, Request, RunLine, RunSummary};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::UnitSystem;
@@ -232,15 +232,15 @@ pub enum LayoutEdit {
 /// A finished simulation, as the worker thread reports it.
 #[derive(Debug, Clone)]
 pub struct Done {
-    flight: FlightId,
-    ticket: u64,
-    spec: Spec,
-    revision: u64,
+    pub(crate) flight: FlightId,
+    pub(crate) ticket: u64,
+    pub(crate) spec: Spec,
+    pub(crate) revision: u64,
     /// Flown over flat ground although the site has a location and terrain is on: its terrain had not arrived yet.
-    flat_ground: bool,
-    delay: f64,
-    dt: f64,
-    outcome: Result<(Arc<FlightResult>, Duration), String>,
+    pub(crate) flat_ground: bool,
+    pub(crate) delay: f64,
+    pub(crate) dt: f64,
+    pub(crate) outcome: Result<(Arc<FlightResult>, Duration), String>,
 }
 
 /// The Simulate screen's messages.
@@ -360,19 +360,19 @@ pub enum Message {
 
 /// What the plots and the ground track show: derived from the flights whenever a run lands or the ticks change.
 #[derive(Debug, Default)]
-struct Shown {
+pub(crate) struct Shown {
     /// The flights on show, in tick (slot) order; the tracks of `ground` are in the same order.
-    ids: Vec<FlightId>,
+    pub(crate) ids: Vec<FlightId>,
     /// Index of the reference flight in `ids`.
     reference: usize,
     /// Two or more flights ticked.
-    compare: bool,
+    pub(crate) compare: bool,
     /// The plots in the unit set `State::units`, `None` while nothing on show has run.
-    group: Option<PlotGroup>,
+    pub(crate) group: Option<PlotGroup>,
     /// The ground tracks (the selected flight's wind and field when nothing has run).
-    ground: GroundTrack,
+    pub(crate) ground: GroundTrack,
     /// A flight on show has a dropped stage: the plots header offers the `Separated bodies` toggle.
-    has_dropped: bool,
+    pub(crate) has_dropped: bool,
 }
 
 /// The Simulate screen's state.
@@ -383,31 +383,31 @@ struct Shown {
 /// from outside (open, New, undo, redo).
 #[derive(Debug)]
 pub struct State {
-    flights: Vec<Flight>,
+    pub(crate) flights: Vec<Flight>,
     /// The flights selected for editing (Cmd/Ctrl-click, Shift-click): the primary is the reference flight, the others are
     /// selected with it. The compare ticks are separate.
-    selection: MultiSet<FlightId>,
+    pub(crate) selection: MultiSet<FlightId>,
     /// The modifier keys held, as the tracker last reported them (a drive script holds `BOWSHOCK_DRIVE_MODIFIERS`).
     /// The held modifiers, once the window has reported them (until then the drive script's).
     modifiers: Option<keyboard::Modifiers>,
     next_id: FlightId,
-    plot: PlotState,
-    shown: Shown,
+    pub(crate) plot: PlotState,
+    pub(crate) shown: Shown,
     /// The flight list as the document stores it, as of the last time this state and the document agreed.
     stored: Vec<FlightDef>,
     /// Which sources each plot draws: the document's layout, repaired for drawing (unknown sources dropped).
-    layout: PlotLayout,
+    pub(crate) layout: PlotLayout,
     /// The layout as the document stores it, as of the last time this state and the document agreed.
     stored_layout: PlotLayout,
     /// The source picker, while it is open.
-    picker: Option<Picker>,
+    pub(crate) picker: Option<Picker>,
     /// The document's stability thresholds: the stability plot's `Min` line.
     bands: StabilityBands,
     /// How many document revisions this screen's own flight edits made. Results are stale when the *rocket* changed, not when a
     /// flight was edited (that only stales the flight itself), so [`State::revision`] discounts these.
     own_edits: u64,
     /// The flight being renamed and the text typed so far.
-    renaming: Option<(FlightId, String)>,
+    pub(crate) renaming: Option<(FlightId, String)>,
     /// The unit set the plots were built in: the zoom's full x range follows it (lengths along x differ by unit).
     units: UnitSystem,
     /// Whether the wind profile table is open.
@@ -420,25 +420,25 @@ pub struct State {
     /// The coordinate field being typed in (`true` for longitude) and the flight selected when typing began.
     coord_editing: Option<(bool, FlightId)>,
     /// The forecast row of the wind profile, while open.
-    forecast: Option<ForecastRow>,
+    pub(crate) forecast: Option<ForecastRow>,
     /// Whether the plots draw the dropped stages (`Dropped stages` in the plots header, on by default).
-    dropped: bool,
+    pub(crate) dropped: bool,
     /// What the centre shows.
-    view: CentreView,
+    pub(crate) view: CentreView,
     /// Whether the Conditions drawer under the flights is open.
-    conditions_open: bool,
+    pub(crate) conditions_open: bool,
     /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
-    summary_open: bool,
+    pub(crate) summary_open: bool,
     /// Which section of the results panel is open (one at a time, remembered).
-    results: Accordion,
+    pub(crate) results: Accordion,
     /// Which disclosure rows of the Conditions are open.
-    disclosed: Disclosed,
+    pub(crate) disclosed: Disclosed,
     /// The name being typed for a new saved plot view, while the field is open.
-    naming_view: Option<String>,
+    pub(crate) naming_view: Option<String>,
     /// The 3D replay of the reference flight.
-    replay: replay::Replay,
+    pub(crate) replay: replay::Replay,
     /// The satellite imagery of the site under the Map view and the 3D replay's ground.
-    imagery: imagery::Imagery,
+    pub(crate) imagery: imagery::Imagery,
     /// How much of the satellite imagery the Map view shows (per session).
     backdrop: map::Backdrop,
     /// The terrain of the flights' launch sites.
@@ -564,7 +564,7 @@ impl State {
     /// the 3D replay needs, the elevation tiles of the flights' sites and the building of their terrain, and the rope and cloth
     /// simulations of the 3D replay's shown flights, each on a worker thread. A simulation starts only while the 3D view shows
     /// and a shown flight has neither a bake for the current rig nor one on the way, so each bake starts once.
-    pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+    pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
         let maps = self.fetch_maps(ctx);
         if self.view != CentreView::ThreeD {
             return maps;
@@ -574,7 +574,7 @@ impl State {
         let bakes = requests.into_iter().map(|(key, rig, result)| {
             crate::app::worker::perform(
                 move || ropesim::RigSim::bake(&rig, &result),
-                move |baked| app::Message::Simulate(Message::Replay(replay::ReplayMsg::Baked(key, baked.map(Arc::new)))),
+                move |baked| Action::Own(Message::Replay(replay::ReplayMsg::Baked(key, baked.map(Arc::new)))),
             )
         });
         Task::batch(bakes.chain([maps]))
@@ -594,7 +594,7 @@ impl State {
 
     /// The terrain a flight with `spec` flies over now, and whether it flies over flat ground only because that terrain has not
     /// arrived yet. `None` and `false` without a location or with terrain off.
-    fn terrain_for(&self, ctx: &Ctx, spec: &Spec) -> (Option<Arc<bowshock_sim::terrain::Terrain>>, bool) {
+    pub(crate) fn terrain_for(&self, ctx: &Ctx, spec: &Spec) -> (Option<Arc<bowshock_sim::terrain::Terrain>>, bool) {
         match Self::terrain_site(ctx, spec.location) {
             Some(site) => {
                 let terrain = self.terrains.of(site);
@@ -612,7 +612,7 @@ impl State {
     }
 
     /// The terrain the 3D replay draws: its site's, when terrain is on and has arrived.
-    fn replay_terrain(&self, ctx: &Ctx) -> Option<Arc<bowshock_sim::terrain::Terrain>> {
+    pub(crate) fn replay_terrain(&self, ctx: &Ctx) -> Option<Arc<bowshock_sim::terrain::Terrain>> {
         Self::terrain_site(ctx, self.site()).and_then(|s| self.terrains.of(s))
     }
 
@@ -620,7 +620,7 @@ impl State {
     /// worker threads, a few at a time, all kinds together), and builds the terrain of each site whose tiles are all in. Imagery
     /// needs Preferences > Appearance > Satellite imagery and terrain > Terrain, both a session that downloads or has a cache, and
     /// a site with a location.
-    fn fetch_maps(&mut self, ctx: &Ctx) -> Task<app::Message> {
+    fn fetch_maps(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
         let on = ctx.satellite_imagery && Self::maps_available(ctx);
         self.imagery.set_site(self.site().filter(|_| on));
         // Until the map reports the region it shows, the region its first frame shows in a typical centre pane.
@@ -632,7 +632,7 @@ impl State {
         });
         let serial = self.imagery.serial();
         let (cache, network) = (ctx.env.imagery_cache.clone(), ctx.env.fetch_imagery);
-        let mut tasks: Vec<Task<app::Message>> = self
+        let mut tasks: Vec<Task<Action<Message>>> = self
             .imagery
             .request(map, ground, self.terrains.in_flight())
             .into_iter()
@@ -640,7 +640,7 @@ impl State {
                 let cache = cache.clone();
                 crate::app::worker::perform(
                     move || imagery::fetch(key, cache.as_deref(), network),
-                    move |outcome| app::Message::Simulate(Message::Imagery(serial, key, outcome)),
+                    move |outcome| Action::Own(Message::Imagery(serial, key, outcome)),
                 )
             })
             .collect();
@@ -655,13 +655,13 @@ impl State {
             let cache = cache.clone();
             tasks.push(crate::app::worker::perform(
                 move || terrain::fetch(key, cache.as_deref(), network),
-                move |outcome| app::Message::Simulate(Message::Terrain(site, key, outcome)),
+                move |outcome| Action::Own(Message::Terrain(site, key, outcome)),
             ));
         }
         for (site, location, tiles) in self.terrains.ready_to_build() {
             tasks.push(crate::app::worker::perform(
                 move || terrain::build(location, &tiles),
-                move |built| app::Message::Simulate(Message::TerrainBuilt(site, built.map(Arc::new))),
+                move |built| Action::Own(Message::TerrainBuilt(site, built.map(Arc::new))),
             ));
         }
         Task::batch(tasks)
@@ -771,7 +771,7 @@ impl State {
     }
 
     /// A click on an editable panel's chrome: the title and `+ series` open the source picker at the chip, the rest edit the layout.
-    fn panel_action(&mut self, panel: usize, action: PanelAction, chip: Rectangle, ctx: &mut Ctx) -> Task<app::Message> {
+    fn panel_action(&mut self, panel: usize, action: PanelAction, chip: Rectangle, ctx: &mut Ctx) -> Task<Action<Message>> {
         let mode = match action {
             PanelAction::Pick => Mode::Primary,
             PanelAction::AddSeries => Mode::Add,
@@ -843,14 +843,14 @@ impl State {
     }
 
     /// The revision of the rocket a result is compared with: the document's, leaving out this screen's own flight edits.
-    fn revision(&self, ctx: &Ctx) -> u64 {
+    pub(crate) fn revision(&self, ctx: &Ctx) -> u64 {
         ctx.doc.revision().saturating_sub(self.own_edits)
     }
 
     /// What a result of a flight with `spec` is compared with: the [`State::revision`]; for a flight on the CFD table the keys of
     /// the tables it flies on (storing a table is not a document revision), so a new solve makes that flight stale; and the
     /// terrain it would fly over now, so the arrival of its site's terrain (or terrain switched on or off) makes it stale.
-    fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
+    pub(crate) fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
         let mut stamp = self.revision(ctx);
         #[cfg(feature = "cfd")]
         if spec.drag == bowshock_model::DragSource::CfdTable && ctx.cfd_enabled() {
@@ -867,7 +867,7 @@ impl State {
         stamp
     }
 
-    fn flight(&self, id: FlightId) -> Option<&Flight> {
+    pub(crate) fn flight(&self, id: FlightId) -> Option<&Flight> {
         self.flights.iter().find(|f| f.id == id)
     }
 
@@ -882,7 +882,7 @@ impl State {
         self.selected_flight().id
     }
 
-    fn selected_flight(&self) -> &Flight {
+    pub(crate) fn selected_flight(&self) -> &Flight {
         self.flight(self.primary()).unwrap_or(&self.flights[0])
     }
 
@@ -893,7 +893,7 @@ impl State {
     }
 
     /// The flights the Conditions panel edits: the selected one and those selected with it, in list order.
-    fn edit_ids(&self) -> Vec<FlightId> {
+    pub(crate) fn edit_ids(&self) -> Vec<FlightId> {
         let ids = self.selection.ids_in_order(&self.flight_ids());
         if ids.is_empty() {
             vec![self.selected_flight().id]
@@ -903,7 +903,7 @@ impl State {
     }
 
     /// [`Self::edit_ids`] as flights.
-    fn edit_flights(&self) -> Vec<&Flight> {
+    pub(crate) fn edit_flights(&self) -> Vec<&Flight> {
         self.edit_ids().into_iter().filter_map(|id| self.flight(id)).collect()
     }
 
@@ -913,17 +913,17 @@ impl State {
     }
 
     /// The flights in list order.
-    fn flight_ids(&self) -> Vec<FlightId> {
+    pub(crate) fn flight_ids(&self) -> Vec<FlightId> {
         self.flights.iter().map(|f| f.id).collect()
     }
 
     /// The selected (reference) flight's id: the primary of the selection, which is never empty.
-    fn primary(&self) -> FlightId {
+    pub(crate) fn primary(&self) -> FlightId {
         self.selection.primary().unwrap_or(self.flights[0].id)
     }
 
     /// Makes `id` the only selected flight.
-    fn select_only(&mut self, id: FlightId) {
+    pub(crate) fn select_only(&mut self, id: FlightId) {
         self.selection.only(Some(id));
     }
 
@@ -945,12 +945,12 @@ impl State {
     }
 
     /// Flights ticked for comparison.
-    fn ticked(&self) -> usize {
+    pub(crate) fn ticked(&self) -> usize {
         self.flights.iter().filter(|f| f.slot.is_some()).count()
     }
 
     /// Recomputes what the plots and ground track show.
-    fn rebuild(&mut self) {
+    pub(crate) fn rebuild(&mut self) {
         // Comparing, the plots show every ticked flight that has run; otherwise the selected one, so they are never another
         // flight's than the one the panels beside them are about.
         let compare = self.ticked() >= 2;
@@ -987,7 +987,7 @@ impl State {
     }
 
     /// Starts the simulation of flight `id` on a worker thread.
-    fn launch(&mut self, id: FlightId, ctx: &Ctx) -> Task<app::Message> {
+    pub(crate) fn launch(&mut self, id: FlightId, ctx: &Ctx) -> Task<Action<Message>> {
         let Some(spec) = self.flight(id).map(|f| f.spec.clone()) else { return Task::none() };
         let revision = self.stamp(ctx, &spec);
         let (terrain, flat_ground) = self.terrain_for(ctx, &spec);
@@ -1006,24 +1006,24 @@ impl State {
         let (ticket, dt) = (flight.ticket, input.dt);
         input.terrain = terrain;
         Task::perform(compute(input), move |outcome| {
-            app::Message::Simulate(Message::Done(Box::new(Done { flight: id, ticket, spec: spec.clone(), revision, flat_ground, delay, dt, outcome })))
+            Action::Own(Message::Done(Box::new(Done { flight: id, ticket, spec: spec.clone(), revision, flat_ground, delay, dt, outcome })))
         })
     }
 
-    fn launch_all(&mut self, ids: Vec<FlightId>, ctx: &mut Ctx) -> Task<app::Message> {
+    fn launch_all(&mut self, ids: Vec<FlightId>, ctx: &mut Ctx) -> Task<Action<Message>> {
         let task = Task::batch(ids.iter().map(|&id| self.launch(id, ctx)));
         // The run's report (the toast away from this screen): flying flights are pending, ones that could not start carry why.
         let lines = ids
             .iter()
             .filter_map(|&id| self.flight(id))
-            .map(|f| app::RunLine { id: f.id, name: f.name.clone(), outcome: (!f.running).then(|| Err(f.error.clone().unwrap_or_default())) })
+            .map(|f| RunLine { id: f.id, name: f.name.clone(), outcome: (!f.running).then(|| Err(f.error.clone().unwrap_or_default())) })
             .collect();
         ctx.start_run(lines);
         task
     }
 
     /// Handles one of the screen's messages.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             // A flight that cannot fly says why in the centre (and in the run toast away from this screen), once.
             Message::Run => {
@@ -1078,18 +1078,18 @@ impl State {
             // Dispersion is Analyze's: the ground track links there.
             Message::OpenDispersion => {
                 return Task::batch([
-                    Task::done(app::Message::Mode(app::Mode::Analyze)),
-                    Task::done(app::Message::Analyze(crate::analyze::Message::Select(crate::analyze::Analysis::Dispersion))),
+                    Task::done(Action::Request(Request::Mode(AppMode::Analyze))),
+                    Task::done(Action::Request(Request::ShowAnalysis(crate::analyze::Analysis::Dispersion))),
                 ]);
             }
             Message::OpenDelay => {
                 let Some(mount) = flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
                 return Task::batch([
-                    Task::done(app::Message::Chrome(crate::chrome::Message::SelectIssue(Some(mount.id), None))),
-                    Task::done(app::Message::Inspector(crate::build::inspector::Message::RevealMotor)),
+                    Task::done(Action::Request(Request::ChromeSelectIssue(Some(mount.id), None))),
+                    Task::done(Action::Request(Request::InspectorRevealMotor)),
                 ]);
             }
-            Message::GoBuild => return Task::done(app::Message::Mode(app::Mode::Build)),
+            Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
             Message::Edit(edit) => {
                 // One undo step per field and selection: scrubbing the wind is one step, changing the motor afterwards another.
                 // With several flights selected the edit sets the field on every one of them.
@@ -1278,7 +1278,7 @@ impl State {
     }
 
     /// Stores a finished run. Returns the flight and how it ended for the run report, or `None` when the result is stale.
-    fn finished(&mut self, done: Done) -> Option<(FlightId, Result<app::RunSummary, String>)> {
+    pub(crate) fn finished(&mut self, done: Done) -> Option<(FlightId, Result<RunSummary, String>)> {
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == done.flight) else {
             return Some((done.flight, Err("The flight was removed".to_string())));
         };
@@ -1289,7 +1289,7 @@ impl State {
         let outcome = match done.outcome {
             Ok((result, took)) => {
                 let s = &result.summary;
-                let summary = app::RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
+                let summary = RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
                 let times = Times::of(&result);
                 flight.run =
                     Some(Run { spec: done.spec, revision: done.revision, flat_ground: done.flat_ground, result, took, dt: done.dt, delay: done.delay, times });
@@ -1323,7 +1323,7 @@ impl State {
 
     /// One flight per configuration of the document that has none yet, then ticks the first four configurations' flights and
     /// runs them (ConfigPicker, "In other modes": the quickest way to compare motors).
-    fn per_configuration(&mut self, ctx: &mut Ctx) -> Task<app::Message> {
+    fn per_configuration(&mut self, ctx: &mut Ctx) -> Task<Action<Message>> {
         let rocket = ctx.doc.rocket();
         let configs: Vec<(u64, String)> = rocket.configurations().iter().filter_map(|c| Some((c.id, rocket.configuration_name(c.id)?))).collect();
         if configs.len() < 2 {
@@ -1528,14 +1528,14 @@ impl State {
 
     /// The satellite imagery's credit, `terrain` (the terrain's credit or how it is doing) and how the imagery's loading is going,
     /// one per line, for the views they lie under.
-    fn imagery_note(&self, terrain: Option<String>) -> Option<String> {
+    pub(crate) fn imagery_note(&self, terrain: Option<String>) -> Option<String> {
         let lines: Vec<String> = [self.imagery.credit(), terrain, self.imagery.status()].into_iter().flatten().collect();
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     /// The 3D replay's line on its terrain: the credit when it draws the site's terrain, else how loading it is going; `None`
     /// with terrain off or no location.
-    fn terrain_line(&self, ctx: &Ctx) -> Option<String> {
+    pub(crate) fn terrain_line(&self, ctx: &Ctx) -> Option<String> {
         let site = Self::terrain_site(ctx, self.site())?;
         match self.terrains.of(site) {
             Some(_) => Some(imagery::Source::Terrarium.credit().to_string()),
@@ -1704,7 +1704,7 @@ const STOPPED: &str = "the simulation stopped unexpectedly";
 /// The forecast row of the wind profile: the launch time, whether the forecast sets the temperature, a fetch in flight and the
 /// last error.
 #[derive(Debug, Clone, PartialEq)]
-struct ForecastRow {
+pub(crate) struct ForecastRow {
     /// The launch hour, `YYYY-MM-DDTHH:00` in the site's local time.
     time: String,
     /// Use the forecast temperature.
@@ -1712,12 +1712,12 @@ struct ForecastRow {
     /// A fetch is running.
     busy: bool,
     /// Why the last fetch failed.
-    error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 impl State {
     /// Starts fetching the forecast for the selected flight's location and the typed hour (see [`forecast::fetch`]).
-    fn fetch_forecast(&mut self) -> Task<app::Message> {
+    fn fetch_forecast(&mut self) -> Task<Action<Message>> {
         let spec = self.selected_flight().spec.clone();
         let Some(row) = &mut self.forecast else { return Task::none() };
         let Some(at) = spec.location else {
@@ -1729,7 +1729,7 @@ impl State {
         let (time, altitude) = (row.time.clone(), spec.site_altitude);
         crate::app::worker::perform(
             move || forecast::fetch(at.latitude, at.longitude, altitude, &time),
-            |result| app::Message::Simulate(Message::ForecastDone(result.ok_or_else(|| STOPPED.to_string()).and_then(|r| r))),
+            |result| Action::Own(Message::ForecastDone(result.ok_or_else(|| STOPPED.to_string()).and_then(|r| r))),
         )
     }
 }
@@ -1758,6 +1758,3 @@ fn replayed<'a>(flights: &'a [Flight], shown: &Shown, primary: FlightId) -> (Vec
     (out, reference)
 }
 
-#[cfg(test)]
-#[allow(unused_must_use)] // The tests drive `update` directly and have no runtime to hand its tasks to.
-mod tests;

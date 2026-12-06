@@ -19,7 +19,7 @@ use bowshock_sim::from_model::Phase;
 use iced::{keyboard, Element, Task};
 
 use crate::app::checks::Id;
-use crate::app::{self, Ctx};
+use crate::app::{Action, Ctx, Mode, Request};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
@@ -33,22 +33,22 @@ pub mod cfd;
 mod cfd_state;
 pub mod compute;
 #[cfg(feature = "cfd")]
-mod flow_view;
+pub(crate) mod flow_view;
 pub mod flutter;
 pub mod import;
 #[cfg(feature = "cfd")]
 mod openrocket;
 pub mod optimize;
-mod optimize_view;
+pub(crate) mod optimize_view;
 pub mod overlay;
 mod plots;
 pub mod readout;
 #[cfg(feature = "cfd")]
 pub mod solve;
 #[cfg(feature = "cfd")]
-mod solve_demo;
+pub(crate) mod solve_demo;
 #[cfg(feature = "cfd")]
-mod solve_view;
+pub(crate) mod solve_view;
 mod view;
 
 #[cfg(feature = "cfd")]
@@ -313,7 +313,7 @@ impl State {
     }
 
     /// Handles one of the screen's messages.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         // With CFD off (no `cfd` feature, or Preferences > Experimental > CFD unchecked) nothing that starts or shows a solve is heard.
         #[cfg(feature = "cfd")]
         if !ctx.cfd_enabled() && cfd_state::is_cfd_message(&message) {
@@ -370,7 +370,7 @@ impl State {
                 self.export_open = false;
                 self.compare_open = false;
             }
-            Message::GoToBuild => return Task::done(app::Message::Mode(app::Mode::Build)),
+            Message::GoToBuild => return Task::done(Action::Request(Request::Mode(Mode::Build))),
             Message::Ignore => {}
             // The view switch: Plots (false) and Table (true) both leave the Flow field view.
             Message::Table(on) => {
@@ -474,7 +474,7 @@ impl State {
             #[cfg(feature = "cfd")]
             Message::Angles(on) => self.set_angles(on),
             #[cfg(feature = "cfd")]
-            Message::OpenPrefs => return Task::done(app::Message::Prefs(crate::prefs::Message::Open(crate::prefs::Section::Compute))),
+            Message::OpenPrefs => return Task::done(Action::Request(Request::PrefsOpen(crate::prefs::Section::Compute))),
             Message::Optimize(m) => return self.optimize.update(m, ctx),
             Message::OptEvent(serial, event) => self.optimize.event(serial, event, ctx),
         }
@@ -499,24 +499,24 @@ impl State {
         self.mach_text = [mach_text(self.cond.mach.0), mach_text(self.cond.mach.1), mach_text(self.cond.mach_fixed)];
     }
 
-    fn export(&self, ctx: &Ctx) -> Task<app::Message> {
+    fn export(&self, ctx: &Ctx) -> Task<Action<Message>> {
         let Some(out) = self.output() else {
             return Task::none();
         };
         let csv = out.table(ctx.units).csv();
         let name = format!("{}-{}.csv", ctx.doc.title(), out.analysis.name().to_lowercase().replace(' ', "-"));
-        app::dialogs::save_file(ctx.env.export_file.clone(), "Export analysis", name, ("CSV", &["csv"]), move |path| {
+        crate::app::dialogs::save_file(ctx.env.export_file.clone(), "Export analysis", name, ("CSV", &["csv"]), move |path| {
             let res = match path {
                 Some(p) => std::fs::write(&p, &csv).map(|()| Some(p)).map_err(|e| e.to_string()),
                 None => Ok(None),
             };
-            app::Message::Analyze(Message::Exported(res))
+            Action::Own(Message::Exported(res))
         })
     }
 
     /// Called by the app after every message while Analyze is showing: starts a computation when what is wanted changed and
     /// brings the plots and table up to date. The returned task carries the result back as [`Message::Done`].
-    pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+    pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
         #[cfg(feature = "cfd")]
         if !ctx.cfd_enabled() {
             self.drop_cfd();
@@ -740,9 +740,9 @@ fn accordion_key(analysis: Analysis) -> &'static str {
 }
 
 /// Opens the file dialog for an export of `source` and delivers its text as [`Message::CompareFile`].
-fn pick_compare_file(source: import::Source) -> Task<app::Message> {
-    app::dialogs::pick_named_text(format!("Import {} CSV", source.label()), ("CSV", &["csv", "txt"]), move |res| {
-        app::Message::Analyze(Message::CompareFile(res.map(|opt| opt.map(|(name, text)| (source, name, text)))))
+fn pick_compare_file(source: import::Source) -> Task<Action<Message>> {
+    crate::app::dialogs::pick_named_text(format!("Import {} CSV", source.label()), ("CSV", &["csv", "txt"]), move |res| {
+        Action::Own(Message::CompareFile(res.map(|opt| opt.map(|(name, text)| (source, name, text)))))
     })
 }
 
@@ -760,12 +760,12 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
 }
 
 /// Runs `request` on its own thread and delivers the result as [`Message::Done`] (or [`Message::CompareDone`] when `compare`).
-fn spawn(request: compute::Request, key: Key, compare: bool) -> Task<app::Message> {
+fn spawn(request: compute::Request, key: Key, compare: bool) -> Task<Action<Message>> {
     worker::perform(
         move || Arc::new(compute::compute(&request)),
         move |out| {
             let key = key.clone();
-            app::Message::Analyze(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })
+            Action::Own(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })
         },
     )
 }

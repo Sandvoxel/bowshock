@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Task, Widget};
 
-use crate::app::{self, Ctx, Mode};
+use crate::app::{Action, Ctx, Mode};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
 use crate::viewport;
@@ -159,7 +159,7 @@ impl State {
     }
 
     /// Handles a message. The viewport draws the image, so it is passed in.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx, viewport: &mut viewport::View) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx, viewport: &mut viewport::View) -> Task<Action<Message>> {
         match message {
             Message::Open(kind) => {
                 if ctx.doc.rocket().parts().is_empty() {
@@ -205,7 +205,7 @@ impl State {
                                     .map(|()| format!("Saved {}", file_name(&path)))
                                     .map_err(|e| format!("Could not save {}: {e}", path.display()))
                             },
-                            |result| app::Message::Export(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
+                            |result| Action::Own(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
                         );
                     }
                     Kind::Image => {
@@ -217,7 +217,7 @@ impl State {
                         let pixels = viewport.start_capture(ctx, w, h, self.transparent, [t.r, t.g, t.b, 1.0]);
                         ctx.notify(format!("Rendering {w}×{h}…"));
                         return Task::perform(pixels, move |result| {
-                            app::Message::Export(Message::Captured(path.clone(), result.unwrap_or_else(|_| Err("The render was cancelled".to_string()))))
+                            Action::Own(Message::Captured(path.clone(), result.unwrap_or_else(|_| Err("The render was cancelled".to_string()))))
                         });
                     }
                 }
@@ -230,7 +230,7 @@ impl State {
                         let (w, h) = self.pixels().unwrap_or((0, 0));
                         return crate::app::worker::perform(
                             move || write_png(&path, w, h, &rgba),
-                            |result| app::Message::Export(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
+                            |result| Action::Own(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
                         );
                     }
                     Err(e) => ctx.notify(format!("Could not render the image: {e}")),
@@ -243,18 +243,18 @@ impl State {
     }
 
     /// The file dialog for `kind`: answers [`Message::Path`] (at once, with no dialog, under `BOWSHOCK_EXPORT_FILE`).
-    fn pick(&self, kind: Kind, ctx: &Ctx) -> Task<app::Message> {
+    fn pick(&self, kind: Kind, ctx: &Ctx) -> Task<Action<Message>> {
         let base = ctx.doc.title();
         let (title, name, filter) = match (kind, self.format) {
             (Kind::Model, Format::Obj) => ("Export 3D model", format!("{base}.obj"), ("OBJ", &["obj"][..])),
             (Kind::Model, Format::Stl) => ("Export 3D model", format!("{base}.stl"), ("STL", &["stl"][..])),
             (Kind::Image, _) => ("Export image", format!("{base}.png"), ("PNG image", &["png"][..])),
         };
-        crate::app::dialogs::save_file(ctx.env.export_file.clone(), title, name, filter, |path| app::Message::Export(Message::Path(path)))
+        crate::app::dialogs::save_file(ctx.env.export_file.clone(), title, name, filter, |path| Action::Own(Message::Path(path)))
     }
 
     /// The open dialog over a dimmed backdrop, `None` while both are closed.
-    pub fn view(&self) -> Option<Element<'_, app::Message>> {
+    pub fn view(&self) -> Option<Element<'_, Message>> {
         let kind = self.open?;
         let (title, body, save): (&str, Element<'_, Message>, Option<Message>) = match kind {
             Kind::Model => ("Export 3D model", self.model_body(), Some(Message::Save)),
@@ -266,7 +266,7 @@ impl State {
             None => button("Save…", Weight::Primary).key("↵").disabled("Fix the image size first").into(),
         };
         let buttons = row![Space::new().width(Fill), cancel, save_button].spacing(SPACE_2).align_y(iced::Center).boxed();
-        Some(modal(title, body, buttons, 440.0, Message::Nothing, Message::Nothing).map(app::Message::Export).boxed())
+        Some(modal(title, body, buttons, 440.0, Message::Nothing, Message::Nothing).boxed())
     }
 
     fn model_body(&self) -> Element<'_, Message> {

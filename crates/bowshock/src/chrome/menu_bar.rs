@@ -7,8 +7,8 @@
 use iced::widget::{button, column, container, mouse_area, row, text, Space, Stack};
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
-use super::Message as ChromeMessage;
-use crate::app::{Ctx, Message, Mode, Selection};
+use super::Message;
+use crate::app::{Ctx, Mode, Request, Selection};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
@@ -109,20 +109,20 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
 }
 
 fn file_rows(ctx: &Ctx) -> Vec<Row> {
-    use crate::export::{self, Kind};
+    use crate::export::Kind;
     let mut rows = vec![
-        item("New", format!("{MOD}N"), Message::New),
-        item("Open…", format!("{MOD}O"), Message::Open),
-        item("Open example", format!("{MOD}E"), Message::Example),
+        item("New", format!("{MOD}N"), Message::Request(Request::New)),
+        item("Open…", format!("{MOD}O"), Message::Request(Request::Open)),
+        item("Open example", format!("{MOD}E"), Message::Request(Request::Example)),
         Row::Separator,
-        item("Save", format!("{MOD}S"), Message::Save),
-        item("Save as…", format!("{SHIFT}{MOD}S"), Message::SaveAs),
+        item("Save", format!("{MOD}S"), Message::Request(Request::Save)),
+        item("Save as…", format!("{SHIFT}{MOD}S"), Message::Request(Request::SaveAs)),
         Row::Separator,
-        item("Import OpenRocket (.ork)…", "", Message::ImportOrk),
-        item("Import assemblies…", "", Message::Import(crate::app::import::Message::Pick)),
-        item("Export 3D model…", "", Message::Export(export::Message::Open(Kind::Model))),
-        item("Export image…", "", Message::Export(export::Message::Open(Kind::Image))),
-        item("Print / export PDF…", format!("{MOD}P"), Message::Print(crate::print::Message::Open)),
+        item("Import OpenRocket (.ork)…", "", Message::Request(Request::ImportOrk)),
+        item("Import assemblies…", "", Message::Request(Request::ImportPick)),
+        item("Export 3D model…", "", Message::Request(Request::ExportOpen(Kind::Model))),
+        item("Export image…", "", Message::Request(Request::ExportOpen(Kind::Image))),
+        item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
         Row::Separator,
         Row::Section("RECENT"),
     ];
@@ -132,7 +132,7 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
     for p in ctx.recent.paths() {
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
         let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        rows.push(Row::Item(Box::new(Item { label: name, hint: dir, message: p.exists().then(|| Message::OpenRecent(p.clone())), checked: false })));
+        rows.push(Row::Item(Box::new(Item { label: name, hint: dir, message: p.exists().then(|| Message::Request(Request::OpenRecent(p.clone()))), checked: false })));
     }
     rows
 }
@@ -141,24 +141,24 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
     let step = |verb: &str, label: Option<&str>| label.map_or(verb.to_string(), |s| format!("{verb} {}", s.to_lowercase()));
     let deletable = ctx.mode == Mode::Build && matches!(ctx.selection, Selection::Part(_));
     vec![
-        item_if(ctx.doc.can_undo(), step("Undo", ctx.doc.undo_label()), format!("{MOD}Z"), Message::Undo),
-        item_if(ctx.doc.can_redo(), step("Redo", ctx.doc.redo_label()), format!("{SHIFT}{MOD}Z"), Message::Redo),
+        item_if(ctx.doc.can_undo(), step("Undo", ctx.doc.undo_label()), format!("{MOD}Z"), Message::Request(Request::Undo)),
+        item_if(ctx.doc.can_redo(), step("Redo", ctx.doc.redo_label()), format!("{SHIFT}{MOD}Z"), Message::Request(Request::Redo)),
         Row::Separator,
-        item("Rename", "F2", Message::Rename),
-        item_if(deletable, "Delete", "", Message::Delete),
+        item("Rename", "F2", Message::Request(Request::Rename)),
+        item_if(deletable, "Delete", "", Message::Request(Request::Delete)),
         Row::Separator,
-        item_if(crate::app::assembly::can_group(ctx), "Group", format!("{MOD}G"), Message::Group),
-        item_if(crate::app::assembly::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Ungroup),
+        item_if(crate::app::assembly::can_group(ctx), "Group", format!("{MOD}G"), Message::Request(Request::Group)),
+        item_if(crate::app::assembly::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Request(Request::Ungroup)),
         Row::Separator,
-        item("Preferences…", format!("{MOD},"), Message::Prefs(crate::prefs::Message::Show)),
+        item("Preferences…", format!("{MOD},"), Message::Request(Request::PrefsShow)),
     ]
 }
 
 fn view_rows(ctx: &Ctx) -> Vec<Row> {
     vec![
-        choice(true, ctx.compare_configs, "Compare configurations in lanes", "", Message::Chrome(ChromeMessage::ToggleCompare)),
+        choice(true, ctx.compare_configs, "Compare configurations in lanes", "", Message::ToggleCompare),
         Row::Separator,
-        item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::GroundTests(crate::build::inspector::ground_tests::Message::Show)),
+        item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::Request(Request::GroundTestsShow)),
     ]
 }
 
@@ -181,11 +181,11 @@ fn label_row<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Mes
             }
         };
         let body = text(menu.label()).size(TEXT_BODY).width(Fill).align_x(Center);
-        let click = Message::Menu(if is_open { None } else { Some(menu) });
+        let click = Message::Request(Request::Menu(if is_open { None } else { Some(menu) }));
         let b = button(body).width(LABEL_W).height(CONTROL_H).padding([4.0, 0.0]).style(style).on_press(click);
         // Only the other labels switch on hover: a fresh `mouse_area` reports an enter on the next event of any kind, so one on
         // the open label would re-open its menu right after Escape closed it.
-        let cell: Element<'a, Message> = if hover_switches && !is_open { mouse_area(b).on_enter(Message::Menu(Some(menu))).boxed() } else { b.boxed() };
+        let cell: Element<'a, Message> = if hover_switches && !is_open { mouse_area(b).on_enter(Message::Request(Request::Menu(Some(menu)))).boxed() } else { b.boxed() };
         cells = cells.push(cell);
     }
     cells.boxed()
@@ -202,8 +202,8 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
     for r in rows {
         col = col.push(row_view(r, gutter));
     }
-    let panel = container(mouse_area(col).on_press(Message::Chrome(ChromeMessage::Nothing))).width(MENU_W).style(theme::overlay);
-    let scrim = bowshock_ui::widgets::modal::scrim(Message::Menu(None));
+    let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
+    let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
     let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu.x(), ..Padding::ZERO });
     let bar = container(label_row(Some(menu), true)).width(Fill).height(TOPBAR_H).padding(Padding { left: LABELS_X, ..Padding::ZERO }).align_y(Center);
     Some(Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed())
@@ -286,16 +286,16 @@ mod tests {
                 "No recent files"
             ]
         );
-        assert!(matches!(message(&rows, "New"), Some(Message::New)));
-        assert!(matches!(message(&rows, "Open…"), Some(Message::Open)));
-        assert!(matches!(message(&rows, "Open example"), Some(Message::Example)));
-        assert!(matches!(message(&rows, "Save"), Some(Message::Save)));
-        assert!(matches!(message(&rows, "Save as…"), Some(Message::SaveAs)));
-        assert!(matches!(message(&rows, "Import OpenRocket (.ork)…"), Some(Message::ImportOrk)));
-        assert!(matches!(message(&rows, "Import assemblies…"), Some(Message::Import(crate::app::import::Message::Pick))));
-        assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Export(crate::export::Message::Open(crate::export::Kind::Model)))));
-        assert!(matches!(message(&rows, "Export image…"), Some(Message::Export(crate::export::Message::Open(crate::export::Kind::Image)))));
-        assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Print(crate::print::Message::Open))));
+        assert!(matches!(message(&rows, "New"), Some(Message::Request(Request::New))));
+        assert!(matches!(message(&rows, "Open…"), Some(Message::Request(Request::Open))));
+        assert!(matches!(message(&rows, "Open example"), Some(Message::Request(Request::Example))));
+        assert!(matches!(message(&rows, "Save"), Some(Message::Request(Request::Save))));
+        assert!(matches!(message(&rows, "Save as…"), Some(Message::Request(Request::SaveAs))));
+        assert!(matches!(message(&rows, "Import OpenRocket (.ork)…"), Some(Message::Request(Request::ImportOrk))));
+        assert!(matches!(message(&rows, "Import assemblies…"), Some(Message::Request(Request::ImportPick))));
+        assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Request(Request::ExportOpen(crate::export::Kind::Model)))));
+        assert!(matches!(message(&rows, "Export image…"), Some(Message::Request(Request::ExportOpen(crate::export::Kind::Image)))));
+        assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Request(Request::PrintOpen))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));
     }
@@ -314,7 +314,7 @@ mod tests {
         let recents: Vec<&Item> =
             all.iter().skip_while(|r| !matches!(r, Row::Section("RECENT"))).filter_map(|r| if let Row::Item(i) = r { Some(&**i) } else { None }).collect();
         assert_eq!(recents.len(), 2);
-        assert!(matches!(recents[0].message, Some(Message::OpenRecent(_))));
+        assert!(matches!(recents[0].message, Some(Message::Request(Request::OpenRecent(_)))));
         assert!(recents[1].message.is_none(), "a missing file is greyed");
     }
 
@@ -328,10 +328,10 @@ mod tests {
         assert!(message(&r, "Delete").is_none());
         assert!(message(&r, "Group").is_none() && message(&r, "Ungroup").is_none(), "nothing selected to group or ungroup");
         assert!(message(&r, "Rename").is_some());
-        assert!(matches!(message(&r, "Preferences…"), Some(Message::Prefs(crate::prefs::Message::Show))));
+        assert!(matches!(message(&r, "Preferences…"), Some(Message::Request(Request::PrefsShow))));
         ctx.doc.edit("Rename rocket", |rk| rk.name = "x".to_string());
         let r = rows_now(&ctx);
-        assert!(matches!(message(&r, "Undo rename rocket"), Some(Message::Undo)));
+        assert!(matches!(message(&r, "Undo rename rocket"), Some(Message::Request(Request::Undo))));
         assert!(message(&r, "Redo").is_none());
     }
 

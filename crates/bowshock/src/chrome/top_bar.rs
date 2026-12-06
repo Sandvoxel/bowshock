@@ -11,11 +11,10 @@ use iced::widget::{canvas, container, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
-use super::Message as ChromeMessage;
 use crate::app::document::{EXTENSION, UNTITLED};
-use crate::app::{assembly, Ctx, Message, Mode};
+use super::Message;
+use crate::app::{assembly, Ctx, Mode, Request};
 use bowshock_ui::logo;
-use crate::prefs;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
 use bowshock_ui::widgets::button::{button, icon_button, Weight};
@@ -48,11 +47,11 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     };
     let undo = icon_button(Mark::Undo, step("Undo", ctx.doc.undo_label())).shortcut(UNDO_TIP);
     let redo = icon_button(Mark::Redo, step("Redo", ctx.doc.redo_label())).shortcut(REDO_TIP);
-    let undo: Element<'_, Message> = if ctx.doc.can_undo() { undo.on_press(Message::Undo).into() } else { undo.into() };
-    let redo: Element<'_, Message> = if ctx.doc.can_redo() { redo.on_press(Message::Redo).into() } else { redo.into() };
+    let undo: Element<'_, Message> = if ctx.doc.can_undo() { undo.on_press(Message::Request(Request::Undo)).into() } else { undo.into() };
+    let redo: Element<'_, Message> = if ctx.doc.can_redo() { redo.on_press(Message::Request(Request::Redo)).into() } else { redo.into() };
     let (undo, redo) = (with_word(undo, "Undo"), with_word(redo, "Redo"));
 
-    let modes = segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, Message::Mode);
+    let modes = segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, |mode| Message::Request(Request::Mode(mode)));
 
     let simulate = run_control(ctx);
 
@@ -88,8 +87,8 @@ fn title_field<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let chars = if name.is_empty() { placeholder.chars().count() } else { name.chars().count() };
     let width = (chars as f32 * TITLE_CHAR_W + 2.0 * TITLE_PAD + 6.0).clamp(TITLE_MIN_W, TITLE_MAX_W);
     let field = text_input(placeholder, name)
-        .on_input(|name| Message::Chrome(ChromeMessage::RenameRocket(name)))
-        .on_submit(Message::Chrome(ChromeMessage::TitleDone))
+        .on_input(Message::RenameRocket)
+        .on_submit(Message::TitleDone)
         .font(MONO)
         .size(TEXT_BODY)
         .padding([2.0, TITLE_PAD])
@@ -139,14 +138,14 @@ fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     } else if let Some(why) = blocked {
         button(label, weight).icon(Mark::Play).key("F5").disabled(why).into()
     } else {
-        button(label, weight).icon(Mark::Play).key("F5").tooltip("Fly every flight").on_press(Message::Run).into()
+        button(label, weight).icon(Mark::Play).key("F5").tooltip("Fly every flight").on_press(Message::Request(Request::Run)).into()
     };
     let caret_wanted = ctx.mode != Mode::Analyze && !nothing_to_fly && ctx.assembly_doc.is_none() && !ctx.run_pending() && super::run_menu_wanted(ctx);
     if !caret_wanted {
         return run;
     }
     let caret: Element<'a, Message> =
-        button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::Chrome(ChromeMessage::ToggleRunMenu)).into();
+        button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::ToggleRunMenu).into();
     let menu = container(caret).id(iced::widget::Id::new("run-menu")).boxed();
     // The caret is its own cell, divided from Run by a hairline of the accent's shadow.
     let divider = container(Space::new())
@@ -172,7 +171,7 @@ fn with_word<'a>(body: Element<'a, Message>, word: &'static str) -> Element<'a, 
 fn prefs_button<'a>() -> Element<'a, Message> {
     let glyph = canvas(SlidersGlyph).width(CONTROL_H).height(CONTROL_H);
     let body = with_word(glyph.boxed(), "Prefs");
-    let button = iced::widget::button(body).padding(0).style(theme::ghost).on_press(Message::Prefs(prefs::Message::Show));
+    let button = iced::widget::button(body).padding(0).style(theme::ghost).on_press(Message::Request(Request::PrefsShow));
     let tip = if cfg!(target_os = "macos") { "Preferences  ⌘," } else { "Preferences  Ctrl+," };
     iced::widget::tooltip(button, container(text(tip).size(TEXT_LABEL + 1.0)).padding([SPACE_1, SPACE_2]).style(theme::tooltip))
         .position(iced::widget::tooltip::Position::Bottom)

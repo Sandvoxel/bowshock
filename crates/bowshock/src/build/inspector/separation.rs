@@ -273,7 +273,7 @@ pub fn view<'a>(ctx: &'a Ctx, n: usize) -> Option<(String, String, Vec<Element<'
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use bowshock_model::{InternalKind, MotorRef, NoseShape, PartKind, StageEvent, StageTrigger};
 

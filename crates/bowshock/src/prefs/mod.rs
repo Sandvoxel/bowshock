@@ -8,14 +8,13 @@
 //! (switches for unfinished features, in [`experimental`]). Compute and Experimental exist only in a build with the `cfd` feature,
 //! and Compute is listed only while Experimental > CFD is on.
 //!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages (wrapped in
-//! `app::Message::Prefs`); the app intercepts every other message while it is open and Escape closes it.
+//! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages; the app intercepts every other message while it is open and Escape closes it.
 
 mod appearance;
 mod checks;
 #[cfg(feature = "cfd")]
 pub mod compute;
-mod editor;
+pub(crate) mod editor;
 #[cfg(feature = "cfd")]
 mod experimental;
 mod nav;
@@ -29,7 +28,7 @@ use iced::{Background, Element, Fill, Task, Theme, Widget};
 use crate::app::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
-use crate::app::{self, Ctx};
+use crate::app::{self, Action, Ctx, Request};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
@@ -219,12 +218,12 @@ impl State {
 
     /// The page on show (tests).
     #[cfg(test)]
-    fn section(&self) -> Section {
+    pub(crate) fn section(&self) -> Section {
         self.section
     }
 
     /// Shows `section`: leaving Storage drops an unanswered `Clear` question, entering it measures the places again.
-    fn go(&mut self, section: Section, ctx: &Ctx) -> Task<app::Message> {
+    fn go(&mut self, section: Section, ctx: &Ctx) -> Task<Action<Message>> {
         self.query.clear();
         if self.section == Section::Storage && section != Section::Storage {
             self.storage.leave();
@@ -237,7 +236,7 @@ impl State {
     }
 
     /// Handles a message.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         #[cfg(feature = "cfd")]
         self.compute.sync(ctx);
         match message {
@@ -301,7 +300,7 @@ impl State {
             Message::StabilityLimits => {
                 self.open = false;
                 ctx.selection = app::Selection::None;
-                return Task::done(app::Message::Mode(app::Mode::Build));
+                return Task::done(Action::Request(Request::Mode(app::Mode::Build)));
             }
             #[cfg(feature = "cfd")]
             Message::Solver(solver) => {
@@ -309,7 +308,7 @@ impl State {
                 ctx.save_settings();
             }
             #[cfg(feature = "cfd")]
-            Message::Compute(m) => return self.compute.update(m, ctx).map(|m| app::Message::Prefs(Message::Compute(m))),
+            Message::Compute(m) => return self.compute.update(m, ctx).map(|m| Action::Own(Message::Compute(m))),
             #[cfg(feature = "cfd")]
             Message::Cfd(on) => {
                 ctx.set_experimental_cfd(on);
@@ -324,7 +323,7 @@ impl State {
     }
 
     /// The window over a dimmed backdrop, `None` while closed.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, app::Message>> {
+    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
         if !self.open {
             return None;
         }
@@ -353,7 +352,7 @@ impl State {
         let buttons = row![text("Changes apply at once and are kept for every rocket.").size(TEXT_BODY).style(theme::faint), Space::new().width(Fill), done]
             .align_y(iced::Center)
             .boxed();
-        Some(modal("Preferences", body, buttons, CARD_W, Message::Nothing, Message::Close).map(app::Message::Prefs).boxed())
+        Some(modal("Preferences", body, buttons, CARD_W, Message::Nothing, Message::Close))
     }
 
     /// The body of the page on show: its settings in order (the Checks page groups its rows).

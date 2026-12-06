@@ -3,16 +3,14 @@
 //! modal).
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the chrome's own state (which menu is open, the rename buffer, the
-//! picker), [`Message`] its messages; the top bar's buttons send `app::Message` directly (undo, mode, run, the File / Edit / View
-//! menus of [`menu_bar`]), everything that opens a status-strip menu or touches configurations sends [`Message`] wrapped in
-//! `app::Message::Chrome`.
+//! picker), [`Message`] its messages. Every view here emits [`Message`] only: what a button asks of the app (undo, mode, run, the
+//! File / Edit / View menus of [`menu_bar`]) is a [`Message::Request`], which the app turns into the command it stands for, and
+//! everything that opens a status-strip menu or touches configurations is a message of the chrome itself.
 
 pub mod config_picker;
 mod menu_bar;
 mod run_toast;
-mod status_strip;
-#[cfg(test)]
-mod tests;
+pub(crate) mod status_strip;
 mod top_bar;
 
 use bowshock_model::{ConfigId, PartId};
@@ -20,7 +18,7 @@ use bowshock_sim::from_model::Phase;
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
-use crate::app::{self, Ctx, Selection};
+use crate::app::{self, Action, Ctx, Request, Selection};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
@@ -103,6 +101,8 @@ pub enum Message {
     MotorFiles(Vec<std::path::PathBuf>),
     /// Swallows a press (so clicking inside a modal panel does not close it).
     Nothing,
+    /// A button asks the app for something beyond the chrome's own state (another screen's action, an app command).
+    Request(Request),
 }
 
 /// The chrome's state.
@@ -127,7 +127,7 @@ impl State {
     }
 
     /// Opens `picker` over the session's memory and starts what it asks for.
-    fn open_picker(&mut self, mut picker: config_picker::Picker, ctx: &Ctx) -> Task<app::Message> {
+    fn open_picker(&mut self, mut picker: config_picker::Picker, ctx: &Ctx) -> Task<Action<Message>> {
         picker.resume(ctx, std::mem::take(&mut self.session));
         let effects = picker.take_effects();
         self.picker = Some(picker);
@@ -159,7 +159,7 @@ impl State {
     }
 
     /// Handles one of the chrome's messages.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             Message::ToggleConfigMenu => {
                 self.menu = if self.menu == Menu::Config { Menu::Closed } else { Menu::Config };
@@ -169,11 +169,11 @@ impl State {
             Message::ToggleRunMenu => self.menu = if self.menu == Menu::Run { Menu::Closed } else { Menu::Run },
             Message::RunSelected => {
                 self.dismiss();
-                return Task::done(app::Message::RunSelected);
+                return Task::done(Action::Request(Request::RunSelected));
             }
             Message::RunPerConfiguration => {
                 self.dismiss();
-                return Task::done(app::Message::RunPerConfiguration);
+                return Task::done(Action::Request(Request::RunPerConfiguration));
             }
             Message::Dismiss => self.dismiss(),
             Message::SelectConfig(id) => {
@@ -229,15 +229,15 @@ impl State {
                     ctx.selection = Selection::Part(id);
                     // The part and its fields are in Build.
                     if ctx.mode != app::Mode::Build {
-                        let to_build = Task::done(app::Message::Mode(app::Mode::Build));
+                        let to_build = Task::done(Action::Request(Request::Mode(app::Mode::Build)));
                         return match field {
-                            Some(dim) => Task::batch([to_build, Task::done(app::Message::Inspector(crate::build::inspector::Message::Focus(dim)))]),
+                            Some(dim) => Task::batch([to_build, Task::done(Action::Request(Request::InspectorFocus(dim)))]),
                             None => to_build,
                         };
                     }
                     // The inspector scrolls to the field that fixes the warning and focuses it, once it shows the part.
                     if let Some(dim) = field {
-                        return Task::done(app::Message::Inspector(crate::build::inspector::Message::Focus(dim)));
+                        return Task::done(Action::Request(Request::InspectorFocus(dim)));
                     }
                 }
             }
@@ -263,13 +263,14 @@ impl State {
             }
             Message::RenameRocket(name) => ctx.doc.edit_merging("Rename rocket", "rename-rocket", |r| r.name = name),
             Message::TitleDone => ctx.doc.seal(),
+            Message::Request(request) => return Task::done(Action::Request(request)),
             Message::Nothing => {}
         }
         Task::none()
     }
 
     /// What floats over the screen: the motor chooser, the configuration menu or the issues list; `None` when all are closed.
-    pub fn overlay<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, app::Message>> {
+    pub fn overlay<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
         let overlay: Element<'a, Message> = if let Some(picker) = &self.picker {
             picker.view(ctx)
         } else {
@@ -280,7 +281,7 @@ impl State {
                 Menu::Run => run_menu(ctx),
             }
         };
-        Some(overlay.map(app::Message::Chrome).boxed())
+        Some(overlay)
     }
 
     /// The configuration menu: one row per configuration (name, and its margin once there is more than one to tell apart), then the
@@ -451,12 +452,12 @@ fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
 }
 
 /// The "Load .eng / .rse…" dialog (multi-select); the answer arrives as [`Message::MotorFiles`].
-fn pick_motor_files() -> Task<app::Message> {
-    app::dialogs::pick_files("Load motor files", ("RASP or RockSim motor file", &["eng", "rse"]), |paths| app::Message::Chrome(Message::MotorFiles(paths)))
+fn pick_motor_files() -> Task<Action<Message>> {
+    app::dialogs::pick_files("Load motor files", ("RASP or RockSim motor file", &["eng", "rse"]), |paths| Action::Own(Message::MotorFiles(paths)))
 }
 
 /// The tasks for the work the motor chooser asked of the app (see [`config_picker::Effect`]).
-fn effect_tasks(effects: Vec<config_picker::Effect>, ctx: &Ctx) -> Task<app::Message> {
+fn effect_tasks(effects: Vec<config_picker::Effect>, ctx: &Ctx) -> Task<Action<Message>> {
     use config_picker::Effect;
     Task::batch(effects.into_iter().map(|effect| match effect {
         Effect::LoadFiles => pick_motor_files(),

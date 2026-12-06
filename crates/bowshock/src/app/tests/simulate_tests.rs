@@ -1,9 +1,20 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::flight::{self, Flight, MotorChoice};
-use super::*;
-use crate::app::App;
+use super::App;
+use crate::simulate::flight::{self, Flight, MotorChoice};
+use crate::app::Ctx;
+use crate::simulate::flight::{FlightId, Spec};
+use crate::simulate::layout::{self, Preset};
+use crate::simulate::picker::Mode;
+use crate::simulate::{ejection, forecast, format, imagery, left, results, sites, terrain, CentreView, Done, Edit, LayoutEdit, Message, State};
+use bowshock_model::{PlotLayout, PlotX};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::ground_track::GroundMessage;
+use bowshock_ui::widgets::plot::{PanelAction, PlotMessage, SeriesColor};
+use iced::{keyboard, Point, Rectangle};
+use bowshock_ui::widgets::ground_track;
+use std::time::Instant;
 
 /// Flies flight `id` synchronously the way the worker thread does, and delivers the result.
 fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
@@ -799,7 +810,7 @@ fn a_forecast_sets_the_wind_and_temperature_in_one_step() {
     // No location: the fetch says what is missing instead of asking.
     state.update(Message::ForecastFetch, app.ctx_mut());
     assert_eq!(state.forecast.as_ref().unwrap().error.as_deref(), Some("Set the launch latitude and longitude first"));
-    let f = forecast::parse(include_str!("../../tests/data/openmeteo.json"), 622.0).unwrap();
+    let f = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
     state.update(Message::ForecastDone(Ok(f.clone())), app.ctx_mut());
     assert_eq!(app.ctx().doc.undo_label(), Some("Wind from forecast"));
     let spec = &state.flight(nominal).unwrap().spec;
@@ -1209,7 +1220,7 @@ fn plot_views_are_saved_in_the_document_applied_and_undone() {
 
 #[test]
 fn the_replay_opens_at_its_own_time_and_steps_finely_and_by_event() {
-    use super::replay::ReplayMsg;
+    use crate::simulate::replay::ReplayMsg;
     let mut app = App::with_example();
     let mut state = state_for(&app);
     let id = state.flights[0].id;

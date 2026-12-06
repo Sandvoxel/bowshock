@@ -26,7 +26,7 @@ use iced::{mouse, Center, Element, Fill, Padding, Point, Size, Task, Theme, Widg
 use super::rows::{self, RowState};
 use super::Message;
 use bowshock_ui::ui::label;
-use crate::app::{self, assembly, drag, Ctx};
+use crate::app::{assembly, drag, Action, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button as kit_button, Weight};
@@ -322,7 +322,7 @@ impl State {
     }
 
     /// Carries out a menu entry on the assembly the menu is open for.
-    pub fn menu_action(&mut self, ctx: &mut Ctx, action: MenuAction) -> Task<app::Message> {
+    pub fn menu_action(&mut self, ctx: &mut Ctx, action: MenuAction) -> Task<Action<Message>> {
         let Some((side, id)) = self.menu.as_ref().map(|m| (m.side, m.id.clone())) else {
             return Task::none();
         };

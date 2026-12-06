@@ -25,7 +25,7 @@
 //! configuration's slots in place (its id, name, staging, recovery timing, ballast and every slot left alone stay), and the name
 //! field renames it. *Save as copy* applies the same changes to a duplicate instead, to make a variant.
 
-mod detail;
+pub(crate) mod detail;
 mod filters;
 pub(crate) mod quick;
 mod table;
@@ -46,7 +46,7 @@ use iced::{keyboard, Task, Theme};
 
 use super::Message as ChromeMessage;
 use crate::app::physics::MotorOrigin;
-use crate::app::{self, Ctx};
+use crate::app::{self, Action, Ctx};
 use crate::simulate::flight::{launch_of, Spec};
 use bowshock_ui::tokens::Tokens;
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -56,11 +56,11 @@ use bowshock_ui::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState,
 /// Labels of the stage tabs (a rocket with more stages than this does not exist in practice).
 const STAGE_LABELS: [&str; 6] = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"];
 /// Height of a table row, hairline included, px.
-const ROW_H: f32 = 40.0;
+pub(crate) const ROW_H: f32 = 40.0;
 /// Height of a table group heading (`RECENT`, `THRUSTCURVE.ORG`), px.
 const HEAD_H: f32 = 24.0;
 /// Most rows the table lays out; the rest are counted in a last row that asks to narrow the list.
-const MAX_ROWS: usize = 200;
+pub(crate) const MAX_ROWS: usize = 200;
 /// A text that finds fewer motors than this offers the online search.
 pub(crate) const FEW_LOCAL: usize = 6;
 /// Most rows that can be pinned to compare.
@@ -68,11 +68,11 @@ pub const MAX_PINS: usize = 3;
 /// Most motors remembered as recently used.
 const MAX_RECENT: usize = 8;
 /// Motors flown by one worker thread.
-const QUICK_BATCH: usize = 4;
+pub(crate) const QUICK_BATCH: usize = 4;
 /// Rows flown beyond the ones on screen, so a short scroll finds numbers already there.
 const QUICK_AHEAD: usize = 4;
 /// Most flights waiting at once: scrolling quickly through the catalogue must not queue the whole of it.
-const QUICK_PENDING: usize = 24;
+pub(crate) const QUICK_PENDING: usize = 24;
 /// The longest a live search or download may take before it is reported as unreachable.
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(12);
 /// Id of the search field (for scripts: `click #motor-search`).
@@ -192,10 +192,10 @@ pub enum Effect {
 
 /// A motor chosen for a mount, with its ejection delay.
 #[derive(Debug, Clone, Copy)]
-struct Choice {
-    motor: usize,
+pub(crate) struct Choice {
+    pub(crate) motor: usize,
     /// Seconds after burnout; infinite for a plugged motor.
-    delay: f64,
+    pub(crate) delay: f64,
 }
 
 /// The configuration an edit-mode chooser changes.
@@ -217,7 +217,7 @@ struct SlotChange {
 
 /// The state of the live search.
 #[derive(Debug, Clone, PartialEq)]
-enum Remote {
+pub(crate) enum Remote {
     /// Not asked.
     Idle,
     /// A search is running.
@@ -232,54 +232,54 @@ enum Remote {
 #[derive(Debug)]
 pub struct Picker {
     /// The stage whose mount the table is for (model stage index, from 1).
-    stage: usize,
-    search: String,
+    pub(crate) stage: usize,
+    pub(crate) search: String,
     /// What the table is narrowed to (impulse classes, maker, type, adjustable delay, discontinued).
-    filter: Filter,
+    pub(crate) filter: Filter,
     /// The classes of `filter` were set by opening the chooser around the current motor, not by the user: typing a search drops them.
     classes_auto: bool,
-    order: Order,
+    pub(crate) order: Order,
     /// The user clicked a header: the order is theirs, so the recent motors no longer lead.
     order_chosen: bool,
     /// Every size is listed, those that do not fit faint with the reason; otherwise only motors that fit the mount.
     any_size: bool,
     /// The motor and delay picked for each mount.
-    choices: BTreeMap<PartId, Choice>,
+    pub(crate) choices: BTreeMap<PartId, Choice>,
     /// Why each motor of the database (by index) does not fit the stage's mount, if it does not.
-    problems: Vec<Option<&'static str>>,
+    pub(crate) problems: Vec<Option<&'static str>>,
     /// The motors the table lists, in order: the recent ones first when `n_recent` says so.
-    listed: Vec<usize>,
-    n_recent: usize,
+    pub(crate) listed: Vec<usize>,
+    pub(crate) n_recent: usize,
     /// How many discontinued motors the filter holds back.
-    hidden: usize,
+    pub(crate) hidden: usize,
     /// How many motors of other sizes the text and filters would list, when nothing that fits does.
-    elsewhere: usize,
+    pub(crate) elsewhere: usize,
     /// Classes (A to O) with a motor the other filters let through.
-    present: [bool; 15],
+    pub(crate) present: [bool; 15],
     /// The makers of the listable motors, alphabetical.
     makers: Vec<String>,
     /// Motors pinned to compare (indices into the database).
-    pinned: Vec<usize>,
+    pub(crate) pinned: Vec<usize>,
     /// Ids of the motors used lately, most recent first.
-    recent: Vec<String>,
+    pub(crate) recent: Vec<String>,
     /// The text the live search was asked for, its generation (bumped per search, so only the latest answer counts) and state.
-    remote_query: String,
+    pub(crate) remote_query: String,
     generation: u64,
-    remote: Remote,
+    pub(crate) remote: Remote,
     /// The motorId being downloaded.
     downloading: Option<String>,
     /// Why the last download failed.
-    download_error: Option<String>,
+    pub(crate) download_error: Option<String>,
     /// The configuration being edited; `None` when the chooser adds one.
     editing: Option<Editing>,
     /// The name typed for the configuration.
-    name: String,
+    pub(crate) name: String,
     /// The quick flights.
-    quick: quick::Cache,
+    pub(crate) quick: quick::Cache,
     /// The table's scroll offset and the height of its window, px.
     scroll: (f32, f32),
     /// The thrust curve plot of the highlighted and pinned motors.
-    curve: (PlotGroup, PlotState),
+    pub(crate) curve: (PlotGroup, PlotState),
     /// Work for the app, taken by [`take_effects`](Self::take_effects).
     effects: Vec<Effect>,
 }
@@ -293,7 +293,7 @@ fn failure(e: &TcError) -> String {
 }
 
 /// The filter a chooser opens with: everything, except motors out of production.
-fn default_filter() -> Filter {
+pub(crate) fn default_filter() -> Filter {
     Filter { hide_discontinued: true, ..Filter::default() }
 }
 
@@ -428,7 +428,7 @@ impl Picker {
     }
 
     /// The motor mount the table is for: the first of the stage (a cluster flies its first motor).
-    fn mount(&self, ctx: &Ctx) -> Option<MotorMount> {
+    pub(crate) fn mount(&self, ctx: &Ctx) -> Option<MotorMount> {
         ctx.physics.mounts_of_stage(ctx.doc.rocket(), self.stage).into_iter().next()
     }
 
@@ -438,7 +438,7 @@ impl Picker {
     }
 
     /// The picked motor of the stage (index into the database).
-    fn chosen_motor(&self, ctx: &Ctx) -> Option<usize> {
+    pub(crate) fn chosen_motor(&self, ctx: &Ctx) -> Option<usize> {
         self.chosen(ctx).map(|c| c.motor)
     }
 
@@ -526,12 +526,12 @@ impl Picker {
     }
 
     /// Whether the table offers to search ThrustCurve.org: a text that finds few motors here.
-    fn offers_online(&self) -> bool {
+    pub(crate) fn offers_online(&self) -> bool {
         self.search.trim().chars().count() >= 2 && self.listed.len() < FEW_LOCAL
     }
 
     /// Whether the live search was asked for the text now typed (its results, or its progress, are on show).
-    fn online_asked(&self) -> bool {
+    pub(crate) fn online_asked(&self) -> bool {
         self.remote != Remote::Idle && self.remote_query == self.search.trim()
     }
 
@@ -566,7 +566,7 @@ impl Picker {
     }
 
     /// Selects `motor` for the stage's mount. Picking the motor already chosen keeps its delay (and plug).
-    fn select(&mut self, ctx: &Ctx, motor: usize) {
+    pub(crate) fn select(&mut self, ctx: &Ctx, motor: usize) {
         let Some(mount) = self.mount(ctx) else { return };
         if self.choices.get(&mount.id).is_none_or(|c| c.motor != motor) {
             let delay = ctx.physics.motors().motors[motor].delays.first().copied().unwrap_or(f64::INFINITY);
@@ -623,7 +623,7 @@ impl Picker {
     }
 
     /// The motors in the detail's columns: the picked one, then the pinned ones.
-    fn shown(&self, ctx: &Ctx) -> Vec<usize> {
+    pub(crate) fn shown(&self, ctx: &Ctx) -> Vec<usize> {
         let mut shown: Vec<usize> = self.chosen_motor(ctx).into_iter().collect();
         for &m in &self.pinned {
             if !shown.contains(&m) {
@@ -664,7 +664,7 @@ impl Picker {
     }
 
     /// The quick-flight key of motor `motor` for the stage's mount, or `None` when there is none or the motor does not fit.
-    fn quick_key(&self, ctx: &Ctx, motor: usize) -> Option<quick::Key> {
+    pub(crate) fn quick_key(&self, ctx: &Ctx, motor: usize) -> Option<quick::Key> {
         let mount = self.mount(ctx)?;
         self.problems.get(motor).copied().flatten().is_none().then(|| {
             let motors = &ctx.physics.motors().motors;
@@ -674,7 +674,7 @@ impl Picker {
     }
 
     /// What the rocket does with motor `motor`: `None` while it is not known, `Some(None)` when it cannot fly with it.
-    fn quick_of(&self, ctx: &Ctx, motor: usize) -> Option<Option<quick::Quick>> {
+    pub(crate) fn quick_of(&self, ctx: &Ctx, motor: usize) -> Option<Option<quick::Quick>> {
         self.quick.get(&self.quick_key(ctx, motor)?)
     }
 
@@ -986,7 +986,7 @@ impl Picker {
 
     /// Why *Use motor* / *Apply* cannot be pressed right now, if it cannot. A motor that does not fit its mount can be picked
     /// (the table lists other sizes, dimmed) but not used; a slot that is not being changed is left as it is.
-    fn blocked(&self, ctx: &Ctx) -> Option<&'static str> {
+    pub(crate) fn blocked(&self, ctx: &Ctx) -> Option<&'static str> {
         if self.mount(ctx).is_none() {
             return Some("No motor mount");
         }
@@ -1112,43 +1112,43 @@ impl Picker {
     }
 }
 
-fn to_app(message: Message) -> app::Message {
-    app::Message::Chrome(ChromeMessage::Picker(message))
+fn to_chrome(message: Message) -> Action<ChromeMessage> {
+    Action::Own(ChromeMessage::Picker(message))
 }
 
 /// Live search `generation` for `text` on a worker thread: answers [`Message::Results`].
-pub fn search(generation: u64, text: String, api_base: Option<String>) -> Task<app::Message> {
+pub fn search(generation: u64, text: String, api_base: Option<String>) -> Task<Action<ChromeMessage>> {
     app::worker::perform(
         move || client(api_base.as_deref()).search_text(&text),
-        move |result| to_app(Message::Results(generation, result.unwrap_or_else(|| Err(TcError::Unreachable("the search stopped".into()))))),
+        move |result| to_chrome(Message::Results(generation, result.unwrap_or_else(|| Err(TcError::Unreachable("the search stopped".into()))))),
     )
 }
 
 /// Downloads `motor`'s curve on a worker thread: answers [`Message::Downloaded`].
-pub fn download(motor: Box<RemoteMotor>, api_base: Option<String>) -> Task<app::Message> {
+pub fn download(motor: Box<RemoteMotor>, api_base: Option<String>) -> Task<Action<ChromeMessage>> {
     let id = motor.motor_id.clone();
     let fetch = move || {
         let found = client(api_base.as_deref()).download(std::slice::from_ref(&*motor))?;
         found.into_iter().next().map(Box::new).ok_or(TcError::NoData(motor.designation.clone()))
     };
     app::worker::perform(fetch, move |result| {
-        to_app(Message::Downloaded(id, result.unwrap_or_else(|| Err(TcError::Unreachable("the download stopped".into())))))
+        to_chrome(Message::Downloaded(id, result.unwrap_or_else(|| Err(TcError::Unreachable("the download stopped".into())))))
     })
 }
 
 /// Flies `batch` on a worker thread: answers [`Message::Quick`].
-pub fn quick_task(batch: Box<quick::Batch>) -> Task<app::Message> {
+pub fn quick_task(batch: Box<quick::Batch>) -> Task<Action<ChromeMessage>> {
     let keys = batch.keys();
-    app::worker::perform(move || quick::fly(*batch), move |result| to_app(Message::Quick(result.unwrap_or_else(|| keys.into_iter().map(|k| (k, None)).collect()))))
+    app::worker::perform(move || quick::fly(*batch), move |result| to_chrome(Message::Quick(result.unwrap_or_else(|| keys.into_iter().map(|k| (k, None)).collect()))))
 }
 
 /// Puts the keyboard in the search field.
-pub fn focus_search() -> Task<app::Message> {
+pub fn focus_search() -> Task<Action<ChromeMessage>> {
     iced::widget::operation::focus(SEARCH_ID)
 }
 
 /// Scrolls the results table to `offset` px.
-pub fn scroll_table(offset: f32) -> Task<app::Message> {
+pub fn scroll_table(offset: f32) -> Task<Action<ChromeMessage>> {
     use iced::advanced::widget::operation::Animation;
     use iced::widget::operation::scrollable::{scroll_to, AbsoluteOffset};
     scroll_to(TABLE_ID, AbsoluteOffset { x: None, y: Some(offset) }, Animation::Instant)

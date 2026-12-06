@@ -443,7 +443,7 @@ fn trim(ms: f64) -> String {
 /// charge part), and under it the flight's peak load on the joint with its cause and the pins that hold it, with one muted note
 /// when something is off (a charge that may not break its pins, pins that do not hold, a charge fired high up). Charges only
 /// plan: nothing here is a recovery issue. Each row moves the plots' crosshair to the moment the joint opens.
-pub(super) fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
+pub(crate) fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     use bowshock_model::{HIGH_ALTITUDE, MIN_MARGIN};
     use bowshock_sim::joint_load::LoadCause;
     let sys = ctx.units;
@@ -509,7 +509,7 @@ struct BodyRow<'a> {
 /// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`], and the kinetic energy limit
 /// [`MAX_LANDING_ENERGY`]), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
 /// plots' crosshair to its landing.
-fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
+pub(crate) fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
     let checks = &ctx.checks;
     let s = &run.result.summary;
@@ -570,7 +570,7 @@ const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "bran
 /// down (the canopy's descent rate, or the vertical speed of a stage with no device), the ground hit with the same safe-speed chip as
 /// the main recovery, the time of the landing and where it lands with the in-field chip. Every number moves the plots' crosshair to
 /// its moment.
-fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
+pub(crate) fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
     let sys = ctx.units;
     run.result
         .branches
@@ -802,7 +802,7 @@ fn descent_label(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bowshock_sim::{RollResonance, Summary};
 
@@ -839,7 +839,7 @@ mod tests {
     }
 
     /// A run whose result holds `n` dropped stages, `Stage 1`, `Stage 2`, ...
-    pub(super) fn run_with(n: usize) -> Run {
+    pub(crate) fn run_with(n: usize) -> Run {
         use super::super::flight::{Spec, Times};
         use bowshock_sim::{Branch, BranchSummary, FlightResult};
         let branch = |i: usize| Branch {
@@ -869,14 +869,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_dropped_stage_gets_a_section_after_the_recovery_and_a_single_stage_flight_none() {
-        let app = crate::app::App::with_example();
-        assert!(branch_sections(&run_with(0), app.ctx(), false).is_empty());
-        assert_eq!(branch_sections(&run_with(1), app.ctx(), false).len(), 1);
-        // One section per separation, after the recovery.
-        assert_eq!(branch_sections(&run_with(2), app.ctx(), true).len(), 2);
-    }
 
     #[test]
     fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
@@ -891,40 +883,6 @@ mod tests {
         assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
     }
 
-    #[test]
-    fn the_recovery_table_has_a_row_and_a_detail_line_per_body_and_flags_hard_landings() {
-        use bowshock_sim::{Branch, BranchKind, BranchSummary, FlightResult, Summary};
-        let app = crate::app::App::with_example();
-        let mut run = run_with(0);
-        let nose = Branch {
-            kind: BranchKind::Body,
-            name: "Nose cone".into(),
-            summary: BranchSummary {
-                ground_hit_velocity: 13.8,
-                landing_mass: 0.07,
-                flight_time: 51.0,
-                landing: (16.0, 249.0),
-                descent_rate: 13.8,
-                ..BranchSummary::default()
-            },
-            ..Branch::default()
-        };
-        let summary = Summary {
-            body: "Booster + Drogue".into(),
-            canopies: vec!["Drogue".into()],
-            descent_rates: vec![("Drogue".into(), 5.0)],
-            ground_hit_velocity: 5.0,
-            landing_mass: 0.7,
-            ..Summary::default()
-        };
-        run.result = std::sync::Arc::new(FlightResult { summary, branches: vec![nose], ..FlightResult::default() });
-        // A caption, then two elements (the row and its detail) for each of the two bodies.
-        assert_eq!(bodies_table(&run, app.ctx(), false).len(), 1 + 2 * 2);
-        // Slow with a canopy lands softly; fast, or heavy enough that the energy is over 75 ft-lbf, lands hard.
-        let checks = Checks::default();
-        assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && checks.lands_hard(6.0, 6.0));
-        assert!(checks.lands_hard(6.2, 0.1) && !checks.lands_hard(6.0, 5.0));
-    }
 }
 
 #[cfg(test)]

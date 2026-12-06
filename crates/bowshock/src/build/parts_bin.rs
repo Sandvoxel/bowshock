@@ -41,7 +41,7 @@ use presets::PresetEntry;
 use rows::{RowState, RowView};
 
 use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
-use crate::app::{self, assembly, drag, Ctx};
+use crate::app::{assembly, drag, Action, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
@@ -343,7 +343,7 @@ impl State {
     }
 
     /// Handles one of the bin's messages.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         // Anything but the rename field's own messages (and the pointer plumbing) ends a rename in progress.
         if !matches!(
             message,

@@ -14,7 +14,7 @@ use bowshock_model::Rocket;
 use iced::widget::{column, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
-use crate::app::{self, Ctx};
+use crate::app::{Action, Ctx};
 use crate::export::file_name;
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
 use bowshock_ui::units::Quantity;
@@ -114,7 +114,7 @@ impl State {
     }
 
     /// Handles a message.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             Message::Open => {
                 if ctx.doc.rocket().parts().is_empty() {
@@ -149,7 +149,7 @@ impl State {
                 }
                 let name = format!("{}.pdf", ctx.doc.title());
                 return crate::app::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), |path| {
-                    app::Message::Print(Message::Path(path))
+                    Action::Own(Message::Path(path))
                 });
             }
             Message::Path(None) => {}
@@ -171,7 +171,7 @@ impl State {
                             .map(|()| format!("Saved {} ({pages} {})", file_name(&path), if pages == 1 { "page" } else { "pages" }))
                             .map_err(|e| format!("Could not save {}: {e}", path.display()))
                     },
-                    |result| app::Message::Print(Message::Built(result.unwrap_or_else(|| Err("The PDF build stopped".to_string())))),
+                    |result| Action::Own(Message::Built(result.unwrap_or_else(|| Err("The PDF build stopped".to_string())))),
                 );
             }
             Message::Built(result) => {
@@ -184,7 +184,7 @@ impl State {
     }
 
     /// The dialog over a dimmed backdrop, `None` while closed.
-    pub fn view(&self) -> Option<Element<'_, app::Message>> {
+    pub fn view(&self) -> Option<Element<'_, Message>> {
         if !self.open {
             return None;
         }
@@ -231,7 +231,7 @@ impl State {
         };
         let cancel: Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::Close).into();
         let buttons = row![working, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center).boxed();
-        Some(modal("Print / export PDF", body, buttons, 440.0, Message::Nothing, Message::Nothing).map(app::Message::Print).boxed())
+        Some(modal("Print / export PDF", body, buttons, 440.0, Message::Nothing, Message::Nothing))
     }
 }
 

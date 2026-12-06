@@ -13,10 +13,25 @@ use iced::widget::pane_grid::{self, Axis, Configuration, PaneGrid};
 use iced::widget::{container, row};
 use iced::{Element, Fill, Widget};
 
-use crate::app::{Ctx, Message};
+use crate::app::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
 use crate::viewport;
+
+/// A message of one of the Build screen's panes (or of its dividers), as [`view`] emits it; the app maps each to its own message.
+#[derive(Debug, Clone)]
+pub enum Message {
+    /// The parts bin's.
+    PartsBin(parts_bin::Message),
+    /// The viewport's.
+    Viewport(viewport::Message),
+    /// Station Lanes'.
+    Lanes(lanes::Message),
+    /// The inspector's.
+    Inspector(inspector::Message),
+    /// A divider was dragged.
+    Resized(pane_grid::ResizeEvent),
+}
 
 /// The panes of the Build screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

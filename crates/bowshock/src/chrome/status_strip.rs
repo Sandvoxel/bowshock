@@ -12,8 +12,8 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, container, row, stack, text, tooltip, Space};
 use iced::{Center, Element, Fill, Widget};
 
-use super::{Message as ChromeMessage, State};
-use crate::app::{Ctx, Message, Mode};
+use super::{Message, State};
+use crate::app::{Ctx, Mode, Request};
 use bowshock_ui::ui;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TEXT_LABEL};
@@ -80,7 +80,7 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
             delta: d_margin,
             color: changing.margin.then(|| super::config_picker::margin_color(ctx.tokens(), bands, b.margin_cal)),
         };
-        let cell = status::stability_live(ctx.physics.gauge(), &bands.into(), (ctx.mode != Mode::Analyze).then_some(Message::Mode(Mode::Analyze)), margin);
+        let cell = status::stability_live(ctx.physics.gauge(), &bands.into(), (ctx.mode != Mode::Analyze).then_some(Message::Request(Request::Mode(Mode::Analyze))), margin);
         cells.push(stability_tip(ctx, b).over(cell, tooltip::Position::Top));
         used += MASS_W + STAB_W;
         // Mass and margin are the build's at liftoff: the other screens say so (the numbers follow the document, not the flight
@@ -130,7 +130,7 @@ fn stability_tip(ctx: &Ctx, b: &Balance) -> Tip {
 /// The error and warning chips with the width each needs (they never wrap), then the neutral chip of an OpenRocket import's notes.
 /// Hovering a chip lists its issues; pressing it selects the first cause that has a part (the screen goes to Build for it). A
 /// rocket with no parts has no issue to show: the empty screens say what to do, and the strip does not call a new rocket an error.
-pub(super) fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
+pub(crate) fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
     let width_of = |label: &str| 36.0 + label.chars().count() as f32 * 6.8;
     let mut out: Vec<(f32, Element<'a, Message>)> = Vec::new();
     if !ctx.doc.rocket().parts().is_empty() && ctx.physics.worst() != Level::Ok {
@@ -148,7 +148,7 @@ pub(super) fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
             .collect();
         for severity in [Severity::Err, Severity::Warn] {
             let count = issues.iter().filter(|i| i.severity == severity).count();
-            if let Some(chip) = issue_chip(severity, &issues, |(part, field)| Message::Chrome(ChromeMessage::SelectIssue(Some(part), field))) {
+            if let Some(chip) = issue_chip(severity, &issues, |(part, field)| Message::SelectIssue(Some(part), field)) {
                 let w = width_of(&count_label(severity, count));
                 out.push((w, container(chip).width(w).boxed()));
             }
@@ -158,7 +158,7 @@ pub(super) fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
     if notes > 0 {
         let label = format!("{notes} import note{}", if notes == 1 { "" } else { "s" });
         let w = width_of(&label);
-        let chip: Element<'a, Message> = chip(Severity::Info, label).on_press(Message::Chrome(ChromeMessage::ToggleIssues)).into();
+        let chip: Element<'a, Message> = chip(Severity::Info, label).on_press(Message::ToggleIssues).into();
         out.push((w, container(chip).width(w).boxed()));
     }
     out
@@ -176,7 +176,7 @@ fn phase_cell<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     for stage in ctx.physics.stages().iter().skip(1) {
         options.push((Phase::UpperFrom(stage.index), STAGE_LABELS[(stage.index - 1).min(STAGE_LABELS.len() - 1)]));
     }
-    let switch = segmented(&options, ctx.physics.phase(), |p| Message::Chrome(ChromeMessage::Phase(p)));
+    let switch = segmented(&options, ctx.physics.phase(), Message::Phase);
     status::cell(row![ui::label("PHASE"), switch].spacing(SPACE_2).align_y(Center).boxed(), None)
 }
 
@@ -197,7 +197,7 @@ fn config_cell<'a>(name: String, open: bool) -> Element<'a, Message> {
     .spacing(SPACE_2)
     .align_y(Center);
     let body = container(content).padding([0.0, SPACE_3]).width(width).height(Fill).center_y(Fill);
-    let press = Message::Chrome(ChromeMessage::ToggleConfigMenu);
+    let press = Message::ToggleConfigMenu;
     let cell: Element<'a, Message> = if open {
         let held = button(body).padding(0).height(Fill).on_press(press).style(|t: &iced::Theme, _| button::Style {
             background: Some(iced::Background::Color(theme::tokens(t).bg_300)),
