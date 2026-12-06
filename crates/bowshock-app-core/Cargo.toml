@@ -16,6 +16,8 @@ bowshock-sim = { path = "../bowshock-sim" }
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
 # The CFD solver behind the Analyze screen's `CFD table` method. `cfd` only.
 bowshock-core = { workspace = true, features = ["serde"], optional = true }
+# Remote compute: the connection test and the words for a remote machine's set-up. `cfd` only.
+bowshock-remote = { path = "../bowshock-remote", optional = true }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a preset saved and read back must be bit-identical.
@@ -26,7 +28,7 @@ iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb628960
 
 [features]
 default = []
-cfd = ["dep:bowshock-core", "bowshock-core/gpu"]
+cfd = ["dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote"]
 # The constructors and accessors the app's own tests use (`Ctx::new`, `Ctx::select_parts`, ...); the app enables it for its tests only.
 test-support = []
 

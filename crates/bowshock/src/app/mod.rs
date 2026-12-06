@@ -15,7 +15,7 @@ mod tests;
 
 pub(crate) use ctx::Pending;
 #[cfg(feature = "cfd")]
-pub use bowshock_app_core::{cfd_plan, cfd_wording};
+pub use bowshock_app_core::{cfd_plan, cfd_remote, cfd_wording};
 pub use bowshock_app_core::{
     aero, checks, ctx, dialogs, document, env, files_name, flash, flight, flutter, health, library, menu, overlay, physics, recent, refs, request,
     selection_set, settings, symmetry, worker,

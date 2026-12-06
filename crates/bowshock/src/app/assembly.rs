@@ -17,7 +17,7 @@
 //!   (`Rocket::update_assembly`, one undo step); [`rename`] on a rocket copy that came from the library writes the new name back;
 //!   [`add_to_library`], [`library_rename`], [`library_duplicate`] and [`library_delete`] are the library side of the tile menu.
 //! * **Edit** opens an assembly as a document of its own ([`edit`]): a second Bowshock on its `.bowasm` file, or (headless, tests) this
-//!   window with `files::open`. The document is `AssemblyDef::to_rocket`; [`AssemblyDoc`](super::document::AssemblyDoc) remembers which assembly it is and the file
+//!   window as a recent file (`Request::OpenRecent`). The document is `AssemblyDef::to_rocket`; [`AssemblyDoc`](super::document::AssemblyDoc) remembers which assembly it is and the file
 //!   Save writes (`files::save_assembly`). The stand-in host tube of such a document is locked like a member ([`Ctx::is_member`]).
 //!
 //! A definition is *saved* once it exists; the shelf at the foot of the parts bin lists the definitions of the open document
@@ -27,7 +27,8 @@ use crate::build::BuildCtx;
 
 use bowshock_model::{AssemblyDef, AssemblyError, AssemblyId, FragmentKind, InstanceId, InstanceUpdate, PartId, Rocket};
 
-use super::{drag, files, library, Ctx, Pending};
+use super::{drag, library, Ctx};
+use std::path::PathBuf;
 
 /// The name a new group gets: `Assembly 1`, or the next number no definition of the document has.
 pub fn default_name(rocket: &Rocket) -> String {
@@ -398,19 +399,21 @@ pub fn library_delete(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
 /// `Edit`: opens assembly `identity` as a document of its own. The library's file is what is edited; an assembly of this rocket the
 /// library lacks is added to it first. The windowed app starts a second Bowshock on the file (this window is not touched; it picks the
 /// change up when it is focused again, shows the update mark and waits for `Update`); where that is not done (headless runs, tests) the
-/// assembly opens in this window, asking about unsaved changes first.
-pub fn edit(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) {
+/// assembly opens in this window, asking about unsaved changes first: the file to open here is returned for the app to open as a
+/// recent file.
+#[must_use]
+pub fn edit(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) -> Option<PathBuf> {
     ctx.library.refresh();
     let path = match ctx.library.get(identity) {
         Some(entry) => entry.path.clone(),
         None => {
-            let Some(name) = ctx.doc.rocket().assembly(identity).map(|d| d.name.clone()) else { return };
-            let Some(def) = ctx.doc.rocket().assembly(identity).cloned() else { return };
+            let name = ctx.doc.rocket().assembly(identity).map(|d| d.name.clone())?;
+            let def = ctx.doc.rocket().assembly(identity).cloned()?;
             match ctx.library.save(&def) {
                 Ok(path) => path,
                 Err(e) => {
                     ctx.notify(format!("Could not add {name} to your library to edit it: {e}"));
-                    return;
+                    return None;
                 }
             }
         }
@@ -420,7 +423,8 @@ pub fn edit(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) {
             Ok(()) => ctx.notify("Editing in a new window · Save there, then Update here"),
             Err(e) => ctx.notify(format!("Could not open a second window: {e}")),
         }
-    } else if files::guard(ctx, Pending::Recent(path.clone())) {
-        files::open(ctx, &path);
+    } else {
+        return Some(path);
     }
+    None
 }

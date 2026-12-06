@@ -394,6 +394,7 @@ dependencies = [
  "bowshock-core",
  "bowshock-model",
  "bowshock-motors",
+ "bowshock-remote",
  "bowshock-sim",
  "bowshock-ui",
  "iced",

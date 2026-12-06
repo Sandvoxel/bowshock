@@ -62,7 +62,22 @@ fn rocket(app: &App) -> Rocket {
 }
 
 fn bin(app: &mut App, message: parts_bin::Message) {
-    app.update(Message::PartsBin(message));
+    let task = app.update(Message::PartsBin(message));
+    deliver(app, task);
+}
+
+/// Feeds back what `task` produces at once (a request the screen sent, such as opening the file `Edit` names), as the runtime
+/// does on the next update.
+fn deliver(app: &mut App, task: iced::Task<Message>) {
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::Action;
+    let Some(mut stream) = iced_test::runtime::task::into_stream(task) else { return };
+    while let Some(Some(action)) = stream.next().now_or_never() {
+        if let Action::Output(message) = action {
+            let next = app.update(message);
+            deliver(app, next);
+        }
+    }
 }
 
 /// Right click on a `This rocket` tile and choose `action`.
