@@ -7,7 +7,7 @@ use bowshock_sim::{Branch, Event, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
 use super::flight::Run;
-use crate::app::flight::Spec;
+use bowshock_app_core::flight::Spec;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
 use bowshock_ui::widgets::plot::{
@@ -731,7 +731,7 @@ mod tests {
         assert_eq!(group(&e, 0, set, &against_altitude, 1.0).unwrap().x.unit, "km");
     }
 
-    fn layout(panels: &[&[&str]]) -> PlotLayout {
+    pub fn layout(panels: &[&[&str]]) -> PlotLayout {
         PlotLayout { panels: panels.iter().map(|p| PlotPanel::new(p)).collect(), ..PlotLayout::default() }
     }
 

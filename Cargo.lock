@@ -368,6 +368,7 @@ dependencies = [
  "bowshock-motors",
  "bowshock-remote",
  "bowshock-sim",
+ "bowshock-simulate",
  "bowshock-ui",
  "bytemuck",
  "chrono",
@@ -514,6 +515,23 @@ dependencies = [
  "bowshock-motors",
  "bowshock-reference",
  "serde_json",
+]
+
+[[package]]
+name = "bowshock-simulate"
+version = "0.1.0"
+dependencies = [
+ "bowshock-app-core",
+ "bowshock-model",
+ "bowshock-motors",
+ "bowshock-sim",
+ "bowshock-ui",
+ "chrono",
+ "glam",
+ "iced",
+ "image",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

@@ -417,7 +417,7 @@ fn a_stack_assembly_opens_as_a_document_of_just_its_parts_and_saving_bumps_the_v
     assert_eq!(notice(&app), "An assembly has no flights");
     // Group is not offered, and nothing can be placed into an assembly.
     app.ctx.select_one(Some(app.ctx.doc.rocket().parts()[0].id));
-    assert!(!crate::app::selection_set::can_group(&app.ctx));
+    assert!(!bowshock_app_core::selection_set::can_group(&app.ctx));
     assert!(!drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
 
     // Edit (lengthen the tube) and Save: the same file, version 2, the document clean.

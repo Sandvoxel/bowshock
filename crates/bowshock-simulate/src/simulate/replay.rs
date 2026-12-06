@@ -23,7 +23,7 @@ use super::phases;
 use super::plots;
 use super::rig::{self, BodyPose, CanopyPose, FlamePose, Pose, Puff, Rig};
 use super::ropesim::{Baked, Cursor, RopeKind, SimFrame};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity};

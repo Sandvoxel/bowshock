@@ -10,7 +10,8 @@ use crate::build::parts_bin;
 use crate::build::BuildCtx;
 use crate::viewport;
 use bowshock_chrome::{chrome, prefs, print};
-use crate::{export, simulate};
+use crate::export;
+use bowshock_simulate::simulate;
 
 impl App {
     /// The modal overlays (unsaved changes, export, print, scale) take everything: Escape cancels, Enter confirms, and only the

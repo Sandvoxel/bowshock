@@ -6,7 +6,7 @@ use iced::widget::{column, container, row, text, Space};
 use iced::{Element, Fill, Widget};
 
 use super::{Message, State};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button as push, Weight};
@@ -55,7 +55,7 @@ impl Backdrop {
 }
 
 /// The whole view: the imagery and dispersion buttons, the map filling the centre, then the imagery's credit.
-pub(super) fn view<'a>(state: &'a State, _ctx: &'a Ctx) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, _ctx: &'a Ctx) -> Element<'a, Message> {
     let mut head: Vec<Element<'a, Message>> = vec![Space::new().width(Fill).boxed()];
     if state.imagery.is_on() {
         let tip = "Step the satellite imagery under the map: on, dimmed, off";

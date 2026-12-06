@@ -6,7 +6,7 @@
 //! *at run time*, with the flight's motor and delay swapped into a clone, so a flight always flies the rocket as it is now. A run
 //! remembers the [`Spec`] and the document revision it flew; when either differs from the flight's current one the result is
 //! *stale* (the screen draws its values in `ink-faint` until it is run again). The conditions and the building of the input are
-//! [`crate::app::flight`].
+//! [`bowshock_app_core::flight`].
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,8 +14,8 @@ use std::time::Duration;
 use bowshock_model::{AirStart, FlightDef, Location, WindLevel};
 use bowshock_sim::{BranchKind, EventKind, FlightResult, Turbulence};
 
-use crate::app::checks::{Checks, Id};
-use crate::app::flight::{FlightId, Spec};
+use bowshock_app_core::checks::{Checks, Id};
+use bowshock_app_core::flight::{FlightId, Spec};
 use bowshock_ui::widgets::chip::Severity;
 
 /// The times of the flight a result number points at (clicking the number moves the plot crosshair there).
@@ -220,7 +220,7 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::flight::MotorChoice;
+    use bowshock_app_core::flight::MotorChoice;
     use bowshock_model::MotorRef;
 
     #[test]

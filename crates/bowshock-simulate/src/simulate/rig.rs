@@ -646,7 +646,7 @@ pub(super) struct Group {
 
 /// The rig from one change on.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Step {
+pub struct Step {
     /// When the change happened (s); `-inf` for the whole rocket at the start.
     pub(super) t: f64,
     /// By joint: when it opened.
@@ -687,7 +687,7 @@ impl Timeline {
 /// Per-section poses of one layout (the position of each section's fore station and its attitude), each canopy's confluence
 /// and axis, and the point each cord is hung by.
 #[derive(Debug, Clone, PartialEq)]
-struct Frame {
+pub struct Frame {
     /// By section: where its fore station is (ENU) and its attitude.
     sections: Vec<(DVec3, DQuat)>,
     /// By canopy: confluence and axis, once out.
@@ -1002,7 +1002,7 @@ impl Rig {
 
     /// The layout of `step` at `t`, with no blending between steps: each group in the air, or past the end of its trajectory
     /// easing over [`SETTLE`] seconds from how it hung at touchdown to its rest on the ground.
-    fn layout(&self, result: &FlightResult, step: &Step, t: f64, scale: f64) -> Frame {
+    pub fn layout(&self, result: &FlightResult, step: &Step, t: f64, scale: f64) -> Frame {
         let mut frame = self.empty_frame();
         for g in &step.groups {
             let land = landed_at(result, g.src);

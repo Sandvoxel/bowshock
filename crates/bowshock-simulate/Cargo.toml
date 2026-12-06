@@ -1,0 +1,37 @@
+[package]
+name = "bowshock-simulate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Bowshock desktop app: the Simulate screen (flights, results, plots, map, 3D replay)"
+
+[dependencies]
+bowshock-ui = { path = "../bowshock-ui" }
+bowshock-app-core = { path = "../bowshock-app-core" }
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
+# The Simulate satellite tiles are JPEG or PNG.
+image = { workspace = true, features = ["png", "jpeg"] }
+glam = { version = "0.33", features = ["bytemuck"] }
+bowshock-model = { path = "../bowshock-model" }
+bowshock-sim = { path = "../bowshock-sim" }
+bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
+# float_roundtrip: a preset saved and read back must be bit-identical.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# The Simulate wind forecast is fetched from Open-Meteo (same major as bowshock-motors' client).
+ureq = "3"
+# Local wall-clock time: the forecast's default launch hour.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
+
+[features]
+default = []
+cfd = ["bowshock-app-core/cfd"]
+# Accessors the app's own tests use; the app enables it for its tests only.
+test-support = []
+
+[lints]
+workspace = true

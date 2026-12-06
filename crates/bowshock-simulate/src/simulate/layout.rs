@@ -214,7 +214,7 @@ mod tests {
         PlotPanel::new(keys)
     }
 
-    fn layout(panels: &[&[&str]]) -> PlotLayout {
+    pub fn layout(panels: &[&[&str]]) -> PlotLayout {
         PlotLayout { panels: panels.iter().map(|p| panel(p)).collect(), ..PlotLayout::default() }
     }
 

@@ -501,7 +501,7 @@ mod tests {
         }
         let mut files = Vec::new();
         // every crate of the app, not the solver's
-        for krate in ["bowshock", "bowshock-ui", "bowshock-app-core", "bowshock-chrome"] {
+        for krate in ["bowshock", "bowshock-ui", "bowshock-app-core", "bowshock-chrome", "bowshock-simulate"] {
             walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(krate).join("src"), &mut files);
         }
         let mut found = Vec::new();

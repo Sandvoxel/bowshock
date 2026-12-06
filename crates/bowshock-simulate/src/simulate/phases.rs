@@ -205,7 +205,7 @@ mod tests {
 
     /// A flight sampled every second: boost to 2 s, coast to apogee at 10 s, free fall to 12 s, under the main to the landing at 60 s,
     /// drifting east and north as it goes.
-    fn flight() -> FlightResult {
+    pub fn flight() -> FlightResult {
         let samples: Vec<Sample> = (0..=60)
             .map(|i| {
                 let t = i as f64;
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn the_two_stage_example_tables_cover_each_body_from_the_pad_to_its_landing() {
         use bowshock_sim::from_model::{sim_input, Phase};
-        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../assets/examples/two_stage.bowshock")).unwrap();
+        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/two_stage.bowshock")).unwrap();
         let input = sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), Phase::Full, bowshock_sim::Launch::default()).expect("the example flies");
         let result = bowshock_sim::simulate(&input);
         let bodies = breakdown(&result);
