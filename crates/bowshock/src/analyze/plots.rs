@@ -13,9 +13,9 @@ use super::cfd;
 use super::compute::{Analysis, Data, Output, Run};
 use super::overlay::{Field, Overlay};
 use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
-use crate::units::{Quantity, Unit, UnitSystem};
-use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint};
-use crate::widgets::plot::{Axis, EventMark, EventRole, HLine, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks};
+use bowshock_ui::units::{Quantity, Unit, UnitSystem};
+use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint};
+use bowshock_ui::widgets::plot::{Axis, EventMark, EventRole, HLine, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks};
 
 /// Bins of the apogee histogram over the narrowest configuration's range.
 const BINS: usize = 12;

@@ -9,12 +9,12 @@ use iced::{Center, Element, Fill, Widget};
 use super::{card, group, Message};
 use crate::app::checks::{Group, Id};
 use crate::app::Ctx;
-use crate::theme;
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::checkbox;
-use crate::widgets::tip;
-use crate::widgets::unit_input::unit_input;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::checkbox;
+use bowshock_ui::widgets::tip;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the threshold column, its field and the Reset button.
 const THRESHOLD_W: f32 = 150.0;

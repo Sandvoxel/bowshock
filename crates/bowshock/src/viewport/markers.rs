@@ -20,12 +20,12 @@ use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer
 use super::mesh::Mesh;
 use super::{Camera, InsideView, Message};
 use crate::app::physics::BALANCE_MACH;
-use crate::app::ui::bare;
+use bowshock_ui::ui::bare;
 use crate::app::Selection;
-use crate::theme::{self, MONO};
-use crate::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
-use crate::units::{with_unit, Quantity, UnitSystem};
-use crate::widgets::tip::Tip;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
+use bowshock_ui::units::{with_unit, Quantity, UnitSystem};
+use bowshock_ui::widgets::tip::Tip;
 
 /// Radius of the CG and CP glyphs.
 const GLYPH_R: f32 = 6.5;

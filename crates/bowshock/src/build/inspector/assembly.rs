@@ -16,12 +16,13 @@ use iced::{mouse, Element, Fill, Widget};
 use super::form::value_row;
 use super::silhouette;
 use super::Message;
-use crate::app::{assembly, ui, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, SPACE_3};
-use crate::units::Quantity;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::{labeled, section};
+use crate::app::{assembly, Ctx};
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::{labeled, section};
 
 /// How many silhouettes the header draws before `+N`.
 const MAX_SILHOUETTES: usize = 4;

@@ -9,7 +9,7 @@ use iced::Task;
 use super::Message;
 use crate::app::refs::{self, dim_quantity};
 use crate::app::{self, Ctx, Selection};
-use crate::units::{self, Unit};
+use bowshock_ui::units::{self, Unit};
 
 /// Whether `message` is one of the reference messages this module handles.
 pub fn handles(message: &Message) -> bool {
@@ -95,7 +95,7 @@ mod tests {
     use super::super::edit::Field;
     use super::super::{Message, State};
     use crate::app::{App, Message as AppMessage, Selection};
-    use crate::units::{Quantity, UnitSystem};
+    use bowshock_ui::units::{Quantity, UnitSystem};
     use crate::viewport::pick::Pick;
     use crate::viewport::Message as Viewport;
 

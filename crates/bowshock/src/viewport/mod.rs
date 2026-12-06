@@ -36,7 +36,6 @@
 //! [`View::sync`] after every message so the mesh follows the document, selection, hover and drag ghosts.
 
 pub mod assembly;
-pub mod camera;
 pub mod capture;
 mod carry;
 mod cube;
@@ -70,16 +69,16 @@ use iced::widget::{canvas, column, container, row, shader, stack, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Size, Task, Vector, Widget};
 
 use crate::app::{self, drag, Ctx, Selection};
-use crate::theme::{self, MONO};
-use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
 use crate::viewport::manipulate::{Hover, Overlay as Manipulator};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::Overlay as SurfaceOverlay;
 use crate::viewport::toolbar::Glyph;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::tip;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::tip;
 
-pub use camera::Camera;
+pub use bowshock_ui::camera::Camera;
 pub use capture::Capture;
 pub use mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
 pub use solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
@@ -152,11 +151,11 @@ impl GridStep {
 /// A grid step as the toolbar's select lists it: written in the length unit of the unit set, to the digits it needs
 /// (`0.1 mm`, `1 mm`, `0.039 in`).
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct GridChoice(GridStep, crate::units::UnitSystem);
+struct GridChoice(GridStep, bowshock_ui::units::UnitSystem);
 
 impl fmt::Display for GridChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let unit = crate::units::Quantity::Length.unit_for(self.1);
+        let unit = bowshock_ui::units::Quantity::Length.unit_for(self.1);
         let text = format!("{:.3}", unit.from_si(self.0 .0));
         write!(f, "{} {}", text.trim_end_matches('0').trim_end_matches('.'), unit.symbol)
     }
@@ -1042,7 +1041,7 @@ impl View {
 
     /// The view toolbar, one row: 3D / 2D, the snap step, the shell view (a select) and, in the cutaway, the cut stepper. Under it,
     /// while a part is focused, the focus tag with its way back.
-    fn toolbar<'a>(&'a self, units: crate::units::UnitSystem) -> Element<'a, Message> {
+    fn toolbar<'a>(&'a self, units: bowshock_ui::units::UnitSystem) -> Element<'a, Message> {
         let mut cells = toolbar::group(
             &[(Projection::ThreeD, Some(Glyph::Cube), "3D"), (Projection::Profile, Some(Glyph::Profile), "2D")],
             self.projection,
@@ -1416,10 +1415,10 @@ mod phase_tests {
     fn the_phase_recomputes_for_the_remaining_stack_only() {
         let rocket = two_stage();
         let mut physics = crate::app::physics::Physics::new();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         let full = *physics.balance().expect("balance");
         physics.set_phase(Phase::UpperFrom(2));
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         let upper = *physics.balance().expect("balance");
         let joint = physics.stages()[0].fore_station;
         assert!(upper.mass < full.mass && upper.length < full.length, "only the sustainer remains");

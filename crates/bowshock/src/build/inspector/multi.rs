@@ -17,14 +17,15 @@ use super::form::{choose, value_row};
 use super::part::{finish_label, material_label};
 use super::silhouette;
 use super::{Message, HEADER_H};
-use crate::app::{refs, ui, Ctx};
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{text as type_scale, SPACE_2};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::accordion::Section;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::{labeled, select};
-use crate::widgets::unit_input::{unit_input, State as InputState};
+use crate::app::{refs, Ctx};
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{text as type_scale, SPACE_2};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::accordion::Section;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::{labeled, select};
+use bowshock_ui::widgets::unit_input::{unit_input, State as InputState};
 
 /// How many silhouettes the header draws before `+N`.
 const MAX_SILHOUETTES: usize = 4;

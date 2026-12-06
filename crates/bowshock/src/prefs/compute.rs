@@ -18,11 +18,11 @@ use crate::analyze::cfd::remote::{self, Probe};
 use crate::app::settings::{Machine, MachineRef, Mode};
 use crate::app::worker::{self, StreamHandle};
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::field::{checkbox, select};
-use crate::widgets::segmented::segmented;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::field::{checkbox, select};
+use bowshock_ui::widgets::segmented::segmented;
 
 /// What the last connection test of a machine found.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

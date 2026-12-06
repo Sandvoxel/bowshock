@@ -12,23 +12,18 @@ mod chrome;
 mod drive;
 mod export;
 mod gallery;
-mod icons;
-mod logo;
 mod platform;
+mod plot_demo;
 mod prefs;
 mod print;
 mod simulate;
-mod theme;
-mod tokens;
-mod units;
 mod viewport;
-mod widgets;
 
 use iced::Size;
 use iced::Theme;
 
 use app::{App, Message};
-use theme::SANS;
+use bowshock_ui::theme::SANS;
 
 const USAGE: &str = "usage: bowshock [--example]                         open the app (optionally with the example rocket loaded)
        bowshock <file>                                open the app on a document (.bowshock, .ork, or an assembly's .bowasm)
@@ -75,7 +70,7 @@ fn main() -> std::process::ExitCode {
             }
         }
         ["import", ork, out] => import_ork(std::path::Path::new(ork), std::path::Path::new(out)),
-        ["icons", dir] => match icons::write_all(std::path::Path::new(dir)) {
+        ["icons", dir] => match bowshock_ui::icons::write_all(std::path::Path::new(dir)) {
             Ok(()) => {
                 println!("wrote {dir}/bowshock.ico and {dir}/bowshock.icns");
                 std::process::ExitCode::SUCCESS
@@ -165,11 +160,11 @@ fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program
     .title("Bowshock")
     .theme(App::theme)
     .subscription(App::subscription)
-    .fonts(theme::FONTS)
+    .fonts(bowshock_ui::theme::FONTS)
     .font(SANS)
     .window(iced::window::Settings {
         size: Size::new(1280.0, 800.0),
-        icon: logo::window_icon(),
+        icon: bowshock_ui::logo::window_icon(),
         // A close request goes through the app, which asks about unsaved changes before exiting.
         exit_on_close_request: false,
         ..iced::window::Settings::default()

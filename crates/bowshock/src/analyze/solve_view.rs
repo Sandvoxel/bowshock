@@ -24,17 +24,18 @@ use super::compute::Data;
 use super::flow_view::{Emphasis, Msg};
 use super::solve::{duration_text, eta_text, thousands, Live, MachineRow, MachineState, Outcome, Phase, Slot, Tracker, Unit};
 use super::{Message, State, Stopped};
-use crate::app::{ui, Ctx};
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::units::Quantity;
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::rule;
-use crate::widgets::glyph::{self, Mark, Tone};
-use crate::widgets::plot::ticks::{fmt_fixed, nice_ticks};
-use crate::widgets::plot::SeriesColor;
-use crate::widgets::segmented::segmented;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::glyph::{self, Mark, Tone};
+use bowshock_ui::widgets::plot::ticks::{fmt_fixed, nice_ticks};
+use bowshock_ui::widgets::plot::SeriesColor;
+use bowshock_ui::widgets::segmented::segmented;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What is on show
@@ -340,7 +341,7 @@ pub fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>
     } else {
         row![muted(format!("ran {}", duration_text(s.elapsed)), 12.0)]
     };
-    let altitude = crate::units::with_unit_scaled(s.altitude.unwrap_or_default(), Quantity::Altitude, ctx.units, 0);
+    let altitude = bowshock_ui::units::with_unit_scaled(s.altitude.unwrap_or_default(), Quantity::Altitude, ctx.units, 0);
     let place = super::cfd::place(&device(t), &grid_label(&s), &altitude, s.running && t.phase() == Phase::Stability);
     let mut place_row: Vec<Element<'a, Message>> = vec![muted(place, 12.0)];
     place_row.extend(fallback_chip(t));

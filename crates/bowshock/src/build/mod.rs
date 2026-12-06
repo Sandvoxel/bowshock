@@ -14,8 +14,8 @@ use iced::widget::{container, row};
 use iced::{Element, Fill, Widget};
 
 use crate::app::{Ctx, Message};
-use crate::theme;
-use crate::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
 use crate::viewport;
 
 /// The panes of the Build screen.

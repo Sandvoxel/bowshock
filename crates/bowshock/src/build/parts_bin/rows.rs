@@ -8,10 +8,10 @@ use iced::{mouse, Background, Center, Element, Fill, Point, Rectangle, Renderer,
 use super::items::RowId;
 use super::presets::Preset;
 use super::Message;
-use crate::theme::{self, MONO};
-use crate::tokens::{PART_ROW_H, SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::widgets::target;
-use crate::widgets::tip::Tip;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{PART_ROW_H, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::widgets::target;
+use bowshock_ui::widgets::tip::Tip;
 
 /// Size of a row's silhouette canvas, in logical px.
 const SILHOUETTE: (f32, f32) = (40.0, 24.0);

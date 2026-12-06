@@ -15,9 +15,9 @@ use bowshock_model::{
 };
 
 use super::{Ctx, Selection};
-use crate::app::ui;
+use bowshock_ui::ui;
 use crate::build::parts_bin::items;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 use crate::viewport::assembly::{body_of, land_carried, restore_motors, Drag, Origin};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::RadialDrag;

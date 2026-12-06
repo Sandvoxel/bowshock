@@ -557,7 +557,7 @@ fn the_accordion_keeps_one_open_section_per_part_type() {
     let mut fx = Fx::new();
     let fin = fx.fins();
     fx.select(fin);
-    fx.send(Message::Section(crate::widgets::accordion::Message::Set { key: "fin_set", open: Some("mass") }));
+    fx.send(Message::Section(bowshock_ui::widgets::accordion::Message::Set { key: "fin_set", open: Some("mass") }));
     assert_eq!(fx.state.accordion.open("fin_set", Some("geometry")), Some("mass"));
     assert_eq!(fx.state.accordion.open("body_tube", Some("geometry")), Some("geometry"));
     let _ = fx.state.view(fx.app.ctx());

@@ -19,10 +19,10 @@ use super::pods::PodView;
 use super::radial;
 use super::{Camera, Message};
 use crate::app::drag::InstanceCarry;
-use crate::app::ui::{len, len_unit};
-use crate::theme::{self, MONO};
-use crate::tokens::TEXT_LABEL;
-use crate::units::UnitSystem;
+use bowshock_ui::ui::{len, len_unit};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::TEXT_LABEL;
+use bowshock_ui::units::UnitSystem;
 
 /// How close (px) the cursor must be to an attach node for the part to stack there rather than attach to the tube's side.
 pub const NODE_PX: f32 = 20.0;
@@ -721,7 +721,7 @@ pub fn tag(frame: &mut Frame, cursor: Point, indent: f32, label: &str, ink: Colo
 /// two-line frame, edged in `ok` when the placement is good and `warn` when it is not. Its top-left corner is `preferred`; one
 /// that would run off the bottom of the frame is lifted so its bottom edge is at `flip_y`, and it is kept inside the frame
 /// sideways. Returns its size, so a caller can stack something beside it.
-pub fn tip_box(frame: &mut Frame, preferred: Point, flip_y: f32, tip: &crate::build::rail::Tip, t: &crate::tokens::Tokens) -> Size {
+pub fn tip_box(frame: &mut Frame, preferred: Point, flip_y: f32, tip: &crate::build::rail::Tip, t: &bowshock_ui::tokens::Tokens) -> Size {
     let size = frame.size();
     let line_h = TEXT_LABEL + 3.0;
     let headline = tip.headline();

@@ -12,9 +12,9 @@ use iced::{Element, Fill, Task, Widget};
 
 use super::{card, Message as PrefsMessage};
 use crate::app::{self, worker, Ctx};
-use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::widgets::button::{button, Weight};
+use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::widgets::button::{button, Weight};
 
 /// One place Bowshock keeps data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

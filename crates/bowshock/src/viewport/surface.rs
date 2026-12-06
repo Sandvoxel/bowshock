@@ -21,11 +21,11 @@ use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
 use super::radial;
 use super::{Camera, Message};
-use crate::app::ui::{len, len_unit};
+use bowshock_ui::ui::{len, len_unit};
 use crate::build::rail::{Site, Tip};
-use crate::theme::{self, MONO};
-use crate::tokens::TEXT_LABEL;
-use crate::units::UnitSystem;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::TEXT_LABEL;
+use bowshock_ui::units::UnitSystem;
 
 /// Diameter of the ring marking the target.
 const RING: f32 = 7.0;
@@ -135,7 +135,7 @@ impl Overlay<'_> {
     /// The rail-button guidance while a button is held over a tube of the core: faint rings on the surface at the stations to aim
     /// for (the aft station, the CG) and, under the cursor's tag, the verdict for where the button would land (`centre`, the
     /// station of its middle; `u` the direction it points round the tube, `radius` the tube's there).
-    fn rail_guidance(&self, frame: &mut Frame, t: &crate::tokens::Tokens, cursor: Point, centre: f64, u: Vec3, radius: f64) {
+    fn rail_guidance(&self, frame: &mut Frame, t: &bowshock_ui::tokens::Tokens, cursor: Point, centre: f64, u: Vec3, radius: f64) {
         let Some(site) = Site::of(self.rocket, self.cg, None) else { return };
         let size = frame.size();
         for (aim, name) in site.aims().into_iter().zip(["aft", "CG"]) {

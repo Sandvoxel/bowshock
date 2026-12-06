@@ -393,9 +393,9 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
     use iced::widget::{row, text, Space};
     use iced::{Fill, Widget};
 
-    use crate::theme;
-    use crate::tokens::{SPACE_2, TEXT_BODY};
-    use crate::widgets::button::{button, Weight};
+    use bowshock_ui::theme;
+    use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
+    use bowshock_ui::widgets::button::{button, Weight};
 
     ctx.unsaved.as_ref()?;
     let nothing = || Message::Chrome(crate::chrome::Message::Nothing);
@@ -404,7 +404,7 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
     let cancel: iced::Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::UnsavedCancel).into();
     let save: iced::Element<'_, Message> = button("Save", Weight::Primary).key("↵").on_press(Message::UnsavedSave).into();
     let buttons = row![discard, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center);
-    Some(crate::widgets::modal::modal(format!("Save changes to {}?", ctx.doc.title()), body.boxed(), buttons.boxed(), 420.0, nothing(), nothing()))
+    Some(bowshock_ui::widgets::modal::modal(format!("Save changes to {}?", ctx.doc.title()), body.boxed(), buttons.boxed(), 420.0, nothing(), nothing()))
 }
 
 #[cfg(test)]

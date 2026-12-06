@@ -9,12 +9,12 @@ use super::flight::{Flight, Run};
 use super::phases::{breakdown, BodyBreakdown};
 use super::{Message, State};
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::field::{rule, section_head};
-use crate::widgets::ground_track::bearing_deg;
-use crate::widgets::plot::SeriesColor;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::field::{rule, section_head};
+use bowshock_ui::widgets::ground_track::bearing_deg;
+use bowshock_ui::widgets::plot::SeriesColor;
 
 /// Width of a number column, and of an `in → out` pair.
 const NUM_W: f32 = 60.0;
@@ -156,7 +156,7 @@ fn compare_cell(metric_value: f64, reference: Option<f64>, decimals: usize, bear
         None => shown,
         Some(r) => {
             let diff = if bearing { (metric_value - r + 180.0).rem_euclid(360.0) - 180.0 } else { metric_value - r };
-            format!("{shown} (Δ {})", crate::units::signed(diff, decimals))
+            format!("{shown} (Δ {})", bowshock_ui::units::signed(diff, decimals))
         }
     }
 }

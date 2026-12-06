@@ -14,13 +14,13 @@ use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
 use super::Message as ChromeMessage;
 use crate::app::document::{EXTENSION, UNTITLED};
 use crate::app::{assembly, Ctx, Message, Mode};
-use crate::logo;
+use bowshock_ui::logo;
 use crate::prefs;
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
-use crate::widgets::button::{button, icon_button, Weight};
-use crate::widgets::glyph::Mark;
-use crate::widgets::segmented::segmented;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
+use bowshock_ui::widgets::button::{button, icon_button, Weight};
+use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::segmented::segmented;
 
 /// Undo's shortcut as the platform writes it.
 const UNDO_TIP: &str = if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" };

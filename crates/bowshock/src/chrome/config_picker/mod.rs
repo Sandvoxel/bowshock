@@ -13,7 +13,7 @@
 //! * **Online.** There is no separate source: when a text finds few motors here the table offers *Search ThrustCurve.org*, which
 //!   adds that site's results below the local ones. Picking one downloads its curve (on a worker thread), caches it in the user
 //!   motors directory and selects it like any other. Offline, the row says so and everything local keeps working.
-//! * **Detail.** The thrust curve ([`PlotView`](crate::widgets::plot::PlotView)), what the rocket does with the motor, the delay
+//! * **Detail.** The thrust curve ([`PlotView`](bowshock_ui::widgets::plot::PlotView)), what the rocket does with the motor, the delay
 //!   it goes in with (read-only: the Inspector edits delays) and the specs. Up to [`MAX_PINS`] rows can be pinned (`P`): their curves overlay and their numbers read side by
 //!   side.
 //! * **Keys.** Typing focuses the search; `↑` `↓` (and `PgUp` `PgDn`, `Home`, `End`) move the highlighted motor, `Enter` uses it,
@@ -48,9 +48,9 @@ use super::Message as ChromeMessage;
 use crate::app::physics::MotorOrigin;
 use crate::app::{self, Ctx};
 use crate::simulate::flight::{launch_of, Spec};
-use crate::tokens::Tokens;
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};
+use bowshock_ui::tokens::Tokens;
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};
 
 /// Tolerance for a motor wider or longer than its mount (the bridge's own).
 /// Labels of the stage tabs (a rocket with more stages than this does not exist in practice).
@@ -1168,7 +1168,7 @@ pub fn margin_color(t: &Tokens, bands: StabilityBands, margin: f64) -> iced::Col
 
 /// Text in the `err` colour.
 fn err_text(t: &Theme) -> iced::widget::text::Style {
-    iced::widget::text::Style { color: Some(crate::theme::tokens(t).err), selection: None }
+    iced::widget::text::Style { color: Some(bowshock_ui::theme::tokens(t).err), selection: None }
 }
 
 /// `value` (SI) as the number of `quantity`'s display unit, rounded for reading: whole from 10 up, one decimal from 1, two below,

@@ -25,14 +25,14 @@ use iced::{mouse, Center, Element, Fill, Padding, Point, Size, Task, Theme, Widg
 
 use super::rows::{self, RowState};
 use super::Message;
-use crate::app::ui::label;
+use bowshock_ui::ui::label;
 use crate::app::{self, assembly, drag, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::widgets::button::{button as kit_button, Weight};
-use crate::widgets::dashed;
-use crate::widgets::field::chevron;
-use crate::widgets::{target, tip};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::widgets::button::{button as kit_button, Weight};
+use bowshock_ui::widgets::dashed;
+use bowshock_ui::widgets::field::chevron;
+use bowshock_ui::widgets::{target, tip};
 
 /// The modifier of the group shortcut as the menu bar writes it (`chrome/menu_bar.rs`, `MOD`).
 const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };

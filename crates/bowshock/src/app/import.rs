@@ -13,10 +13,10 @@ use iced::{Element, Fill, Task, Widget};
 
 use super::{dialogs, library, Ctx, Message as AppMessage};
 use crate::build::parts_bin::shelf::detail;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::checkbox;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::checkbox;
 
 /// The window's messages.
 #[derive(Debug, Clone)]
@@ -292,7 +292,7 @@ pub(super) fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
         button("Add to this rocket", Weight::Primary).on_press(AppMessage::Import(Message::AddToRocket)).into()
     };
     let buttons = row![close, Space::new().width(Fill), library_button, rocket_button].spacing(SPACE_2).align_y(iced::Center);
-    Some(crate::widgets::modal::modal("Import assemblies", body.boxed(), buttons.boxed(), 560.0, nothing(), AppMessage::Import(Message::Close)))
+    Some(bowshock_ui::widgets::modal::modal("Import assemblies", body.boxed(), buttons.boxed(), 560.0, nothing(), AppMessage::Import(Message::Close)))
 }
 
 /// A word in a 1 px `line-200` frame, in mono: how the assembly stands against the copy here.

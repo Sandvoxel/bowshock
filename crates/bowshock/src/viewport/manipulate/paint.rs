@@ -1,7 +1,7 @@
 use super::super::handles::{self, Placed};
 use super::{BRACKET, BRACKET_GAP, CHEVRON, CHEVRON_GAP, CIRCLE, GLYPH_EM, SQUARE};
-use crate::theme::MONO;
-use crate::tokens::{Tokens, TEXT_LABEL};
+use bowshock_ui::theme::MONO;
+use bowshock_ui::tokens::{Tokens, TEXT_LABEL};
 use bowshock_model::Dim;
 use iced::widget::canvas::{Frame, LineCap, LineDash, LineJoin, Path, Stroke, Text};
 use iced::{alignment, Color, Point, Rectangle, Size, Vector};

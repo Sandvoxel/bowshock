@@ -44,7 +44,7 @@ fn after_the_user_zoomed_an_edit_leaves_the_view_alone_offers_fit_and_zooming_ou
 
 #[test]
 fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_not() {
-    use crate::widgets::pinch::Phase as GesturePhase;
+    use bowshock_ui::widgets::pinch::Phase as GesturePhase;
     let (mut app, _) = app();
     // Two-finger scroll orbits in 3D (the viewport starts in 2D, where orbiting is locked).
     land(&mut app, Vp::Projection(crate::viewport::Projection::ThreeD));
@@ -98,7 +98,7 @@ fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
 /// The icon-only controls of the Build screen are drive targets: `drive.rs` scripts press them by name, not by pixel.
 #[test]
 fn the_icon_controls_of_the_build_screen_are_drive_targets() {
-    use crate::widgets::target::{self, LANE, RAIL, TILE};
+    use bowshock_ui::widgets::target::{self, LANE, RAIL, TILE};
     let (mut app, [_, tube, _]) = app();
     app.ctx.select_parts(&[tube]);
     app.after_update();

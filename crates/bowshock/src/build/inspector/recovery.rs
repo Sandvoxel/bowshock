@@ -10,9 +10,9 @@ use super::form::{choose, text_row};
 use super::part::Params;
 use super::Message;
 use crate::build::recovery as words;
-use crate::theme::{self, MONO};
-use crate::tokens::SPACE_2;
-use crate::widgets::field::labeled;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::SPACE_2;
+use bowshock_ui::widgets::field::labeled;
 
 fn head<'a>(title: &'static str) -> Element<'a, Message> {
     container(row![text(title).font(MONO).size(9.5).style(theme::muted)].align_y(iced::Center)).padding([SPACE_2, 0.0]).boxed()
@@ -102,7 +102,7 @@ pub fn joint_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     }
     let mut rows = vec![head("RECOVERY"), labeled("Aft joint", choose(options, &current, move |e| Message::JointSeparation(next, e)))];
     if let Some(DeployEvent::Altitude(h)) = current {
-        rows.push(p.form.num("Altitude", h, crate::units::Quantity::Altitude, super::edit::Field::SeparationAltitude));
+        rows.push(p.form.num("Altitude", h, bowshock_ui::units::Quantity::Altitude, super::edit::Field::SeparationAltitude));
     }
     if let Some(open) = plan.joint_by_aft(next).filter(|j| !j.opened_by.is_empty()) {
         let by: Vec<String> = open.opened_by.iter().map(|d| name(rocket, *d)).collect();

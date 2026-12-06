@@ -20,7 +20,7 @@
 //!   plot and turns the results into one table of differences against the reference (the selected flight when ticked). The Flights
 //!   list is the legend (the tick boxes carry the colours, `REF` marks the reference); with nothing compared the plots follow the
 //!   selected flight, so they are never another flight's than the panels beside them.
-//! * The plots are [`widgets::plot`](crate::widgets::plot) groups with PlotZoom (drag a band, `Enter` zooms, `Esc` steps back; the
+//! * The plots are [`widgets::plot`](bowshock_ui::widgets::plot) groups with PlotZoom (drag a band, `Enter` zooms, `Esc` steps back; the
 //!   zoom range shows only while zoomed); one tooltip, in the panel under the pointer; events are dotted lines and the events strip,
 //!   named on hover. The ground track (the Map view, shown after a run) shares the plots' crosshair, carries no text the Conditions
 //!   hold, names a landing on hover and links to Analyze's Dispersion study; every result number moves the crosshair to the
@@ -67,18 +67,18 @@ use iced::{keyboard, Element, Fill, Point, Rectangle, Task, Widget};
 
 use crate::app::selection_set::{MultiSet, PickMode};
 use crate::app::{self, Ctx};
-use crate::theme;
-use crate::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::UnitSystem;
-use crate::widgets::accordion::{self, Accordion};
-use crate::widgets::button::icon_button;
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::disclosure::Disclosed;
-use crate::widgets::empty::empty;
-use crate::widgets::glyph::{Mark, Tone};
-use crate::widgets::ground_track::{self, GroundMessage, GroundTrack};
-use crate::widgets::plot::{zoom_crumbs, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, Readout, SeriesColor};
-use crate::widgets::segmented::{segmented_dense, Dense};
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::accordion::{self, Accordion};
+use bowshock_ui::widgets::button::icon_button;
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::disclosure::Disclosed;
+use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::glyph::{Mark, Tone};
+use bowshock_ui::widgets::ground_track::{self, GroundMessage, GroundTrack};
+use bowshock_ui::widgets::plot::{zoom_crumbs, PanelAction, PlotGroup, PlotMessage, PlotState, PlotView, Readout, SeriesColor};
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
 use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
 use flight::{Flight, FlightId, MotorChoice, Run, Spec, Times};
@@ -1481,7 +1481,7 @@ impl State {
         }
         over.push(self.switcher(ctx));
         over.push(self.centre_view(ctx));
-        let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(crate::widgets::plot::surface);
+        let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface);
         let right: Element<'a, Message> = if self.summary_open {
             container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed()
         } else {
@@ -1610,12 +1610,12 @@ impl State {
             .padding([3.0, SPACE_2])
             .style(theme::select)
             .menu_style(theme::select_menu);
-        let against = crate::widgets::tip::hover(against.boxed(), "Plot every panel against time, altitude, Mach, distance or any source");
+        let against = bowshock_ui::widgets::tip::hover(against.boxed(), "Plot every panel against time, altitude, Mach, distance or any source");
         let mut items = vec![strip, add.into(), against];
         items.extend(self.saved_views(ctx));
         // A flight with a dropped stage (a booster flown on its own) offers to hide those lines.
         if self.shown.has_dropped {
-            items.push(crate::widgets::field::checkbox("Separated bodies", self.dropped, Message::Dropped));
+            items.push(bowshock_ui::widgets::field::checkbox("Separated bodies", self.dropped, Message::Dropped));
         }
         items
     }

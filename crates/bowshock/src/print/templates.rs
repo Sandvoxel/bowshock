@@ -14,8 +14,8 @@ use std::f64::consts::{PI, TAU};
 use bowshock_model::{instance_letter, FinTab, InternalKind, NoseShape, Part, PartKind, RadialKind, Rocket};
 
 use super::pdf::{Page, PageSize, Pdf};
-use crate::app::ui;
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::ui;
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Page margin, mm (half an inch).
 pub const MARGIN: f64 = 12.7;

@@ -20,17 +20,17 @@ use super::separation;
 use super::symmetry::{linked, Link};
 use super::{Message, State};
 use crate::app::checks::Id;
-use crate::app::ui;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::accordion::Section;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::disclosure::{self, disclosure};
-use crate::widgets::field::labeled;
-use crate::widgets::glyph::Tone;
-use crate::widgets::segmented::segmented_fill;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::accordion::Section;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::disclosure::{self, disclosure};
+use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::glyph::Tone;
+use bowshock_ui::widgets::segmented::segmented_fill;
 use bowshock_model::Anchor;
 
 /// Everything the section builders read.
@@ -379,7 +379,7 @@ fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>
         button("To mount", Weight::Ghost).small().tooltip("Set the tab height to meet the motor mount").on_press(Message::TabToMotor).into()
     };
     let mut rows: Vec<Element<'a, Message>> =
-        vec![labeled("Fin tab", crate::widgets::field::checkbox("Through the wall", radial.tab.is_some(), Message::TabOn))];
+        vec![labeled("Fin tab", bowshock_ui::widgets::field::checkbox("Through the wall", radial.tab.is_some(), Message::TabOn))];
     match radial.tab {
         None => {
             if let Some(t) = target {
@@ -427,7 +427,7 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(f.num("Outer Ø", *outer_diameter, Quantity::Length, dim(Dim::Diameter)));
             rows.push(f.num("Wall", *thickness, Quantity::Length, dim(Dim::Wall)));
             rows.push(f.derived("Inner Ø", inner, Quantity::Length, Field::BoreDiameter));
-            rows.push(labeled("Motor mount", crate::widgets::field::checkbox("Holds a motor", *motor_mount, Message::MotorMount)));
+            rows.push(labeled("Motor mount", bowshock_ui::widgets::field::checkbox("Holds a motor", *motor_mount, Message::MotorMount)));
             if *motor_mount {
                 rows.push(f.num("Overhang", *overhang, Quantity::Length, dim(Dim::Overhang)));
                 rows.extend(motor_section(p));
@@ -542,7 +542,7 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
     if plugged_motor {
         rows.push(text_row("Ejection", "None (plugged motor)".to_string()));
     } else {
-        rows.push(labeled("Ejection", crate::widgets::field::checkbox("Plugged (no charge)", slot.is_plugged(), Message::Plug)));
+        rows.push(labeled("Ejection", bowshock_ui::widgets::field::checkbox("Plugged (no charge)", slot.is_plugged(), Message::Plug)));
     }
     if !slot.is_plugged() && !plugged_motor {
         let tool = motor.and_then(|m| Tool::of(m, slot.shipped));
@@ -653,7 +653,7 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
                 .padding([2.0, SPACE_2])
                 .style(theme::ghost)
                 .on_press(Message::UseDelay(nearest));
-            cells.push(crate::widgets::tip::hover::<Message>(use_it.boxed(), format!("The nearest delay this motor lists: {}", seconds(nearest))));
+            cells.push(bowshock_ui::widgets::tip::hover::<Message>(use_it.boxed(), format!("The nearest delay this motor lists: {}", seconds(nearest))));
         }
         rows.push(labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed()));
     }
@@ -685,7 +685,7 @@ fn suggestion<'a>(set: f64, optimum: f64, tool: &Tool) -> (Option<Element<'a, Me
             .padding([2.0, SPACE_2])
             .style(theme::ghost)
             .on_press(Message::Drill(tool.shipped, s.fires));
-        crate::widgets::tip::hover::<Message>(apply.boxed(), line.clone())
+        bowshock_ui::widgets::tip::hover::<Message>(apply.boxed(), line.clone())
     });
     let warning = warn.then(|| text(line).size(TEXT_LABEL).width(Fill).style(theme::colored(|t| t.warn)).boxed());
     (action, warning)
@@ -833,7 +833,7 @@ fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Me
         None => {
             // Where the number comes from is for hovering, not for the layout.
             let row = value_row("Shear G", gpa(material_g), Some(ghost("Override…", Message::StartOverride(Field::ShearModulus))));
-            rows.push(crate::widgets::tip::hover(row, material_source.to_string()));
+            rows.push(bowshock_ui::widgets::tip::hover(row, material_source.to_string()));
         }
         Some(g) => {
             rows.push(p.form.overridden("G (GPa)", g / 1.0e9, Quantity::Scalar, Field::ShearModulus));

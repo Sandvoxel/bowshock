@@ -1138,7 +1138,7 @@ fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_the_panels_remember_the
 
     // The results are an accordion: the first section is open until another is chosen, and that one stays.
     assert_eq!(state.results.open("results", Some("apogee")), Some("apogee"));
-    state.update(Message::Section(crate::widgets::accordion::Message::Set { key: "results", open: Some("ascent") }), app.ctx_mut());
+    state.update(Message::Section(bowshock_ui::widgets::accordion::Message::Set { key: "results", open: Some("ascent") }), app.ctx_mut());
     assert_eq!(state.results.open("results", Some("apogee")), Some("ascent"));
     state.update(Message::Disclose("launch"), app.ctx_mut());
     assert!(state.disclosed.is_open("launch") && !state.disclosed.is_open("site"));

@@ -7,9 +7,9 @@ use bowshock_sim::{Branch, Event, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
 use super::flight::{Run, Spec};
-use crate::units::UnitSystem;
-use crate::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
-use crate::widgets::plot::{
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
+use bowshock_ui::widgets::plot::{
     Axis, EventMark, EventRole, HLine, LabelAt, LegendItem, LineStyle, Panel, PanelEditor, Phase, PlotGroup, RightAxis, Series, SeriesColor, StripRow,
 };
 
@@ -186,7 +186,7 @@ pub fn monotone_runs(curve: &[(f64, f64, f64)], burnout: f64, apogee: f64) -> Ve
 }
 
 /// `samples`' value of `x` (display unit) at time `t`, interpolated; time itself for [`PlotX::Time`].
-fn x_at(samples: &[Sample], x: Option<(&Channel, &crate::units::Unit)>, t: f64) -> f64 {
+fn x_at(samples: &[Sample], x: Option<(&Channel, &bowshock_ui::units::Unit)>, t: f64) -> f64 {
     let Some((c, unit)) = x else { return t };
     let i = samples.partition_point(|s| s.t <= t);
     let value = |s: &Sample| unit.from_si(c.si(s));
@@ -526,7 +526,7 @@ mod tests {
         group_with(entries, reference, system, layout, min_margin, true)
     }
 
-    use crate::widgets::plot::Tag;
+    use bowshock_ui::widgets::plot::Tag;
 
     fn sample(t: f64, alt: f64, vz: f64) -> Sample {
         Sample {
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn every_axis_uses_the_unit_of_its_family_in_a_mixed_set() {
-        use crate::units::Family;
+        use bowshock_ui::units::Family;
         let r = run();
         let e = [Entry { name: "n", color: SeriesColor::Ink, run: &r }];
         // Altitude in km, speeds in mph, stations in inches, mass in kg: each panel and the x axis follow their own family.
@@ -920,7 +920,7 @@ mod tests {
         let g = ground(&e, 0, UnitSystem::MM_G_S);
         assert_eq!(g.tracks.len(), 2);
         assert!(g.tracks[0].dropped.is_none());
-        assert_eq!(g.tracks[1].dropped, Some(crate::widgets::ground_track::Dropped { name: "Booster".into(), of: 0 }));
+        assert_eq!(g.tracks[1].dropped, Some(bowshock_ui::widgets::ground_track::Dropped { name: "Booster".into(), of: 0 }));
         assert_eq!((g.tracks[1].points[0].t, g.tracks[1].points.len()), (1.6, 3));
         assert!(g.tracks[1].apogee.is_none());
         assert_eq!(g.tracks[1].color, SeriesColor::Series(1));

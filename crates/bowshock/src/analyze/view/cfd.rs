@@ -9,8 +9,8 @@ use crate::analyze::cfd;
 use crate::analyze::compute::Method;
 use crate::analyze::{Message, State};
 use crate::app::Ctx;
-use crate::tokens::{SPACE_1, SPACE_2};
-use crate::widgets::button::{button as push, Weight};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2};
+use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_model::CfdGrid;
 
 /// What the CFD table adds to the Method section: the provenance lines, the solve's buttons (ahead of Compare) and the elements under the buttons (where the solve runs, the offer to keep a cancelled solve's points).
@@ -170,7 +170,7 @@ pub(super) fn angles_row(state: &State) -> Option<Element<'_, Message>> {
     if state.method != Method::CfdTable {
         return None;
     }
-    let strip = crate::widgets::segmented::segmented(&[(true, "On"), (false, "Off")], state.cfd.angles, Message::Angles);
+    let strip = bowshock_ui::widgets::segmented::segmented(&[(true, "On"), (false, "Off")], state.cfd.angles, Message::Angles);
     let tip: Element<'_, Message> = tooltip(strip, bubble(cfd::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
     Some(row_of(cfd::ANGLES_LABEL, tip))
 }

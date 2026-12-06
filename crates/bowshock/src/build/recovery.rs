@@ -2,7 +2,7 @@
 
 use bowshock_model::{DeployEvent, Deployment, OpenedJoint, RecoveryPlan};
 
-use crate::units::{self, Quantity, UnitSystem};
+use bowshock_ui::units::{self, Quantity, UnitSystem};
 
 /// An event in a few words: "apogee", "ejection", "200 m".
 pub fn event_word(event: DeployEvent, units: UnitSystem) -> String {

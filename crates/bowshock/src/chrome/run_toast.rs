@@ -9,11 +9,11 @@ use iced::{Center, Element, Fill, Padding, Widget};
 
 use super::Message as ChromeMessage;
 use crate::app::{self, Ctx, Mode, RunLine, RunReport};
-use crate::theme;
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TOPBAR_H};
-use crate::units::{self, Quantity};
-use crate::widgets::button::{button, icon_button, Weight};
-use crate::widgets::glyph::{icon, Mark, Tone};
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::units::{self, Quantity};
+use bowshock_ui::widgets::button::{button, icon_button, Weight};
+use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the panel.
 const TOAST_W: f32 = 320.0;

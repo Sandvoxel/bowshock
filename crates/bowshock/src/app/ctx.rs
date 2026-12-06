@@ -10,8 +10,8 @@ use super::document::Document;
 use super::drag::Drags;
 use super::physics::Physics;
 use super::{assembly, env, files, import, library, live, multi, part_menu, refs, scale, selection_set, symmetry};
-use crate::tokens::{self, Tokens};
-use crate::units::UnitSystem;
+use bowshock_ui::tokens::{self, Tokens};
+use bowshock_ui::units::UnitSystem;
 
 /// How long a status message stays up.
 const NOTICE_TIME: Duration = Duration::from_secs(3);

@@ -10,16 +10,16 @@ use iced::{Background, Center, Element, Fill, Theme, Widget};
 use super::quick::Quick;
 use super::{coarse, fine, number, rail_speed, symbol, Choice, Message, Picker, MAX_PINS};
 use crate::app::checks::Id;
-use crate::app::ui::label;
+use bowshock_ui::ui::label;
 use crate::app::Ctx;
-use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::button::{button as action, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::plot::PlotView;
-use crate::widgets::spinner::spinner;
-use crate::widgets::unit_input::unit_input;
+use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button as action, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::plot::PlotView;
+use bowshock_ui::widgets::spinner::spinner;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the label column of a spec line, px.
 const LABEL_W: f32 = 96.0;

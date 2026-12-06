@@ -7,9 +7,9 @@ use iced::{Background, Border, Center, Element, Fill, Point, Radians, Size, Them
 
 use super::{card, group, setting, Message};
 use crate::app::Ctx;
-use crate::theme;
-use crate::tokens::{Tokens, DARK, LIGHT, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::widgets::segmented::segmented;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{Tokens, DARK, LIGHT, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::widgets::segmented::segmented;
 
 /// What the satellite imagery setting says.
 pub const IMAGERY_NOTE: &str = "Under the Simulate map and 3D replay of a site with a latitude and longitude. Downloaded from USGS \

@@ -277,7 +277,7 @@ fn the_scale_overlay_applies_one_undo_step() {
 
 #[test]
 fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
-    use crate::units::{Family, Quantity};
+    use bowshock_ui::units::{Family, Quantity};
     let file = std::env::temp_dir().join(format!("bowshock_app_units_{}.json", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let (mut app, _) = app();
@@ -295,7 +295,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
     assert_eq!(app.ctx.doc.rocket(), &rocket_before);
 
     // A preset replaces it, and so does a project-wide chip choice (cleared when the set changes).
-    crate::units::set_unit_override(Quantity::Length, &Quantity::Length.units()[4]);
+    bowshock_ui::units::set_unit_override(Quantity::Length, &Quantity::Length.units()[4]);
     app.update(Message::Prefs(crate::prefs::Message::Units(UnitSystem::M_KG_S)));
     assert_eq!(Quantity::Length.unit_for(app.ctx.units).symbol, "m");
     assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::M_KG_S);

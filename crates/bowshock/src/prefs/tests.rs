@@ -11,7 +11,7 @@ use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
 use crate::app::{App, KeyPress};
 #[cfg(feature = "cfd")]
-use crate::units::Family;
+use bowshock_ui::units::Family;
 
 fn scratch(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("bowshock_prefs_{}_{name}.json", std::process::id()))

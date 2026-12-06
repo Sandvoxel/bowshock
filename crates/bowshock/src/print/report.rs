@@ -13,9 +13,10 @@ use bowshock_sim::Summary;
 
 use super::pdf::{Page, PageSize, Pdf};
 use super::templates::MARGIN;
-use crate::app::{ui, Ctx};
+use crate::app::Ctx;
+use bowshock_ui::ui;
 use crate::simulate::flight::{prepare_rocket, Spec};
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Row height of a table, mm.
 const ROW: f64 = 5.0;

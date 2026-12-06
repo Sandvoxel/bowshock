@@ -48,7 +48,7 @@ fn point(mach: f64, base: f64) -> CfdPowerPoint {
 #[test]
 fn the_example_flies_higher_on_a_jet_that_lowers_the_base_drag() {
     let (rocket, vehicle) = example();
-    let plan = plan(&rocket, &vehicle, crate::units::UnitSystem::default()).unwrap();
+    let plan = plan(&rocket, &vehicle, bowshock_ui::units::UnitSystem::default()).unwrap();
     let jet = plan.jet().expect("the example has a motor");
     let mut stored = table();
     let first = stored.points[0];
@@ -117,7 +117,7 @@ pub(super) fn long_burn(rocket: &Rocket, table: &CfdTable, maker: &str, designat
     let mount = other.motor_mounts().first().cloned().expect("a motor mount");
     other.set_motor(other.active_config_id(), mount.id, Some(from_model::motor_ref(&motor))).expect("the motor fits the mount");
     let vehicle = from_model::vehicle(&other, &db, Phase::Full).expect("the rocket flies");
-    let plan = plan(&other, &vehicle, crate::units::UnitSystem::default()).expect("the plan");
+    let plan = plan(&other, &vehicle, bowshock_ui::units::UnitSystem::default()).expect("the plan");
     let jet = plan.jet().expect("a jet");
     println!(
         "LONG BURN {} {}: burn {:.2} s, impulse {:.0} N s, average {:.0} N, jet exit {:.1} mm at {:.2} bar",
@@ -154,7 +154,7 @@ fn print_example_motor_and_long_burn_candidates() {
         1e3 * vehicle.reference_diameter,
         vehicle.length()
     );
-    println!("PLAN jet {:?}", plan(&rocket, &vehicle, crate::units::UnitSystem::default()).unwrap().motor);
+    println!("PLAN jet {:?}", plan(&rocket, &vehicle, bowshock_ui::units::UnitSystem::default()).unwrap().motor);
     for m in &MotorDb::bundled().motors {
         let (d, t) = (m.diameter, m.burn_time());
         if (d - c.diameter).abs() < 1e-4 && t >= 3.5 {
@@ -183,7 +183,7 @@ fn the_long_burn_motor_swaps_in_flies_and_has_its_own_jet() {
     other.set_motor(other.active_config_id(), mount.id, Some(from_model::motor_ref(&motor))).unwrap();
     let flown = from_model::vehicle(&other, &db, Phase::Full).unwrap();
     assert!(flown.stages[0].motor.as_ref().unwrap().curve.burn_time() > 6.0);
-    let units = crate::units::UnitSystem::default();
+    let units = bowshock_ui::units::UnitSystem::default();
     let (a, b) = (plan(&rocket, &vehicle, units).unwrap(), plan(&other, &flown, units).unwrap());
     assert_eq!(a.geometry, b.geometry, "only the motor changes");
     assert!(!a.jet().unwrap().same_as(&b.jet().unwrap()));

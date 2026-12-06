@@ -1,6 +1,6 @@
 //! Number formatting for the Simulate screen: SI in, the app's unit set out.
 
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Bearing as three digits, `068°`.
 pub fn bearing(deg: f64) -> String {
@@ -9,7 +9,7 @@ pub fn bearing(deg: f64) -> String {
 
 /// Distance and bearing from the pad, `104 m · 068°`.
 pub fn landing(distance: f64, bearing_deg: f64, system: UnitSystem) -> String {
-    format!("{} · {}", crate::units::with_unit_scaled(distance, Quantity::Altitude, system, 0), bearing(bearing_deg))
+    format!("{} · {}", bowshock_ui::units::with_unit_scaled(distance, Quantity::Altitude, system, 0), bearing(bearing_deg))
 }
 
 /// Turns per second of a roll rate of `rad_s` radians per second (the magnitude).

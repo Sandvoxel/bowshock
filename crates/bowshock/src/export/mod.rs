@@ -14,13 +14,13 @@ use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Task, Widget};
 
 use crate::app::{self, Ctx, Mode};
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
 use crate::viewport;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::{checkbox, labeled};
-use crate::widgets::modal::modal;
-use crate::widgets::segmented::{segmented, segmented_fill};
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::{checkbox, labeled};
+use bowshock_ui::widgets::modal::modal;
+use bowshock_ui::widgets::segmented::{segmented, segmented_fill};
 
 /// Largest image side, pixels.
 const MAX_SIDE: u32 = 8192;
@@ -70,7 +70,7 @@ pub enum Message {
     /// A click inside the card: swallowed so the scrim does not take it.
     Nothing,
     /// An info mark was pressed.
-    Info(crate::widgets::info::Message),
+    Info(bowshock_ui::widgets::info::Message),
     /// The 3D format.
     Format(Format),
     /// Include the internal parts in the 3D model.
@@ -104,7 +104,7 @@ pub struct State {
     transparent: bool,
     /// An image render is under way (a second request waits).
     rendering: bool,
-    infos: crate::widgets::info::Infos,
+    infos: bowshock_ui::widgets::info::Infos,
 }
 
 impl State {
@@ -172,7 +172,7 @@ impl State {
             }
             Message::Close => {
                 self.open = None;
-                self.infos.update(crate::widgets::info::Message::Close);
+                self.infos.update(bowshock_ui::widgets::info::Message::Close);
             }
             Message::Info(m) => self.infos.update(m),
             Message::Nothing => {}

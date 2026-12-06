@@ -7,10 +7,10 @@ use iced::{Element, Fill, Widget};
 
 use super::{Message, State};
 use crate::app::Ctx;
-use crate::theme;
-use crate::tokens::{SPACE_2, SPACE_3, TEXT_LABEL};
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::ground_track::GroundTrackView;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_LABEL};
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::ground_track::GroundTrackView;
 
 /// How much of the satellite imagery the map shows: the photograph under a light scrim, under a heavy one, or not at all. A
 /// session setting; the Map view's button steps through them.

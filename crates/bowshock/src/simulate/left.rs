@@ -14,20 +14,21 @@ use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 use super::flight::{self, Flight, Shared, Spec};
 use super::sites::{self, SITES};
 use super::{keys, Edit, Message, State, MAX_COMPARED};
-use crate::app::{ui, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{self, Quantity, UnitSystem};
-use crate::widgets::button::{button as push, icon_button, Weight};
-use crate::widgets::chip::Severity;
-use crate::widgets::disclosure::disclosure;
-use crate::widgets::field::{checkbox, labeled, rule, select};
-use crate::widgets::glyph::Mark;
-use crate::widgets::plot::SeriesColor;
-use crate::widgets::segmented::segmented_fill;
-use crate::widgets::spinner::spinner;
-use crate::widgets::tip;
-use crate::widgets::unit_input::unit_input;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
+use bowshock_ui::widgets::chip::Severity;
+use bowshock_ui::widgets::disclosure::disclosure;
+use bowshock_ui::widgets::field::{checkbox, labeled, rule, select};
+use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::plot::SeriesColor;
+use bowshock_ui::widgets::segmented::segmented_fill;
+use bowshock_ui::widgets::spinner::spinner;
+use bowshock_ui::widgets::tip;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Height of a flight row (the kit's 44 px list rows).
 const ROW_H: f32 = 44.0;
@@ -102,7 +103,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     };
     // The chevron opens and closes the drawer; it is its own target so a double-click on the title still renames.
     let open = state.conditions_open;
-    let toggle = mouse_area(container(crate::widgets::field::chevron(open)).padding([2.0, 0.0]))
+    let toggle = mouse_area(container(bowshock_ui::widgets::field::chevron(open)).padding([2.0, 0.0]))
         .on_press(Message::ConditionsOpen(!open))
         .interaction(iced::mouse::Interaction::Pointer);
     let head = row![toggle, title, Space::new().width(Fill), remove].spacing(SPACE_2).align_y(iced::Center);

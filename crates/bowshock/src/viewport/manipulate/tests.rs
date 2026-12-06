@@ -3,7 +3,7 @@ use super::super::markers::{self, BalanceMarks};
 use super::super::pick::{self, Pick};
 use super::super::{Camera, InsideView, Message};
 use super::{visible, Drag, Edit, Hand, Hover, Live, Overlay, State, Visible};
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 use bowshock_model::{Dim, PartId, Rocket};
 use glam::Vec3;
 use iced::widget::canvas::Event;

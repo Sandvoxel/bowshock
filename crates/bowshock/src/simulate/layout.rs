@@ -8,7 +8,7 @@
 use bowshock_model::{PlotLayout, PlotPanel, MAX_PANEL_SOURCES, MAX_PLOT_PANELS};
 
 use super::channels::{self, Dim};
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 /// A ready-made layout (the presets row above the plots).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

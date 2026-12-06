@@ -8,7 +8,7 @@ use std::time::Instant;
 use bowshock_model::CfdGrid;
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 /// Prints the per-point timing table of the runs in `tm` (see `bowshock_core::engine::timing::PointTiming`) and the `PERF` line of
 /// the end-to-end case `case` (`wall` seconds in total). Instrumentation only.

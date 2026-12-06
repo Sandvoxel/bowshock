@@ -20,10 +20,10 @@ use iced::{keyboard, Element, Task};
 
 use crate::app::checks::Id;
 use crate::app::{self, Ctx};
-use crate::units::UnitSystem;
-use crate::widgets::accordion::{self, Accordion};
-use crate::widgets::info::{self, Infos};
-use crate::widgets::plot::{PlotMessage, PlotState};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::accordion::{self, Accordion};
+use bowshock_ui::widgets::info::{self, Infos};
+use bowshock_ui::widgets::plot::{PlotMessage, PlotState};
 #[cfg(feature = "cfd")]
 use bowshock_model::CfdGrid;
 

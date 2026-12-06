@@ -8,7 +8,7 @@ use iced::widget::canvas::{self, Action, Event, Fill, Frame, Path, Stroke, Text}
 use iced::{alignment, mouse, Color, Pixels, Point, Radians, Rectangle, Size, Vector};
 
 use super::{Camera, Message};
-use crate::theme::{tokens, MONO};
+use bowshock_ui::theme::{tokens, MONO};
 
 /// Cube half-extent (unit cube) in pixels, as a fraction of the canvas size.
 const CUBE_FRACTION: f32 = 0.28;

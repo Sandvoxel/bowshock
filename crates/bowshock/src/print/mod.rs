@@ -16,13 +16,13 @@ use iced::{Element, Fill, Task, Widget};
 
 use crate::app::{self, Ctx};
 use crate::export::file_name;
-use crate::tokens::{SPACE_2, TEXT_BODY};
-use crate::units::Quantity;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::{checkbox, labeled};
-use crate::widgets::modal::modal;
-use crate::widgets::segmented::segmented;
-use crate::widgets::spinner::spinner;
+use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::{checkbox, labeled};
+use bowshock_ui::widgets::modal::modal;
+use bowshock_ui::widgets::segmented::segmented;
+use bowshock_ui::widgets::spinner::spinner;
 use pdf::{PageSize, Pdf};
 
 /// What goes into the file.
@@ -75,7 +75,7 @@ pub enum Message {
     /// A click inside the card.
     Nothing,
     /// An info mark was pressed.
-    Info(crate::widgets::info::Message),
+    Info(bowshock_ui::widgets::info::Message),
     /// A checkbox.
     Toggle(Section, bool),
     /// The paper size.
@@ -94,7 +94,7 @@ pub struct State {
     options: Options,
     size: PageSize,
     working: bool,
-    infos: crate::widgets::info::Infos,
+    infos: bowshock_ui::widgets::info::Infos,
 }
 
 impl State {
@@ -130,7 +130,7 @@ impl State {
             }
             Message::Close => {
                 self.open = false;
-                self.infos.update(crate::widgets::info::Message::Close);
+                self.infos.update(bowshock_ui::widgets::info::Message::Close);
             }
             Message::Info(m) => self.infos.update(m),
             Message::Nothing => {}
@@ -266,7 +266,7 @@ pub fn build(rocket: &Rocket, inputs: &report::Inputs, flown: Option<&report::Fl
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::UnitSystem;
+    use bowshock_ui::units::UnitSystem;
 
     fn example() -> Rocket {
         Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")

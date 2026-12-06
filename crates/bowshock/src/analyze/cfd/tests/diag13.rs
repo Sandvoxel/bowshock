@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 fn env_f(name: &str) -> Option<f64> {
     std::env::var(name).ok().map(|v| v.parse().unwrap())

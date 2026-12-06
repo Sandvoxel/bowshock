@@ -1,4 +1,4 @@
-use crate::units::{with_unit_scaled, Quantity, UnitSystem};
+use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
 use bowshock_core as solver;
 use bowshock_model::{PartKind, RadialKind, Rocket};
 use bowshock_sim::{BodyKind, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle, NOZZLE_EXIT_MACH};

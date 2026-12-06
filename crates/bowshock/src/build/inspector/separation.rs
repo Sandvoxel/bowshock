@@ -14,13 +14,13 @@ use iced::{Element, Fill, Widget};
 use super::edit::{Field, StageOn};
 use super::form::{choose, text_row, Form};
 use super::Message;
-use crate::app::ui;
+use bowshock_ui::ui;
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
-use crate::units::Quantity;
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::{labeled, rule, section_head};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::{labeled, rule, section_head};
 
 /// A coast longer than this between separation and the next ignition gets a warning (seconds).
 pub const LONG_COAST: f64 = 3.0;
@@ -182,7 +182,7 @@ pub(super) fn timing_rows<'a>(form: &Form<'a>, config: &Configuration, stage: us
     rows.push(number("Delay", event.delay, Quantity::Time, Field::StageDelay(stage, kind)));
     if kind == EventKind::Ignition {
         // The motor does not light if the rocket leans past this when the ignition comes; blank is off.
-        let toggle = crate::widgets::field::checkbox("Tilt lockout", event.tilt_lockout.is_some(), move |on| Message::TiltLockout(stage, on));
+        let toggle = bowshock_ui::widgets::field::checkbox("Tilt lockout", event.tilt_lockout.is_some(), move |on| Message::TiltLockout(stage, on));
         rows.push(labeled("Lockout", toggle));
         if let Some(limit) = event.tilt_lockout {
             rows.push(number("Max tilt", limit, Quantity::Angle, Field::TiltLockout(stage)));

@@ -10,11 +10,11 @@ use iced::widget::{button, column, container, row, text, text_input, Space};
 use iced::{Center, Element, Fill, Length, Widget};
 
 use super::{default_filter, Message, Picker, SEARCH_ID};
-use crate::app::ui::label;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::widgets::field::{checkbox, select};
-use crate::widgets::segmented::{segmented_dense, Dense};
+use bowshock_ui::ui::label;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::widgets::field::{checkbox, select};
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
 /// An entry of the maker menu: a maker, or every maker.
 #[derive(Debug, Clone, PartialEq)]

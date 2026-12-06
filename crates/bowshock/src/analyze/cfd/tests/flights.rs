@@ -28,7 +28,7 @@ use bowshock_sim::{
 use serde::Deserialize;
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 mod gap;
 

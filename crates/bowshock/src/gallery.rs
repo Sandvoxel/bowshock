@@ -10,25 +10,25 @@ use std::time::Instant;
 use iced::widget::{canvas, column, container, row, scrollable, slider, text, tooltip, Space};
 use iced::{mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, SPACE_3, SPACE_4, TEXT_BODY, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::accordion::{self, Accordion, Section};
-use crate::widgets::button::{button, icon_button, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::disclosure::{self, Disclosed};
-use crate::widgets::empty::empty;
-use crate::widgets::field::{self, checkbox, labeled, section, select};
-use crate::widgets::gauge::{self, Bands, GaugeState};
-use crate::widgets::glyph::{self, Mark, Tone};
-use crate::widgets::icons::{rail_button, RailIcon};
-use crate::widgets::info::{self, Infos};
-use crate::widgets::issue_chip::{issue_chip, Issue};
-use crate::widgets::plot::demo::{Demo, DemoMessage};
-use crate::widgets::segmented::{segmented, segmented_fill};
-use crate::widgets::status;
-use crate::widgets::tip::{self, Tip};
-use crate::widgets::unit_input::{unit_input, Badge, State};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, SPACE_4, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::accordion::{self, Accordion, Section};
+use bowshock_ui::widgets::button::{button, icon_button, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::disclosure::{self, Disclosed};
+use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::field::{self, checkbox, labeled, section, select};
+use bowshock_ui::widgets::gauge::{self, Bands, GaugeState};
+use bowshock_ui::widgets::glyph::{self, Mark, Tone};
+use bowshock_ui::widgets::icons::{rail_button, RailIcon};
+use bowshock_ui::widgets::info::{self, Infos};
+use bowshock_ui::widgets::issue_chip::{issue_chip, Issue};
+use crate::plot_demo::{Demo, DemoMessage};
+use bowshock_ui::widgets::segmented::{segmented, segmented_fill};
+use bowshock_ui::widgets::status;
+use bowshock_ui::widgets::tip::{self, Tip};
+use bowshock_ui::widgets::unit_input::{unit_input, Badge, State};
 
 /// The gallery program, for `drive::run` and `iced::run`.
 pub fn app() -> iced::Application<impl iced::Program<State = Gallery, Message = Message, Theme = Theme>> {

@@ -23,7 +23,7 @@ use std::time::Duration;
 #[cfg(feature = "cfd")]
 use super::cfd;
 use super::flutter::{FinStock, FlutterAnalysis};
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::units::{Quantity, UnitSystem};
 #[cfg(feature = "cfd")]
 use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_model::{ConfigId, Finish, Rocket, StabilityBands};
@@ -1276,7 +1276,7 @@ mod tests {
         assert!(table.rows.iter().all(|r| r.len() == table.headers.len()));
         assert!(table.csv().lines().count() == table.rows.len() + 1);
         // The CSV follows the unit set: stations in inches, the headings say so.
-        let inch = out.table(UnitSystem::MM_G_S.with(crate::units::Family::Length, "in"));
+        let inch = out.table(UnitSystem::MM_G_S.with(bowshock_ui::units::Family::Length, "in"));
         assert_eq!(&inch.headers[3..5], ["CP (in)", "CG (in)"]);
         assert_eq!(&table.headers[3..5], ["CP (mm)", "CG (mm)"]);
         let (mm, ins): (f64, f64) = (table.rows[0][3].parse().unwrap(), inch.rows[0][3].parse().unwrap());

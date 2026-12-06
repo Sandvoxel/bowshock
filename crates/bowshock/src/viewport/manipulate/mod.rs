@@ -23,7 +23,7 @@ use super::pods::PodView;
 use super::radial::Placement;
 use super::{Camera, InsideView};
 use crate::app::{self, Ctx};
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 use bowshock_model::{Anchor, Dim, HandleView, PartId, PartRef, Rocket, Target};
 use iced::{keyboard, mouse, Point, Task};
 use std::time::{Duration, Instant};

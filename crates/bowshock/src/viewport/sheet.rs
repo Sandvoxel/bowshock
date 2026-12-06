@@ -10,9 +10,9 @@ use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::{alignment, mouse, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use super::Camera;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_4, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_4, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 pub struct Sheet {
     /// The display unit set: the scale bar is a power of ten of its length unit.
