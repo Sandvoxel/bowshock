@@ -636,8 +636,8 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
 #[test]
 fn hovering_a_member_lights_the_whole_instance_in_the_viewport() {
     use crate::viewport::manipulate::Hover;
-    use crate::viewport::scene::HOVERED;
-    use crate::viewport::{LAYER_RADIAL, LAYER_SHELL};
+    use bowshock_app_core::render::scene::HOVERED;
+    use bowshock_app_core::render::solids::{LAYER_RADIAL, LAYER_SHELL};
     let (mut app, [_, tube, _], _, _) = grouped();
     app.update(Message::Cancel);
     let lit = |app: &App, layer: f32| app.viewport.mesh().vertices.iter().any(|v| v.state == HOVERED && v.layer == layer);

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use iced::futures::channel::oneshot;
 
-use super::Mesh;
+use super::mesh::Mesh;
 
 /// What a capture delivers: straight (not premultiplied) RGBA8 rows, top to bottom, or why there are none.
 pub type Pixels = Result<Vec<u8>, String>;
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn the_capture_delivers_once() {
-        let (cap, mut rx) = Capture::new(2, 2, true, [0.0; 4], Arc::new(Mesh::from_rocket(&bowshock_model::Rocket::default(), super::super::Marks::default())));
+        let (cap, mut rx) = Capture::new(2, 2, true, [0.0; 4], Arc::new(Mesh::from_rocket(&bowshock_model::Rocket::default(), crate::render::mesh::Marks::default())));
         assert!(cap.claim());
         assert!(!cap.claim());
         cap.finish(Ok(vec![1, 2, 3, 4]));

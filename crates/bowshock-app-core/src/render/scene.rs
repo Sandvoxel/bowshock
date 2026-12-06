@@ -6,6 +6,7 @@
 //! forwarded, so `Alt` + right-drag is the roll, and `Cmd`/`Ctrl` + scroll is the zoom for machines the gesture does not reach.
 //! The left button belongs to the selection and manipulation overlays above.
 
+use std::fmt;
 use std::sync::Arc;
 
 use bowshock_sim::terrain::Terrain;
@@ -19,7 +20,6 @@ use super::capture::Capture;
 use super::dynamic::DynamicGeometry;
 use super::mesh::{Cut, Mesh};
 use super::pipeline::{DrawPlan, InstanceUniforms, Pipeline, Uniforms};
-use super::{InsideView, Message};
 use bowshock_ui::tokens::Tokens;
 use bowshock_ui::widgets::pinch;
 
@@ -168,15 +168,57 @@ pub struct Input {
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const DOUBLE_CLICK_SLOP: f32 = 4.0;
 
-impl shader::Program<Message> for Scene {
+/// How the shell is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InsideView {
+    /// Opaque.
+    Solid,
+    /// Cut in half.
+    Cutaway,
+    /// See-through.
+    XRay,
+    /// Parts pulled apart.
+    Exploded,
+}
+
+impl fmt::Display for InsideView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            InsideView::Solid => "Solid",
+            InsideView::Cutaway => "Cutaway",
+            InsideView::XRay => "X-ray",
+            InsideView::Exploded => "Exploded",
+        })
+    }
+}
+
+/// What the scene reports of the user steering its camera: the one thing it publishes. The screen that shows the scene maps these to
+/// its own message and moves its [`Camera`].
+#[derive(Debug, Clone)]
+pub enum Nav {
+    /// The widget was given this size and place (every change is reported; the first also makes the view fit its model).
+    Resized(Rectangle),
+    /// Fit the model into a viewport of this logical size.
+    Fit(Size),
+    /// Orbit by a drag of this many px.
+    Orbit(Vector),
+    /// Roll by a drag of this many px.
+    RollBy(Vector),
+    /// Pan by a drag of this many px.
+    Pan(Vector),
+    /// Zoom by `factor` about `offset` px from the viewport centre (y down).
+    Zoom { factor: f32, offset: Vector },
+}
+
+impl shader::Program<Nav> for Scene {
     type State = Input;
     type Primitive = Primitive;
 
-    fn update(&self, state: &mut Input, event: &iced::Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
+    fn update(&self, state: &mut Input, event: &iced::Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Nav>> {
         if bounds.width > 0.0 && bounds.height > 0.0 && state.bounds != bounds {
             // Every size or place of the widget is reported; the first one also makes the view fit its model.
             state.bounds = bounds;
-            return Some(Action::publish(Message::Resized(bounds)));
+            return Some(Action::publish(Nav::Resized(bounds)));
         }
         match event {
             iced::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
@@ -186,7 +228,7 @@ impl shader::Program<Message> for Scene {
             iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 let plain = !modifiers.shift() && !modifiers.control() && !modifiers.alt() && !modifiers.logo();
                 let is_f = matches!(key, keyboard::Key::Character(c) if c.as_str() == "f");
-                (is_f && plain && cursor.position_over(bounds).is_some()).then(|| Action::publish(Message::Fit(bounds.size())).and_capture())
+                (is_f && plain && cursor.position_over(bounds).is_some()).then(|| Action::publish(Nav::Fit(bounds.size())).and_capture())
             }
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle)) => {
                 let position = cursor.position_over(bounds)?;
@@ -195,7 +237,7 @@ impl shader::Program<Message> for Scene {
                 if double {
                     state.last_click = None;
                     state.drag = None;
-                    return Some(Action::publish(Message::Fit(bounds.size())).and_capture());
+                    return Some(Action::publish(Nav::Fit(bounds.size())).and_capture());
                 }
                 state.last_click = Some((now, position));
                 let gesture = if state.modifiers.shift() && self.orbit { Gesture::Orbit } else { Gesture::Pan };
@@ -217,9 +259,9 @@ impl shader::Program<Message> for Scene {
                 let delta = *position - drag.last;
                 drag.last = *position;
                 let message = match drag.gesture {
-                    Gesture::Orbit => Message::Orbit(delta),
-                    Gesture::Roll => Message::RollBy(delta),
-                    Gesture::Pan => Message::Pan(delta),
+                    Gesture::Orbit => Nav::Orbit(delta),
+                    Gesture::Roll => Nav::RollBy(delta),
+                    Gesture::Pan => Nav::Pan(delta),
                 };
                 Some(Action::publish(message).and_capture())
             }
@@ -227,14 +269,14 @@ impl shader::Program<Message> for Scene {
                 let position = cursor.position_over(bounds)?;
                 let offset = position - bounds.center();
                 let message = match *delta {
-                    mouse::ScrollDelta::Lines { y, .. } => Message::Zoom { factor: 1.2f32.powf(y), offset },
+                    mouse::ScrollDelta::Lines { y, .. } => Nav::Zoom { factor: 1.2f32.powf(y), offset },
                     mouse::ScrollDelta::Pixels { x, y } => {
                         if state.modifiers.logo() || state.modifiers.control() {
-                            Message::Zoom { factor: (y * 0.01).exp(), offset }
+                            Nav::Zoom { factor: (y * 0.01).exp(), offset }
                         } else if state.modifiers.shift() || !self.orbit {
-                            Message::Pan(Vector::new(x, y))
+                            Nav::Pan(Vector::new(x, y))
                         } else {
-                            Message::Orbit(Vector::new(-x, -y))
+                            Nav::Orbit(Vector::new(-x, -y))
                         }
                     }
                 };
@@ -244,7 +286,7 @@ impl shader::Program<Message> for Scene {
             iced::Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => {
                 let position = cursor.position_over(bounds)?;
                 let factor = pinch::factor(*delta);
-                Some(Action::publish(Message::Zoom { factor, offset: position - bounds.center() }).and_capture())
+                Some(Action::publish(Nav::Zoom { factor, offset: position - bounds.center() }).and_capture())
             }
             _ => None,
         }
@@ -400,7 +442,7 @@ impl shader::Primitive for Primitive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewport::{InsideView, Marks};
+    use super::super::mesh::Marks;
     use iced::futures::executor::block_on;
     use iced::wgpu;
     use iced::widget::shader::Pipeline as _;
@@ -416,7 +458,7 @@ mod tests {
             return;
         };
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("a device");
-        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads");
+        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads");
         let mesh = Arc::new(Mesh::from_rocket(&rocket, Marks::default()));
         let pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Bgra8UnormSrgb);
         for (w, h) in [(640u32, 360u32), (3840, 2160)] {
@@ -450,7 +492,7 @@ mod tests {
             assert!([(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)].iter().all(|&(x, y)| alpha(x, y) == 0), "corners are clear");
             let solid = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] == 255).count();
             assert!(solid > 2000, "{solid} opaque pixels");
-            if let Some(file) = crate::app::env::Env::from_process(false).capture_png.filter(|_| w == 3840) {
+            if let Some(file) = crate::env::Env::from_process(false).capture_png.filter(|_| w == 3840) {
                 let mut encoder = png::Encoder::new(std::fs::File::create(file).unwrap(), w as u32, h as u32);
                 encoder.set_color(png::ColorType::Rgba);
                 encoder.write_header().unwrap().write_image_data(&rgba).unwrap();

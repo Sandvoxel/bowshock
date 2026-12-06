@@ -17,7 +17,7 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path,
 use iced::widget::{container, responsive, row, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
 
-use super::mesh::Mesh;
+use bowshock_app_core::render::mesh::Mesh;
 use super::{Camera, InsideView, Message};
 use crate::app::physics::BALANCE_MACH;
 use bowshock_ui::ui::bare;

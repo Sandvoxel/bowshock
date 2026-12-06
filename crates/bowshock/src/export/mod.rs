@@ -1,7 +1,7 @@
 //! File > *Export 3D model…* and *Export image…*: the two dialogs, their file dialogs and the work behind them.
 //!
 //! The 3D model is the viewport's mesh written as OBJ or STL ([`mesh_export`]). The image is one render of the viewport's model at
-//! the chosen pixel size (see [`crate::viewport::capture`]): the viewport draws it on its next frame and hands the pixels back, and
+//! the chosen pixel size (see [`bowshock_app_core::render::capture`]): the viewport draws it on its next frame and hands the pixels back, and
 //! they are written as a PNG on a worker thread. The shared look of the dialogs ([`modal`]) is also what the Print dialog uses.
 //!
 //! `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog and saves there: headless `drive` runs cannot answer one.

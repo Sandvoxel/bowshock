@@ -91,7 +91,7 @@ fn a_motor_mount_carried_from_the_nose_into_the_body_keeps_its_station_and_is_on
 
 #[test]
 fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_and_lands_inside_the_body_part() {
-    use crate::viewport::InsideView;
+    use bowshock_app_core::render::scene::InsideView;
     let (mut app, [_, tube, _]) = app();
     let (before, was) = (app.ctx.doc.rocket().clone(), committed(&app));
     let ring = bowshock_model::InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
@@ -305,7 +305,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
 
 /// The vertices of the mesh on show in the ghost state, on `layer`.
 fn ghost_on(app: &App, layer: f32) -> Vec<[f32; 3]> {
-    app.viewport.mesh().vertices.iter().filter(|v| v.state == crate::viewport::scene::GHOST && v.layer == layer).map(|v| v.position).collect()
+    app.viewport.mesh().vertices.iter().filter(|v| v.state == bowshock_app_core::render::scene::GHOST && v.layer == layer).map(|v| v.position).collect()
 }
 
 fn z_range(points: &[[f32; 3]]) -> (f32, f32) {
@@ -314,7 +314,7 @@ fn z_range(points: &[[f32; 3]]) -> (f32, f32) {
 
 #[test]
 fn a_picked_up_tube_is_ghosted_with_its_fins_and_internals_where_a_drop_would_put_them() {
-    use crate::viewport::{LAYER_INTERNAL, LAYER_RADIAL};
+    use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL};
     let (mut app, [_, tube, _]) = app();
     let fins = finned(&mut app, tube, 0.1);
     let bulkhead =
@@ -355,18 +355,18 @@ fn a_picked_up_tube_is_ghosted_with_its_fins_and_internals_where_a_drop_would_pu
 
 #[test]
 fn a_part_from_the_bin_is_ghosted_alone() {
-    use crate::viewport::{LAYER_INTERNAL, LAYER_RADIAL};
+    use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL};
     let (mut app, _) = app();
     drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
     vp(&mut app, Vp::SnapNode(Some(3)));
     app.after_update();
-    assert!(app.viewport.mesh().vertices.iter().any(|v| v.state == crate::viewport::scene::GHOST));
+    assert!(app.viewport.mesh().vertices.iter().any(|v| v.state == bowshock_app_core::render::scene::GHOST));
     assert!(ghost_on(&app, LAYER_RADIAL).is_empty() && ghost_on(&app, LAYER_INTERNAL).is_empty());
 }
 
 #[test]
 fn a_picked_up_tube_pulled_free_follows_the_cursor_with_its_fins() {
-    use crate::viewport::LAYER_RADIAL;
+    use bowshock_app_core::render::solids::LAYER_RADIAL;
     let (mut app, [_, tube, _]) = fitted();
     finned(&mut app, tube, 0.1);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));

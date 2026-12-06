@@ -21,7 +21,7 @@ use super::handles::{self, Context, Inset, Placed};
 use super::markers::BalanceMarks;
 use super::pick::Pick;
 use super::pods::PodView;
-use super::radial::Placement;
+use bowshock_app_core::render::radial::Placement;
 use super::{Camera, InsideView};
 use crate::app::{self, Action, Request};
 use bowshock_ui::units::UnitSystem;

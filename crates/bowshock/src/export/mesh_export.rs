@@ -15,7 +15,8 @@ use std::fmt::Write;
 
 use bowshock_model::Rocket;
 
-use crate::viewport::{GpuVertex, Marks, Mesh, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
+use bowshock_app_core::render::mesh::{Marks, Mesh};
+use bowshock_app_core::render::solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
 /// Smallest triangle area kept, mm².
 const MIN_AREA: f64 = 1e-12;

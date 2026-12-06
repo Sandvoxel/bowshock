@@ -14,7 +14,7 @@ use bowshock_model::{AssemblyDef, InternalKind, InternalPart, MassRole, PartId, 
 use bowshock_motors::MotorDb;
 use glam::{Vec2, Vec3};
 
-use super::assembly::{self, Origin};
+use super::held::{self, Origin};
 use super::radial::{self, Placement};
 use super::scene::{GHOST, HOVERED, NORMAL, SELECTED};
 use super::solids::{GpuVertex, Sink, Tag, LAYER_CAP, LAYER_CORD, LAYER_FILL, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
@@ -97,7 +97,7 @@ pub struct Marks<'a> {
     /// The cutaway wedge.
     pub cut: Cut,
     /// The part that was just dropped or edited: `(part, outline strength 0..1, height above its place in metres)`. See
-    /// [`super::flash`].
+    /// [`crate::flash`].
     pub flash: Option<(PartId, f32, f32)>,
 }
 
@@ -132,7 +132,7 @@ pub struct Free<'a> {
 #[derive(Debug, Clone, Copy)]
 pub enum FreeKind<'a> {
     /// An axial part, with what it carries when it was picked up off the rocket (a part from the bin has the placeholder origin
-    /// [`assembly::bin_origin`] and carries nothing).
+    /// [`held::bin_origin`] and carries nothing).
     Axial(Carried<'a>),
     /// A radial group: `count` copies of `kind` round an axis, the first at `angle`, on a body of radius `radius`.
     Radial { kind: &'a RadialKind, count: u8, angle: f64, radius: f64 },
@@ -406,7 +406,7 @@ fn drawn_extent(kind: &InternalKind, ro: f32, ri: f32) -> (f32, f32, f32) {
 
 /// The solid an internal part fills as it is drawn, in its own frame (its fore face at `z = 0`, on the axis), for picking it.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum InternalShape {
+pub enum InternalShape {
     /// A tube `length` long of radius `outer` with a hole of radius `bore` down it (0: a solid cylinder). The packed shock cord
     /// is the cylinder its zigzag swings in.
     Tube { length: f32, outer: f32, bore: f32 },
@@ -416,7 +416,7 @@ pub(super) enum InternalShape {
 
 /// The solid internal part `part` of `rocket` fills as it is drawn. An inner tube counts as solid: a loaded motor down its bore
 /// is drawn as part of it. `None` if it is not an internal part of `rocket`.
-pub(super) fn internal_shape(rocket: &Rocket, part: &InternalPart) -> Option<InternalShape> {
+pub fn internal_shape(rocket: &Rocket, part: &InternalPart) -> Option<InternalShape> {
     let (ro, ri) = drawn_radii(rocket, part)?;
     let (length, top, bore) = drawn_extent(&part.kind, ro, ri);
     Some(match part.kind {
@@ -437,8 +437,8 @@ impl Mesh {
         let landed = marks.ghost.and_then(|g| {
             let carried = g.carried?;
             let mut landed = rocket.clone();
-            assembly::land_carried(&mut landed, g.index.min(rocket.parts().len()), &carried.origin.part.kind, carried.origin, carried.base)?;
-            Some((landed, assembly::carried_ids(carried.origin)))
+            held::land_carried(&mut landed, g.index.min(rocket.parts().len()), &carried.origin.part.kind, carried.origin, carried.base)?;
+            Some((landed, held::carried_ids(carried.origin)))
         });
         let mut mesh = match &landed {
             Some((landed, ids)) => {
@@ -460,16 +460,16 @@ impl Mesh {
     /// stand-in cannot be made.
     pub fn free_part(what: &FreeKind, motors: Option<&MotorDb>, cut: Cut) -> Option<Mesh> {
         let (sub, ids, radial) = match *what {
-            FreeKind::Axial(c) => (assembly::free_rocket(c.origin, c.base), assembly::carried_ids(c.origin), None),
+            FreeKind::Axial(c) => (held::free_rocket(c.origin, c.base), held::carried_ids(c.origin), None),
             FreeKind::Radial { kind, count, angle, radius } => {
-                let (sub, tube) = assembly::stand_in_tube(radius, kind.extent())?;
+                let (sub, tube) = held::stand_in_tube(radius, kind.extent())?;
                 (sub, Vec::new(), Some(GhostRadial { kind, parent: tube, offset: 0.0, angle, count }))
             }
             FreeKind::Internal { kind, bore } => {
-                let (sub, id) = assembly::stand_in_internal(kind, bore)?;
+                let (sub, id) = held::stand_in_internal(kind, bore)?;
                 (sub, vec![id], None)
             }
-            FreeKind::Instance(def) => (def.to_rocket(), assembly::instance_ids(def), None),
+            FreeKind::Instance(def) => (def.to_rocket(), held::instance_ids(def), None),
         };
         Some(Mesh::build(&sub, Marks { ghosted: &ids, ghost_radial: radial, motors, cut, ..Marks::default() }))
     }
@@ -1246,7 +1246,7 @@ mod tests {
 
     #[test]
     fn the_example_rocket_explodes_into_separate_parts() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         assert_separate_and_clear_of_the_airframe(&rocket);
     }
 
@@ -1264,7 +1264,7 @@ mod tests {
 
     #[test]
     fn the_layout_ignores_the_selection() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         let db = MotorDb::bundled();
         let plain = Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() });
         let id = rocket.internals().first().expect("the example has internal parts").id;
@@ -1286,7 +1286,7 @@ mod tests {
 
     #[test]
     fn a_carried_ghost_is_the_part_landed_with_all_it_carries_in_every_layer() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         let db = MotorDb::bundled();
         let whole = Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() });
         let (rest, origin, index) = pick_up(&rocket);
@@ -1310,7 +1310,7 @@ mod tests {
 
     #[test]
     fn a_carried_ghost_moves_with_its_node_and_a_free_one_with_its_position() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         let (rest, origin, index) = pick_up(&rocket);
         let kind = origin.part.kind.clone();
         let carried = Carried { origin: &origin, base: None };
@@ -1339,7 +1339,7 @@ mod tests {
 
     #[test]
     fn a_held_radial_group_and_internal_part_are_ghosts_in_the_air_without_their_stand_in() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         let bare = Mesh::from_rocket(&rocket, Marks::default());
         let ghosted = |m: &Mesh, layer: f32| m.vertices.iter().filter(|v| v.state == GHOST && v.layer == layer).count();
         let at = Vec3::new(0.2, 0.1, 0.5);
@@ -1390,7 +1390,7 @@ mod tests {
     #[test]
     #[ignore = "a measurement, not a check"]
     fn free_ghost_cost_per_cursor_move() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         let db = MotorDb::bundled();
         let timed = |what: &dyn Fn(f32) -> Mesh| {
             let start = std::time::Instant::now();
@@ -1402,7 +1402,7 @@ mod tests {
         };
         let tube = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
         let (rest, origin, _) = pick_up(&rocket);
-        let origin_bin = assembly::bin_origin(&tube);
+        let origin_bin = held::bin_origin(&tube);
         let fins = RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.04, thickness: 0.003 };
         let (without, v0) = timed(&|_| Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() }));
         let (axial, v1) = timed(&|x| {

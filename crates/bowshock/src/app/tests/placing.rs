@@ -4,8 +4,8 @@ use crate::build::{BuildCtx, BuildRef};
 use super::*;
 use crate::app::Mode;
 use crate::viewport::assembly::{self, End};
-use crate::viewport::scene::GHOST;
-use crate::viewport::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
+use bowshock_app_core::render::scene::GHOST;
+use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
 use bowshock_model::{Dim, InternalKind};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };

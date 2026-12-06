@@ -15,6 +15,10 @@ use super::mesh::Mesh;
 use super::scene::GroundImagery;
 use super::solids::GpuVertex;
 
+/// The composite pass's shader: a fullscreen triangle that blends an offscreen colour texture onto the target. The CFD flow view
+/// composites its own offscreen pass with it too.
+pub const BLIT_WGSL: &str = include_str!("blit.wgsl");
+
 const SAMPLES: u32 = 4;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Least size of a dynamic geometry buffer, bytes (growth doubles from here).
@@ -274,7 +278,7 @@ impl shader::Pipeline for Pipeline {
         let body_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("viewport.body"), source: wgpu::ShaderSource::Wgsl(body_source.into()) });
         let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("viewport.blit"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("blit.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()),
         });
 
         let body_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
