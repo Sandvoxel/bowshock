@@ -14,8 +14,8 @@ use bowshock_model::Rocket;
 use iced::widget::{column, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
-use bowshock_app_core::{Action, Ctx};
 use bowshock_app_core::files_name::file_name;
+use bowshock_app_core::{Action, Ctx};
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button, Weight};

@@ -871,8 +871,6 @@ mod tests {
         assert_eq!(spin.resonance.map(|r| (r.label, r.chip)), Some(("Spin near pitch", "10 % off 3.0 Hz".to_string())));
     }
 
-
-
     #[test]
     fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
         let rates = [("Parachute".to_string(), 5.3)];
@@ -885,7 +883,6 @@ mod tests {
         assert_eq!(descent_rows(&[], None, 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
         assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
     }
-
 }
 
 #[cfg(test)]

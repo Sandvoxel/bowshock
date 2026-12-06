@@ -139,8 +139,8 @@ fn fixture3d() -> Option<&'static Arc<solver::Field3>> {
     static FIXTURE: std::sync::OnceLock<Option<Arc<solver::Field3>>> = std::sync::OnceLock::new();
     FIXTURE
         .get_or_init(|| {
-            let path =
-                std::env::var("BOWSHOCK_FLOW3_FIXTURE").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../bowshock/tests/data/anf_m2_a4.field3").to_string());
+            let path = std::env::var("BOWSHOCK_FLOW3_FIXTURE")
+                .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../bowshock/tests/data/anf_m2_a4.field3").to_string());
             let decoded = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| super::flow_view::decode_fixture(&b));
             match decoded {
                 Ok(f) => Some(Arc::new(f)),

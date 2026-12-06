@@ -20,14 +20,14 @@ use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectan
 
 use bowshock_model::CfdGrid;
 
-use bowshock_app_core::aero::Data;
 use super::flow_view::{Emphasis, Msg};
 use super::solve::{duration_text, eta_text, thousands, Live, MachineRow, MachineState, Outcome, Phase, Slot, Tracker, Unit};
 use super::{Message, State, Stopped};
+use bowshock_app_core::aero::Data;
 use bowshock_app_core::Ctx;
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
@@ -302,7 +302,8 @@ pub fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>
     let pad = |e: Element<'a, Message>| container(e).padding([SPACE_2, SPACE_3]).width(Fill).boxed();
 
     // Headline row: what it is, and the button.
-    let title = if s.running { bowshock_app_core::cfd_wording::solving_title(t.phase() == Phase::Stability) } else { bowshock_app_core::cfd_wording::STOPPED_TITLE };
+    let title =
+        if s.running { bowshock_app_core::cfd_wording::solving_title(t.phase() == Phase::Stability) } else { bowshock_app_core::cfd_wording::STOPPED_TITLE };
     let action: Element<'a, Message> = match (s.running, s.stopped) {
         (true, _) if s.cancelling => push("Cancelling…", Weight::Secondary).disabled("The solver is ending the run in flight").into(),
         (true, _) => push("Cancel", Weight::Secondary).on_press(Message::CfdCancel).into(),

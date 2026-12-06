@@ -11,8 +11,8 @@ use iced::widget::{canvas, container, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
-use bowshock_app_core::document::{EXTENSION, UNTITLED};
 use super::Message;
+use bowshock_app_core::document::{EXTENSION, UNTITLED};
 use bowshock_app_core::{Ctx, Mode, Request};
 use bowshock_ui::logo;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
@@ -51,7 +51,8 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     let redo: Element<'_, Message> = if ctx.doc.can_redo() { redo.on_press(Message::Request(Request::Redo)).into() } else { redo.into() };
     let (undo, redo) = (with_word(undo, "Undo"), with_word(redo, "Redo"));
 
-    let modes = segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, |mode| Message::Request(Request::Mode(mode)));
+    let modes =
+        segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, |mode| Message::Request(Request::Mode(mode)));
 
     let simulate = run_control(ctx);
 
@@ -144,8 +145,7 @@ fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     if !caret_wanted {
         return run;
     }
-    let caret: Element<'a, Message> =
-        button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::ToggleRunMenu).into();
+    let caret: Element<'a, Message> = button("", weight).icon(Mark::CaretDown).tooltip("Run options").on_press(Message::ToggleRunMenu).into();
     let menu = container(caret).id(iced::widget::Id::new("run-menu")).boxed();
     // The caret is its own cell, divided from Run by a hairline of the accent's shadow.
     let divider = container(Space::new())

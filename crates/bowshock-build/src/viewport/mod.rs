@@ -63,20 +63,20 @@ use iced::widget::{canvas, column, container, row, shader, stack, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Size, Task, Vector, Widget};
 
 use crate::drag;
-use bowshock_app_core::{Action, Ctx, Request, Selection};
-use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
 use crate::viewport::manipulate::{Hover, Overlay as Manipulator};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::Overlay as SurfaceOverlay;
 use crate::viewport::toolbar::Glyph;
+use bowshock_app_core::{Action, Ctx, Request, Selection};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_4, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::tip;
 
-pub use bowshock_ui::camera::Camera;
+use bowshock_app_core::render::capture::{self, Capture};
 use bowshock_app_core::render::mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
 use bowshock_app_core::render::scene::{self, InsideView, Nav};
-use bowshock_app_core::render::capture::{self, Capture};
+pub use bowshock_ui::camera::Camera;
 
 /// Logical size of the ViewCube canvas.
 pub const CUBE_SIZE: f32 = 112.0;

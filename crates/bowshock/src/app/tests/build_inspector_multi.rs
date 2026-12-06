@@ -1,9 +1,9 @@
 //! The inspector's multi-selection edits against a real app.
 
-use bowshock_build::build::inspector::multi::*;
 use crate::app::{App, Message as AppMessage, Selection};
-use bowshock_build::build::inspector::{Message, State};
 use bowshock_build::build::inspector::edit::Field;
+use bowshock_build::build::inspector::multi::*;
+use bowshock_build::build::inspector::{Message, State};
 use bowshock_model::{Dim, Finish, MaterialId, MaterialKind, PartId};
 
 /// The example app with the nose (index 0) and the first body tube (index 1) selected, and their diameters equal.

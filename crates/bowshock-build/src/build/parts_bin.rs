@@ -40,12 +40,12 @@ pub use items::{airframe_items, axial_catalogue, internal_catalogue, mass_catalo
 use presets::PresetEntry;
 use rows::{RowState, RowView};
 
-use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
+use crate::build::{BuildCtx, BuildRef};
 use crate::{assembly, drag};
 use bowshock_app_core::{Action, Ctx};
-use crate::build::{BuildCtx, BuildRef};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
 use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
 use bowshock_ui::widgets::icons::{rail_button, RailIcon};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};

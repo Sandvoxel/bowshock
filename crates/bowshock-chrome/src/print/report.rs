@@ -13,9 +13,9 @@ use bowshock_sim::Summary;
 
 use super::pdf::{Page, PageSize, Pdf};
 use super::templates::MARGIN;
+use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
-use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Row height of a table, mm.

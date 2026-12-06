@@ -1,5 +1,5 @@
-use bowshock_build::build::{BuildCtx, BuildRef};
 use super::*;
+use bowshock_build::build::{BuildCtx, BuildRef};
 
 #[test]
 fn an_edit_that_pushes_the_rocket_out_of_an_untouched_view_refits_it() {
@@ -85,7 +85,12 @@ fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
     app.after_update();
     land(&mut app, Vp::Fit(iced::Size::new(900.0, 560.0)));
     let before = app.viewport.camera().target.z;
-    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, "Nose cone", PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::start_axial(
+        &mut BuildCtx::new(&mut app.ctx, &mut app.drag),
+        0,
+        "Nose cone",
+        PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 },
+    );
     app.after_update();
     vp(&mut app, Vp::SnapNode(Some(0)));
     vp(&mut app, Vp::DropAxial);

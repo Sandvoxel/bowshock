@@ -32,28 +32,28 @@ mod simulate_tests;
 // Moved from simulate/ (add here).
 
 // Moved from chrome/, prefs/, print/ (add here).
-mod chrome_tests;
 mod chrome_config_picker;
-mod prefs_tests;
+mod chrome_tests;
 #[cfg(feature = "cfd")]
 mod prefs_compute;
+mod prefs_tests;
 
 mod multi;
 
-use bowshock_build::build::BuildCtx;
 use super::message::shortcut;
 use super::{part_menu, scale, settings};
-use bowshock_build::drag;
-use bowshock_app_core::live;
-use bowshock_ui::ui;
 use super::{App, KeyPress, Message, Pending, Selection};
+use bowshock_app_core::live;
+use bowshock_build::build::BuildCtx;
 use bowshock_build::build::{inspector, parts_bin};
-use bowshock_chrome::chrome;
-use bowshock_ui::units::UnitSystem;
+use bowshock_build::drag;
 use bowshock_build::viewport::manipulate::Edit;
 use bowshock_build::viewport::pick::{Pick, SurfaceTarget};
 use bowshock_build::viewport::Message as Vp;
+use bowshock_chrome::chrome;
 use bowshock_model::{Dim, NoseShape, PartId, PartKind, RadialKind};
+use bowshock_ui::ui;
+use bowshock_ui::units::UnitSystem;
 use iced::{keyboard, mouse, Point};
 
 /// An app holding a nose, a tube and a transition (fore to aft).

@@ -2,9 +2,9 @@
 
 use bowshock_model::{DeployEvent, Dim, EventKind, InternalKind, InternalPart, PartId, Rocket, StageTrigger};
 
+use crate::app::{App, Message as AppMessage, Selection};
 use bowshock_build::build::inspector::edit::{Field, StageOn, Trigger};
 use bowshock_build::build::inspector::{part, separation, Message, State};
-use crate::app::{App, Message as AppMessage, Selection};
 use bowshock_model::Anchor;
 
 /// An app with the example loaded and an inspector state of its own (the app's is private to it).
@@ -172,7 +172,10 @@ fn deploy_conditions_and_tilt_lockout_edit_in_single_steps() {
 
     fx.send(Message::TiltLockout(2, true));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Set tilt lockout"));
-    assert_eq!(fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout, Some(bowshock_build::build::inspector::edit::DEFAULT_TILT_LOCKOUT));
+    assert_eq!(
+        fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout,
+        Some(bowshock_build::build::inspector::edit::DEFAULT_TILT_LOCKOUT)
+    );
     fx.send(Message::TiltLockout(2, false));
     assert_eq!(fx.rocket().active_configuration().event(2, EventKind::Ignition).tilt_lockout, None);
 }
@@ -794,7 +797,10 @@ fn a_backup_charge_is_sized_from_its_primary_and_the_joint_is_chosen_by_the_part
     assert_eq!(fx.rocket().charges_at(tube).len(), 2);
     assert!((fx.rocket().charge(backup).unwrap().recommended - backup_mass(0.004)).abs() < 1e-12);
     // The rows say the pins follow the primary: no pin rows, so fewer rows than for the primary.
-    let (follow, own) = (bowshock_build::build::inspector::ejection::rows(&params(&fx, backup, None), backup).len(), bowshock_build::build::inspector::ejection::rows(&params(&fx, primary, None), primary).len());
+    let (follow, own) = (
+        bowshock_build::build::inspector::ejection::rows(&params(&fx, backup, None), backup).len(),
+        bowshock_build::build::inspector::ejection::rows(&params(&fx, primary, None), primary).len(),
+    );
     assert!(follow < own);
 
     // The joint: the ends of the tube are offered, the choice is stored by the part aft of the joint and undone as a step.
@@ -857,8 +863,9 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
     let after = vented.joints.iter().find(|j| j.aft == tube).unwrap().load;
     assert!(before.trapped_air > 0.0 && after.trapped_air < before.trapped_air, "{} -> {}", before.trapped_air, after.trapped_air);
     // More holes bleed more: the bay's over-pressure falls with the count.
-    let bay_peak =
-        |fx: &Fx| bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+    let bay_peak = |fx: &Fx| {
+        bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak
+    };
     let few = bay_peak(&fx);
     fx.send(Message::Vent(tube, VentEdit::Count(12), false));
     assert!(bay_peak(&fx) <= few);
@@ -916,8 +923,9 @@ fn the_fit_sets_the_friction_hold_and_the_leak_and_the_hold_is_typed_over_per_jo
     assert_eq!(fx.rocket().charge(id).unwrap().friction, FRICTION_LOOSE);
     // The fit changes the bay's over-pressure in the flight: a looser fit bleeds more.
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
-    let peak =
-        |fx: &Fx| bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+    let peak = |fx: &Fx| {
+        bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak
+    };
     let slack = peak(&fx);
     fx.send(Message::Charge(id, ChargeEdit::Fit(JointFit::Tight), false));
     assert!(peak(&fx) > slack, "a tight fit leaks less than a loose one");

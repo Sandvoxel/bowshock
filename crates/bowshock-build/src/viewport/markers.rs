@@ -17,13 +17,13 @@ use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path,
 use iced::widget::{container, responsive, row, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
 
-use bowshock_app_core::render::mesh::Mesh;
 use super::{Camera, InsideView, Message};
 use bowshock_app_core::physics::BALANCE_MACH;
-use bowshock_ui::ui::bare;
+use bowshock_app_core::render::mesh::Mesh;
 use bowshock_app_core::Selection;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
+use bowshock_ui::ui::bare;
 use bowshock_ui::units::{with_unit, Quantity, UnitSystem};
 use bowshock_ui::widgets::tip::Tip;
 

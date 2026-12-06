@@ -14,9 +14,9 @@ use iced::{Center, Element, Fill, Widget};
 
 use super::{Message, State};
 use bowshock_app_core::{Ctx, Mode, Request};
-use bowshock_ui::ui;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
@@ -80,7 +80,12 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
             delta: d_margin,
             color: changing.margin.then(|| super::config_picker::margin_color(ctx.tokens(), bands, b.margin_cal)),
         };
-        let cell = status::stability_live(ctx.physics.gauge(), &bands.into(), (ctx.mode != Mode::Analyze).then_some(Message::Request(Request::Mode(Mode::Analyze))), margin);
+        let cell = status::stability_live(
+            ctx.physics.gauge(),
+            &bands.into(),
+            (ctx.mode != Mode::Analyze).then_some(Message::Request(Request::Mode(Mode::Analyze))),
+            margin,
+        );
         cells.push(stability_tip(ctx, b).over(cell, tooltip::Position::Top));
         used += MASS_W + STAB_W;
         // Mass and margin are the build's at liftoff: the other screens say so (the numbers follow the document, not the flight

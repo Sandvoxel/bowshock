@@ -7,8 +7,8 @@ use bowshock_model::PartId;
 use iced::Point;
 
 use crate::document::{AssemblyDoc, Document};
-use crate::physics::Physics;
 use crate::overlay::{ImportDialog, PartMenuOpen, ScaleDialog};
+use crate::physics::Physics;
 use crate::recent::Recent;
 use crate::{env, library, live, refs, selection_set, symmetry};
 use bowshock_ui::tokens::{self, Tokens};

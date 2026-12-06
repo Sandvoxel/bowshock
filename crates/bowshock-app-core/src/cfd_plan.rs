@@ -1,7 +1,7 @@
-use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
 use bowshock_core as solver;
 use bowshock_model::{PartKind, RadialKind, Rocket};
 use bowshock_sim::{BodyKind, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle, NOZZLE_EXIT_MACH};
+use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
 
 /// Bump when what a stored table means changes (solver, grid level, how the parts are mapped): old tables then read as stale.
 pub(crate) const SOLVER_REV: u64 = 5;

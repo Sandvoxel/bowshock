@@ -1,7 +1,7 @@
 use super::*;
-use bowshock_app_core::cfd_remote::Probe;
 use crate::app::settings::{Machine, MachineRef, Mode, Settings};
 use crate::app::{worker, Ctx};
+use bowshock_app_core::cfd_remote::Probe;
 use bowshock_chrome::prefs::compute::{Choice, ComputeMessage, ComputeState, Test};
 
 fn press(state: &mut ComputeState, ctx: &mut Ctx, m: ComputeMessage) {

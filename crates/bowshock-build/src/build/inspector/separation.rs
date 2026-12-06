@@ -14,10 +14,10 @@ use iced::{Element, Fill, Widget};
 use super::edit::{Field, StageOn};
 use super::form::{choose, text_row, Form};
 use super::Message;
-use bowshock_ui::ui;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::field::{labeled, rule, section_head};
@@ -282,12 +282,8 @@ pub fn two_stage() -> Rocket {
     let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
     let lower = r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
     let mount = |r: &mut Rocket, parent: PartId, offset: f64| {
-        r.attach_internal(
-            parent,
-            offset,
-            InternalKind::InnerTube { outer_diameter: 0.0381, thickness: 0.002, length: 0.25, motor_mount: true, overhang: 0.0 },
-        )
-        .unwrap()
+        r.attach_internal(parent, offset, InternalKind::InnerTube { outer_diameter: 0.0381, thickness: 0.002, length: 0.25, motor_mount: true, overhang: 0.0 })
+            .unwrap()
     };
     let (m2, m1) = (mount(&mut r, upper, 0.2), mount(&mut r, lower, 0.1));
     let config = r.active_config_id();
@@ -308,8 +304,6 @@ pub fn set(r: &mut Rocket, stage: usize, kind: EventKind, trigger: bowshock_mode
 mod tests {
     use super::*;
     use bowshock_model::StageTrigger;
-
-
 
     fn times(r: &Rocket, db: &MotorDb) -> Vec<(String, Option<f64>)> {
         sequence(r, db, &r.stages(), 1).into_iter().map(|row| (row.text, row.t)).collect()

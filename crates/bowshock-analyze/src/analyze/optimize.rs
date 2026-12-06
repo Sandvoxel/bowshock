@@ -14,8 +14,8 @@ use bowshock_model::{FieldRef, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
 
-use bowshock_app_core::flutter::{stocks, FlutterAnalysis};
 use bowshock_app_core::flight::{prepare_rocket, Spec};
+use bowshock_app_core::flutter::{stocks, FlutterAnalysis};
 
 /// The most variables a problem takes.
 pub const MAX_VARIABLES: usize = 4;

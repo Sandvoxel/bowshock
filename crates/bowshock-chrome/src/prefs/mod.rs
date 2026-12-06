@@ -30,9 +30,9 @@ use bowshock_app_core::menu::PrefsSection;
 #[cfg(feature = "cfd")]
 use bowshock_app_core::settings::LocalSolver;
 use bowshock_app_core::{self as app, Action, Ctx, Request};
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::ui;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::empty::empty;

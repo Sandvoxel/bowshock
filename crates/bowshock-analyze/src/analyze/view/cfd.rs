@@ -6,12 +6,12 @@ use iced::{Element, Widget};
 
 use super::{bubble, muted, row_of};
 use crate::analyze::cfd;
-use bowshock_app_core::aero::Method;
 use crate::analyze::{Message, State};
+use bowshock_app_core::aero::Method;
 use bowshock_app_core::Ctx;
+use bowshock_model::CfdGrid;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2};
 use bowshock_ui::widgets::button::{button as push, Weight};
-use bowshock_model::CfdGrid;
 
 /// What the CFD table adds to the Method section: the provenance lines, the solve's buttons (ahead of Compare) and the elements under the buttons (where the solve runs, the offer to keep a cancelled solve's points).
 pub(super) fn method_extras<'a>(state: &'a State, ctx: &'a Ctx) -> (Vec<Element<'a, Message>>, Vec<Element<'a, Message>>, Vec<Element<'a, Message>>) {
@@ -135,7 +135,9 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
         let fresh_lift = lift == cfd::Status::Fresh;
         let shown_lift = table.and_then(|t| t.lift.as_ref()).filter(|_| fresh_lift || angles_partial.is_some());
         let points = match out.analysis {
-            super::Analysis::Stability => format!("{} · at Mach {:.2}", bowshock_app_core::cfd_wording::table_points(info.nodes, shown_lift), out.conditions.mach_fixed),
+            super::Analysis::Stability => {
+                format!("{} · at Mach {:.2}", bowshock_app_core::cfd_wording::table_points(info.nodes, shown_lift), out.conditions.mach_fixed)
+            }
             _ => bowshock_app_core::cfd_wording::table_points(info.nodes, shown_lift),
         };
         let grid = match info.grid {
@@ -151,7 +153,11 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
         if partial.is_some() || angles_partial.is_some() {
             lines.push(bowshock_app_core::cfd_wording::PARTIAL_ACTION.to_string());
         } else if verdict == cfd::Status::Stale {
-            lines.push(bowshock_app_core::cfd_wording::stale_reason(cfd.status == cfd::Status::Stale, table.is_some_and(|t| t.lift.is_none()), lift == cfd::Status::Stale));
+            lines.push(bowshock_app_core::cfd_wording::stale_reason(
+                cfd.status == cfd::Status::Stale,
+                table.is_some_and(|t| t.lift.is_none()),
+                lift == cfd::Status::Stale,
+            ));
         }
         lines.push(if fresh_lift { bowshock_app_core::cfd_wording::stability_from_3d() } else { bowshock_app_core::cfd_wording::stability_from_extended() });
         lines.extend(info.fallback.iter().map(|why| format!("The GPU was not used: {why}.")));
@@ -171,6 +177,7 @@ pub(super) fn angles_row(state: &State) -> Option<Element<'_, Message>> {
         return None;
     }
     let strip = bowshock_ui::widgets::segmented::segmented(&[(true, "On"), (false, "Off")], state.cfd.angles, Message::Angles);
-    let tip: Element<'_, Message> = tooltip(strip, bubble(bowshock_app_core::cfd_wording::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
+    let tip: Element<'_, Message> =
+        tooltip(strip, bubble(bowshock_app_core::cfd_wording::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
     Some(row_of(bowshock_app_core::cfd_wording::ANGLES_LABEL, tip))
 }

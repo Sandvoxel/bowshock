@@ -1,11 +1,11 @@
 //! The CFD switch: the `cfd` feature and Preferences > Experimental > CFD. Without both, no CFD entry point of Analyze answers.
 
 use super::*;
+use crate::app::Mode;
 #[cfg(feature = "cfd")]
 use bowshock_analyze::analyze::Message as Analyze;
 #[cfg(feature = "cfd")]
 use bowshock_app_core::aero::Method;
-use crate::app::Mode;
 
 fn analyze_app(cfd: bool) -> App {
     let mut app = App::with_example();

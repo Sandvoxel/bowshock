@@ -1,5 +1,5 @@
-use bowshock_build::build::BuildCtx;
 use super::*;
+use bowshock_build::build::BuildCtx;
 
 #[test]
 fn a_fin_set_pulled_off_the_body_is_removed_on_empty_space_or_lands_on_another_tube() {
@@ -120,7 +120,12 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     app.update(Message::Undo);
     // Esc adds nothing and puts the view back to what it was (here the cutaway).
     vp(&mut app, Vp::InsideView(InsideView::Cutaway));
-    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
+    drag::start_internal(
+        &mut BuildCtx::new(&mut app.ctx, &mut app.drag),
+        Some(0),
+        "Bulkhead",
+        bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 },
+    );
     app.after_update();
     vp(&mut app, Vp::InternalTarget(Some(target(0.1))));
     app.update(Message::Cancel);
@@ -184,7 +189,8 @@ fn the_symmetry_footer_and_x_set_the_count_of_the_next_part_and_leave_a_placed_f
     assert_eq!(app.drag.symmetry, 6);
     assert_eq!(app.ctx.doc.rocket(), &before, "the placed set keeps its own count: that is the Inspector's");
     // The next fin set from the bin takes the count.
-    let id = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), "Trapezoidal fins", parts_bin::radial_catalogue().remove(0).1).unwrap();
+    let id = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), "Trapezoidal fins", parts_bin::radial_catalogue().remove(0).1)
+        .unwrap();
     assert_eq!(app.ctx.doc.rocket().radial(id).unwrap().count, 6);
 }
 

@@ -2,12 +2,12 @@
 //! `Edit` (an assembly opened as a document and saved back), Import from file. Every test owns a scratch folder (the app's
 //! `Env::for_tests` has no library at all, so no test touches `~/.config/bowshock`).
 
-use bowshock_build::build::BuildCtx;
 use super::*;
-use bowshock_build::assembly;
 use crate::app::{import, library, Mode};
+use bowshock_build::assembly;
 use bowshock_build::build::lanes;
 use bowshock_build::build::parts_bin::shelf::MenuAction;
+use bowshock_build::build::BuildCtx;
 use bowshock_model::{AssemblyDef, AssemblyId, FragmentKind, InstanceId, Rocket};
 use std::path::{Path, PathBuf};
 

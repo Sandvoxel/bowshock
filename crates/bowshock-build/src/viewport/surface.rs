@@ -19,12 +19,12 @@ use iced::{keyboard, mouse, Point, Rectangle, Renderer, Size, Theme};
 use super::assembly::{no_entry, tag, tip_box};
 use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
-use bowshock_app_core::render::radial;
 use super::{Camera, Message};
-use bowshock_ui::ui::{len, len_unit};
 use crate::build::rail::{Site, Tip};
+use bowshock_app_core::render::radial;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::TEXT_LABEL;
+use bowshock_ui::ui::{len, len_unit};
 use bowshock_ui::units::UnitSystem;
 
 /// Diameter of the ring marking the target.

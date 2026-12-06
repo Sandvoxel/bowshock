@@ -15,11 +15,11 @@ use iced::time::{Duration, Instant};
 use iced::widget::shader::{self, Action};
 use iced::{keyboard, mouse, Point, Rectangle, Size, Vector};
 
-use bowshock_ui::camera::Camera;
 use super::capture::Capture;
 use super::dynamic::DynamicGeometry;
 use super::mesh::{Cut, Mesh};
 use super::pipeline::{DrawPlan, InstanceUniforms, Pipeline, Uniforms};
+use bowshock_ui::camera::Camera;
 use bowshock_ui::tokens::Tokens;
 use bowshock_ui::widgets::pinch;
 
@@ -441,8 +441,8 @@ impl shader::Primitive for Primitive {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::mesh::Marks;
+    use super::*;
     use iced::futures::executor::block_on;
     use iced::wgpu;
     use iced::widget::shader::Pipeline as _;

@@ -8,9 +8,9 @@ use iced::{Center, Element, Fill, Widget};
 
 use super::{card, group, setting, Message};
 use bowshock_app_core::Ctx;
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::SPACE_3;
+use bowshock_ui::ui;
 use bowshock_ui::units::{Family, Quantity, UnitSystem};
 use bowshock_ui::widgets::field;
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};

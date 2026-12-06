@@ -2,9 +2,9 @@
 
 use bowshock_model::{Dim, PartId, RadialField, Rocket, Winner};
 
+use crate::app::{App, Message as AppMessage, Selection};
 use bowshock_build::build::inspector::edit::Field;
 use bowshock_build::build::inspector::{Message, State};
-use crate::app::{App, Message as AppMessage, Selection};
 
 /// The example rocket (three fins A, B, C) with the fins selected and an inspector state of its own.
 struct Fx {

@@ -49,22 +49,13 @@ pub fn menu_view(ctx: &Ctx) -> Option<Element<'_, Message>> {
                     text(shown.clone()).font(MONO).size(TEXT_BODY).style(theme::muted)
                 ]
                 .align_y(iced::Center);
-                cells.push(
-                    button(line)
-                        .width(Fill)
-                        .padding([5.0, 12.0])
-                        .style(theme::ghost)
-                        .on_press(Message::PickField(*reference))
-                        .boxed(),
-                );
+                cells.push(button(line).width(Fill).padding([5.0, 12.0]).style(theme::ghost).on_press(Message::PickField(*reference)).boxed());
             }
             let card = container(column(cells)).width(MENU_W).style(theme::overlay);
             let left = (menu.at.x + 6.0).min(window.width - MENU_W - 8.0).max(8.0);
             let top = (menu.at.y + 6.0).min(window.height - height - 8.0).max(8.0);
             let placed = container(card).padding(iced::Padding { top, left, right: 0.0, bottom: 0.0 });
-            let backdrop = mouse_area(Space::new().width(Fill).height(Fill))
-                .interaction(iced::mouse::Interaction::Idle)
-                .on_press(Message::PickMenuClose);
+            let backdrop = mouse_area(Space::new().width(Fill).height(Fill)).interaction(iced::mouse::Interaction::Idle).on_press(Message::PickMenuClose);
             iced::widget::stack![backdrop, placed].boxed()
         })
         .boxed(),

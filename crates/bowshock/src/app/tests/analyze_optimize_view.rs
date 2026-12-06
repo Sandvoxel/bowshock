@@ -1,7 +1,7 @@
-use bowshock_analyze::analyze::optimize::{self, Event};
-use bowshock_analyze::analyze::optimize_view::{End, Msg, State};
 use crate::app::worker;
 use crate::app::{App, Message as AppMessage};
+use bowshock_analyze::analyze::optimize::{self, Event};
+use bowshock_analyze::analyze::optimize_view::{End, Msg, State};
 
 #[test]
 fn apply_best_is_one_undo_step_and_a_run_fills_the_table() {

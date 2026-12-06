@@ -8,12 +8,12 @@ use iced::{Element, Fill, Padding, Point, Size, Widget};
 
 use super::edit;
 use super::Message;
-use crate::drag;
-use bowshock_ui::ui;
-use bowshock_app_core::{Ctx, Selection};
 use crate::build::parts_bin::{self, items};
+use crate::drag;
+use bowshock_app_core::{Ctx, Selection};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::TEXT_LABEL;
+use bowshock_ui::ui;
 
 /// Width of the menu.
 const WIDTH: f32 = 176.0;

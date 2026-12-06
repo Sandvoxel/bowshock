@@ -320,12 +320,7 @@ impl Ctx {
 /// Edit > Group applies: parts are selected, none of them is a member already, and nothing is being dragged.
 pub fn can_group(ctx: &Ctx) -> bool {
     let parts = ctx.selected_parts();
-    ctx.mode == crate::Mode::Build
-        && ctx.assembly_doc.is_none()
-        && !ctx.in_hand
-        && !ctx.doc.dragging()
-        && !parts.is_empty()
-        && !ctx.selection_has_member()
+    ctx.mode == crate::Mode::Build && ctx.assembly_doc.is_none() && !ctx.in_hand && !ctx.doc.dragging() && !parts.is_empty() && !ctx.selection_has_member()
 }
 
 /// Edit > Ungroup applies: a whole instance is selected.

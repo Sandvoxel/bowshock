@@ -14,10 +14,10 @@ use iced::widget::{container, row};
 use iced::{Element, Fill, Widget};
 
 use crate::drag::Drags;
+use crate::viewport;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
-use crate::viewport;
 
 /// What the Build screen's code changes: the app's shared context and the carry state ([`Drags`]), which only this screen reads.
 /// It derefs to the context, so `ctx.doc` and `ctx.drag` both read as fields; where the borrow checker needs the two apart, name

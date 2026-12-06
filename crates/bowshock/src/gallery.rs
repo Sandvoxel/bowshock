@@ -10,6 +10,7 @@ use std::time::Instant;
 use iced::widget::{canvas, column, container, row, scrollable, slider, text, tooltip, Space};
 use iced::{mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
+use crate::plot_demo::{Demo, DemoMessage};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, SPACE_4, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -24,7 +25,6 @@ use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 use bowshock_ui::widgets::icons::{rail_button, RailIcon};
 use bowshock_ui::widgets::info::{self, Infos};
 use bowshock_ui::widgets::issue_chip::{issue_chip, Issue};
-use crate::plot_demo::{Demo, DemoMessage};
 use bowshock_ui::widgets::segmented::{segmented, segmented_fill};
 use bowshock_ui::widgets::status;
 use bowshock_ui::widgets::tip::{self, Tip};

@@ -19,9 +19,9 @@ use iced::widget::{button, column, container, mouse_area, row, stack, text, text
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
 use bowshock_app_core::{self as app, Action, Ctx, Request, Selection};
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 use bowshock_ui::widgets::tip::Tip;

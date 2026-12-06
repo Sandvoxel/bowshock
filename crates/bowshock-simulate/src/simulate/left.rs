@@ -12,13 +12,13 @@ use iced::widget::{button, column, container, mouse_area, popover, row, scrollab
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::flight::{Flight, Shared};
-use bowshock_app_core::flight::{self, Spec};
 use super::sites::{self, SITES};
 use super::{keys, Edit, Message, State, MAX_COMPARED};
+use bowshock_app_core::flight::{self, Spec};
 use bowshock_app_core::Ctx;
-use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::Severity;

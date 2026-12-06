@@ -1,96 +1,151 @@
 # Bowshock app architecture
 
-One `App` (in `app/mod.rs`) owns one shared context, `Ctx` (`app/ctx.rs`), and one state struct per area. A single top-level
-`app::Message` (`app/message.rs`) wraps each area's own `Message`. Modules work in parallel by owning their own file(s) and never needing to
+The app is a Cargo workspace slice of seven crates under `crates/`, so an edit recompiles only its own crate and the binary: `bowshock-ui` (the UI kit),
+`bowshock-app-core` (the state of the open rocket every screen shares and the shared 3D renderer), four screen crates (`bowshock-chrome`,
+`bowshock-simulate`, `bowshock-analyze`, `bowshock-build`) and `bowshock` (the binary: the router, the CLI, the drive harness). One `App`
+(`crates/bowshock/src/app/mod.rs`) owns one shared context, `Ctx` (`bowshock-app-core`), the Build screen's carry state `Drags` beside it, and one
+state struct per area. A single top-level `app::Message` (`app/message.rs`) wraps each area's own `Message`. Screens never name it: they
+return their own message or a `Request` (see "The module contract"). Modules work in parallel by owning their own file(s) and never needing to
 touch `app/mod.rs`.
 
+In the map, the first column is the crate (`ui`, `app-core`, `chrome`, `simulate`, `analyze`, `build` are `crates/bowshock-<name>/src/`; `bin`
+is `crates/bowshock/src/`) and a path inside its `src/`.
+
 ```
-main.rs                  CLI (app / `<file>` / drive / gallery / import / icons) and the `app()` builder only
-app/mod.rs               App lifecycle (new, launch, update, after_update, view, subscription)
-app/ctx.rs               Ctx, Mode, Selection, Pending
-app/message.rs           Message, KeyPress, the global keyboard map (`shortcut`)
-app/run_report.rs        RunReport: the last background run (a line per flight, its outcome as `simulate::Message::Done` lands); `Ctx::{start_run, finish_run_line}`; cleared by the `Frame` clock, `DismissRun` and switching to Simulate
-app/route.rs             message routing, modal interception (`intercept_modals`), key dispatch
-app/env.rs               Env: centralized BOWSHOCK_* / $HOME config plus `animate` / `freeze_flash` (`Env::from_process`, `Env::for_tests`)
-app/worker.rs            offload, perform, StreamHandle, spawn_stream, spawn_iter: off-thread work and cancellable streams
-app/dialogs.rs           every rfd file dialog; BOWSHOCK_EXPORT_FILE override in `save_file`
-app/selection_set.rs     PickMode, MultiSet<Id>: primary + extras + range anchor, shared by app/multi.rs and simulate/mod.rs
-app/document.rs          Document: the rocket + path + dirty + undo/redo (every mutation goes through it)
-app/checks.rs            every warning and verdict as data (`Id`: label, note, locked, threshold) and `Checks`, the user's switches and thresholds (Preferences > Checks, kept in settings); `Checks::limits` feeds `bowshock_sim::from_model::warnings_with`, the rest is read by `build/inspector/health.rs`, `simulate/results.rs` + `flight.rs` and the motor chooser; `Physics::set_checks` re-judges the health list and the flight's issues
-app/physics.rs           cached balance (mass, CG, CP, margin), warnings, stages, motor db, per-stage CFD plans / drag tables (bowshock-sim / -motors)
-app/health.rs            Flight (flutter margin, descent rates, optimum delay, joint loads), `fly`, `issues`, `delay_tip`: what a default flight says about the document
-app/flutter.rs           fin flutter estimate per fin set (`stocks`, `FlutterAnalysis`) shared by Analyze and the inspector's health chip
-app/aero.rs              Analyze's compute: `Analysis`, `Method`, `Conditions`, `Request`, `compute`, `jobs`, `Output`
-app/flight.rs            Simulate's launch conditions (`Spec`, `MotorChoice`) and the simulation input built from them (`prepare`, `prepare_rocket`, `launch_of`)
-app/cfd_plan.rs          `cfd` feature only: document -> `bowshock-core` mapping (`Plan`, `plan`), table keys; `app/cfd_interp.rs` blends a table into drag / stability points; `app/cfd_wording.rs` says what the table is made of
-app/flash.rs             timing of the one-time confirmation flash after an edit
-app/menu.rs              `TopMenu`, `PrefsSection`, `ExportKind`: the menu, Preferences page and export dialog a `Request` names
-app/files_name.rs        `file_name`: a path's last component for a toast
-app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, built on Document's drag support. The carry state `Drags` is not in `Ctx`: the app holds it beside `ctx` and the Build screen gets both as `build::BuildCtx` (update) or `build::BuildRef` (view); `Ctx::in_hand` and `Ctx::preview` tell the rest of the app what it needs of it after every message (`drag::sync_shown`). `end_carry(ctx, Gesture, Over)` is the one decision point for what a release or a click does to a part in hand, in drag and drop and in click to place (`ctx.click_to_place`): every overlay, the lanes, the bin and the window root report to it; a part dropped on the bin (`ctx.over_bin`, set by the bin) is deleted through the same `delete_parts` Delete uses, or discarded if it came from the bin
-app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
-app/motor_fetch.rs       after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
-app/ui.rs                shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
-chrome/                  top bar (title = the rename path, one Run control), status strip (Config, Phase on a staged rocket, Mass, Stability; error and warning chips), config menu, Run menu, motor chooser (State + Message)
-chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu`, `Ctx::menu`, `app::Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
-chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
-build/mod.rs             Build screen composition (pane_grid) only
-build/parts_bin.rs       parts bin
-build/inspector.rs       inspector
-build/lanes.rs + lanes/     Station Lanes: `scene` (bars, sub-rows, stages, mass), `geometry` (stations <-> px, ruler, hit tests), `edit`
-                           (move / resize / landing / snap on the Rocket), `canvas` (drawing + mouse), `menu` ("Add here…").
-                           The lanes always fit the whole rocket (zoom/pan by hand, reset returns); they do not follow the viewport camera.
-                           The Build screen is a pane_grid of parts bin | viewport | Station Lanes (an upright column, default `lanes::DEFAULT_W`) | inspector.
-viewport/                3D viewport (View = state, Message) + overlays (assembly, surface)
-viewport/manipulate/     selection / handle overlay: `mod` (state, Edit), `query` (hit tests, drag math), `paint` (labels, shapes), `program` (canvas::Program), `draw` (overlay painters)
-app-core `render/`       The 3D renderer the Build viewport and the Simulate replay share (`crates/bowshock-app-core/src/render/`): `mesh.rs` (`Mesh::from_rocket`, `Marks`, the held-part `Free`/`Carried`/`Ghost` data), `held.rs` (`Origin`, how a picked-up part lands, stand-in rockets), `pods.rs` (`Pose`, the pod copies' mesh), `radial.rs` + `solids.rs` (radial parts' and solids' vertices), `scene.rs` (`Scene`, `shader::Program<Nav>`, `InsideView`, `Environment`, `GroundImagery`), `dynamic.rs` (rope and cloth geometry), `pipeline.rs` (wgpu passes; `BLIT_WGSL` is also the CFD flow view's composite) with the `*.wgsl` shaders next to it, `capture.rs` (one-shot offscreen render at a chosen pixel size for image export: `Capture` request, read back in `Primitive::prepare`, pixels returned on a oneshot channel). `scene::Nav` is the camera-navigation message the scene publishes; the viewport maps it to its `Message`, the replay to `ReplayMsg::Nav`.
-export/                  File > Export 3D model… / Export image… (State + Message, modal dialogs); `mesh_export.rs` writes OBJ / binary STL (mm) from the viewport mesh.
-print/                   File > Print / export PDF…: `pdf.rs` (PDF 1.4 writer, Helvetica core fonts), `templates.rs` (full-size fin / ring / wrap / marking templates, tiling), `report.rs` (parts list, design report); built on a worker thread.
-The CFD switch (two levels): the Cargo feature `cfd` (off by default; `bowshock-core` itself (an optional dependency, so a build without the feature does not compile the solver), its GPU backend i.e. Luma, `bowshock-remote`, `ciborium` and `flate2`; `analyze::{cfd, cfd_state, flow_view, solve, solve_view, solve_demo, openrocket}`, `analyze/view/cfd.rs`, `Method::CfdTable` with the messages, state fields and `compute::{Request, Output}` fields that go with it, Simulate's Drag source and the plans in `Physics`, the Compute and Experimental pages of Preferences, the CFD test suites; the optimiser `analyze/optimize*` needs none of it and is in every build; a document's stored `bowshock_model::CfdTable` is the model crate's and opens, saves and survives undo in every build) and, in a build that has it, the user setting `experimental_cfd` (Preferences > Experimental > CFD, `Ctx::experimental_cfd`, kept in settings.json even by builds without the feature; `BOWSHOCK_EXPERIMENTAL_CFD=1` switches it on for a run). Every CFD entry point asks `Ctx::cfd_enabled()` (the feature *and* the setting): Analyze's method row, Compare menu, Re-solve/Quick/Refine, Flow field and OpenRocket export buttons, Simulate's Drag source, Preferences > Compute and the GPU cache row of Storage; `analyze::State::update` ignores the CFD messages (`is_cfd_message`) and `refresh` drops back to the method before `CFD table` when it goes off. The *stored-table* code (`cfd/{plan,fresh,interp,wording,fields}`, `Method::CfdTable`, `flow_view`) stays compiled in every build, built on `bowshock-core` without `gpu`, so documents keep their `CfdTable`s and the readout's uncertainty bands keep working; nothing reaches it while CFD is off. Tests of the screens run with CFD on (`Env::for_tests`); suites that need the solver or its fixtures are `#[cfg(feature = "cfd")]`.
-prefs/                   Edit > Preferences… (top bar Preferences button, ⌘, / Ctrl+,): the modal window, a section list and a page each: `appearance.rs` (theme), `editor.rs` (how parts are placed: drag and drop or click to place), `checks.rs` (every check: on/off, threshold, Reset; link to the per-rocket stability limits), `units.rs` (unit set select and per-quantity rows), `experimental.rs` (`cfd` feature only: the CFD switch), `compute.rs` (`cfd` feature only, listed while CFD is on: the machines the solves run on: switches, per-machine connection test, use one / share), `storage.rs` (files and caches, sizes measured off-thread, Open folder / Clear). Every control applies at once through `Ctx::{set_dark, set_click_to_place, set_units, save_settings}` and is kept in `app/settings.rs`; the app intercepts all other messages while it is open (`route.rs`).
-simulate/mod.rs          Simulate screen: flights list and conditions on the left (`left.rs`, `picker.rs` source picker, `sites.rs` launch sites), events strip and linked plots in the centre (`plots.rs`, `layout.rs`, `channels.rs`, `map.rs` the Map view, `table.rs` the Table view), the results accordion on the right (`results.rs`; a dropped stage is its own section and a `Landing by body` table lists the landings). `format.rs` flight-only formatting; `keys.rs` modifier keys for the Flights list; `phases.rs` the per-phase breakdown; `replay.rs`, `rig.rs`, `ropesim.rs` the 3D replay; `ejection.rs` joint loads; `forecast.rs`, `imagery.rs`, `terrain.rs` site data; `tests.rs`. A staged flight's dropped stages are flown as `bowshock_sim::Branch`es (`flight/branch.rs`), drawn dashed in `plots.rs`.
-analyze/mod.rs           Analyze screen
-analyze/cfd/             CFD table method (`cfd` feature only; its state and the screen's half of it are `analyze/cfd_state.rs`): `plan` (document -> `bowshock-core` mapping, table keys, coarse (default) or medium (Refine) grid), `fresh` (table status), `run` (off-thread solve, events), `share` (the work queue that hands Mach numbers to the machines that are on), `remote` (a machine over SSH through `bowshock-remote`), `interp` (table -> plot points, Mach / alpha interpolation). Both solves call the one `bowshock_core::Analysis::run(&[Condition])`: the drag table one `Condition::from(mach)` per node (zero incidence, the drag solver), the stability solve both angles of a Mach number as `Condition::new(mach, alpha)` (the 3D solver; its points carry `PolarPoint::forces`, which `cfd/run.rs` stores as `CfdLiftPoint`). A remote machine gets the same call as one `Job::Solve`.
-                         Tables are stored in the document (`bowshock_model::CfdTable`, a cache: not an edit, not in undo).
-                         The final flow field of each point (`bowshock_core::Field3`, shared as `Arc`) rides the solve's events (`Event::PointField`; a local solve also sends `Event::Field` snapshots every 500 iterations) into `cfd/fields.rs`' `FieldStore`: session-only, beside the table state, keyed by Mach node and angle of attack, never saved, dropped when the geometry or the table it belongs to changes. The 2D solver's `Field` becomes a `Field3` in `flow_view/axi.rs` (`FieldRef::from_2d`), the one place the viewer names it. The 3D stability solve brings real `Field3`s: live snapshots of the running point (`Analysis::on_field3`, every 500 iterations, local machine only) as `Event::Field`, and the final field of each angle of each Mach number as `Event::PointField`; `FieldStore::replace_stability` keeps them beside the drag solve's (their Mach numbers are the stability solve's own), so the Flow field view lists those Mach numbers too and its angle stepper walks 0 (the drag solve's meridian) and the stability angles.
-analyze/solve.rs         Live state of a CFD solve (`Tracker`): units (Mach points, or Mach x angle), per-point outcome, weighted progress fraction and time left from the measured throughput. Pure, no clock.
-analyze/solve_view.rs    The solve on screen: headline, bar, the Cd(Mach) (or CN) curve filling in, the point in flight with its monitor trace, the points list; replaces the plots while a solve runs.
-analyze/solve_demo.rs    `BOWSHOCK_CFD_DEMO`: scripted solve events for screenshots (the driver cannot wait on a minutes-long real solve) and the screen-level tests. `flow3d-mid` / `flow3d-done` stream the committed finned 3D fixture (`BOWSHOCK_FLOW3_FIXTURE` overrides the file) as the flow of each point, two angles of attack per Mach node when done.
-analyze/flow_view.rs     The flow viewer, in the solve screen (the live picture) and as the `Flow field` view of a finished table. `State` (mode, scalar, grid, camera, Mach and angle steppers), the side view's screen transform `Xf`, canvas overlay (body, ticks, hover readout, wall Cp under it) and the Cd(Mach) picker. Two modes (`Mode`): `Side` (a meridian plane, drawn by `gpu.rs`) and `Scene` (a 3D scene, `gpu3.rs`). Files in `flow_view/`: `meridian.rs` (one cell layer of a `Field3` as a 2D quad mesh), `prepared.rs` (a meridian made ready: Mach, Cp, schlieren per cell, ranges, one vertex per node, the cell under the pointer), `map.rs` (colour maps), `gpu.rs` + `flow.wgsl` (the side view: a `shader` primitive per half-plane), `scene3.rs` (`Prepared3`: ranges, wall mesh, sheet builders, the plane through the axis), `gpu3.rs` + `scene3.wgsl` (the scene), `pick3.rs` (CPU ray picking for the hover), `scene_view.rs` (`SceneState`, the palette, the overlay canvas, orbit / pan / zoom), `axi.rs` (the 2D `Field` adapter). See "The flow viewer" below.
-widgets/                 shared widgets (read-only for screens; do not edit from a screen task); `modal.rs` (modal card + `scrim`), `unit_input/` (the unit field: `builder`, `logic`, `widget`, `cells`); the revamp set: `accordion.rs` (`Accordion` state + `Message`, `Section`: numbered heads, one open per key, remembered), `tip.rs` (`Tip`: hover tip drawn into a canvas `Frame` clamped in given bounds, or wrapped round a widget; `place`), `disclosure.rs` (`advanced`, `disclosure`, `Disclosed` state), `empty.rs` (`empty`: one message, one optional action), `info.rs` (`Infos` state + `Message`: the `i` popover), `issue_chip.rs` (`issue_chip`, `Issue<C>`: hover lists, click selects the cause); `target.rs` (drive targets: `mark`, `id`, `over`, `KINDS`; see Drive targets)
-units.rs                 unit set (UnitSystem), all SI/display formatting (`readout`, `with_unit`, `bare`, `len`, `len_unit`, `num_scaled`, `with_unit_scaled`, `signed`), expression parsing
+bin main.rs                     CLI (app / `<file>` / drive / gallery / import / icons) and the `app()` builder only; `drive.rs` the headless drive harness, `gallery.rs` the widget gallery, `plot_demo.rs` its plot showcase, `platform.rs` per-OS icon / console glue
+bin app/mod.rs                  App lifecycle (new, launch, update, after_update, view, subscription); re-exports app-core's modules as `app::{ctx, document, physics, ..}`
+bin app/message.rs              Message, KeyPress, the global keyboard map (`shortcut`)
+bin app/route.rs                message routing (a screen's `Action` is lifted by `lift`; `Message::Request(r)` goes first, as `request_message(r)`), modal interception (`intercept_modals`), key dispatch; builds the `BuildCtx` for Build
+bin app/files.rs                New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
+bin app/import.rs               File > Import assemblies… and its window
+bin app/scale.rs                the Scale overlay: multiply the whole rocket or the selected parts by one factor, one undo step
+bin app/part_menu.rs            the part context menu (right-click a part in the viewport or a lanes bar) and its actions
+bin app/motor_fetch.rs          after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
+bin app/tests/                  `App`-level tests (`App::update`, the whole-screen suites; also the screens' tests that need an `App`, named `<screen>_<file>.rs`)
+app-core ctx.rs                 Ctx, Mode, Selection, Pending
+app-core request.rs             `Request` (what a screen asks of another screen or the app) and `Action<M>` (a screen's task output: `Own(M)` or `Request(Request)`)
+app-core run_report.rs          RunReport: the last background run (a line per flight, its outcome as `simulate::Message::Done` lands); `Ctx::{start_run, finish_run_line}`; cleared by the `Frame` clock, `DismissRun` and switching to Simulate
+app-core env.rs                 Env: centralized BOWSHOCK_* / $HOME config plus `animate` / `freeze_flash` (`Env::from_process`, `Env::for_tests`)
+app-core worker.rs              offload, perform, StreamHandle, spawn_stream, spawn_iter: off-thread work and cancellable streams
+app-core dialogs.rs             every rfd file dialog; BOWSHOCK_EXPORT_FILE override in `save_file`
+app-core selection_set.rs       PickMode, MultiSet<Id>: primary + extras + range anchor, shared by `Ctx`'s part multi-selection (`selected_parts`, `toggle_part`) and simulate
+app-core document.rs            Document: the rocket + path + dirty + undo/redo (every mutation goes through it)
+app-core checks.rs              every warning and verdict as data (`Id`: label, note, locked, threshold) and `Checks`, the user's switches and thresholds (Preferences > Checks, kept in settings); `Checks::limits` feeds `bowshock_sim::from_model::warnings_with`, the rest is read by build's `inspector/health.rs`, simulate's `results.rs` + `flight.rs` and the motor chooser; `Physics::set_checks` re-judges the health list and the flight's issues
+app-core physics.rs             cached balance (mass, CG, CP, margin), warnings, stages, motor db, per-stage CFD plans / drag tables (bowshock-sim / -motors)
+app-core health.rs              Flight (flutter margin, descent rates, optimum delay, joint loads), `fly`, `issues`, `delay_tip`: what a default flight says about the document
+app-core flutter.rs             fin flutter estimate per fin set (`stocks`, `FlutterAnalysis`) shared by Analyze and the inspector's health chip
+app-core aero.rs                Analyze's compute: `Analysis`, `Method`, `Conditions`, `Request`, `compute`, `jobs`, `Output`
+app-core flight.rs              Simulate's launch conditions (`Spec`, `MotorChoice`) and the simulation input built from them (`prepare`, `prepare_rocket`, `launch_of`)
+app-core cfd_plan.rs            `cfd` feature only: document -> `bowshock-core` mapping (`Plan`, `plan`: table keys, coarse (default) or medium (Refine) grid); `cfd_interp.rs` blends a table into drag / stability points; `cfd_wording.rs` says what the table is made of; `cfd_remote.rs` is the remote machines' connection test and set-up wording (the solves' own sessions are `analyze/cfd/remote.rs`)
+app-core flash.rs               timing of the one-time confirmation flash after an edit
+app-core menu.rs                `TopMenu`, `PrefsSection`, `ExportKind`: the menu, Preferences page and export dialog a `Request` names
+app-core files_name.rs          `file_name`: a path's last component for a toast
+app-core live.rs                which status-strip readouts change under a drag or a merged edit (`Ctx::changing`)
+app-core symmetry.rs            `SymmetryUi` (`ctx.symmetry`): the clicked copy of the selected group and a pending rejoin
+app-core refs.rs                references between fields: the pick mode (`refs::Ui`), parsing and labels; the menu that picks one is `build/inspector/refs_menu.rs`
+app-core overlay.rs             the state `Ctx` holds for the part context menu, the Scale overlay and the Import window (their views and actions are in the binary)
+app-core recent.rs              the recently opened or saved documents (File menu)
+app-core library.rs             the assemblies library: a folder of `.bowasm` files
+app-core settings.rs            the user's settings file (units, theme, checks, compute, experimental CFD)
+app-core render/                The 3D renderer the Build viewport and the Simulate replay share : `mesh.rs` (`Mesh::from_rocket`, `Marks`, the held-part `Free`/`Carried`/`Ghost` data), `held.rs` (`Origin`, how a picked-up part lands, stand-in rockets), `pods.rs` (`Pose`, the pod copies' mesh), `radial.rs` + `solids.rs` (radial parts' and solids' vertices), `scene.rs` (`Scene`, `shader::Program<Nav>`, `InsideView`, `Environment`, `GroundImagery`), `dynamic.rs` (rope and cloth geometry), `pipeline.rs` (wgpu passes; `BLIT_WGSL` is also the CFD flow view's composite) with the `*.wgsl` shaders next to it, `capture.rs` (one-shot offscreen render at a chosen pixel size for image export: `Capture` request, read back in `Primitive::prepare`, pixels returned on a oneshot channel). `scene::Nav` is the camera-navigation message the scene publishes; the viewport maps it to its `Message`, the replay to `ReplayMsg::Nav`.
+ui ui.rs                        shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
+ui camera.rs                    the orbit `Camera` the viewport, the replay and the CFD flow view use
+build drag.rs                   shared drags (parts bin -> viewport, grab, move) + delete, built on Document's drag support. The carry state `Drags` is not in `Ctx`: the app holds it beside `ctx` and the Build screen gets both as `build::BuildCtx` (update) or `build::BuildRef` (view); `Ctx::in_hand` and `Ctx::preview` tell the rest of the app what it needs of it after every message (`drag::sync_shown`). `end_carry(ctx, Gesture, Over)` is the one decision point for what a release or a click does to a part in hand, in drag and drop and in click to place (`ctx.click_to_place`): every overlay, the lanes, the bin and the window root report to it; a part dropped on the bin (`ctx.over_bin`, set by the bin) is deleted through the same `delete_parts` Delete uses, or discarded if it came from the bin
+build assembly.rs               assemblies placed from the shelf or library: `start_assembly`, `grab_instance`, landing an instance
+chrome chrome/                  top bar (title = the rename path, one Run control), status strip (Config, Phase on a staged rocket, Mass, Stability; error and warning chips), config menu, Run menu, motor chooser (State + Message)
+chrome chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu` is app-core's, held in `Ctx::menu`; the app's `Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
+chrome chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
+build build/mod.rs              Build screen composition (pane_grid) only; `build::Message` (a pane's message, mapped by the app's `build_message`), `BuildCtx` (update) / `BuildRef` (view): `Ctx` plus the carry state
+build build/parts_bin.rs        parts bin
+build build/inspector.rs        inspector
+build build/lanes.rs + lanes/  Station Lanes: `scene` (bars, sub-rows, stages, mass), `geometry` (stations <-> px, ruler, hit tests), `edit`
+                                  (move / resize / landing / snap on the Rocket), `canvas` (drawing + mouse), `menu` ("Add here…").
+                                  The lanes always fit the whole rocket (zoom/pan by hand, reset returns); they do not follow the viewport camera.
+                                  The Build screen is a pane_grid of parts bin | viewport | Station Lanes (an upright column, default `lanes::DEFAULT_W`) | inspector.
+build viewport/                 3D viewport (View = state, Message) + overlays (assembly, surface); draws with app-core's `render/`
+build viewport/manipulate/      selection / handle overlay: `mod` (state, Edit), `query` (hit tests, drag math), `paint` (labels, shapes), `program` (canvas::Program), `draw` (overlay painters)
+build export/                   File > Export 3D model… / Export image… (State + Message, modal dialogs); `mesh_export.rs` writes OBJ / binary STL (mm) from the shared render mesh.
+chrome print/                   File > Print / export PDF…: `pdf.rs` (PDF 1.4 writer, Helvetica core fonts), `templates.rs` (full-size fin / ring / wrap / marking templates, tiling), `report.rs` (parts list, design report); built on a worker thread.
+The CFD switch (two levels): the Cargo feature `cfd` (off by default; `bowshock-core` itself (an optional dependency, so a build without the feature does not compile the solver), its GPU backend i.e. Luma, `bowshock-remote`, `ciborium` and `flate2`; the Cargo features (each crate that has CFD code declares `cfd` and forwards it to its dependencies; the binary's `cfd` turns them all on), `analyze::{cfd, cfd_state, flow_view, solve, solve_view, solve_demo, openrocket}`, `analyze/view/cfd.rs`, app-core's `cfd_*`, `Method::CfdTable` with the messages, state fields and `aero::{Request, Output}` fields that go with it, Simulate's Drag source and the plans in `Physics`, the Compute and Experimental pages of Preferences, the CFD test suites; the optimiser `analyze/optimize*` needs none of it and is in every build; a document's stored `bowshock_model::CfdTable` is the model crate's and opens, saves and survives undo in every build) and, in a build that has it, the user setting `experimental_cfd` (Preferences > Experimental > CFD, `Ctx::experimental_cfd`, kept in settings.json even by builds without the feature; `BOWSHOCK_EXPERIMENTAL_CFD=1` switches it on for a run). Every CFD entry point asks `Ctx::cfd_enabled()` (the feature *and* the setting): Analyze's method row, Compare menu, Re-solve/Quick/Refine, Flow field and OpenRocket export buttons, Simulate's Drag source, Preferences > Compute and the GPU cache row of Storage; `analyze::State::update` ignores the CFD messages (`is_cfd_message`) and `refresh` drops back to the method before `CFD table` when it goes off. The *stored-table* code (`cfd_{plan,interp,wording}` (app-core), `analyze/cfd/{fresh,fields}`, `Method::CfdTable`, `flow_view`) stays compiled in every build, built on `bowshock-core` without `gpu`, so documents keep their `CfdTable`s and the readout's uncertainty bands keep working; nothing reaches it while CFD is off. Tests of the screens run with CFD on (`Env::for_tests`); suites that need the solver or its fixtures are `#[cfg(feature = "cfd")]`.
+chrome prefs/                   Edit > Preferences… (top bar Preferences button, ⌘, / Ctrl+,): the modal window, a section list and a page each: `appearance.rs` (theme), `editor.rs` (how parts are placed: drag and drop or click to place), `checks.rs` (every check: on/off, threshold, Reset; link to the per-rocket stability limits), `units.rs` (unit set select and per-quantity rows), `experimental.rs` (`cfd` feature only: the CFD switch), `compute.rs` (`cfd` feature only, listed while CFD is on: the machines the solves run on: switches, per-machine connection test, use one / share), `storage.rs` (files and caches, sizes measured off-thread, Open folder / Clear). Every control applies at once through `Ctx::{set_dark, set_click_to_place, set_units, save_settings}` and is kept in app-core's `settings.rs`; the app intercepts all other messages while it is open (`route.rs`).
+simulate simulate/mod.rs        Simulate screen: flights list and conditions on the left (`left.rs`, `picker.rs` source picker, `sites.rs` launch sites), events strip and linked plots in the centre (`plots.rs`, `layout.rs`, `channels.rs`, `map.rs` the Map view, `table.rs` the Table view), the results accordion on the right (`results.rs`; a dropped stage is its own section and a `Landing by body` table lists the landings). `format.rs` flight-only formatting; `keys.rs` modifier keys for the Flights list; `phases.rs` the per-phase breakdown; `replay.rs`, `rig.rs`, `ropesim.rs` the 3D replay; `ejection.rs` joint loads; `forecast.rs`, `imagery.rs`, `terrain.rs` site data;. A staged flight's dropped stages are flown as `bowshock_sim::Branch`es (`flight/branch.rs`), drawn dashed in `plots.rs`.
+analyze analyze/mod.rs          Analyze screen
+analyze analyze/cfd/            CFD table method (`cfd` feature only; its state and the screen's half of it are `analyze/cfd_state.rs`): `fresh` (table status), `fields` (`FieldStore`), `run` (off-thread solve, events), `share` (the work queue that hands Mach numbers to the machines that are on), `remote` (a machine over SSH through `bowshock-remote`). The document -> `bowshock-core` mapping (`plan`: table keys, coarse (default) or medium (Refine) grid) and the table -> plot points interpolation (`cfd_interp`) are app-core's, since `Physics` and Simulate use them too. Both solves call the one `bowshock_core::Analysis::run(&[Condition])`: the drag table one `Condition::from(mach)` per node (zero incidence, the drag solver), the stability solve both angles of a Mach number as `Condition::new(mach, alpha)` (the 3D solver; its points carry `PolarPoint::forces`, which `cfd/run.rs` stores as `CfdLiftPoint`). A remote machine gets the same call as one `Job::Solve`.
+                                Tables are stored in the document (`bowshock_model::CfdTable`, a cache: not an edit, not in undo).
+                                The final flow field of each point (`bowshock_core::Field3`, shared as `Arc`) rides the solve's events (`Event::PointField`; a local solve also sends `Event::Field` snapshots every 500 iterations) into `cfd/fields.rs`' `FieldStore`: session-only, beside the table state, keyed by Mach node and angle of attack, never saved, dropped when the geometry or the table it belongs to changes. The 2D solver's `Field` becomes a `Field3` in `flow_view/axi.rs` (`FieldRef::from_2d`), the one place the viewer names it. The 3D stability solve brings real `Field3`s: live snapshots of the running point (`Analysis::on_field3`, every 500 iterations, local machine only) as `Event::Field`, and the final field of each angle of each Mach number as `Event::PointField`; `FieldStore::replace_stability` keeps them beside the drag solve's (their Mach numbers are the stability solve's own), so the Flow field view lists those Mach numbers too and its angle stepper walks 0 (the drag solve's meridian) and the stability angles.
+analyze analyze/solve.rs        Live state of a CFD solve (`Tracker`): units (Mach points, or Mach x angle), per-point outcome, weighted progress fraction and time left from the measured throughput. Pure, no clock.
+analyze analyze/solve_view.rs   The solve on screen: headline, bar, the Cd(Mach) (or CN) curve filling in, the point in flight with its monitor trace, the points list; replaces the plots while a solve runs.
+analyze analyze/solve_demo.rs   `BOWSHOCK_CFD_DEMO`: scripted solve events for screenshots (the driver cannot wait on a minutes-long real solve) and the screen-level tests. `flow3d-mid` / `flow3d-done` stream the committed finned 3D fixture (`BOWSHOCK_FLOW3_FIXTURE` overrides the file) as the flow of each point, two angles of attack per Mach node when done.
+analyze analyze/flow_view.rs    The flow viewer, in the solve screen (the live picture) and as the `Flow field` view of a finished table. `State` (mode, scalar, grid, camera, Mach and angle steppers), the side view's screen transform `Xf`, canvas overlay (body, ticks, hover readout, wall Cp under it) and the Cd(Mach) picker. Two modes (`Mode`): `Side` (a meridian plane, drawn by `gpu.rs`) and `Scene` (a 3D scene, `gpu3.rs`). Files in `flow_view/`: `meridian.rs` (one cell layer of a `Field3` as a 2D quad mesh), `prepared.rs` (a meridian made ready: Mach, Cp, schlieren per cell, ranges, one vertex per node, the cell under the pointer), `map.rs` (colour maps), `gpu.rs` + `flow.wgsl` (the side view: a `shader` primitive per half-plane), `scene3.rs` (`Prepared3`: ranges, wall mesh, sheet builders, the plane through the axis), `gpu3.rs` + `scene3.wgsl` (the scene), `pick3.rs` (CPU ray picking for the hover), `scene_view.rs` (`SceneState`, the palette, the overlay canvas, orbit / pan / zoom), `axi.rs` (the 2D `Field` adapter). See "The flow viewer" below.
+ui widgets/                     shared widgets (a screen never edits them); `modal.rs` (modal card + `scrim`), `unit_input/` (the unit field: `builder`, `logic`, `widget`, `cells`); the revamp set: `accordion.rs` (`Accordion` state + `Message`, `Section`: numbered heads, one open per key, remembered), `tip.rs` (`Tip`: hover tip drawn into a canvas `Frame` clamped in given bounds, or wrapped round a widget; `place`), `disclosure.rs` (`advanced`, `disclosure`, `Disclosed` state), `empty.rs` (`empty`: one message, one optional action), `info.rs` (`Infos` state + `Message`: the `i` popover), `issue_chip.rs` (`issue_chip`, `Issue<C>`: hover lists, click selects the cause); `target.rs` (drive targets: `mark`, `id`, `over`, `KINDS`; see Drive targets)
+ui units.rs                     unit set (UnitSystem), all SI/display formatting (`readout`, `with_unit`, `bare`, `len`, `len_unit`, `num_scaled`, `with_unit_scaled`, `signed`), expression parsing
 ```
 
 ## The module contract
 
+Dependencies run one way; no crate names one to its right or beside it:
+
+```
+bowshock-ui  ->  bowshock-app-core  ->  { bowshock-chrome, bowshock-simulate, bowshock-analyze, bowshock-build }  ->  bowshock (bin)
+```
+
+* **`bowshock-ui`**: tokens, theme, units, logo, icons, widgets, `ui`, the orbit camera. Knows nothing of the app.
+* **`bowshock-app-core`**: `Ctx` and the state it holds, the document and physics, settings and checks, the analyses' compute,
+  the shared 3D renderer, `Request` / `Action`. Knows no screen and not `app::Message`.
+* **The four screen crates never depend on each other.** `chrome` = `chrome/`, `prefs/`, `print/`; `simulate` = `simulate/`;
+  `analyze` = `analyze/`; `build` = `build/`, `viewport/`, `export/`, `drag.rs`, `assembly.rs`.
+* **`bowshock`** (the binary) composes them: the router, `app::Message`, the commands that need several screens, `drive`, `gallery`.
+
+An item a screen needs from another screen is not the other screen's: move it down to `bowshock-app-core` (a type, a constant, a
+pure function). An action on another screen is a `Request` variant. `cargo tree -p bowshock-analyze -e normal` must show no other
+screen crate.
+
 Every area (`parts_bin`, `viewport`, `lanes`, `inspector`, `simulate`, `analyze`, `chrome`) has the same shape:
 
 ```rust
-pub enum Message { .. }                 // Debug + Clone; the area's own messages
+pub enum Message { .. }                 // Debug + Clone; the area's own messages, plus `Request(Request)` if its view asks for something outside it
 pub struct State { .. }                 // viewport's is `View`
 impl State {
     pub fn new() -> Self;
-    pub fn update(&mut self, msg: Message, ctx: &mut Ctx) -> Task<app::Message>;
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message>;      // the app maps it with `.map(app::Message::X).boxed()`
+    pub fn update(&mut self, msg: Message, ctx: &mut Ctx) -> Task<Action<Message>>;   // Build's areas take `&mut BuildCtx<'_>`
+    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message>;                  // Build's take `BuildRef<'a>`; own `Message` only
     pub fn on_key(&self, key: &keyboard::Key, mods: keyboard::Modifiers, ctx: &Ctx) -> Option<Message>;
 }
 ```
 
-`simulate` and `analyze` also have `tick(now)` / `animating()` (frame ticks), `viewport::View` has `sync(&Ctx)`, `tick`,
+`simulate` and `analyze` also have `tick(now)` / `animating()` (frame ticks), `viewport::View` has `sync(BuildRef)`, `tick`,
 `animating`, `fit`.
 
-`app::Message` already has a variant for each area: `PartsBin(..)`, `Viewport(..)`, `Lanes(..)`, `Inspector(..)`,
+`app::Message` has a variant for each area: `PartsBin(..)`, `Viewport(..)`, `Lanes(..)`, `Inspector(..)`,
 `Simulate(..)`, `Analyze(..)`, `Chrome(..)`. **To add a message, add a variant to your own `Message` and handle it in your
 own `update`.** Nothing in `app/mod.rs` changes. If your view needs a message from another area (e.g. the lanes select a part
 the inspector shows), do not send it: put the effect in shared state (`ctx.selection`, `ctx.doc`; for the Build panes also the carry state in `BuildCtx::drag`) and every area
-sees it on its next `view`. If you really need to trigger another area's behaviour, return
-`Task::done(app::Message::Other(..))` from `update`.
+sees it on its next `view`. If you really need to trigger another area's behaviour or an app command, ask the app:
+
+```rust
+// bowshock-app-core/src/request.rs
+pub enum Request { Mode(Mode), Undo, ShowAnalysis(Analysis), ViewportFocus(PartId), PrefsOpen(PrefsSection), .. }  // one variant per target
+pub enum Action<M> { Own(M), Request(Request) }                      // a screen's task output
+```
+
+* From `update`, return `Task::done(Action::Request(Request::X))`; a task that finishes with the screen's own message is
+  `.map(Action::Own)`. A view that needs one emits its own `Message::Request(Request::X)`, and `update` answers
+  `Message::Request(r) => Task::done(Action::Request(r))`.
+* The router (`app/route.rs`) lifts a screen's actions with `lift(Message::X)` (`Own` -> the app's variant for that screen,
+  `Request` -> `Message::Request`) and routes `Message::Request(r)` first, as `request_message(r)`: exactly the `app::Message` the
+  request stands for. A new request is a variant in `request.rs` and one arm in `request_message`; a payload type must live in
+  app-core or below.
+* `build::view` emits `build::Message` (a pane's message); the app maps it to its own variants with `build_message`.
+
+Features: `test-support` (every library with test-only accessors, such as `Ctx::new` and `Ctx::select_parts`; the app enables it
+in its dev-dependencies) and `cfd` (each crate with CFD code; the binary's `cfd` forwards to all of them).
 
 `view` borrows `ctx` for the element's lifetime (`'a`), so it can hand out `&'a str` / `&'a [T]` slices of document data
 without cloning. Anything computed in `view` (a formatted `String`) is owned by the widget.
 
 ### Keyboard
 
-One place: `app::shortcut` (global: Esc, F5, F2, Delete, Ctrl/Cmd+Z/Shift+Z/Y/N/O/S/Shift+S/E/L) and then, for keys that no
+One place: `app::shortcut` (`app/message.rs`) (global: Esc, F5, F2, Delete, Ctrl/Cmd+Z/Shift+Z/Y/N/O/S/Shift+S/E/L) and then, for keys that no
 widget handled (`!captured`, so typing in a text field never triggers a shortcut), the active mode's areas are asked in order
 via `on_key`. Add your shortcut in your own `on_key`; return your own `Message`. Build asks: parts bin, viewport, lanes,
 inspector. Simulate and Analyze ask their one area. Modifier-free plain-character shortcuts must check
@@ -98,13 +153,15 @@ inspector. Simulate and Analyze ask their one area. Modifier-free plain-characte
 
 ## `Ctx`: the shared state
 
+(`bowshock-app-core/src/ctx.rs`.)
+
 ```rust
 pub struct Ctx {
     pub doc: Document,          // the open document: rocket(), edit*(), undo/redo, path, dirty, revision
     pub selection: Selection,   // None | Part(PartId) | Separation(stage)  (any part class: axial, radial group, internal)
-    pub in_hand: bool,          // a part is in hand (the carry state itself is `app::drag::Drags`, held beside `ctx` by the app and read by the Build screen through `BuildCtx` / `BuildRef`)
+    pub in_hand: bool,          // a part is in hand (the carry state itself is `bowshock_build::drag::Drags`, held beside `ctx` by the app and read by the Build screen through `BuildCtx` / `BuildRef`)
     pub physics: Physics,       // balance(), issues(), stages(), motors(), phase(), cfd_plan(stage), drag_table(rocket, stage) (`cfd` only)
-    pub units: UnitSystem,      // the display unit set: one unit per Family (Preferences > Units), kept in app/settings.rs (user config, not the rocket); format with crate::units::{with_unit, bare, readout, len, len_unit} (also re-exported by app::ui)
+    pub units: UnitSystem,      // the display unit set: one unit per Family (Preferences > Units), kept in app-core's `settings.rs` (user config, not the rocket); format with bowshock_ui::units::{with_unit, bare, readout, len, len_unit} (also re-exported by `bowshock_ui::ui`)
     pub cursor: Option<Point>,  // window coordinates, app-wide
     pub mode: Mode,             // Build | Simulate | Analyze
     pub dark: bool,             // ctx.tokens() gives the design tokens of the current theme
@@ -133,14 +190,14 @@ ctx.doc.seal();                                                      // end the 
   (`"resize:{id}"`), and call `ctx.doc.seal()` when the interaction ends (`viewport::Message::EditEnd` does it for handles; the
   app also seals on every mouse release). A run that ends exactly where it began leaves no step.
 * A drag that takes parts out of the rocket and puts them back uses `begin_drag(label)` / `drag_update(|r| ..)` /
-  `end_drag(commit)` through `app::drag` (`start_axial`, `start_radial`, `grab`, `finish_axial`, `finish_radial`, `cancel`). A
+  `end_drag(commit)` through `bowshock_build::drag` (`start_axial`, `start_radial`, `grab`, `finish_axial`, `finish_radial`, `cancel`). A
   cancelled drag restores the **whole** pre-drag rocket (materials, finishes, overrides, internals, motors in every
   configuration). Add new drag kinds (e.g. an internal part in the lanes) as a field of `Drags` plus a start/finish pair in
-  `app/drag.rs`.
+  `bowshock-build/src/drag.rs`.
 * Undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y), dirty flag, the file name and the dirty square in the top bar,
   New/Open/Save/Save As (`.bowshock` is binary: `BOWSHOCK` magic, a `u16` version, then deflated CBOR; `Rocket::to_bytes` /
-  `from_bytes`, layout and evolution rules in `bowshock-model/src/format.rs`) all live in `app/document.rs` and
-  `app/files.rs`. `Document::revision()` increases on every change including live drag updates, undo and redo; derived data
+  `from_bytes`, layout and evolution rules in `bowshock-model/src/format.rs`) all live in app-core's `document.rs` and
+  the binary's `app/files.rs`. `Document::revision()` increases on every change including live drag updates, undo and redo; derived data
   is stale when its revision differs.
 * Configurations are part of the rocket: switching, adding, renaming, deleting a configuration are `ctx.doc.edit(..)` calls
   (see `chrome/mod.rs`, `chrome/config_picker/`), so they undo. Editing one in place is the motor chooser's edit mode
@@ -154,11 +211,11 @@ ctx.doc.seal();                                                      // end the 
 stage `n` from the stage ahead (`Stage::index` of the stage below the joint, from 1; the lower stage separates). The joint is
 the rocket's own: `Rocket::separation_joints(n)` lists the eligible ones and `set_separation_joint(n, joint)` moves it (inspector
 select = one `Move separation` step; the diamond in the viewport and the line in Station Lanes drag it through
-`app::drag::{move_separation, finish_separation}`, the document's drag support, so Esc restores it). While a part is being
+`bowshock_build::drag::{move_separation, finish_separation}`, the document's drag support, so Esc restores it). While a part is being
 carried by a drag it is out of the rocket but
 stays selected.
 
-**Multi-selection** (`app/multi.rs`, on `app/selection_set.rs`'s `MultiSet<PartId>`; Simulate's flight selection uses `MultiSet<FlightId>`): `ctx.selection` stays one value, `Selection::Part(primary)`; the parts selected with it live
+**Multi-selection** (`Ctx::{toggle_part, select_one, selected_parts}`, on app-core's `selection_set.rs` `MultiSet<PartId>`; Simulate's flight selection uses `MultiSet<FlightId>`): `ctx.selection` stays one value, `Selection::Part(primary)`; the parts selected with it live
 in a private list tied to that primary, read with `ctx.selected_parts()` (primary first) / `ctx.is_multi()`. Shift-click and
 Cmd/Ctrl-click in the viewport (`viewport::Message::Toggle`) and in Station Lanes (`lanes::Message::Toggle`) call
 `ctx.toggle_part(id)`; a plain click calls `ctx.select_one(..)`; Esc (no drag open) or an empty click clears. Anything that sets
@@ -169,7 +226,7 @@ lanes bracket every selected bar, the inspector (`build/inspector/multi.rs`) sho
 `Dim`, material kind, finish, mass override; a mixed value is empty with a `—` placeholder, `UnitInput::mixed`) and a typed value
 sets every part as one undo step and Delete removes all of them as one step.
 
-## Status strip while dragging (`app/live.rs`)
+## Status strip while dragging (app-core `live.rs`)
 
 A handle drag, a lane move/resize, a carried part or a scrubbed field is *live* while the document's drag or merged-edit run is
 open (`Document::editing_live`, closed by the release). The balance before the first change is the baseline; each readout of the
@@ -188,7 +245,7 @@ as one `FinSet`, so a canted fin B makes a set of two and a set of one) all do. 
 parts; `rejoin_radial(part, group, Winner)` merges a free part back (group's or part's settings win). Documents without
 overrides serialise exactly as before (the list is skipped when empty), so there is no format-version bump.
 
-`ctx.symmetry` (`app/symmetry.rs`) is the view state the three surfaces share: `instance` (the clicked copy of the selected group,
+`ctx.symmetry` (app-core `symmetry.rs`) is the view state the three surfaces share: `instance` (the clicked copy of the selected group,
 set by a viewport click or the header letter; read with `copy_in(rocket, id)`) and `rejoin` (a free part and the group it is about
 to join; set by the inspector's *Rejoin group* or by dropping the part's bar on the group's bar in the lanes, answered in the
 inspector bar). Both are validated after every message. The inspector's symmetry UI is `build/inspector/symmetry.rs`
@@ -218,7 +275,7 @@ setting (`Phase::Full` or `Phase::UpperFrom(k)`), set from the status strip.
 
 With the `cfd` feature it also caches the CFD plan of every stage: `cfd_plan(stage)` and `drag_table(rocket, stage)` are rebuilt once when
 `(revision, phase, units)` changes (`Physics::sync(rocket, revision, units)`), so Simulate's `view` and Analyze (CFD plan
-status, the Dispersion drag tables) never build a vehicle or a `cfd::Plan` themselves.
+status, the Dispersion drag tables) never build a vehicle or a `cfd_plan::Plan` themselves.
 
 Motors are identified by `Motor::id` (`tc:<ThrustCurve motorId>` or `eng:<curve hash>`), and a configuration's `MotorRef`
 carries that id, so two curves with one designation stay two motors. Look motors up with `from_model::find_motor` (id first,
@@ -253,21 +310,21 @@ Handle edits (DirectEdit, Snapping): the model lists every part's handles (`Rock
 drives one drag as `Edit::Begin`, `Dim`/`Vertex`..., `End` (one undo step; `Cancel` restores). `BOWSHOCK_DRIVE_MODIFIERS`
 (`shift`, `alt`, `ctrl`) holds modifiers for drive scripts (`scripts/directedit-snap.drive`).
 
-## Runtime plumbing (`app/env.rs`, `app/worker.rs`, `app/dialogs.rs`, `widgets/modal.rs`)
+## Runtime plumbing (app-core `env.rs`, `worker.rs`, `dialogs.rs`; ui `widgets/modal.rs`)
 
 * `ctx.env` (`Env`) is the one place that reads `BOWSHOCK_*` variables and `$HOME` fallbacks (read once at launch;
   `Env::for_tests()` touches nothing on the host). It also carries `animate` and `freeze_flash`; nothing else holds global
   animation flags. Read config from `ctx.env`, never `std::env`.
-* `app::worker`: `offload` / `perform` run one closure on a thread; `spawn_stream` / `spawn_iter` return a `Task` plus a
+* `worker` (app-core): `offload` / `perform` run one closure on a thread; `spawn_stream` / `spawn_iter` return a `Task` plus a
   `StreamHandle` (serial, `request_cancel`, `abort`) for cancellable beat + worker streams (CFD solves, optimiser, scripted demo).
-* `app::dialogs` wraps every `rfd` file dialog (`pick_file`, `pick_files`, `save_file`, `pick_bytes`, `pick_named_text`);
+* `dialogs` (app-core) wraps every `rfd` file dialog (`pick_file`, `pick_files`, `save_file`, `pick_bytes`, `pick_named_text`);
   `save_file` honours `ctx.env.export_file` so headless runs skip the dialog. Screens never import `rfd`.
-* `widgets::modal::modal` is the one dimmed-scrim card (export, print, scale, unsaved changes); `widgets::modal::scrim` is the bare
+* `bowshock_ui::widgets::modal::modal` is the one dimmed-scrim card (export, print, scale, unsaved changes); `widgets::modal::scrim` is the bare
   scrim. `App::intercept_modals` (in `app/route.rs`) owns Enter/Escape while one is open.
 
 ## Chrome (top bar, status strip, config menu, motor chooser)
 
-`chrome::top_bar(ctx)` and `chrome::status_strip(&chrome_state, ctx)` return `Element<app::Message>`; menus and the chooser
+`chrome::top_bar(ctx)` and `chrome::status_strip(&chrome_state, ctx)` return `Element<chrome::Message>` (the app maps it); menus and the chooser
 are `chrome::State::overlay(ctx)`. The strip formats everything with `ctx.units`. Chrome-only state (open menu, rename
 buffer, chooser, what the chooser remembers between openings) is `chrome::State`; its messages are `chrome::Message`.
 
@@ -297,7 +354,7 @@ used lately).
 
 The data is a `bowshock_core::Field3` (`field3.rs`: grid nodes, per-cell `[rho, u, v, w, p]`, solid flags, the wall faces with Cp and
 skin friction, the symmetry the solved domain stands for). The solver world is x along the rocket, z up the lee side, the free stream
-towards +z at angle of attack; the scene's world is `(X, Y, Z) = (solver y, z, x)`, so the camera is `viewport::camera::Camera`.
+towards +z at angle of attack; the scene's world is `(X, Y, Z) = (solver y, z, x)`, so the camera is `bowshock_ui::camera::Camera`.
 The viewer has two modes; the toggle (`Side view | 3D`) is hidden for a field with one cell round the axis (the 2D solver's), which
 opens side-on.
 
@@ -319,7 +376,7 @@ opens side-on.
 of the same mesh (`Field3::mesh_id`) keeps the user's choices (sheets, station, plane, camera, a fitted range is refitted) and builds
 the picture again; a new mesh starts at the defaults. Measured in release on an RTX 3090 and this machine's CPU
 (`flow3_cost_at_solver_sizes`, `snapshot_cost_at_solver_sizes`,
-both `#[ignore]`: `cargo nextest run --release -p bowshock <name> --run-ignored only --no-capture`; the level 0 finned ANF case is real
+both `#[ignore]`: `cargo nextest run --release -p bowshock-analyze <name> --run-ignored only --no-capture`; the level 0 finned ANF case is real
 solver output, `field3_dump --case level0`; the 0.5 M and 2 M cases are synthetic bodies without fins, 7 - 17 k wall faces):
 
 | case | cells | `Prepared3::new` | whole meridian plane | cross-flow disc | frame (1280 x 720, 4x MSAA) | first frame, upload | `set_field` of a snapshot |
@@ -341,7 +398,7 @@ flight and as a finished table with two angles per Mach number; `scripts/flow-vi
 
 ## Tests and the drive harness
 
-Logic is tested on the types (document, physics, drag via `App::update`, picker). UI is exercised headless:
+Logic is tested on the types in each crate (`cargo test -p bowshock-<crate>`: document, physics, drag, picker); tests that need a whole `App` (`App::update`, the screens' view tests) are the binary's, in `app/tests/`. UI is exercised headless:
 
 ```
 cargo run -q -p bowshock -- drive [--example] <script> [out-dir]
@@ -354,7 +411,7 @@ modifiers, so click the top-bar buttons or use `--example`.
 
 ### Drive targets
 
-A script presses a *name*, not a pixel, wherever text cannot say what a thing is. `widgets/target.rs` is the one mechanism: a target
+A script presses a *name*, not a pixel, wherever text cannot say what a thing is. `bowshock-ui/src/widgets/target.rs` is the one mechanism: a target
 is a widget `Id` that the emulator finds the way it finds any widget (`click #id`), read only by the harness.
 
 * **Singleton**: wrap the widget with `target::mark(content, Id::new("shell-view"))` (or give a `container` the id). Current ones:

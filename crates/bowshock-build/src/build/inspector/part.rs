@@ -16,14 +16,15 @@ use super::drill::{Limit, Tool};
 use super::edit::{Field, Trigger};
 use super::form::{choose, text_row, value_row, with_tip, Form};
 use super::health;
-use bowshock_app_core::health::{delay_tip, Flight};
 use super::separation;
 use super::symmetry::{linked, Link};
 use super::{Message, State};
 use bowshock_app_core::checks::Id;
-use bowshock_ui::ui;
+use bowshock_app_core::health::{delay_tip, Flight};
+use bowshock_model::Anchor;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::button::{button, Weight};
@@ -32,7 +33,6 @@ use bowshock_ui::widgets::disclosure::{self, disclosure};
 use bowshock_ui::widgets::field::labeled;
 use bowshock_ui::widgets::glyph::Tone;
 use bowshock_ui::widgets::segmented::segmented_fill;
-use bowshock_model::Anchor;
 
 /// Everything the section builders read.
 pub struct Params<'a> {
