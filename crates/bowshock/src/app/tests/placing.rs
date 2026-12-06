@@ -5,7 +5,7 @@ use crate::app::Mode;
 use crate::viewport::assembly::{self, End};
 use crate::viewport::scene::GHOST;
 use crate::viewport::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
-use bowshock_model::InternalKind;
+use bowshock_model::{Dim, InternalKind};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
 
@@ -520,7 +520,11 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     let (plug, cap) = (find("E-bay bulkhead plug"), find("E-bay bulkhead cap"));
     // The plug is inside the coupler's end at its bore; the cap, at the coupler's outer diameter, is against the outside of that end.
     assert!(matches!(plug.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - 0.094).abs() < 1e-9), "{:?}", plug.kind);
-    assert!(matches!(cap.kind, InternalKind::Bulkhead { diameter: Some(d), thickness } if (d - 0.098).abs() < 1e-9 && (thickness - 0.0032).abs() < 1e-9), "{:?}", cap.kind);
+    assert!(
+        matches!(cap.kind, InternalKind::Bulkhead { diameter: Some(d), thickness } if (d - 0.098).abs() < 1e-9 && (thickness - 0.0032).abs() < 1e-9),
+        "{:?}",
+        cap.kind
+    );
     let (f, a) = r.part_span(plug.id).unwrap();
     assert!((a - ca).abs() < 1e-9 && (f - (ca - t)).abs() < 1e-9, "{f} {a}");
     let (f, a) = r.part_span(cap.id).unwrap();
@@ -540,4 +544,138 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     let cap2 = r.internals().iter().find(|p| p.display_name() == "E-bay bulkhead cap 2").unwrap();
     assert!((r.part_station(cap2.id).unwrap() - (cf - 0.0032)).abs() < 1e-9);
     assert_eq!(r.assembly(&r.instance_of(id).unwrap().assembly).unwrap().name, "E-bay bulkhead 2");
+}
+
+const BAND: PartKind = PartKind::BodyTube { length: parts_bin::items::BAY_BAND, diameter: 0.0762 };
+
+fn bay_row() -> parts_bin::RowId {
+    parts_bin::RowId::new(parts_bin::Category::Airframe, parts_bin::items::airframe_row(parts_bin::items::BAY_NAME))
+}
+
+#[test]
+fn an_avionics_bay_dropped_at_a_joint_is_a_band_a_centred_coupler_and_bulkheads_at_both_ends() {
+    use parts_bin::items;
+    let (mut app, [_, tube, _]) = app();
+    // Two more tubes: the bay goes between them, node 3 (the joint of the second tube and the third).
+    assert!(drag::place(&mut app.ctx, 2, TUBE));
+    assert!(drag::place(&mut app.ctx, 3, TUBE));
+    let joint = app.ctx.doc.rocket().stations()[3];
+    assert!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).is_none());
+    assert!(drag::place_bay(&mut app.ctx, 3, BAND));
+    let r = app.ctx.doc.rocket();
+    let band = r.parts()[3].clone();
+    // 25.4 mm long at the drop, matched to the 100 mm airframe, named.
+    assert!((band.kind.length() - 0.0254).abs() < 1e-12 && (band.kind.fore_diameter() - 0.1).abs() < 1e-12);
+    assert!((r.stations()[3] - joint).abs() < 1e-12);
+    assert_eq!(band.display_name(), "Switch band");
+    let coupler = r.internals().iter().find(|p| p.display_name() == "Avionics bay coupler").expect("a coupler").clone();
+    // Centred on the band, a body diameter (0.1) of shoulder each side, as wide as the airframe's bore.
+    let (cf, ca) = r.part_span(coupler.id).unwrap();
+    assert!((cf - (joint - 0.1)).abs() < 1e-9 && (ca - (joint + 0.0254 + 0.1)).abs() < 1e-9, "{cf} {ca}");
+    assert!(matches!(coupler.kind, InternalKind::Coupler { length, .. } if (length - 0.2254).abs() < 1e-9));
+    let bore = r.parts()[2].inner_diameter_at(0.0);
+    assert!((r.resolved(coupler.id).unwrap().outer_diameter - bore).abs() < 1e-9);
+    // A plug and a cap at both ends of the coupler.
+    let named = |n: &str| r.internals().iter().filter(|p| p.display_name().starts_with(n)).count();
+    assert_eq!((named("E-bay bulkhead plug"), named("E-bay bulkhead cap")), (2, 2));
+    // The band and its coupler are one assembly, selected.
+    let instance = r.instance_of(band.id).expect("grouped");
+    assert_eq!(r.instance_of(coupler.id).map(|i| i.id), Some(instance.id));
+    assert_eq!(r.assembly(&instance.assembly).unwrap().name, "Avionics bay");
+    assert_eq!(app.ctx.selection, Selection::Part(band.id));
+    // A second one is numbered.
+    let _ = (tube, items::BAY_NAME);
+    assert!(drag::place_bay(&mut app.ctx, 1, BAND));
+    let r = app.ctx.doc.rocket();
+    assert!(r.assemblies().iter().any(|d| d.name == "Avionics bay 2"));
+    assert!(r.parts().iter().any(|p| p.display_name() == "Switch band 2"));
+}
+
+#[test]
+fn an_avionics_bay_at_the_end_of_the_stack_works_and_a_click_selects_it() {
+    use parts_bin::items;
+    let (mut app, _) = app();
+    let n = app.ctx.doc.rocket().parts().len();
+    app.ctx.selection = Selection::None;
+    let id = items::attach_axial(&mut app.ctx, items::BAY_NAME, BAND).expect("placed");
+    let r = app.ctx.doc.rocket();
+    assert_eq!(r.parts().len(), n + 1);
+    assert_eq!(r.parts().last().unwrap().id, id);
+    assert!(r.instance_of(id).is_some());
+    assert_eq!(app.ctx.selection, Selection::Part(id));
+    // The coupler's aft end is behind the rocket's end: no bulkhead there, one at the fore end.
+    let plugs = r.internals().iter().filter(|p| p.display_name().starts_with("E-bay bulkhead plug")).count();
+    assert_eq!(plugs, 1);
+}
+
+#[test]
+fn the_avionics_bay_needs_a_body_tube() {
+    let mut app = App::new();
+    // An empty rocket has nowhere to put it at all.
+    assert!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).is_some());
+    drag::place(&mut app.ctx, 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    assert_eq!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).as_deref(), Some(parts_bin::items::BAY_NEEDS_TUBE));
+}
+
+fn nose_app(shape: NoseShape) -> (App, [PartId; 2]) {
+    let mut app = App::new();
+    drag::place(&mut app.ctx, 0, PartKind::NoseCone { shape, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::place(&mut app.ctx, 1, TUBE);
+    app.after_update();
+    let ids = [0, 1].map(|i| app.ctx.doc.rocket().parts()[i].id);
+    (app, ids)
+}
+
+fn tube_coupler() -> (&'static str, InternalKind) {
+    parts_bin::airframe_items()
+        .into_iter()
+        .find_map(|i| match i {
+            parts_bin::items::Item::Internal(n, k) if n == parts_bin::items::COUPLER_NAME => Some((n, k)),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_coupler_at_the_nose_joint_reaches_a_body_diameter_into_the_tube_and_as_deep_into_the_nose_as_its_bore_allows() {
+    for shape in [NoseShape::TangentOgive, NoseShape::Conical] {
+        let (mut app, [nose, tube]) = nose_app(shape);
+        // A thin-walled nose, so its bore at the base is wider than the coupler.
+        app.ctx.doc.edit("Wall", |r| r.set_dim(nose, Dim::Wall, 0.0005));
+        app.ctx.selection = Selection::Part(tube);
+        let (name, kind) = tube_coupler();
+        let id = parts_bin::items::attach_internal(&mut app.ctx, name, kind).unwrap();
+        let r = app.ctx.doc.rocket();
+        let outer = r.resolved(id).unwrap().outer_diameter;
+        let n = r.part(nose).unwrap();
+        // Where the nose's bore is as wide as the coupler, measured from the nose's base: the coupler stops 2 mm short of it.
+        let (fore, aft) = r.part_span(id).unwrap();
+        let joint = 0.2;
+        let reach = joint - fore;
+        assert!((aft - (joint + 0.1)).abs() < 1e-9, "{shape:?}: tube side {}", aft - joint);
+        assert!((n.inner_diameter_at(joint - reach - 0.002) - outer).abs() < 1e-6, "{shape:?}: {reach}");
+        assert!(matches!(r.internal(id).unwrap().kind, InternalKind::Coupler { length, .. } if (length - (0.1 + reach)).abs() < 1e-9));
+        assert!(reach > 0.0 && reach < 0.2);
+    }
+}
+
+#[test]
+fn a_coupler_at_a_tube_tube_joint_keeps_its_default_length() {
+    let (mut app, [_, _, _]) = app();
+    assert!(drag::place(&mut app.ctx, 2, TUBE));
+    let second = app.ctx.doc.rocket().parts()[2].id;
+    app.ctx.selection = Selection::Part(second);
+    let (name, kind) = tube_coupler();
+    let id = parts_bin::items::attach_internal(&mut app.ctx, name, kind).unwrap();
+    assert!(matches!(app.ctx.doc.rocket().internal(id).unwrap().kind, InternalKind::Coupler { length, .. } if (length - 0.1524).abs() < 1e-12));
+}
+
+#[test]
+fn a_coupler_at_a_shouldered_noses_joint_is_left_at_its_length() {
+    let (mut app, [nose, tube]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Shoulder", |r| r.set_dim(nose, Dim::ShoulderLength, 0.03));
+    app.ctx.selection = Selection::Part(tube);
+    let (name, kind) = tube_coupler();
+    let id = parts_bin::items::attach_internal(&mut app.ctx, name, kind).unwrap();
+    assert!(matches!(app.ctx.doc.rocket().internal(id).unwrap().kind, InternalKind::Coupler { length, .. } if (length - 0.1524).abs() < 1e-12));
 }

@@ -142,6 +142,15 @@ fn canopy(width: f32) -> Sil {
     Sil { fills: vec![unit(&dome)], lines, dashed: vec![] }
 }
 
+/// The silhouette of the avionics bay: the switch band, with the outline of the coupler that runs through it.
+pub fn bay_outline() -> Sil {
+    Sil {
+        fills: vec![unit(&rect(0.4, 0.05, 0.6, 0.95))],
+        lines: vec![],
+        dashed: vec![unit(&[(0.05, 0.25), (0.95, 0.25), (0.95, 0.75), (0.05, 0.75), (0.05, 0.25)])],
+    }
+}
+
 /// The silhouette of an internal part.
 pub fn internal_outline(kind: &InternalKind) -> Sil {
     match kind {

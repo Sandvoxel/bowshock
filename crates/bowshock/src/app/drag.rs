@@ -16,6 +16,7 @@ use bowshock_model::{
 
 use super::{Ctx, Selection};
 use crate::app::ui;
+use crate::build::parts_bin::items;
 use crate::units::UnitSystem;
 use crate::viewport::assembly::{body_of, land_carried, restore_motors, Drag, Origin};
 use crate::viewport::pick::{Pick, SurfaceTarget};
@@ -255,11 +256,19 @@ fn select_added(ctx: &mut Ctx, before: &[PartId]) {
 
 /// Puts `kind` into `rocket` at attach node `index` (matched to its neighbours). With `origin` the part comes back exactly as
 /// it was (material, finish, overrides), only with the matched geometry. Returns the matched kind when it was placed.
-fn insert_part(rocket: &mut Rocket, index: usize, kind: &PartKind, origin: Option<&Part>) -> Option<PartKind> {
+fn insert_part(rocket: &mut Rocket, index: usize, kind: &PartKind, origin: Option<&Part>, bay: bool) -> Option<PartKind> {
     let matched = rocket.matched(index, kind);
     let placed = match origin {
         Some(part) => rocket.restore(index, Part { kind: matched.clone(), ..part.clone() }).is_ok(),
-        None => rocket.insert(index, kind.clone()).map(|id| number_new(rocket, id)).is_ok(),
+        None => rocket
+            .insert(index, kind.clone())
+            .map(|id| {
+                number_new(rocket, id);
+                if bay {
+                    items::make_avionics_bay(rocket, id);
+                }
+            })
+            .is_ok(),
     };
     placed.then_some(matched)
 }
@@ -287,8 +296,22 @@ fn matched_notice(asked: &PartKind, matched: &PartKind, units: UnitSystem) -> Op
 
 /// Inserts `kind` at attach node `index` as one undo step (a click on a bin row). A new part also frames the rocket.
 pub fn place(ctx: &mut Ctx, index: usize, kind: PartKind) -> bool {
-    let name = kind.name();
-    let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_part(r, index, &kind, None));
+    place_as(ctx, index, kind, false)
+}
+
+/// [`place`] for the avionics bay: the switch band `kind` with its coupler and bulkheads ([`items::make_avionics_bay`]), selected.
+pub fn place_bay(ctx: &mut Ctx, index: usize, kind: PartKind) -> bool {
+    let before = ctx.doc.rocket().ids();
+    let placed = place_as(ctx, index, kind, true);
+    if placed {
+        select_added(ctx, &before);
+    }
+    placed
+}
+
+fn place_as(ctx: &mut Ctx, index: usize, kind: PartKind, bay: bool) -> bool {
+    let name = if bay { items::BAY_NAME } else { kind.name() };
+    let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_part(r, index, &kind, None, bay));
     if let Some(matched) = &placed {
         if let Some(message) = matched_notice(&kind, matched, ctx.units) {
             ctx.notify(message);
@@ -446,7 +469,7 @@ pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
     let before = ctx.doc.rocket().ids();
     // Over a tube's side the part lands there as a pod (the part, with what stands on and in it, ids kept if it came from the
     // rocket).
-    if let (true, None, None, Some(t)) = (drop, drag.snap, drag.pod_snap, drag.surface) {
+    if let (true, None, None, Some(t), false) = (drop, drag.snap, drag.pod_snap, drag.surface, drag.name == items::BAY_NAME) {
         let landed = ctx.doc.drag_update(|r| land_on_surface(r, &drag, base.as_ref(), t));
         if let Some(part) = landed {
             ctx.selection = Selection::Part(part);
@@ -557,6 +580,17 @@ pub fn finish_internal(ctx: &mut Ctx, drop: bool) {
         if added.is_some() {
             ctx.select_one(added);
         }
+        // A coupler at the joint of a shouldered nose keeps its set length.
+        let shouldered = added.is_some_and(|id| {
+            let r = ctx.doc.rocket();
+            drag.name == items::COUPLER_NAME
+                && r.part(r.internal(id).map_or(id, |p| p.parent)).is_some()
+                && r.parts().first().is_some_and(|n| n.shoulder_aft.length > 0.0 && matches!(n.kind, PartKind::NoseCone { .. }))
+                && r.part_span(id).zip(r.stations().get(1)).is_some_and(|((f, a), &j)| f < j - 1e-9 && a > j + 1e-9)
+        });
+        if shouldered {
+            ctx.notify(items::NOSE_SHOULDERED);
+        }
     }
     ctx.doc.end_drag(placed);
 }
@@ -588,12 +622,16 @@ fn land_on_node(r: &mut Rocket, drag: &Drag, node: usize, base: Option<&Rocket>)
     match &drag.origin {
         // The parts it carried go back on it, wherever it landed (the ghost shows the same: see `land_carried`).
         Some(origin) => land_carried(r, node, &drag.kind, origin, base),
-        None => insert_part(r, node, &drag.kind, None),
+        None => insert_part(r, node, &drag.kind, None, drag.name == items::BAY_NAME),
     }
 }
 
 /// Lands the carried axial part on node `node` of pod `pod`'s stack; the matched kind.
 fn land_in_pod(r: &mut Rocket, drag: &Drag, pod: PartId, node: usize) -> Option<PartKind> {
+    // The avionics bay goes in the core stack only.
+    if drag.name == items::BAY_NAME {
+        return None;
+    }
     let matched = insert_in_pod(r, pod, node, &drag.kind, drag.origin.as_ref().map(|o| &o.part));
     if let (Some(_), Some(origin)) = (&matched, &drag.origin) {
         r.restore_radials(origin.radials.clone());
@@ -635,6 +673,9 @@ fn land_internal(r: &mut Rocket, drag: &InternalDrag, t: InternalTarget, base: O
                     crate::build::parts_bin::items::make_ebay(r, id);
                 }
                 number_new(r, id);
+                if drag.name == items::COUPLER_NAME {
+                    items::fit_coupler_to_nose(r, id);
+                }
                 true
             }
             Err(_) => false,

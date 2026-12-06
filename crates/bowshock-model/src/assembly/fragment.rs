@@ -217,7 +217,8 @@ impl Fragment {
             }
         }
         for i in &self.internals {
-            if !finite(i.offset) || !finite(i.kind.extent()) {
+            // A coupler or a motor mount may hang out of the front of its part, so an offset may be negative.
+            if !i.offset.is_finite() || !finite(i.kind.extent()) {
                 return bad(format!("internal part {} has a negative or non-finite size", i.id));
             }
             if !host_or(i.parent, &in_parts) {

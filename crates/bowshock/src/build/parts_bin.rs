@@ -283,6 +283,9 @@ impl State {
                         "Nothing in the stack to attach it to".into()
                     });
                 }
+                if *name == items::BAY_NAME && !items::has_body_tube(rocket) {
+                    return Some(items::BAY_NEEDS_TUBE.into());
+                }
                 (*name == "Payload bay" && !rocket.internals().iter().any(|i| matches!(i.kind, InternalKind::Coupler { .. })))
                     .then(|| "Payload bay needs a coupler above it".into())
             }
@@ -328,7 +331,7 @@ impl State {
     /// Adds `item` by a click. Returns whether something was added.
     fn click(&mut self, item: Item, ctx: &mut Ctx) -> bool {
         match item {
-            Item::Axial(_, kind) => items::attach_axial(ctx, sized(&kind, self.sizing(ctx))).is_some(),
+            Item::Axial(name, kind) => items::attach_axial(ctx, name, sized(&kind, self.sizing(ctx))).is_some(),
             Item::Radial(name, kind) => items::attach_radial(ctx, name, kind).is_some(),
             Item::Internal(name, kind) => items::attach_internal(ctx, name, kind).is_some(),
             Item::Preset(i) => self.presets[i].preset.clone().apply(ctx).is_some(),
@@ -505,9 +508,10 @@ impl State {
         let rocket = ctx.doc.rocket();
         let reason = self.unavailable(item, ctx);
         let (size, sil, deletable) = match item {
-            Item::Axial(_, kind) => {
+            Item::Axial(name, kind) => {
                 let kind = sized(kind, self.sizing(ctx));
-                (size_label(&kind, ctx.units), rows::Sil::fill(rows::axial_outline(&kind)), None)
+                let sil = if *name == items::BAY_NAME { rows::bay_outline() } else { rows::Sil::fill(rows::axial_outline(&kind)) };
+                (size_label(&kind, ctx.units), sil, None)
             }
             Item::Radial(_, kind) => (radial_size_label(kind, ctx.units), rows::Sil::fill(rows::radial_outline(kind)), None),
             Item::Internal(_, kind) => {

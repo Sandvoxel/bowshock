@@ -50,6 +50,7 @@ pub fn axial_catalogue() -> Vec<(&'static str, PartKind)> {
         ("Transition", PartKind::Transition { length: 0.0762, fore_diameter: 0.0762, aft_diameter: 0.054 }),
         ("Boattail", PartKind::Transition { length: 0.050, fore_diameter: 0.0762, aft_diameter: 0.060 }),
         ("Payload bay", PartKind::BodyTube { length: 0.250, diameter: 0.0762 }),
+        (BAY_NAME, PartKind::BodyTube { length: BAY_BAND, diameter: 0.0762 }),
     ]
 }
 
@@ -59,7 +60,7 @@ pub fn axial_catalogue() -> Vec<(&'static str, PartKind)> {
 pub fn airframe_items() -> Vec<Item> {
     let mut items: Vec<Item> = axial_catalogue().into_iter().map(|(n, k)| Item::Axial(n, k)).collect();
     let at = items.iter().position(|i| matches!(i, Item::Axial("Boattail", _))).unwrap_or(items.len());
-    items.insert(at, Item::Internal("Tube coupler", coupler()));
+    items.insert(at, Item::Internal(COUPLER_NAME, coupler()));
     items.push(Item::Radial(POD_NAME, RadialKind::Pod { gap: 0.0, body: PodBody::standard(0.0762, 0.6) }));
     items
 }
@@ -121,9 +122,16 @@ pub fn ebay_landing(rocket: &Rocket, extent: f64, z: f64) -> Option<(PartId, f64
 fn ebay_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
     let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| matches!(p.kind, InternalKind::Coupler { .. })));
     let free = |fore: f64| {
-        !rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead { .. }) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
+        !rocket
+            .internals()
+            .iter()
+            .any(|p| matches!(p.kind, InternalKind::Bulkhead { .. }) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
     };
-    let ends: Vec<f64> = couplers(rocket).filter(|&(id, ..)| selected.is_none_or(|s| s == id)).flat_map(|(_, fore, aft)| [fore, aft - extent]).filter(|&f| ebay_place(rocket, f, extent).is_some()).collect();
+    let ends: Vec<f64> = couplers(rocket)
+        .filter(|&(id, ..)| selected.is_none_or(|s| s == id))
+        .flat_map(|(_, fore, aft)| [fore, aft - extent])
+        .filter(|&f| ebay_place(rocket, f, extent).is_some())
+        .collect();
     let fore = ends.iter().copied().find(|&f| free(f))?;
     ebay_place(rocket, fore, extent)
 }
@@ -135,7 +143,8 @@ const EBAY_CAP: f64 = 0.0032;
 /// coupler's bore, and a cap of the coupler's outer diameter against the outside of that end, the two grouped as one assembly
 /// ("E-bay bulkhead", numbered when there is one already) so they move, copy and delete together.
 pub fn make_ebay(rocket: &mut Rocket, id: PartId) {
-    let Some((InternalKind::Bulkhead { thickness, .. }, parent, offset, anchor)) = rocket.internal(id).map(|p| (p.kind.clone(), p.parent, p.offset, p.anchor)) else {
+    let Some((InternalKind::Bulkhead { thickness, .. }, parent, offset, anchor)) = rocket.internal(id).map(|p| (p.kind.clone(), p.parent, p.offset, p.anchor))
+    else {
         return;
     };
     let Some((fore, aft)) = rocket.part_span(id) else { return };
@@ -156,6 +165,120 @@ pub fn make_ebay(rocket: &mut Rocket, id: PartId) {
     }
     // Grouping is a convenience: if the two cannot be grouped (a cap across a joint), they stay as the plug and the cap.
     let _ = rocket.group(&[id, cap], &format!("{EBAY_NAME}{suffix}"));
+}
+
+/// The bin's name for the avionics bay: a switch band, the coupler through it and the stepped bulkheads at the coupler's ends, in one drop.
+pub const BAY_NAME: &str = "Avionics bay";
+
+/// Why an avionics bay cannot be placed in `rocket`, if it cannot.
+pub const BAY_NEEDS_TUBE: &str = "Needs a body tube to size from";
+
+/// Length of the switch band of an avionics bay, metres (one inch).
+pub const BAY_BAND: f64 = 0.0254;
+
+/// Whether `rocket` has a body tube to size an avionics bay from.
+pub fn has_body_tube(rocket: &Rocket) -> bool {
+    rocket.parts().iter().any(|p| matches!(p.kind, PartKind::BodyTube { .. }))
+}
+
+/// Makes the switch band `band` just placed (a body tube of [`BAY_BAND`] length, already matched to its neighbours) an avionics
+/// bay: a coupler centred on it, as long as the band plus a body diameter each side and as wide as the band's bore, and an E-bay
+/// bulkhead ([`make_ebay`]) at each end of the coupler that lies inside the airframe behind a nose cone. The band with its
+/// coupler is one assembly, "Avionics bay" (numbered when there is one already); each bulkhead pair is its own "E-bay bulkhead"
+/// assembly, because a bulkhead stands in the tube beside the band and an assembly holds only what its airframe parts carry.
+pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
+    let Some((length, diameter)) = rocket.part(band).map(|p| (p.kind.length(), p.kind.fore_diameter())) else { return };
+    let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: length + 2.0 * diameter };
+    let Ok(coupler) = rocket.attach_internal(band, 0.0, kind) else { return };
+    // The coupler reaches one body diameter in front of the band (a new coupler starts straddling the band's nearer end).
+    let _ = rocket.move_internal(coupler, band, -diameter);
+    rocket.set_name(band, Some("Switch band".into()));
+    rocket.set_name(coupler, Some("Avionics bay coupler".into()));
+    drag::number_new(rocket, band);
+    drag::number_new(rocket, coupler);
+    let total = rocket.stations().last().copied().unwrap_or(0.0);
+    let t = 0.00635;
+    for at_fore in [true, false] {
+        let Some((c_fore, c_aft)) = rocket.part_span(coupler) else { return };
+        let fore = if at_fore { c_fore } else { c_aft - t };
+        // An end behind the rocket's own end holds nothing.
+        if fore < -1e-9 || fore + t > total + 1e-9 {
+            continue;
+        }
+        let Some((parent, offset)) = ebay_place(rocket, fore, t) else { continue };
+        if let Ok(id) = rocket.attach_internal(parent, offset, InternalKind::Bulkhead { diameter: None, thickness: t }) {
+            make_ebay(rocket, id);
+        }
+    }
+    let taken = rocket.assemblies().iter().filter(|d| d.name.starts_with(BAY_NAME)).count();
+    let suffix = if taken == 0 { String::new() } else { format!(" {}", taken + 1) };
+    let _ = rocket.group(&[band], &format!("{BAY_NAME}{suffix}"));
+}
+
+/// The bin's name for the plain tube coupler.
+pub const COUPLER_NAME: &str = "Tube coupler";
+
+/// How far short of where a nose cone's bore narrows to a coupler's outer diameter a coupler at the nose joint stops, metres.
+const NOSE_CLEARANCE: f64 = 0.002;
+
+/// What [`fit_coupler_to_nose`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoseJoint {
+    /// The coupler is not at the joint between a nose cone and the body tube behind it: left alone.
+    Elsewhere,
+    /// The coupler was sized to reach into the nose.
+    Fitted,
+    /// The nose cone has a shoulder, which already joins it to the tube: the coupler was left as it was.
+    Shouldered,
+}
+
+/// Why a coupler at a shouldered nose cone's joint is not sized to the nose.
+pub const NOSE_SHOULDERED: &str = "The nose cone's shoulder already joins it to the tube; coupler left at its set length";
+
+/// A new coupler `id` that straddles the joint between the nose cone and the body tube behind it is sized for that joint: one body
+/// diameter into the tube, and into the nose as deep as the nose's bore (the outer profile less its wall) still takes the coupler's
+/// outer diameter, less [`NOSE_CLEARANCE`]. It is held by the tube. Couplers anywhere else, and a nose with a shoulder, are left alone.
+pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
+    let Some(InternalKind::Coupler { outer_diameter, thickness, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return NoseJoint::Elsewhere };
+    let parent = rocket.internal(id).map_or(id, |p| p.parent);
+    let (Some(nose), Some(tube)) = (rocket.parts().first().cloned(), rocket.parts().get(1).cloned()) else { return NoseJoint::Elsewhere };
+    if !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) || (parent != nose.id && parent != tube.id) {
+        return NoseJoint::Elsewhere;
+    }
+    let (Some((fore, aft)), Some(&joint)) = (rocket.part_span(id), rocket.stations().get(1)) else { return NoseJoint::Elsewhere };
+    if fore > joint - 1e-9 || aft < joint + 1e-9 || ((fore + aft) / 2.0 - joint).abs() > 1e-6 {
+        return NoseJoint::Elsewhere;
+    }
+    if nose.shoulder_aft.length > 0.0 {
+        return NoseJoint::Shouldered;
+    }
+    let outer = outer_diameter.unwrap_or_else(|| tube.inner_diameter_at(0.0));
+    let length = nose.kind.length();
+    // Where the nose's bore, which widens toward its base, is as wide as the coupler.
+    let reach = if nose.inner_diameter_at(length) < outer {
+        0.0
+    } else {
+        let (mut lo, mut hi) = (0.0, length);
+        if nose.inner_diameter_at(0.0) >= outer {
+            hi = 0.0;
+        } else {
+            for _ in 0..48 {
+                let mid = (lo + hi) / 2.0;
+                if nose.inner_diameter_at(mid) < outer {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+        }
+        length - hi
+    };
+    let into_tube = tube.kind.fore_diameter();
+    // Held by the tube, a coupler may hang out of it by 90 % of its own length.
+    let into_nose = (reach - NOSE_CLEARANCE).clamp(0.0, 8.9 * into_tube);
+    rocket.set_internal_kind(id, InternalKind::Coupler { outer_diameter, thickness, length: into_tube + into_nose });
+    let _ = rocket.move_internal(id, tube.id, -into_nose);
+    NoseJoint::Fitted
 }
 
 fn coupler() -> InternalKind {
@@ -338,7 +461,18 @@ pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<
     let host = host_for(rocket, ctx.selection, zone_of(&kind))?;
     let kind = fitted(&kind, host_inner(rocket, host)?);
     let offset = default_offset(rocket, host, &kind);
-    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
+    let mut joint = NoseJoint::Elsewhere;
+    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| {
+        r.attach_internal(host, offset, kind).ok().inspect(|&id| {
+            drag::number_new(r, id);
+            if name == COUPLER_NAME {
+                joint = fit_coupler_to_nose(r, id);
+            }
+        })
+    })?;
+    if joint == NoseJoint::Shouldered {
+        ctx.notify(NOSE_SHOULDERED);
+    }
     ctx.selection = Selection::Part(id);
     Some(id)
 }
@@ -402,11 +536,15 @@ pub fn click_target(rocket: &Rocket, selection: Selection, kind: &PartKind) -> O
     })
 }
 
-/// Adds axial part `kind` by a click and selects it. Returns its id.
-pub fn attach_axial(ctx: &mut Ctx, kind: PartKind) -> Option<PartId> {
-    let target = click_target(ctx.doc.rocket(), ctx.selection, &kind)?;
+/// Adds axial part `name` of `kind` by a click and selects it. Returns its id. The avionics bay ([`BAY_NAME`]) goes in the core
+/// stack only, as its whole self (see [`make_avionics_bay`]).
+pub fn attach_axial(ctx: &mut Ctx, name: &str, kind: PartKind) -> Option<PartId> {
+    let bay = name == BAY_NAME;
+    let target =
+        if bay { click_node(ctx.doc.rocket(), ctx.selection, &kind).map(ClickTarget::Core) } else { click_target(ctx.doc.rocket(), ctx.selection, &kind) }?;
     let before = ctx.doc.rocket().ids();
     let placed = match target {
+        ClickTarget::Core(node) if bay => drag::place_bay(ctx, node, kind),
         ClickTarget::Core(node) => drag::place(ctx, node, kind),
         ClickTarget::Pod(pod, node) => drag::place_in_pod(ctx, pod, node, kind),
     };
@@ -414,7 +552,8 @@ pub fn attach_axial(ctx: &mut Ctx, kind: PartKind) -> Option<PartId> {
         return None;
     }
     let id = ctx.doc.rocket().ids().into_iter().find(|id| !before.contains(id))?;
-    ctx.selection = Selection::Part(id);
+    // A part of an assembly (the bay's band) selects the whole of it.
+    ctx.select_one(Some(id));
     Some(id)
 }
 
@@ -498,7 +637,8 @@ mod tests {
             .collect();
         let coupler = names.iter().position(|n| *n == "Tube coupler").unwrap();
         assert_eq!(names[coupler + 1], "Boattail");
-        assert_eq!(names[names.len() - 2], "Payload bay");
+        assert_eq!(names[names.len() - 3], "Payload bay");
+        assert_eq!(names[names.len() - 2], BAY_NAME);
         assert_eq!(names.last(), Some(&POD_NAME));
     }
 }
