@@ -3,3 +3,5 @@
 # rebuilt the whole 106k-line crate in ~40 s; with this, ~3 s). Same effect as `CARGO_INCREMENTAL=1`.
 [build]
 incremental = true
+# Parallel rustc front end (nightly): type checking and the other whole-crate passes of the big app crates run on up to 8 threads.
+rustflags = ["-Zthreads=8"]
