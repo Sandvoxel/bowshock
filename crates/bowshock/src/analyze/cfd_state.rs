@@ -12,7 +12,8 @@ use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_sim::from_model::Phase;
 use iced::Task;
 
-use super::{cfd, compute, flow_view, openrocket, solve, solve_demo, Analysis, Comparison, Message, Method, State};
+use super::{cfd, flow_view, openrocket, solve, solve_demo, Analysis, Comparison, Message, Method, State};
+use crate::app::aero;
 use crate::app::{worker, Action, Ctx};
 
 /// What the CFD table method hands the refresh: the table the plots draw, the tables Dispersion flies on, and whether the method has
@@ -150,10 +151,10 @@ impl State {
         self.cfd.fields.retain_for(self.cfd.table.as_deref(), geometry);
         let force = std::mem::take(&mut self.cfd.force);
         let refine = std::mem::take(&mut self.cfd.refine);
-        let (Ok(plan), Some(nodes)) = (self.cfd.plan.as_ref(), cfd::nodes(self.cond.mach)) else {
+        let (Ok(plan), Some(nodes)) = (self.cfd.plan.as_ref(), crate::app::cfd_plan::nodes(self.cond.mach)) else {
             return Task::none();
         };
-        let key = Some(cfd::table_key(plan.geometry, self.cond.altitude, &nodes));
+        let key = Some(crate::app::cfd_plan::table_key(plan.geometry, self.cond.altitude, &nodes));
         if self.cfd.stopped.as_ref().is_some_and(|s| s.key != key) {
             self.cfd.stopped = None;
         }
@@ -180,9 +181,9 @@ impl State {
             compute: ctx.compute.clone(),
             cpu_only: ctx.local_solver == crate::app::settings::LocalSolver::Cpu,
             // the draft grid solves the drag alone (its angles are not worth their time, DESIGN3D item 57): the stability stays on Extended until the coarse solve brings the 3D angles
-            stability: if self.cfd.angles && grid != CfdGrid::Draft { cfd::lift_nodes(self.cond.mach).unwrap_or_default() } else { Vec::new() },
+            stability: if self.cfd.angles && grid != CfdGrid::Draft { crate::app::cfd_plan::lift_nodes(self.cond.mach).unwrap_or_default() } else { Vec::new() },
             // opt-in (DESIGN3D item 58): the stack's motor burns and the power-on part is asked for, so the table also has the base flow with the jet in it; not solved by default
-            power_on: if cfd::power_on_requested() && plan.motor.is_some() && grid != CfdGrid::Draft { cfd::power_on_nodes(&nodes) } else { Vec::new() },
+            power_on: if crate::app::cfd_plan::power_on_requested() && plan.motor.is_some() && grid != CfdGrid::Draft { crate::app::cfd_plan::power_on_nodes(&nodes) } else { Vec::new() },
         });
         let tracker = solve::Tracker::new(job.units());
         let script = self.cfd.demo.pop_front().map(|demo| solve_demo::events(demo, &job));
@@ -260,7 +261,7 @@ impl State {
                         // the draft table is on screen: the next refresh starts the solve that replaces it
                         Some(next) => {
                             self.cfd.refine = Some(next);
-                            ctx.notify(cfd::draft_ready(&brief));
+                            ctx.notify(crate::app::cfd_wording::draft_ready(&brief));
                         }
                         None => ctx.notify(brief),
                     }
@@ -280,17 +281,17 @@ impl State {
                     Some(table) => {
                         ctx.notify(format!("Cancelled after {how_far}"));
                         let (grid, altitude) = (solving.grid, solving.altitude.unwrap_or_default());
-                        let keep_label = cfd::keep_label(&table);
+                        let keep_label = crate::app::cfd_wording::keep_label(&table);
                         let fields = std::mem::take(&mut solving.fields);
                         self.cfd.stopped = Some(Stopped { key, tracker: solving.tracker, table: Some(table), seconds, grid, altitude, keep_label, fields });
                     }
-                    None if refining => ctx.notify(cfd::refine_cancelled()),
+                    None if refining => ctx.notify(crate::app::cfd_wording::refine_cancelled()),
                     None => ctx.notify("CFD solve cancelled"),
                 }
             }
             // the draft solve failed (the draft grid is the less robust one): the coarse solve it was a first look for goes ahead on its own
             Err(e) if solving.then.is_some() => {
-                ctx.notify(cfd::draft_failed(&e));
+                ctx.notify(crate::app::cfd_wording::draft_failed(&e));
                 self.cfd.refine = solving.then;
             }
             Err(e) => {
@@ -316,7 +317,7 @@ impl State {
     pub(super) fn keep_stopped(&mut self, ctx: &mut Ctx) {
         let Some(stopped) = self.cfd.stopped.take() else { return };
         let Some(table) = stopped.table else { return };
-        let toast = cfd::kept_text(&table);
+        let toast = crate::app::cfd_wording::kept_text(&table);
         self.cfd.store_fields(&table, stopped.fields);
         if ctx.doc.store_cfd_table(table) {
             ctx.notify(toast);
@@ -383,7 +384,7 @@ pub(super) fn is_cfd_message(message: &Message) -> bool {
 /// The CFD table method's state: the document mapped for the solver, the table stored for it, and the solve in progress.
 pub(crate) struct Cfd {
     /// The geometry as the solver takes it, or why it cannot.
-    pub(crate) plan: Arc<Result<cfd::Plan, String>>,
+    pub(crate) plan: Arc<Result<crate::app::cfd_plan::Plan, String>>,
     /// How the stored table relates to the rocket and the conditions on screen.
     pub(crate) status: cfd::Status,
     /// The table stored with the document for the stack on show.
@@ -435,7 +436,7 @@ impl Cfd {
             table: None,
             fields: cfd::FieldStore::default(),
             solving: None,
-            angles: compute::restricted_range().is_none(),
+            angles: aero::restricted_range().is_none(),
             stopped: None,
             summary: None,
             failed: None,

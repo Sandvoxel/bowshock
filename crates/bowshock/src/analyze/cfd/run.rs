@@ -1,9 +1,9 @@
 use super::fields::FieldRef;
 use super::fresh::{now, Status};
-use super::plan::{lift_key, nodes, table_key, Plan, DRAG_SIZING_MACH_FLOOR, DRAG_TOLERANCE, LIFT_ALPHAS, SHARED_GRID, SOLVER_CEILING, WARM_START};
+use crate::app::cfd_plan::{lift_key, nodes, table_key, Plan, DRAG_SIZING_MACH_FLOOR, DRAG_TOLERANCE, LIFT_ALPHAS, SHARED_GRID, SOLVER_CEILING, WARM_START};
 use super::remote::{self, Failed};
 use super::share::{self, Lost, Stop};
-use super::wording;
+use crate::app::cfd_wording;
 use crate::analyze::solve::{Iteration, MachineInfo, MachineState, Outcome, PointDone, Slot, Tracker};
 use crate::app::settings::{Compute, Where};
 use bowshock_core as solver;
@@ -99,16 +99,16 @@ pub fn reduce_lift(raw: &[solver::PolarPoint], requested: usize, notes: &mut Vec
     for p in raw {
         match lift_point(p) {
             Some(l) => points.push(l),
-            None => notes.push(wording::angle_left_out(p.mach, p.alpha_deg)),
+            None => notes.push(cfd_wording::angle_left_out(p.mach, p.alpha_deg)),
         }
     }
     let mut machs: Vec<f64> = points.iter().map(|p| p.mach).collect();
     machs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     if machs.len() < 2 && requested >= 2 {
-        return Err(wording::angles_few().to_string());
+        return Err(cfd_wording::angles_few().to_string());
     }
     if points.is_empty() {
-        return Err(wording::angles_none().to_string());
+        return Err(cfd_wording::angles_none().to_string());
     }
     Ok(points)
 }
@@ -430,10 +430,10 @@ pub fn partial_table(job: &Job, tracker: &Tracker, seconds: f64) -> Option<CfdTa
     let (lift_points, lift_kept, half) = tracker.stability_kept();
     let mut stability = None;
     if job.stability.is_empty() {
-        notes.push(wording::stopped_early(attempted, job.nodes.len(), None));
+        notes.push(cfd_wording::stopped_early(attempted, job.nodes.len(), None));
     } else {
-        notes.push(wording::stopped_early(attempted, job.nodes.len(), Some((lift_kept, job.stability.len()))));
-        notes.extend(half.map(wording::half_angle_note));
+        notes.push(cfd_wording::stopped_early(attempted, job.nodes.len(), Some((lift_kept, job.stability.len()))));
+        notes.extend(half.map(cfd_wording::half_angle_note));
         if lift_kept > 0 {
             stability = Some(CfdLiftTable {
                 key: lift_key(job.plan.geometry, &job.stability[..lift_kept]),
@@ -906,7 +906,7 @@ pub(super) fn solve_sized(
                     match node.point {
                         Some(point) => {
                             if let Some(r) = point.restart {
-                                tally.notes.push(wording::restart_note(point.mach, &r));
+                                tally.notes.push(cfd_wording::restart_note(point.mach, &r));
                             }
                             tally.points.push(point);
                         }
@@ -917,7 +917,7 @@ pub(super) fn solve_sized(
             Node::Lift(node) => raw.extend(node.points.iter().cloned()),
             Node::Power(node) => match node.point {
                 Some(point) => power.push(point),
-                None => tally.notes.push(wording::power_on_left_out(node.mach)),
+                None => tally.notes.push(cfd_wording::power_on_left_out(node.mach)),
             },
         }
     }
@@ -935,7 +935,7 @@ pub(super) fn solve_sized(
         match reduce_lift(&raw, job.stability.len(), &mut stability_notes) {
             Ok(points) => Some(points),
             Err(why) => {
-                stability_notes.push(wording::stability_left_out(&why));
+                stability_notes.push(cfd_wording::stability_left_out(&why));
                 None
             }
         }
@@ -959,10 +959,10 @@ pub(super) fn solve_sized(
     if let (false, Some(jet)) = (job.power_on.is_empty(), job.plan.jet()) {
         power.sort_by(|a, b| a.mach.total_cmp(&b.mach));
         if power.is_empty() {
-            table.notes.push(wording::power_on_none().to_string());
+            table.notes.push(cfd_wording::power_on_none().to_string());
         } else {
             let ratios: Vec<(f64, f64)> = power.iter().map(|p| (p.mach, p.base)).collect();
-            table.notes.push(wording::power_on_note(&jet, &ratios));
+            table.notes.push(cfd_wording::power_on_note(&jet, &ratios));
             table.power_on = Some(Box::new(CfdPowerOn { jet, solved_at: now(), solve_seconds: seconds, points: power, notes: Vec::new() }));
         }
     }

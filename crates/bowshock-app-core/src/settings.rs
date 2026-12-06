@@ -303,7 +303,7 @@ pub struct Settings {
     /// draws. On by default.
     pub terrain: bool,
     /// Preferences > Checks: the warnings and verdicts that are off and the thresholds that were changed.
-    pub checks: super::checks::Checks,
+    pub checks: crate::checks::Checks,
 }
 
 impl Default for Settings {
@@ -317,7 +317,7 @@ impl Default for Settings {
             experimental_cfd: false,
             satellite_imagery: true,
             terrain: true,
-            checks: super::checks::Checks::default(),
+            checks: crate::checks::Checks::default(),
         }
     }
 }
@@ -334,7 +334,7 @@ impl Settings {
         let experimental_cfd = stored.experimental_cfd.as_ref().and_then(|v| v.as_bool()) == Some(true);
         let satellite_imagery = stored.imagery.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let terrain = stored.terrain.as_ref().and_then(|v| v.as_bool()) != Some(false);
-        let checks = stored.checks.as_ref().map(super::checks::Checks::from_json).unwrap_or_default();
+        let checks = stored.checks.as_ref().map(crate::checks::Checks::from_json).unwrap_or_default();
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -370,7 +370,7 @@ impl Settings {
     }
 }
 
-impl super::Ctx {
+impl crate::Ctx {
     /// The settings as the context holds them now.
     pub fn settings(&self) -> Settings {
         Settings {
@@ -387,7 +387,7 @@ impl super::Ctx {
     }
 
     /// Loads `settings` into the context (at start-up).
-    pub(super) fn apply_settings(&mut self, settings: Settings) {
+    pub fn apply_settings(&mut self, settings: Settings) {
         self.units = settings.units;
         self.compute = settings.compute;
         self.dark = settings.dark;
@@ -446,22 +446,19 @@ impl super::Ctx {
 
     /// Switches checks on and off and sets their thresholds (Preferences > Checks): the health list is judged afresh, and the choice
     /// is kept.
-    pub fn set_checks(&mut self, checks: super::checks::Checks) {
+    pub fn set_checks(&mut self, checks: crate::checks::Checks) {
         self.set_checks_unsaved(checks);
         self.save_settings();
     }
 
-    fn set_checks_unsaved(&mut self, checks: super::checks::Checks) {
+    fn set_checks_unsaved(&mut self, checks: crate::checks::Checks) {
         self.physics.set_checks(&checks);
         self.checks = checks;
     }
 
-    /// Chooses how parts are placed (Preferences > Editor): `true` to click to place, `false` to drag and drop. A part in hand
-    /// when it changes is put back, so one gesture never ends under the other's rules.
+    /// Chooses how parts are placed (Preferences > Editor): `true` to click to place, `false` to drag and drop. The app puts a part
+    /// in hand back before it changes, so one gesture never ends under the other's rules.
     pub fn set_click_to_place(&mut self, click: bool) {
-        if self.click_to_place != click {
-            super::drag::cancel(self);
-        }
         self.click_to_place = click;
         self.save_settings();
     }
@@ -492,7 +489,7 @@ mod tests {
 
     #[test]
     fn the_checks_survive_a_restart() {
-        use super::super::checks::{Checks, Id};
+        use crate::checks::{Checks, Id};
         let file = temp("checks.json");
         let mut checks = Checks::default();
         checks.set_on(Id::NoNose, false);
@@ -665,7 +662,7 @@ mod tests {
         std::fs::write(&file, r#"{"units":{"length":"in"}}"#).unwrap();
         assert!(!Settings::load(Some(&file)).click_to_place);
         // The context keeps it and writes it with everything else.
-        let mut ctx = crate::app::Ctx::new();
+        let mut ctx = crate::Ctx::new();
         ctx.settings_file = Some(file.clone());
         ctx.set_click_to_place(true);
         assert!(Settings::load(Some(&file)).click_to_place && ctx.settings().click_to_place);

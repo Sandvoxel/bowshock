@@ -58,6 +58,7 @@ mod solids;
 pub mod surface;
 mod toolbar;
 
+use crate::build::{BuildCtx, BuildRef};
 use std::f32::consts::FRAC_PI_2;
 use std::fmt;
 use std::sync::Arc;
@@ -82,8 +83,6 @@ pub use bowshock_ui::camera::Camera;
 pub use capture::Capture;
 pub use mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
 pub use solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
-
-pub mod flash;
 
 /// Logical size of the ViewCube canvas.
 pub const CUBE_SIZE: f32 = 112.0;
@@ -434,7 +433,7 @@ impl View {
     /// While an axial part is carried, decides its snap again when the view has changed under a cursor that has not moved (an orbit
     /// or zoom with the part held in click to place, a camera animation, a window resize): the overlay only decides on events, and
     /// the camera moving is not one it sees. The app calls this before [`View::sync`].
-    pub fn resnap(&mut self, ctx: &mut Ctx) {
+    pub fn resnap(&mut self, ctx: &mut BuildCtx<'_>) {
         let Some(drag) = ctx.drag.axial.as_ref() else {
             self.snapped = None;
             return;
@@ -462,7 +461,7 @@ impl View {
 
     /// Rebuilds the mesh if the document, selection, hover, cutaway or a drag ghost changed since it was built. The app calls
     /// this after every message.
-    pub fn sync(&mut self, ctx: &Ctx) {
+    pub fn sync(&mut self, ctx: BuildRef<'_>) {
         // An internal part carried in from the bin opens the airframe: X-ray while it is carried, the view it was before after.
         match (ctx.drag.internal.as_ref().is_some_and(|d| d.origin.is_none()), self.drag_inside) {
             (true, None) => {
@@ -488,7 +487,7 @@ impl View {
     /// the viewport: refit gently (the usual animated fit) if the user has not panned or zoomed since the last fit, else leave
     /// their view alone and raise [`View::stray`] so the hint bar offers `F fit`. Never mid-drag (the ghost and the handle edits
     /// change the mesh every move, and a refit would fight the hand) and never in a focus (which crops on purpose).
-    fn reframe(&mut self, ctx: &Ctx) {
+    fn reframe(&mut self, ctx: BuildRef<'_>) {
         if ctx.drag.active() || ctx.doc.editing_live() {
             return;
         }
@@ -508,7 +507,7 @@ impl View {
     }
 
     /// Rebuilds the mesh if the document, selection, hover, cutaway or a drag ghost changed since it was built.
-    fn rebuild_mesh(&mut self, ctx: &Ctx) {
+    fn rebuild_mesh(&mut self, ctx: BuildRef<'_>) {
         let selected = ctx.selection.part();
         let also: Vec<PartId> = ctx.selected_parts().into_iter().skip(1).collect();
         let flash = ctx.flash_levels();
@@ -591,8 +590,8 @@ impl View {
 
     /// What is held in the air, if anything, for the mesh key: an axial, radial or internal part carried over no target, while the
     /// cursor is over the viewport.
-    fn free_key(&self, ctx: &Ctx) -> Option<FreeKey> {
-        let cursor = self.local_cursor(ctx)?;
+    fn free_key(&self, ctx: BuildRef<'_>) -> Option<FreeKey> {
+        let cursor = self.local_cursor(ctx.core)?;
         let what = if let Some(carry) = &ctx.drag.instance {
             let (axial, radial, internal) = (ctx.drag.axial.as_ref(), ctx.drag.radial.as_ref(), ctx.drag.internal.as_ref());
             let open = match (axial, radial, internal) {
@@ -620,16 +619,16 @@ impl View {
     /// picked up off the rocket; `bin` is the stand-in for one from the bin); a radial group is `count` copies round an axis through
     /// the pose, on the body they would most plausibly go on (the selected part's radius, else the widest in the rocket); an
     /// internal part is itself, sized for the selected body part's bore else the widest.
-    fn free_marks<'a>(&self, ctx: &'a Ctx, key: &FreeKey, bin: Option<&'a assembly::Origin>) -> Option<Free<'a>> {
+    fn free_marks<'a>(&self, ctx: BuildRef<'a>, key: &FreeKey, bin: Option<&'a assembly::Origin>) -> Option<Free<'a>> {
         let cursor = Point::new(key.cursor.0 as f32, key.cursor.1 as f32);
-        let rocket = ctx.doc.rocket();
+        let rocket = ctx.core.doc.rocket();
         let selected = ctx.selection.part();
         match &key.what {
             FreeWhat::Axial(..) => {
                 let d = ctx.drag.axial.as_ref()?;
                 let origin = d.origin.as_ref().or(bin)?;
                 let pose = assembly::free_pose(&self.camera, self.size, cursor, d.kind.length(), d.hold)?;
-                Some(Free { what: FreeKind::Axial(Carried { origin, base: ctx.doc.drag_base() }), at: pose.fore })
+                Some(Free { what: FreeKind::Axial(Carried { origin, base: ctx.core.doc.drag_base() }), at: pose.fore })
             }
             FreeWhat::Instance(identity, hold) => {
                 let def = rocket.assembly(identity)?;
@@ -656,7 +655,7 @@ impl View {
     }
 
     /// Handles a message: camera and toolbar changes stay here; edits go to the document and drags to `app::drag`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+    pub fn update(&mut self, message: Message, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
         match message {
             Message::Projection(p) => {
                 self.focus = None;
@@ -1002,7 +1001,7 @@ impl View {
     }
 
     /// The key hints on show: what a direct edit asked for, else what the drag or selection in progress allows.
-    pub(crate) fn hints(&self, ctx: &Ctx) -> Vec<(&'static str, &'static str)> {
+    pub(crate) fn hints(&self, ctx: BuildRef<'_>) -> Vec<(&'static str, &'static str)> {
         // A part held with no button down is put down by a click: that is all the hint says, whatever started the carry.
         if ctx.click_to_place && ctx.drag.in_hand() {
             let mut hints = vec![("", "Click to place · Esc to put back")];
@@ -1078,9 +1077,9 @@ impl View {
     }
 
     /// The viewport pane: sheet, model, the overlay of the interaction in progress, the markers, the ViewCube and the HUD.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, ctx: BuildRef<'a>) -> Element<'a, Message> {
         let tokens = ctx.tokens();
-        let rocket = ctx.doc.rocket();
+        let rocket = ctx.core.doc.rocket();
         let camera = self.camera;
         let snap_step = self.snap_step;
         // While a part is dragged an assembly overlay owns the viewport; otherwise the manipulation overlay does (the exploded
@@ -1195,9 +1194,9 @@ impl View {
                 rocket,
                 camera,
                 mesh: &self.mesh,
-                balance: ctx.shown().now.map(|b| (b.cg, b.cp, b.margin_cal)),
-                ghost: ctx.shown().committed.map(|b| (b.cg, b.cp)),
-                stages: ctx.physics.stages(),
+                balance: ctx.core.shown().now.map(|b| (b.cg, b.cp, b.margin_cal)),
+                ghost: ctx.core.shown().committed.map(|b| (b.cg, b.cp)),
+                stages: ctx.core.physics.stages(),
                 motors,
                 selection: ctx.selection,
                 inside: self.inside,

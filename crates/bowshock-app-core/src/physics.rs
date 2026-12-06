@@ -13,8 +13,8 @@ use bowshock_model::{ConfigId, MotorMount, Rocket, Stage};
 use bowshock_motors::{Motor, MotorDb, FILE_ID_PREFIX};
 use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning};
 
-use super::checks::Checks;
-use crate::build::inspector::health::{self, Flight};
+use crate::checks::Checks;
+use crate::health::{self, Flight};
 use bowshock_ui::widgets::gauge::GaugeState;
 
 /// Mach number of the builder's balance readout.
@@ -23,7 +23,7 @@ pub const BALANCE_MACH: f64 = 0.3;
 /// Where the user's own motors live: the `.eng` and `.rse` files they loaded, the thrust curves stored in imported OpenRocket files (kept as `.eng`) and the ThrustCurve.org downloads (`<motorId>.motor`).
 /// `$BOWSHOCK_MOTORS_DIR`, else `~/.config/bowshock/motors/`.
 pub fn user_motors_dir() -> Option<PathBuf> {
-    super::env::default_motors_dir()
+    crate::env::default_motors_dir()
 }
 
 /// Where a motor in the database came from.
@@ -191,12 +191,12 @@ pub struct Physics {
     /// The document revision and phase the cache was computed for.
     computed_for: Option<(u64, Phase)>,
     #[cfg(feature = "cfd")]
-    /// Whether the flight flies the solved jet's effect on the base where the CFD table has it (opt-in, DESIGN3D item 58: [`crate::analyze::cfd::power_on_requested`] at start-up);
+    /// Whether the flight flies the solved jet's effect on the base where the CFD table has it (opt-in, DESIGN3D item 58: [`crate::cfd_plan::power_on_requested`] at start-up);
     /// off, it keeps the build-up's exit-area correction of the motor-on base.
-    pub(crate) solved_jet: bool,
+    pub solved_jet: bool,
     /// The CFD plan of the stack from each stage (index `k` is model stage `k + 1`).
     #[cfg(feature = "cfd")]
-    cfd_plans: Vec<Result<crate::analyze::cfd::Plan, String>>,
+    cfd_plans: Vec<Result<crate::cfd_plan::Plan, String>>,
     /// The units `cfd_plans` was made in.
     #[cfg(feature = "cfd")]
     cfd_units: Option<bowshock_ui::units::UnitSystem>,
@@ -235,7 +235,7 @@ impl Physics {
     }
 
     /// The cache with the user's motors from `env.motors_dir` added to the bundled database.
-    pub fn from_env(env: &super::env::Env) -> Self {
+    pub fn from_env(env: &crate::env::Env) -> Self {
         Physics::with_motors_dir(env.motors_dir.clone())
     }
 
@@ -248,7 +248,7 @@ impl Physics {
             phase: Phase::Full,
             computed_for: None,
             #[cfg(feature = "cfd")]
-            solved_jet: crate::analyze::cfd::power_on_requested(),
+            solved_jet: crate::cfd_plan::power_on_requested(),
             #[cfg(feature = "cfd")]
             cfd_plans: Vec::new(),
             #[cfg(feature = "cfd")]
@@ -377,7 +377,7 @@ impl Physics {
             self.cfd_plans = (1..=self.stages.len().max(1))
                 .map(|stage| {
                     let phase = if stage <= 1 { Phase::Full } else { Phase::UpperFrom(stage) };
-                    from_model::vehicle(rocket, &self.motors, phase).map_err(|e| e.to_string()).and_then(|v| crate::analyze::cfd::plan(rocket, &v, units))
+                    from_model::vehicle(rocket, &self.motors, phase).map_err(|e| e.to_string()).and_then(|v| crate::cfd_plan::plan(rocket, &v, units))
                 })
                 .collect();
             self.cfd_units = Some(units);
@@ -387,7 +387,7 @@ impl Physics {
 
     #[cfg(feature = "cfd")]
     /// The CFD plan of the stack from model stage `stage` (1 is the whole rocket), cached per revision and units.
-    pub fn cfd_plan(&self, stage: usize) -> Option<&Result<crate::analyze::cfd::Plan, String>> {
+    pub fn cfd_plan(&self, stage: usize) -> Option<&Result<crate::cfd_plan::Plan, String>> {
         self.cfd_plans.get(stage.checked_sub(1)?)
     }
 
@@ -465,13 +465,13 @@ impl Physics {
     }
 
     /// The same with the motors burned out (casings only).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn burnout(&self) -> Option<&Balance> {
         self.burnout.as_ref().ok()
     }
 
     /// Why there is no balance (an empty rocket, a motor that is not in the database).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn error(&self) -> Option<&BridgeError> {
         self.liftoff.as_ref().err()
     }
@@ -624,7 +624,7 @@ mod tests {
     #[test]
     fn an_unstable_margin_is_an_issue() {
         let mut physics = Physics::new();
-        let mut rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let mut rocket = Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
         physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
         rocket.remove_radial(fins);
@@ -634,7 +634,7 @@ mod tests {
     }
 
     fn example() -> Rocket {
-        Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap()
+        Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap()
     }
 
     /// The example with its motor's delay set to 14 s, far from the flight's burnout-to-apogee time (the shipped example fires at 8 s).
@@ -652,7 +652,7 @@ mod tests {
     /// A check that is off is not among the issues, whether the health list or the flight raised it.
     #[test]
     fn a_disabled_check_is_not_an_issue() {
-        use crate::app::checks::{Checks, Id};
+        use crate::checks::{Checks, Id};
         let units = bowshock_ui::units::UnitSystem::MM_G_S;
         let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
@@ -690,7 +690,7 @@ mod tests {
     /// not under a minimum of 50.
     #[test]
     fn a_changed_threshold_changes_the_verdict() {
-        use crate::app::checks::{Checks, Id};
+        use crate::checks::{Checks, Id};
         let units = bowshock_ui::units::UnitSystem::MM_G_S;
         let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
@@ -709,7 +709,7 @@ mod tests {
     /// The checks that make a flight impossible stay on whatever the settings say.
     #[test]
     fn locked_checks_stay_among_the_issues() {
-        use crate::app::checks::{Checks, Id};
+        use crate::checks::{Checks, Id};
         let (mut physics, rocket) = (Physics::new(), finned());
         let mut checks = Checks::default();
         for id in Id::ALL {
@@ -825,7 +825,7 @@ mod tests {
     #[test]
     fn embedded_curves_are_user_motors_kept_as_eng_files_that_keep_their_id() {
         let store = temp_dir("embedded");
-        let env = crate::app::env::Env { motors_dir: Some(store.clone()), ..crate::app::env::Env::for_tests() };
+        let env = crate::env::Env { motors_dir: Some(store.clone()), ..crate::env::Env::for_tests() };
         let mut physics = Physics::from_env(&env);
         let curve = bowshock_motors::parse_rse(RSE).unwrap().remove(0);
         let j33n = curve.renamed("J33N", "AeroTech");

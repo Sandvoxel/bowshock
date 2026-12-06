@@ -8,9 +8,7 @@
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
-#[cfg(feature = "cfd")]
-use super::cfd;
-use super::compute::{Analysis, Data, Output, Run};
+use crate::app::aero::{Analysis, Data, Output, Run};
 use super::overlay::{Field, Overlay};
 use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
 use bowshock_ui::units::{Quantity, Unit, UnitSystem};
@@ -84,7 +82,7 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
                 continue;
             }
             let from_3d = out.lift_3d() && matches!(panel.title.as_str(), "Static margin" | "CP and CG" | "Normal force CN");
-            let source = if from_3d { cfd::PANEL_FROM_3D } else { cfd::PANEL_FROM_EXTENDED };
+            let source = if from_3d { crate::app::cfd_wording::PANEL_FROM_3D } else { crate::app::cfd_wording::PANEL_FROM_EXTENDED };
             if panel.value_unit.is_none() && !panel.unit.is_empty() && !panel.unit.contains(' ') {
                 panel.value_unit = Some(panel.unit.clone());
             }
@@ -140,7 +138,7 @@ fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
 #[cfg(feature = "cfd")]
 fn label3d(out: &Output, label: &str) -> String {
     if out.lift_3d() {
-        format!("{label}{}", cfd::LIFT_LABEL)
+        format!("{label}{}", crate::app::cfd_wording::LIFT_LABEL)
     } else {
         label.to_string()
     }
@@ -455,7 +453,7 @@ fn dispersion(out: &Output, units: UnitSystem) -> (PlotGroup, GroundTrack) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::compute::{compute, jobs, Conditions, Method, Request};
+    use crate::app::aero::{compute, jobs, Conditions, Method, Request};
     use super::super::overlay::Sample;
     use super::*;
     use bowshock_model::Rocket;

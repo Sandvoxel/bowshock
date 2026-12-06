@@ -81,7 +81,8 @@ use bowshock_ui::widgets::plot::{zoom_crumbs, PanelAction, PlotGroup, PlotMessag
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
 use bowshock_model::{FlightDef, PlotLayout, PlotView as SavedView, PlotX, Rocket, StabilityBands};
-use flight::{Flight, FlightId, MotorChoice, Run, Spec, Times};
+use crate::app::flight::{FlightId, MotorChoice, Spec};
+use flight::{Flight, Run, Times};
 use layout::{Preset, Side};
 use picker::{Mode, Picker};
 use plots::Entry;
@@ -992,7 +993,7 @@ impl State {
         let revision = self.stamp(ctx, &spec);
         let (terrain, flat_ground) = self.terrain_for(ctx, &spec);
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return Task::none() };
-        let (mut input, delay) = match flight::prepare(ctx, &spec) {
+        let (mut input, delay) = match crate::app::flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
                 flight.error = Some(message);
@@ -1079,11 +1080,11 @@ impl State {
             Message::OpenDispersion => {
                 return Task::batch([
                     Task::done(Action::Request(Request::Mode(AppMode::Analyze))),
-                    Task::done(Action::Request(Request::ShowAnalysis(crate::analyze::Analysis::Dispersion))),
+                    Task::done(Action::Request(Request::ShowAnalysis(crate::app::aero::Analysis::Dispersion))),
                 ]);
             }
             Message::OpenDelay => {
-                let Some(mount) = flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
+                let Some(mount) = crate::app::flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
                 return Task::batch([
                     Task::done(Action::Request(Request::ChromeSelectIssue(Some(mount.id), None))),
                     Task::done(Action::Request(Request::InspectorRevealMotor)),

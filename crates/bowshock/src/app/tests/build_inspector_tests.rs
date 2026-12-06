@@ -19,7 +19,7 @@ impl Fx {
     }
 
     fn send(&mut self, message: Message) {
-        let _ = self.state.update(message, self.app.ctx_mut());
+        let _ = self.state.update(message, &mut self.app.build_ctx());
         self.app.sync();
     }
 
@@ -275,7 +275,7 @@ fn the_delay_tip_is_the_flights_burnout_to_apogee_and_use_sets_the_nearest_liste
     let mount = fx.internal(|p| p.kind.is_motor_mount());
     fx.select(mount);
     let motors = fx.app.ctx().physics.motors();
-    let flight = crate::build::inspector::health::fly(fx.rocket(), motors).expect("the example flies");
+    let flight = crate::app::health::fly(fx.rocket(), motors).expect("the example flies");
     // The Simulate screen's number: the summary of the same default flight.
     let input = bowshock_sim::from_model::sim_input(fx.rocket(), motors, bowshock_sim::from_model::Phase::Full, bowshock_sim::Launch::default()).unwrap();
     let sim = bowshock_sim::simulate(&input).summary;
@@ -285,7 +285,7 @@ fn the_delay_tip_is_the_flights_burnout_to_apogee_and_use_sets_the_nearest_liste
     let delays = motors.find(&designation).unwrap().delays.clone();
     assert!(!delays.is_empty());
     let nearest = delays.iter().copied().min_by(|a, b| (a - sim.optimum_delay).abs().total_cmp(&(b - sim.optimum_delay).abs())).unwrap();
-    let tip = crate::build::inspector::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays), &Default::default());
+    let tip = crate::app::health::delay_tip(sim.optimum_delay, 0.0, Some(&delays), &Default::default());
     assert_eq!(tip.nearest, Some(nearest));
     fx.send(Message::Edit(Field::EjectionDelay, 0.0, false));
     fx.send(Message::UseDelay(nearest));
@@ -302,8 +302,8 @@ fn the_example_h128w_carries_thrustcurves_delays_and_the_tip_offers_8_s() {
     let motors = fx.app.ctx().physics.motors();
     let delays = &motors.find("H128W").unwrap().delays;
     assert!(delays.contains(&8.0), "{delays:?}");
-    let optimum = crate::build::inspector::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
-    assert_eq!(crate::build::inspector::health::delay_tip(optimum, 14.0, Some(delays), &Default::default()).nearest, Some(8.0), "optimum {optimum}");
+    let optimum = crate::app::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
+    assert_eq!(crate::app::health::delay_tip(optimum, 14.0, Some(delays), &Default::default()).nearest, Some(8.0), "optimum {optimum}");
 }
 
 #[test]
@@ -350,13 +350,13 @@ fn apply_drills_to_the_cut_nearest_the_flights_optimum() {
     let mount = fx.internal(|p| p.kind.is_motor_mount());
     fx.select(mount);
     let motors = fx.app.ctx().physics.motors();
-    let optimum = crate::build::inspector::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
+    let optimum = crate::app::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
     let motor = bowshock_sim::from_model::find_motor(motors, fx.rocket().active_configuration().slot(mount).unwrap().motor.as_ref().unwrap()).unwrap();
     let tool = crate::build::inspector::drill::Tool::of(motor, Some(14.0)).unwrap();
     let suggestion = tool.suggest(optimum);
     assert!(tool.off(suggestion.fires).is_some(), "the suggestion is a stop of the tool");
     // Never more than half a second late unless the tool cannot go shorter.
-    assert!(suggestion.early >= -crate::build::inspector::health::DELAY_OK - 1e-9 || suggestion.fires == tool.shortest(), "{suggestion:?}");
+    assert!(suggestion.early >= -crate::app::checks::DELAY_OK - 1e-9 || suggestion.fires == tool.shortest(), "{suggestion:?}");
     fx.send(Message::Drill(14.0, suggestion.fires));
     let slot = fx.rocket().active_configuration().slot(mount).unwrap().clone();
     assert_eq!((slot.delay, slot.drilled()), (suggestion.fires, Some(14.0 - suggestion.fires).filter(|d| *d > 0.0)));
@@ -693,7 +693,7 @@ fn the_recovery_rows_edit_the_plan_one_undo_step_each() {
 }
 
 /// The rows' parameters for part `id` of the fixture's rocket, with `flight` (if any).
-fn params<'a>(fx: &'a Fx, id: PartId, flight: Option<std::rc::Rc<crate::build::inspector::health::Flight>>) -> part::Params<'a> {
+fn params<'a>(fx: &'a Fx, id: PartId, flight: Option<std::rc::Rc<crate::app::health::Flight>>) -> part::Params<'a> {
     let form = crate::build::inspector::form::Form { ctx: fx.app.ctx(), limit: None, first: None };
     part::Params { form, state: &fx.state, rocket: fx.rocket(), id, flight, link: None, copy: 0 }
 }
@@ -844,7 +844,7 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
     let id = add_charge(&mut fx);
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
     // Sealed: the trapped air adds to the load.
-    let sealed = crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
+    let sealed = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
     let before = sealed.joints.iter().find(|j| j.aft == tube).expect("the joint opens").load;
     assert!(!fx.rocket().charge(id).unwrap().vented);
     // The suggestion from the charge's own row is the tube's stored vent, one undo step.
@@ -853,12 +853,12 @@ fn the_charge_inspector_edits_the_bays_vent_and_the_flight_load_follows() {
     assert_eq!(fx.rocket().vent(tube), Some(Vent { count, diameter: None }));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Apply suggested vent holes"));
     assert!(fx.rocket().charge(id).unwrap().vented);
-    let vented = crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
+    let vented = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("flies");
     let after = vented.joints.iter().find(|j| j.aft == tube).unwrap().load;
     assert!(before.trapped_air > 0.0 && after.trapped_air < before.trapped_air, "{} -> {}", before.trapped_air, after.trapped_air);
     // More holes bleed more: the bay's over-pressure falls with the count.
     let bay_peak =
-        |fx: &Fx| crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+        |fx: &Fx| crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let few = bay_peak(&fx);
     fx.send(Message::Vent(tube, VentEdit::Count(12), false));
     assert!(bay_peak(&fx) <= few);
@@ -877,7 +877,7 @@ fn the_flight_asks_the_pins_of_each_joint_that_opens_and_the_charge_rows_say_so(
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let tube = fx.rocket().parts()[1].id;
-    let flight = std::rc::Rc::new(crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies"));
+    let flight = std::rc::Rc::new(crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies"));
     let report = flight.joints.iter().find(|j| j.aft == tube).expect("the nose joint opens in the flight");
     assert!(report.open_at > 1.0, "it opens at the top, not on the pad: {}", report.open_at);
     assert!(report.load.peak >= 0.0 && report.load.peak.is_finite() && report.load.drag.is_finite());
@@ -917,7 +917,7 @@ fn the_fit_sets_the_friction_hold_and_the_leak_and_the_hold_is_typed_over_per_jo
     // The fit changes the bay's over-pressure in the flight: a looser fit bleeds more.
     let tube = fx.rocket().charge(id).unwrap().compartment.part;
     let peak =
-        |fx: &Fx| crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
+        |fx: &Fx| crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).unwrap().joints.iter().find(|j| j.aft == tube).unwrap().bay.unwrap().peak;
     let slack = peak(&fx);
     fx.send(Message::Charge(id, ChargeEdit::Fit(JointFit::Tight), false));
     assert!(peak(&fx) > slack, "a tight fit leaks less than a loose one");
@@ -929,7 +929,7 @@ fn a_low_flight_gets_the_friction_fit_recommendation_and_a_high_load_still_gets_
     let id = add_charge(&mut fx);
     let tube = fx.rocket().parts()[1].id;
     let system = fx.app.ctx().units;
-    let flight = crate::build::inspector::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies");
+    let flight = crate::app::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies");
     let report = flight.joints.iter().find(|j| j.aft == tube).expect("the nose joint opens in the flight");
     let e = fx.rocket().charge(id).unwrap();
     let check = e.pin_check(report.load.peak);

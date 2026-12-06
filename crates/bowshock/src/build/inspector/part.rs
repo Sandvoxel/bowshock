@@ -15,7 +15,8 @@ use iced::{Element, Fill, Widget};
 use super::drill::{Limit, Tool};
 use super::edit::{Field, Trigger};
 use super::form::{choose, text_row, value_row, with_tip, Form};
-use super::health::{self, Flight};
+use super::health;
+use crate::app::health::{delay_tip, Flight};
 use super::separation;
 use super::symmetry::{linked, Link};
 use super::{Message, State};
@@ -631,7 +632,7 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
         return Vec::new();
     };
     let ctx = p.form.ctx;
-    let tip = health::delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.checks);
+    let tip = delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.checks);
     let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
     let (severity, label) = tip.chip.clone();
     let mut cells: Vec<Element<'a, Message>> = vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed()];

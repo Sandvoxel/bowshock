@@ -5,6 +5,9 @@ use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::Vehicle;
 
 use super::*;
+use bowshock_app_core::cfd_interp::*;
+use crate::app::cfd_plan::*;
+use crate::app::cfd_wording::*;
 
 mod diag13;
 mod diag56;

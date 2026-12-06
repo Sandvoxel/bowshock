@@ -338,7 +338,7 @@ fn apogee_gap_finish() {
             row += &format!(" | {}", pct(apogee(&g, &gv, None), m));
         }
         let (_, t60) = rough_table(&f, &db, &t3, 60e-6);
-        let at = |t: &CfdTable| crate::analyze::cfd::interp::at(t, 0.6).friction;
+        let at = |t: &CfdTable| bowshock_app_core::cfd_interp::at(t, 0.6).friction;
         row += &format!(" | {:.2} |", at(&t60) / at(&t3));
         println!("{row}");
     }
@@ -382,7 +382,7 @@ fn apogee_gap_parts() {
         for m in [0.3, 0.6, 0.8] {
             for engine in ["3d", "legacy"] {
                 let t = load_table(&f, &db, engine).unwrap();
-                let p = crate::analyze::cfd::interp::at(&t, m);
+                let p = bowshock_app_core::cfd_interp::at(&t, m);
                 println!(
                     "| {} | {m} | {engine} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} |",
                     f.id, p.friction, p.pressure, p.base, p.fins, p.other, p.cd
@@ -477,7 +477,7 @@ fn apogee_gap_base() {
         let abase = std::f64::consts::PI * last.aft_radius.powi(2);
         let len = v.length();
         for m in [0.3, 0.6, 0.8] {
-            let p = crate::analyze::cfd::interp::at(&t3, m);
+            let p = bowshock_app_core::cfd_interp::at(&t3, m);
             let air = atm.at_agl(t3.altitude);
             let re_l = m * air.speed_of_sound / air.kinematic_viscosity() * len;
             let delta = 0.37 * len / re_l.powf(0.2);
@@ -526,7 +526,7 @@ fn apogee_gap_base() {
             }
         }
         let k = 0.5 * (lo + hi);
-        let p = crate::analyze::cfd::interp::at(&t3, 0.6);
+        let p = bowshock_app_core::cfd_interp::at(&t3, 0.6);
         println!("| {} | {k:.3} | {:+.3} | {:.3} | {:.4} | {:.3} | {:.3} | {:.3} |", f.id, (k - 1.0) * p.cd, p.friction, p.pressure, p.base, p.fins, p.other);
     }
 }

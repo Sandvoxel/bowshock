@@ -1,4 +1,4 @@
-use super::plan::{lift_key, lift_nodes, nodes, table_key, Plan, OUT_OF_RANGE};
+use crate::app::cfd_plan::{lift_key, lift_nodes, nodes, table_key, Plan, OUT_OF_RANGE};
 use bowshock_model::{CfdLiftTable, CfdTable};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,7 +9,7 @@ pub fn lift_status(plan: &Result<Plan, String>, lift: Option<&CfdLiftTable>, mac
         Err(why) => return Status::Unsupported(why.clone()),
     };
     let Some(nodes) = lift_nodes(mach) else {
-        return Status::Unsupported(super::wording::angles_range(mach));
+        return Status::Unsupported(crate::app::cfd_wording::angles_range(mach));
     };
     match lift {
         None => Status::Missing,

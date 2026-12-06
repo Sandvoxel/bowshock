@@ -22,7 +22,7 @@ fn grabbing_a_part_moves_it_and_cancelling_puts_it_back() {
     let (mut app, [nose, tube, transition]) = app();
     let before = parts(&app);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.drag.axial.is_some() && app.ctx.selection == Selection::Part(tube));
+    assert!(app.ctx.doc.rocket().part(tube).is_none() && app.drag.axial.is_some() && app.ctx.selection == Selection::Part(tube));
     app.update(Message::Cancel);
     assert_eq!(parts(&app), before);
 
@@ -34,14 +34,14 @@ fn grabbing_a_part_moves_it_and_cancelling_puts_it_back() {
     // Dropped on a node: moved, keeping its id, and matched to its new neighbours.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
     vp(&mut app, Vp::SnapNode(Some(1)));
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.snap == Some(1)));
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.snap == Some(1)));
     vp(&mut app, Vp::DropAxial);
     let rocket = app.ctx.doc.rocket();
     assert_eq!(rocket.index_of(transition), Some(1));
     assert_eq!(rocket.index_of(nose), Some(0));
     assert_eq!(rocket.part(transition).unwrap().kind.fore_diameter(), 0.1);
     assert_eq!(rocket.part(transition).unwrap().kind.aft_diameter(), 0.1);
-    assert!(app.ctx.drag.axial.is_none());
+    assert!(app.drag.axial.is_none());
 }
 
 #[test]
@@ -60,9 +60,9 @@ fn a_drop_flashes_the_part_once_and_a_cancel_does_not() {
     // The flash outlasts the 120 ms settle, runs out after 400 ms, and is cleared by the frame tick that sees it end.
     let levels = app.ctx.flash_levels().expect("flash running");
     assert_eq!(levels.0, transition);
-    app.update(Message::Frame(since + crate::viewport::flash::SETTLE_TIME));
+    app.update(Message::Frame(since + crate::app::flash::SETTLE_TIME));
     assert!(app.ctx.flash.is_some());
-    app.update(Message::Frame(since + crate::viewport::flash::FLASH_TIME));
+    app.update(Message::Frame(since + crate::app::flash::FLASH_TIME));
     assert!(app.ctx.flash.is_none());
 }
 

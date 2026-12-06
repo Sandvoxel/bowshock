@@ -38,8 +38,12 @@ mod prefs_tests;
 #[cfg(feature = "cfd")]
 mod prefs_compute;
 
+mod multi;
+
+use crate::build::BuildCtx;
 use super::message::shortcut;
-use super::{drag, live, part_menu, scale, settings};
+use super::{drag, part_menu, scale, settings};
+use bowshock_app_core::live;
 use bowshock_ui::ui;
 use super::{App, KeyPress, Message, Pending, Selection};
 use crate::build::{inspector, parts_bin};
@@ -54,7 +58,7 @@ use iced::{keyboard, mouse, Point};
 /// An app holding a nose, a tube and a transition (fore to aft).
 pub(super) fn app() -> (App, [PartId; 3]) {
     let mut app = App::new();
-    let ctx = &mut app.ctx;
+    let ctx = &mut BuildCtx::new(&mut app.ctx, &mut app.drag);
     drag::place(ctx, 0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
     drag::place(ctx, 1, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
     drag::place(ctx, 2, PartKind::Transition { length: 0.1, fore_diameter: 0.1, aft_diameter: 0.06 });

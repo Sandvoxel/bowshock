@@ -4,9 +4,10 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use super::{assembly, drag, files, import, motor_fetch, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
+use super::{assembly, drag, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
 use crate::build::inspector::{self, ground_tests};
 use crate::build::parts_bin;
+use crate::build::BuildCtx;
 use crate::viewport;
 use crate::{chrome, export, prefs, print, simulate};
 
@@ -199,20 +200,21 @@ impl App {
                 | Message::RunSelected
                 | Message::RunPerConfiguration
         ) {
-            drag::cancel(&mut self.ctx);
+            drag::cancel(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         }
         let ctx = &mut self.ctx;
+        let carry = &mut self.drag;
         match message {
             Message::Resized(e) => self.layout.resize(e),
             // An assembly opened as a document has no flights: it stays in Build.
-            Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(assembly::NO_FLIGHTS),
+            Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(crate::app::document::NO_FLIGHTS),
             Message::Mode(mode) => {
                 ctx.mode = mode;
                 // A notice belongs to the screen that raised it.
                 ctx.notice = None;
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
                 if mode != Mode::Build {
-                    drag::cancel(ctx);
+                    drag::cancel(&mut BuildCtx::new(ctx, carry));
                     ctx.over_bin = false;
                     ctx.over_shelf = false;
                 }
@@ -224,7 +226,7 @@ impl App {
             }
             Message::Frame(now) => {
                 if let Some((_, since)) = ctx.flash {
-                    if crate::viewport::flash::done(crate::viewport::flash::age(since, now, ctx.env.freeze_flash)) {
+                    if crate::app::flash::done(crate::app::flash::age(since, now, ctx.env.freeze_flash)) {
                         ctx.flash = None;
                     }
                 }
@@ -242,24 +244,25 @@ impl App {
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
                 ctx.refresh_over();
-                return self.parts_bin.update(parts_bin::Message::CursorMoved, ctx).map(lift(Message::PartsBin));
+                return self.parts_bin.update(parts_bin::Message::CursorMoved, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
             }
             Message::Released => {
-                let task = self.parts_bin.update(parts_bin::Message::Released, ctx).map(lift(Message::PartsBin));
+                let task = self.parts_bin.update(parts_bin::Message::Released, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
                 ctx.refresh_over();
-                drag::end_carry(ctx, drag::Gesture::Release, drag::over_bin_or_shelf(ctx).unwrap_or(drag::Over::Elsewhere));
+                let over = drag::over_bin_or_shelf(ctx).unwrap_or(drag::Over::Elsewhere);
+                drag::end_carry(&mut BuildCtx::new(ctx, carry), drag::Gesture::Release, over);
                 ctx.doc.seal();
                 return task;
             }
             Message::Cancel => {
                 ctx.scale = None;
-                if !ctx.drag.active() {
+                if !carry.active() {
                     ctx.clear_multi();
                 }
-                let task = self.parts_bin.update(parts_bin::Message::Cancel, ctx).map(lift(Message::PartsBin));
-                drag::cancel(ctx);
+                let task = self.parts_bin.update(parts_bin::Message::Cancel, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
+                drag::cancel(&mut BuildCtx::new(ctx, carry));
                 self.chrome.dismiss();
                 self.viewport.cancel(ctx.env.animate);
                 self.simulate.dismiss_picker();
@@ -268,14 +271,14 @@ impl App {
             Message::Key(press) => return self.key(press),
             // Parts are only deleted where they are shown and selected for editing: the Build screen.
             Message::Delete if ctx.mode == Mode::Build => match ctx.selected_instance() {
-                Some(instance) if !ctx.drag.active() => {
-                    assembly::delete_instance(ctx, instance);
+                Some(instance) if !carry.active() => {
+                    assembly::delete_instance(&mut BuildCtx::new(ctx, carry), instance);
                 }
-                _ => drag::delete_selection(ctx),
+                _ => drag::delete_selection(&mut BuildCtx::new(ctx, carry)),
             },
             Message::Delete => {}
-            Message::Group if ctx.mode == Mode::Build => assembly::group_selection(ctx),
-            Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(ctx),
+            Message::Group if ctx.mode == Mode::Build => assembly::group_selection(&mut BuildCtx::new(ctx, carry)),
+            Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Group | Message::Ungroup => {}
             Message::Import(m) => return import::update(ctx, m),
             Message::Focused => {
@@ -297,7 +300,7 @@ impl App {
             }
             Message::New => {
                 if files::guard(ctx, Pending::New) {
-                    files::new(ctx);
+                    files::new(&mut BuildCtx::new(ctx, carry));
                 }
             }
             Message::Open => {
@@ -307,16 +310,16 @@ impl App {
             }
             Message::OpenPath(path) => {
                 if let Some(path) = path {
-                    files::open(ctx, &path);
+                    files::open(&mut BuildCtx::new(ctx, carry), &path);
                 }
             }
             Message::Save => return files::save(ctx),
             Message::SaveAs if ctx.assembly_doc.is_some() => files::save_assembly_as(ctx),
             Message::SaveAs => return files::pick_save(ctx),
-            Message::SavePath(path) => return files::saved_as(ctx, path),
+            Message::SavePath(path) => return files::saved_as(&mut BuildCtx::new(ctx, carry), path),
             Message::Example => {
                 if files::guard(ctx, Pending::Example) {
-                    files::example(ctx);
+                    files::example(&mut BuildCtx::new(ctx, carry));
                 }
             }
             Message::Menu(menu) => {
@@ -330,17 +333,17 @@ impl App {
             }
             Message::OpenRecent(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
-                    files::open(ctx, &path);
+                    files::open(&mut BuildCtx::new(ctx, carry), &path);
                 }
             }
             Message::UnsavedSave => {
                 if let Some(what) = ctx.unsaved.take() {
-                    return files::save_then(ctx, what);
+                    return files::save_then(&mut BuildCtx::new(ctx, carry), what);
                 }
             }
             Message::UnsavedDiscard => {
                 if let Some(what) = ctx.unsaved.take() {
-                    return files::proceed(ctx, what);
+                    return files::proceed(&mut BuildCtx::new(ctx, carry), what);
                 }
             }
             Message::UnsavedCancel => ctx.unsaved = None,
@@ -352,7 +355,7 @@ impl App {
             Message::OpenPartMenu(part) => {
                 // The stand-in host of an assembly document has no menu: nothing can be done to it.
                 if ctx.mode == Mode::Build && ctx.doc.rocket().stand_in() != Some(part) {
-                    ctx.part_menu = ctx.cursor.map(|at| part_menu::Open { part, at });
+                    ctx.part_menu = ctx.cursor.map(|at| overlay::PartMenuOpen { part, at });
                 }
             }
             Message::Scale(m) => return scale::update(ctx, m),
@@ -366,7 +369,7 @@ impl App {
                 let message = if part_selected { Message::Inspector(inspector::Message::StartRename) } else { Message::Chrome(chrome::Message::BeginRename) };
                 return self.update(message);
             }
-            Message::Run | Message::RunSelected | Message::RunPerConfiguration if ctx.assembly_doc.is_some() => ctx.notify(assembly::NO_FLIGHTS),
+            Message::Run | Message::RunSelected | Message::RunPerConfiguration if ctx.assembly_doc.is_some() => ctx.notify(crate::app::document::NO_FLIGHTS),
             // Running never changes the screen: the flights fly in the background and Simulate shows them when it is opened.
             Message::Run => {
                 self.chrome.dismiss();
@@ -381,14 +384,14 @@ impl App {
                 self.chrome.dismiss();
                 return self.simulate.update(simulate::Message::PerConfiguration, ctx).map(lift(Message::Simulate));
             }
-            Message::PartsBin(m) => return self.parts_bin.update(m, ctx).map(lift(Message::PartsBin)),
-            Message::Viewport(m) => return self.viewport.update(m, ctx).map(lift(Message::Viewport)),
-            Message::Lanes(m) => return self.lanes.update(m, ctx).map(lift(Message::Lanes)),
+            Message::PartsBin(m) => return self.parts_bin.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin)),
+            Message::Viewport(m) => return self.viewport.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Viewport)),
+            Message::Lanes(m) => return self.lanes.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Lanes)),
             Message::Inspector(m) => {
                 // A committed edit (not every tick of a scrub) flashes the part it changed.
                 let (scrub, commit) = (matches!(m, inspector::Message::Edit(_, _, true)), matches!(m, inspector::Message::Edit(_, _, false)));
                 let revision = ctx.doc.revision();
-                let task = self.inspector.update(m, ctx).map(lift(Message::Inspector));
+                let task = self.inspector.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Inspector));
                 if commit || (!scrub && ctx.doc.revision() != revision) {
                     if let Some(id) = ctx.selection.part() {
                         ctx.flash_part(id);
@@ -399,19 +402,20 @@ impl App {
             Message::Simulate(m) => return self.simulate.update(m, ctx).map(lift(Message::Simulate)),
             Message::Analyze(m) => return self.analyze.update(m, ctx).map(lift(Message::Analyze)),
             Message::Chrome(m) => return self.chrome.update(m, ctx).map(lift(Message::Chrome)),
-            Message::Export(m) => return self.export.update(m, ctx, &mut self.viewport).map(lift(Message::Export)),
+            Message::Export(m) => return self.export.update(m, &mut BuildCtx::new(ctx, carry), &mut self.viewport).map(lift(Message::Export)),
             Message::Print(m) => return self.print.update(m, ctx).map(lift(Message::Print)),
             Message::Prefs(m) => {
-                // The window takes the screen: a part in hand goes back first.
-                if matches!(m, prefs::Message::Show | prefs::Message::Open(_)) {
-                    drag::cancel(ctx);
+                // The window takes the screen: a part in hand goes back first. So does one when the way parts are placed changes, so
+                // that one gesture never ends under the other's rules.
+                if matches!(m, prefs::Message::Show | prefs::Message::Open(_)) || matches!(m, prefs::Message::Placing(click) if click != ctx.click_to_place) {
+                    drag::cancel(&mut BuildCtx::new(ctx, carry));
                 }
                 return self.prefs.update(m, ctx).map(lift(Message::Prefs));
             }
             Message::GroundTests(m) => {
                 // The window takes the screen: a part in hand goes back first.
                 if matches!(m, ground_tests::Message::Show) {
-                    drag::cancel(ctx);
+                    drag::cancel(&mut BuildCtx::new(ctx, carry));
                 }
                 return self.ground_tests.update(m, ctx).map(lift(Message::GroundTests));
             }

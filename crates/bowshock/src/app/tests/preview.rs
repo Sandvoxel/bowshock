@@ -9,12 +9,12 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
     app.update(Message::Cursor(Point::new(100.0, 100.0)));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
     app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert_eq!(app.ctx.drag.radial.as_ref().map(|d| d.count), Some(3));
+    assert_eq!(app.drag.radial.as_ref().map(|d| d.count), Some(3));
 
     // The overlay that owns the viewport during the drag turns a wheel notch into a count step and captures the event, so
     // the camera's own wheel handler (zoom) never sees it.
     let camera = app.viewport.camera();
-    let drag = app.ctx.drag.radial.clone().unwrap();
+    let drag = app.drag.radial.clone().unwrap();
     let overlay = crate::viewport::surface::Overlay {
         rocket: app.ctx.doc.rocket(),
         drag: &drag,
@@ -38,10 +38,10 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
 
     // The viewport applies the step to the group in the air (and to the bin's count) and leaves the camera alone.
     vp(&mut app, up.unwrap());
-    assert_eq!((app.ctx.drag.radial.as_ref().unwrap().count, app.ctx.drag.symmetry), (4, 4));
+    assert_eq!((app.drag.radial.as_ref().unwrap().count, app.drag.symmetry), (4, 4));
     vp(&mut app, down.unwrap());
     vp(&mut app, Vp::CopiesStep(false));
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 2);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 2);
     assert_eq!(app.viewport.camera(), camera, "the wheel did not zoom");
 }
 
@@ -126,7 +126,7 @@ fn a_tube_dragged_in_from_the_bin_previews_its_node_and_shifts_the_cg() {
     app.update(Message::Cursor(Point::new(100.0, 100.0)));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
     app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert!(app.ctx.drag.axial.is_some());
+    assert!(app.drag.axial.is_some());
     // No node: the committed balance.
     assert_eq!(app.ctx.shown().now, Some(was));
     // Between the nose and the tube: heavier up front, longer, the CG moves.

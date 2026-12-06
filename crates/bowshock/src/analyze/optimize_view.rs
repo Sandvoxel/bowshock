@@ -1,5 +1,5 @@
 //! The Optimize analysis: the state of a search (its variables, goal, constraints and the run in progress) and the three columns
-//! that show it. It bypasses [`super::compute::compute`] and owns its worker, the way the CFD solve views do: [`super::optimize`]
+//! that show it. It bypasses [`crate::app::aero::compute`] and owns its worker, the way the CFD solve views do: [`super::optimize`]
 //! is the engine, this file is the screen.
 
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use crate::app::refs::{dim_name, dim_quantity};
 use crate::app::worker;
 use crate::app::{Action, Ctx};
 use bowshock_ui::ui;
-use crate::simulate::flight::{prepare_rocket, Spec};
+use crate::app::flight::{prepare_rocket, Spec};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -190,7 +190,7 @@ impl Limit {
             Limit::MaxMargin => 3.0,
             Limit::MinRailExit => 15.0,
             Limit::MaxMach => 0.9,
-            Limit::MinFlutter => super::compute::FLUTTER_MIN_MARGIN,
+            Limit::MinFlutter => crate::app::checks::FLUTTER_MIN_MARGIN,
             Limit::MaxApogee => 1500.0,
         }
     }

@@ -18,6 +18,7 @@ use crate::app::worker;
 use bowshock_sim::from_model::Phase;
 use iced::{keyboard, Element, Task};
 
+use crate::app::aero::{self, Analysis, Conditions, FinishChoice, Method};
 use crate::app::checks::Id;
 use crate::app::{Action, Ctx, Mode, Request};
 use bowshock_ui::units::UnitSystem;
@@ -31,10 +32,8 @@ use bowshock_model::CfdGrid;
 pub mod cfd;
 #[cfg(feature = "cfd")]
 mod cfd_state;
-pub mod compute;
 #[cfg(feature = "cfd")]
 pub(crate) mod flow_view;
-pub mod flutter;
 pub mod import;
 #[cfg(feature = "cfd")]
 mod openrocket;
@@ -55,7 +54,6 @@ mod view;
 use cfd_state::uses_cfd;
 #[cfg(feature = "cfd")]
 pub(crate) use cfd_state::{Cfd, Stopped};
-pub use compute::{Analysis, Conditions, FinishChoice, Method};
 
 /// Which of the Mach fields a text edit belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +129,7 @@ pub enum Message {
     /// The save dialog answered: the written path, `None` if cancelled, or the error.
     Exported(Result<Option<PathBuf>, String>),
     /// The worker finished the computation for this request.
-    Done(Key, Option<Arc<compute::Output>>),
+    Done(Key, Option<Arc<aero::Output>>),
     /// Open or close the `Compare ▾` menu.
     CompareMenu,
     /// Compare with the other built-in method.
@@ -143,7 +141,7 @@ pub enum Message {
     /// Drop the comparison.
     ClearCompare,
     /// The worker finished the comparison method's computation for this request.
-    CompareDone(Key, Option<Arc<compute::Output>>),
+    CompareDone(Key, Option<Arc<aero::Output>>),
     /// A message from the running CFD solve (with the solve's serial: a cancelled solve's last words are ignored).
     #[cfg(feature = "cfd")]
     Cfd(u64, cfd::Event),
@@ -203,12 +201,12 @@ pub struct State {
     pub(crate) omitted: usize,
     /// The note for configurations that could not be built (`1 configuration skipped: …`).
     pub(crate) skipped_note: Option<String>,
-    pub(crate) done: Option<Arc<compute::Output>>,
+    pub(crate) done: Option<Arc<aero::Output>>,
     pub(crate) computed_at: Option<Instant>,
     generation: u64,
     built_for: Option<(u64, UnitSystem, u64, bool, Option<u64>)>,
     pub(crate) built: Option<plots::Built>,
-    pub(crate) table: Option<compute::Table>,
+    pub(crate) table: Option<aero::Table>,
     pub(crate) show_table: bool,
     /// Whether the CP and CG curves are drawn under the margin plot.
     pub(crate) show_cpcg: bool,
@@ -228,7 +226,7 @@ pub struct State {
     /// Whether the `Compare ▾` menu is open.
     pub(crate) compare_open: bool,
     /// The other method's result while [`Comparison::Method`] is on.
-    compare_out: Option<Arc<compute::Output>>,
+    compare_out: Option<Arc<aero::Output>>,
     wanted_cmp: Option<Key>,
     /// Bumped whenever the comparison's data changes, so the plots are rebuilt.
     compare_rev: u64,
@@ -308,7 +306,7 @@ impl State {
     }
 
     /// The result to show: the latest one for the analysis on screen.
-    pub(crate) fn output(&self) -> Option<&Arc<compute::Output>> {
+    pub(crate) fn output(&self) -> Option<&Arc<aero::Output>> {
         self.done.as_ref().filter(|o| o.analysis == self.analysis)
     }
 
@@ -474,7 +472,7 @@ impl State {
             #[cfg(feature = "cfd")]
             Message::Angles(on) => self.set_angles(on),
             #[cfg(feature = "cfd")]
-            Message::OpenPrefs => return Task::done(Action::Request(Request::PrefsOpen(crate::prefs::Section::Compute))),
+            Message::OpenPrefs => return Task::done(Action::Request(Request::PrefsOpen(crate::app::menu::PrefsSection::Compute))),
             Message::Optimize(m) => return self.optimize.update(m, ctx),
             Message::OptEvent(serial, event) => self.optimize.event(serial, event, ctx),
         }
@@ -564,8 +562,8 @@ impl State {
             };
             if wants && ready && self.wanted_cmp.as_ref() != Some(&ckey) {
                 self.wanted_cmp = Some(ckey.clone());
-                if let Ok((jobs, _)) = compute::jobs(ctx.doc.rocket(), ctx.physics.motors(), ckey.phase) {
-                    let request = compute::Request {
+                if let Ok((jobs, _)) = aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), ckey.phase) {
+                    let request = aero::Request {
                         analysis: ckey.analysis,
                         method: m,
                         conditions: ckey.conditions,
@@ -585,13 +583,13 @@ impl State {
         }
         if self.wanted.as_ref() != Some(&key) {
             self.wanted = Some(key.clone());
-            match compute::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase) {
+            match aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase) {
                 Ok((jobs, left)) => {
                     self.error = None;
                     self.omitted = left.over_limit;
                     self.skipped_note = left.skipped_note();
                     self.pending = true;
-                    let request = compute::Request {
+                    let request = aero::Request {
                         analysis: key.analysis,
                         method: key.method,
                         conditions: key.conditions,
@@ -760,9 +758,9 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
 }
 
 /// Runs `request` on its own thread and delivers the result as [`Message::Done`] (or [`Message::CompareDone`] when `compare`).
-fn spawn(request: compute::Request, key: Key, compare: bool) -> Task<Action<Message>> {
+fn spawn(request: aero::Request, key: Key, compare: bool) -> Task<Action<Message>> {
     worker::perform(
-        move || Arc::new(compute::compute(&request)),
+        move || Arc::new(aero::compute(&request)),
         move |out| {
             let key = key.clone();
             Action::Own(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })

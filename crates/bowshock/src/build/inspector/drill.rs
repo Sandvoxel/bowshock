@@ -25,7 +25,7 @@
 //!
 //! # Which cut
 //!
-//! [`Tool::suggest`] takes the **longest delay that is not later than the optimum by more than [`DELAY_OK`]** (0.5 s, the
+//! [`Tool::suggest`] takes the **longest delay that is not later than the optimum by more than [`DELAY_OK`](crate::app::checks::DELAY_OK)** (0.5 s, the
 //! tolerance the delay chip already calls "on time"): a hair late is fine, anything later rounds down to the next shorter cut.
 //! The reasoning, after Apogee Components' advice to round the optimum delay *down* (<https://apogeerockets.com/Peak-of-Flight/Newsletter520>):
 //! the simulated optimum assumes a straight flight, and a real one (wind, weathercocking, a hard coast) reaches apogee
@@ -35,7 +35,7 @@
 
 use bowshock_motors::Motor;
 
-use super::health::DELAY_OK;
+use crate::app::checks::DELAY_OK;
 
 /// How close a delay must be to a stop to count as on it, s.
 const ON_STOP: f64 = 1e-6;

@@ -15,6 +15,7 @@ mod query;
 #[cfg(test)]
 mod tests;
 
+use crate::build::BuildCtx;
 use super::carry::{Carry, Landing};
 use super::handles::{self, Context, Inset, Placed};
 use super::markers::BalanceMarks;
@@ -22,7 +23,7 @@ use super::pick::Pick;
 use super::pods::PodView;
 use super::radial::Placement;
 use super::{Camera, InsideView};
-use crate::app::{self, Action, Ctx, Request};
+use crate::app::{self, Action, Request};
 use bowshock_ui::units::UnitSystem;
 use bowshock_model::{Anchor, Dim, HandleView, PartId, PartRef, Rocket, Target};
 use iced::{keyboard, mouse, Point, Task};
@@ -137,7 +138,7 @@ impl Edit {
 
 /// Applies an [`Edit`] to the document. Handle drags use the document's drag support: every change goes live without an
 /// undo step, and `End` records one (`Cancel` restores the whole rocket).
-pub fn apply(edit: Edit, ctx: &mut Ctx) -> Task<Action<super::Message>> {
+pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>> {
     // A member is never edited through a handle: the status strip says why, and no drag opens.
     if let Edit::Begin(id, _) | Edit::Dim(id, ..) | Edit::Commit(id, ..) | Edit::Vertex(id, ..) | Edit::AddVertex(id, ..) | Edit::RemoveVertex(id, _) = &edit {
         if app::assembly::refuse_member(ctx, *id) {

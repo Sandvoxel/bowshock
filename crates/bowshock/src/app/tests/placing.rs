@@ -1,5 +1,6 @@
 //! Placing a carried part: the free ghost, snapping by the part's ends, click to place, and the parts bin as a way to delete.
 
+use crate::build::{BuildCtx, BuildRef};
 use super::*;
 use crate::app::Mode;
 use crate::viewport::assembly::{self, End};
@@ -10,7 +11,7 @@ use bowshock_model::{Dim, InternalKind};
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
 
 fn tube_row(app: &mut App) {
-    drag::start_axial(&mut app.ctx, 5, "Body tube", TUBE);
+    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 5, "Body tube", TUBE);
     app.after_update();
 }
 
@@ -61,7 +62,7 @@ fn every_carried_part_from_the_bin_has_a_ghost_in_the_air_before_it_snaps() {
 
     // A radial group: the copies stand round an axis at the cursor, without the tube they are drawn on.
     let fins = RadialKind::FinSet { root_chord: 0.08, tip_chord: 0.04, span: 0.06, sweep: 0.03, thickness: 0.003 };
-    drag::start_radial(&mut app.ctx, 0, fins);
+    drag::start_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, fins);
     app.update(Message::Cursor(Point::new(450.0, 300.0)));
     assert!(!ghosted(&app, LAYER_RADIAL).is_empty());
     assert!(ghosted(&app, LAYER_SHELL).is_empty());
@@ -75,7 +76,7 @@ fn every_carried_part_from_the_bin_has_a_ghost_in_the_air_before_it_snaps() {
 
     // An internal part: itself, in the air, auto-sized.
     let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
-    drag::start_internal(&mut app.ctx, Some(0), "Centering ring", ring);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     app.update(Message::Cursor(Point::new(450.0, 300.0)));
     assert!(!ghosted(&app, LAYER_INTERNAL).is_empty());
     assert!(ghosted(&app, LAYER_SHELL).is_empty());
@@ -87,7 +88,7 @@ fn the_ghost_in_the_air_is_the_free_pose_the_snapping_works_from() {
     tube_row(&mut app);
     let cursor = Point::new(500.0, 250.0);
     app.update(Message::Cursor(cursor));
-    let drag = app.ctx.drag.axial.clone().unwrap();
+    let drag = app.drag.axial.clone().unwrap();
     assert_eq!(drag.hold, 0.15, "a part from the bin is held by its middle");
     let pose = assembly::free_pose(&app.viewport.camera(), iced::Size::new(900.0, 560.0), cursor, drag.kind.length(), drag.hold).unwrap();
     let shell = ghosted(&app, LAYER_SHELL);
@@ -103,18 +104,18 @@ fn a_part_is_held_where_it_was_pressed() {
     // Pressed 0.1 m behind the tube's fore face: that is where it is held once it is picked up.
     vp(&mut app, Vp::Held(tube, 0.1));
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.hold), Some(0.1));
+    assert_eq!(app.drag.axial.as_ref().map(|d| d.hold), Some(0.1));
     app.update(Message::Cancel);
     // A press on another part, or none, holds it by its middle.
     let nose = app.ctx.doc.rocket().parts()[0].id;
     vp(&mut app, Vp::Held(nose, 0.1));
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.hold), Some(0.25));
+    assert_eq!(app.drag.axial.as_ref().map(|d| d.hold), Some(0.25));
     app.update(Message::Cancel);
     // A press beyond the part is limited to it.
     vp(&mut app, Vp::Held(tube, 9.0));
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.hold), Some(0.5));
+    assert_eq!(app.drag.axial.as_ref().map(|d| d.hold), Some(0.5));
     app.update(Message::Cancel);
 }
 
@@ -125,15 +126,15 @@ fn with_drag_and_drop_the_release_places_the_part_and_a_press_does_nothing() {
     tube_row(&mut app);
     vp(&mut app, Vp::SnapNode(Some(3)));
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.axial.is_some() && app.ctx.doc.rocket().parts().len() == 3);
+    assert!(app.drag.axial.is_some() && app.ctx.doc.rocket().parts().len() == 3);
     vp(&mut app, Vp::DropAxial);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket().parts().len() == 4);
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket().parts().len() == 4);
     assert_eq!(app.ctx.doc.undo_label(), Some("Add body tube"));
     // Released over nothing that takes it (the inspector, say), it goes back.
     tube_row(&mut app);
     vp(&mut app, Vp::SnapNode(Some(3)));
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket().parts().len() == 4);
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket().parts().len() == 4);
 }
 
 #[test]
@@ -146,10 +147,10 @@ fn click_to_place_keeps_the_part_in_hand_on_release_and_a_press_with_a_snap_plac
     // Released over the viewport, and over anything else: still in hand, nothing placed.
     vp(&mut app, Vp::DropAxial);
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_some() && app.ctx.doc.rocket() == &before);
+    assert!(app.drag.axial.is_some() && app.ctx.doc.rocket() == &before);
     // A press places it where it snaps: one undo step.
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.axial.is_none());
+    assert!(app.drag.axial.is_none());
     assert_eq!(app.ctx.doc.rocket().parts().len(), 4);
     assert_eq!(app.ctx.doc.undo_label(), Some("Add body tube"));
     app.update(Message::Undo);
@@ -165,15 +166,15 @@ fn click_to_place_with_no_snap_does_nothing_and_escape_puts_a_picked_up_part_bac
     click_mode(&mut app);
     tube_row(&mut app);
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.axial.is_some() && app.ctx.doc.rocket() == &before, "no target: the press does nothing and the part stays in hand");
+    assert!(app.drag.axial.is_some() && app.ctx.doc.rocket() == &before, "no target: the press does nothing and the part stays in hand");
     app.update(Message::Cancel);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
 
     // A part picked up off the rocket: released it stays in hand; Esc puts it back exactly, fins and all.
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     vp(&mut app, Vp::SnapNode(Some(1)));
     vp(&mut app, Vp::DropAxial);
-    assert!(app.ctx.drag.axial.is_some() && app.ctx.doc.rocket().part(tube).is_none());
+    assert!(app.drag.axial.is_some() && app.ctx.doc.rocket().part(tube).is_none());
     app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert!(app.ctx.doc.rocket().radial(fins).is_some());
@@ -182,30 +183,30 @@ fn click_to_place_with_no_snap_does_nothing_and_escape_puts_a_picked_up_part_bac
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     vp(&mut app, Vp::DropRadial);
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.radial.is_some(), "no target");
+    assert!(app.drag.radial.is_some(), "no target");
     vp(&mut app, Vp::Surface(Some(target(tube, 0.2, 0.0)), false));
     vp(&mut app, Vp::DropRadial);
-    assert!(app.ctx.drag.radial.is_some(), "released: still in hand");
+    assert!(app.drag.radial.is_some(), "released: still in hand");
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.radial.is_none() && app.ctx.doc.rocket().radial(fins).map(|r| r.offset) == Some(0.2));
+    assert!(app.drag.radial.is_none() && app.ctx.doc.rocket().radial(fins).map(|r| r.offset) == Some(0.2));
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // A group pulled free over empty space is removed by a release in drag and drop; by a click it is not (the bin deletes).
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     vp(&mut app, Vp::Surface(None, true));
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.radial.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
+    assert!(app.drag.radial.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
     app.update(Message::Cancel);
 
     let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
-    drag::start_internal(&mut app.ctx, Some(0), "Centering ring", ring);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.internal.is_some());
+    assert!(app.drag.internal.is_some());
     vp(&mut app, Vp::InternalTarget(Some(crate::app::drag::InternalTarget { parent: tube, offset: 0.05 })));
     vp(&mut app, Vp::DropInternal);
-    assert!(app.ctx.drag.internal.is_some());
+    assert!(app.drag.internal.is_some());
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.internal.is_none() && app.ctx.doc.rocket().internals().len() == 1);
+    assert!(app.drag.internal.is_none() && app.ctx.doc.rocket().internals().len() == 1);
 }
 
 #[test]
@@ -215,11 +216,11 @@ fn a_part_in_hand_is_put_back_by_leaving_build_and_by_switching_the_setting() {
     let before = app.ctx.doc.rocket().clone();
     tube_row(&mut app);
     app.update(Message::Mode(Mode::Simulate));
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket() == &before && !app.ctx.doc.dragging());
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket() == &before && !app.ctx.doc.dragging());
     app.update(Message::Mode(Mode::Build));
     tube_row(&mut app);
-    app.ctx.set_click_to_place(false);
-    assert!(app.ctx.drag.axial.is_none() && !app.ctx.doc.dragging());
+    app.update(Message::Prefs(crate::prefs::Message::Placing(false)));
+    assert!(app.drag.axial.is_none() && !app.ctx.doc.dragging());
 }
 
 #[test]
@@ -227,9 +228,9 @@ fn the_hint_names_the_click_and_the_escape() {
     let (mut app, _) = app();
     click_mode(&mut app);
     tube_row(&mut app);
-    assert_eq!(app.viewport.hints(&app.ctx), vec![("", "Click to place · Esc to put back")]);
+    assert_eq!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }), vec![("", "Click to place · Esc to put back")]);
     app.update(Message::Cancel);
-    assert!(app.viewport.hints(&app.ctx).is_empty());
+    assert!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }).is_empty());
 }
 
 #[test]
@@ -241,16 +242,16 @@ fn a_click_on_a_bin_row_picks_the_part_up_and_a_click_on_the_bin_puts_it_back() 
     let row = parts_bin::RowId::new(parts_bin::Category::Airframe, tube_row);
     app.update(Message::PartsBin(parts_bin::Message::RowPress(row)));
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.row == Some(tube_row) && d.origin.is_none()));
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.row == Some(tube_row) && d.origin.is_none()));
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_some(), "the second report of the same release changes nothing");
+    assert!(app.drag.axial.is_some(), "the second report of the same release changes nothing");
     assert_eq!(app.ctx.doc.rocket(), &before);
     // A press on the bin discards it: nothing changed, no undo step.
     over_bin(&mut app, true);
     let undo = app.ctx.doc.undo_label().map(str::to_string);
     app.update(Message::PartsBin(parts_bin::Message::RowPress(row)));
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo);
     // With drag and drop a click still adds the part at once.
     app.ctx.set_click_to_place(false);
@@ -267,16 +268,16 @@ fn a_part_from_the_bin_dropped_back_on_the_bin_changes_nothing() {
     tube_row(&mut app);
     over_bin(&mut app, true);
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
+    assert!(app.drag.axial.is_none() && app.ctx.doc.rocket() == &before);
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo, "no undo step");
     assert!(!app.ctx.doc.dragging());
     // The same for radial and internal rows.
-    drag::start_radial(&mut app.ctx, 0, RadialKind::LaunchLug { length: 0.05, diameter: 0.01 });
+    drag::start_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, RadialKind::LaunchLug { length: 0.05, diameter: 0.01 });
     app.update(Message::Released);
-    assert!(app.ctx.drag.radial.is_none() && app.ctx.doc.rocket() == &before);
-    drag::start_internal(&mut app.ctx, Some(0), "Bulkhead", InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
+    assert!(app.drag.radial.is_none() && app.ctx.doc.rocket() == &before);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
     app.update(Message::Released);
-    assert!(app.ctx.drag.internal.is_none() && app.ctx.doc.rocket() == &before);
+    assert!(app.drag.internal.is_none() && app.ctx.doc.rocket() == &before);
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo);
 }
 
@@ -288,14 +289,14 @@ fn a_picked_up_finned_tube_dropped_on_the_bin_is_deleted_with_all_it_carries_in_
     let before = app.ctx.doc.rocket().clone();
     let last_step = app.ctx.doc.undo_label().map(str::to_string);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert!(app.ctx.drag.axial.is_some());
+    assert!(app.drag.axial.is_some());
     // The cue while it is over the bin.
     over_bin(&mut app, true);
     app.update(Message::Released);
     let rocket = app.ctx.doc.rocket();
     assert!(rocket.part(tube).is_none() && rocket.radial(fins).is_none() && rocket.internal(bulkhead).is_none());
     assert_eq!(rocket.parts().len(), 2);
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.selection == Selection::None && !app.ctx.doc.dragging());
+    assert!(app.drag.axial.is_none() && app.ctx.selection == Selection::None && !app.ctx.doc.dragging());
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete part"), "the label Delete uses");
     // One Undo restores the rocket exactly, attachments included; and it was one step.
     app.update(Message::Undo);
@@ -332,7 +333,7 @@ fn a_picked_up_fin_set_or_internal_part_dropped_on_the_bin_is_deleted_too() {
     vp(&mut app, Vp::Edit(Edit::Place(mount, tube, 0.2)));
     over_bin(&mut app, true);
     vp(&mut app, Vp::Edit(Edit::End));
-    assert!(app.ctx.doc.rocket().internal(mount).is_none() && !app.ctx.doc.dragging() && !app.ctx.drag.active());
+    assert!(app.ctx.doc.rocket().internal(mount).is_none() && !app.ctx.doc.dragging() && !app.drag.active());
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete part"));
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "back where it was, not where it was carried to");
@@ -356,7 +357,7 @@ fn with_click_to_place_a_click_on_the_bin_deletes_a_picked_up_part() {
     over_bin(&mut app, true);
     // The release does nothing: it is in hand with the cue showing. The click deletes it.
     app.update(Message::Released);
-    assert!(app.ctx.drag.axial.is_some());
+    assert!(app.drag.axial.is_some());
     app.update(Message::PartsBin(parts_bin::Message::BinPress));
     let rocket = app.ctx.doc.rocket();
     assert!(rocket.part(tube).is_none() && rocket.radial(fins).is_none() && rocket.internal(mount).is_none());
@@ -366,17 +367,17 @@ fn with_click_to_place_a_click_on_the_bin_deletes_a_picked_up_part() {
     // A click on a row of the bin does the same.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, 0))));
-    assert!(app.ctx.doc.rocket().radial(fins).is_none() && app.ctx.drag.radial.is_none());
+    assert!(app.ctx.doc.rocket().radial(fins).is_none() && app.drag.radial.is_none());
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // An internal part carried along the rocket is in hand all the same: the click on the bin deletes it.
     over_bin(&mut app, false);
     vp(&mut app, Vp::Edit(Edit::Carry(mount)));
     // The overlay sends nothing on the release (see its own test): the part is in hand.
-    assert!(app.ctx.drag.lifted.is_some());
+    assert!(app.drag.lifted.is_some());
     over_bin(&mut app, true);
     app.update(Message::PartsBin(parts_bin::Message::BinPress));
-    assert!(app.ctx.doc.rocket().internal(mount).is_none() && app.ctx.drag.lifted.is_none());
+    assert!(app.ctx.doc.rocket().internal(mount).is_none() && app.drag.lifted.is_none());
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
@@ -386,16 +387,16 @@ fn the_bin_shows_what_letting_go_there_does() {
     let (mut app, [_, tube, _]) = app();
     // Nothing in hand: no cue.
     over_bin(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
     // From the bin: no cue (letting go on the bin only puts it back). Picked up off the rocket: delete, over the bin only.
     tube_row(&mut app);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "a part from the bin is not told it is deleted");
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None, "a part from the bin is not told it is deleted");
     app.update(Message::Cancel);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     over_bin(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)));
     over_bin(&mut app, false);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "only over the bin");
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None, "only over the bin");
     over_bin(&mut app, true);
     assert_eq!(parts_bin::DROP_TO_DELETE, "Drop to delete");
 }
@@ -411,17 +412,17 @@ fn the_snap_is_decided_again_when_the_view_changes_under_a_cursor_that_has_not_m
     let tail = side.project(glam::Vec3::new(0.0, 0.0, 0.8), size);
     let cursor = Point::new(tail.x, tail.y + 0.05 * side.scale);
     click_mode(&mut app);
-    drag::start_axial(&mut app.ctx, 5, "Body tube", PartKind::BodyTube { length: 0.1, diameter: 0.1 });
+    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 5, "Body tube", PartKind::BodyTube { length: 0.1, diameter: 0.1 });
     app.after_update();
     app.update(Message::Cursor(cursor));
     // Nothing moves but the camera (no cursor event, no message from the overlay): zoomed out the part is held far from the node.
     land(&mut app, Vp::Zoom { factor: 0.5, offset: iced::Vector::new(0.0, 0.0) });
     app.sync();
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(None), "zoomed out the node is let go");
+    assert_eq!(app.drag.axial.as_ref().map(|d| d.snap), Some(None), "zoomed out the node is let go");
     // And back: the view changes again, the part is held by its end at the tail.
     land(&mut app, Vp::Zoom { factor: 2.0, offset: iced::Vector::new(0.0, 0.0) });
     app.sync();
-    assert_eq!(app.ctx.drag.axial.as_ref().map(|d| d.snap), Some(Some(3)));
+    assert_eq!(app.drag.axial.as_ref().map(|d| d.snap), Some(Some(3)));
 }
 
 #[test]
@@ -445,7 +446,7 @@ fn a_part_dropped_from_the_bin_is_selected_and_a_second_one_of_its_name_is_numbe
     vp(&mut app, Vp::DropAxial);
     assert_eq!(app.ctx.doc.rocket().part(dropped).map(|p| p.display_name()).as_deref(), Some("Body tube 2"));
     // A third takes the next number; a click adds numbered too.
-    assert!(drag::place(&mut app.ctx, 1, TUBE));
+    assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, TUBE));
     let names: Vec<String> = app.ctx.doc.rocket().parts().iter().map(|p| p.display_name()).collect();
     assert!(names.iter().any(|n| n == "Body tube 3"), "{names:?}");
 }
@@ -454,8 +455,8 @@ fn a_part_dropped_from_the_bin_is_selected_and_a_second_one_of_its_name_is_numbe
 fn fins_and_rings_added_from_the_bin_are_numbered_too() {
     let (mut app, [_, tube, _]) = app();
     let fins = parts_bin::radial_catalogue().remove(0);
-    let first = parts_bin::items::attach_radial(&mut app.ctx, fins.0, fins.1.clone()).unwrap();
-    let second = parts_bin::items::attach_radial(&mut app.ctx, fins.0, fins.1).unwrap();
+    let first = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), fins.0, fins.1.clone()).unwrap();
+    let second = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), fins.0, fins.1).unwrap();
     let r = app.ctx.doc.rocket();
     assert_eq!((r.radial(first).unwrap().display_name().as_str(), r.radial(second).unwrap().display_name().as_str()), ("Fin set", "Fin set 2"));
     let bulkhead = parts_bin::internal_catalogue().into_iter().find(|(n, _)| *n == "Bulkhead").unwrap();
@@ -485,7 +486,7 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     use parts_bin::items;
     let (mut app, [_, tube, _]) = app();
     // A second tube behind the first: the joint is at station 0.7.
-    assert!(drag::place(&mut app.ctx, 2, TUBE));
+    assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 2, TUBE));
     let aft_tube = app.ctx.doc.rocket().parts()[2].id;
     // No coupler: unavailable, with the reason.
     assert_eq!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).as_deref(), Some(items::EBAY_NEEDS_COUPLER));
@@ -512,9 +513,9 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
 
     // Carried and dropped at the aft end.
     let kind = parts_bin::structure_catalogue()[2].1.clone();
-    drag::start_internal(&mut app.ctx, Some(2), items::EBAY_NAME, kind);
-    app.ctx.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent: aft_parent, offset: aft });
-    drag::finish_internal(&mut app.ctx, true);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(2), items::EBAY_NAME, kind);
+    app.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent: aft_parent, offset: aft });
+    drag::finish_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), true);
     let r = app.ctx.doc.rocket();
     let find = |name: &str| r.internals().iter().find(|p| p.display_name() == name).unwrap_or_else(|| panic!("no part {name}")).clone();
     let (plug, cap) = (find("E-bay bulkhead plug"), find("E-bay bulkhead cap"));
@@ -557,11 +558,11 @@ fn an_avionics_bay_dropped_at_a_joint_is_a_band_a_centred_coupler_and_bulkheads_
     use parts_bin::items;
     let (mut app, [_, tube, _]) = app();
     // Two more tubes: the bay goes between them, node 3 (the joint of the second tube and the third).
-    assert!(drag::place(&mut app.ctx, 2, TUBE));
-    assert!(drag::place(&mut app.ctx, 3, TUBE));
+    assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 2, TUBE));
+    assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 3, TUBE));
     let joint = app.ctx.doc.rocket().stations()[3];
     assert!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).is_none());
-    assert!(drag::place_bay(&mut app.ctx, 3, BAND));
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 3, BAND));
     let r = app.ctx.doc.rocket();
     let band = r.parts()[3].clone();
     // 25.4 mm long at the drop, matched to the 100 mm airframe, named.
@@ -585,7 +586,7 @@ fn an_avionics_bay_dropped_at_a_joint_is_a_band_a_centred_coupler_and_bulkheads_
     assert_eq!(app.ctx.selection, Selection::Part(band.id));
     // A second one is numbered.
     let _ = (tube, items::BAY_NAME);
-    assert!(drag::place_bay(&mut app.ctx, 1, BAND));
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
     let r = app.ctx.doc.rocket();
     assert!(r.assemblies().iter().any(|d| d.name == "Avionics bay 2"));
     assert!(r.parts().iter().any(|p| p.display_name() == "Switch band 2"));
@@ -597,7 +598,7 @@ fn an_avionics_bay_at_the_end_of_the_stack_works_and_a_click_selects_it() {
     let (mut app, _) = app();
     let n = app.ctx.doc.rocket().parts().len();
     app.ctx.selection = Selection::None;
-    let id = items::attach_axial(&mut app.ctx, items::BAY_NAME, BAND).expect("placed");
+    let id = items::attach_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), items::BAY_NAME, BAND).expect("placed");
     let r = app.ctx.doc.rocket();
     assert_eq!(r.parts().len(), n + 1);
     assert_eq!(r.parts().last().unwrap().id, id);
@@ -613,14 +614,14 @@ fn the_avionics_bay_needs_a_body_tube() {
     let mut app = App::new();
     // An empty rocket has nowhere to put it at all.
     assert!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).is_some());
-    drag::place(&mut app.ctx, 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
     assert_eq!(app.parts_bin.row_unavailable(bay_row(), &app.ctx).as_deref(), Some(parts_bin::items::BAY_NEEDS_TUBE));
 }
 
 fn nose_app(shape: NoseShape) -> (App, [PartId; 2]) {
     let mut app = App::new();
-    drag::place(&mut app.ctx, 0, PartKind::NoseCone { shape, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
-    drag::place(&mut app.ctx, 1, TUBE);
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, PartKind::NoseCone { shape, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, TUBE);
     app.after_update();
     let ids = [0, 1].map(|i| app.ctx.doc.rocket().parts()[i].id);
     (app, ids)
@@ -662,7 +663,7 @@ fn a_coupler_at_the_nose_joint_reaches_a_body_diameter_into_the_tube_and_as_deep
 #[test]
 fn a_coupler_at_a_tube_tube_joint_keeps_its_default_length() {
     let (mut app, [_, _, _]) = app();
-    assert!(drag::place(&mut app.ctx, 2, TUBE));
+    assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 2, TUBE));
     let second = app.ctx.doc.rocket().parts()[2].id;
     app.ctx.selection = Selection::Part(second);
     let (name, kind) = tube_coupler();

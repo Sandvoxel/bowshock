@@ -501,11 +501,11 @@ mod tests {
         }
         let mut files = Vec::new();
         // every crate of the app, not the solver's
-        for krate in ["bowshock", "bowshock-ui"] {
+        for krate in ["bowshock", "bowshock-ui", "bowshock-app-core"] {
             walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(krate).join("src"), &mut files);
         }
         let mut found = Vec::new();
-        for f in files.iter().filter(|f| !f.ends_with("wording.rs") && !f.ends_with("solve_demo.rs")) {
+        for f in files.iter().filter(|f| !f.ends_with("cfd_wording.rs") && !f.ends_with("solve_demo.rs")) {
             let text = std::fs::read_to_string(f).unwrap();
             // the part of the file before its test module
             let cut = ["#[cfg(test)]", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
@@ -521,6 +521,6 @@ mod tests {
                 }
             }
         }
-        assert!(found.is_empty(), "screen text about the solver outside cfd/wording.rs:\n{}", found.join("\n"));
+        assert!(found.is_empty(), "screen text about the solver outside app/cfd_wording.rs:\n{}", found.join("\n"));
     }
 }

@@ -1,3 +1,4 @@
+use crate::build::BuildCtx;
 use super::*;
 
 #[test]
@@ -8,9 +9,9 @@ fn a_fin_set_pulled_off_the_body_is_removed_on_empty_space_or_lands_on_another_t
     // Pulled free of the body over empty space: the preview is the rocket without them, released they are removed (one
     // undo step, with a notice); the status strip gets the CP of the finless rocket while it is carried.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
-    assert_eq!(app.ctx.drag.landing(), None);
+    assert_eq!(app.drag.landing(), None);
     vp(&mut app, Vp::Surface(None, true));
-    assert_eq!(app.ctx.drag.landing(), Some(drag::Landing::Removed));
+    assert_eq!(app.drag.landing(), Some(drag::Landing::Removed));
     assert!(app.ctx.shown().now.is_some_and(|b| (b.cp - was.cp).abs() > 1e-6), "the preview is the rocket without its fins");
     vp(&mut app, Vp::DropRadial);
     assert!(app.ctx.doc.rocket().radial(fins).is_none() && app.ctx.selection == Selection::None);
@@ -65,7 +66,7 @@ fn a_motor_mount_carried_from_the_nose_into_the_body_keeps_its_station_and_is_on
     // Pressed on and dragged: the part is selected and one undo step opens; the tube around it is not touched.
     vp(&mut app, Vp::Edit(Edit::Carry(mount)));
     assert_eq!(app.ctx.selection, Selection::Part(mount));
-    assert!(app.ctx.drag.axial.is_none() && app.ctx.drag.radial.is_none() && app.ctx.doc.dragging());
+    assert!(app.drag.axial.is_none() && app.drag.radial.is_none() && app.ctx.doc.dragging());
     // Over the tube (station 0.2 to 0.7), 0.35 further aft: the station is kept, the offset is from the tube's fore face.
     vp(&mut app, Vp::Edit(Edit::Place(mount, tube, 0.18)));
     let moved = app.ctx.doc.rocket().internal(mount).unwrap().clone();
@@ -98,7 +99,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     let target = |offset| crate::app::drag::InternalTarget { parent: tube, offset };
     assert_eq!(app.viewport.inside(), InsideView::Solid);
     // A centering ring: the view goes to X-ray, the preview moves the CG, the drop inserts it (anchored to the nearer end).
-    drag::start_internal(&mut app.ctx, Some(0), "Centering ring", ring);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     app.after_update();
     assert_eq!(app.viewport.inside(), InsideView::XRay);
     vp(&mut app, Vp::InternalTarget(Some(target(0.05))));
@@ -111,7 +112,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // A motor mount is anchored to the bottom.
-    drag::start_internal(&mut app.ctx, Some(1), "Motor mount", mount);
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(1), "Motor mount", mount);
     app.after_update();
     vp(&mut app, Vp::InternalTarget(Some(target(0.3))));
     vp(&mut app, Vp::DropInternal);
@@ -119,7 +120,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     app.update(Message::Undo);
     // Esc adds nothing and puts the view back to what it was (here the cutaway).
     vp(&mut app, Vp::InsideView(InsideView::Cutaway));
-    drag::start_internal(&mut app.ctx, Some(0), "Bulkhead", bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
     app.after_update();
     vp(&mut app, Vp::InternalTarget(Some(target(0.1))));
     app.update(Message::Cancel);
@@ -136,9 +137,9 @@ fn a_fin_set_pulled_free_takes_the_symmetry_selection_as_its_count_when_it_lands
     vp(&mut app, Vp::Surface(None, true));
     // X (or the wheel) steps the count and makes it the Symmetry selection; so does the footer.
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
-    assert_eq!((app.ctx.drag.radial.as_ref().unwrap().count, app.ctx.drag.symmetry), (4, 4));
+    assert_eq!((app.drag.radial.as_ref().unwrap().count, app.drag.symmetry), (4, 4));
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(6)));
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 6);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 6);
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
     // Back onto the tube: the group lands with ×4, in one undo step.
     vp(&mut app, Vp::Surface(Some(target(tube, 0.2, 0.0)), true));
@@ -151,7 +152,7 @@ fn a_fin_set_pulled_free_takes_the_symmetry_selection_as_its_count_when_it_lands
     // Still stuck (sliding): the footer does not recount a picked-up group.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(8)));
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 3);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 3);
     app.update(Message::Cancel);
 }
 
@@ -162,10 +163,10 @@ fn pulling_a_fin_set_free_hands_it_the_symmetry_selection_without_pressing_anyth
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     // Still stuck: the group keeps its own count.
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 3);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 3);
     // Fully pulled free: it takes the selection at once, and lands with it.
     vp(&mut app, Vp::Surface(None, true));
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 4);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 4);
     vp(&mut app, Vp::Surface(Some(target(tube, 0.2, 0.0)), true));
     vp(&mut app, Vp::DropRadial);
     assert_eq!(app.ctx.doc.rocket().radial(fins).unwrap().count, 4);
@@ -178,12 +179,12 @@ fn the_symmetry_footer_and_x_set_the_count_of_the_next_part_and_leave_a_placed_f
     let before = app.ctx.doc.rocket().clone();
     app.ctx.selection = Selection::Part(fins);
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
-    assert_eq!(app.ctx.drag.symmetry, 4);
+    assert_eq!(app.drag.symmetry, 4);
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
-    assert_eq!(app.ctx.drag.symmetry, 6);
+    assert_eq!(app.drag.symmetry, 6);
     assert_eq!(app.ctx.doc.rocket(), &before, "the placed set keeps its own count: that is the Inspector's");
     // The next fin set from the bin takes the count.
-    let id = parts_bin::items::attach_radial(&mut app.ctx, "Trapezoidal fins", parts_bin::radial_catalogue().remove(0).1).unwrap();
+    let id = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), "Trapezoidal fins", parts_bin::radial_catalogue().remove(0).1).unwrap();
     assert_eq!(app.ctx.doc.rocket().radial(id).unwrap().count, 6);
 }
 
@@ -198,7 +199,7 @@ fn the_angle_snap_footer_is_the_snap_of_the_next_placement_and_turns_nothing_pla
     });
     app.ctx.selection = Selection::Part(fins);
     app.update(Message::PartsBin(parts_bin::Message::AngleSnap(15)));
-    assert_eq!(app.ctx.drag.angle_snap, 15);
+    assert_eq!(app.drag.angle_snap, 15);
     assert!((app.ctx.doc.rocket().radial(fins).unwrap().angle - off).abs() < 1e-9);
 }
 
@@ -211,7 +212,7 @@ fn the_part_menu_opens_on_a_right_click_renames_and_deletes_in_one_undo_step() {
     app.update(Message::Viewport(Vp::PartMenu(Pick::Axial(tube))));
     assert_eq!(app.ctx.selection, Selection::Part(tube));
     app.update(Message::OpenPartMenu(tube));
-    assert_eq!(app.ctx.part_menu, Some(part_menu::Open { part: tube, at: Point::new(300.0, 200.0) }));
+    assert_eq!(app.ctx.part_menu, Some(crate::app::overlay::PartMenuOpen { part: tube, at: Point::new(300.0, 200.0) }));
     // Escape closes it.
     app.update(Message::Cancel);
     assert!(app.ctx.part_menu.is_none());
@@ -356,7 +357,7 @@ fn a_picked_up_tube_is_ghosted_with_its_fins_and_internals_where_a_drop_would_pu
 fn a_part_from_the_bin_is_ghosted_alone() {
     use crate::viewport::{LAYER_INTERNAL, LAYER_RADIAL};
     let (mut app, _) = app();
-    drag::start_axial(&mut app.ctx, 0, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
+    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
     vp(&mut app, Vp::SnapNode(Some(3)));
     app.after_update();
     assert!(app.viewport.mesh().vertices.iter().any(|v| v.state == crate::viewport::scene::GHOST));

@@ -455,7 +455,7 @@ pub fn events(demo: Demo, job: &Job) -> Vec<Event> {
         End::Finished => {
             let mut table = cfd::table_from(job, tally, nodes.len(), at);
             table.lift = angles.map(|points| CfdLiftTable {
-                key: cfd::lift_key(job.plan.geometry, &job.stability),
+                key: crate::app::cfd_plan::lift_key(job.plan.geometry, &job.stability),
                 solved_at: cfd::now(),
                 solve_seconds: at,
                 bands: crate::analyze::cfd::solves_3d(),
@@ -487,7 +487,7 @@ fn angle_events(demo: Demo, job: &Job, shape: &Shape, out: &mut Vec<Event>, at: 
     };
     for (i, &mach) in nodes[..shape.stability].iter().enumerate() {
         let mut hand = Vec::new();
-        for &a in cfd::LIFT_ALPHAS.iter() {
+        for &a in crate::app::cfd_plan::LIFT_ALPHAS.iter() {
             let its = 1800;
             out.extend(trace(owner(i), mach, Some(a), lift(mach, a).cn, *at + SETUP, its));
             *at += SETUP + its as f64 * PER_ITERATION;
@@ -515,7 +515,7 @@ fn angle_events(demo: Demo, job: &Job, shape: &Shape, out: &mut Vec<Event>, at: 
         }
     }
     if shape.stability < nodes.len() {
-        let [a2] = cfd::LIFT_ALPHAS;
+        let [a2] = crate::app::cfd_plan::LIFT_ALPHAS;
         if demo == Demo::AngleShareMid {
             // the next two Mach numbers, one on each machine that is ready: the first is at iteration 600, the other at iteration 900
             let (a, b) = (nodes[shape.stability], nodes[shape.stability + 1]);

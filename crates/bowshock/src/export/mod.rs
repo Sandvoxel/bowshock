@@ -8,11 +8,14 @@
 
 pub mod mesh_export;
 
+use crate::build::BuildCtx;
 use std::path::PathBuf;
 
 use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Task, Widget};
 
+use crate::app::files_name::file_name;
+use crate::app::menu::ExportKind;
 use crate::app::{Action, Ctx, Mode};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
@@ -28,15 +31,6 @@ const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 40_000_000;
 /// Smallest image side, pixels.
 const MIN_SIDE: u32 = 16;
-
-/// Which dialog is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Export 3D model.
-    Model,
-    /// Export image.
-    Image,
-}
 
 /// The 3D file format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +58,7 @@ pub enum Size {
 #[derive(Debug, Clone)]
 pub enum Message {
     /// Open a dialog.
-    Open(Kind),
+    Open(ExportKind),
     /// Close the open dialog (Esc).
     Close,
     /// A click inside the card: swallowed so the scrim does not take it.
@@ -95,7 +89,7 @@ pub enum Message {
 
 /// The state of the two dialogs.
 pub struct State {
-    open: Option<Kind>,
+    open: Option<ExportKind>,
     format: Format,
     internals: bool,
     size: Size,
@@ -159,12 +153,12 @@ impl State {
     }
 
     /// Handles a message. The viewport draws the image, so it is passed in.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx, viewport: &mut viewport::View) -> Task<Action<Message>> {
+    pub fn update(&mut self, message: Message, ctx: &mut BuildCtx<'_>, viewport: &mut viewport::View) -> Task<Action<Message>> {
         match message {
             Message::Open(kind) => {
                 if ctx.doc.rocket().parts().is_empty() {
                     ctx.notify("Nothing to export: the rocket has no parts");
-                } else if self.rendering && kind == Kind::Image {
+                } else if self.rendering && kind == ExportKind::Image {
                     ctx.notify("An image is still rendering");
                 } else {
                     self.open = Some(kind);
@@ -184,7 +178,7 @@ impl State {
             Message::Transparent(on) => self.transparent = on,
             Message::Save => {
                 let Some(kind) = self.open else { return Task::none() };
-                if kind == Kind::Image && self.pixels().is_err() {
+                if kind == ExportKind::Image && self.pixels().is_err() {
                     return Task::none();
                 }
                 return self.pick(kind, ctx);
@@ -193,7 +187,7 @@ impl State {
             Message::Path(Some(path)) => {
                 let Some(kind) = self.open.take() else { return Task::none() };
                 match kind {
-                    Kind::Model => {
+                    ExportKind::Model => {
                         let (rocket, format, internals) = (ctx.doc.rocket().clone(), self.format, self.internals);
                         return crate::app::worker::perform(
                             move || {
@@ -208,7 +202,7 @@ impl State {
                             |result| Action::Own(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
                         );
                     }
-                    Kind::Image => {
+                    ExportKind::Image => {
                         let Ok((w, h)) = self.pixels() else { return Task::none() };
                         // The viewport draws the capture, so it has to be on show.
                         ctx.mode = Mode::Build;
@@ -243,12 +237,12 @@ impl State {
     }
 
     /// The file dialog for `kind`: answers [`Message::Path`] (at once, with no dialog, under `BOWSHOCK_EXPORT_FILE`).
-    fn pick(&self, kind: Kind, ctx: &Ctx) -> Task<Action<Message>> {
+    fn pick(&self, kind: ExportKind, ctx: &Ctx) -> Task<Action<Message>> {
         let base = ctx.doc.title();
         let (title, name, filter) = match (kind, self.format) {
-            (Kind::Model, Format::Obj) => ("Export 3D model", format!("{base}.obj"), ("OBJ", &["obj"][..])),
-            (Kind::Model, Format::Stl) => ("Export 3D model", format!("{base}.stl"), ("STL", &["stl"][..])),
-            (Kind::Image, _) => ("Export image", format!("{base}.png"), ("PNG image", &["png"][..])),
+            (ExportKind::Model, Format::Obj) => ("Export 3D model", format!("{base}.obj"), ("OBJ", &["obj"][..])),
+            (ExportKind::Model, Format::Stl) => ("Export 3D model", format!("{base}.stl"), ("STL", &["stl"][..])),
+            (ExportKind::Image, _) => ("Export image", format!("{base}.png"), ("PNG image", &["png"][..])),
         };
         crate::app::dialogs::save_file(ctx.env.export_file.clone(), title, name, filter, |path| Action::Own(Message::Path(path)))
     }
@@ -257,8 +251,8 @@ impl State {
     pub fn view(&self) -> Option<Element<'_, Message>> {
         let kind = self.open?;
         let (title, body, save): (&str, Element<'_, Message>, Option<Message>) = match kind {
-            Kind::Model => ("Export 3D model", self.model_body(), Some(Message::Save)),
-            Kind::Image => ("Export image", self.image_body(), self.pixels().is_ok().then_some(Message::Save)),
+            ExportKind::Model => ("Export 3D model", self.model_body(), Some(Message::Save)),
+            ExportKind::Image => ("Export image", self.image_body(), self.pixels().is_ok().then_some(Message::Save)),
         };
         let cancel: Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::Close).into();
         let save_button: Element<'_, Message> = match save {
@@ -313,11 +307,6 @@ impl State {
         };
         body.push(row![transparent, Space::new().width(Fill), note].spacing(SPACE_2).align_y(iced::Center).boxed()).boxed()
     }
-}
-
-/// The file name of `path` for the status strip.
-pub fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Writes straight RGBA8 `rgba` (`width` × `height`) as a PNG.

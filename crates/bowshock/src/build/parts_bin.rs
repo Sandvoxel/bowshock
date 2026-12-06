@@ -42,6 +42,7 @@ use rows::{RowState, RowView};
 
 use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
 use crate::app::{assembly, drag, Action, Ctx};
+use crate::build::{BuildCtx, BuildRef};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
@@ -212,7 +213,7 @@ impl State {
     }
 
     /// Drops what the shelf holds of assemblies that are gone (called after every update).
-    pub fn sync_shelf(&mut self, ctx: &Ctx) {
+    pub fn sync_shelf(&mut self, ctx: BuildRef<'_>) {
         self.shelf.sync(ctx);
     }
 
@@ -305,7 +306,7 @@ impl State {
     }
 
     /// Starts dragging row `id`, if it can be dragged and placed.
-    fn start_drag(&mut self, id: RowId, ctx: &mut Ctx) {
+    fn start_drag(&mut self, id: RowId, ctx: &mut BuildCtx<'_>) {
         let Some(item) = self.item(id, ctx) else {
             return;
         };
@@ -329,9 +330,12 @@ impl State {
     }
 
     /// Adds `item` by a click. Returns whether something was added.
-    fn click(&mut self, item: Item, ctx: &mut Ctx) -> bool {
+    fn click(&mut self, item: Item, ctx: &mut BuildCtx<'_>) -> bool {
         match item {
-            Item::Axial(name, kind) => items::attach_axial(ctx, name, sized(&kind, self.sizing(ctx))).is_some(),
+            Item::Axial(name, kind) => {
+                let kind = sized(&kind, self.sizing(ctx));
+                items::attach_axial(ctx, name, kind).is_some()
+            }
             Item::Radial(name, kind) => items::attach_radial(ctx, name, kind).is_some(),
             Item::Internal(name, kind) => items::attach_internal(ctx, name, kind).is_some(),
             Item::Preset(i) => self.presets[i].preset.clone().apply(ctx).is_some(),
@@ -343,7 +347,7 @@ impl State {
     }
 
     /// Handles one of the bin's messages.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+    pub fn update(&mut self, message: Message, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
         // Anything but the rename field's own messages (and the pointer plumbing) ends a rename in progress.
         if !matches!(
             message,
@@ -504,12 +508,12 @@ impl State {
     }
 
     /// The row of `item`.
-    fn row_view(&self, id: RowId, item: &Item, ctx: &Ctx) -> RowView {
+    fn row_view(&self, id: RowId, item: &Item, ctx: BuildRef<'_>) -> RowView {
         let rocket = ctx.doc.rocket();
-        let reason = self.unavailable(item, ctx);
+        let reason = self.unavailable(item, ctx.core);
         let (size, sil, deletable) = match item {
             Item::Axial(name, kind) => {
-                let kind = sized(kind, self.sizing(ctx));
+                let kind = sized(kind, self.sizing(ctx.core));
                 let sil = if *name == items::BAY_NAME { rows::bay_outline() } else { rows::Sil::fill(rows::axial_outline(&kind)) };
                 (size_label(&kind, ctx.units), sil, None)
             }
@@ -587,12 +591,12 @@ impl State {
     }
 
     /// Whether the copies and angle snap show: only while a radial part is being placed (the Fins tab is open, or one is carried).
-    fn shows_copies(&self, ctx: &Ctx) -> bool {
+    fn shows_copies(&self, ctx: BuildRef<'_>) -> bool {
         ctx.drag.radial.is_some() || (self.category == Category::Fins && self.search.trim().is_empty())
     }
 
     /// The bin: rail, header, the list, the shelf, and what is only there for the moment (the copies, the delete strip).
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, ctx: BuildRef<'a>) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
         let rail = column(Category::ALL.iter().map(|&c| {
             let button = rail_button(c.icon(), c == self.category && self.search.trim().is_empty(), Message::Category(c));
@@ -603,13 +607,13 @@ impl State {
             .height(Fill)
             .style(|theme: &Theme| container::Style { background: Some(Background::Color(theme::tokens(theme).bg_100)), ..container::Style::default() });
 
-        let listed = self.listed(ctx);
+        let listed = self.listed(ctx.core);
         let searching = !self.search.trim().is_empty();
         let title = if searching { "RESULTS" } else { self.category.label() };
         let count = format!("{} {}", listed.len(), Self::noun(self.category, listed.len()));
         let mut head_cells: Vec<Element<'_, Message>> = vec![tip::hover(label(title), count), Space::new().width(Fill).boxed()];
         if self.category == Category::Airframe && !searching && rocket.reference_diameter().is_some() {
-            head_cells.push(self.size_toggle(ctx));
+            head_cells.push(self.size_toggle(ctx.core));
         }
         let header = container(row(head_cells).align_y(iced::Center)).padding([SPACE_1, theme::PAD_PANEL]).width(Fill);
 
@@ -670,7 +674,7 @@ impl State {
         let picked = ctx.drag.in_hand() && Self::picked(ctx);
         let save_zone = picked && ctx.assembly_doc.is_none();
         // An empty rocket with nothing saved has nothing to show here yet.
-        if !rocket.ids().is_empty() || self.shelf.count(ctx) > 0 {
+        if !rocket.ids().is_empty() || self.shelf.count(ctx.core) > 0 {
             let shelf = self.shelf.view(ctx, self.shelf_open);
             let shelf = if save_zone { stack![shelf, slim_zone(DROP_TO_SAVE, ZoneTone::Save, ctx.over_shelf)].boxed() } else { shelf };
             body = body.push(rule().boxed()).push(shelf);
@@ -690,14 +694,14 @@ impl State {
             area = area.on_press(Message::BinPress);
         }
         // Always a stack, so the bin's hover state survives the strip coming and going.
-        stack![area, shelf::probe(&ctx.bin_bounds)].boxed()
+        stack![area, shelf::probe(&ctx.core.bin_bounds)].boxed()
     }
 
     /// What a carried part over the bin is told: `Drop to save` over the shelf for one picked up off the rocket, else `Drop to delete`
     /// (letting go deletes it), with whether it is the deleting one. `None` while nothing is carried, the cursor is elsewhere, or the
     /// part came from the bin (letting go on the bin only puts it back, which needs no cue).
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn cue_words(&self, ctx: &Ctx) -> Option<(&'static str, bool)> {
+    pub(crate) fn cue_words(&self, ctx: BuildRef<'_>) -> Option<(&'static str, bool)> {
         if !ctx.over_bin || !ctx.drag.in_hand() || !Self::picked(ctx) {
             return None;
         }
@@ -709,7 +713,7 @@ impl State {
     }
 
     /// Whether what is in hand was picked up off the rocket (or is an instance), rather than pulled from the bin.
-    fn picked(ctx: &Ctx) -> bool {
+    fn picked(ctx: BuildRef<'_>) -> bool {
         ctx.drag.instance.as_ref().is_some_and(|c| c.moving.is_some())
             || ctx.drag.axial.as_ref().is_some_and(|d| d.origin.is_some())
             || ctx.drag.radial.as_ref().is_some_and(|d| d.origin.is_some())
@@ -757,7 +761,7 @@ fn slim_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'
 /// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) copies count. A radial group in the air takes it as its
 /// own count (a group from the bin also sets the count for the next one; a picked-up group keeps its own); otherwise it is the
 /// count of the next part placed.
-pub fn cycle_symmetry(ctx: &mut Ctx, forward: bool) {
+pub fn cycle_symmetry(ctx: &mut BuildCtx<'_>, forward: bool) {
     let step = |n: u8| {
         let at = SYMMETRY.iter().position(|(c, _)| *c == n).unwrap_or(0);
         SYMMETRY[(at + if forward { 1 } else { SYMMETRY.len() - 1 }) % SYMMETRY.len()].0
@@ -785,7 +789,7 @@ pub fn cycle_symmetry(ctx: &mut Ctx, forward: bool) {
 
 /// The copies and angle snap for the next radial part, shown only while one is being placed (the Fins tab, or one in hand). They
 /// never change a part already on the rocket: its own count is in the Inspector.
-fn copies_block<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+fn copies_block<'a>(ctx: BuildRef<'a>) -> Element<'a, Message> {
     let key = button(container(text("X").font(MONO).size(TEXT_LABEL)).padding([0.0, 4.0]).style(theme::keycap))
         .padding(0)
         .style(|_, _| button::Style::default())

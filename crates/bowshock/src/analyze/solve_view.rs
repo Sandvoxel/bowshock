@@ -20,7 +20,7 @@ use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectan
 
 use bowshock_model::CfdGrid;
 
-use super::compute::Data;
+use crate::app::aero::Data;
 use super::flow_view::{Emphasis, Msg};
 use super::solve::{duration_text, eta_text, thousands, Live, MachineRow, MachineState, Outcome, Phase, Slot, Tracker, Unit};
 use super::{Message, State, Stopped};
@@ -130,12 +130,12 @@ fn headline(t: &Tracker) -> String {
 
 /// `4 of 10 Mach points`, with the 3D runs when the solve has them: how much of the solve is in.
 pub(super) fn how_far(t: &Tracker) -> String {
-    super::cfd::progress_text(counts(t).0, counts(t).1)
+    crate::app::cfd_wording::progress_text(counts(t).0, counts(t).1)
 }
 
 /// The toast's form of [`how_far`].
 pub(super) fn how_far_brief(t: &Tracker) -> String {
-    super::cfd::progress_brief(counts(t).0, counts(t).1)
+    crate::app::cfd_wording::progress_brief(counts(t).0, counts(t).1)
 }
 
 /// (drag units done, in all), (angle units done, in all).
@@ -302,7 +302,7 @@ pub fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>
     let pad = |e: Element<'a, Message>| container(e).padding([SPACE_2, SPACE_3]).width(Fill).boxed();
 
     // Headline row: what it is, and the button.
-    let title = if s.running { super::cfd::solving_title(t.phase() == Phase::Stability) } else { super::cfd::STOPPED_TITLE };
+    let title = if s.running { crate::app::cfd_wording::solving_title(t.phase() == Phase::Stability) } else { crate::app::cfd_wording::STOPPED_TITLE };
     let action: Element<'a, Message> = match (s.running, s.stopped) {
         (true, _) if s.cancelling => push("Cancelling…", Weight::Secondary).disabled("The solver is ending the run in flight").into(),
         (true, _) => push("Cancel", Weight::Secondary).on_press(Message::CfdCancel).into(),
@@ -342,7 +342,7 @@ pub fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Option<Element<'a, Message>
         row![muted(format!("ran {}", duration_text(s.elapsed)), 12.0)]
     };
     let altitude = bowshock_ui::units::with_unit_scaled(s.altitude.unwrap_or_default(), Quantity::Altitude, ctx.units, 0);
-    let place = super::cfd::place(&device(t), &grid_label(&s), &altitude, s.running && t.phase() == Phase::Stability);
+    let place = crate::app::cfd_wording::place(&device(t), &grid_label(&s), &altitude, s.running && t.phase() == Phase::Stability);
     let mut place_row: Vec<Element<'a, Message>> = vec![muted(place, 12.0)];
     place_row.extend(fallback_chip(t));
     let machines = machine_lines(t, s.running);
@@ -487,7 +487,7 @@ fn points<'a>(t: &'a Tracker) -> Element<'a, Message> {
                     None => value,
                 };
                 let word = match &restart {
-                    Some(r) => format!("{} · {}", d.outcome.word(), super::cfd::restart_tag(r)),
+                    Some(r) => format!("{} · {}", d.outcome.word(), crate::app::cfd_wording::restart_tag(r)),
                     None => d.outcome.word().to_string(),
                 };
                 (mark, (word, tone), value, format!("{} it", thousands(d.iterations)), duration_text(d.seconds))

@@ -6,7 +6,7 @@
 //! * **Results.** One sortable table: a click on a header sorts by it and a second click reverses it. Each row shows the motor
 //!   (designation, maker and what is special about it), its class and impulse, thrust, burn and delays, and how *this rocket*
 //!   flies with it: apogee, rail-exit speed and the static margin off the rail ([`quick`]: flown in the background at summary
-//!   fidelity, visible rows first, never while typing waits). A rail exit under [`MIN_RAIL_EXIT`](crate::simulate::flight::MIN_RAIL_EXIT)
+//!   fidelity, visible rows first, never while typing waits). A rail exit under [`MIN_RAIL_EXIT`](crate::app::checks::MIN_RAIL_EXIT)
 //!   or a margin outside the document's bands gets a chip. Motors that do not fit the mount are dimmed with the reason (Any size
 //!   lists them); discontinued motors are hidden unless asked for and carry a muted tag. With nothing typed, the motors used
 //!   before come first.
@@ -47,7 +47,7 @@ use iced::{keyboard, Task, Theme};
 use super::Message as ChromeMessage;
 use crate::app::physics::MotorOrigin;
 use crate::app::{self, Action, Ctx};
-use crate::simulate::flight::{launch_of, Spec};
+use crate::app::flight::{launch_of, Spec};
 use bowshock_ui::tokens::Tokens;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};

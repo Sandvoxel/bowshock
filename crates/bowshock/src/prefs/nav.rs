@@ -6,7 +6,7 @@ use iced::widget::canvas::path::Arc;
 use iced::widget::{button, canvas, column, container, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
-use super::{Message, Section};
+use super::{Message, PrefsSection};
 use crate::app::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
@@ -21,11 +21,11 @@ const GLYPH: f32 = 16.0;
 /// The list: the sections, then (pinned to the bottom) the version.
 ///
 /// While `query` is not empty no page is current, and the pages with no match (not in `hits`) are dimmed.
-pub(super) fn list<'a>(current: Section, ctx: &Ctx, query: &'a str, hits: &[Section]) -> Element<'a, Message> {
+pub(super) fn list<'a>(current: PrefsSection, ctx: &Ctx, query: &'a str, hits: &[PrefsSection]) -> Element<'a, Message> {
     let searching = !query.trim().is_empty();
     let search = text_input("Search settings", query).id(SEARCH_ID).on_input(Message::Search).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
     let mut items = column![search, Space::new().height(SPACE_1)].spacing(SPACE_1).width(Fill);
-    for section in Section::listed(ctx) {
+    for section in PrefsSection::listed(ctx) {
         items = items.push(item(section, !searching && section == current, searching && !hits.contains(&section)));
     }
     let version = container(text(concat!("Bowshock ", env!("CARGO_PKG_VERSION"))).font(MONO).size(11).style(theme::faint)).padding([0.0, SPACE_2]);
@@ -35,7 +35,7 @@ pub(super) fn list<'a>(current: Section, ctx: &Ctx, query: &'a str, hits: &[Sect
 }
 
 /// One item: the button, with the current item's 2 px accent bar laid over its left edge.
-fn item<'a>(section: Section, current: bool, dim: bool) -> Element<'a, Message> {
+fn item<'a>(section: PrefsSection, current: bool, dim: bool) -> Element<'a, Message> {
     let body =
         row![canvas(Glyph { section, current }).width(GLYPH).height(GLYPH), text(section.label()).size(TEXT_BODY)].spacing(SPACE_2 + 2.0).align_y(Center);
     let item = button(body).width(Fill).padding([6.0, SPACE_2 + 2.0]).style(nav_item(current, dim)).on_press(Message::Select(section));
@@ -80,7 +80,7 @@ fn nav_item(current: bool, dim: bool) -> impl Fn(&Theme, button::Status) -> butt
 
 /// A section's glyph, stroked 1.4 px in the item's text colour.
 struct Glyph {
-    section: Section,
+    section: PrefsSection,
     current: bool,
 }
 
@@ -95,7 +95,7 @@ impl canvas::Program<Message> for Glyph {
         let p = Point::new;
         let line = |frame: &mut canvas::Frame, a: Point, b: Point| frame.stroke(&canvas::Path::line(a, b), stroke);
         match self.section {
-            Section::Appearance => {
+            PrefsSection::Appearance => {
                 let c = p(8.0, 8.0);
                 let half = canvas::Path::new(|b| {
                     b.move_to(p(8.0, 2.0));
@@ -105,27 +105,27 @@ impl canvas::Program<Message> for Glyph {
                 frame.fill(&half, color);
                 frame.stroke(&canvas::Path::circle(c, 6.0), stroke);
             }
-            Section::Editor => {
+            PrefsSection::Editor => {
                 // A tube with a ring at each end: a part held by its ends.
                 frame.stroke(&canvas::Path::rectangle(p(4.0, 5.0), Size::new(8.0, 6.0)), stroke);
                 frame.stroke(&canvas::Path::circle(p(2.0, 8.0), 1.5), stroke);
                 frame.stroke(&canvas::Path::circle(p(14.0, 8.0), 1.5), stroke);
             }
-            Section::Units => {
+            PrefsSection::Units => {
                 frame.stroke(&canvas::Path::rectangle(p(1.0, 5.0), Size::new(14.0, 6.0)), stroke);
                 for i in 1..=4 {
                     let x = 1.0 + 14.0 * i as f32 / 5.0;
                     line(&mut frame, p(x, 11.0), p(x, 8.0));
                 }
             }
-            Section::Checks => {
+            PrefsSection::Checks => {
                 // A check mark in a box: a rule that passes.
                 frame.stroke(&canvas::Path::rectangle(p(2.0, 2.0), Size::new(12.0, 12.0)), stroke);
                 line(&mut frame, p(5.0, 8.5), p(7.2, 10.8));
                 line(&mut frame, p(7.2, 10.8), p(11.0, 5.5));
             }
             #[cfg(feature = "cfd")]
-            Section::Experimental => {
+            PrefsSection::Experimental => {
                 // A flask: a neck, then a body widening to the base.
                 line(&mut frame, p(6.0, 2.0), p(6.0, 6.0));
                 line(&mut frame, p(10.0, 2.0), p(10.0, 6.0));
@@ -135,7 +135,7 @@ impl canvas::Program<Message> for Glyph {
                 line(&mut frame, p(2.5, 13.0), p(13.5, 13.0));
             }
             #[cfg(feature = "cfd")]
-            Section::Compute => {
+            PrefsSection::Compute => {
                 frame.stroke(&canvas::Path::rectangle(p(4.0, 4.0), Size::new(8.0, 8.0)), stroke);
                 for v in [6.0, 10.0] {
                     line(&mut frame, p(v, 2.0), p(v, 4.0));
@@ -144,7 +144,7 @@ impl canvas::Program<Message> for Glyph {
                     line(&mut frame, p(12.0, v), p(14.0, v));
                 }
             }
-            Section::Storage => {
+            PrefsSection::Storage => {
                 frame.stroke(&canvas::Path::rounded_rectangle(p(1.0, 3.5), Size::new(14.0, 9.0), 1.5.into()), stroke);
                 line(&mut frame, p(1.0, 9.5), p(15.0, 9.5));
                 frame.fill(&canvas::Path::circle(p(12.5, 11.0), 0.9), color);

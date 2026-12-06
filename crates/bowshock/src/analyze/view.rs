@@ -10,7 +10,7 @@ use std::time::Instant;
 use iced::widget::{button, column, container, popover, responsive, row, scrollable, text, tooltip, Space};
 use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
-use super::compute::{Analysis, FinishChoice, Method, Output};
+use crate::app::aero::{Analysis, FinishChoice, Method, Output};
 use super::import::Source;
 use super::plots::Built;
 use super::readout::{Row, Tag};
@@ -362,7 +362,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.push(match state.method {
                 Method::Barrowman => alpha.hint("Barrowman ignores the angle (α = 0)").into(),
                 #[cfg(feature = "cfd")]
-                Method::CfdTable => alpha.hint(super::cfd::alpha_hint(state.cfd.angles)).into(),
+                Method::CfdTable => alpha.hint(crate::app::cfd_wording::alpha_hint(state.cfd.angles)).into(),
                 Method::Extended => alpha.into(),
             });
             rows.push(input("Altitude", c.altitude, Quantity::Altitude, Message::Altitude));

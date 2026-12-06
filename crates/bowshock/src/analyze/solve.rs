@@ -713,7 +713,7 @@ impl Tracker {
     /// The one-line account of a finished solve: `Solved 10 Mach points in 2 min 14 s on Apple M1 Max · 9 converged, 1 fallback
     /// (Mach 1.05)`.
     pub fn summary(&self, seconds: f64) -> String {
-        let what = super::cfd::solved_what(self.drag_done(), self.stability_machs().len());
+        let what = crate::app::cfd_wording::solved_what(self.drag_done(), self.stability_machs().len());
         let head = format!("Solved {what} in {} on {}", duration_text(seconds), self.device());
         let settled = self.done_count() - self.unsettled().len();
         let mut parts = vec![if settled == self.done_count() { "all converged".to_string() } else { format!("{settled} converged") }];
@@ -737,7 +737,7 @@ impl Tracker {
     /// The toast's short form, for the narrow status strip (the verdict comes before the time, which is what a clipped line loses):
     /// `Solved 10 points · 1 not converged · 2 min 14 s`.
     pub fn brief(&self, seconds: f64) -> String {
-        let what = super::cfd::solved_brief(self.drag_done(), !self.stability_machs().is_empty());
+        let what = crate::app::cfd_wording::solved_brief(self.drag_done(), !self.stability_machs().is_empty());
         let bad = self.unsettled().len();
         let verdict = if bad == 0 { "all converged".to_string() } else { format!("{bad} not converged") };
         format!("Solved {what} · {verdict} · {}", duration_text(seconds))

@@ -1,3 +1,4 @@
+use crate::build::{BuildCtx, BuildRef};
 use super::*;
 
 #[test]
@@ -10,7 +11,7 @@ fn an_edit_that_pushes_the_rocket_out_of_an_untouched_view_refits_it() {
     app.viewport.tick(std::time::Instant::now() + std::time::Duration::from_secs(5));
     assert!(!app.viewport.out_of_view(), "the longer rocket is framed");
     assert!(app.viewport.camera().scale < was, "zoomed out to take it in");
-    assert!(app.viewport.hints(&app.ctx).is_empty(), "nothing to hint: it was refitted for the user");
+    assert!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }).is_empty(), "nothing to hint: it was refitted for the user");
 }
 
 #[test]
@@ -24,7 +25,7 @@ fn after_the_user_zoomed_an_edit_leaves_the_view_alone_offers_fit_and_zooming_ou
     app.viewport.tick(std::time::Instant::now() + std::time::Duration::from_secs(5));
     assert_eq!(app.viewport.camera(), hand, "the view is the user's, not refitted under them");
     assert!(app.viewport.out_of_view());
-    assert!(app.viewport.hints(&app.ctx).contains(&("F", "fit")), "the hint bar offers fit");
+    assert!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }).contains(&("F", "fit")), "the hint bar offers fit");
 
     // Zoom out about the nose end, as the wheel does: it is not limited by the old size of the rocket.
     let mut notches = 0;
@@ -35,7 +36,7 @@ fn after_the_user_zoomed_an_edit_leaves_the_view_alone_offers_fit_and_zooming_ou
         notches += 1;
         assert!(notches < 30, "never came into view");
     }
-    assert!(app.viewport.hints(&app.ctx).is_empty(), "the hint goes once the whole rocket is in view");
+    assert!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }).is_empty(), "the hint goes once the whole rocket is in view");
 
     // Fit (the `F` key) frames it again whatever was done.
     land(&mut app, Vp::Fit(iced::Size::new(900.0, 560.0)));
@@ -80,11 +81,11 @@ fn a_pinch_over_the_viewport_zooms_about_the_cursor_and_two_finger_scroll_does_n
 #[test]
 fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
     let mut app = App::new();
-    drag::place(&mut app.ctx, 0, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
     app.after_update();
     land(&mut app, Vp::Fit(iced::Size::new(900.0, 560.0)));
     let before = app.viewport.camera().target.z;
-    drag::start_axial(&mut app.ctx, 0, "Nose cone", PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
+    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, "Nose cone", PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
     app.after_update();
     vp(&mut app, Vp::SnapNode(Some(0)));
     vp(&mut app, Vp::DropAxial);

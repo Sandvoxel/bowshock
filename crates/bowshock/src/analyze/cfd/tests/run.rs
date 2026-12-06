@@ -100,7 +100,7 @@ fn the_example_table_solves_and_agrees_with_extended() {
     })
     .expect("the example solves");
     let atm = Atmosphere::standard();
-    let cg = crate::analyze::compute::jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0[0].cg_liftoff;
+    let cg = crate::app::aero::jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0[0].cg_liftoff;
     println!("Mach | margin Extended | margin CFD | Cd Extended | Cd CFD | quality");
     for p in &table.points {
         let e = &vs_mach(&vehicle, cg, (p.mach, p.mach), 1, 0.0, &atm, 120.0)[0];

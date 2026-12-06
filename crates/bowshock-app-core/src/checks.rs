@@ -12,10 +12,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bowshock_sim::from_model::{self, Check, Limits};
 
-use crate::analyze::compute::FLUTTER_MIN_MARGIN;
-use crate::build::inspector::health::DELAY_OK;
-use crate::simulate::flight::{MAX_GROUND_HIT, MAX_LANDING_ENERGY, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
 use bowshock_ui::units::Quantity;
+
+/// Rail exit speed (m/s) a flight should have to be stable off the rail (the kit's `ok` chip, "≥ 15").
+pub const MIN_RAIL_EXIT: f64 = 15.0;
+/// Ground-hit speed (m/s) a landing must stay under: 20 ft/s, the design kit's "< 6.1". A common hobby rule of thumb (mains are
+/// usually sized for 15-20 ft/s), not a figure of the NAR or Tripoli safety codes, which ask only for a safe descent.
+pub const MAX_GROUND_HIT: f64 = 6.1;
+/// Kinetic energy (J) a body may land with: 75 ft-lbf, the limit the NASA Student Launch handbook puts on every section of a
+/// recovered rocket.
+pub const MAX_LANDING_ENERGY: f64 = 101.69;
+/// Static margin (calibers) off the rail that counts as stable.
+pub const MIN_OFF_RAIL_CAL: f64 = 1.0;
+/// Flutter velocity over the flight's speed below which a fin set is flagged as marginal (a 25 % allowance on a
+/// preliminary-design estimate); below 1.0 the estimate says it flutters.
+pub const FLUTTER_MIN_MARGIN: f64 = 1.25;
+/// Within this of the optimum the delay is fine, s: the default of the ejection-delay tolerance (Preferences > Checks), and the
+/// slack the drilling advice of the inspector allows.
+pub const DELAY_OK: f64 = 0.5;
 
 /// One check, a row of Preferences > Checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

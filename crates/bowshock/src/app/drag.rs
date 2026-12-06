@@ -1,22 +1,26 @@
 //! Drags shared between the parts bin, the viewport and (later) the lanes: a part carried by the cursor that either lands on
 //! a target or goes back where it was.
 //!
-//! The state is [`Drags`] in the app context. A drag starts with [`start_axial`] / [`start_radial`] (from a bin row) or
-//! [`grab`] (a part of the rocket picked up); the surface that shows the targets reports them by setting `snap` / `target` on
-//! the drag; it ends with [`finish_axial`] / [`finish_radial`] (`drop = true` lands it on its target if it has one) or
+//! The state is [`Drags`], held by the app beside the context and passed to the Build screen with it as a [`BuildCtx`]. A drag
+//! starts with [`start_axial`] / [`start_radial`] (from a bin row) or [`grab`] (a part of the rocket picked up); the surface that
+//! shows the targets reports them by setting `snap` / `target` on the drag; it ends with [`finish_axial`] / [`finish_radial`] (`drop = true` lands it on its target if it has one) or
 //! [`cancel`]. All of it is one undo step through the document's drag support: a cancelled or target-less drag restores the
 //! rocket exactly as it was before the drag began.
 //!
 //! To add another kind of drag (an internal part in the lanes, say) add a field to [`Drags`], a start/finish pair here that
 //! wraps `ctx.doc.begin_drag` / `end_drag`, and include it in [`Drags::active`] and [`cancel`].
 
+use std::time::Instant;
+
 use bowshock_model::{
     Anchor, AssemblyDef, AssemblyId, Fit, FragmentKind, InstanceId, InternalKind, InternalPart, Part, PartId, PartKind, Placement, RadialKind, Rocket,
 };
+use bowshock_sim::from_model::Phase;
 
 use super::{Ctx, Selection};
 use bowshock_ui::ui;
 use crate::build::parts_bin::items;
+use crate::build::{BuildCtx, BuildRef};
 use bowshock_ui::units::UnitSystem;
 use crate::viewport::assembly::{body_of, land_carried, restore_motors, Drag, Origin};
 use crate::viewport::pick::{Pick, SurfaceTarget};
@@ -42,15 +46,23 @@ pub struct Drags {
     pub symmetry: u8,
     /// Angle snap for radial parts, degrees (0 for none).
     pub angle_snap: u8,
+    /// What the preview of the carry's landing was worked out for (see [`sync_shown`]): `Some` while a part is carried, with the
+    /// document's revision, the physics phase and the landing (`None`: no valid target).
+    preview: Option<(u64, Phase, Option<Landing>)>,
 }
 
 impl Default for Drags {
     fn default() -> Self {
-        Drags { axial: None, radial: None, internal: None, lifted: None, instance: None, symmetry: 3, angle_snap: 0 }
+        Drags { axial: None, radial: None, internal: None, lifted: None, instance: None, symmetry: 3, angle_snap: 0, preview: None }
     }
 }
 
 impl Drags {
+    /// Drops everything in hand after a document was loaded (see [`Ctx::loaded`]); the placement settings stay.
+    pub fn reload(&mut self) {
+        *self = Drags { symmetry: self.symmetry, angle_snap: self.angle_snap, ..Drags::default() };
+    }
+
     /// Whether a part is out of the rocket in a drag in progress: the carries above, which the rest of the app previews and
     /// guards against. An internal part carried along the rocket ([`Drags::lifted`]) stays in it and is not one.
     pub fn active(&self) -> bool {
@@ -88,7 +100,7 @@ pub fn unfit_notice(name: &str, unfit: usize) -> String {
 /// Starts carrying a new instance of assembly `identity` off the shelf: this rocket's definition, else the library's (which the
 /// rocket gets for the drag). Returns whether a carry started: not while something is in hand, not in an assembly document (an
 /// assembly holds no assemblies), not for an assembly neither has.
-pub fn start_assembly(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
+pub fn start_assembly(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) -> bool {
     if ctx.drag.in_hand() || ctx.doc.dragging() || ctx.assembly_doc.is_some() {
         return false;
     }
@@ -133,7 +145,7 @@ pub fn start_assembly(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
 /// Picks up assembly instance `instance` by its member `primary`: the whole instance is selected, its members come out of the rocket
 /// (one undo step, `Move <name>`, opens) and it is carried by the carry of its kind, `primary` (or the first member of that class)
 /// standing for it under the cursor.
-pub fn grab_instance(ctx: &mut Ctx, instance: InstanceId, primary: PartId, hold: Option<f64>) {
+pub fn grab_instance(ctx: &mut BuildCtx<'_>, instance: InstanceId, primary: PartId, hold: Option<f64>) {
     if ctx.drag.in_hand() {
         return;
     }
@@ -212,9 +224,9 @@ fn land_instance(r: &mut Rocket, carry: &InstanceCarry, base: Option<&Rocket>, a
 
 /// Ends the carry of an instance: lands it on its carry's target if `drop`, else the rocket goes back exactly as it was (a new
 /// instance's library definition goes with it).
-fn finish_instance(ctx: &mut Ctx, drop: bool) {
+fn finish_instance(ctx: &mut BuildCtx<'_>, drop: bool) {
     let Some(carry) = ctx.drag.instance.take() else { return };
-    let at = if drop { instance_placement(&ctx.drag) } else { None };
+    let at = if drop { instance_placement(ctx.drag) } else { None };
     (ctx.drag.axial, ctx.drag.radial, ctx.drag.internal) = (None, None, None);
     let base = ctx.doc.drag_base().cloned();
     let name = ctx.doc.rocket().assembly(&carry.assembly).map(|d| d.name.clone()).unwrap_or_default();
@@ -247,7 +259,7 @@ pub fn number_new(rocket: &mut Rocket, id: PartId) {
 }
 
 /// Selects the part a drop added (the first id the rocket did not have in `before`), so the Inspector shows it at once.
-fn select_added(ctx: &mut Ctx, before: &[PartId]) {
+fn select_added(ctx: &mut BuildCtx<'_>, before: &[PartId]) {
     let added = ctx.doc.rocket().ids().into_iter().find(|id| !before.contains(id));
     if added.is_some() {
         ctx.select_one(added);
@@ -295,12 +307,12 @@ fn matched_notice(asked: &PartKind, matched: &PartKind, units: UnitSystem) -> Op
 }
 
 /// Inserts `kind` at attach node `index` as one undo step (a click on a bin row). A new part also frames the rocket.
-pub fn place(ctx: &mut Ctx, index: usize, kind: PartKind) -> bool {
+pub fn place(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind) -> bool {
     place_as(ctx, index, kind, false)
 }
 
 /// [`place`] for the avionics bay: the switch band `kind` with its coupler and bulkheads ([`items::make_avionics_bay`]), selected.
-pub fn place_bay(ctx: &mut Ctx, index: usize, kind: PartKind) -> bool {
+pub fn place_bay(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind) -> bool {
     let before = ctx.doc.rocket().ids();
     let placed = place_as(ctx, index, kind, true);
     if placed {
@@ -309,7 +321,7 @@ pub fn place_bay(ctx: &mut Ctx, index: usize, kind: PartKind) -> bool {
     placed
 }
 
-fn place_as(ctx: &mut Ctx, index: usize, kind: PartKind, bay: bool) -> bool {
+fn place_as(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind, bay: bool) -> bool {
     let name = if bay { items::BAY_NAME } else { kind.name() };
     let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_part(r, index, &kind, None, bay));
     if let Some(matched) = &placed {
@@ -322,7 +334,7 @@ fn place_as(ctx: &mut Ctx, index: usize, kind: PartKind, bay: bool) -> bool {
 }
 
 /// [`place`] into the stack of pod `pod` (a click on a bin row with a part of that pod selected).
-pub fn place_in_pod(ctx: &mut Ctx, pod: PartId, index: usize, kind: PartKind) -> bool {
+pub fn place_in_pod(ctx: &mut BuildCtx<'_>, pod: PartId, index: usize, kind: PartKind) -> bool {
     let name = kind.name();
     let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_in_pod(r, pod, index, &kind, None));
     if let Some(matched) = &placed {
@@ -335,7 +347,7 @@ pub fn place_in_pod(ctx: &mut Ctx, pod: PartId, index: usize, kind: PartKind) ->
 }
 
 /// Starts carrying a new axial part from bin row `row`.
-pub fn start_axial(ctx: &mut Ctx, row: usize, name: &'static str, kind: PartKind) {
+pub fn start_axial(ctx: &mut BuildCtx<'_>, row: usize, name: &'static str, kind: PartKind) {
     ctx.doc.begin_drag(&format!("Add {}", name.to_lowercase()));
     let count = ctx.drag.symmetry;
     let hold = Drag::held(&kind, None);
@@ -343,7 +355,7 @@ pub fn start_axial(ctx: &mut Ctx, row: usize, name: &'static str, kind: PartKind
 }
 
 /// Starts carrying a new radial part from bin row `row`.
-pub fn start_radial(ctx: &mut Ctx, row: usize, kind: RadialKind) {
+pub fn start_radial(ctx: &mut BuildCtx<'_>, row: usize, kind: RadialKind) {
     ctx.doc.begin_drag(&format!("Add {}", kind.name().to_lowercase()));
     // A pod from the bin is sized for this rocket.
     let kind = if kind.is_pod() { ctx.doc.rocket().default_pod() } else { kind };
@@ -354,7 +366,7 @@ pub fn start_radial(ctx: &mut Ctx, row: usize, kind: RadialKind) {
 /// Picks up a part of the rocket: an axial part comes out of the rocket with the radial and internal parts it carries (held
 /// `hold` metres behind its fore face, else by its middle); a radial part comes out whole. Nothing happens while another drag is
 /// in progress.
-pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
+pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
     if ctx.drag.active() {
         return;
     }
@@ -457,7 +469,7 @@ pub fn grab(ctx: &mut Ctx, pick: Pick, hold: Option<f64>) {
 
 /// Ends the axial drag: lands it on its snap node if `drop`, else abandons it. A part picked up from the rocket that is not
 /// landed goes back where it was, as it was.
-pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
+pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
     if ctx.drag.instance.is_some() && ctx.drag.axial.is_some() {
         finish_instance(ctx, drop);
         return;
@@ -500,7 +512,7 @@ pub fn finish_axial(ctx: &mut Ctx, drop: bool) {
 /// Ends the radial drag: lands it on its surface target if `drop`, else abandons it. A group picked up from the rocket that is
 /// not landed goes back as it was, except one pulled free of the rocket (`detached`) and released over empty space: that is
 /// removed (one undo step, with a notice).
-pub fn finish_radial(ctx: &mut Ctx, drop: bool) {
+pub fn finish_radial(ctx: &mut BuildCtx<'_>, drop: bool) {
     if ctx.drag.instance.is_some() && ctx.drag.radial.is_some() {
         finish_instance(ctx, drop);
         return;
@@ -554,14 +566,14 @@ pub struct InternalDrag {
 }
 
 /// Starts carrying a new internal part from bin row `row`.
-pub fn start_internal(ctx: &mut Ctx, row: Option<usize>, name: &'static str, kind: InternalKind) {
+pub fn start_internal(ctx: &mut BuildCtx<'_>, row: Option<usize>, name: &'static str, kind: InternalKind) {
     ctx.doc.begin_drag(&format!("Add {}", name.to_lowercase()));
     ctx.drag.internal = Some(InternalDrag { row, name, kind, origin: None, target: None });
 }
 
 /// Ends the internal drag: lands it on its target if `drop`, else abandons it (a part picked up from the rocket goes back as it
 /// was, motors included).
-pub fn finish_internal(ctx: &mut Ctx, drop: bool) {
+pub fn finish_internal(ctx: &mut BuildCtx<'_>, drop: bool) {
     if ctx.drag.instance.is_some() && ctx.drag.internal.is_some() {
         finish_instance(ctx, drop);
         return;
@@ -722,11 +734,11 @@ impl Drags {
 /// The rocket as it would be if the drag in progress were released now: the document's rocket (the carried part is out of it)
 /// with the part landed on its target, exactly as [`finish_axial`], [`finish_radial`] and [`finish_internal`] land it. `None`
 /// when there is no target or the landing is refused.
-pub fn landed(ctx: &Ctx) -> Option<Rocket> {
+pub fn landed(ctx: BuildRef<'_>) -> Option<Rocket> {
     let mut rocket = ctx.doc.rocket().clone();
     let base = ctx.doc.drag_base();
     let ok = if let Some(carry) = &ctx.drag.instance {
-        instance_placement(&ctx.drag).is_some_and(|at| land_instance(&mut rocket, carry, base, at).is_some())
+        instance_placement(ctx.drag).is_some_and(|at| land_instance(&mut rocket, carry, base, at).is_some())
     } else if let Some(drag) = &ctx.drag.axial {
         match (drag.snap, drag.pod_snap, drag.surface) {
             (Some(node), _, _) => land_on_node(&mut rocket, drag, node, base).is_some(),
@@ -748,8 +760,28 @@ pub fn landed(ctx: &Ctx) -> Option<Rocket> {
     ok.then_some(rocket)
 }
 
+/// Tells the context what the rest of the app needs to know of the carry ([`Ctx::in_hand`]), works out the preview of the carried
+/// part's landing if the landing changed since the last time, and points the status strip's gauge at the margin on show. The app
+/// calls it once after every message.
+pub fn sync_shown(ctx: &mut BuildCtx<'_>) {
+    ctx.core.in_hand = ctx.drag.in_hand();
+    refresh_preview(ctx);
+    ctx.core.show_margin();
+}
+
+fn refresh_preview(ctx: &mut BuildCtx<'_>) {
+    let key = ctx.drag.active().then(|| (ctx.doc.revision(), ctx.physics.phase(), ctx.drag.landing()));
+    if key == ctx.drag.preview && ctx.preview.carrying() == key.is_some() {
+        return;
+    }
+    let start = Instant::now();
+    let landed = key.as_ref().and_then(|(_, _, landing)| landing.as_ref()).and_then(|_| landed(ctx.view()));
+    ctx.core.show_preview(key.is_some(), landed.as_ref(), start);
+    ctx.drag.preview = key;
+}
+
 /// Abandons whichever drag is in progress (an internal part carried along the rocket goes back where it was).
-pub fn cancel(ctx: &mut Ctx) {
+pub fn cancel(ctx: &mut BuildCtx<'_>) {
     finish_axial(ctx, false);
     finish_radial(ctx, false);
     finish_internal(ctx, false);
@@ -789,7 +821,7 @@ pub enum Over {
 /// * **Click to place**: the release does nothing, the part stays in hand and follows the cursor. A press over a surface lands
 ///   the part if it has a target the model accepts (else nothing happens and it stays in hand); a press over the bin is the bin
 ///   drop; a press elsewhere is not reported.
-pub fn end_carry(ctx: &mut Ctx, gesture: Gesture, over: Over) {
+pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
     if !ctx.drag.in_hand() {
         return;
     }
@@ -802,7 +834,7 @@ pub fn end_carry(ctx: &mut Ctx, gesture: Gesture, over: Over) {
         (true, _, Over::Surface) => {
             // A group pulled free over empty space would be removed by a release; a click there does nothing (the bin deletes).
             let target = ctx.drag.landing().is_some_and(|l| l != Landing::Removed);
-            if target && landed(ctx).is_some() {
+            if target && landed(ctx.view()).is_some() {
                 finish(ctx, true);
             }
         }
@@ -822,7 +854,7 @@ pub fn over_bin_or_shelf(ctx: &Ctx) -> Option<Over> {
 }
 
 /// The part picked up off the rocket that is in hand (the carried part's id), if the thing in hand came from the rocket.
-fn picked(ctx: &Ctx) -> Option<PartId> {
+fn picked(ctx: &BuildCtx<'_>) -> Option<PartId> {
     ctx.drag
         .axial
         .as_ref()
@@ -836,7 +868,7 @@ fn picked(ctx: &Ctx) -> Option<PartId> {
 /// saved, so it goes back where it was (or, new off the shelf, back to the shelf); parts picked up off the rocket go back and are
 /// grouped in place as Cmd/Ctrl+G groups them (the selection, when the carried part is in it, else that part), one undo step; a part
 /// from the bin is put back.
-fn drop_on_shelf(ctx: &mut Ctx) {
+fn drop_on_shelf(ctx: &mut BuildCtx<'_>) {
     if let Some(carry) = ctx.drag.instance.clone() {
         cancel(ctx);
         if carry.moving.is_some() {
@@ -859,7 +891,7 @@ fn drop_on_shelf(ctx: &mut Ctx) {
 }
 
 /// Ends whichever drag is in progress, landing it on its target if `drop`.
-fn finish(ctx: &mut Ctx, drop: bool) {
+fn finish(ctx: &mut BuildCtx<'_>, drop: bool) {
     finish_axial(ctx, drop);
     finish_radial(ctx, drop);
     finish_internal(ctx, drop);
@@ -868,7 +900,7 @@ fn finish(ctx: &mut Ctx, drop: bool) {
 /// A carried part is released over (or, clicking to place, clicked on) the parts bin. A part picked up off the rocket is deleted
 /// with everything it carries, exactly as Delete would delete it ([`delete_parts`]: one undo step, `Delete part`, which brings the
 /// rocket back as it was); a part from the bin is discarded, with no change to the document and no undo step.
-fn drop_on_bin(ctx: &mut Ctx) {
+fn drop_on_bin(ctx: &mut BuildCtx<'_>) {
     // An instance picked up off the rocket is deleted whole (its definition stays on the shelf); a new one is put back.
     if let Some(carry) = ctx.drag.instance.clone() {
         cancel(ctx);
@@ -888,7 +920,7 @@ fn drop_on_bin(ctx: &mut Ctx) {
 
 /// Ends the carry of an internal part along the rocket (the manipulation overlay's `Edit::Carry`: the part moves inside the rocket
 /// as a live edit): placed where it is as one undo step, or, with the cursor over the parts bin, deleted ([`drop_on_bin`]).
-pub fn end_lifted(ctx: &mut Ctx) {
+pub fn end_lifted(ctx: &mut BuildCtx<'_>) {
     if ctx.over_bin {
         drop_on_bin(ctx);
     } else {
@@ -899,7 +931,7 @@ pub fn end_lifted(ctx: &mut Ctx) {
 
 /// Deletes every selected part (an axial part takes its radial and internal parts with it; a radial part is a whole group) as
 /// one undo step.
-pub fn delete_selection(ctx: &mut Ctx) {
+pub fn delete_selection(ctx: &mut BuildCtx<'_>) {
     if ctx.drag.active() {
         return;
     }
@@ -917,7 +949,7 @@ pub fn delete_selection(ctx: &mut Ctx) {
 
 /// Deletes `ids` as one undo step (`Delete part`, or `Delete n parts`) and clears the selection: what Delete, the part menu's
 /// Delete and a part dropped on the parts bin all do.
-fn delete_parts(ctx: &mut Ctx, ids: &[PartId]) {
+fn delete_parts(ctx: &mut BuildCtx<'_>, ids: &[PartId]) {
     let label = if ids.len() > 1 { format!("Delete {} parts", ids.len()) } else { "Delete part".to_string() };
     ctx.doc.edit(&label, |r| ids.iter().for_each(|id| remove_any(r, *id)));
     ctx.select_one(None);
@@ -932,14 +964,14 @@ fn remove_any(rocket: &mut Rocket, id: PartId) {
 
 /// Slides the separation of stage `stage` to the joint just aft of airframe part `joint` (`None`: the automatic joint), live.
 /// The first call opens the drag's one undo step, `Move separation`, and selects the separation; [`finish_separation`] ends it.
-pub fn move_separation(ctx: &mut Ctx, stage: usize, joint: Option<PartId>) {
+pub fn move_separation(ctx: &mut BuildCtx<'_>, stage: usize, joint: Option<PartId>) {
     ctx.doc.begin_drag("Move separation");
     ctx.doc.drag_update(|r| r.set_separation_joint(stage, joint));
     ctx.selection = Selection::Separation(stage);
 }
 
 /// Ends a [`move_separation`] drag: `commit` keeps it as one undo step, otherwise the rocket goes back as it was.
-pub fn finish_separation(ctx: &mut Ctx, commit: bool) {
+pub fn finish_separation(ctx: &mut BuildCtx<'_>, commit: bool) {
     ctx.doc.end_drag(commit);
 }
 

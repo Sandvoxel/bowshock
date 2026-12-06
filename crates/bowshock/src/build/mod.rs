@@ -13,10 +13,64 @@ use iced::widget::pane_grid::{self, Axis, Configuration, PaneGrid};
 use iced::widget::{container, row};
 use iced::{Element, Fill, Widget};
 
+use crate::app::drag::Drags;
 use crate::app::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
 use crate::viewport;
+
+/// What the Build screen's code changes: the app's shared context and the carry state ([`Drags`]), which only this screen reads.
+/// It derefs to the context, so `ctx.doc` and `ctx.drag` both read as fields; where the borrow checker needs the two apart, name
+/// `ctx.core.doc`.
+pub struct BuildCtx<'a> {
+    /// The shared context.
+    pub core: &'a mut Ctx,
+    /// The parts in hand.
+    pub drag: &'a mut Drags,
+}
+
+impl<'a> BuildCtx<'a> {
+    /// The context and the carry state together.
+    pub fn new(core: &'a mut Ctx, drag: &'a mut Drags) -> Self {
+        BuildCtx { core, drag }
+    }
+
+    /// The same context and carry state, to read.
+    pub fn view(&self) -> BuildRef<'_> {
+        BuildRef { core: self.core, drag: self.drag }
+    }
+}
+
+impl std::ops::Deref for BuildCtx<'_> {
+    type Target = Ctx;
+
+    fn deref(&self) -> &Ctx {
+        self.core
+    }
+}
+
+impl std::ops::DerefMut for BuildCtx<'_> {
+    fn deref_mut(&mut self) -> &mut Ctx {
+        self.core
+    }
+}
+
+/// The context and the carry state as the Build screen's views read them (a view has `&self`, so it cannot hold a [`BuildCtx`]).
+#[derive(Clone, Copy)]
+pub struct BuildRef<'a> {
+    /// The shared context.
+    pub core: &'a Ctx,
+    /// The parts in hand.
+    pub drag: &'a Drags,
+}
+
+impl std::ops::Deref for BuildRef<'_> {
+    type Target = Ctx;
+
+    fn deref(&self) -> &Ctx {
+        self.core
+    }
+}
 
 /// A message of one of the Build screen's panes (or of its dividers), as [`view`] emits it; the app maps each to its own message.
 #[derive(Debug, Clone)]
@@ -103,7 +157,7 @@ pub fn view<'a>(
     viewport: &'a viewport::View,
     lanes: &'a lanes::State,
     inspector: &'a inspector::State,
-    ctx: &'a Ctx,
+    ctx: BuildRef<'a>,
 ) -> Element<'a, Message> {
     // Tab: the parts bin and the inspector fold away and the viewport and the lanes fill the window.
     if layout.sides_hidden {
@@ -118,7 +172,7 @@ pub fn view<'a>(
             Pane::PartsBin => parts_bin.view(ctx).map(Message::PartsBin).boxed(),
             Pane::Viewport => viewport.view(ctx).map(Message::Viewport).boxed(),
             Pane::Lanes => lanes.view(ctx).map(Message::Lanes).boxed(),
-            Pane::Inspector => inspector.view(ctx).map(Message::Inspector).boxed(),
+            Pane::Inspector => inspector.view(ctx.core).map(Message::Inspector).boxed(),
         })
     })
     .min_size(120)
