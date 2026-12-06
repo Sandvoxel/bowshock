@@ -196,7 +196,7 @@ impl shader::Pipeline for Pipeline {
         });
         let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("flow3.blit"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../../viewport/blit.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(bowshock_app_core::render::pipeline::BLIT_WGSL.into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("flow3.pipeline_layout"),

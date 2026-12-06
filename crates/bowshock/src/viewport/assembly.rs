@@ -9,14 +9,15 @@
 //! a pod, `count` copies standing on the tube's surface (KSP-style radial attachment of an ordinary part); else the node beside the
 //! rocket along its axis that an end is nearest. The ghost part itself is drawn in 3D by the model mesh.
 
-use bowshock_model::{AssemblyDef, FragmentKind, InternalKind, InternalPart, Part, PartId, PartKind, PodBody, RadialKind, RadialPart, Rocket};
+use bowshock_model::{AssemblyDef, FragmentKind, Part, PartId, PartKind, PodBody, RadialKind, Rocket};
 use glam::Vec3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::{alignment, mouse, Color, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
-use super::radial;
+use bowshock_app_core::render::held::Origin;
+use bowshock_app_core::render::radial;
 use super::{Camera, Message};
 use crate::app::drag::InstanceCarry;
 use bowshock_ui::ui::{len, len_unit};
@@ -66,48 +67,12 @@ pub struct Drag {
     pub hold: f64,
 }
 
-/// A part of the rocket picked up for moving: it is out of the rocket while dragged, and goes back as it was if the drag is
-/// cancelled or ends with no snap target.
-#[derive(Debug, Clone)]
-pub struct Origin {
-    /// The part exactly as it was (material, finish, overrides), before any diameter matching.
-    pub part: Part,
-    /// The radial parts it carries: taken off while it is dragged, put back on it where it lands.
-    pub radials: Vec<RadialPart>,
-    /// The internal parts it carries, likewise.
-    pub internals: Vec<InternalPart>,
-}
-
 impl Drag {
     /// The hold point for a grab `grab` metres behind the part's fore face (`None`: its middle), limited to the part.
     pub fn held(kind: &PartKind, grab: Option<f64>) -> f64 {
         let length = kind.length();
         grab.unwrap_or(length / 2.0).clamp(0.0, length)
     }
-}
-
-/// The origin of a part that came from the parts bin, for drawing it as a held part: the part alone, placeholder id 0, carrying
-/// nothing.
-pub fn bin_origin(kind: &PartKind) -> Origin {
-    Origin { part: Part::new(0, kind.clone()), radials: Vec::new(), internals: Vec::new() }
-}
-
-/// A bare tube of `radius` and `length` as a rocket of its own: what a held radial group is built on.
-pub fn stand_in_tube(radius: f64, length: f64) -> Option<(Rocket, PartId)> {
-    let mut rocket = Rocket::default();
-    let id = rocket.insert(0, PartKind::BodyTube { length: length.max(0.01), diameter: (2.0 * radius).max(0.005) }).ok()?;
-    Some((rocket, id))
-}
-
-/// A tube whose bore is `bore` wide with the internal part `kind` in it at its fore end: what a held internal part is built on.
-pub fn stand_in_internal(kind: &InternalKind, bore: f64) -> Option<(Rocket, PartId)> {
-    let length = kind.extent().max(0.01);
-    let bore = bore.max(0.005);
-    // The tube's wall is its default one: widen the tube by twice the wall so the bore is the one asked for.
-    let wall = (bore - Part::new(0, PartKind::BodyTube { length, diameter: bore }).inner_diameter_at(length / 2.0)) / 2.0;
-    let (mut rocket, tube) = stand_in_tube((bore + 2.0 * wall) / 2.0, length)?;
-    let id = rocket.attach_internal(tube, 0.0, kind.clone()).ok()?;
-    Some((rocket, id))
 }
 
 /// The radius of the body a held radial or internal part would most plausibly go on: the selected part's (or, for a selected
@@ -209,13 +174,6 @@ pub fn body_of(drag: &Drag) -> PodBody {
     }
 }
 
-/// Every id of an assembly's members (parts, radial parts, internal parts, as the definition numbers them): what the in-air ghost of
-/// an instance draws in the ghost state.
-pub fn instance_ids(def: &AssemblyDef) -> Vec<PartId> {
-    let frag = &def.fragment;
-    frag.parts().iter().map(|p| p.id).chain(frag.radials().iter().map(|r| r.id)).chain(frag.internals().iter().map(|i| i.id)).collect()
-}
-
 /// How long an assembly in hand is along its axis: a stack's parts end to end, else the host it was made in (what its ghost is held
 /// by).
 pub fn instance_length(def: &AssemblyDef) -> f64 {
@@ -230,59 +188,6 @@ pub fn instance_length(def: &AssemblyDef) -> f64 {
 /// How long what `drag` holds is: the whole fragment for a stack assembly in hand (`instance`), else the one part.
 pub fn carried_length(rocket: &Rocket, drag: &Drag, instance: Option<&InstanceCarry>) -> f64 {
     instance.and_then(|c| rocket.assembly(&c.assembly)).filter(|d| d.kind() == FragmentKind::Stack).map_or_else(|| drag.kind.length(), instance_length)
-}
-
-/// Every id of the part picked up and of what it carries (its radial and internal parts): what the ghost draws in the ghost state.
-pub fn carried_ids(origin: &Origin) -> Vec<PartId> {
-    std::iter::once(origin.part.id).chain(origin.radials.iter().map(|r| r.id)).chain(origin.internals.iter().map(|i| i.id)).collect()
-}
-
-/// Puts back what removing and re-adding a part dropped from the configurations: every motor slot of `from` whose mount exists
-/// again in `rocket` but has lost its slot, and every recovery deployment of a device that exists again.
-pub fn restore_motors(rocket: &mut Rocket, from: &Rocket) {
-    for config in from.configurations() {
-        for slot in &config.motors {
-            let present = rocket.configuration(config.id).is_some_and(|c| c.slot(slot.mount).is_some());
-            if !present && rocket.internal(slot.mount).is_some() {
-                let _ = rocket.set_motor(config.id, slot.mount, slot.motor.clone());
-                let _ = rocket.set_motor_delay(config.id, slot.mount, slot.delay);
-            }
-        }
-        for timing in &config.recovery {
-            if rocket.configuration(config.id).is_some_and(|c| c.deployment(timing.part).is_none()) {
-                let _ = rocket.set_deployment(config.id, timing.part, timing.deploy);
-            }
-        }
-    }
-}
-
-/// Lands the part picked up (`origin`, of `kind`) on attach node `node` of `rocket` with what it carried: its radial and internal
-/// parts, offsets limited to the matched part by the model, and its motors (from `base`, the rocket as it was before the drag).
-/// The matched kind. A drop and the ghost both use this, so the ghost shows exactly what the drop makes.
-pub fn land_carried(rocket: &mut Rocket, node: usize, kind: &PartKind, origin: &Origin, base: Option<&Rocket>) -> Option<PartKind> {
-    let matched = rocket.matched(node, kind);
-    rocket.restore(node, Part { kind: matched.clone(), ..origin.part.clone() }).ok()?;
-    rocket.restore_radials(origin.radials.clone());
-    rocket.restore_internals(origin.internals.clone());
-    if let Some(base) = base {
-        restore_motors(rocket, base);
-    }
-    Some(matched)
-}
-
-/// The picked-up part with what it carries as a rocket of its own (the part alone in the stack, its motors in the active
-/// configuration if `base` loaded them), for the ghost pulled free of the rocket.
-pub fn free_rocket(origin: &Origin, base: Option<&Rocket>) -> Rocket {
-    let mut rocket = PodBody::single(origin.part.clone(), origin.radials.clone(), origin.internals.clone()).to_rocket();
-    if let Some(base) = base {
-        let config = rocket.active_configuration().id;
-        for slot in &base.active_configuration().motors {
-            if origin.internals.iter().any(|i| i.id == slot.mount) {
-                let _ = rocket.set_motor(config, slot.mount, slot.motor.clone());
-            }
-        }
-    }
-    rocket
 }
 
 /// What the cursor chooses.

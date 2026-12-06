@@ -18,12 +18,16 @@ bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
 bowshock-core = { workspace = true, features = ["serde"], optional = true }
 # Remote compute: the connection test and the words for a remote machine's set-up. `cfd` only.
 bowshock-remote = { path = "../bowshock-remote", optional = true }
+glam = { version = "0.33", features = ["bytemuck"] }
+bytemuck = { version = "1", features = ["derive"] }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a preset saved and read back must be bit-identical.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+# The scene test writes its capture as a PNG.
+png = "0.18"
 iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13" }
 
 [features]

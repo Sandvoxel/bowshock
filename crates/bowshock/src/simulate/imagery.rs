@@ -24,7 +24,7 @@ use std::time::Duration;
 use bowshock_model::Location;
 use iced::advanced::image::Handle;
 
-use crate::viewport::scene::GroundImagery;
+use bowshock_app_core::render::scene::GroundImagery;
 use bowshock_ui::widgets::ground_track::{MapTile, Region};
 
 /// The Earth's mean radius (m): the local flat-Earth conversion between the pad's frame and latitude and longitude.

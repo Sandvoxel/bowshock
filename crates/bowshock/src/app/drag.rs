@@ -22,7 +22,8 @@ use bowshock_ui::ui;
 use crate::build::parts_bin::items;
 use crate::build::{BuildCtx, BuildRef};
 use bowshock_ui::units::UnitSystem;
-use crate::viewport::assembly::{body_of, land_carried, restore_motors, Drag, Origin};
+use bowshock_app_core::render::held::{land_carried, restore_motors, Origin};
+use crate::viewport::assembly::{body_of, Drag};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::RadialDrag;
 

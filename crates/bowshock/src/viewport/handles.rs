@@ -9,7 +9,7 @@ use glam::Vec3;
 use iced::{mouse, Point, Rectangle, Size, Vector};
 
 use super::pick;
-use super::radial::{dirs, Placement};
+use bowshock_app_core::render::radial::{dirs, Placement};
 use super::Camera;
 use bowshock_model::PartId;
 

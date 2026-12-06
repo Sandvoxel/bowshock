@@ -2,6 +2,9 @@
 //! settings and checks, the analyses' compute, and the `Request`/`Action` a screen hands the router. Nothing here knows the
 //! screens or the app's message.
 
+// wgpu-core's auto-trait chain (the render pipeline: Sync -> ... -> Hub: Send) exceeds the default depth on current nightly.
+#![recursion_limit = "256"]
+
 pub mod aero;
 #[cfg(feature = "cfd")]
 pub mod cfd_interp;
@@ -27,6 +30,7 @@ pub mod menu;
 pub mod overlay;
 pub mod physics;
 pub mod recent;
+pub mod render;
 pub mod refs;
 pub mod request;
 pub mod run_report;

@@ -5,9 +5,9 @@ use bowshock_model::{InternalKind, PartId, PartKind, RadialKind, RadialPart, Roc
 use glam::{DVec3, Vec3};
 use iced::{Point, Rectangle, Size};
 
-use super::mesh::{self, InternalShape};
+use bowshock_app_core::render::mesh::{self, InternalShape};
 use super::pods::PodView;
-use super::radial::{self, Placement};
+use bowshock_app_core::render::radial::{self, Placement};
 use super::Camera;
 
 /// Samples around the axis when bounding a part on screen.

@@ -79,12 +79,12 @@ that call. Nothing else in the viewer names `bowshock_core::Field`.
   cross-flow sheet = cell layer i. Vertex = mean of the adjacent flow cells' scalar (as today's `Prepared`), solid-adjacent cells ignored, all-solid
   vertices dropped (so the sheet stops at the body and fin surfaces). Scalars are computed only for the cells of the visible sheets
   (schlieren via `density_gradient_at`). Sheet vertex arrays are tiny (<= a few 10^4 vertices) and re-uploaded on change only.
-* **GPU** (`iced` `shader` primitive like `viewport/pipeline.rs`: 4x MSAA colour + `Depth32Float` offscreen pass, premultiplied composite into the
+* **GPU** (`iced` `shader` primitive like `render/pipeline.rs` in `bowshock-app-core`: 4x MSAA colour + `Depth32Float` offscreen pass, premultiplied composite into the
   widget rectangle). Wall pipeline: opaque, headlight Lambert times the LUT colour of Cp or |cf|; sheet pipeline: unlit LUT colour, depth-tested, `discard`
   on NaN; grid-line pipeline for cell edges (optional). Tiles are **instances**: a storage array of `mat3 + mirrored` (<= 128), mirrored tiles flip
-  winding (`front_facing`). Uniforms: view-proj from `viewport::camera::Camera`, LUT, ranges, scalar index, light dir. World mapping: world (X, Y, Z) =
+  winding (`front_facing`). Uniforms: view-proj from `bowshock_ui::camera::Camera`, LUT, ranges, scalar index, light dir. World mapping: world (X, Y, Z) =
   solver (y, z, x), a cyclic permutation (right-handed): +Z along the rocket as in the viewport, +Y up = the lee side, the free stream drawn as an arrow.
-* **Camera**: `viewport::camera::Camera` reused (turntable, orbit = right-drag or one-finger scroll like the viewport, middle-drag pan, wheel and
+* **Camera**: `bowshock_ui::camera::Camera` reused (turntable, orbit = right-drag or one-finger scroll like the viewport, middle-drag pan, wheel and
   `widgets::pinch` zoom about the cursor, `F`/double-click fits). Presets Side / Top / Front set yaw and pitch. The canvas overlay (axes gizmo, free-stream arrow,
   colour bar, readout, slider labels) sits on top as today.
 * **Hover**: CPU ray (`Camera::ray`) against the visible sheets' triangles and the wall triangles per tile (inverse tile transform), brute force
@@ -128,7 +128,7 @@ second curve for the lower half when it differs), Cp/Mach/Schlieren colour bar, 
 
 ## 8. As built: where it differs from the design above
 * `flow_view.rs` was not renamed to `mod.rs`; `camera3.rs` does not exist (the world mapping and framing are in `gpu3.rs`/`scene_view.rs`,
-  the camera is `viewport::camera::Camera`); the picking is `pick3.rs`, the scene's state and palette `scene_view.rs`.
+  the camera is `bowshock_ui::camera::Camera`); the picking is `pick3.rs`, the scene's state and palette `scene_view.rs`.
 * **Sheets are windowed, not cut.** A sheet covers the cells of a window of the grid (`Extent` Near / Wide / Far, `Prepared3::window_of`)
   and the fragment shader `discard`s what lies outside it (straight edges). The meridian sheet is the *whole plane* through the axis (a
   layer and the layer opposite it, through the symmetry tiles: `plane_through`), the cross-flow sheet a disc.

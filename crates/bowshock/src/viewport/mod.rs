@@ -36,25 +36,18 @@
 //! [`View::sync`] after every message so the mesh follows the document, selection, hover and drag ghosts.
 
 pub mod assembly;
-pub mod capture;
 mod carry;
 mod cube;
-pub(crate) mod dynamic;
 mod empty;
 pub mod handles;
 mod internal;
 mod labels;
 pub mod manipulate;
 mod markers;
-pub(crate) mod mesh;
 pub mod pick;
-pub(crate) mod pipeline;
 pub mod pods;
-mod radial;
-pub(crate) mod scene;
 mod sheet;
 mod snap;
-mod solids;
 pub mod surface;
 mod toolbar;
 
@@ -80,9 +73,9 @@ use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::tip;
 
 pub use bowshock_ui::camera::Camera;
-pub use capture::Capture;
-pub use mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
-pub use solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
+use bowshock_app_core::render::mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
+use bowshock_app_core::render::scene::{self, InsideView, Nav};
+use bowshock_app_core::render::capture::{self, Capture};
 
 /// Logical size of the ViewCube canvas.
 pub const CUBE_SIZE: f32 = 112.0;
@@ -114,27 +107,15 @@ pub enum Projection {
     Profile,
 }
 
-/// How the shell is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InsideView {
-    /// Opaque.
-    Solid,
-    /// Cut in half.
-    Cutaway,
-    /// See-through.
-    XRay,
-    /// Parts pulled apart.
-    Exploded,
-}
-
-impl fmt::Display for InsideView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            InsideView::Solid => "Solid",
-            InsideView::Cutaway => "Cutaway",
-            InsideView::XRay => "X-ray",
-            InsideView::Exploded => "Exploded",
-        })
+/// The viewport's message for what the 3D scene reports of the camera being steered.
+fn from_nav(nav: Nav) -> Message {
+    match nav {
+        Nav::Resized(bounds) => Message::Resized(bounds),
+        Nav::Fit(size) => Message::Fit(size),
+        Nav::Orbit(delta) => Message::Orbit(delta),
+        Nav::RollBy(delta) => Message::RollBy(delta),
+        Nav::Pan(delta) => Message::Pan(delta),
+        Nav::Zoom { factor, offset } => Message::Zoom { factor, offset },
     }
 }
 
@@ -532,7 +513,7 @@ impl View {
         // What a part picked up from the rocket brings with it: its ghost shows that too, wherever the ghost is.
         let instance = ctx.drag.instance.is_some();
         let carried = ctx.drag.axial.as_ref().filter(|_| !instance).and_then(|d| Some(Carried { origin: d.origin.as_ref()?, base: ctx.doc.drag_base() }));
-        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| assembly::bin_origin(&d.kind));
+        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| bowshock_app_core::render::held::bin_origin(&d.kind));
         let free = free.as_ref().and_then(|key| self.free_marks(ctx, key, bin_origin.as_ref()));
         // An assembly instance over a target is the rocket as it would be once dropped, its members (what the drop adds) in the ghost
         // state; the single-part ghosts below are for a single part.
@@ -619,7 +600,7 @@ impl View {
     /// picked up off the rocket; `bin` is the stand-in for one from the bin); a radial group is `count` copies round an axis through
     /// the pose, on the body they would most plausibly go on (the selected part's radius, else the widest in the rocket); an
     /// internal part is itself, sized for the selected body part's bore else the widest.
-    fn free_marks<'a>(&self, ctx: BuildRef<'a>, key: &FreeKey, bin: Option<&'a assembly::Origin>) -> Option<Free<'a>> {
+    fn free_marks<'a>(&self, ctx: BuildRef<'a>, key: &FreeKey, bin: Option<&'a bowshock_app_core::render::held::Origin>) -> Option<Free<'a>> {
         let cursor = Point::new(key.cursor.0 as f32, key.cursor.1 as f32);
         let rocket = ctx.core.doc.rocket();
         let selected = ctx.selection.part();
@@ -1157,7 +1138,7 @@ impl View {
         let span = (!self.mesh.is_empty()).then_some((self.mesh.min.z, self.mesh.max.z));
         let sheet: Element<'_, Message> = canvas(sheet::Sheet { camera, span, units: ctx.units }).width(Fill).height(Fill).boxed();
         let sheet = empty::over(sheet, ctx);
-        let model: Element<'_, Message> = shader(scene::Scene {
+        let model: Element<'_, Nav> = shader(scene::Scene {
             camera,
             tokens: *tokens,
             mesh: self.mesh.clone(),
@@ -1178,6 +1159,7 @@ impl View {
         .width(Fill)
         .height(Fill)
         .boxed();
+        let model = model.map(from_nav);
         let motors = ctx
             .physics
             .stages()
@@ -1332,7 +1314,7 @@ mod tests {
         let mut view = three_d();
         let mut rocket = bowshock_model::Rocket::default();
         rocket.insert(0, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        view.mesh = Arc::new(Mesh::from_rocket(&rocket, mesh::Marks::default()));
+        view.mesh = Arc::new(Mesh::from_rocket(&rocket, Marks::default()));
         view
     }
 

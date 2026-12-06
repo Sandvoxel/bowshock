@@ -36,7 +36,7 @@ No other iced crate matches exhaustively on `mouse::Event`, so nothing else need
 ## How the app uses it
 
 `crates/bowshock/src/widgets/pinch.rs` maps the delta to a zoom factor (`exp(delta)`, clamped per event). The viewport
-(`viewport/scene.rs`), Station Lanes (`build/lanes/canvas.rs`), the plots (`widgets/plot/view.rs`, where a pinch is one level on
+(`render/scene.rs` in `bowshock-app-core`), Station Lanes (`build/lanes/canvas.rs`), the plots (`widgets/plot/view.rs`, where a pinch is one level on
 the zoom stack that closes when the fingers lift) and the ground track (`widgets/ground_track.rs`) zoom about the cursor with
 it. Two-finger scroll is unchanged (`ScrollDelta::Pixels`: orbit / pan).
 

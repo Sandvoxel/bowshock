@@ -27,9 +27,10 @@ use crate::app::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity};
-use crate::viewport::dynamic::DynamicGeometry;
-use crate::viewport::scene::{Environment, GroundImagery, Instance, Scene};
-use crate::viewport::{self, Camera, Cut, InsideView, Marks, Mesh};
+use bowshock_app_core::render::dynamic::DynamicGeometry;
+use bowshock_app_core::render::mesh::{Cut, Marks, Mesh};
+use bowshock_app_core::render::scene::{Environment, GroundImagery, InsideView, Instance, Nav, Scene};
+use bowshock_ui::camera::Camera;
 use bowshock_ui::widgets::button::icon_button;
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::SeriesColor;
@@ -195,7 +196,7 @@ pub enum ReplayMsg {
     /// Follow the reference flight itself (`None`) or its branch `i`.
     Body(Option<usize>),
     /// A camera gesture or size report from the 3D view.
-    Nav(viewport::Message),
+    Nav(Nav),
     /// A flight's rope and cloth simulation is ready (`None` when its worker stopped).
     Baked(BakeKey, Option<Arc<Baked>>),
 }
@@ -316,17 +317,17 @@ impl Replay {
                 // Following, zoom and pan are kept relative to the frame (a factor and an offset) so they survive its motion.
                 let framed = self.follow.then(|| self.follow_camera(followed(flights, reference))).flatten();
                 match nav {
-                    viewport::Message::Orbit(d) => self.camera.orbit(d),
-                    viewport::Message::RollBy(d) => self.camera.roll_by(d),
-                    viewport::Message::Pan(d) => match framed {
+                    Nav::Orbit(d) => self.camera.orbit(d),
+                    Nav::RollBy(d) => self.camera.roll_by(d),
+                    Nav::Pan(d) => match framed {
                         Some(c) => self.nudge += (-c.right() * d.x + c.up() * d.y) / c.scale,
                         None => self.camera.pan(d),
                     },
-                    viewport::Message::Zoom { factor, offset } => match framed {
+                    Nav::Zoom { factor, offset } => match framed {
                         Some(_) => self.zoom = (self.zoom * factor).clamp(MIN_FOLLOW_ZOOM, 1.0 / MIN_FOLLOW_ZOOM),
                         None => self.camera.zoom(factor, offset),
                     },
-                    viewport::Message::Resized(bounds) => {
+                    Nav::Resized(bounds) => {
                         // The first real size re-frames the flights fitted to the stand-in size.
                         let first = self.size.width <= 0.0 || self.size.height <= 0.0;
                         self.size = bounds.size();
@@ -335,12 +336,11 @@ impl Replay {
                         }
                         self.follow_scale = None;
                     }
-                    viewport::Message::Fit(size) => {
+                    Nav::Fit(size) => {
                         self.size = size;
                         self.overview(flights);
                         self.reset_follow();
                     }
-                    _ => {}
                 }
                 None
             }
@@ -432,7 +432,7 @@ impl Replay {
         // single-precision vertices keep the mesh's fine gaps however high the flight goes.
         let origin = camera.target;
         let local = Camera { target: Vec3::ZERO, ..camera };
-        let scene: Element<'a, viewport::Message> = shader(Scene {
+        let scene: Element<'a, Nav> = shader(Scene {
             camera: local,
             tokens: *tokens,
             mesh: self.mesh.clone(),

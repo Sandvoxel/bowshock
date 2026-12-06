@@ -19,7 +19,7 @@ use iced::{keyboard, mouse, Point, Rectangle, Renderer, Size, Theme};
 use super::assembly::{no_entry, tag, tip_box};
 use super::pick::{self, SurfaceTarget};
 use super::pods::PodView;
-use super::radial;
+use bowshock_app_core::render::radial;
 use super::{Camera, Message};
 use bowshock_ui::ui::{len, len_unit};
 use crate::build::rail::{Site, Tip};
