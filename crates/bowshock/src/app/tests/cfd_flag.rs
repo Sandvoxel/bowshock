@@ -1,6 +1,7 @@
 //! The CFD switch: the `cfd` feature and Preferences > Experimental > CFD. Without both, no CFD entry point of Analyze answers.
 
 use super::*;
+#[cfg(feature = "cfd")]
 use crate::analyze::{Message as Analyze, Method};
 use crate::app::Mode;
 
@@ -11,6 +12,7 @@ fn analyze_app(cfd: bool) -> App {
     app
 }
 
+#[cfg(feature = "cfd")]
 #[test]
 fn the_cfd_table_method_cannot_be_chosen_while_cfd_is_off() {
     let mut app = analyze_app(false);

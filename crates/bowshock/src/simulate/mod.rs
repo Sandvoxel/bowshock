@@ -149,6 +149,7 @@ pub enum Edit {
     /// Gust intensity.
     Turbulence(Turbulence),
     /// Where the drag comes from.
+    #[cfg(feature = "cfd")]
     Drag(bowshock_model::DragSource),
     /// Site altitude (m).
     SiteAltitude(f64),
@@ -180,6 +181,7 @@ impl Edit {
             Edit::Wind(_) => "wind",
             Edit::WindFrom(_) => "wind from",
             Edit::Turbulence(_) => "turbulence",
+            #[cfg(feature = "cfd")]
             Edit::Drag(_) => "drag source",
             Edit::SiteAltitude(_) => "site altitude",
             Edit::Temperature(_) => "temperature",
@@ -850,6 +852,7 @@ impl State {
     /// terrain it would fly over now, so the arrival of its site's terrain (or terrain switched on or off) makes it stale.
     fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
         let mut stamp = self.revision(ctx);
+        #[cfg(feature = "cfd")]
         if spec.drag == bowshock_model::DragSource::CfdTable && ctx.cfd_enabled() {
             let rocket = ctx.doc.rocket();
             let keys = (1..=rocket.stages().len().max(1)).fold(0xcbf2_9ce4_8422_2325u64, |h, stage| {
@@ -1365,6 +1368,7 @@ impl State {
                 Edit::Wind(v) => spec.wind_speed = v.max(0.0),
                 Edit::WindFrom(v) => spec.wind_from = v.rem_euclid(std::f64::consts::TAU),
                 Edit::Turbulence(t) => spec.turbulence = *t,
+                #[cfg(feature = "cfd")]
                 Edit::Drag(d) => spec.drag = *d,
                 Edit::SiteAltitude(v) => spec.site_altitude = v.clamp(-400.0, 6000.0),
                 Edit::Temperature(v) => spec.temperature = v.clamp(220.0, 330.0),

@@ -153,6 +153,7 @@ pub enum Where {
 
 impl Where {
     /// What the screen calls it.
+    #[cfg(any(feature = "cfd", test))]
     pub fn name(&self) -> &str {
         match self {
             Where::This => "This computer",
@@ -242,6 +243,7 @@ impl Compute {
         }
     }
 
+    #[cfg(any(feature = "cfd", test))]
     /// Where a solve runs now: the picked machine, or every one that is on. An error for the text of the solve screen when there is
     /// none.
     pub fn places(&self) -> Result<Vec<Where>, String> {

@@ -164,7 +164,7 @@ impl App {
     }
 
     /// The Analyze screen's state (tests).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "cfd"))]
     pub fn analyze(&self) -> &analyze::State {
         &self.analyze
     }

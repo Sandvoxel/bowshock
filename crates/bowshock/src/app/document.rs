@@ -325,6 +325,7 @@ impl Document {
         Some(step.label)
     }
 
+    #[cfg(feature = "cfd")]
     /// Stores a solved CFD table with the document (see `bowshock_model::CfdTable`). Not an edit: no undo step and no revision
     /// bump (nothing derived from the rocket changes), but the file differs from what is on disk, so it is marked unsaved.
     /// Returns whether the table was accepted.
@@ -417,12 +418,8 @@ mod tests {
         assert_eq!(doc.undo.len(), steps);
     }
 
-    #[test]
-    fn a_stored_cfd_table_is_not_an_edit_and_survives_undo_and_the_file() {
+    fn cfd_table() -> bowshock_model::CfdTable {
         use bowshock_model::{CfdPoint, CfdQuality, CfdTable};
-        let mut doc = Document::default();
-        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
-        doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
         let point = |mach: f64| CfdPoint {
             mach,
             cd: 0.4,
@@ -435,7 +432,7 @@ mod tests {
             quality: CfdQuality::Converged,
             restart: None,
         };
-        let table = CfdTable {
+        CfdTable {
             key: 1,
             geometry: 2,
             stage: 1,
@@ -451,10 +448,17 @@ mod tests {
             lift: None,
             boattail: false,
             power_on: None,
-        };
-        let (revision, steps) = (doc.revision(), doc.undo.len());
-        assert!(doc.store_cfd_table(table.clone()));
-        assert_eq!((doc.revision(), doc.undo.len()), (revision, steps), "a table is a cache: no revision bump, no undo step");
+        }
+    }
+
+    /// A build without the CFD solver still carries a stored table through undo, redo and the file.
+    #[test]
+    fn a_stored_cfd_table_survives_undo_and_the_file() {
+        let mut doc = Document::default();
+        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
+        doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
+        let table = cfd_table();
+        assert!(doc.rocket.store_cfd_table(table.clone()));
         // Undo and redo swap whole rockets; the table stays.
         doc.undo();
         assert_eq!(doc.rocket().parts().len(), 1);
@@ -464,6 +468,17 @@ mod tests {
         // And it is written with the document.
         let back = Rocket::from_bytes(&doc.rocket().to_bytes()).unwrap();
         assert_eq!(back.cfd_table(1), Some(&table));
+    }
+
+    #[cfg(feature = "cfd")]
+    #[test]
+    fn storing_a_cfd_table_is_not_an_edit() {
+        let mut doc = Document::default();
+        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
+        let table = cfd_table();
+        let (revision, steps) = (doc.revision(), doc.undo.len());
+        assert!(doc.store_cfd_table(table.clone()));
+        assert_eq!((doc.revision(), doc.undo.len()), (revision, steps), "a table is a cache: no revision bump, no undo step");
         // A document with nothing to save is dirty once a table arrives.
         doc.replace(Rocket::default(), None);
         assert!(!doc.is_dirty());

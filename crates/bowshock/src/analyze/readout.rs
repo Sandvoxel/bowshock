@@ -135,6 +135,7 @@ pub const DRAG_PARTS: [(&str, SeriesColor); 4] =
 /// One plain sentence for a row label: what the quantity is and what moves it, shown as the row's tooltip (the drag sources'
 /// sentences live here and nowhere else). `None` for labels that need no explanation (names of configurations, units).
 pub fn help(label: &str) -> Option<&'static str> {
+    #[cfg(feature = "cfd")]
     let label = label.strip_suffix(super::cfd::LIFT_LABEL).unwrap_or(label);
     Some(match label {
         "Skin friction" => "Air rubbing along every outer surface. Grows with wetted area and a rougher finish.",
@@ -142,10 +143,15 @@ pub fn help(label: &str) -> Option<&'static str> {
         "Base" => "Low-pressure wake behind the blunt aft end. Smaller while the motor burns (the exhaust fills the wake).",
         "Fins" => "The fins' own skin friction plus leading- and trailing-edge pressure drag.",
         "Other" => "Launch lugs and rail buttons sticking out into the airflow.",
+        #[cfg(feature = "cfd")]
         "Cd band" => "Where the true drag coefficient is expected, from the measured errors of the CFD solve against free flight and tunnel data (a smooth fully turbulent model reads high, the transonic fin drag rise reads low, a boattail or a friction-dominated body reads high subsonically; plus the stop rule, the grid and the wall temperature). It does not include lugs and rail buttons that are not meshed: one lug raised the apogee drag of a model-scale rocket by 16 % when it was measured.",
+        #[cfg(feature = "cfd")]
         "Not meshed" => "Launch lugs and rail buttons are not meshed by the CFD solve; the table adds the build-up method's drag for them. One lug changed the apogee of a model-scale rocket by +16 % when it was measured, so a rocket with large buttons is outside the Cd band.",
+        #[cfg(feature = "cfd")]
         "Margin lower bound" => "The static margin if the centre of pressure is as far forward as the CFD comparison with free flight and tunnels allows (0.3 caliber). The solve puts the subsonic centre of pressure aft and the normal-force slope up to 21 % high, so it can overstate stability: judge the rocket by this number.",
+        #[cfg(feature = "cfd")]
         "CNα band" => "Where the true normal-force slope is expected: the grid (5 %) and the measured bias of the solve, which reads high subsonically (11-21 %) and by -1 to +13 % supersonically.",
+        #[cfg(feature = "cfd")]
         "Boattail" => "A boattail makes the base-wake solve over-predict the pressure drag at subsonic Mach numbers (by up to 0.01-0.02 of the reference area at Mach 0.6, more toward 0.9): the drag may read high, and the band's lower side is wider.",
         "Total Cd" => "Total drag coefficient: drag force divided by dynamic pressure and reference area. Lower is better.",
         "Static margin" => {
@@ -207,6 +213,7 @@ fn length(m: f64, units: UnitSystem) -> (String, String) {
     (v, u.to_string())
 }
 
+#[cfg(feature = "cfd")]
 /// The solver grid of a table as the resolution the uncertainty table is keyed by.
 fn resolution_of(grid: bowshock_model::CfdGrid) -> bowshock_core::Resolution {
     match grid {
@@ -313,12 +320,14 @@ pub fn compare_section(out: &Output, overlay: &Overlay, x_si: Option<f64>, activ
     (!rows.is_empty()).then(|| Section::new("compare", format!("Compare · {}", overlay.label), "", rows))
 }
 
+#[cfg(feature = "cfd")]
 /// The 3D engine's lower bound of the static margin at `mach` (calibers), when the stability solve is the 3D engine's.
 fn margin_bound(out: &Output, margin: f64) -> Option<f64> {
     out.cfd.as_ref()?.lift.as_ref().filter(|l| l.bands)?;
     Some(margin - bowshock_core::uncertainty::x_cp_band_cal().low)
 }
 
+#[cfg(feature = "cfd")]
 /// The 3D engine's band of the normal-force slope at `mach` (per radian), when the stability solve is the 3D engine's.
 fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)> {
     out.cfd.as_ref()?.lift.as_ref().filter(|l| l.bands)?;
@@ -326,10 +335,13 @@ fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)>
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
-fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, out: &Output, overlays: bool) -> Vec<Row> {
+fn stability_rows(run: &Run, p: &MachPointLike, #[cfg(feature = "cfd")] mach: f64, units: UnitSystem, out: &Output, overlays: bool) -> Vec<Row> {
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
+    #[cfg(feature = "cfd")]
     let lift = if out.lift_3d() { super::cfd::LIFT_LABEL } else { "" };
+    #[cfg(not(feature = "cfd"))]
+    let lift = "";
     let (cg, _) = length(run.cg(burnout), units);
     // With several configurations each has its margin in a row of its own (swatched); a headline would print the active one's twice.
     let mut rows = Vec::new();
@@ -342,6 +354,7 @@ fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, ou
     } else {
         rows.push(Row::new(format!("Static margin{lift}"), cal(p.margin), "cal").big());
     }
+    #[cfg(feature = "cfd")]
     if let Some(bound) = margin_bound(out, p.margin) {
         rows.push(Row::new("Margin lower bound", cal(bound), "cal").muted());
     }
@@ -355,6 +368,7 @@ fn stability_rows(run: &Run, p: &MachPointLike, mach: f64, units: UnitSystem, ou
     rows.push(cp_row);
     rows.push(cg_row);
     rows.push(Row::new(format!("CNα{lift}"), format!("{:.2}", p.cn_alpha), "/rad"));
+    #[cfg(feature = "cfd")]
     if let Some((lo, hi)) = cn_alpha_bounds(out, p.cn_alpha, mach) {
         rows.push(Row::new("CNα band", format!("{lo:.2} – {hi:.2}"), "/rad").muted());
     }
@@ -376,16 +390,27 @@ fn per_run_margin(run: &Run, x: f64) -> Option<f64> {
     }
 }
 
+/// The drag section's title: under the CFD table it says so.
+fn drag_title(out: &Output) -> &'static str {
+    #[cfg(feature = "cfd")]
+    if out.cfd.is_some() {
+        return "Drag · CFD";
+    }
+    let _ = out;
+    "Drag"
+}
+
 /// The stability section's title: under the CFD table it says where the numbers come from (Extended, the drag solver being
 /// not solved, or the 3D solve when a fresh one feeds them).
 fn stability_title(out: &Output) -> String {
+    #[cfg(feature = "cfd")]
     if out.lift_3d() {
-        format!("Stability · {}", super::cfd::PANEL_FROM_3D)
+        return format!("Stability · {}", super::cfd::PANEL_FROM_3D);
     } else if out.cfd.is_some() {
-        "Stability · Extended".into()
-    } else {
-        "Stability".into()
+        return "Stability · Extended".into();
     }
+    let _ = out;
+    "Stability".into()
 }
 
 /// The colour of a section's closed summary for a stability verdict: quiet while fine.
@@ -414,7 +439,15 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
         "stability",
         named(stability_title(out), out, run),
         format!("{} cal", cal(at.margin_cal)),
-        stability_rows(run, &like, x, units, out, overlays),
+        stability_rows(
+            run,
+            &like,
+            #[cfg(feature = "cfd")]
+            x,
+            units,
+            out,
+            overlays,
+        ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));
 
@@ -442,6 +475,7 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
         }
         drag.extend(peak_row.clone());
     }
+    #[cfg(feature = "cfd")]
     if let Some(info) = out.cfd.as_ref().filter(|c| c.bands) {
         let features = bowshock_core::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
         let band = bowshock_core::uncertainty::cd_band(d.total, x, resolution_of(info.grid), features);
@@ -451,7 +485,7 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
             drag.push(Row::new("Boattail", "subsonic drag may read high", "").muted());
         }
     }
-    let drag = Section::new("drag", named(if out.cfd.is_some() { "Drag · CFD" } else { "Drag" }, out, run), format!("Cd {}", cd(d.total)), drag);
+    let drag = Section::new("drag", named(drag_title(out), out, run), format!("Cd {}", cd(d.total)), drag);
     if by_source {
         return Readout { heading: "At cursor", cursor: format!("M {x:.2}"), sections: vec![drag] };
     }
@@ -482,7 +516,15 @@ fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: b
         "stability",
         named(stability_title(out), out, run),
         format!("{} cal", cal(at.margin_cal)),
-        stability_rows(run, &like, out.conditions.mach_fixed, units, out, overlays),
+        stability_rows(
+            run,
+            &like,
+            #[cfg(feature = "cfd")]
+            out.conditions.mach_fixed,
+            units,
+            out,
+            overlays,
+        ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));
     let force = Section::new(
@@ -738,7 +780,9 @@ mod tests {
                 conditions: Conditions { runs: 10, ..Conditions::default() },
                 jobs,
                 bands: rocket.stability_bands(),
+                #[cfg(feature = "cfd")]
                 cfd: None,
+                #[cfg(feature = "cfd")]
                 drag_tables: Vec::new(),
             }),
             rocket.active_config_id(),
