@@ -6,7 +6,7 @@ use iced::widget::{column, container, mouse_area, responsive, row, stack, text, 
 use iced::{Background, Center, Color, Element, Fill, Widget};
 
 use super::{detail, filters, table, Message, Picker, STAGE_LABELS};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
 use crate::chrome::Message as ChromeMessage;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};

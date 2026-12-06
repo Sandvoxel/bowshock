@@ -6,7 +6,7 @@ use iced::widget::{button, canvas, column, container, row, text};
 use iced::{Background, Border, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{card, group, setting, Message};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{Tokens, DARK, LIGHT, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::widgets::segmented::segmented;

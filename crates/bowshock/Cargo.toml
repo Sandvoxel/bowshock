@@ -28,6 +28,7 @@ bowshock-sim = { path = "../bowshock-sim" }
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
 bowshock-ui = { path = "../bowshock-ui" }
 bowshock-app-core = { path = "../bowshock-app-core" }
+bowshock-chrome = { path = "../bowshock-chrome" }
 # The CFD solver behind the Analyze screen's `CFD table` method and the uncertainty bands of its table. `cfd` only: without the feature the app
 # does not build it. The saved table (`bowshock_model::CfdTable`) is the model crate's, so a document with one opens and saves in every build.
 bowshock-core = { workspace = true, features = ["serde"], optional = true }
@@ -52,6 +53,7 @@ tiny-skia = "0.12"
 # The flow-field fixtures of the viewer's tests are read in every build.
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
+bowshock-chrome = { path = "../bowshock-chrome", features = ["test-support"] }
 ciborium = "0.2"
 flate2 = "1"
 
@@ -65,7 +67,7 @@ default = []
 # Everything CFD: `bowshock-core` and its GPU solver (Luma), remote compute, the flow viewer, the solve screens and the
 # Preferences > Compute page. The screens are shown only while Preferences > Experimental > CFD is on. Off by default: the app builds without
 # the solver and the GPU stack.
-cfd = ["bowshock-app-core/cfd", "dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
+cfd = ["bowshock-app-core/cfd", "bowshock-chrome/cfd", "dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
 
 [lints]
 workspace = true

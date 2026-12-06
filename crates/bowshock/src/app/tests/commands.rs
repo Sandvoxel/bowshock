@@ -168,7 +168,7 @@ fn save_as_from_the_modal_proceeds_when_answered_and_aborts_when_cancelled() {
 
 #[test]
 fn configuration_commands_undo_and_the_status_values_follow_the_document() {
-    use crate::chrome::Message as Chrome;
+    use bowshock_chrome::chrome::Message as Chrome;
     let mut app = App::new();
     app.update(Message::Example);
     let first = app.ctx.doc.rocket().active_config_id();
@@ -204,7 +204,7 @@ fn configuration_commands_undo_and_the_status_values_follow_the_document() {
 /// *Edit* on a configuration makes it current and opens the motor picker on it; Escape closes the picker.
 #[test]
 fn edit_on_a_configuration_makes_it_current_and_opens_the_picker_on_it() {
-    use crate::chrome::Message as Chrome;
+    use bowshock_chrome::chrome::Message as Chrome;
     let mut app = App::with_example();
     let first = app.ctx.doc.rocket().active_config_id();
     app.update(Message::Chrome(Chrome::DuplicateConfig));

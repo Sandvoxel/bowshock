@@ -10,7 +10,7 @@
 pub mod config_picker;
 mod menu_bar;
 mod run_toast;
-pub(crate) mod status_strip;
+pub mod status_strip;
 mod top_bar;
 
 use bowshock_model::{ConfigId, PartId};
@@ -18,7 +18,7 @@ use bowshock_sim::from_model::Phase;
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
-use crate::app::{self, Action, Ctx, Request, Selection};
+use bowshock_app_core::{self as app, Action, Ctx, Request, Selection};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
@@ -33,7 +33,7 @@ pub use top_bar::top_bar;
 /// Id of the rename field, so it can take focus when it appears.
 const RENAME_ID: iced::widget::Id = iced::widget::Id::new("rename-configuration");
 /// Height of a menu row.
-const ROW_H: f32 = 26.0;
+pub const ROW_H: f32 = 26.0;
 /// Menu text: the kit's 12.5 px rows with 11.5 px mono hints, 10 px side padding.
 const MENU_SIZE: f32 = 12.5;
 const MENU_HINT: f32 = 11.5;
@@ -113,6 +113,12 @@ pub struct State {
     picker: Option<config_picker::Picker>,
     /// What the motor chooser keeps between openings: the motors used lately and the quick flights done.
     session: config_picker::Session,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl State {
@@ -393,7 +399,7 @@ fn run_menu_counts(ctx: &Ctx) -> (usize, usize) {
 }
 
 /// Whether the Run menu has a row (the top bar draws the caret only then).
-pub(crate) fn run_menu_wanted(ctx: &Ctx) -> bool {
+pub fn run_menu_wanted(ctx: &Ctx) -> bool {
     let (flights, configs) = run_menu_counts(ctx);
     flights >= 2 || configs >= 2
 }

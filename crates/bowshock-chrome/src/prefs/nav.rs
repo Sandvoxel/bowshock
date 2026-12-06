@@ -7,7 +7,7 @@ use iced::widget::{button, canvas, column, container, row, stack, text, text_inp
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{Message, PrefsSection};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
 

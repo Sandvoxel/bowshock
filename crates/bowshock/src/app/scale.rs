@@ -122,7 +122,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     let dialog = ctx.scale.as_ref()?;
     let unit = Quantity::Length.unit_for(ctx.units);
     let wrap = AppMessage::Scale;
-    let nothing = || AppMessage::Chrome(crate::chrome::Message::Nothing);
+    let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let blurb = text(if dialog.parts.is_none() {
         "Multiplies every length by the factor: tubes, fins, internal parts and where they sit. Angles, counts, materials and motors stay."
     } else {

@@ -7,8 +7,8 @@ use iced::widget::{column, container, row, text, Space};
 use iced::{Center, Element, Fill, Widget};
 
 use super::{card, group, Message};
-use crate::app::checks::{Group, Id};
-use crate::app::Ctx;
+use bowshock_app_core::checks::{Group, Id};
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::widgets::button::{button, Weight};

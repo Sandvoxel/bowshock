@@ -14,8 +14,8 @@ use bowshock_model::Rocket;
 use iced::widget::{column, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
-use crate::app::{Action, Ctx};
-use crate::app::files_name::file_name;
+use bowshock_app_core::{Action, Ctx};
+use bowshock_app_core::files_name::file_name;
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button, Weight};
@@ -97,6 +97,12 @@ pub struct State {
     infos: bowshock_ui::widgets::info::Infos,
 }
 
+impl Default for State {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl State {
     /// Closed, everything on, Letter.
     pub fn new() -> State {
@@ -148,7 +154,7 @@ impl State {
                     return Task::none();
                 }
                 let name = format!("{}.pdf", ctx.doc.title());
-                return crate::app::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), |path| {
+                return bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), |path| {
                     Action::Own(Message::Path(path))
                 });
             }
@@ -159,7 +165,7 @@ impl State {
                 let inputs = report::gather(ctx, options.report);
                 let title = ctx.doc.title();
                 ctx.notify("Building the PDF…");
-                return crate::app::worker::perform(
+                return bowshock_app_core::worker::perform(
                     move || {
                         let flown = options.report.then(|| report::Flown::fly(&rocket, &inputs));
                         let pdf = build(&rocket, &inputs, flown.as_ref(), options, size, &title);
@@ -269,7 +275,7 @@ mod tests {
     use bowshock_ui::units::UnitSystem;
 
     fn example() -> Rocket {
-        Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
+        Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
     }
 
     #[test]

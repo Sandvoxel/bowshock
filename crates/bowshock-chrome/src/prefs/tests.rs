@@ -1,7 +1,7 @@
 #![allow(unused_must_use)] // The tests drive `update` directly and have no runtime to hand its tasks to.
 
 use super::*;
-use crate::app::checks::Id;
+use bowshock_app_core::checks::Id;
 
 #[test]
 fn the_list_has_the_sections_in_order() {

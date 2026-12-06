@@ -4,12 +4,13 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use super::{assembly, drag, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
+use crate::app::{assembly, drag, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
 use crate::build::inspector::{self, ground_tests};
 use crate::build::parts_bin;
 use crate::build::BuildCtx;
 use crate::viewport;
-use crate::{chrome, export, prefs, print, simulate};
+use bowshock_chrome::{chrome, prefs, print};
+use crate::{export, simulate};
 
 impl App {
     /// The modal overlays (unsaved changes, export, print, scale) take everything: Escape cancels, Enter confirms, and only the

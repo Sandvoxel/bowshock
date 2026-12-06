@@ -11,7 +11,7 @@ use iced::Task;
 use super::dialogs;
 use crate::build::BuildCtx;
 use super::document::{AssemblyDoc, EXTENSION};
-use super::{library, Ctx, Message, Mode, Pending};
+use crate::app::{library, Ctx, Message, Mode, Pending};
 
 /// The built-in example, a 38 mm high-power rocket (the kit's `hpr_l1_cert`). `tests::example_is_current` keeps it loadable and
 /// in step with the model.
@@ -365,7 +365,7 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
     use bowshock_ui::widgets::button::{button, Weight};
 
     ctx.unsaved.as_ref()?;
-    let nothing = || Message::Chrome(crate::chrome::Message::Nothing);
+    let nothing = || Message::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let body = text("Your changes will be lost if you don't save them.").size(TEXT_BODY).style(theme::muted);
     let discard: iced::Element<'_, Message> = button("Don't save", Weight::Destructive).on_press(Message::UnsavedDiscard).into();
     let cancel: iced::Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::UnsavedCancel).into();
@@ -719,7 +719,8 @@ mod menu_tests {
     #[test]
     fn the_export_and_print_dialogs_are_modal() {
         use crate::app::App;
-        use crate::{export, print};
+        use crate::export;
+        use bowshock_chrome::print;
         let mut app = App::with_example();
         let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Image)));
         assert!(app.export.is_open());

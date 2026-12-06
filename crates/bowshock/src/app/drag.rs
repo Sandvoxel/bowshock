@@ -17,7 +17,7 @@ use bowshock_model::{
 };
 use bowshock_sim::from_model::Phase;
 
-use super::{Ctx, Selection};
+use crate::app::{Ctx, Selection};
 use bowshock_ui::ui;
 use crate::build::parts_bin::items;
 use crate::build::{BuildCtx, BuildRef};

@@ -6,10 +6,11 @@ use std::time::Instant;
 use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
-use super::{import, part_menu, scale, Mode};
+use crate::app::{import, part_menu, scale, Mode};
 use crate::build::{inspector, inspector::ground_tests, lanes, parts_bin};
 use crate::viewport;
-use crate::{analyze, chrome, export, prefs, print, simulate};
+use crate::{analyze, export, simulate};
+use bowshock_chrome::{chrome, prefs, print};
 
 /// A key press, as the subscription reports it.
 #[derive(Debug, Clone)]

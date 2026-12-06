@@ -1,0 +1,29 @@
+[package]
+name = "bowshock-chrome"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Bowshock desktop app: the top bar, menu bar, status strip, motor picker, Preferences and the print dialog"
+
+[dependencies]
+bowshock-ui = { path = "../bowshock-ui" }
+bowshock-app-core = { path = "../bowshock-app-core" }
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
+bowshock-model = { path = "../bowshock-model" }
+bowshock-sim = { path = "../bowshock-sim" }
+# The motor picker searches and downloads from ThrustCurve.org.
+bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
+
+[dev-dependencies]
+bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
+
+[features]
+default = []
+cfd = ["bowshock-app-core/cfd"]
+# Accessors the app's own tests use; the app enables it for its tests only.
+test-support = []
+
+[lints]
+workspace = true

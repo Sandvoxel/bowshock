@@ -5,7 +5,7 @@
 use iced::Element;
 
 use super::{card, group, setting, Message};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::widgets::segmented::segmented;
 
 /// What the setting's note says.

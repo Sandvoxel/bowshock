@@ -2,7 +2,7 @@ use super::*;
 use crate::app::cfd_remote::Probe;
 use crate::app::settings::{Machine, MachineRef, Mode, Settings};
 use crate::app::{worker, Ctx};
-use crate::prefs::compute::{Choice, ComputeMessage, ComputeState, Test};
+use bowshock_chrome::prefs::compute::{Choice, ComputeMessage, ComputeState, Test};
 
 fn press(state: &mut ComputeState, ctx: &mut Ctx, m: ComputeMessage) {
     drop(state.update(m, ctx));
