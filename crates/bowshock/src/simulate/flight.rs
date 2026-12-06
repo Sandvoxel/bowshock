@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorMount, MotorRef, Rocket, WindLevel};
 use bowshock_sim::from_model::{self, Phase};
-use bowshock_sim::{BranchKind, DragTable, EventKind, FlightResult, Launch, SimInput, Turbulence, WindPoint};
+#[cfg(feature = "cfd")]
+use bowshock_sim::DragTable;
+use bowshock_sim::{BranchKind, EventKind, FlightResult, Launch, SimInput, Turbulence, WindPoint};
 
 use crate::app::checks::{Checks, Id};
 use crate::app::Ctx;
@@ -430,7 +432,9 @@ pub(super) fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
 /// cloned, never touched: the flight's motor and delay are swapped into the clone.
 pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
     let rocket = ctx.doc.rocket().clone();
+    #[cfg_attr(not(feature = "cfd"), allow(unused_mut))]
     let (mut input, delay) = prepare_rocket(rocket.clone(), ctx.physics.motors(), spec)?;
+    #[cfg(feature = "cfd")]
     if spec.drag == DragSource::CfdTable && ctx.cfd_enabled() {
         input.drag_tables = (0..input.vehicle.stages.len()).map(|k| drag_table(&rocket, ctx, k + 1).ok()).collect();
     }
@@ -465,6 +469,7 @@ pub fn prepare_rocket(mut rocket: Rocket, motors: &bowshock_motors::MotorDb, spe
     Ok((input, delay))
 }
 
+#[cfg(feature = "cfd")]
 /// The CFD drag table stack from model stage `stage` (1 is the whole rocket) flies on: the stored one when its geometry is the
 /// rocket's now. `Err` says why the stack flies on the build-up instead (lengths in the session's units). The table's altitude does
 /// not matter, the flight corrects for the Reynolds number.
@@ -472,6 +477,7 @@ pub fn drag_table(rocket: &Rocket, ctx: &Ctx, stage: usize) -> Result<DragTable,
     ctx.physics.drag_table(rocket, stage)
 }
 
+#[cfg(feature = "cfd")]
 /// What to tell about `spec`'s drag source: why a stack of the rocket flies on the build-up although the CFD table was asked for,
 /// or, when it does fly on the table, that the parts' drag overrides do not apply to it.
 pub fn drag_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
@@ -495,6 +501,7 @@ pub fn drag_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
         .or_else(|| no_jet().then(|| "The CFD table has no solved jet for this motor: while it burns the motor's exit area is taken out of the base drag. Re-solve in Analyze > CFD table.".to_string()))
 }
 
+#[cfg(feature = "cfd")]
 /// Whether any part of `rocket` (a pod's included) has a drag override.
 fn has_cd_override(rocket: &Rocket) -> bool {
     let radial = |r: &bowshock_model::RadialPart| {

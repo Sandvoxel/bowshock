@@ -10,15 +10,11 @@
 //! [`State::update`], [`State::view`], [`State::on_key`], [`State::tick`] and [`State::animating`] with the shared [`Ctx`].
 //! Plot zoom keys (`Enter`, `Esc`) are handled by the plots themselves while the pointer is over them.
 
-#[cfg(feature = "cfd")]
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use crate::app::worker;
-use bowshock_core::Field3;
-use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_sim::from_model::Phase;
 use iced::{keyboard, Element, Task};
 
@@ -28,24 +24,37 @@ use crate::units::UnitSystem;
 use crate::widgets::accordion::{self, Accordion};
 use crate::widgets::info::{self, Infos};
 use crate::widgets::plot::{PlotMessage, PlotState};
+#[cfg(feature = "cfd")]
+use bowshock_model::CfdGrid;
 
+#[cfg(feature = "cfd")]
 pub mod cfd;
+#[cfg(feature = "cfd")]
+mod cfd_state;
 pub mod compute;
+#[cfg(feature = "cfd")]
 mod flow_view;
 pub mod flutter;
 pub mod import;
+#[cfg(feature = "cfd")]
 mod openrocket;
 pub mod optimize;
 mod optimize_view;
 pub mod overlay;
 mod plots;
 pub mod readout;
+#[cfg(feature = "cfd")]
 pub mod solve;
 #[cfg(feature = "cfd")]
 mod solve_demo;
+#[cfg(feature = "cfd")]
 mod solve_view;
 mod view;
 
+#[cfg(feature = "cfd")]
+use cfd_state::uses_cfd;
+#[cfg(feature = "cfd")]
+pub(crate) use cfd_state::{Cfd, Stopped};
 pub use compute::{Analysis, Conditions, FinishChoice, Method};
 
 /// Which of the Mach fields a text edit belongs to.
@@ -66,11 +75,14 @@ pub enum Message {
     Select(Analysis),
     /// Pick the method.
     Method(Method),
-    /// Run again (the physics is deterministic; this is mostly a way to see the timing).
+    /// Re-solve the CFD table.
+    #[cfg(feature = "cfd")]
     Resolve,
     /// Re-solve the table on the medium grid.
+    #[cfg(feature = "cfd")]
     Refine,
     /// Re-solve on the draft grid (the 3D solver's quick option).
+    #[cfg(feature = "cfd")]
     Quick,
     /// A Mach field was typed in.
     MachText(MachField, String),
@@ -111,8 +123,10 @@ pub enum Message {
     /// Export the numbers as CSV (opens the save dialog).
     ExportCsv,
     /// Export the CFD table as OpenRocket lookup tables (opens the save dialog).
+    #[cfg(feature = "cfd")]
     ExportOpenRocket,
     /// The OpenRocket files were written (or not).
+    #[cfg(feature = "cfd")]
     ExportedOpenRocket(Result<Option<Vec<PathBuf>>, String>),
     /// The save dialog answered: the written path, `None` if cancelled, or the error.
     Exported(Result<Option<PathBuf>, String>),
@@ -131,14 +145,19 @@ pub enum Message {
     /// The worker finished the comparison method's computation for this request.
     CompareDone(Key, Option<Arc<compute::Output>>),
     /// A message from the running CFD solve (with the solve's serial: a cancelled solve's last words are ignored).
+    #[cfg(feature = "cfd")]
     Cfd(u64, cfd::Event),
     /// Cancel the running CFD solve.
+    #[cfg(feature = "cfd")]
     CfdCancel,
     /// Keep the points a cancelled solve had solved as the table.
+    #[cfg(feature = "cfd")]
     CfdKeep,
     /// Drop the points a cancelled solve had solved.
+    #[cfg(feature = "cfd")]
     CfdDiscard,
     /// Include the 3D angles in the solve, or leave them out (a quick table of the drag alone).
+    #[cfg(feature = "cfd")]
     Angles(bool),
     /// Open Preferences at Compute (where the solves run).
     #[cfg(feature = "cfd")]
@@ -148,6 +167,7 @@ pub enum Message {
     /// A message from the running optimisation (with the run's serial: a cancelled run's last words are ignored).
     OptEvent(u64, optimize::Event),
     /// A message of the flow viewer (the Flow field view of a table, the picture of a solve).
+    #[cfg(feature = "cfd")]
     Flow(flow_view::Msg),
 }
 
@@ -161,8 +181,10 @@ pub struct Key {
     conditions: Conditions,
     serial: u64,
     /// The CFD table the drag comes from (its key and when it was solved), for the CFD table method.
+    #[cfg(feature = "cfd")]
     cfd: Option<(u64, u64, Option<u64>)>,
     /// The key and solve time of each stage's table Dispersion flies on, for the CFD table method.
+    #[cfg(feature = "cfd")]
     stage_tables: Vec<(u64, u64)>,
 }
 
@@ -213,12 +235,15 @@ pub struct State {
     /// The comparison's curves for the result on screen.
     pub(crate) overlay: Option<overlay::Overlay>,
     /// The method the CFD table falls back to while it has no table to draw: the last one chosen before it.
+    #[cfg(feature = "cfd")]
     pub(crate) base_method: Method,
     /// The CFD table method's state.
+    #[cfg(feature = "cfd")]
     pub(crate) cfd: Cfd,
     /// The optimiser's setup and run.
     pub(crate) optimize: optimize_view::State,
     /// The flow viewer: what its picture is coloured by, the camera, the Mach number of the Flow field view. Session-only.
+    #[cfg(feature = "cfd")]
     pub(crate) flow: flow_view::State,
 }
 
@@ -272,12 +297,12 @@ impl State {
             wanted_cmp: None,
             compare_rev: 0,
             overlay: None,
+            #[cfg(feature = "cfd")]
             base_method: Method::Extended,
             #[cfg(feature = "cfd")]
-            cfd: Cfd { demo: solve_demo::from_names(&env.cfd_demo), ..Cfd::default() },
-            #[cfg(not(feature = "cfd"))]
-            cfd: Cfd::default(),
+            cfd: Cfd::new(&env.cfd_demo),
             optimize: optimize_view::State::new(),
+            #[cfg(feature = "cfd")]
             flow: flow_view::State::new(),
         }
     }
@@ -287,25 +312,11 @@ impl State {
         self.done.as_ref().filter(|o| o.analysis == self.analysis)
     }
 
-    /// Whether there is a CFD table to draw or compare with (fresh or stale).
-    pub(crate) fn cfd_ready(&self) -> bool {
-        self.cfd.table.is_some() && matches!(self.cfd.status, cfd::Status::Fresh | cfd::Status::Stale)
-    }
-
-    /// The one verdict on the stored table as a whole solve: the drag points and, when the solve takes them (Conditions: 3D angles), the
-    /// 3D angles. Stale when either part was solved for other geometry or conditions, or the angles were left out of the solve and are
-    /// wanted now.
-    pub(crate) fn solve_status(&self) -> cfd::Status {
-        let lift = cfd::lift_status(&self.cfd.plan, self.cfd.table.as_ref().and_then(|t| t.lift.as_ref()), self.cond.mach);
-        // a draft table has no 3D angles and the coarse solve that follows it brings them: they are not missing while that solve is on its way
-        let refining = self.cfd.refine.is_some() || (self.cfd.solving.is_some() && self.cfd.table.as_ref().is_some_and(|t| t.grid == CfdGrid::Draft));
-        cfd::solve_status(&self.cfd.status, &lift, self.cfd.angles && !refining)
-    }
-
     /// Handles one of the screen's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<app::Message> {
         // With CFD off (no `cfd` feature, or Preferences > Experimental > CFD unchecked) nothing that starts or shows a solve is heard.
-        if !ctx.cfd_enabled() && is_cfd_message(&message) {
+        #[cfg(feature = "cfd")]
+        if !ctx.cfd_enabled() && cfd_state::is_cfd_message(&message) {
             return Task::none();
         }
         match message {
@@ -314,11 +325,15 @@ impl State {
                 self.show_table = false;
                 self.export_open = false;
                 self.compare_open = false;
-                self.flow.open = false;
+                #[cfg(feature = "cfd")]
+                {
+                    self.flow.open = false;
+                }
                 self.plot.set_hover(None);
             }
             Message::Method(m) => {
                 self.method = m;
+                #[cfg(feature = "cfd")]
                 if m != Method::CfdTable {
                     self.base_method = m;
                 }
@@ -327,8 +342,11 @@ impl State {
                     self.compare_rev += 1;
                 }
             }
+            #[cfg(feature = "cfd")]
             Message::Resolve => self.request_solve(CfdGrid::Coarse),
+            #[cfg(feature = "cfd")]
             Message::Refine => self.request_solve(CfdGrid::Medium),
+            #[cfg(feature = "cfd")]
             Message::Quick => self.request_solve(CfdGrid::Draft),
             Message::MachText(field, text) => self.mach_text[field as usize] = text,
             Message::MachCommit => self.commit_mach(ctx),
@@ -357,8 +375,12 @@ impl State {
             // The view switch: Plots (false) and Table (true) both leave the Flow field view.
             Message::Table(on) => {
                 self.show_table = on;
-                self.flow.open = false;
+                #[cfg(feature = "cfd")]
+                {
+                    self.flow.open = false;
+                }
             }
+            #[cfg(feature = "cfd")]
             Message::Flow(m) => {
                 if matches!(m, flow_view::Msg::Open(true)) {
                     self.show_table = false;
@@ -369,10 +391,12 @@ impl State {
                 self.export_open = false;
                 return self.export(ctx);
             }
+            #[cfg(feature = "cfd")]
             Message::ExportOpenRocket => {
                 self.export_open = false;
                 return self.export_openrocket(ctx);
             }
+            #[cfg(feature = "cfd")]
             Message::ExportedOpenRocket(result) => match result {
                 Ok(Some(paths)) => ctx.notify(format!("Wrote {}", paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" and "))),
                 Ok(None) => {}
@@ -439,10 +463,15 @@ impl State {
                     self.compare_rev += 1;
                 }
             }
+            #[cfg(feature = "cfd")]
             Message::Cfd(serial, event) => self.cfd_event(serial, event, ctx),
+            #[cfg(feature = "cfd")]
             Message::CfdCancel => self.cancel_solve(ctx),
+            #[cfg(feature = "cfd")]
             Message::CfdKeep => self.keep_stopped(ctx),
+            #[cfg(feature = "cfd")]
             Message::CfdDiscard => self.cfd.stopped = None,
+            #[cfg(feature = "cfd")]
             Message::Angles(on) => self.set_angles(on),
             #[cfg(feature = "cfd")]
             Message::OpenPrefs => return Task::done(app::Message::Prefs(crate::prefs::Message::Open(crate::prefs::Section::Compute))),
@@ -485,31 +514,10 @@ impl State {
         })
     }
 
-    /// File > Export > *OpenRocket CFD tables*: the stored CFD table (fresh or stale, as the screen labels it) as OpenRocket's drag and stability lookup tables
-    /// ([`openrocket`]): `<name>-drag.csv` and, with a 3D solve, `<name>-stability.csv`.
-    fn export_openrocket(&self, ctx: &Ctx) -> Task<app::Message> {
-        let Some(table) = self.cfd.table.clone() else {
-            return Task::none();
-        };
-        let files = openrocket::export(&table);
-        let name = format!("{}-openrocket.csv", ctx.doc.title());
-        app::dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket CFD tables", name, ("CSV", &["csv"]), move |path| {
-            let res = match path {
-                Some(p) => {
-                    let (drag, stability) = openrocket::file_names(&p);
-                    let mut written = Vec::new();
-                    let mut write = |path: PathBuf, text: &str| std::fs::write(&path, text).map(|()| written.push(path)).map_err(|e| e.to_string());
-                    write(drag, &files.drag).and_then(|()| files.stability.as_deref().map_or(Ok(()), |t| write(stability, t))).map(|()| Some(written))
-                }
-                None => Ok(None),
-            };
-            app::Message::Analyze(Message::ExportedOpenRocket(res))
-        })
-    }
-
     /// Called by the app after every message while Analyze is showing: starts a computation when what is wanted changed and
     /// brings the plots and table up to date. The returned task carries the result back as [`Message::Done`].
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<app::Message> {
+        #[cfg(feature = "cfd")]
         if !ctx.cfd_enabled() {
             self.drop_cfd();
         }
@@ -519,22 +527,14 @@ impl State {
             return Task::none();
         }
         let phase = ctx.physics.phase();
-        let solve = self.refresh_cfd(ctx, phase);
-        // Dispersion flies each stage on its own stored table: a stage's table that is missing or stale flies on Extended.
-        let stage_tables: Vec<Option<bowshock_sim::DragTable>> = if self.analysis == Analysis::Dispersion {
-            (phase.first_stage()..=ctx.physics.stages().len().max(1)).map(|s| ctx.physics.drag_table(ctx.doc.rocket(), s).ok()).collect()
-        } else {
-            Vec::new()
-        };
-        let stage_stamp: Vec<(u64, u64)> = (phase.first_stage()..=ctx.physics.stages().len().max(1))
-            .zip(&stage_tables)
-            .filter_map(|(s, t)| t.as_ref().and_then(|_| ctx.doc.rocket().cfd_table(s as u32)).map(|t| (t.key, t.solved_at)))
-            .collect();
-        let table = self.cfd_table_for(self.analysis);
-        // The CFD table method with no table to draw (not solved yet, a geometry the solver cannot take) shows the method before it.
-        let no_table = table.is_none() || (self.analysis == Analysis::Dispersion && stage_tables.iter().all(Option::is_none));
-        let method = if self.method == Method::CfdTable && no_table { self.base_method } else { self.method };
-        let stamp = |t: &Option<Arc<CfdTable>>| t.as_ref().map(|t| (t.key, t.solved_at, t.lift.as_ref().map(|l| l.solved_at)));
+        #[cfg(feature = "cfd")]
+        let (mut task, cfd) = (self.refresh_cfd(ctx, phase), self.cfd_inputs(ctx, phase));
+        #[cfg(not(feature = "cfd"))]
+        let mut task = Task::none();
+        #[cfg(feature = "cfd")]
+        let method = if self.method == Method::CfdTable && cfd.none { self.base_method } else { self.method };
+        #[cfg(not(feature = "cfd"))]
+        let method = self.method;
         let key = Key {
             revision: ctx.doc.revision(),
             phase,
@@ -542,18 +542,24 @@ impl State {
             method,
             conditions: self.cond,
             serial: self.serial,
-            cfd: if method == Method::CfdTable { stamp(&table) } else { None },
-            stage_tables: if method == Method::CfdTable { stage_stamp.clone() } else { Vec::new() },
+            #[cfg(feature = "cfd")]
+            cfd: if method == Method::CfdTable { cfd.stamp() } else { None },
+            #[cfg(feature = "cfd")]
+            stage_tables: if method == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
         };
-        let mut task = solve;
         if let Some(Comparison::Method(m)) = self.compare {
-            let wants = uses_cfd(key.analysis);
+            let wants = has_method(key.analysis, ctx.cfd_enabled());
             // Comparing with the CFD table needs one to compare with.
-            let ready = m != Method::CfdTable || !no_table;
+            #[cfg(feature = "cfd")]
+            let ready = m != Method::CfdTable || !cfd.none;
+            #[cfg(not(feature = "cfd"))]
+            let ready = true;
             let ckey = Key {
                 method: m,
-                cfd: if m == Method::CfdTable { stamp(&table) } else { None },
-                stage_tables: if m == Method::CfdTable { stage_stamp.clone() } else { Vec::new() },
+                #[cfg(feature = "cfd")]
+                cfd: if m == Method::CfdTable { cfd.stamp() } else { None },
+                #[cfg(feature = "cfd")]
+                stage_tables: if m == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
                 ..key.clone()
             };
             if wants && ready && self.wanted_cmp.as_ref() != Some(&ckey) {
@@ -565,8 +571,10 @@ impl State {
                         conditions: ckey.conditions,
                         jobs,
                         bands: ctx.doc.rocket().stability_bands(),
-                        cfd: if m == Method::CfdTable { table.clone() } else { None },
-                        drag_tables: if m == Method::CfdTable && ckey.analysis == Analysis::Dispersion { stage_tables.clone() } else { Vec::new() },
+                        #[cfg(feature = "cfd")]
+                        cfd: if m == Method::CfdTable { cfd.table.clone() } else { None },
+                        #[cfg(feature = "cfd")]
+                        drag_tables: if m == Method::CfdTable && ckey.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
                     };
                     task = Task::batch([task, spawn(request, ckey, true)]);
                 }
@@ -589,8 +597,10 @@ impl State {
                         conditions: key.conditions,
                         jobs,
                         bands: ctx.doc.rocket().stability_bands(),
-                        cfd: if key.method == Method::CfdTable { table } else { None },
-                        drag_tables: if key.method == Method::CfdTable && key.analysis == Analysis::Dispersion { stage_tables.clone() } else { Vec::new() },
+                        #[cfg(feature = "cfd")]
+                        cfd: if key.method == Method::CfdTable { cfd.table } else { None },
+                        #[cfg(feature = "cfd")]
+                        drag_tables: if key.method == Method::CfdTable && key.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
                     };
                     task = Task::batch([task, spawn(request, key, false)]);
                 }
@@ -603,283 +613,10 @@ impl State {
                 }
             }
         }
+        #[cfg(feature = "cfd")]
         self.sync_flow();
         self.sync_view(ctx);
         task
-    }
-
-    /// CFD was switched off (or never on): the CFD table method is not on offer, so a screen that was showing it goes back to the method
-    /// before it, a comparison with it is dropped, and a solve in flight is cancelled.
-    fn drop_cfd(&mut self) {
-        if let Some(s) = self.cfd.solving.take() {
-            s.stream.request_cancel();
-            s.stream.abort();
-        }
-        self.cfd.stopped = None;
-        self.cfd.force = None;
-        self.cfd.refine = None;
-        self.flow.open = false;
-        if self.method == Method::CfdTable {
-            self.method = if self.base_method == Method::CfdTable { Method::Extended } else { self.base_method };
-        }
-        if self.compare == Some(Comparison::Method(Method::CfdTable)) {
-            self.compare = None;
-            self.compare_out = None;
-            self.wanted_cmp = None;
-            self.compare_rev += 1;
-        }
-    }
-
-    /// The angles option was changed. It is only what the next solve takes: the plots are not redone, but a table solved without the angles
-    /// reads as stale (see [`State::solve_status`]) while they are wanted.
-    fn set_angles(&mut self, on: bool) {
-        self.cfd.angles = on;
-    }
-
-    /// Re-solve (coarse) or Refine (medium) was pressed: the next refresh solves on `grid`.
-    fn request_solve(&mut self, grid: CfdGrid) {
-        self.serial += 1;
-        self.cfd.force = (self.method == Method::CfdTable && uses_cfd(self.analysis) && self.cfd.solving.is_none()).then_some(grid);
-    }
-
-    /// Keeps what the CFD table method knows about the document current (the mapped geometry, the stored table, whether it is
-    /// stale) and starts a solve when the method is on and there is no table for what is on screen.
-    fn refresh_cfd(&mut self, ctx: &Ctx, phase: Phase) -> Task<app::Message> {
-        if !uses_cfd(self.analysis) {
-            return Task::none();
-        }
-        let rocket = ctx.doc.rocket();
-        if let Some(plan) = ctx.physics.cfd_plan(phase.first_stage()) {
-            self.cfd.plan = Arc::new(plan.clone());
-        }
-        let stage = phase.first_stage() as u32;
-        let stored = rocket.cfd_table(stage);
-        self.cfd.status = cfd::status(&self.cfd.plan, stored, self.cond.altitude, self.cond.mach);
-        match stored {
-            Some(t)
-                if self.cfd.table.as_ref().is_some_and(|a| {
-                    (a.key, a.solved_at, a.lift.as_ref().map(|l| (l.key, l.solved_at))) == (t.key, t.solved_at, t.lift.as_ref().map(|l| (l.key, l.solved_at)))
-                }) => {}
-            Some(t) => self.cfd.table = Some(Arc::new(t.clone())),
-            None => self.cfd.table = None,
-        }
-        // The fields belong to the table they were solved for and the geometry it was solved for.
-        let geometry = (*self.cfd.plan).as_ref().ok().map(|p| p.geometry);
-        self.cfd.fields.retain_for(self.cfd.table.as_deref(), geometry);
-        let force = std::mem::take(&mut self.cfd.force);
-        let refine = std::mem::take(&mut self.cfd.refine);
-        let (Ok(plan), Some(nodes)) = (self.cfd.plan.as_ref(), cfd::nodes(self.cond.mach)) else {
-            return Task::none();
-        };
-        let key = Some(cfd::table_key(plan.geometry, self.cond.altitude, &nodes));
-        if self.cfd.stopped.as_ref().is_some_and(|s| s.key != key) {
-            self.cfd.stopped = None;
-        }
-        if force.is_some() {
-            self.cfd.failed = None;
-        }
-        let wanted = force.is_some() || refine.is_some() || (self.cfd.status == cfd::Status::Missing && self.cfd.failed.as_ref().map(|f| f.0) != Some(key));
-        if self.method != Method::CfdTable || self.cfd.solving.is_some() || !wanted {
-            return Task::none();
-        }
-        self.cfd.serial += 1;
-        let serial = self.cfd.serial;
-        let asked = refine.or(force).unwrap_or(CfdGrid::Coarse);
-        // The coarse solve of a table that is missing or stale goes through the draft grid first (a result in a fraction of the time, then the coarse table replaces it); the
-        // solve that follows a draft table goes straight to its grid.
-        let draft_first = refine.is_none() && self.cfd.draft_first && cfd::draft_first(asked, &self.cfd.status);
-        let (grid, then) = if draft_first { (CfdGrid::Draft, Some(asked)) } else { (asked, None) };
-        let job = Arc::new(cfd::Job {
-            plan: plan.clone(),
-            altitude: self.cond.altitude,
-            nodes: nodes.clone(),
-            stage,
-            grid,
-            compute: ctx.compute.clone(),
-            cpu_only: ctx.local_solver == crate::app::settings::LocalSolver::Cpu,
-            // the draft grid solves the drag alone (its angles are not worth their time, DESIGN3D item 57): the stability stays on Extended until the coarse solve brings the 3D angles
-            stability: if self.cfd.angles && grid != CfdGrid::Draft { cfd::lift_nodes(self.cond.mach).unwrap_or_default() } else { Vec::new() },
-            // opt-in (DESIGN3D item 58): the stack's motor burns and the power-on part is asked for, so the table also has the base flow with the jet in it; not solved by default
-            power_on: if cfd::power_on_requested() && plan.motor.is_some() && grid != CfdGrid::Draft { cfd::power_on_nodes(&nodes) } else { Vec::new() },
-        });
-        let tracker = solve::Tracker::new(job.units());
-        #[cfg(feature = "cfd")]
-        let script = self.cfd.demo.pop_front().map(|demo| solve_demo::events(demo, &job));
-        #[cfg(not(feature = "cfd"))]
-        let script: Option<Vec<cfd::Event>> = None;
-        let scripted = script.is_some();
-        let (task, stream) = match script {
-            #[cfg(feature = "cfd")]
-            Some(events) => spawn_script(events, serial),
-            #[cfg(not(feature = "cfd"))]
-            Some(_) => unreachable!("there are no scripted solves without the cfd feature"),
-            None => spawn_solve(job.clone(), serial),
-        };
-        self.cfd.stopped = None;
-        self.cfd.summary = None;
-        self.cfd.solving = Some(Solving {
-            tracker,
-            job: Some(job),
-            grid,
-            then,
-            altitude: Some(self.cond.altitude.clamp(0.0, 20_000.0)),
-            started: Instant::now(),
-            cancelling: false,
-            scripted,
-            key,
-            stream,
-            picture: None,
-            fields: Vec::new(),
-        });
-        task
-    }
-
-    /// The table the CFD method draws for `analysis`: the stored one, fresh or stale (a stale one is labelled so), if it covers
-    /// what is plotted.
-    fn cfd_table_for(&self, analysis: Analysis) -> Option<Arc<CfdTable>> {
-        if !uses_cfd(analysis) || !matches!(self.cfd.status, cfd::Status::Fresh | cfd::Status::Stale) {
-            return None;
-        }
-        let table = self.cfd.table.clone().filter(|t| matches!(analysis, Analysis::Stability | Analysis::Dispersion) || cfd::covers(t, self.cond.mach))?;
-        // The 3D stability solve is drawn only while it is fresh; a stale one leaves Extended's margin, CP and CNα.
-        let fresh = cfd::lift_status(&self.cfd.plan, table.lift.as_ref(), self.cond.mach) == cfd::Status::Fresh;
-        Some(if table.lift.is_some() && !fresh { Arc::new(CfdTable { lift: None, ..(*table).clone() }) } else { table })
-    }
-
-    /// A message from the running solve: what it reports goes to the solve's tracker; its end stores the table (or the 3D solve), or
-    /// says why there is none, or, after a cancel, offers the points solved.
-    fn cfd_event(&mut self, serial: u64, event: cfd::Event, ctx: &mut Ctx) {
-        let solving = self.cfd.solving.as_mut().filter(|s| s.stream.serial() == serial);
-        let Some(solving) = solving else { return };
-        match event {
-            cfd::Event::Machines(infos) => solving.tracker.set_machines(&infos),
-            cfd::Event::Machine { index, at, state } => solving.tracker.on_machine(index, at, state),
-            cfd::Event::Iteration(it) => solving.tracker.on_iteration(&it),
-            cfd::Event::Field(field) => solving.picture = Some(field.0),
-            cfd::Event::PointField { field } => {
-                solving.picture = Some(field.0.clone());
-                solving.fields.push(field.0);
-            }
-            cfd::Event::Point(done) => solving.tracker.on_done(&done),
-            cfd::Event::Tick => {}
-            cfd::Event::Finished(result) => self.solve_finished(result, ctx),
-        }
-    }
-
-    /// The solve ended: store its table (with its 3D angles, if it had them), or say why there is none, or (after a cancel) keep what
-    /// was solved on offer.
-    fn solve_finished(&mut self, result: Result<CfdTable, String>, ctx: &mut Ctx) {
-        let Some(mut solving) = self.cfd.solving.take() else { return };
-        solving.stream.abort();
-        let key = solving.key;
-        match result {
-            Ok(table) => {
-                solving.tracker.finish();
-                let (summary, brief) = (solving.tracker.summary(table.solve_seconds), solving.tracker.brief(table.solve_seconds));
-                let table_key = table.key;
-                self.cfd.store_fields(&table, std::mem::take(&mut solving.fields));
-                if ctx.doc.store_cfd_table(table) {
-                    self.cfd.summary = Some((table_key, summary));
-                    match solving.then {
-                        // the draft table is on screen: the next refresh starts the solve that replaces it
-                        Some(next) => {
-                            self.cfd.refine = Some(next);
-                            ctx.notify(cfd::draft_ready(&brief));
-                        }
-                        None => ctx.notify(brief),
-                    }
-                } else {
-                    self.cfd.failed = Some((key, "the solver returned no usable table".to_string()));
-                }
-            }
-            Err(e) if e == cfd::CANCELLED => {
-                solving.tracker.halt();
-                let seconds = solving.started.elapsed().as_secs_f64().max(solving.tracker.clock());
-                self.cfd.failed = Some((key, "solve cancelled".to_string()));
-                let how_far = solve_view::how_far_brief(&solving.tracker);
-                // a refinement of a draft table that is on screen: the complete draft table stays, a partial coarse one would replace it with less
-                let refining = solving.grid != CfdGrid::Draft && self.cfd.table.as_ref().is_some_and(|t| t.grid == CfdGrid::Draft && Some(t.key) == key);
-                let partial = solving.job.as_deref().and_then(|job| cfd::partial_table(job, &solving.tracker, seconds)).filter(|_| !refining);
-                match partial {
-                    Some(table) => {
-                        ctx.notify(format!("Cancelled after {how_far}"));
-                        let (grid, altitude) = (solving.grid, solving.altitude.unwrap_or_default());
-                        let keep_label = cfd::keep_label(&table);
-                        let fields = std::mem::take(&mut solving.fields);
-                        self.cfd.stopped = Some(Stopped { key, tracker: solving.tracker, table: Some(table), seconds, grid, altitude, keep_label, fields });
-                    }
-                    None if refining => ctx.notify(cfd::refine_cancelled()),
-                    None => ctx.notify("CFD solve cancelled"),
-                }
-            }
-            // the draft solve failed (the draft grid is the less robust one): the coarse solve it was a first look for goes ahead on its own
-            Err(e) if solving.then.is_some() => {
-                ctx.notify(cfd::draft_failed(&e));
-                self.cfd.refine = solving.then;
-            }
-            Err(e) => {
-                ctx.notify(format!("CFD solve stopped: {e}"));
-                self.cfd.failed = Some((key, e));
-            }
-        }
-    }
-
-    /// Cancel was pressed: the solver ends the run in flight within a few tens of milliseconds and the solve ends with the points
-    /// it had. A scripted solve (screenshots) ends at once.
-    fn cancel_solve(&mut self, ctx: &mut Ctx) {
-        let Some(s) = self.cfd.solving.as_mut() else { return };
-        s.stream.request_cancel();
-        s.cancelling = true;
-        if s.scripted {
-            let serial = s.stream.serial();
-            self.cfd_event(serial, cfd::Event::Finished(Err(cfd::CANCELLED.to_string())), ctx);
-        }
-    }
-
-    /// Keep N solved points was pressed: the table of the points a cancelled solve had is stored with the document.
-    fn keep_stopped(&mut self, ctx: &mut Ctx) {
-        let Some(stopped) = self.cfd.stopped.take() else { return };
-        let Some(table) = stopped.table else { return };
-        let toast = cfd::kept_text(&table);
-        self.cfd.store_fields(&table, stopped.fields);
-        if ctx.doc.store_cfd_table(table) {
-            ctx.notify(toast);
-        }
-    }
-
-    /// Keeps the flow viewer's picture current: the live snapshot of the solve running, else (in the Flow field view) the final field of
-    /// the selected Mach number of the table on show. The viewer closes when there is no table to look at.
-    fn sync_flow(&mut self) {
-        let on = self.method == Method::CfdTable && uses_cfd(self.analysis);
-        let table = self.cfd.table.clone().filter(|_| on && self.cfd_ready());
-        let running = self.cfd.solving.as_ref();
-        if table.is_none() || running.is_some() {
-            self.flow.open = false;
-        }
-        // the Mach numbers of the table, and those the 3D stability solve has a field at
-        self.flow.machs = table.as_ref().map(|t| t.points.iter().map(|p| p.mach).collect()).unwrap_or_default();
-        if let Some(t) = &table {
-            self.flow.machs.extend(self.cfd.fields.machs(t));
-            self.flow.machs.sort_by(f64::total_cmp);
-            self.flow.machs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-        }
-        if self.flow.selected.is_none_or(|m| !self.flow.machs.iter().any(|x| (x - m).abs() < 1e-9)) {
-            self.flow.selected = flow_view::default_mach(&self.flow.machs);
-        }
-        // the angles of attack the stored result has at the selected Mach number, and the one on show
-        self.flow.alphas = match (&table, self.flow.selected) {
-            (Some(t), Some(m)) => self.cfd.fields.alphas_at(t, m),
-            _ => Vec::new(),
-        };
-        if self.flow.selected_alpha.is_none_or(|a| !self.flow.alphas.iter().any(|x| (x - a).abs() < 1e-9)) {
-            self.flow.selected_alpha = self.flow.alphas.first().copied();
-        }
-        let picture: Option<Arc<Field3>> = match (running, &table, self.flow.selected, self.flow.selected_alpha) {
-            (Some(s), _, _, _) if on => s.picture.clone(),
-            (None, Some(t), Some(m), Some(a)) if self.flow.open => self.cfd.fields.get(t, m, a).cloned(),
-            _ => None,
-        };
-        self.flow.set_field(picture.as_ref());
     }
 
     fn sync_view(&mut self, ctx: &Ctx) {
@@ -947,27 +684,6 @@ impl State {
     }
 }
 
-/// Whether `message` starts, shows or answers a CFD solve or table (ignored while CFD is off).
-fn is_cfd_message(message: &Message) -> bool {
-    match message {
-        Message::Method(m) | Message::CompareWith(m) => *m == Method::CfdTable,
-        Message::Resolve
-        | Message::Refine
-        | Message::Quick
-        | Message::ExportOpenRocket
-        | Message::ExportedOpenRocket(_)
-        | Message::Cfd(..)
-        | Message::CfdCancel
-        | Message::CfdKeep
-        | Message::CfdDiscard
-        | Message::Angles(_)
-        | Message::Flow(_) => true,
-        #[cfg(feature = "cfd")]
-        Message::OpenPrefs => true,
-        _ => false,
-    }
-}
-
 /// What the plots are compared with.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Comparison {
@@ -1001,127 +717,6 @@ pub fn other_method(m: Method) -> Method {
     }
 }
 
-/// The CFD table method's state: the document mapped for the solver, the table stored for it, and the solve in progress.
-pub(crate) struct Cfd {
-    /// The geometry as the solver takes it, or why it cannot.
-    pub(crate) plan: Arc<Result<cfd::Plan, String>>,
-    /// How the stored table relates to the rocket and the conditions on screen.
-    pub(crate) status: cfd::Status,
-    /// The table stored with the document for the stack on show.
-    pub(crate) table: Option<Arc<CfdTable>>,
-    /// The final flow fields of the points of that table, solved in this session: not saved with the document.
-    pub(crate) fields: cfd::FieldStore,
-    /// The solve in progress.
-    pub(crate) solving: Option<Solving>,
-    /// The solve takes the 3D angles too (Conditions: 3D angles); off, it is the drag table alone.
-    pub(crate) angles: bool,
-    /// A solve that was cancelled after some points, until its points are kept or discarded.
-    pub(crate) stopped: Option<Stopped>,
-    /// The account of the last solve that finished and the key of the table it made, shown while that table is the one on show.
-    pub(crate) summary: Option<(u64, String)>,
-    /// The key a solve was last wanted for and why it ended without a table (a failure or a cancel): no solve starts by itself
-    /// again until the key changes or Re-solve is pressed.
-    pub(crate) failed: Option<(Option<u64>, String)>,
-    /// Re-solve or Refine was pressed: solve on this grid whether or not a table exists.
-    force: Option<CfdGrid>,
-    /// A draft-first solve stored its table: the next refresh solves on this grid (see [`cfd::draft_first`]).
-    refine: Option<CfdGrid>,
-    /// Whether a solve of a missing or stale table may go through the draft grid first (see [`cfd::draft_first`]); on, except in the tests of the scripted single solve (the 3D
-    /// engine is the default engine now, and the draft-first flow is two solves).
-    draft_first: bool,
-    serial: u64,
-    /// Scripted solves the next solves play instead of running the solver (`BOWSHOCK_CFD_DEMO`, for screenshots).
-    #[cfg(feature = "cfd")]
-    demo: VecDeque<solve_demo::Demo>,
-}
-
-impl Cfd {
-    /// Keeps the final fields of a solve with its table: those at zero incidence beside the table's drag points, those at an angle of
-    /// attack beside the table's 3D part (only the Mach numbers it has).
-    fn store_fields(&mut self, table: &CfdTable, fields: Vec<Arc<Field3>>) {
-        let (angled, flat): (Vec<_>, Vec<_>) = fields.into_iter().partition(|f| f.alpha_deg.abs() > 1e-6);
-        self.fields.replace(table, flat);
-        if let Some(lift) = &table.lift {
-            let kept = angled.into_iter().filter(|f| lift.points.iter().any(|p| (p.mach - f.mach).abs() < 1e-9));
-            self.fields.replace_stability(table, kept);
-        }
-    }
-}
-
-impl Default for Cfd {
-    fn default() -> Self {
-        Cfd {
-            plan: Arc::new(Err("the geometry has not been mapped yet".to_string())),
-            status: cfd::Status::Missing,
-            table: None,
-            fields: cfd::FieldStore::default(),
-            solving: None,
-            angles: compute::restricted_range().is_none(),
-            stopped: None,
-            summary: None,
-            failed: None,
-            force: None,
-            refine: None,
-            draft_first: true,
-            serial: 0,
-            #[cfg(feature = "cfd")]
-            demo: VecDeque::new(),
-        }
-    }
-}
-
-/// A CFD solve in progress.
-pub(crate) struct Solving {
-    /// What the worker has reported.
-    pub(crate) tracker: solve::Tracker,
-    /// The job, for the table of a solve that is stopped early.
-    job: Option<Arc<cfd::Job>>,
-    /// The grid it solves on.
-    pub(crate) grid: CfdGrid,
-    /// The grid the solve hands on to when its table is stored: a draft-first solve (see [`cfd::draft_first`]) is followed by this one, which replaces its table.
-    pub(crate) then: Option<CfdGrid>,
-    /// The altitude that sets the Reynolds number (m).
-    pub(crate) altitude: Option<f64>,
-    /// When it began (the screen's clock).
-    pub(crate) started: Instant,
-    /// Cancel was pressed; the solver is ending the run in flight.
-    pub(crate) cancelling: bool,
-    /// The events are played from a script, not a solver: Cancel answers at once.
-    scripted: bool,
-    /// The key of the table it will produce.
-    key: Option<u64>,
-    stream: worker::StreamHandle,
-    /// The latest picture of the flow of a point in flight (or the final field of the point that ended last): the live view.
-    pub(crate) picture: Option<Arc<Field3>>,
-    /// The final fields of the points that ended, for the store of the table the solve makes.
-    fields: Vec<Arc<Field3>>,
-}
-
-/// A solve that was cancelled after some points: the partial curve and, with two or more drag points, the table to keep.
-pub(crate) struct Stopped {
-    /// The key of the table the solve was for.
-    key: Option<u64>,
-    /// What the solve had reported when it stopped.
-    pub(crate) tracker: solve::Tracker,
-    /// The table of the points solved (at least two), if they make one.
-    pub(crate) table: Option<CfdTable>,
-    /// How long it ran (s).
-    pub(crate) seconds: f64,
-    /// The grid it solved on.
-    pub(crate) grid: CfdGrid,
-    /// The altitude that set the Reynolds number (m).
-    pub(crate) altitude: f64,
-    /// The label of the Keep button: `Keep 5 solved points`.
-    pub(crate) keep_label: String,
-    /// The final fields of the points solved, kept with the table if it is.
-    fields: Vec<Arc<Field3>>,
-}
-
-/// Whether the analysis uses the CFD table when the method is `CFD table` (the others do not use the method).
-fn uses_cfd(analysis: Analysis) -> bool {
-    matches!(analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability | Analysis::Dispersion)
-}
-
 /// Whether the analysis has a method to choose, and so a Compare with another one: the curves have Barrowman, Extended and the CFD
 /// table; the Monte Carlo has the CFD table only (it flies on Extended otherwise); fin flutter has none.
 fn has_method(analysis: Analysis, cfd: bool) -> bool {
@@ -1142,29 +737,6 @@ fn accordion_key(analysis: Analysis) -> &'static str {
         Analysis::Dispersion => "analyze_dispersion",
         Analysis::Optimize => "analyze_optimize",
     }
-}
-
-/// Seconds between the worker's beats.
-const BEAT: std::time::Duration = std::time::Duration::from_millis(250);
-
-/// Runs `job` on its own thread and delivers its progress and its end as [`Message::Cfd`], with a beat so the clock on screen moves.
-fn spawn_solve(job: Arc<cfd::Job>, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
-    worker::spawn_stream(
-        serial,
-        Some((BEAT, || cfd::Event::Tick)),
-        move |cancel, tx| {
-            cfd::Event::Finished(cfd::solve(&job, &cancel, move |event| {
-                let _ = tx.unbounded_send(event);
-            }))
-        },
-        |serial, event| app::Message::Analyze(Message::Cfd(serial, event)),
-    )
-}
-
-/// Plays `events` as the messages of the solve `serial` instead of running the solver (see [`solve_demo`]).
-#[cfg(feature = "cfd")]
-fn spawn_script(events: Vec<cfd::Event>, serial: u64) -> (Task<app::Message>, worker::StreamHandle) {
-    worker::spawn_iter(serial, events, |serial, event| app::Message::Analyze(Message::Cfd(serial, event)))
 }
 
 /// Opens the file dialog for an export of `source` and delivers its text as [`Message::CompareFile`].

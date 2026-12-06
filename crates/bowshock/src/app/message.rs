@@ -130,10 +130,14 @@ impl Message {
     pub(super) fn background(&self) -> bool {
         use analyze::Message as Analyze;
         use simulate::Message as Simulate;
+        #[cfg(feature = "cfd")]
+        if matches!(self, Message::Analyze(Analyze::Cfd(..))) {
+            return true;
+        }
         matches!(
             self,
             Message::MotorsFetched(..)
-                | Message::Analyze(Analyze::Cfd(..) | Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
+                | Message::Analyze(Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
                 | Message::Simulate(Simulate::Done(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
         )
     }

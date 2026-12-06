@@ -269,7 +269,9 @@ mod tests {
             conditions: Default::default(),
             jobs,
             bands: Default::default(),
+            #[cfg(feature = "cfd")]
             cfd: None,
+            #[cfg(feature = "cfd")]
             drag_tables: Vec::new(),
         });
         let crate::analyze::compute::Data::Flutter(Some(on_screen)) = &out.runs[0].data else { panic!("the example has fins") };

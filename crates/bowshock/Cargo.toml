@@ -26,9 +26,9 @@ bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
 # The motor picker searches and downloads from ThrustCurve.org.
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
-# The CFD solver behind the Analyze screen's `CFD table` method and the uncertainty bands of its table. Without the `cfd` feature
-# it is built without Luma (no GPU solves; nothing in the app starts one).
-bowshock-core = { workspace = true, features = ["serde"] }
+# The CFD solver behind the Analyze screen's `CFD table` method and the uncertainty bands of its table. `cfd` only: without the feature the app
+# does not build it. The saved table (`bowshock_model::CfdTable`) is the model crate's, so a document with one opens and saves in every build.
+bowshock-core = { workspace = true, features = ["serde"], optional = true }
 # Remote compute: the CFD solves run on another computer's GPU over SSH (`Compute::Remote`). `cfd` only.
 bowshock-remote = { path = "../bowshock-remote", optional = true }
 # Flow fixtures (`bowshock_core::Field3`, written by the `field3_dump` example) are CBOR, raw-deflated. `cfd` only.
@@ -59,9 +59,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSD
 
 [features]
 default = []
-# Everything CFD: the GPU solver (Luma), remote compute, the flow viewer and the Preferences > Compute page. The screens are shown only
-# while Preferences > Experimental > CFD is on. Off by default: the app builds without the GPU stack.
-cfd = ["bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
+# Everything CFD: `bowshock-core` and its GPU solver (Luma), remote compute, the flow viewer, the solve screens and the
+# Preferences > Compute page. The screens are shown only while Preferences > Experimental > CFD is on. Off by default: the app builds without
+# the solver and the GPU stack.
+cfd = ["dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote", "dep:ciborium", "dep:flate2"]
 
 [lints]
 workspace = true

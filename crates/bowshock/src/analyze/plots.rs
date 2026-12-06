@@ -8,6 +8,7 @@
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
+#[cfg(feature = "cfd")]
 use super::cfd;
 use super::compute::{Analysis, Data, Output, Run};
 use super::overlay::{Field, Overlay};
@@ -75,6 +76,7 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
     }
     // The CFD table is zero-lift drag only: the drag panels are the solver's, and every other panel is the Extended method's,
     // except the margin, CP and normal-force panels when a fresh 3D stability solve feeds them. Each panel says which.
+    #[cfg(feature = "cfd")]
     if out.cfd.is_some() {
         for panel in &mut group.panels {
             if panel.title.starts_with("Drag") || panel.title.starts_with("Share of drag") {
@@ -99,6 +101,7 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
             beyond = Some(format!("beyond the flight · M {flown:.2}"));
         }
         // Below the CFD table's first node the drag is scaled from Extended: shaded too.
+        #[cfg(feature = "cfd")]
         if let Some(lo) = out.cfd.as_ref().and_then(|c| c.scaled_below) {
             if group.x_range.is_some_and(|(a, _)| a < lo) {
                 group.before = Some((lo, format!("scaled from Extended · M < {lo:.2}")));
@@ -134,12 +137,19 @@ fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
 }
 
 /// `label`, marked as from the 3D solve when the output's stability is.
+#[cfg(feature = "cfd")]
 fn label3d(out: &Output, label: &str) -> String {
     if out.lift_3d() {
         format!("{label}{}", cfd::LIFT_LABEL)
     } else {
         label.to_string()
     }
+}
+
+/// `label`: without the CFD table method no stability is from a 3D solve.
+#[cfg(not(feature = "cfd"))]
+fn label3d(_out: &Output, label: &str) -> String {
+    label.to_string()
 }
 
 fn mach_runs(out: &Output) -> Vec<(usize, &Run, &[MachPoint])> {
@@ -482,7 +492,9 @@ mod tests {
             conditions: Conditions { runs: 8, ..Conditions::default() },
             jobs,
             bands,
+            #[cfg(feature = "cfd")]
             cfd: None,
+            #[cfg(feature = "cfd")]
             drag_tables: Vec::new(),
         });
         build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg, Some(1.25))

@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+#[cfg(feature = "cfd")]
 use bowshock_model::DragSource;
 use bowshock_sim::Turbulence;
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, text_input, tooltip, Space};
@@ -149,12 +150,14 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let mut launch: Vec<Element<'a, Message>> = start_rows(&shared, spec, system);
     launch.push(turbulence);
     // The CFD drag source is on offer only while CFD is on (otherwise every flight flies Extended).
+    #[cfg(feature = "cfd")]
     if ctx.cfd_enabled() {
         launch.push(labeled(
             "Drag",
             segmented_fill(&[(DragSource::Extended, "Extended"), (DragSource::CfdTable, "CFD table")], spec.drag, |d| Message::Edit(Edit::Drag(d))),
         ));
     }
+    #[cfg(feature = "cfd")]
     if let Some(note) = flight::drag_note(ctx, spec) {
         launch.push(text(note).size(TEXT_LABEL).boxed());
     }

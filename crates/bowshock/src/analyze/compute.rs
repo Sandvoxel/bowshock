@@ -16,18 +16,23 @@
 //! Barrowman (1967); Niskanen, *Development of an Open Source model rocket simulation software* (2009); NACA TN 4197 (Martin, 1958) for the fin flutter
 //! velocity.
 
+#[cfg(feature = "cfd")]
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(feature = "cfd")]
 use super::cfd;
 use super::flutter::{FinStock, FlutterAnalysis};
 use crate::units::{Quantity, UnitSystem};
-use bowshock_model::{CfdGrid, CfdTable, ConfigId, Finish, Rocket, StabilityBands};
+#[cfg(feature = "cfd")]
+use bowshock_model::{CfdGrid, CfdTable};
+use bowshock_model::{ConfigId, Finish, Rocket, StabilityBands};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
+#[cfg(feature = "cfd")]
+use bowshock_sim::DragTable;
 use bowshock_sim::{
-    monte_carlo, simulate, vs_alpha, vs_mach, AlphaPoint, Atmosphere, Dispersion, DragBreakdown, DragTable, Launch, MachPoint, MonteCarloStats, SimInput,
-    Vehicle,
+    monte_carlo, simulate, vs_alpha, vs_mach, AlphaPoint, Atmosphere, Dispersion, DragBreakdown, Launch, MachPoint, MonteCarloStats, SimInput, Vehicle,
 };
 
 /// The Mach number of the static balance the status strip shows (kept in step with `app::physics`).
@@ -90,7 +95,8 @@ pub enum Method {
     Barrowman,
     /// Barrowman plus body lift and induced drag at the set angle.
     Extended,
-    /// A solved CFD table (drag from `bowshock-core`, with its 3D angles when it has them; Extended gives the rest).
+    /// A solved CFD table (drag from `bowshock-core`, with its 3D angles when it has them; Extended gives the rest). Only with the `cfd` feature.
+    #[cfg(feature = "cfd")]
     CfdTable,
 }
 
@@ -100,6 +106,7 @@ impl Method {
         match self {
             Method::Barrowman => "Barrowman",
             Method::Extended => "Extended",
+            #[cfg(feature = "cfd")]
             Method::CfdTable => "CFD table",
         }
     }
@@ -109,6 +116,7 @@ impl Method {
         match self {
             Method::Barrowman => "Barrowman (1967): linear normal force and CP at zero angle of attack; the angle of attack is ignored",
             Method::Extended => "Barrowman plus body lift and induced drag at the set angle of attack",
+            #[cfg(feature = "cfd")]
             Method::CfdTable => super::cfd::method_tip(),
         }
     }
@@ -169,8 +177,12 @@ pub struct Conditions {
 
 impl Default for Conditions {
     fn default() -> Self {
+        #[cfg(feature = "cfd")]
+        let mach = restricted_range().unwrap_or((0.1, 3.0));
+        #[cfg(not(feature = "cfd"))]
+        let mach = (0.1, 3.0);
         Conditions {
-            mach: restricted_range().unwrap_or((0.1, 3.0)),
+            mach,
             mach_fixed: BALANCE_MACH,
             alpha: 0.0,
             alpha_max: 15f64.to_radians(),
@@ -301,8 +313,10 @@ pub struct Request {
     /// The document's stability thresholds, for the margin plots' lines and the severities.
     pub bands: StabilityBands,
     /// The solved CFD table the [`Method::CfdTable`] drag comes from. Without one that method is computed as Extended.
+    #[cfg(feature = "cfd")]
     pub cfd: Option<Arc<CfdTable>>,
     /// The per-stage drag tables the Dispersion flights use under [`Method::CfdTable`] (empty: Extended drag).
+    #[cfg(feature = "cfd")]
     pub drag_tables: Vec<Option<DragTable>>,
 }
 
@@ -444,10 +458,12 @@ pub struct Output {
     /// The stability thresholds the request carried.
     pub bands: StabilityBands,
     /// The CFD table the drag comes from, when the method is [`Method::CfdTable`].
+    #[cfg(feature = "cfd")]
     pub cfd: Option<CfdInfo>,
 }
 
 /// What the screen says about the 3D stability solve an output was made with.
+#[cfg(feature = "cfd")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiftInfo {
     /// Solved (Mach, angle) points.
@@ -461,6 +477,7 @@ pub struct LiftInfo {
 }
 
 /// Where a CFD table came from and what it left out: the provenance line's content.
+#[cfg(feature = "cfd")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CfdInfo {
     /// Solved Mach numbers inside the plotted range.
@@ -605,16 +622,18 @@ fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
     FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &simulate(&input))
 }
 
-fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, drag_tables: &[Option<DragTable>]) -> Option<Scatter> {
+fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature = "cfd")] drag_tables: &[Option<DragTable>]) -> Option<Scatter> {
     let input = job.input.as_ref()?;
     let mut input = SimInput { vehicle: vehicle.clone(), ..input.clone() };
     input.launch.wind_speed = cond.wind;
+    #[cfg(feature = "cfd")]
     if !drag_tables.is_empty() {
         input.drag_tables = drag_tables.to_vec();
     }
     let nominal = simulate(&input);
     let mc = monte_carlo(&input, cond.runs.max(2), &dispersion());
-    let track = |samples: &[bowshock_sim::Sample]| -> Vec<(f64, f64, f64, f64)> { samples.iter().map(|s| (s.t, s.position[0], s.position[1], s.altitude)).collect() };
+    let track =
+        |samples: &[bowshock_sim::Sample]| -> Vec<(f64, f64, f64, f64)> { samples.iter().map(|s| (s.t, s.position[0], s.position[1], s.altitude)).collect() };
     // Each other piece, grouped by name in the order the runs first name it.
     let mut bodies: Vec<BodyScatter> = Vec::new();
     for (name, landing) in mc.runs.iter().flat_map(|r| &r.bodies) {
@@ -646,6 +665,7 @@ pub fn compute(request: &Request) -> Output {
     let started = std::time::Instant::now();
     let cond = request.conditions;
     // The CFD table method needs a table; without one the request is the Extended method (the caller says which it wanted).
+    #[cfg(feature = "cfd")]
     let table = request.cfd.as_deref().filter(|_| request.method == Method::CfdTable);
     let runs = request
         .jobs
@@ -660,7 +680,8 @@ pub fn compute(request: &Request) -> Output {
                     let sweep = |alpha: f64| -> Vec<MachPoint> {
                         mach_grid(cond.mach).into_iter().flat_map(|m| vs_mach(&vehicle, cg, (m, m), 1, alpha, &Atmosphere::standard(), cond.altitude)).collect()
                     };
-                    Data::Mach(match table {
+                    #[cfg(feature = "cfd")]
+                    let points = match table {
                         // Stability from the build-up method (or the 3D solve), drag from the table plus the build-up's change with the angle.
                         Some(t) => {
                             let zero = (alpha != 0.0).then(|| sweep(0.0));
@@ -671,12 +692,16 @@ pub fn compute(request: &Request) -> Output {
                             }
                         }
                         None => sweep(alpha),
-                    })
+                    };
+                    #[cfg(not(feature = "cfd"))]
+                    let points = sweep(alpha);
+                    Data::Mach(points)
                 }
                 Analysis::Stability => {
                     let cg = if cond.burnout { job.cg_burnout } else { job.cg_liftoff };
                     let points = vs_alpha(&vehicle, cg, cond.mach_fixed, (0.0, cond.alpha_max), ALPHA_POINTS);
-                    Data::Alpha(match table {
+                    #[cfg(feature = "cfd")]
+                    let points = match table {
                         Some(t) => {
                             let points = cfd::alpha_points(t, cond.mach_fixed, points);
                             match t.lift.as_ref().filter(|l| cfd::lift_usable(l)) {
@@ -688,12 +713,22 @@ pub fn compute(request: &Request) -> Output {
                         }
                         None if request.method == Method::Barrowman => linearise(points),
                         None => points,
-                    })
+                    };
+                    #[cfg(not(feature = "cfd"))]
+                    let points = if request.method == Method::Barrowman { linearise(points) } else { points };
+                    Data::Alpha(points)
                 }
                 Analysis::Flutter => Data::Flutter(flutter(job)),
                 Analysis::Dispersion => {
+                    #[cfg(feature = "cfd")]
                     let tables: &[Option<DragTable>] = if request.method == Method::CfdTable { &request.drag_tables } else { &[] };
-                    Data::Dispersion(scatter(job, &vehicle, &cond, tables))
+                    Data::Dispersion(scatter(
+                        job,
+                        &vehicle,
+                        &cond,
+                        #[cfg(feature = "cfd")]
+                        tables,
+                    ))
                 }
                 // The optimiser has its own worker and never asks for a computation.
                 Analysis::Optimize => Data::Mach(Vec::new()),
@@ -706,10 +741,19 @@ pub fn compute(request: &Request) -> Output {
             run
         })
         .collect();
-    let cfd = table.map(|t| cfd_info(t, request.analysis, &cond));
-    Output { analysis: request.analysis, method: request.method, conditions: cond, runs, elapsed: started.elapsed(), bands: request.bands, cfd }
+    Output {
+        analysis: request.analysis,
+        method: request.method,
+        conditions: cond,
+        runs,
+        elapsed: started.elapsed(),
+        bands: request.bands,
+        #[cfg(feature = "cfd")]
+        cfd: table.map(|t| cfd_info(t, request.analysis, &cond)),
+    }
 }
 
+#[cfg(feature = "cfd")]
 /// Extended's `CNα` and CP at 2° at any Mach number: what the 3D solve is scaled by below its first node.
 fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f64) -> Option<cfd::ExtStab> + 'a {
     move |m| {
@@ -719,6 +763,7 @@ fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f6
 }
 
 /// What the screen says about the table an output was made with.
+#[cfg(feature = "cfd")]
 fn cfd_info(table: &CfdTable, analysis: Analysis, cond: &Conditions) -> CfdInfo {
     let (first, last) = (table.points[0].mach, table.points[table.points.len() - 1].mach);
     let mut notes = table.notes.clone();
@@ -794,6 +839,7 @@ fn s(v: f64, decimals: usize) -> String {
 
 impl Output {
     /// Whether the margin, CP and `CNα` come from the 3D Euler solve (the labels then say `· CFD (3D)`).
+    #[cfg(feature = "cfd")]
     pub fn lift_3d(&self) -> bool {
         self.cfd.as_ref().is_some_and(|c| c.lift.is_some())
     }
@@ -801,7 +847,10 @@ impl Output {
     /// What the output has to say in the method line: the samples it holds.
     pub fn points_text(&self) -> String {
         let n = self.runs.first().map_or(0, |r| match &r.data {
+            #[cfg(feature = "cfd")]
             Data::Mach(p) => self.cfd.as_ref().map_or(p.len(), |c| c.nodes),
+            #[cfg(not(feature = "cfd"))]
+            Data::Mach(p) => p.len(),
             Data::Alpha(p) => p.len(),
             Data::Flutter(f) => f.as_ref().map_or(0, |f| f.trace.points.len()),
             Data::Dispersion(d) => d.as_ref().map_or(0, |d| d.landings.len()),
@@ -948,6 +997,7 @@ impl Output {
     }
 }
 
+#[cfg(feature = "cfd")]
 /// `BOWSHOCK_CFD_RESTRICT=1.0,1.7` (a diagnostic, for measuring a part of the table through the app): the Mach range a new analysis starts with, and the 3D angles
 /// start off (see [`restricted_range`] users). Unset or malformed: `None`.
 pub(crate) fn restricted_range() -> Option<(f64, f64)> {
@@ -968,7 +1018,17 @@ mod tests {
     }
 
     fn run(analysis: Analysis, method: Method, conditions: Conditions) -> Output {
-        compute(&Request { analysis, method, conditions, jobs: example_jobs(), bands: Default::default(), cfd: None, drag_tables: Vec::new() })
+        compute(&Request {
+            analysis,
+            method,
+            conditions,
+            jobs: example_jobs(),
+            bands: Default::default(),
+            #[cfg(feature = "cfd")]
+            cfd: None,
+            #[cfg(feature = "cfd")]
+            drag_tables: Vec::new(),
+        })
     }
 
     #[test]
@@ -988,6 +1048,7 @@ mod tests {
         assert!(worst(&after) < worst(&before), "{} vs {}", worst(&after), worst(&before));
     }
 
+    #[cfg(feature = "cfd")]
     #[test]
     fn the_cfd_info_says_when_the_range_starts_below_the_first_node() {
         use bowshock_model::{CfdPoint, CfdQuality};
@@ -1116,7 +1177,17 @@ mod tests {
         let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/two_stage.bowshock")).unwrap();
         let jobs = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0;
         let conditions = Conditions { runs: 12, ..Conditions::default() };
-        let out = compute(&Request { analysis: Analysis::Dispersion, method: Method::Extended, conditions, jobs, bands: Default::default(), cfd: None, drag_tables: Vec::new() });
+        let out = compute(&Request {
+            analysis: Analysis::Dispersion,
+            method: Method::Extended,
+            conditions,
+            jobs,
+            bands: Default::default(),
+            #[cfg(feature = "cfd")]
+            cfd: None,
+            #[cfg(feature = "cfd")]
+            drag_tables: Vec::new(),
+        });
         let Data::Dispersion(Some(d)) = &out.runs[0].data else { panic!("the two-stage example flies") };
         let booster = d.bodies.iter().find(|b| b.name == "Booster").unwrap_or_else(|| panic!("{:?}", d.bodies.iter().map(|b| &b.name).collect::<Vec<_>>()));
         assert_eq!(booster.landings.len(), 12);
@@ -1126,6 +1197,7 @@ mod tests {
         assert!(s.ellipse_major >= s.ellipse_minor && s.cep50 > 0.0, "{s:?}");
     }
 
+    #[cfg(feature = "cfd")]
     #[test]
     fn dispersion_uses_cfd_drag_table() {
         use bowshock_model::{CfdGrid, CfdPoint, CfdQuality};
@@ -1194,7 +1266,9 @@ mod tests {
             conditions: Conditions::default(),
             jobs,
             bands: Default::default(),
+            #[cfg(feature = "cfd")]
             cfd: None,
+            #[cfg(feature = "cfd")]
             drag_tables: Vec::new(),
         });
         let table = out.table(UnitSystem::MM_G_S);

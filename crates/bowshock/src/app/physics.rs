@@ -190,12 +190,15 @@ pub struct Physics {
     phase: Phase,
     /// The document revision and phase the cache was computed for.
     computed_for: Option<(u64, Phase)>,
+    #[cfg(feature = "cfd")]
     /// Whether the flight flies the solved jet's effect on the base where the CFD table has it (opt-in, DESIGN3D item 58: [`crate::analyze::cfd::power_on_requested`] at start-up);
     /// off, it keeps the build-up's exit-area correction of the motor-on base.
     pub(crate) solved_jet: bool,
     /// The CFD plan of the stack from each stage (index `k` is model stage `k + 1`).
+    #[cfg(feature = "cfd")]
     cfd_plans: Vec<Result<crate::analyze::cfd::Plan, String>>,
     /// The units `cfd_plans` was made in.
+    #[cfg(feature = "cfd")]
     cfd_units: Option<crate::units::UnitSystem>,
     liftoff: Result<Balance, BridgeError>,
     burnout: Result<Balance, BridgeError>,
@@ -244,8 +247,11 @@ impl Physics {
             downloaded,
             phase: Phase::Full,
             computed_for: None,
+            #[cfg(feature = "cfd")]
             solved_jet: crate::analyze::cfd::power_on_requested(),
+            #[cfg(feature = "cfd")]
             cfd_plans: Vec::new(),
+            #[cfg(feature = "cfd")]
             cfd_units: None,
             liftoff: Err(BridgeError::EmptyRocket),
             burnout: Err(BridgeError::EmptyRocket),
@@ -338,10 +344,15 @@ impl Physics {
     /// interaction may be changing the rocket every frame) the flight behind
     /// [`flight_issues`](Self::issues) is not reflown (its issues stay those of the last flight); the first sync after the
     /// release flies it.
+    #[cfg_attr(not(feature = "cfd"), allow(unused_variables))] // `units` only keys the CFD plans
     pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: crate::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
         let fly = !live && self.flight_for != Some(revision);
-        if geom_same && !fly && !self.checks_changed && self.cfd_units == Some(units) {
+        #[cfg(feature = "cfd")]
+        let units_same = self.cfd_units == Some(units);
+        #[cfg(not(feature = "cfd"))]
+        let units_same = true;
+        if geom_same && !fly && !self.checks_changed && units_same {
             return false;
         }
         if !geom_same {
@@ -361,21 +372,26 @@ impl Physics {
             self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &self.checks)).unwrap_or_default();
             self.checks_changed = false;
         }
-        self.cfd_plans = (1..=self.stages.len().max(1))
-            .map(|stage| {
-                let phase = if stage <= 1 { Phase::Full } else { Phase::UpperFrom(stage) };
-                from_model::vehicle(rocket, &self.motors, phase).map_err(|e| e.to_string()).and_then(|v| crate::analyze::cfd::plan(rocket, &v, units))
-            })
-            .collect();
-        self.cfd_units = Some(units);
+        #[cfg(feature = "cfd")]
+        {
+            self.cfd_plans = (1..=self.stages.len().max(1))
+                .map(|stage| {
+                    let phase = if stage <= 1 { Phase::Full } else { Phase::UpperFrom(stage) };
+                    from_model::vehicle(rocket, &self.motors, phase).map_err(|e| e.to_string()).and_then(|v| crate::analyze::cfd::plan(rocket, &v, units))
+                })
+                .collect();
+            self.cfd_units = Some(units);
+        }
         true
     }
 
+    #[cfg(feature = "cfd")]
     /// The CFD plan of the stack from model stage `stage` (1 is the whole rocket), cached per revision and units.
     pub fn cfd_plan(&self, stage: usize) -> Option<&Result<crate::analyze::cfd::Plan, String>> {
         self.cfd_plans.get(stage.checked_sub(1)?)
     }
 
+    #[cfg(feature = "cfd")]
     /// The stored CFD drag table the stack from `stage` flies on, or why it flies on the build-up instead.
     pub fn drag_table(&self, rocket: &Rocket, stage: usize) -> Result<bowshock_sim::DragTable, String> {
         let Some(table) = rocket.cfd_table(stage as u32) else {
