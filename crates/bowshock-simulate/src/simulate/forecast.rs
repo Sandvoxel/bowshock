@@ -112,7 +112,7 @@ fn hour_after(t: chrono::NaiveDateTime) -> String {
 mod tests {
     use super::*;
 
-    const RECORDED: &str = include_str!("../../tests/data/openmeteo.json");
+    const RECORDED: &str = include_str!("../../../bowshock/tests/data/openmeteo.json");
 
     #[test]
     fn a_recorded_answer_reads_as_a_sorted_profile_above_the_site() {

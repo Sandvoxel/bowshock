@@ -57,7 +57,7 @@ fn cmd_g_groups_a_finned_tube_into_an_instance_in_one_undo_step() {
     assert_eq!(app.ctx.selected_instance(), Some(app.ctx.doc.rocket().instances()[0].id), "the new instance is selected as one thing");
 
     // The Edit menu applies, then does not (an instance is selected: Group is greyed, Ungroup is on).
-    assert!(!crate::app::selection_set::can_group(&app.ctx) && crate::app::selection_set::can_ungroup(&app.ctx));
+    assert!(!bowshock_app_core::selection_set::can_group(&app.ctx) && bowshock_app_core::selection_set::can_ungroup(&app.ctx));
 
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one undo step takes the group back out");
@@ -81,7 +81,7 @@ fn ungroup_keeps_the_definition_on_the_shelf_as_one_undo_step() {
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 1, "the definition stays");
     assert_eq!(app.ctx.doc.undo_label(), Some("Ungroup"));
     // Parts are ordinary again, so they can be edited: Ungroup is greyed, Group applies.
-    assert!(!crate::app::selection_set::can_ungroup(&app.ctx) && crate::app::selection_set::can_group(&app.ctx));
+    assert!(!bowshock_app_core::selection_set::can_ungroup(&app.ctx) && bowshock_app_core::selection_set::can_group(&app.ctx));
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
@@ -102,7 +102,7 @@ fn a_rejected_group_leaves_the_document_untouched_and_says_why() {
     group(&mut app);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // The menu item greys with nothing to group.
-    assert!(!crate::app::selection_set::can_group(&app.ctx));
+    assert!(!bowshock_app_core::selection_set::can_group(&app.ctx));
 }
 
 #[test]

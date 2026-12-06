@@ -3,12 +3,12 @@ use std::time::Duration;
 
 use super::App;
 use crate::app::flight::MotorChoice;
-use crate::simulate::flight::{self, Flight};
+use bowshock_simulate::simulate::flight::{self, Flight};
 use crate::app::Ctx;
 use crate::app::flight::{FlightId, Spec};
-use crate::simulate::layout::{self, Preset};
-use crate::simulate::picker::Mode;
-use crate::simulate::{ejection, forecast, format, imagery, left, results, sites, terrain, CentreView, Done, Edit, LayoutEdit, Message, State};
+use bowshock_simulate::simulate::layout::{self, Preset};
+use bowshock_simulate::simulate::picker::Mode;
+use bowshock_simulate::simulate::{ejection, forecast, format, imagery, left, results, sites, terrain, CentreView, Done, Edit, LayoutEdit, Message, State};
 use bowshock_model::{PlotLayout, PlotX};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::ground_track::GroundMessage;
@@ -1221,7 +1221,7 @@ fn plot_views_are_saved_in_the_document_applied_and_undone() {
 
 #[test]
 fn the_replay_opens_at_its_own_time_and_steps_finely_and_by_event() {
-    use crate::simulate::replay::ReplayMsg;
+    use bowshock_simulate::simulate::replay::ReplayMsg;
     let mut app = App::with_example();
     let mut state = state_for(&app);
     let id = state.flights[0].id;

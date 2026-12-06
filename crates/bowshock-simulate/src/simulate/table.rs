@@ -8,7 +8,7 @@ use iced::{mouse, Element, Fill, Length, Theme, Widget};
 use super::flight::{Flight, Run};
 use super::phases::{breakdown, BodyBreakdown};
 use super::{Message, State};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -25,7 +25,7 @@ const ROW_H: f32 = 24.0;
 const METRIC_W: f32 = 150.0;
 
 /// The whole view.
-pub(super) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let parts = if state.shown.compare { compare(state, ctx) } else { single(state, ctx) };
     let body = container(column(parts).spacing(SPACE_3)).padding([SPACE_2, SPACE_3]).width(Fill);
     scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()

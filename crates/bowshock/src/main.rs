@@ -13,7 +13,6 @@ mod export;
 mod gallery;
 mod platform;
 mod plot_demo;
-mod simulate;
 mod viewport;
 
 use iced::Size;

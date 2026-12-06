@@ -12,8 +12,8 @@ use bowshock_sim::joint_load::{joint_loads, JointReport};
 use bowshock_sim::FlightResult;
 
 use super::flight::Run;
-use crate::app::flight::MotorChoice;
-use crate::app::Ctx;
+use bowshock_app_core::flight::MotorChoice;
+use bowshock_app_core::Ctx;
 
 /// How many runs' loads are kept: the flights on the screen, with room for the compared ones.
 const KEPT: usize = 8;
@@ -25,7 +25,7 @@ thread_local! {
 
 /// The load on every joint that opens in `run`, against the document's rocket now; empty when the rocket cannot be built.
 /// Computed on first use and kept (see the [module](self)); the caller only asks for a run that is not stale.
-pub(crate) fn loads(run: &Run, ctx: &Ctx) -> Rc<Vec<JointReport>> {
+pub fn loads(run: &Run, ctx: &Ctx) -> Rc<Vec<JointReport>> {
     if let Some(found) = CACHE.with(|c| c.borrow().iter().find(|(r, _)| Arc::ptr_eq(r, &run.result)).map(|(_, l)| l.clone())) {
         return found;
     }

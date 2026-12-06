@@ -1,7 +1,7 @@
 use super::App;
-use crate::simulate::results::tests::run_with;
+use bowshock_simulate::simulate::results::run_with;
 use crate::app::checks::Checks;
-use crate::simulate::results::{bodies_table, branch_sections};
+use bowshock_simulate::simulate::results::{bodies_table, branch_sections};
 
 #[test]
 fn a_dropped_stage_gets_a_section_after_the_recovery_and_a_single_stage_flight_none() {

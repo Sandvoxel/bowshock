@@ -12,10 +12,10 @@ use iced::widget::{button, column, container, mouse_area, popover, row, scrollab
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::flight::{Flight, Shared};
-use crate::app::flight::{self, Spec};
+use bowshock_app_core::flight::{self, Spec};
 use super::sites::{self, SITES};
 use super::{keys, Edit, Message, State, MAX_COMPARED};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -47,7 +47,7 @@ const COMPARE_TIP: &str = "Add a flight to compare. Tick up to four flights to o
                            drawn and the others are compared against it.";
 
 /// The whole column.
-pub(crate) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let title = if state.shown.compare { format!("FLIGHTS · {} COMPARED", state.ticked()) } else { "FLIGHTS".to_string() };
     let add: Element<'a, Message> = push("compare +", Weight::Ghost).tooltip(COMPARE_TIP).on_press(Message::AddFlight).into();
     let head = container(row![ui::label(title), Space::new().width(Fill), add].align_y(iced::Center)).padding([0.0, SPACE_2]).height(32);

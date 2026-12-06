@@ -18,9 +18,9 @@ pub(crate) use ctx::Pending;
 pub use bowshock_app_core::{cfd_plan, cfd_remote, cfd_wording};
 pub use bowshock_app_core::{
     aero, checks, ctx, dialogs, document, env, files_name, flash, flight, flutter, health, library, menu, overlay, physics, recent, refs, request,
-    selection_set, settings, symmetry, worker,
+    settings, symmetry, worker,
 };
-pub use bowshock_app_core::{Action, Ctx, Mode, Request, RunLine, RunSummary, Selection};
+pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
 pub use message::{KeyPress, Message};
 
 use bowshock_model::PartId;
@@ -31,7 +31,8 @@ use crate::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
 use bowshock_chrome::chrome;
 use bowshock_ui::theme;
 use crate::viewport;
-use crate::{analyze, export, simulate};
+use crate::{analyze, export};
+use bowshock_simulate::simulate;
 use bowshock_chrome::{prefs, print};
 use route::part_ids;
 

@@ -11,8 +11,8 @@ use iced::{font, mouse, Element, Fill, Theme, Widget};
 
 use super::flight::{Flight, Run};
 use super::{format, Message, State};
-use crate::app::checks::{Checks, Id};
-use crate::app::Ctx;
+use bowshock_app_core::checks::{Checks, Id};
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity};
@@ -38,7 +38,7 @@ fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Messag
 }
 
 /// The whole panel.
-pub(super) fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let flight = state.selected_flight();
     let parts = if state.shown.compare { compare(state, ctx) } else { single(state, ctx, flight) };
     scrollable(column(parts).width(Fill)).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill).boxed()
@@ -443,7 +443,7 @@ fn trim(ms: f64) -> String {
 /// charge part), and under it the flight's peak load on the joint with its cause and the pins that hold it, with one muted note
 /// when something is off (a charge that may not break its pins, pins that do not hold, a charge fired high up). Charges only
 /// plan: nothing here is a recovery issue. Each row moves the plots' crosshair to the moment the joint opens.
-pub(crate) fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
+pub fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     use bowshock_model::{HIGH_ALTITUDE, MIN_MARGIN};
     use bowshock_sim::joint_load::LoadCause;
     let sys = ctx.units;
@@ -506,10 +506,10 @@ struct BodyRow<'a> {
 }
 
 /// The recovery table: a row per body of the run (the flight's own first, then every dropped stage and body released under
-/// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`](crate::app::checks::MAX_GROUND_HIT), and the kinetic energy limit
-/// [`MAX_LANDING_ENERGY`](crate::app::checks::MAX_LANDING_ENERGY)), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
+/// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`](bowshock_app_core::checks::MAX_GROUND_HIT), and the kinetic energy limit
+/// [`MAX_LANDING_ENERGY`](bowshock_app_core::checks::MAX_LANDING_ENERGY)), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
 /// plots' crosshair to its landing.
-pub(crate) fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
+pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
     let checks = &ctx.checks;
     let s = &run.result.summary;
@@ -570,7 +570,7 @@ const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "bran
 /// down (the canopy's descent rate, or the vertical speed of a stage with no device), the ground hit with the same safe-speed chip as
 /// the main recovery, the time of the landing and where it lands with the in-field chip. Every number moves the plots' crosshair to
 /// its moment.
-pub(crate) fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
+pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
     let sys = ctx.units;
     run.result
         .branches
@@ -801,8 +801,41 @@ fn descent_label(name: &str) -> String {
     }
 }
 
+/// A run whose result holds `n` dropped stages, `Stage 1`, `Stage 2`, ...
+#[cfg(any(test, feature = "test-support"))]
+pub fn run_with(n: usize) -> Run {
+    use super::flight::Times;
+    use bowshock_app_core::flight::Spec;
+    use bowshock_sim::{Branch, BranchSummary, FlightResult};
+    let branch = |i: usize| Branch {
+        name: format!("Stage {}", i + 1),
+        stage: i,
+        start: 2.0,
+        summary: BranchSummary {
+            max_velocity: 80.0,
+            descent_rate: 20.0,
+            ground_hit_velocity: 22.0,
+            flight_time: 9.0,
+            landing: (120.0, 40.0),
+            ..BranchSummary::default()
+        },
+        ..Branch::default()
+    };
+    let result = FlightResult { branches: (0..n).map(branch).collect(), ..FlightResult::default() };
+    Run {
+        spec: Spec::default(),
+        revision: 0,
+        flat_ground: false,
+        result: std::sync::Arc::new(result),
+        took: std::time::Duration::ZERO,
+        dt: 0.001,
+        delay: 4.0,
+        times: Times::default(),
+    }
+}
+
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
     use bowshock_sim::{RollResonance, Summary};
 
@@ -838,37 +871,6 @@ pub(crate) mod tests {
         assert_eq!(spin.resonance.map(|r| (r.label, r.chip)), Some(("Spin near pitch", "10 % off 3.0 Hz".to_string())));
     }
 
-    /// A run whose result holds `n` dropped stages, `Stage 1`, `Stage 2`, ...
-    pub(crate) fn run_with(n: usize) -> Run {
-        use super::super::flight::Times;
-        use crate::app::flight::Spec;
-        use bowshock_sim::{Branch, BranchSummary, FlightResult};
-        let branch = |i: usize| Branch {
-            name: format!("Stage {}", i + 1),
-            stage: i,
-            start: 2.0,
-            summary: BranchSummary {
-                max_velocity: 80.0,
-                descent_rate: 20.0,
-                ground_hit_velocity: 22.0,
-                flight_time: 9.0,
-                landing: (120.0, 40.0),
-                ..BranchSummary::default()
-            },
-            ..Branch::default()
-        };
-        let result = FlightResult { branches: (0..n).map(branch).collect(), ..FlightResult::default() };
-        Run {
-            spec: Spec::default(),
-            revision: 0,
-            flat_ground: false,
-            result: std::sync::Arc::new(result),
-            took: std::time::Duration::ZERO,
-            dt: 0.001,
-            delay: 4.0,
-            times: Times::default(),
-        }
-    }
 
 
     #[test]
@@ -893,7 +895,7 @@ mod strip_tests {
 
     /// A two-stage run: the sustainer lands softly, the booster tumbles in at 37 m/s.
     fn staged() -> Run {
-        let mut run = super::tests::run_with(0);
+        let mut run = super::run_with(0);
         let booster = Branch {
             name: "Booster".into(),
             summary: BranchSummary { ground_hit_velocity: 37.2, landing_mass: 0.5, flight_time: 29.0, ..BranchSummary::default() },
@@ -932,7 +934,7 @@ mod strip_tests {
         assert!(!cells.iter().find(|c| c.label == "Hit").expect("the flight's hit").warn);
         // A released body is not a stage: no cell.
         assert!(cells.iter().all(|c| c.label != "Nose hit"));
-        assert!(key_cells(&super::tests::run_with(0), units::UnitSystem::default(), &Checks::default()).iter().all(|c| !c.label.ends_with(" hit")));
+        assert!(key_cells(&super::run_with(0), units::UnitSystem::default(), &Checks::default()).iter().all(|c| !c.label.ends_with(" hit")));
     }
 
     #[test]
