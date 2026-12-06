@@ -114,18 +114,18 @@ fn a_part_carried_from_the_bin_lands_where_the_lanes_say_and_goes_back_with_no_l
     let (mut app, _) = example();
     let rings = app.ctx().doc.rocket().internals().len();
     let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
-    drag::start_internal(app.ctx_mut(), Some(0), "Centering ring", ring);
+    drag::start_internal(&mut app.build_ctx(), Some(0), "Centering ring", ring);
     lanes(&mut app, Message::CarryAt(0.45));
-    let carry = carry_of(app.ctx()).expect("a carried part");
+    let carry = carry_of(app.build_ref()).expect("a carried part");
     assert_eq!((carry.system, carry.landing), (System::Structure, Some(0.45)));
     lanes(&mut app, Message::EditEnd);
     assert_eq!(app.ctx().doc.rocket().internals().len(), rings + 1);
-    assert!(app.ctx().drag.internal.is_none());
+    assert!(app.drag.internal.is_none());
 
     // A fin set carried over the lanes lands on the tube under its station.
     let radials = app.ctx().doc.rocket().radials().len();
     let fins = bowshock_model::RadialKind::LaunchLug { length: 0.05, diameter: 0.01 };
-    drag::start_radial(app.ctx_mut(), 0, fins);
+    drag::start_radial(&mut app.build_ctx(), 0, fins);
     lanes(&mut app, Message::CarryAt(0.5));
     lanes(&mut app, Message::EditEnd);
     assert_eq!(app.ctx().doc.rocket().radials().len(), radials + 1);
@@ -133,7 +133,7 @@ fn a_part_carried_from_the_bin_lands_where_the_lanes_say_and_goes_back_with_no_l
     // Released over the lanes before it ever had a landing: nothing is added.
     let before = app.ctx().doc.rocket().clone();
     let ring = InternalKind::Bulkhead { diameter: None, thickness: 0.006 };
-    drag::start_internal(app.ctx_mut(), Some(1), "Bulkhead", ring);
+    drag::start_internal(&mut app.build_ctx(), Some(1), "Bulkhead", ring);
     lanes(&mut app, Message::EditEnd);
     assert_eq!(app.ctx().doc.rocket(), &before);
 }
@@ -149,13 +149,13 @@ fn an_airframe_part_picked_up_by_its_bar_reorders_through_the_viewport_drag_path
     .into_iter()
     .enumerate()
     {
-        drag::place(app.ctx_mut(), i, kind);
+        drag::place(&mut app.build_ctx(), i, kind);
     }
     app.sync();
     let [nose, tube, transition] = [0, 1, 2].map(|i| app.ctx().doc.rocket().parts()[i].id);
     let _ = nose;
     lanes(&mut app, Message::GrabAxial(transition, 0.05));
-    assert!(app.ctx().drag.axial.is_some() && app.ctx().doc.rocket().part(transition).is_none());
+    assert!(app.drag.axial.is_some() && app.ctx().doc.rocket().part(transition).is_none());
     // Carried to the fore end of the tube (station 0.2): the node between nose and tube.
     lanes(&mut app, Message::CarryAt(0.2));
     lanes(&mut app, Message::EditEnd);
@@ -176,15 +176,15 @@ fn the_lanes_show_the_whole_rocket_until_zoomed_and_a_reset_returns_to_it() {
     let axis_of = |state: &State| state.framing.axis(700.0, scene.length);
     assert_eq!(axis_of(&state), fit);
     let zoomed = Zoom::between(fit, fit.zoomed(2.0, 300.0, fit.ppm, fit.ppm * 40.0));
-    state.update(Message::SetZoom(zoomed), app.ctx_mut());
+    state.update(Message::SetZoom(zoomed), &mut app.build_ctx());
     assert_eq!(state.framing, Framing::Zoom(zoomed));
     assert!(axis_of(&state).ppm > fit.ppm);
-    state.update(Message::ResetView, app.ctx_mut());
+    state.update(Message::ResetView, &mut app.build_ctx());
     assert_eq!(state.framing, Framing::default());
     assert_eq!(axis_of(&state), fit);
-    state.update(Message::ToggleCollapsed, app.ctx_mut());
+    state.update(Message::ToggleCollapsed, &mut app.build_ctx());
     assert!(state.collapsed);
-    state.update(Message::TogglePinned, app.ctx_mut());
+    state.update(Message::TogglePinned, &mut app.build_ctx());
     assert!(state.pinned);
 }
 

@@ -6,7 +6,8 @@ use crate::analyze::cfd::{self, Event, Job};
 use crate::analyze::solve::{MachineState, Tracker};
 use bowshock_core as solver;
 use crate::analyze::solve_demo::*;
-use crate::analyze::{solve_view, Message, Method};
+use crate::analyze::{solve_view, Message};
+use crate::app::aero::Method;
 use crate::app::{App, Message as AppMessage, Mode};
 
 /// The Analyze screen with the CFD table method chosen and `scripts` queued: the drag solve has started (scripted).
@@ -146,8 +147,8 @@ fn a_finished_solve_is_stored_and_summarised() {
 /// solve costs what it did before the jet existed.
 #[test]
 fn the_motors_jet_is_not_solved_unless_asked_for() {
-    const _: () = assert!(!crate::analyze::cfd::POWER_ON, "the solved jet is off in the source");
-    if crate::analyze::cfd::power_on_requested() {
+    const _: () = assert!(!crate::app::cfd_plan::POWER_ON, "the solved jet is off in the source");
+    if crate::app::cfd_plan::power_on_requested() {
         return;
     }
     let (app, _) = app_with(&[Demo::Done]);
@@ -166,7 +167,7 @@ fn the_script_runs_the_angles_after_the_drag_nodes_in_one_stream() {
     assert_eq!(t.total(), drag + stab, "a unit per drag node, then one per Mach number");
     assert_eq!(t.phase(), crate::analyze::solve::Phase::Stability);
     let (unit, live) = t.lives().next().unwrap();
-    assert_eq!((unit.alpha_deg, live.iteration), (Some(cfd::LIFT_ALPHAS[0]), 600));
+    assert_eq!((unit.alpha_deg, live.iteration), (Some(crate::app::cfd_plan::LIFT_ALPHAS[0]), 600));
     let kept = stab / 2;
     assert_eq!(t.done_count(), drag + kept);
     assert_eq!(t.stability_kept().1, kept);
@@ -177,7 +178,7 @@ fn the_script_runs_the_angles_after_the_drag_nodes_in_one_stream() {
     let Some(Event::Finished(Ok(table))) = done.last() else { panic!("a finished solve ends in its table") };
     assert_eq!(table.points.len(), drag);
     assert_eq!(table.lift.as_ref().map(|l| l.points.len()), Some(stab));
-    assert_eq!(table.lift.as_ref().map(|l| l.key), Some(cfd::lift_key(job.plan.geometry, &job.stability)));
+    assert_eq!(table.lift.as_ref().map(|l| l.key), Some(crate::app::cfd_plan::lift_key(job.plan.geometry, &job.stability)));
 }
 
 #[test]
@@ -209,7 +210,7 @@ fn a_cancel_in_the_angles_keeps_the_drag_table_and_the_mach_numbers_solved() {
     assert_eq!(table.points.len(), j.nodes.len());
     let lift = table.lift.as_ref().expect("the 3D angles that were in");
     assert_eq!(lift.points.len(), kept);
-    assert_eq!(lift.key, cfd::lift_key(j.plan.geometry, &j.stability[..kept]), "the key is the partial list's: it reads as stale");
+    assert_eq!(lift.key, crate::app::cfd_plan::lift_key(j.plan.geometry, &j.stability[..kept]), "the key is the partial list's: it reads as stale");
     assert_eq!(stopped.keep_label, format!("Keep {} points · {} at {kept} Mach", j.nodes.len(), if three_d() { "angles" } else { "3D" }));
     assert!(
         table
@@ -320,7 +321,7 @@ fn a_shared_solve_has_a_run_in_flight_per_machine_in_the_angles_too() {
     feed(&mut app, serial, events(Demo::AngleShareMid, &j));
     let t = &app.analyze().cfd.solving.as_ref().expect("still solving").tracker;
     let lives: Vec<(usize, Option<f64>, usize)> = t.lives().map(|(u, l)| (l.machine, u.alpha_deg, l.iteration)).collect();
-    assert_eq!(lives, vec![(0, Some(cfd::LIFT_ALPHAS[0]), 600), (1, Some(cfd::LIFT_ALPHAS[0]), 900)]);
+    assert_eq!(lives, vec![(0, Some(crate::app::cfd_plan::LIFT_ALPHAS[0]), 600), (1, Some(crate::app::cfd_plan::LIFT_ALPHAS[0]), 900)]);
     assert_eq!(t.done_count(), j.nodes.len() + 2, "every drag node, then two Mach numbers at their angle");
     assert_eq!(solve_view::plot_data(t, None).live.len(), 2);
 }
@@ -439,7 +440,7 @@ fn the_3d_demos_show_a_finned_field_live_at_an_angle_node_and_two_angles_per_sta
     feed(&mut app, serial, rest);
     let live = app.analyze().cfd.solving.as_ref().and_then(|s| s.picture.clone()).expect("the angle in flight has shown its flow");
     assert!(live.nk > 1 && live.iteration == 1000 && !live.fin_theta.is_empty(), "nk {} fins {:?}", live.nk, live.fin_theta);
-    assert_eq!((live.alpha_deg, app.analyze().flow.mode()), (cfd::LIFT_ALPHAS[0], flow_view::Mode::Scene));
+    assert_eq!((live.alpha_deg, app.analyze().flow.mode()), (crate::app::cfd_plan::LIFT_ALPHAS[0], flow_view::Mode::Scene));
     assert!(app.analyze().flow.scene.picture().is_some());
 
     // done: a field for each drag node, and for each angle of each stability Mach number; the stepper walks the angles
@@ -457,7 +458,7 @@ fn the_3d_demos_show_a_finned_field_live_at_an_angle_node_and_two_angles_per_sta
     assert_eq!(store.len(), table.points.len() + machs.len());
     for &m in &machs {
         let angled: Vec<f64> = store.alphas_at(&table, m).into_iter().filter(|a| *a > 0.0).collect();
-        assert_eq!(angled, cfd::LIFT_ALPHAS.to_vec(), "Mach {m}");
+        assert_eq!(angled, crate::app::cfd_plan::LIFT_ALPHAS.to_vec(), "Mach {m}");
         assert!(store.has_mach(&table, m));
     }
     // a stability Mach number that is not a drag node has only its angles
@@ -465,8 +466,8 @@ fn the_3d_demos_show_a_finned_field_live_at_an_angle_node_and_two_angles_per_sta
     press(&mut app, Message::Flow(flow_view::Msg::Open(true)));
     press(&mut app, Message::Flow(flow_view::Msg::Pick(mach)));
     let flow = &app.analyze().flow;
-    assert_eq!((flow.alphas.clone(), flow.selected_alpha), (cfd::LIFT_ALPHAS.to_vec(), Some(cfd::LIFT_ALPHAS[0])));
-    assert!(flow.caption().contains(&format!("α {:.1}°", cfd::LIFT_ALPHAS[0])), "{}", flow.caption());
+    assert_eq!((flow.alphas.clone(), flow.selected_alpha), (crate::app::cfd_plan::LIFT_ALPHAS.to_vec(), Some(crate::app::cfd_plan::LIFT_ALPHAS[0])));
+    assert!(flow.caption().contains(&format!("α {:.1}°", crate::app::cfd_plan::LIFT_ALPHAS[0])), "{}", flow.caption());
 }
 
 #[test]
@@ -475,7 +476,7 @@ fn a_stopped_solve_keeps_the_fields_of_the_angles_it_keeps() {
     play(&mut app, serial, Demo::Flow3dMid);
     press(&mut app, Message::CfdCancel);
     let table = app.analyze().cfd.stopped.as_ref().and_then(|s| s.table.clone()).expect("the drag points and the angles solved are on offer");
-    let kept = table.lift.as_ref().map_or(0, cfd::distinct_machs);
+    let kept = table.lift.as_ref().map_or(0, crate::app::cfd_wording::distinct_machs);
     assert!(kept > 0);
     assert!(app.analyze().cfd.fields.is_empty(), "nothing before Keep");
     press(&mut app, Message::CfdKeep);

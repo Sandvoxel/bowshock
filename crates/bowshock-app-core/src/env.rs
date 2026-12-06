@@ -54,7 +54,7 @@ pub struct Env {
     /// procedural ground, the same on every machine).
     pub imagery_cache: Option<PathBuf>,
     /// `BOWSHOCK_CAPTURE_PNG`: where the 4K capture is written.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub capture_png: Option<PathBuf>,
 }
 
@@ -147,7 +147,7 @@ impl Env {
             imagery_cache: var("BOWSHOCK_IMAGERY_CACHE")
                 .map(PathBuf::from)
                 .or_else(|| if imagery { cache_home(|name| std::env::var_os(name)).map(|c| c.join("bowshock").join("imagery")) } else { None }),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             capture_png: var("BOWSHOCK_CAPTURE_PNG").map(PathBuf::from),
         }
     }
@@ -178,7 +178,7 @@ impl Env {
             spawn_windows: false,
             fetch_imagery: false,
             imagery_cache: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             capture_png: None,
         }
     }

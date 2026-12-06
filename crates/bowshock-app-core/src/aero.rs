@@ -7,9 +7,9 @@
 //!   attack, whatever angle is set (the angle field is ignored; drag is the zero-angle build-up).
 //! * **Extended** is Barrowman plus the body lift and induced drag `bowshock-sim` adds at an angle of attack: the
 //!   margin, CP, `CNα` and drag follow the angle the Conditions set.
-//! * **CFD table** is the drag at zero incidence solved by `bowshock-core` (see [`super::cfd`]) on a table of Mach numbers and,
+//! * **CFD table** is the drag at zero incidence solved by `bowshock-core` (the `analyze::cfd` module) on a table of Mach numbers and,
 //!   unless left out, the margin, CP and `CNα` from its 3D solve at an angle of attack; Extended's change of drag with the angle
-//!   is added to the solved drag, and Extended gives whatever the solve did not (what the screens say about it is `cfd::wording`).
+//!   is added to the solved drag, and Extended gives whatever the solve did not (what the screens say about it is [`crate::cfd_wording`]).
 //!
 //! # References
 //!
@@ -20,9 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-#[cfg(feature = "cfd")]
-use super::cfd;
-use super::flutter::{FinStock, FlutterAnalysis};
+use crate::flutter::{FinStock, FlutterAnalysis};
 use bowshock_ui::units::{Quantity, UnitSystem};
 #[cfg(feature = "cfd")]
 use bowshock_model::{CfdGrid, CfdTable};
@@ -36,10 +34,7 @@ use bowshock_sim::{
 };
 
 /// The Mach number of the static balance the status strip shows (kept in step with `app::physics`).
-pub const BALANCE_MACH: f64 = crate::app::physics::BALANCE_MACH;
-/// Flutter velocity over the flight's speed below which a fin set is flagged as marginal (a 25 % allowance on a
-/// preliminary-design estimate); below 1.0 the estimate says it flutters.
-pub const FLUTTER_MIN_MARGIN: f64 = 1.25;
+pub const BALANCE_MACH: f64 = crate::physics::BALANCE_MACH;
 /// Most configurations drawn at once: the four categorical series colours (never cycled).
 pub const MAX_CONFIGS: usize = 4;
 
@@ -56,7 +51,7 @@ pub enum Analysis {
     Flutter,
     /// Landing scatter and apogee spread of a Monte Carlo of flights.
     Dispersion,
-    /// A search for the dimensions that reach a goal (its own state and worker; see [`super::optimize`]).
+    /// A search for the dimensions that reach a goal (its own state and worker; see [`crate::optimize`]).
     Optimize,
 }
 
@@ -117,7 +112,7 @@ impl Method {
             Method::Barrowman => "Barrowman (1967): linear normal force and CP at zero angle of attack; the angle of attack is ignored",
             Method::Extended => "Barrowman plus body lift and induced drag at the set angle of attack",
             #[cfg(feature = "cfd")]
-            Method::CfdTable => super::cfd::method_tip(),
+            Method::CfdTable => crate::cfd_wording::method_tip(),
         }
     }
 }
@@ -278,7 +273,7 @@ pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<Conf
         });
         match built {
             Ok((vehicle, cg_liftoff, cg_burnout)) => {
-                let stocks = super::flutter::stocks(&copy, &vehicle);
+                let stocks = crate::flutter::stocks(&copy, &vehicle);
                 let input = from_model::sim_input(&copy, motors, phase, Launch::default()).ok();
                 out.push(ConfigJob { id, name, vehicle, cg_liftoff, cg_burnout, stocks, input });
             }
@@ -685,9 +680,9 @@ pub fn compute(request: &Request) -> Output {
                         // Stability from the build-up method (or the 3D solve), drag from the table plus the build-up's change with the angle.
                         Some(t) => {
                             let zero = (alpha != 0.0).then(|| sweep(0.0));
-                            let points = cfd::mach_points(t, sweep(alpha), zero.as_deref());
-                            match t.lift.as_ref().filter(|l| cfd::lift_usable(l)) {
-                                Some(l) => cfd::lift_mach_points(l, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, cond.altitude)),
+                            let points = crate::cfd_interp::mach_points(t, sweep(alpha), zero.as_deref());
+                            match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
+                                Some(l) => crate::cfd_interp::lift_mach_points(l, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, cond.altitude)),
                                 None => points,
                             }
                         }
@@ -703,10 +698,10 @@ pub fn compute(request: &Request) -> Output {
                     #[cfg(feature = "cfd")]
                     let points = match table {
                         Some(t) => {
-                            let points = cfd::alpha_points(t, cond.mach_fixed, points);
-                            match t.lift.as_ref().filter(|l| cfd::lift_usable(l)) {
+                            let points = crate::cfd_interp::alpha_points(t, cond.mach_fixed, points);
+                            match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
                                 Some(l) => {
-                                    cfd::lift_alpha_points(l, cond.mach_fixed, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, 0.0))
+                                    crate::cfd_interp::lift_alpha_points(l, cond.mach_fixed, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, 0.0))
                                 }
                                 None => points,
                             }
@@ -755,10 +750,10 @@ pub fn compute(request: &Request) -> Output {
 
 #[cfg(feature = "cfd")]
 /// Extended's `CNα` and CP at 2° at any Mach number: what the 3D solve is scaled by below its first node.
-fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f64) -> Option<cfd::ExtStab> + 'a {
+fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f64) -> Option<crate::cfd_interp::ExtStab> + 'a {
     move |m| {
-        let p = vs_mach(vehicle, cg, (m, m), 1, cfd::LIFT_ALPHAS[0].to_radians(), &Atmosphere::standard(), altitude).into_iter().next()?;
-        Some(cfd::ExtStab { cn_alpha: p.cn_alpha, cp: p.cp })
+        let p = vs_mach(vehicle, cg, (m, m), 1, crate::cfd_plan::LIFT_ALPHAS[0].to_radians(), &Atmosphere::standard(), altitude).into_iter().next()?;
+        Some(crate::cfd_interp::ExtStab { cn_alpha: p.cn_alpha, cp: p.cp })
     }
 }
 
@@ -798,7 +793,7 @@ fn cfd_info(table: &CfdTable, analysis: Analysis, cond: &Conditions) -> CfdInfo 
         grid: table.grid,
         bands: table.bands,
         boattail: table.boattail,
-        lift: table.lift.as_ref().filter(|l| cfd::lift_usable(l)).map(|l| LiftInfo {
+        lift: table.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)).map(|l| LiftInfo {
             points: l.points.len(),
             backend: l.backend.clone(),
             solved_at: l.solved_at,
@@ -1000,7 +995,7 @@ impl Output {
 #[cfg(feature = "cfd")]
 /// `BOWSHOCK_CFD_RESTRICT=1.0,1.7` (a diagnostic, for measuring a part of the table through the app): the Mach range a new analysis starts with, and the 3D angles
 /// start off (see [`restricted_range`] users). Unset or malformed: `None`.
-pub(crate) fn restricted_range() -> Option<(f64, f64)> {
+pub fn restricted_range() -> Option<(f64, f64)> {
     let v = std::env::var("BOWSHOCK_CFD_RESTRICT").ok()?;
     let (a, b) = v.split_once(',')?;
     Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
@@ -1010,7 +1005,7 @@ pub(crate) fn restricted_range() -> Option<(f64, f64)> {
 mod tests {
     use super::*;
 
-    const EXAMPLE: &[u8] = include_bytes!("../../assets/examples/hpr_l1_cert.bowshock");
+    const EXAMPLE: &[u8] = include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock");
 
     fn example_jobs() -> Vec<ConfigJob> {
         let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
@@ -1174,7 +1169,7 @@ mod tests {
 
     #[test]
     fn monte_carlo_of_a_two_stage_rocket_scatters_the_booster() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/two_stage.bowshock")).unwrap();
+        let rocket = Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/two_stage.bowshock")).unwrap();
         let jobs = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0;
         let conditions = Conditions { runs: 12, ..Conditions::default() };
         let out = compute(&Request {

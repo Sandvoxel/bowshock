@@ -7,7 +7,8 @@ use crate::app::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
-use crate::prefs::{Message as Prefs, Section};
+use crate::app::menu::PrefsSection;
+use crate::prefs::Message as Prefs;
 #[cfg(feature = "cfd")]
 use bowshock_ui::units::Family;
 
@@ -31,11 +32,11 @@ fn key(app: &mut App, key: keyboard::Key, modifiers: keyboard::Modifiers) {
 #[test]
 fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
     let (mut app, file) = open_app("experimental");
-    app.update(Message::Prefs(Prefs::Open(Section::Compute)));
+    app.update(Message::Prefs(Prefs::Open(PrefsSection::Compute)));
     app.update(Message::Prefs(Prefs::Cfd(false)));
     assert!(!app.ctx().cfd_enabled());
     assert!(!Settings::load(Some(&file)).experimental_cfd);
-    assert!(app.prefs().section() == Section::Experimental, "the Compute page went with CFD");
+    assert!(app.prefs().section() == PrefsSection::Experimental, "the Compute page went with CFD");
     app.update(Message::Prefs(Prefs::Cfd(true)));
     assert!(app.ctx().cfd_enabled());
     assert!(Settings::load(Some(&file)).experimental_cfd);
@@ -45,7 +46,7 @@ fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
 #[test]
 fn the_checks_page_switches_checks_sets_thresholds_and_resets_them() {
     let (mut app, file) = open_app("checks");
-    app.update(Message::Prefs(Prefs::Open(Section::Checks)));
+    app.update(Message::Prefs(Prefs::Open(PrefsSection::Checks)));
     app.update(Message::Prefs(Prefs::CheckOn(Id::Flutter, false)));
     app.update(Message::Prefs(Prefs::CheckValue(Id::RailExit, 22.0)));
     app.update(Message::Prefs(Prefs::CheckOn(Id::NoMotor, false)));
@@ -64,7 +65,7 @@ fn the_checks_page_switches_checks_sets_thresholds_and_resets_them() {
 #[test]
 fn the_stability_link_closes_preferences_and_shows_the_rocket() {
     let mut app = App::with_example();
-    app.update(Message::Prefs(Prefs::Open(Section::Checks)));
+    app.update(Message::Prefs(Prefs::Open(PrefsSection::Checks)));
     app.ctx_mut().selection = Selection::Part(app.ctx().doc.rocket().parts()[0].id);
     app.update(Message::Prefs(Prefs::StabilityLimits));
     assert!(!app.prefs().is_open());
@@ -128,8 +129,8 @@ fn the_window_takes_the_screen_until_it_closes() {
 fn placing_parts_is_set_in_the_editor_section_and_kept() {
     let (mut app, file) = open_app("placing");
     assert!(!app.ctx().click_to_place);
-    app.update(Message::Prefs(Prefs::Open(Section::Editor)));
-    assert_eq!(app.prefs().section(), Section::Editor);
+    app.update(Message::Prefs(Prefs::Open(PrefsSection::Editor)));
+    assert_eq!(app.prefs().section(), PrefsSection::Editor);
     app.update(Message::Prefs(Prefs::Placing(true)));
     assert!(app.ctx().click_to_place);
     assert!(Settings::load(Some(&file)).click_to_place, "Click to place is in the settings file");

@@ -28,19 +28,19 @@ fn dragging_a_radial_part_onto_the_surface_creates_a_group_with_the_live_count()
     app.update(Message::Cursor(Point::new(100.0, 100.0)));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
     app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert!(app.ctx.drag.radial.as_ref().is_some_and(|d| d.count == 3 && d.row == Some(3)));
+    assert!(app.drag.radial.as_ref().is_some_and(|d| d.count == 3 && d.row == Some(3)));
     // X cycles the count (and the footer's, for the next one); Shift+X goes back.
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
-    assert_eq!((app.ctx.drag.radial.as_ref().unwrap().count, app.ctx.drag.symmetry), (4, 4));
+    assert_eq!((app.drag.radial.as_ref().unwrap().count, app.drag.symmetry), (4, 4));
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
-    assert_eq!(app.ctx.drag.radial.as_ref().unwrap().count, 2);
+    assert_eq!(app.drag.radial.as_ref().unwrap().count, 2);
     vp(&mut app, Vp::Surface(Some(target(tube, 0.1, 1.0)), false));
-    assert!(app.ctx.drag.radial.as_ref().is_some_and(|d| d.target == Some(target(tube, 0.1, 1.0))));
+    assert!(app.drag.radial.as_ref().is_some_and(|d| d.target == Some(target(tube, 0.1, 1.0))));
     vp(&mut app, Vp::DropRadial);
     let [lug] = app.ctx.doc.rocket().radials() else { panic!("one radial part") };
     assert_eq!((lug.parent, lug.count, lug.offset, lug.angle), (tube, 2, 0.1, 1.0));
-    assert!(app.ctx.drag.radial.is_none());
+    assert!(app.drag.radial.is_none());
 
     // No target: cancelled. Escape: cancelled.
     let start = |app: &mut App| {
@@ -94,12 +94,12 @@ fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_sta
     // On a tube's side: a pod set of the bin's symmetry count whose body is exactly the part dropped.
     app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
     start(&mut app);
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.count == 3 && d.surface.is_none()));
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.count == 3 && d.surface.is_none()));
     vp(&mut app, Vp::AxialSurface(Some(target(tube, 0.1, 1.0))));
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.surface.is_some() && d.snap.is_none()));
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.surface.is_some() && d.snap.is_none()));
     // X cycles the copies while it hovers there.
     app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
-    assert_eq!(app.ctx.drag.axial.as_ref().unwrap().count, 2);
+    assert_eq!(app.drag.axial.as_ref().unwrap().count, 2);
     vp(&mut app, Vp::DropAxial);
     let pod = app.ctx.doc.rocket().pods().next().expect("a pod set").clone();
     let body = pod.kind.pod_body().unwrap();
@@ -115,7 +115,7 @@ fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_sta
     start(&mut app);
     vp(&mut app, Vp::AxialSurface(Some(target(tube, 0.1, 1.0))));
     vp(&mut app, Vp::SnapNode(Some(1)));
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.surface.is_none() && d.snap == Some(1)));
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.surface.is_none() && d.snap == Some(1)));
     vp(&mut app, Vp::DropAxial);
     assert_eq!((app.ctx.doc.rocket().parts().len(), app.ctx.doc.rocket().pods().count()), (4, 0));
 }
@@ -145,7 +145,7 @@ fn moving_an_existing_tube_onto_a_tubes_side_makes_a_pod_and_back_onto_a_node_st
     app.update(Message::Redo);
     // Back onto a node: the part stacks into the core again and the pod is gone.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| d.origin.is_some()) && app.ctx.doc.rocket().pods().next().is_none());
+    assert!(app.drag.axial.as_ref().is_some_and(|d| d.origin.is_some()) && app.ctx.doc.rocket().pods().next().is_none());
     vp(&mut app, Vp::SnapNode(Some(2)));
     vp(&mut app, Vp::DropAxial);
     let rocket = app.ctx.doc.rocket();
@@ -212,7 +212,7 @@ fn a_nose_dragged_onto_a_pod_tubes_fore_node_goes_on_it_and_the_core_keeps_its_o
     app.update(Message::Cursor(Point::new(100.0, 100.0)));
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, 0))));
     app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert!(app.ctx.drag.axial.as_ref().is_some_and(|d| matches!(d.kind, PartKind::NoseCone { shape: NoseShape::TangentOgive, .. })), "the nose row drags");
+    assert!(app.drag.axial.as_ref().is_some_and(|d| matches!(d.kind, PartKind::NoseCone { shape: NoseShape::TangentOgive, .. })), "the nose row drags");
     vp(&mut app, Vp::SnapPodNode(Some((pod, 0))));
     vp(&mut app, Vp::DropAxial);
     let kinds = pod_kinds(&app, pod);
@@ -259,7 +259,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let row = parts_bin::airframe_items().len() - 1;
     app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
     app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert!(app.ctx.drag.radial.as_ref().is_some_and(|d| d.kind.is_pod() && d.count == 2));
+    assert!(app.drag.radial.as_ref().is_some_and(|d| d.kind.is_pod() && d.count == 2));
     vp(&mut app, Vp::Surface(Some(target(tube, 0.05, 0.0)), false));
     vp(&mut app, Vp::DropRadial);
     let pod = app.ctx.doc.rocket().pods().next().expect("a pod was placed").id;
@@ -268,7 +268,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let pod_tube = body.parts()[1].id;
     // Fins land on the pod's tube; a part of the pod joins at a node of its stack.
     app.ctx.doc.begin_drag("Add fins");
-    app.ctx.drag.radial = Some(crate::viewport::surface::RadialDrag {
+    app.drag.radial = Some(crate::viewport::surface::RadialDrag {
         row: None,
         kind: RadialKind::FinSet { root_chord: 0.05, tip_chord: 0.02, span: 0.03, sweep: 0.02, thickness: 0.002 },
         count: 3,
@@ -280,7 +280,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let fins = app.ctx.doc.rocket().pod_of(pod_tube).and_then(|p| p.kind.pod_body()).unwrap().radials()[0].id;
     assert_eq!(app.ctx.doc.rocket().parent_of(fins), Some(pod_tube));
     app.ctx.doc.begin_drag("Add tube");
-    app.ctx.drag.axial = Some(crate::viewport::assembly::Drag {
+    app.drag.axial = Some(crate::viewport::assembly::Drag {
         row: None,
         origin: None,
         name: "Body tube",
@@ -296,7 +296,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     // Picking up any part of the pod carries the whole body, fins and all; cancelled, everything is back.
     let snapshot = app.ctx.doc.rocket().clone();
     vp(&mut app, Vp::Grab(Pick::Axial(pod_tube)));
-    assert!(app.ctx.doc.rocket().pods().next().is_none() && app.ctx.drag.radial.as_ref().is_some_and(|d| d.origin.is_some()));
+    assert!(app.ctx.doc.rocket().pods().next().is_none() && app.drag.radial.as_ref().is_some_and(|d| d.origin.is_some()));
     app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &snapshot);
     // Dropped elsewhere it moves with every part, ids unchanged.

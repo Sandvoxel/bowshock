@@ -22,12 +22,14 @@ pub(crate) mod health;
 pub(crate) mod multi;
 pub(crate) mod part;
 mod recovery;
+pub(crate) mod refs_menu;
 mod reveal;
 mod rocket_view;
 pub(crate) mod separation;
 pub(crate) mod silhouette;
 pub(crate) mod symmetry;
 
+use crate::build::BuildCtx;
 use std::mem::discriminant;
 
 use bowshock_model::{
@@ -300,7 +302,7 @@ impl State {
     }
 
     /// Handles one of the inspector's messages. Edits go through `ctx.doc`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+    pub fn update(&mut self, message: Message, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
         // A member of an assembly is never edited through the inspector: only navigation and the rocket's own fields go through.
         if !assembly::allowed_on_member(&message) {
             let member = ctx.peeked().into_iter().chain(ctx.selected_parts()).find(|&id| ctx.is_member(id));
@@ -944,7 +946,7 @@ impl State {
     }
 
     /// The flight the health chips judge against (the one the physics cache holds for this revision).
-    fn flight_for(&self, ctx: &Ctx) -> Option<std::rc::Rc<health::Flight>> {
+    fn flight_for(&self, ctx: &Ctx) -> Option<std::rc::Rc<crate::app::health::Flight>> {
         ctx.physics.flight()
     }
 

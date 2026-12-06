@@ -6,7 +6,8 @@ use bowshock_model::{PlotLayout, PlotX};
 use bowshock_sim::{Branch, Event, EventKind, FlightResult, Sample};
 
 use super::channels::{self, Channel};
-use super::flight::{Run, Spec};
+use super::flight::Run;
+use crate::app::flight::Spec;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint, Wind};
 use bowshock_ui::widgets::plot::{

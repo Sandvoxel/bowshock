@@ -16,7 +16,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use bowshock_model::{FormatError, Rocket};
+use bowshock_model::{AssemblyId, FormatError, Rocket};
 
 /// File extension of a Bowshock document (no dot).
 pub const EXTENSION: &str = "bowshock";
@@ -78,6 +78,20 @@ impl Default for Document {
         Document::new(Rocket::default())
     }
 }
+
+/// An assembly document: the document is an assembly opened for editing (see `AssemblyDef::to_rocket`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssemblyDoc {
+    /// Which assembly.
+    pub identity: AssemblyId,
+    /// The version the document was opened at (Save writes the next one).
+    pub version: u32,
+    /// The file Save writes back to.
+    pub path: PathBuf,
+}
+
+/// Why Simulate and Analyze are greyed (and what the status strip says if they are asked for) in an assembly document.
+pub const NO_FLIGHTS: &str = "An assembly has no flights";
 
 impl Document {
     /// An unsaved document holding `rocket`, with no history.

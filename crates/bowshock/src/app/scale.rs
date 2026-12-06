@@ -5,10 +5,11 @@
 //! The overlay is app-level state in [`Ctx::scale`]; Escape or Cancel closes it, Apply runs [`Rocket::scale`] inside one
 //! `doc.edit`.
 
-use bowshock_model::{PartId, Rocket, ScaleScope};
+use bowshock_model::Rocket;
 use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Widget};
 
+use crate::app::overlay::{ScaleDialog, SCALE_RANGE};
 use crate::app::{Ctx, Message as AppMessage};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY};
@@ -18,48 +19,6 @@ use bowshock_ui::widgets::field::{checkbox, labeled};
 
 /// Text-input id of the factor field, so the overlay can focus it when it opens.
 pub const FACTOR_ID: &str = "scale-factor";
-
-/// The factor range [`Rocket::scale`] accepts.
-const RANGE: (f64, f64) = (0.01, 100.0);
-
-/// What the overlay is editing.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Dialog {
-    /// The parts to scale; `None` scales the whole rocket.
-    pub parts: Option<Vec<PartId>>,
-    /// The factor field's text.
-    pub factor: String,
-    /// The target-length field's text (whole rocket only), in the length unit.
-    pub target: String,
-    /// Also scale mass overrides (by the cube) and CG overrides.
-    pub masses: bool,
-}
-
-impl Dialog {
-    /// The overlay for the whole rocket, at factor 1.
-    pub fn whole(ctx: &Ctx) -> Dialog {
-        let unit = Quantity::Length.unit_for(ctx.units);
-        Dialog { parts: None, factor: "1".into(), target: bowshock_ui::units::format_in(ctx.doc.rocket().length(), unit), masses: true }
-    }
-
-    /// The overlay for the given parts, at factor 1.
-    pub fn parts(parts: Vec<PartId>) -> Dialog {
-        Dialog { parts: Some(parts), factor: "1".into(), target: String::new(), masses: true }
-    }
-
-    /// The factor typed, if it is a number in range.
-    pub fn value(&self) -> Option<f64> {
-        let v: f64 = self.factor.trim().parse().ok()?;
-        (v.is_finite() && (RANGE.0..=RANGE.1).contains(&v)).then_some(v)
-    }
-
-    fn scope(&self) -> ScaleScope {
-        match &self.parts {
-            None => ScaleScope::Whole,
-            Some(ids) => ScaleScope::Parts(ids.clone()),
-        }
-    }
-}
 
 /// Messages of the overlay.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,7 +49,7 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
                 ctx.notify("Ungroup the assemblies to scale the whole rocket");
                 return iced::Task::none();
             }
-            ctx.scale = Some(Dialog::whole(ctx));
+            ctx.scale = Some(ScaleDialog::whole(ctx));
             return focus_factor();
         }
         Message::OpenParts => {
@@ -100,7 +59,7 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
                 return iced::Task::none();
             }
             if !parts.is_empty() {
-                ctx.scale = Some(Dialog::parts(parts));
+                ctx.scale = Some(ScaleDialog::parts(parts));
                 return focus_factor();
             }
         }
@@ -205,7 +164,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     }
     fields.push(checkbox("Scale mass overrides", dialog.masses, move |on| wrap(Message::Masses(on))));
     if valid.is_none() {
-        fields.push(text(format!("Enter a factor from {} to {}.", RANGE.0, RANGE.1)).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed());
+        fields.push(text(format!("Enter a factor from {} to {}.", SCALE_RANGE.0, SCALE_RANGE.1)).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed());
     }
     let cancel: Element<'_, AppMessage> = button("Cancel", Weight::Secondary).key("Esc").on_press(wrap(Message::Close)).into();
     let mut apply = button("Apply", Weight::Primary).key("↵");
@@ -219,7 +178,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
 }
 
 /// The overlay's title: what is being scaled.
-fn heading(dialog: &Dialog) -> String {
+fn heading(dialog: &ScaleDialog) -> String {
     match dialog.parts.as_deref() {
         None => "Scale rocket".to_string(),
         Some([_]) => "Scale part".to_string(),

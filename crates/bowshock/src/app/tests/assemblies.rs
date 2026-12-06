@@ -1,6 +1,7 @@
 //! Assemblies in the app: Group / Ungroup, an instance selected and moved as one thing, members that cannot be edited directly, the
 //! bin as a way to delete an instance, and the shelf's tiles carried onto the rocket.
 
+use crate::build::{BuildCtx, BuildRef};
 use super::*;
 use crate::build::lanes::{self, BarKey};
 use crate::viewport::manipulate::Edit as HandleEdit;
@@ -56,7 +57,7 @@ fn cmd_g_groups_a_finned_tube_into_an_instance_in_one_undo_step() {
     assert_eq!(app.ctx.selected_instance(), Some(app.ctx.doc.rocket().instances()[0].id), "the new instance is selected as one thing");
 
     // The Edit menu applies, then does not (an instance is selected: Group is greyed, Ungroup is on).
-    assert!(!crate::app::assembly::can_group(&app.ctx) && crate::app::assembly::can_ungroup(&app.ctx));
+    assert!(!crate::app::selection_set::can_group(&app.ctx) && crate::app::selection_set::can_ungroup(&app.ctx));
 
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one undo step takes the group back out");
@@ -80,7 +81,7 @@ fn ungroup_keeps_the_definition_on_the_shelf_as_one_undo_step() {
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 1, "the definition stays");
     assert_eq!(app.ctx.doc.undo_label(), Some("Ungroup"));
     // Parts are ordinary again, so they can be edited: Ungroup is greyed, Group applies.
-    assert!(!crate::app::assembly::can_ungroup(&app.ctx) && crate::app::assembly::can_group(&app.ctx));
+    assert!(!crate::app::selection_set::can_ungroup(&app.ctx) && crate::app::selection_set::can_group(&app.ctx));
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
@@ -101,7 +102,7 @@ fn a_rejected_group_leaves_the_document_untouched_and_says_why() {
     group(&mut app);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // The menu item greys with nothing to group.
-    assert!(!crate::app::assembly::can_group(&app.ctx));
+    assert!(!crate::app::selection_set::can_group(&app.ctx));
 }
 
 #[test]
@@ -244,20 +245,20 @@ fn dragging_a_member_moves_the_whole_stack_instance_to_another_node_in_one_undo_
 
     // Press the fins and pull: the whole instance (tube and fins) is in hand, out of the rocket, one undo step open.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
-    assert!(app.ctx.drag.axial.is_some() && app.ctx.drag.instance.as_ref().is_some_and(|c| c.moving == Some(instance)));
+    assert!(app.drag.axial.is_some() && app.drag.instance.as_ref().is_some_and(|c| c.moving == Some(instance)));
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().radial(fins).is_none() && app.ctx.doc.dragging());
     assert_eq!(app.ctx.doc.rocket().parts().len(), 2, "the stack closed up");
 
     // Its nodes are the assembly's own: the rocket without it has a node before the transition and one aft (not the nose's fore).
-    let nodes: Vec<usize> = app.ctx.doc.rocket().assembly_nodes(&app.ctx.drag.instance.as_ref().unwrap().assembly, None, None).iter().map(|n| n.0).collect();
+    let nodes: Vec<usize> = app.ctx.doc.rocket().assembly_nodes(&app.drag.instance.as_ref().unwrap().assembly, None, None).iter().map(|n| n.0).collect();
     assert_eq!(nodes, vec![1, 2]);
     // Over no node it is held in the air; over the aft node it is a ghost there and the status strip shows the landed rocket.
     vp(&mut app, Vp::SnapNode(Some(2)));
-    assert!(app.ctx.drag.landing().is_some());
+    assert!(app.drag.landing().is_some());
     assert!(app.ctx.shown().now.is_some_and(|b| (b.mass - mass).abs() < 1e-9), "the same parts, the same mass");
     vp(&mut app, Vp::DropAxial);
 
-    assert!(app.ctx.drag.instance.is_none() && !app.ctx.drag.in_hand() && !app.ctx.doc.dragging());
+    assert!(app.drag.instance.is_none() && !app.drag.in_hand() && !app.ctx.doc.dragging());
     let r = app.ctx.doc.rocket();
     assert_eq!(r.placement(instance), Some(Placement::Stack { pod: None, index: 2 }));
     assert_eq!(r.parts().iter().map(|p| p.id).collect::<Vec<_>>(), vec![nose, transition, tube]);
@@ -280,7 +281,7 @@ fn escape_puts_a_carried_instance_back_exactly_and_a_drop_on_no_node_does_too() 
     vp(&mut app, Vp::SnapNode(Some(2)));
     app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before, "Esc restores it exactly: record, ids, order");
-    assert!(app.ctx.drag.instance.is_none() && !app.ctx.drag.in_hand() && !app.ctx.doc.dragging());
+    assert!(app.drag.instance.is_none() && !app.drag.in_hand() && !app.ctx.doc.dragging());
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), steps, "no undo step");
     assert!(app.ctx.doc.rocket().instance(instance).is_some());
 
@@ -296,9 +297,9 @@ fn dropping_an_instance_on_the_parts_bin_deletes_it_in_one_undo_step() {
     let (mut app, [_, tube, _], fins, _) = grouped();
     let before = rocket(&app);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None, "no cue until the cursor is over the bin");
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None, "no cue until the cursor is over the bin");
     over_bin(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)), "over the bin an instance is deleted");
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)), "over the bin an instance is deleted");
     app.update(Message::Released);
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().radial(fins).is_none());
     assert!(app.ctx.doc.rocket().instances().is_empty() && app.ctx.doc.rocket().assemblies().len() == 1, "the definition stays");
@@ -331,9 +332,9 @@ fn a_shelf_tile_placed_twice_gives_two_instances_with_independent_ids_each_one_u
     let parts_before = app.ctx.doc.rocket().parts().len();
 
     for expected in [2, 3] {
-        assert!(drag::start_assembly(&mut app.ctx, &id));
+        assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
         app.after_update();
-        assert!(app.ctx.drag.axial.is_some() && app.ctx.drag.instance.as_ref().is_some_and(|c| c.moving.is_none()));
+        assert!(app.drag.axial.is_some() && app.drag.instance.as_ref().is_some_and(|c| c.moving.is_none()));
         // A tile in hand is the rocket as it is: nothing is out of it, and its step is open.
         assert_eq!(app.ctx.doc.rocket().parts().len(), parts_before + expected - 2);
         let aft = app.ctx.doc.rocket().parts().len();
@@ -361,24 +362,24 @@ fn click_to_place_puts_a_shelf_tile_down_by_a_click_and_escape_puts_it_back() {
     let id = identity(&app);
     let before = rocket(&app);
     app.ctx.set_click_to_place(true);
-    assert!(drag::start_assembly(&mut app.ctx, &id));
+    assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
     // The release of the button that picked it up does nothing: it stays in hand.
     app.update(Message::Released);
-    assert!(app.ctx.drag.instance.is_some());
+    assert!(app.drag.instance.is_some());
     // A click with no target puts nothing down; with a node under the cursor it lands.
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.instance.is_some() && app.ctx.doc.rocket().instances().len() == 1);
+    assert!(app.drag.instance.is_some() && app.ctx.doc.rocket().instances().len() == 1);
     vp(&mut app, Vp::SnapNode(Some(3)));
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.ctx.drag.instance.is_none());
+    assert!(app.drag.instance.is_none());
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
     app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 
-    assert!(drag::start_assembly(&mut app.ctx, &id));
+    assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
     app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    assert!(app.ctx.drag.instance.is_none());
+    assert!(app.drag.instance.is_none());
 }
 
 fn over_shelf(app: &mut App, over: bool) {
@@ -392,13 +393,13 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     // The cue: over the bin an instance in hand reads `Drop to delete`, over the shelf (inside the bin) `Drop to save`.
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     over_bin(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)));
     over_shelf(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_SAVE, false)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
     // An instance released over the shelf is put back where it was, exactly: it is already saved.
     app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    assert!(!app.ctx.drag.in_hand());
+    assert!(!app.drag.in_hand());
     assert_eq!(notice(&app), "Assembly 1 is already saved");
     assert_eq!(app.ctx.doc.undo_label(), Some("Group"), "no step was recorded");
 
@@ -409,7 +410,7 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     vp(&mut app, Vp::Grab(Pick::Axial(nose)));
     assert_eq!(app.ctx.selected_parts(), vec![nose, transition], "the selection is kept while one of them is carried");
     over_shelf(&mut app, true);
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_SAVE, false)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
     app.update(Message::Released);
     // Nose and transition are not one run (the tube is between them): refused, in the error's own words, nothing changes.
     assert_eq!(app.ctx.doc.rocket().instances().len(), 0);
@@ -426,8 +427,8 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     // bin does to it.
     over_shelf(&mut app, true);
     let rocket_now = rocket(&app);
-    drag::start_axial(&mut app.ctx, 5, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
+    drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 5, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
     app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &rocket_now);
     over_shelf(&mut app, false);
@@ -440,13 +441,13 @@ fn a_tile_is_carried_off_the_shelf_by_a_press_and_a_drag() {
     let id = identity(&app);
     app.update(Message::Cursor(Point::new(100.0, 700.0)));
     app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
-    assert!(!app.ctx.drag.in_hand(), "a press alone is not a carry");
+    assert!(!app.drag.in_hand(), "a press alone is not a carry");
     app.update(Message::Cursor(Point::new(103.0, 700.0)));
-    assert!(!app.ctx.drag.in_hand(), "inside the slop");
+    assert!(!app.drag.in_hand(), "inside the slop");
     app.update(Message::Cursor(Point::new(300.0, 400.0)));
-    assert!(app.ctx.drag.instance.as_ref().is_some_and(|c| c.assembly == id && c.moving.is_none()), "a new instance is in hand");
+    assert!(app.drag.instance.as_ref().is_some_and(|c| c.assembly == id && c.moving.is_none()), "a new instance is in hand");
     app.update(Message::Cancel);
-    assert!(!app.ctx.drag.in_hand());
+    assert!(!app.drag.in_hand());
 }
 
 #[test]
@@ -456,11 +457,11 @@ fn a_tile_clicked_in_click_to_place_mode_is_picked_up_and_a_plain_click_places_n
     let before = rocket(&app);
     app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
     app.update(Message::Released);
-    assert!(!app.ctx.drag.in_hand() && app.ctx.doc.rocket() == &before, "drag and drop: a click on a tile does nothing");
+    assert!(!app.drag.in_hand() && app.ctx.doc.rocket() == &before, "drag and drop: a click on a tile does nothing");
     app.ctx.set_click_to_place(true);
     app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
     app.update(Message::Released);
-    assert!(app.ctx.drag.instance.is_some(), "clicking to place: the click picks the instance up");
+    assert!(app.drag.instance.is_some(), "clicking to place: the click picks the instance up");
     vp(&mut app, Vp::SnapNode(Some(3)));
     vp(&mut app, Vp::PlaceHere);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
@@ -469,7 +470,7 @@ fn a_tile_clicked_in_click_to_place_mode_is_picked_up_and_a_plain_click_places_n
     app.update(Message::Released);
     over_shelf(&mut app, true);
     app.update(Message::PartsBin(parts_bin::Message::TilePress(id)));
-    assert!(!app.ctx.drag.in_hand());
+    assert!(!app.drag.in_hand());
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
 }
 
@@ -525,7 +526,7 @@ fn the_tile_menu_renames_duplicates_and_deletes_but_refuses_while_the_assembly_i
 #[test]
 fn an_internal_assembly_moves_to_another_tube_and_reports_what_does_not_fit() {
     let (mut app, [_, tube, _]) = fitted();
-    drag::place(&mut app.ctx, 3, PartKind::BodyTube { length: 0.4, diameter: 0.04 });
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 3, PartKind::BodyTube { length: 0.4, diameter: 0.04 });
     app.after_update();
     let narrow = app.ctx.doc.rocket().parts()[3].id;
     let kind = InternalKind::MassComponent { mass: 0.2, length: 0.08, diameter: Some(0.09), role: MassRole::Payload };
@@ -539,7 +540,7 @@ fn an_internal_assembly_moves_to_another_tube_and_reports_what_does_not_fit() {
 
     // An internal member is picked up by pressing it in the viewport (the manipulation overlay's carry), and the instance is what moves.
     vp(&mut app, Vp::Edit(HandleEdit::Carry(part)));
-    assert!(app.ctx.drag.internal.is_some() && app.ctx.drag.lifted.is_none() && app.ctx.drag.instance.is_some());
+    assert!(app.drag.internal.is_some() && app.drag.lifted.is_none() && app.drag.instance.is_some());
     assert!(app.ctx.doc.rocket().internal(part).is_none(), "out of the rocket while carried");
     vp(&mut app, Vp::InternalTarget(Some(drag::InternalTarget { parent: narrow, offset: 0.05 })));
     vp(&mut app, Vp::DropInternal);
@@ -563,7 +564,7 @@ fn a_surface_assembly_moves_to_another_tube_with_its_angle() {
     let before = rocket(&app);
 
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
-    assert!(app.ctx.drag.radial.is_some() && app.ctx.drag.instance.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
+    assert!(app.drag.radial.is_some() && app.drag.instance.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
     vp(&mut app, Vp::Surface(Some(target(transition, 0.0, 1.0)), false));
     vp(&mut app, Vp::DropRadial);
     let moved = app.ctx.doc.rocket().radial(fins).unwrap();
@@ -578,7 +579,7 @@ fn a_surface_assembly_moves_to_another_tube_with_its_angle() {
 #[test]
 fn no_part_is_dropped_inside_an_instance_and_the_part_menu_of_a_member_is_the_assemblys() {
     let (mut app, [_, tube, _]) = fitted();
-    drag::place(&mut app.ctx, 3, PartKind::BodyTube { length: 0.3, diameter: 0.1 });
+    drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 3, PartKind::BodyTube { length: 0.3, diameter: 0.1 });
     app.after_update();
     app.ctx.select_parts(&[tube, app.ctx.doc.rocket().parts()[3].id]);
     // Tube and the transition between them are not one run, but the transition is too: group the last two instead.
@@ -608,10 +609,10 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
 
     // Over the shelf: the save cue. Then over the list rows: the delete cue, whatever stale hover messages say.
     app.update(Message::Cursor(Point::new(100.0, 650.0)));
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_SAVE, false)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
     app.update(Message::Cursor(Point::new(100.0, 300.0)));
     app.update(Message::PartsBin(parts_bin::Message::ShelfHover(true)));
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), Some((parts_bin::DROP_TO_DELETE, true)));
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)));
     // Released there: deleted, not grouped (the same answer the cue gave).
     app.update(Message::Released);
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().instances().is_empty());
@@ -628,7 +629,7 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
     app.update(Message::Undo);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     app.update(Message::Cursor(Point::new(600.0, 300.0)));
-    assert_eq!(app.parts_bin.cue_words(&app.ctx), None);
+    assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
     vp(&mut app, Vp::DropAxial);
 }
 

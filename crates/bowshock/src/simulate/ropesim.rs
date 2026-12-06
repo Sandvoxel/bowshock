@@ -2364,7 +2364,7 @@ mod tests {
         let rig = rig::rig(&rocket);
         println!("sections {:#?}\njoints {:#?}\ncanopies {:#?}", rig.sections, rig.joints, rig.canopies);
         // The document's first flight's conditions (wind, rail), as the app flies it; calm air without one.
-        let launch = rocket.flights().first().map_or_else(bowshock_sim::Launch::default, |def| super::super::flight::launch_of(&super::super::flight::Spec::of(def)));
+        let launch = rocket.flights().first().map_or_else(bowshock_sim::Launch::default, |def| crate::app::flight::launch_of(&crate::app::flight::Spec::of(def)));
         let input = bowshock_sim::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), bowshock_sim::from_model::Phase::Full, launch).expect("it flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         println!("descent {:?}", result.summary.descent_rates);

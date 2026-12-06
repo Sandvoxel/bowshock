@@ -148,7 +148,7 @@ mod tests {
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;
 
-    const EXAMPLE: &[u8] = include_bytes!("../../assets/examples/hpr_l1_cert.bowshock");
+    const EXAMPLE: &[u8] = include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock");
 
     #[test]
     fn a_fin_group_with_its_own_shear_modulus_and_tip_to_tip_changes_only_its_stock() {

@@ -11,7 +11,8 @@ use bowshock_sim::Turbulence;
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, text_input, tooltip, Space};
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
-use super::flight::{self, Flight, Shared, Spec};
+use super::flight::{Flight, Shared};
+use crate::app::flight::{self, Spec};
 use super::sites::{self, SITES};
 use super::{keys, Edit, Message, State, MAX_COMPARED};
 use crate::app::Ctx;

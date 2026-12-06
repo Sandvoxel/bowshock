@@ -15,7 +15,7 @@ use super::pdf::{Page, PageSize, Pdf};
 use super::templates::MARGIN;
 use crate::app::Ctx;
 use bowshock_ui::ui;
-use crate::simulate::flight::{prepare_rocket, Spec};
+use crate::app::flight::{prepare_rocket, Spec};
 use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Row height of a table, mm.

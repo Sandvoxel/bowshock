@@ -18,7 +18,15 @@ app/selection_set.rs     PickMode, MultiSet<Id>: primary + extras + range anchor
 app/document.rs          Document: the rocket + path + dirty + undo/redo (every mutation goes through it)
 app/checks.rs            every warning and verdict as data (`Id`: label, note, locked, threshold) and `Checks`, the user's switches and thresholds (Preferences > Checks, kept in settings); `Checks::limits` feeds `bowshock_sim::from_model::warnings_with`, the rest is read by `build/inspector/health.rs`, `simulate/results.rs` + `flight.rs` and the motor chooser; `Physics::set_checks` re-judges the health list and the flight's issues
 app/physics.rs           cached balance (mass, CG, CP, margin), warnings, stages, motor db, per-stage CFD plans / drag tables (bowshock-sim / -motors)
-app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, built on Document's drag support. `end_carry(ctx, Gesture, Over)` is the one decision point for what a release or a click does to a part in hand, in drag and drop and in click to place (`ctx.click_to_place`): every overlay, the lanes, the bin and the window root report to it; a part dropped on the bin (`ctx.over_bin`, set by the bin) is deleted through the same `delete_parts` Delete uses, or discarded if it came from the bin
+app/health.rs            Flight (flutter margin, descent rates, optimum delay, joint loads), `fly`, `issues`, `delay_tip`: what a default flight says about the document
+app/flutter.rs           fin flutter estimate per fin set (`stocks`, `FlutterAnalysis`) shared by Analyze and the inspector's health chip
+app/aero.rs              Analyze's compute: `Analysis`, `Method`, `Conditions`, `Request`, `compute`, `jobs`, `Output`
+app/flight.rs            Simulate's launch conditions (`Spec`, `MotorChoice`) and the simulation input built from them (`prepare`, `prepare_rocket`, `launch_of`)
+app/cfd_plan.rs          `cfd` feature only: document -> `bowshock-core` mapping (`Plan`, `plan`), table keys; `app/cfd_interp.rs` blends a table into drag / stability points; `app/cfd_wording.rs` says what the table is made of
+app/flash.rs             timing of the one-time confirmation flash after an edit
+app/menu.rs              `TopMenu`, `PrefsSection`, `ExportKind`: the menu, Preferences page and export dialog a `Request` names
+app/files_name.rs        `file_name`: a path's last component for a toast
+app/drag.rs              shared drags (bin -> viewport, grab, move) + delete, built on Document's drag support. The carry state `Drags` is not in `Ctx`: the app holds it beside `ctx` and the Build screen gets both as `build::BuildCtx` (update) or `build::BuildRef` (view); `Ctx::in_hand` and `Ctx::preview` tell the rest of the app what it needs of it after every message (`drag::sync_shown`). `end_carry(ctx, Gesture, Over)` is the one decision point for what a release or a click does to a part in hand, in drag and drop and in click to place (`ctx.click_to_place`): every overlay, the lanes, the bin and the window root report to it; a part dropped on the bin (`ctx.over_bin`, set by the bin) is deleted through the same `delete_parts` Delete uses, or discarded if it came from the bin
 app/files.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
 app/motor_fetch.rs       after a load (`Ctx::fetch_wanted`, `load_ticket`), looks up motors the database cannot resolve on ThrustCurve.org (one worker task; exactly-one-match rule; `Env::fetch_motors` gates it) and adds them via `add_downloaded`
 app/ui.rs                shared UI helpers: `label`, `mm`; re-exports the unit readouts from `units`
@@ -73,7 +81,7 @@ impl State {
 `app::Message` already has a variant for each area: `PartsBin(..)`, `Viewport(..)`, `Lanes(..)`, `Inspector(..)`,
 `Simulate(..)`, `Analyze(..)`, `Chrome(..)`. **To add a message, add a variant to your own `Message` and handle it in your
 own `update`.** Nothing in `app/mod.rs` changes. If your view needs a message from another area (e.g. the lanes select a part
-the inspector shows), do not send it: put the effect in shared state (`ctx.selection`, `ctx.doc`, `ctx.drag`) and every area
+the inspector shows), do not send it: put the effect in shared state (`ctx.selection`, `ctx.doc`; for the Build panes also the carry state in `BuildCtx::drag`) and every area
 sees it on its next `view`. If you really need to trigger another area's behaviour, return
 `Task::done(app::Message::Other(..))` from `update`.
 
@@ -94,7 +102,7 @@ inspector. Simulate and Analyze ask their one area. Modifier-free plain-characte
 pub struct Ctx {
     pub doc: Document,          // the open document: rocket(), edit*(), undo/redo, path, dirty, revision
     pub selection: Selection,   // None | Part(PartId) | Separation(stage)  (any part class: axial, radial group, internal)
-    pub drag: Drags,            // axial / radial drag in progress + symmetry + angle_snap
+    pub in_hand: bool,          // a part is in hand (the carry state itself is `app::drag::Drags`, held beside `ctx` by the app and read by the Build screen through `BuildCtx` / `BuildRef`)
     pub physics: Physics,       // balance(), issues(), stages(), motors(), phase(), cfd_plan(stage), drag_table(rocket, stage) (`cfd` only)
     pub units: UnitSystem,      // the display unit set: one unit per Family (Preferences > Units), kept in app/settings.rs (user config, not the rocket); format with crate::units::{with_unit, bare, readout, len, len_unit} (also re-exported by app::ui)
     pub cursor: Option<Point>,  // window coordinates, app-wide

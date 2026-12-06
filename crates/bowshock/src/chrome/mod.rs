@@ -25,7 +25,7 @@ use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H,
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 use bowshock_ui::widgets::tip::Tip;
-pub use menu_bar::{overlay as menu_overlay, TopMenu};
+pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
 pub use top_bar::top_bar;

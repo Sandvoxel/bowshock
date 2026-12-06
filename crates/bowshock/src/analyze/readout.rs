@@ -5,8 +5,8 @@ use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::MachPoint;
 
-use super::compute::{alpha_at, mach_at, Analysis, Data, Output, Run};
-use super::flutter::FlutterAnalysis;
+use crate::app::aero::{alpha_at, mach_at, Analysis, Data, Output, Run};
+use crate::app::flutter::FlutterAnalysis;
 use super::overlay::{Field, Overlay};
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -136,7 +136,7 @@ pub const DRAG_PARTS: [(&str, SeriesColor); 4] =
 /// sentences live here and nowhere else). `None` for labels that need no explanation (names of configurations, units).
 pub fn help(label: &str) -> Option<&'static str> {
     #[cfg(feature = "cfd")]
-    let label = label.strip_suffix(super::cfd::LIFT_LABEL).unwrap_or(label);
+    let label = label.strip_suffix(crate::app::cfd_wording::LIFT_LABEL).unwrap_or(label);
     Some(match label {
         "Skin friction" => "Air rubbing along every outer surface. Grows with wetted area and a rougher finish.",
         "Pressure" => "Drag from the nose and transitions pushing air aside; rises sharply near Mach 1 as shocks form. Includes lugs and rail buttons.",
@@ -243,7 +243,7 @@ pub fn default_cursor(out: &Output, active: ConfigId) -> f64 {
     match &run.data {
         Data::Mach(p) => {
             let (lo, hi) = (p.first().map_or(0.0, |p| p.mach), p.last().map_or(0.0, |p| p.mach));
-            run.max_mach.unwrap_or(super::compute::BALANCE_MACH).clamp(lo, hi.max(lo))
+            run.max_mach.unwrap_or(crate::app::aero::BALANCE_MACH).clamp(lo, hi.max(lo))
         }
         Data::Alpha(_) => 0.0,
         Data::Flutter(f) => f.as_ref().map_or(0.0, |f| f.trace.worst().t),
@@ -339,7 +339,7 @@ fn stability_rows(run: &Run, p: &MachPointLike, #[cfg(feature = "cfd")] mach: f6
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
     #[cfg(feature = "cfd")]
-    let lift = if out.lift_3d() { super::cfd::LIFT_LABEL } else { "" };
+    let lift = if out.lift_3d() { crate::app::cfd_wording::LIFT_LABEL } else { "" };
     #[cfg(not(feature = "cfd"))]
     let lift = "";
     let (cg, _) = length(run.cg(burnout), units);
@@ -405,7 +405,7 @@ fn drag_title(out: &Output) -> &'static str {
 fn stability_title(out: &Output) -> String {
     #[cfg(feature = "cfd")]
     if out.lift_3d() {
-        return format!("Stability · {}", super::cfd::PANEL_FROM_3D);
+        return format!("Stability · {}", crate::app::cfd_wording::PANEL_FROM_3D);
     } else if out.cfd.is_some() {
         return "Stability · Extended".into();
     }
@@ -732,7 +732,7 @@ fn dispersion(out: &Output, units: UnitSystem) -> Readout {
 
 /// The section `title` of a landing spread: mean distance and bearing from the pad, the nominal flight's landing (the one the map
 /// labels), CEP, the 1-sigma ellipse and the east / north deviations, in `units`.
-fn landing(id: &'static str, title: String, s: &super::compute::Spread, nominal: Option<[f64; 2]>, swatch: Option<SeriesColor>, units: UnitSystem) -> Section {
+fn landing(id: &'static str, title: String, s: &crate::app::aero::Spread, nominal: Option<[f64; 2]>, swatch: Option<SeriesColor>, units: UnitSystem) -> Section {
     let len = |m: f64| {
         let (v, u) = ui::readout(m, Quantity::Altitude, units);
         (v, u.to_string())
@@ -764,7 +764,7 @@ fn landing(id: &'static str, title: String, s: &super::compute::Spread, nominal:
 
 #[cfg(test)]
 mod tests {
-    use super::super::compute::{compute, jobs, Conditions, Method, Request};
+    use crate::app::aero::{compute, jobs, Conditions, Method, Request};
     use super::*;
     use bowshock_model::Rocket;
     use bowshock_motors::MotorDb;

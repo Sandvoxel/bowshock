@@ -2,9 +2,9 @@
 //! the section on the right. Every control applies at once and is kept in the user's settings (`app/settings.rs`); there is
 //! nothing to confirm except clearing a cache.
 //!
-//! Sections: [`Section::Appearance`] (theme), [`Section::Editor`] (how parts are placed, in [`editor`]), [`Section::Units`] (the
-//! unit set), [`Section::Compute`] (where solves run, in
-//! [`compute`]), [`Section::Storage`] (where files live and what the caches hold, in [`storage`]) and [`Section::Experimental`]
+//! Sections: [`PrefsSection::Appearance`] (theme), [`PrefsSection::Editor`] (how parts are placed, in [`editor`]), [`PrefsSection::Units`] (the
+//! unit set), [`PrefsSection::Compute`] (where solves run, in
+//! [`compute`]), [`PrefsSection::Storage`] (where files live and what the caches hold, in [`storage`]) and [`PrefsSection::Experimental`]
 //! (switches for unfinished features, in [`experimental`]). Compute and Experimental exist only in a build with the `cfd` feature,
 //! and Compute is listed only while Experimental > CFD is on.
 //!
@@ -26,6 +26,7 @@ use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Background, Element, Fill, Task, Theme, Widget};
 
 use crate::app::checks::Id;
+use crate::app::menu::PrefsSection;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
 use crate::app::{self, Action, Ctx, Request};
@@ -44,78 +45,18 @@ const CARD_W: f32 = 780.0;
 /// Height of the card's body (the section list and the section).
 const BODY_H: f32 = 520.0;
 
-/// A page of the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Section {
-    /// The theme.
-    #[default]
-    Appearance,
-    /// How parts are placed.
-    Editor,
-    /// The display unit set.
-    Units,
-    /// The warnings and verdicts: which are on, and their thresholds.
-    Checks,
-    /// Where solves run (listed while CFD is switched on).
-    #[cfg(feature = "cfd")]
-    Compute,
-    /// Files and caches.
-    Storage,
-    /// Switches for unfinished features.
-    #[cfg(feature = "cfd")]
-    Experimental,
-}
-
-impl Section {
-    /// Every section of this build, in the order of the list.
-    #[cfg(feature = "cfd")]
-    pub const ALL: [Section; 7] =
-        [Section::Appearance, Section::Editor, Section::Units, Section::Checks, Section::Compute, Section::Storage, Section::Experimental];
-    /// Every section of this build, in the order of the list.
-    #[cfg(not(feature = "cfd"))]
-    pub const ALL: [Section; 5] = [Section::Appearance, Section::Editor, Section::Units, Section::Checks, Section::Storage];
-
-    /// The sections the list shows: [`Section::Compute`] only while CFD is switched on.
-    pub fn listed(ctx: &Ctx) -> Vec<Section> {
-        Section::ALL.into_iter().filter(|s| s.shown(ctx)).collect()
-    }
-
-    /// Whether the list has the section.
-    fn shown(self, _ctx: &Ctx) -> bool {
-        match self {
-            #[cfg(feature = "cfd")]
-            Section::Compute => _ctx.cfd_enabled(),
-            _ => true,
-        }
-    }
-
-    /// The name in the list and over the page.
-    pub fn label(self) -> &'static str {
-        match self {
-            Section::Appearance => "Appearance",
-            Section::Editor => "Editor",
-            Section::Units => "Units",
-            Section::Checks => "Checks",
-            #[cfg(feature = "cfd")]
-            Section::Compute => "Compute",
-            Section::Storage => "Storage",
-            #[cfg(feature = "cfd")]
-            Section::Experimental => "Experimental",
-        }
-    }
-
-    fn blurb(self) -> &'static str {
-        match self {
-            Section::Appearance => "How Bowshock looks.",
-            Section::Editor => "How you work in the Build screen.",
-            Section::Units => "The units every length, mass, pressure and speed is shown in.",
-            Section::Checks => "Which warnings the app raises, and the thresholds they judge by.",
-            #[cfg(feature = "cfd")]
-            Section::Compute => "Where the CFD solve runs.",
-            Section::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
-            #[cfg(feature = "cfd")]
-            Section::Experimental => "Features that are not finished. They can change or go away.",
-        }
+/// The line under a page's title.
+fn blurb(section: PrefsSection) -> &'static str {
+    match section {
+        PrefsSection::Appearance => "How Bowshock looks.",
+        PrefsSection::Editor => "How you work in the Build screen.",
+        PrefsSection::Units => "The units every length, mass, pressure and speed is shown in.",
+        PrefsSection::Checks => "Which warnings the app raises, and the thresholds they judge by.",
+        #[cfg(feature = "cfd")]
+        PrefsSection::Compute => "Where the CFD solve runs.",
+        PrefsSection::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
+        #[cfg(feature = "cfd")]
+        PrefsSection::Experimental => "Features that are not finished. They can change or go away.",
     }
 }
 
@@ -126,13 +67,13 @@ pub enum Message {
     Show,
     /// Open the window on this page.
     #[cfg_attr(not(any(feature = "cfd", test)), allow(dead_code))]
-    Open(Section),
+    Open(PrefsSection),
     /// Close it (Escape, Done, a click outside).
     Close,
     /// A click inside the card.
     Nothing,
     /// A page of the list.
-    Select(Section),
+    Select(PrefsSection),
     /// The search box's text changed.
     Search(String),
     /// Empty the search box (Escape while it has text).
@@ -174,7 +115,7 @@ pub enum Message {
 #[derive(Default)]
 pub struct State {
     open: bool,
-    section: Section,
+    section: PrefsSection,
     /// What the search box holds; a non-empty query replaces the page with the matching settings.
     query: String,
     #[cfg(feature = "cfd")]
@@ -218,18 +159,18 @@ impl State {
 
     /// The page on show (tests).
     #[cfg(test)]
-    pub(crate) fn section(&self) -> Section {
+    pub(crate) fn section(&self) -> PrefsSection {
         self.section
     }
 
     /// Shows `section`: leaving Storage drops an unanswered `Clear` question, entering it measures the places again.
-    fn go(&mut self, section: Section, ctx: &Ctx) -> Task<Action<Message>> {
+    fn go(&mut self, section: PrefsSection, ctx: &Ctx) -> Task<Action<Message>> {
         self.query.clear();
-        if self.section == Section::Storage && section != Section::Storage {
+        if self.section == PrefsSection::Storage && section != PrefsSection::Storage {
             self.storage.leave();
         }
         self.section = section;
-        if section == Section::Storage {
+        if section == PrefsSection::Storage {
             return self.storage.refresh(ctx);
         }
         Task::none()
@@ -255,13 +196,13 @@ impl State {
                 if now && !was {
                     return self.storage.refresh(ctx);
                 }
-                if was && !now && self.section != Section::Storage {
+                if was && !now && self.section != PrefsSection::Storage {
                     self.storage.leave();
                 }
             }
             Message::ClearSearch => {
                 self.query.clear();
-                if self.section != Section::Storage {
+                if self.section != PrefsSection::Storage {
                     self.storage.leave();
                 }
             }
@@ -313,8 +254,8 @@ impl State {
             Message::Cfd(on) => {
                 ctx.set_experimental_cfd(on);
                 // Compute leaves the list with CFD: a page that is gone is not left open.
-                if !on && self.section == Section::Compute {
-                    self.section = Section::Experimental;
+                if !on && self.section == PrefsSection::Compute {
+                    self.section = PrefsSection::Experimental;
                 }
             }
             Message::Storage(m) => return self.storage.update(m, ctx),
@@ -328,7 +269,7 @@ impl State {
             return None;
         }
         let hits = if self.searching() { registry::find(&self.query, ctx) } else { Vec::new() };
-        let sections: Vec<Section> = hits.iter().map(|e| e.section).collect();
+        let sections: Vec<PrefsSection> = hits.iter().map(|e| e.section).collect();
         let list = nav::list(self.section, ctx, &self.query, &sections);
         let (title, blurb, page) = if self.searching() {
             let title = "Search";
@@ -339,7 +280,7 @@ impl State {
             };
             (title, blurb, self.results(&hits, ctx))
         } else {
-            (self.section.label(), self.section.blurb().to_string(), self.page(ctx))
+            (self.section.label(), blurb(self.section).to_string(), self.page(ctx))
         };
         let head = column![text(title).font(SANS_MEDIUM).size(16), text(blurb).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
         let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
@@ -357,7 +298,7 @@ impl State {
 
     /// The body of the page on show: its settings in order (the Checks page groups its rows).
     fn page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        if self.section == Section::Checks {
+        if self.section == PrefsSection::Checks {
             return checks::view(ctx);
         }
         let mut page = column![].spacing(SPACE_3 + 4.0);

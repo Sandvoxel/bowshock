@@ -28,6 +28,7 @@ mod pods;
 mod scene;
 pub(crate) use scene::remaining_copies;
 
+use crate::build::{BuildCtx, BuildRef};
 use std::cell::RefCell;
 
 use bowshock_model::{PartId, System};
@@ -160,7 +161,7 @@ impl State {
     }
 
     /// Handles one of the lanes' messages. Edits go through `ctx.doc`; selection through `ctx.selection`.
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+    pub fn update(&mut self, message: Message, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
         if !matches!(message, Message::Menu { .. } | Message::Add(_)) {
             self.menu = None;
         }
@@ -313,12 +314,12 @@ impl State {
     }
 
     /// The lanes pane: the whole rocket (nose tip to aft end), the stretch of it the viewport shows, or the lanes' own zoom.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, ctx: BuildRef<'a>) -> Element<'a, Message> {
         let carry = carry_of(ctx);
-        let scene = self.scene(ctx, carry.as_ref());
+        let scene = self.scene(ctx.core, carry.as_ref());
         let lanes = Lanes {
             scene,
-            rocket: ctx.doc.rocket(),
+            rocket: ctx.core.doc.rocket(),
             framing: self.framing,
             units: ctx.units,
             selection: ctx.selection,
@@ -335,7 +336,7 @@ impl State {
         let drawing = canvas_widget(canvas::Shared(lanes)).width(Fill).height(Fill).boxed();
         let drawing = target::over(drawing, move |size| targets.drive_targets(size));
         let body: Element<'a, Message> = match (&self.menu, self.collapsed) {
-            (Some(open), false) => stack![drawing, menu::view(open, ctx)].boxed(),
+            (Some(open), false) => stack![drawing, menu::view(open, ctx.core)].boxed(),
             _ => drawing.boxed(),
         };
         container(body).width(Fill).height(Fill).boxed()
@@ -343,7 +344,7 @@ impl State {
 }
 
 /// The part carried over the lanes (from the parts bin, or picked up here), as the ghost needs it.
-pub(crate) fn carry_of(ctx: &Ctx) -> Option<Carry> {
+pub(crate) fn carry_of(ctx: BuildRef<'_>) -> Option<Carry> {
     let rocket = ctx.doc.rocket();
     let drag = &ctx.drag;
     // The margin of the rocket as it would be if the part were released here.
@@ -363,7 +364,7 @@ pub(crate) fn carry_of(ctx: &Ctx) -> Option<Carry> {
     }
     if let Some(d) = &drag.radial {
         let landing = d.target.and_then(|t| Some(rocket.part_station(t.parent)? + t.offset));
-        let (rail, aims) = rail_of(ctx, &d.kind, landing);
+        let (rail, aims) = rail_of(ctx.core, &d.kind, landing);
         return Some(Carry { name: d.kind.name().to_string(), system: d.kind.system(), extent: d.kind.extent(), mount: false, landing, margin, rail, aims });
     }
     if let Some(d) = &drag.internal {
@@ -394,7 +395,7 @@ fn rail_of(ctx: &Ctx, kind: &bowshock_model::RadialKind, landing: Option<f64>) -
 }
 
 /// A carried part is over the lanes with its fore edge at `start`: sets where it would land.
-fn carry_at(ctx: &mut Ctx, start: f64) {
+fn carry_at(ctx: &mut BuildCtx<'_>, start: f64) {
     let rocket = ctx.doc.rocket();
     if let Some(d) = &ctx.drag.axial {
         let node = edit::nearest_node(rocket, &d.kind, start).map(|(i, _)| i);

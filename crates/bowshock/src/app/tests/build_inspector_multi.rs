@@ -20,7 +20,7 @@ fn app() -> (App, State, Vec<PartId>) {
 }
 
 fn send(app: &mut App, state: &mut State, message: Message) {
-    let _ = state.update(message, app.ctx_mut());
+    let _ = state.update(message, &mut app.build_ctx());
     app.sync();
 }
 

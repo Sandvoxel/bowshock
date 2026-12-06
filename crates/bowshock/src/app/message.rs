@@ -76,7 +76,7 @@ pub enum Message {
     /// Load the built-in example rocket.
     Example,
     /// The menu bar: open this menu (`None` closes the open one).
-    Menu(Option<chrome::TopMenu>),
+    Menu(Option<crate::app::menu::TopMenu>),
     /// File > Import OpenRocket (.ork)…: shows the import dialog.
     ImportOrk,
     /// File > a recent file.

@@ -1,0 +1,38 @@
+//! The state of the open rocket that every screen of the Bowshock app shares: the document and its physics, the selection,
+//! settings and checks, the analyses' compute, and the `Request`/`Action` a screen hands the router. Nothing here knows the
+//! screens or the app's message.
+
+pub mod aero;
+#[cfg(feature = "cfd")]
+pub mod cfd_interp;
+#[cfg(feature = "cfd")]
+pub mod cfd_plan;
+#[cfg(feature = "cfd")]
+pub mod cfd_wording;
+pub mod checks;
+pub mod ctx;
+pub mod dialogs;
+pub mod document;
+pub mod env;
+pub mod files_name;
+pub mod flash;
+pub mod flight;
+pub mod flutter;
+pub mod health;
+pub mod library;
+pub mod live;
+pub mod menu;
+pub mod overlay;
+pub mod physics;
+pub mod recent;
+pub mod refs;
+pub mod request;
+pub mod run_report;
+pub mod selection_set;
+pub mod settings;
+pub mod symmetry;
+pub mod worker;
+
+pub use ctx::{Ctx, Mode, Selection};
+pub use request::{Action, Request};
+pub use run_report::{RunLine, RunReport, RunSummary};

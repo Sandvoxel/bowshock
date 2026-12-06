@@ -9,8 +9,9 @@ use bowshock_sim::from_model::{find_motor, motor_ref};
 use iced::Task;
 
 use super::dialogs;
-use super::document::EXTENSION;
-use super::{assembly, library, Ctx, Message, Mode, Pending};
+use crate::build::BuildCtx;
+use super::document::{AssemblyDoc, EXTENSION};
+use super::{library, Ctx, Message, Mode, Pending};
 
 /// The built-in example, a 38 mm high-power rocket (the kit's `hpr_l1_cert`). `tests::example_is_current` keeps it loadable and
 /// in step with the model.
@@ -30,7 +31,7 @@ pub(super) fn guard(ctx: &mut Ctx, what: Pending) -> bool {
 }
 
 /// Runs a command the unsaved-changes modal was holding back.
-pub(super) fn proceed(ctx: &mut Ctx, what: Pending) -> Task<Message> {
+pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
     match what {
         Pending::New => new(ctx),
         Pending::Open => return pick_open(),
@@ -44,7 +45,7 @@ pub(super) fn proceed(ctx: &mut Ctx, what: Pending) -> Task<Message> {
 
 /// The modal's *Save*: saves to the document's path (or opens Save As) and then runs the held command. A failed save, or a
 /// Save As that is cancelled, abandons the command and keeps the document.
-pub(super) fn save_then(ctx: &mut Ctx, what: Pending) -> Task<Message> {
+pub(super) fn save_then(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
     if ctx.doc.path().is_none() && ctx.assembly_doc.is_none() {
         ctx.saving_for = Some(what);
         return pick_save(ctx);
@@ -57,7 +58,7 @@ pub(super) fn save_then(ctx: &mut Ctx, what: Pending) -> Task<Message> {
 }
 
 /// The save dialog answered while the modal's *Save* waited for it.
-pub(super) fn saved_as(ctx: &mut Ctx, path: Option<PathBuf>) -> Task<Message> {
+pub(super) fn saved_as(ctx: &mut BuildCtx<'_>, path: Option<PathBuf>) -> Task<Message> {
     let pending = ctx.saving_for.take();
     let Some(path) = path else { return Task::none() };
     save_to(ctx, &path);
@@ -68,18 +69,20 @@ pub(super) fn saved_as(ctx: &mut Ctx, path: Option<PathBuf>) -> Task<Message> {
 }
 
 /// Starts an empty document.
-pub(super) fn new(ctx: &mut Ctx) {
+pub(super) fn new(ctx: &mut BuildCtx<'_>) {
     ctx.doc.new_document();
     ctx.loaded();
+    ctx.drag.reload();
 }
 
 /// Loads the built-in example as an unsaved document named after it.
-pub(super) fn example(ctx: &mut Ctx) {
+pub(super) fn example(ctx: &mut BuildCtx<'_>) {
     let source = if ctx.env.example_two_stage { TWO_STAGE } else { EXAMPLE };
     match Rocket::from_bytes(source) {
         Ok(rocket) => {
             ctx.doc.replace(rocket, None);
             ctx.loaded();
+            ctx.drag.reload();
             ctx.fetch_wanted = true;
         }
         Err(e) => ctx.notify(format!("The example rocket is not loadable: {e}")),
@@ -88,7 +91,7 @@ pub(super) fn example(ctx: &mut Ctx) {
 
 /// Opens the file at `path`, reporting failure in the status strip. An OpenRocket `.ork` is imported as a new untitled document
 /// (see `bowshock_model::ork`); the status strip says how many things could not be carried over.
-pub(super) fn open(ctx: &mut Ctx, path: &Path) {
+pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
     if path.extension().is_some_and(|x| x.eq_ignore_ascii_case(library::EXTENSION)) {
         open_assembly(ctx, path);
         return;
@@ -104,6 +107,7 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
                 }
                 ctx.doc.replace(rocket, None);
                 ctx.loaded();
+                ctx.drag.reload();
                 ctx.fetch_wanted = true;
                 ctx.notify(match notes.len() {
                     0 => "Imported from OpenRocket".to_string(),
@@ -116,10 +120,11 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
         }
         return;
     }
-    let db = ctx.physics.motors();
-    match ctx.doc.load(path, |rocket| plug_delayless_motors(rocket, db)) {
+    let db = ctx.core.physics.motors();
+    match ctx.core.doc.load(path, |rocket| plug_delayless_motors(rocket, db)) {
         Ok(()) => {
             ctx.loaded();
+            ctx.drag.reload();
             ctx.fetch_wanted = true;
             ctx.recent.push(path);
         }
@@ -225,14 +230,15 @@ fn carry_ids(rocket: &mut Rocket, motors: &[MotorRef]) {
 }
 
 /// Opens the assembly file at `path` as a document of its own (`AssemblyDef::to_rocket`): Save writes the next version back to it.
-fn open_assembly(ctx: &mut Ctx, path: &Path) {
+fn open_assembly(ctx: &mut BuildCtx<'_>, path: &Path) {
     let def = std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| bowshock_model::AssemblyDef::from_bytes(&bytes).map_err(|e| e.to_string()));
     match def {
         Ok(def) => {
             ctx.doc.replace(def.to_rocket(), None);
             ctx.loaded();
+            ctx.drag.reload();
             ctx.mode = Mode::Build;
-            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version: def.version, path: path.to_path_buf() });
+            ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: def.version, path: path.to_path_buf() });
         }
         Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
     }
@@ -265,7 +271,7 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
     match written {
         Ok(path) => {
             ctx.library.refresh();
-            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version, path });
+            ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version, path });
             ctx.doc.mark_saved();
             ctx.notify(format!("Saved {name} · version {version}"));
         }
@@ -291,7 +297,7 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
         Ok(path) => {
             ctx.doc.edit("Rename", |r| r.name = name.clone());
             ctx.doc.mark_saved();
-            ctx.assembly_doc = Some(assembly::AssemblyDoc { identity: def.identity, version: 1, path });
+            ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: 1, path });
             ctx.notify(format!("Saved as {name} in your library"));
         }
         Err(e) => ctx.notify(format!("Could not save {name}: {e}")),
@@ -333,45 +339,6 @@ pub(super) fn pick_import() -> Task<Message> {
 /// The suffix an imported design's name gets, so the top bar says where the untitled document came from.
 const IMPORTED: &str = " (imported)";
 
-/// How many recent files the File menu keeps.
-pub const RECENT_MAX: usize = 5;
-
-/// The most recently opened or saved documents, newest first, persisted one path per line.
-#[derive(Debug, Clone, Default)]
-pub struct Recent {
-    list: Vec<PathBuf>,
-    file: Option<PathBuf>,
-}
-
-impl Recent {
-    /// The list stored at `file` (empty when it is missing); later changes are written back to it.
-    pub fn load(file: Option<PathBuf>) -> Self {
-        let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
-        let list = text.lines().filter(|l| !l.is_empty()).map(PathBuf::from).take(RECENT_MAX).collect();
-        Recent { list, file }
-    }
-
-    /// The paths, newest first.
-    pub fn paths(&self) -> &[PathBuf] {
-        &self.list
-    }
-
-    /// Moves `path` to the front (dropping an earlier entry for it), keeps [`RECENT_MAX`] and persists.
-    pub fn push(&mut self, path: &Path) {
-        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-        self.list.retain(|p| *p != path);
-        self.list.insert(0, path);
-        self.list.truncate(RECENT_MAX);
-        if let Some(file) = &self.file {
-            if let Some(dir) = file.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let text: String = self.list.iter().map(|p| format!("{}\n", p.display())).collect();
-            let _ = std::fs::write(file, text);
-        }
-    }
-}
-
 /// The open dialog; the answer arrives as [`Message::OpenPath`].
 pub(super) fn pick_open() -> Task<Message> {
     dialogs::pick_file(
@@ -410,13 +377,14 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::drag::Drags;
 
     /// Opening an `.ork` imports it as a new untitled document and says so in the status strip.
     #[test]
     fn opening_an_ork_imports_it_as_an_untitled_document() {
         let ork = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bowshock-model/tests/data/mini_two_stage.ork");
         let mut ctx = Ctx::new();
-        open(&mut ctx, &ork);
+        open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &ork);
         assert_eq!(ctx.doc.rocket().name, "Mini two-stage (imported)");
         assert_eq!(ctx.doc.title(), "Mini two-stage (imported)");
         assert!(ctx.doc.path().is_none(), "an import has no .bowshock path until it is saved");
@@ -427,7 +395,7 @@ mod tests {
         // A file that is not an OpenRocket design is reported, and the document is kept.
         let bad = std::env::temp_dir().join(format!("bowshock-bad-{}.ork", std::process::id()));
         std::fs::write(&bad, "nope").unwrap();
-        open(&mut ctx, &bad);
+        open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &bad);
         std::fs::remove_file(&bad).ok();
         assert_eq!(ctx.doc.rocket().name, "Mini two-stage (imported)");
         assert!(ctx.notice.as_ref().is_some_and(|n| n.0.starts_with("Could not import")));
@@ -594,7 +562,7 @@ mod tests {
         }
         let path = std::env::temp_dir().join(format!("bowshock-plug-{}.bowshock", std::process::id()));
         std::fs::write(&path, r.to_bytes()).unwrap();
-        open(&mut ctx, &path);
+        open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &path);
         std::fs::remove_file(&path).ok();
         let slot = |m| ctx.doc.rocket().active_configuration().slot(m).unwrap().delay;
         assert!(slot(a).is_infinite(), "no delays listed: the 0 s was the old picker's, so plugged");
@@ -732,30 +700,12 @@ mod menu_tests {
         std::env::temp_dir().join(format!("bowshock-{}-{name}", std::process::id()))
     }
 
-    /// Newest first, no duplicates, at most five, and it survives a reload.
-    #[test]
-    fn recent_files_order_dedupe_and_persist() {
-        let file = temp("recent.txt");
-        std::fs::remove_file(&file).ok();
-        let mut recent = Recent::load(Some(file.clone()));
-        assert!(recent.paths().is_empty());
-        for n in 0..7 {
-            recent.push(Path::new(&format!("/tmp/r{n}.bowshock")));
-        }
-        recent.push(Path::new("/tmp/r4.bowshock"));
-        let names: Vec<String> = recent.paths().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(names, ["r4.bowshock", "r6.bowshock", "r5.bowshock", "r3.bowshock", "r2.bowshock"]);
-        let again = Recent::load(Some(file.clone()));
-        std::fs::remove_file(&file).ok();
-        assert_eq!(again.paths(), recent.paths());
-    }
-
     /// Saving clears the dirty dot and says what was saved; the saved file enters the recent list.
     #[test]
     fn save_clears_dirty_and_reports() {
         let path = temp("hpr_l1_cert.bowshock");
         let mut ctx = Ctx::new();
-        example(&mut ctx);
+        example(&mut BuildCtx::new(&mut ctx, &mut crate::app::drag::Drags::default()));
         ctx.doc.edit("Rename", |r| r.name = "x".to_string());
         assert!(ctx.doc.is_dirty());
         save_to(&mut ctx, &path);
@@ -771,7 +721,7 @@ mod menu_tests {
         use crate::app::App;
         use crate::{export, print};
         let mut app = App::with_example();
-        let _ = app.update(Message::Export(export::Message::Open(export::Kind::Image)));
+        let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Image)));
         assert!(app.export.is_open());
         let _ = app.update(Message::New);
         assert!(!app.ctx().doc.rocket().parts().is_empty(), "New is swallowed while the dialog is up");
@@ -782,7 +732,7 @@ mod menu_tests {
         let _ = app.update(Message::Cancel);
         assert!(!app.print.is_open());
         let _ = app.update(Message::New);
-        let _ = app.update(Message::Export(export::Message::Open(export::Kind::Model)));
+        let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Model)));
         assert!(!app.export.is_open(), "nothing to export from an empty rocket");
     }
 
@@ -854,7 +804,7 @@ mod menu_tests {
         entries.extend(names.iter().zip(curves).map(|(n, (_, text))| (n.as_str(), text.as_bytes())));
         let path = std::env::temp_dir().join(format!("bowshock-embedded-{tag}-{}.ork", std::process::id()));
         std::fs::write(&path, stored_zip(&entries)).unwrap();
-        open(ctx, &path);
+        open(&mut BuildCtx::new(ctx, &mut crate::app::drag::Drags::default()), &path);
         std::fs::remove_file(&path).ok();
     }
 

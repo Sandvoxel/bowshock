@@ -1,6 +1,7 @@
 //! The "Add here…" menu: right-click on empty space in a lane lists only that system's parts and adds the one chosen at the
 //! station clicked.
 
+use crate::build::BuildCtx;
 use bowshock_model::{InternalKind, PartKind, RadialKind, System};
 use iced::widget::{button, column, container, text};
 use iced::{Element, Fill, Padding, Point, Size, Widget};
@@ -72,7 +73,7 @@ pub fn entries(system: System) -> Vec<Entry> {
 }
 
 /// Adds entry `index` of `system`'s menu at `station` as one undo step, and selects it.
-pub fn add(ctx: &mut Ctx, system: System, station: f64, index: usize) {
+pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
     let Some(entry) = entries(system).into_iter().nth(index) else { return };
     let rocket = ctx.doc.rocket();
     match entry {

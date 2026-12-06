@@ -2,44 +2,32 @@
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
 pub mod assembly;
-pub mod checks;
-mod ctx;
-pub mod dialogs;
-pub mod document;
 pub mod drag;
-pub mod env;
 mod files;
 pub mod import;
-pub mod library;
-pub mod live;
 mod message;
 mod motor_fetch;
-mod multi;
 pub mod part_menu;
-pub mod physics;
-pub mod refs;
-pub mod request;
 mod route;
-mod run_report;
 pub mod scale;
-pub mod selection_set;
-pub mod settings;
-pub mod symmetry;
 #[cfg(test)]
 mod tests;
-pub mod worker;
 
 pub(crate) use ctx::Pending;
-pub use ctx::{Ctx, Mode, Selection};
+#[cfg(feature = "cfd")]
+pub use bowshock_app_core::{cfd_plan, cfd_wording};
+pub use bowshock_app_core::{
+    aero, checks, ctx, dialogs, document, env, files_name, flash, flight, flutter, health, library, menu, overlay, physics, recent, refs, request,
+    selection_set, settings, symmetry, worker,
+};
+pub use bowshock_app_core::{Action, Ctx, Mode, Request, RunLine, RunReport, RunSummary, Selection};
 pub use message::{KeyPress, Message};
-pub use request::{Action, Request};
-pub use run_report::{RunLine, RunReport, RunSummary};
 
 use bowshock_model::PartId;
 use iced::widget::{column, mouse_area};
 use iced::{keyboard, mouse, Element, Task, Theme, Widget};
 
-use crate::build::{self, inspector, lanes, parts_bin};
+use crate::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
 use crate::chrome;
 use bowshock_ui::theme;
 use crate::viewport;
@@ -49,6 +37,8 @@ use route::part_ids;
 /// The application state.
 pub struct App {
     ctx: Ctx,
+    /// The parts in hand, which only the Build screen reads (it gets them with `ctx` as a [`build::BuildCtx`]).
+    drag: drag::Drags,
     layout: build::Layout,
     /// The ids in the rocket while the drag in progress carries its part, and the rocket as it was when the drag began (see
     /// [`App::track_drop`]).
@@ -89,6 +79,7 @@ impl App {
             parts_bin: parts_bin::State::from_env(&env),
             analyze: analyze::State::from_env(&env),
             ctx: Ctx::with_env(env),
+            drag: drag::Drags::default(),
             layout: build::Layout::new(),
             drag_start: None,
             viewport: viewport::View::new(),
@@ -116,12 +107,12 @@ impl App {
         let env = if cfg!(test) { env::Env { animate, ..env::Env::for_tests() } } else { env::Env::from_process(animate) };
         let mut app = App::with_env(env);
         if example {
-            files::example(&mut app.ctx);
+            files::example(&mut BuildCtx::new(&mut app.ctx, &mut app.drag));
         }
         if let Some(path) = app.ctx.env.open_path.clone() {
-            files::open(&mut app.ctx, &path);
+            files::open(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &path);
         }
-        app.ctx.recent = files::Recent::load(app.ctx.env.recent_file.clone());
+        app.ctx.recent = recent::Recent::load(app.ctx.env.recent_file.clone());
         // Unit choices are the user's, kept across documents and runs. Unit tests start from the defaults, never the real file.
         app.ctx.settings_file = app.ctx.env.settings_file.clone();
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
@@ -153,6 +144,18 @@ impl App {
     pub fn ctx_mut(&mut self) -> &mut Ctx {
         &mut self.ctx
     }
+    /// The context and the carry state together, to change (tests).
+    #[cfg(test)]
+    pub fn build_ctx(&mut self) -> BuildCtx<'_> {
+        BuildCtx::new(&mut self.ctx, &mut self.drag)
+    }
+
+    /// The context and the carry state together, to read (tests).
+    #[cfg(test)]
+    pub fn build_ref(&self) -> BuildRef<'_> {
+        BuildRef { core: &self.ctx, drag: &self.drag }
+    }
+
     /// The Preferences window's state (tests).
     #[cfg(test)]
     pub fn prefs(&self) -> &prefs::State {
@@ -197,8 +200,8 @@ impl App {
         let task = Task::batch([task, motor_fetch::start(&mut self.ctx)]);
         self.track_drop();
         self.after_update();
-        self.ctx.track_live(before);
-        self.ctx.sync_shown();
+        self.ctx.track_live(before, self.drag.active());
+        drag::sync_shown(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         // The Analyze screen starts its off-thread computations (and rebuilds its plots) after every message while it shows.
         if self.ctx.mode == Mode::Analyze {
             return Task::batch([task, self.analyze.refresh(&self.ctx).map(route::lift(Message::Analyze))]);
@@ -237,7 +240,7 @@ impl App {
     /// the bin, or one that was picked up and put down) is the one to flash and settle.
     fn track_drop(&mut self) {
         let ctx = &mut self.ctx;
-        if ctx.drag.active() {
+        if self.drag.active() {
             if self.drag_start.is_none() {
                 self.drag_start = Some((part_ids(ctx.doc.rocket()), ctx.doc.drag_base().cloned().unwrap_or_else(|| ctx.doc.rocket().clone())));
             }
@@ -264,12 +267,12 @@ impl App {
         if reloaded {
             ctx.physics.snap_gauge();
         }
-        ctx.sanitize_selection();
-        self.parts_bin.sync_shelf(&self.ctx);
+        ctx.sanitize_selection(self.drag.active());
+        self.parts_bin.sync_shelf(BuildRef { core: &self.ctx, drag: &self.drag });
         self.simulate.sync(&self.ctx, reloaded);
         self.ctx.selected_flight = Some(self.simulate.selected_id());
-        self.viewport.resnap(&mut self.ctx);
-        self.viewport.sync(&self.ctx);
+        self.viewport.resnap(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
+        self.viewport.sync(BuildRef { core: &self.ctx, drag: &self.drag });
         if std::mem::take(&mut self.ctx.camera_fit) {
             self.viewport.fit(self.ctx.env.animate);
         }
@@ -317,7 +320,10 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         let ctx = &self.ctx;
         let screen: Element<'_, Message> = match ctx.mode {
-            Mode::Build => build::view(&self.layout, &self.parts_bin, &self.viewport, &self.lanes, &self.inspector, ctx).map(route::build_message).boxed(),
+            Mode::Build => {
+                let ctx = BuildRef { core: ctx, drag: &self.drag };
+                build::view(&self.layout, &self.parts_bin, &self.viewport, &self.lanes, &self.inspector, ctx).map(route::build_message).boxed()
+            }
             Mode::Simulate => self.simulate.view(ctx).map(Message::Simulate).boxed(),
             Mode::Analyze => self.analyze.view(ctx).map(Message::Analyze).boxed(),
         };
@@ -328,14 +334,14 @@ impl App {
         layers.extend(self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()));
         layers.extend(chrome::menu_overlay(ctx).map(|e| e.map(from_chrome).boxed()));
         layers.extend(chrome::run_toast(ctx).map(|e| e.map(from_chrome).boxed()));
-        layers.extend(self.parts_bin.shelf().menu_layer(ctx).map(|e| e.map(Message::PartsBin).boxed()));
+        layers.extend(self.parts_bin.shelf().menu_layer(BuildRef { core: ctx, drag: &self.drag }).map(|e| e.map(Message::PartsBin).boxed()));
         layers.extend(import::view(ctx));
         layers.extend(files::unsaved_modal(ctx));
         layers.extend(self.export.view().map(|e| e.map(Message::Export).boxed()));
         layers.extend(self.print.view().map(|e| e.map(Message::Print).boxed()));
         layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
         layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));
-        layers.extend(refs::menu_view(ctx));
+        layers.extend(build::inspector::refs_menu::menu_view(ctx).map(|e| e.map(Message::Inspector).boxed()));
         layers.extend(part_menu::view(ctx));
         layers.extend(scale::view(ctx));
         let root: Element<'_, Message> = iced::widget::Stack::with_children(layers).boxed();

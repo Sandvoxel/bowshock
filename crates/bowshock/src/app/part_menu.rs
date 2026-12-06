@@ -7,7 +7,7 @@
 
 use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use iced::widget::{button, column, container, mouse_area, row, text, Space};
-use iced::{Element, Fill, Padding, Point, Widget};
+use iced::{Element, Fill, Padding, Widget};
 
 use crate::app::{self, Ctx};
 use bowshock_ui::theme::{self, MONO};
@@ -26,15 +26,6 @@ const HEAD: f32 = 22.0;
 const EDGE: f32 = 6.0;
 /// The symmetry counts the Parts bin offers, and so the menu.
 const COUNTS: [u8; 6] = [1, 2, 3, 4, 6, 8];
-
-/// An open menu.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Open {
-    /// The part it is for.
-    pub part: PartId,
-    /// Where it opened, in window coordinates.
-    pub at: Point,
-}
 
 /// What an entry does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

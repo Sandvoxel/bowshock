@@ -1,0 +1,34 @@
+[package]
+name = "bowshock-app-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Bowshock desktop app: the state of the open rocket (document, physics, settings, checks) shared by every screen"
+
+[dependencies]
+bowshock-ui = { path = "../bowshock-ui" }
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
+bowshock-model = { path = "../bowshock-model" }
+bowshock-sim = { path = "../bowshock-sim" }
+# The motor picker searches and downloads from ThrustCurve.org.
+bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
+# The CFD solver behind the Analyze screen's `CFD table` method. `cfd` only.
+bowshock-core = { workspace = true, features = ["serde"], optional = true }
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a preset saved and read back must be bit-identical.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13" }
+
+[features]
+default = []
+cfd = ["dep:bowshock-core", "bowshock-core/gpu"]
+# The constructors and accessors the app's own tests use (`Ctx::new`, `Ctx::select_parts`, ...); the app enables it for its tests only.
+test-support = []
+
+[lints]
+workspace = true

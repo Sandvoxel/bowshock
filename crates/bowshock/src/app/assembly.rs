@@ -17,13 +17,13 @@
 //!   (`Rocket::update_assembly`, one undo step); [`rename`] on a rocket copy that came from the library writes the new name back;
 //!   [`add_to_library`], [`library_rename`], [`library_duplicate`] and [`library_delete`] are the library side of the tile menu.
 //! * **Edit** opens an assembly as a document of its own ([`edit`]): a second Bowshock on its `.bowasm` file, or (headless, tests) this
-//!   window with `files::open`. The document is `AssemblyDef::to_rocket`; [`AssemblyDoc`] remembers which assembly it is and the file
+//!   window with `files::open`. The document is `AssemblyDef::to_rocket`; [`AssemblyDoc`](super::document::AssemblyDoc) remembers which assembly it is and the file
 //!   Save writes (`files::save_assembly`). The stand-in host tube of such a document is locked like a member ([`Ctx::is_member`]).
 //!
 //! A definition is *saved* once it exists; the shelf at the foot of the parts bin lists the definitions of the open document
 //! (`This rocket`) and of the library (`Library`) with the instances placed of each.
 
-use std::path::PathBuf;
+use crate::build::BuildCtx;
 
 use bowshock_model::{AssemblyDef, AssemblyError, AssemblyId, FragmentKind, InstanceId, InstanceUpdate, PartId, Rocket};
 
@@ -56,9 +56,6 @@ pub fn name_of_member(rocket: &Rocket, id: PartId) -> Option<&str> {
 /// The note when the stand-in host tube of an assembly document is touched.
 const STAND_IN_NOTE: &str = "The host tube only shows where this assembly goes. It cannot be edited.";
 
-/// Why Simulate and Analyze are greyed (and what the status strip says if they are asked for) in an assembly document.
-pub const NO_FLIGHTS: &str = "An assembly has no flights";
-
 /// What the status strip says when a member (or the stand-in host of an assembly document) is edited: `Part of <name>. Ungroup to
 /// edit.`
 pub fn locked_note(rocket: &Rocket, id: PartId) -> Option<String> {
@@ -90,43 +87,6 @@ pub fn refuse_member(ctx: &mut Ctx, id: PartId) -> bool {
     }
 }
 
-impl Ctx {
-    /// Whether part `id` is a member of an assembly instance: its edits are refused (see the module docs).
-    pub fn is_member(&self, id: PartId) -> bool {
-        self.doc.rocket().is_member(id) || self.doc.rocket().stand_in() == Some(id)
-    }
-
-    /// Whether any selected part is a member.
-    pub fn selection_has_member(&self) -> bool {
-        self.selected_parts().iter().any(|&id| self.is_member(id))
-    }
-
-    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bounds of the bin and the shelf (when the views have
-    /// recorded them; before that the bin's hover messages decide). The shelf is inside the bin. Called on every cursor move and
-    /// before a release is acted on, so the cue and the action read the same answer.
-    pub fn refresh_over(&mut self) {
-        let (Some(bin), Some(at)) = (self.bin_bounds.get(), self.cursor) else { return };
-        self.over_bin = bin.contains(at);
-        self.over_shelf = self.over_bin && self.shelf_bounds.get().is_some_and(|s| s.contains(at));
-    }
-}
-
-/// Edit > Group applies: parts are selected, none of them is a member already, and nothing is being dragged.
-pub fn can_group(ctx: &Ctx) -> bool {
-    let parts = ctx.selected_parts();
-    ctx.mode == super::Mode::Build
-        && ctx.assembly_doc.is_none()
-        && !ctx.drag.in_hand()
-        && !ctx.doc.dragging()
-        && !parts.is_empty()
-        && !ctx.selection_has_member()
-}
-
-/// Edit > Ungroup applies: a whole instance is selected.
-pub fn can_ungroup(ctx: &Ctx) -> bool {
-    ctx.mode == super::Mode::Build && !ctx.drag.in_hand() && !ctx.doc.dragging() && ctx.selected_instance().is_some()
-}
-
 /// Groups `ids` as a new assembly called `name`, in place: one undo step, `Group`. On an error the document is untouched and the
 /// status strip shows the error. Returns the instance made.
 pub fn group(ctx: &mut Ctx, ids: &[PartId], name: &str) -> Option<InstanceId> {
@@ -156,7 +116,7 @@ pub fn group(ctx: &mut Ctx, ids: &[PartId], name: &str) -> Option<InstanceId> {
 }
 
 /// Cmd/Ctrl+G, Edit > Group: the selected parts become one assembly named `Assembly n`.
-pub fn group_selection(ctx: &mut Ctx) {
+pub fn group_selection(ctx: &mut BuildCtx<'_>) {
     if ctx.drag.in_hand() || ctx.doc.dragging() {
         return;
     }
@@ -190,7 +150,7 @@ pub fn ungroup(ctx: &mut Ctx, instance: InstanceId) -> bool {
 }
 
 /// Shift+Cmd/Ctrl+G, Edit > Ungroup: the selected instance goes back to ordinary parts.
-pub fn ungroup_selection(ctx: &mut Ctx) {
+pub fn ungroup_selection(ctx: &mut BuildCtx<'_>) {
     if ctx.drag.in_hand() || ctx.doc.dragging() {
         return;
     }
@@ -274,17 +234,6 @@ pub fn used_hint(instances: usize) -> String {
 }
 
 // ---- the library ------------------------------------------------------------------------------------------------------------
-
-/// An assembly document: the document is an assembly opened for editing (see `AssemblyDef::to_rocket`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct AssemblyDoc {
-    /// Which assembly.
-    pub identity: AssemblyId,
-    /// The version the document was opened at (Save writes the next one).
-    pub version: u32,
-    /// The file Save writes back to.
-    pub path: PathBuf,
-}
 
 /// Writes this rocket's definition `identity` to the library (a new file, or a newer version over the one of the same identity). The
 /// status strip says why when it cannot.
@@ -450,7 +399,7 @@ pub fn library_delete(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
 /// library lacks is added to it first. The windowed app starts a second Bowshock on the file (this window is not touched; it picks the
 /// change up when it is focused again, shows the update mark and waits for `Update`); where that is not done (headless runs, tests) the
 /// assembly opens in this window, asking about unsaved changes first.
-pub fn edit(ctx: &mut Ctx, identity: &AssemblyId) {
+pub fn edit(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) {
     ctx.library.refresh();
     let path = match ctx.library.get(identity) {
         Some(entry) => entry.path.clone(),

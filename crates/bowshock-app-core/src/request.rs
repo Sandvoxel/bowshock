@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bowshock_model::{ConfigId, Dim, PartId};
 
-use super::Mode;
+use crate::Mode;
 
 /// What a screen asks of the app beyond its own state: another screen's action, or an app command.
 #[derive(Debug, Clone)]
@@ -35,7 +35,7 @@ pub enum Request {
 
     // Analyze.
     /// Show an analysis on the Analyze screen.
-    ShowAnalysis(crate::analyze::Analysis),
+    ShowAnalysis(crate::aero::Analysis),
 
     // Inspector.
     /// Put keyboard focus in the selected part's field for a dimension.
@@ -62,13 +62,13 @@ pub enum Request {
     // Overlays.
     /// Open Preferences on a section.
     #[cfg(feature = "cfd")]
-    PrefsOpen(crate::prefs::Section),
+    PrefsOpen(crate::menu::PrefsSection),
     /// Open Preferences where it was left.
     PrefsShow,
     /// Open the Scale overlay on the whole rocket.
     ScaleOpenWhole,
     /// Open an export dialog.
-    ExportOpen(crate::export::Kind),
+    ExportOpen(crate::menu::ExportKind),
     /// Open the print dialog.
     PrintOpen,
 
@@ -102,7 +102,7 @@ pub enum Request {
     /// The selected parts become one assembly.
     Group,
     /// Open this menu of the menu bar (`None` closes the open one).
-    Menu(Option<crate::chrome::TopMenu>),
+    Menu(Option<crate::menu::TopMenu>),
 }
 
 /// A screen's task output: its own message, or a request the router turns into an app message.

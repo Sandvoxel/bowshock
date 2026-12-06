@@ -377,10 +377,10 @@ fn the_jet_is_the_motors_average_thrust_in_the_solvers_air_model() {
     assert_eq!(plan.jet().map(|j| j.exit_mach), Some(bowshock_sim::NOZZLE_EXIT_MACH));
     let mut other = vehicle.clone();
     other.stages[0].motor.as_mut().unwrap().curve.points.iter_mut().for_each(|p| p.1 *= 2.0);
-    let again = super::super::plan(&rocket, &other, UnitSystem::default()).unwrap();
+    let again = crate::app::cfd_plan::plan(&rocket, &other, UnitSystem::default()).unwrap();
     assert_eq!(again.geometry, plan.geometry);
     assert_ne!(again.motor, plan.motor);
     // no motor, no jet
     other.stages.iter_mut().for_each(|s| s.motor = None);
-    assert!(super::super::plan(&rocket, &other, UnitSystem::default()).unwrap().motor.is_none());
+    assert!(crate::app::cfd_plan::plan(&rocket, &other, UnitSystem::default()).unwrap().motor.is_none());
 }

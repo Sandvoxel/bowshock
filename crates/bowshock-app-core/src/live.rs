@@ -8,10 +8,10 @@
 
 use std::time::{Duration, Instant};
 
-use bowshock_sim::from_model::{Balance, Phase};
+use bowshock_model::Rocket;
+use bowshock_sim::from_model::Balance;
 
-use super::drag::{self, Landing};
-use super::Ctx;
+use crate::Ctx;
 
 /// Which readouts of the strip differ from the baseline.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -91,17 +91,24 @@ pub struct Shown {
 /// The preview of a carried part's landing: the balance of the rocket as it would be if the drag ended now.
 ///
 /// It is worked out when the landing changes (the part snaps to another node, slides along a tube) and never otherwise, from
-/// the latest state only: the app calls [`Ctx::sync_shown`] once per message, so a burst of cursor moves that lands in the
+/// the latest state only: the app syncs it once per message, so a burst of cursor moves that lands in the
 /// same place costs nothing and one that lands in many costs one clone, one balance and one health check each. The health list
 /// follows the carry too: of the landed rocket, or of the rocket as it was before the drag while the part has no target (never
 /// of the rocket with the part out of it).
 #[derive(Debug, Clone, Default)]
 pub struct Preview {
-    /// What the preview was worked out for: `Some` while a part is carried, with its landing (`None`: no valid target).
-    key: Option<(u64, Phase, Option<Landing>)>,
+    /// Whether a part was carried when the preview was last worked out.
+    carrying: bool,
     balance: Option<Balance>,
     /// How long the last preview took to work out (rocket clone, landing, balance).
     pub cost: Duration,
+}
+
+impl Preview {
+    /// Whether a part was carried as of the last sync (the readouts show its preview while it is).
+    pub fn carrying(&self) -> bool {
+        self.carrying
+    }
 }
 
 impl Ctx {
@@ -110,7 +117,7 @@ impl Ctx {
     pub fn shown(&self) -> Shown {
         let base = self.live.baseline();
         let differs = |a: &Balance, b: &Balance| changed(a, b) != Changed::default();
-        if self.drag.active() {
+        if self.preview.carrying {
             return match self.preview.balance {
                 Some(now) => Shown { now: Some(now), committed: base.filter(|b| differs(b, &now)) },
                 None => Shown { now: base, committed: None },
@@ -124,32 +131,25 @@ impl Ctx {
         Shown { now, committed }
     }
 
-    /// Works out the preview of the carried part's landing if the landing changed since the last time.
-    fn refresh_preview(&mut self) {
-        let key = self.drag.active().then(|| (self.doc.revision(), self.physics.phase(), self.drag.landing()));
-        if key == self.preview.key {
-            return;
-        }
-        let start = Instant::now();
-        let landed = key.as_ref().and_then(|(_, _, landing)| landing.as_ref()).and_then(|_| drag::landed(self));
-        self.preview.balance = landed.as_ref().and_then(|rocket| self.physics.balance_of(rocket));
+    /// Records the preview of the carried part's landing: `landed` is the rocket as it would be if the carry ended now (`None`: no
+    /// valid target), `carrying` whether a part is carried at all, `start` when the work of finding `landed` began.
+    pub fn show_preview(&mut self, carrying: bool, landed: Option<&Rocket>, start: Instant) {
+        self.preview.balance = landed.and_then(|rocket| self.physics.balance_of(rocket));
         // No target: the rocket as it was before the drag (a bin ghost has not changed the document; a picked-up part has).
-        let warnings = match &landed {
+        let warnings = match landed {
             Some(rocket) => Some(self.physics.warnings_for(rocket, self.preview.balance.as_ref())),
-            None => key.as_ref().map(|_| {
+            None => carrying.then(|| {
                 let before = self.doc.drag_base().unwrap_or(self.doc.rocket());
                 self.physics.warnings_for(before, self.live.baseline().as_ref().or(self.physics.balance()))
             }),
         };
         self.physics.show_warnings(warnings);
-        self.preview.key = key;
+        self.preview.carrying = carrying;
         self.preview.cost = start.elapsed();
     }
 
-    /// Call after every message, once [`track_live`](Self::track_live) has run: refreshes the preview and points the strip's
-    /// gauge at the margin on show.
-    pub(super) fn sync_shown(&mut self) {
-        self.refresh_preview();
+    /// Points the strip's gauge at the margin on show; the app calls it after every message, once the preview is current.
+    pub fn show_margin(&mut self) {
         let margin = self.shown().now.map(|b| b.margin_cal);
         self.physics.show_margin(margin);
     }
@@ -161,9 +161,9 @@ impl Ctx {
         self.live.changed(self.shown().now.as_ref())
     }
 
-    /// Call after every message with the balance as it was before it.
-    pub(super) fn track_live(&mut self, before: Option<Balance>) {
-        let live = self.doc.editing_live() || self.drag.active();
+    /// Call after every message with the balance as it was before it, and whether a part is carried now.
+    pub fn track_live(&mut self, before: Option<Balance>, carrying: bool) {
+        let live = self.doc.editing_live() || carrying;
         self.live.track(before, live);
     }
 }

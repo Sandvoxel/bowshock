@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::Ctx;
+use crate::Ctx;
 
 /// How long the finished report stays up.
 const REPORT_TIME: Duration = Duration::from_secs(6);
@@ -69,7 +69,7 @@ impl Ctx {
     }
 
     /// Whether a run's report is up and the clock must keep ticking for it.
-    pub(super) fn run_animating(&self) -> bool {
+    pub fn run_animating(&self) -> bool {
         self.run.as_ref().is_some_and(|r| r.pending > 0 || r.until.is_some())
     }
 

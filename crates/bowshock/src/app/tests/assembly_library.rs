@@ -2,6 +2,7 @@
 //! `Edit` (an assembly opened as a document and saved back), Import from file. Every test owns a scratch folder (the app's
 //! `Env::for_tests` has no library at all, so no test touches `~/.config/bowshock`).
 
+use crate::build::BuildCtx;
 use super::*;
 use crate::app::{assembly, import, library, Mode};
 use crate::build::lanes;
@@ -31,7 +32,7 @@ fn notice(app: &App) -> String {
 /// The fitted nose, tube, transition of [`app`], over the library folder `dir`.
 fn lib_app(dir: &Path) -> (App, [PartId; 3]) {
     let mut app = App::with_library(dir.to_path_buf());
-    let ctx = &mut app.ctx;
+    let ctx = &mut BuildCtx::new(&mut app.ctx, &mut app.drag);
     drag::place(ctx, 0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
     drag::place(ctx, 1, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
     drag::place(ctx, 2, PartKind::Transition { length: 0.1, fore_diameter: 0.1, aft_diameter: 0.06 });
@@ -90,7 +91,7 @@ fn edit_elsewhere(dir: &Path, id: &AssemblyId) {
 
 /// Places an instance of `id` at the aft end of the stack, as a drag out of a tile does.
 fn place_aft(app: &mut App, id: &AssemblyId) -> InstanceId {
-    assert!(drag::start_assembly(&mut app.ctx, id));
+    assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), id));
     app.after_update();
     let aft = app.ctx.doc.rocket().parts().len();
     vp(app, Vp::SnapNode(Some(aft)));
@@ -162,7 +163,7 @@ fn a_second_app_on_the_same_folder_places_the_library_assembly_into_an_empty_roc
     let empty = rocket(&second);
     assert!(empty.assemblies().is_empty());
     // Carried off the library tile: the rocket has the definition for the length of the drag (the overlays read it there) ...
-    assert!(drag::start_assembly(&mut second.ctx, &id));
+    assert!(drag::start_assembly(&mut BuildCtx::new(&mut second.ctx, &mut second.drag), &id));
     assert!(second.ctx.doc.rocket().assembly(&id).is_some());
     // ... and a drag that does not land leaves the rocket exactly as it was.
     second.update(Message::Cancel);
@@ -196,7 +197,7 @@ fn clicking_a_library_tile_to_place_picks_it_up_and_the_rockets_own_version_is_w
     app.ctx.set_click_to_place(true);
     bin(&mut app, parts_bin::Message::TilePress(id.clone()));
     app.update(Message::Released);
-    let carry = app.ctx.drag.instance.as_ref().expect("clicking to place picks the instance up");
+    let carry = app.drag.instance.as_ref().expect("clicking to place picks the instance up");
     assert!(carry.library.is_none(), "the rocket has the assembly: its own version is placed, updating is Update's business");
     let at = app.ctx.doc.rocket().parts().len();
     vp(&mut app, Vp::SnapNode(Some(at)));
@@ -396,13 +397,13 @@ fn a_stack_assembly_opens_as_a_document_of_just_its_parts_and_saving_bumps_the_v
     app.update(Message::Mode(Mode::Simulate));
     app.update(Message::Mode(Mode::Analyze));
     assert_eq!(app.ctx.mode, Mode::Build);
-    assert_eq!(notice(&app), assembly::NO_FLIGHTS);
+    assert_eq!(notice(&app), crate::app::document::NO_FLIGHTS);
     app.update(Message::Run);
     assert_eq!(notice(&app), "An assembly has no flights");
     // Group is not offered, and nothing can be placed into an assembly.
     app.ctx.select_one(Some(app.ctx.doc.rocket().parts()[0].id));
-    assert!(!assembly::can_group(&app.ctx));
-    assert!(!drag::start_assembly(&mut app.ctx, &id));
+    assert!(!crate::app::selection_set::can_group(&app.ctx));
+    assert!(!drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
 
     // Edit (lengthen the tube) and Save: the same file, version 2, the document clean.
     let first = app.ctx.doc.rocket().parts()[0].id;
@@ -466,7 +467,7 @@ fn a_surface_assembly_opens_with_a_locked_stand_in_host_and_an_invalid_edit_is_r
     app.sync();
     assert_eq!(app.ctx.selection, Selection::None, "a selection of the host is dropped");
     vp(&mut app, Vp::Grab(Pick::Axial(host)));
-    assert!(!app.ctx.drag.in_hand() && !app.ctx.doc.dragging());
+    assert!(!app.drag.in_hand() && !app.ctx.doc.dragging());
     assert_eq!(notice(&app), "The host tube only shows where this assembly goes. It cannot be edited.");
     app.update(Message::Lanes(lanes::Message::MoveTo { id: host, start: 0.3 }));
     app.update(Message::Lanes(lanes::Message::ResizeTo { id: host, end: lanes::End::Aft, station: 1.0 }));

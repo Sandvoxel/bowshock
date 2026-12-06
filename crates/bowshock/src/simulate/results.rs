@@ -506,8 +506,8 @@ struct BodyRow<'a> {
 }
 
 /// The recovery table: a row per body of the run (the flight's own first, then every dropped stage and body released under
-/// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`], and the kinetic energy limit
-/// [`MAX_LANDING_ENERGY`]), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
+/// recovery), each with its landing speed against the safe one ([`MAX_GROUND_HIT`](crate::app::checks::MAX_GROUND_HIT), and the kinetic energy limit
+/// [`MAX_LANDING_ENERGY`](crate::app::checks::MAX_LANDING_ENERGY)), the descent rate under each phase, its canopies, and where and when it lands. Every row moves the
 /// plots' crosshair to its landing.
 pub(crate) fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
@@ -840,7 +840,8 @@ pub(crate) mod tests {
 
     /// A run whose result holds `n` dropped stages, `Stage 1`, `Stage 2`, ...
     pub(crate) fn run_with(n: usize) -> Run {
-        use super::super::flight::{Spec, Times};
+        use super::super::flight::Times;
+        use crate::app::flight::Spec;
         use bowshock_sim::{Branch, BranchSummary, FlightResult};
         let branch = |i: usize| Branch {
             name: format!("Stage {}", i + 1),

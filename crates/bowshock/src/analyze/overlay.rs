@@ -3,7 +3,7 @@
 
 use bowshock_model::ConfigId;
 
-use super::compute::{Analysis, Data, Output};
+use crate::app::aero::{Analysis, Data, Output};
 use super::readout::active_run;
 
 /// One point of a comparison curve; fields the source does not have are `None`.

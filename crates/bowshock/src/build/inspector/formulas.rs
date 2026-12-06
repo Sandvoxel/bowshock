@@ -3,6 +3,7 @@
 //! formulas themselves are the document's (`bowshock_model::Formula`); the transient state (pick mode, the pending insert, the
 //! error under a field) is `ctx.refs`.
 
+use crate::build::BuildCtx;
 use bowshock_model::{FieldRef, FormulaError};
 use iced::Task;
 
@@ -28,13 +29,13 @@ pub fn handles(message: &Message) -> bool {
 }
 
 /// Handles a reference message.
-pub fn update(message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+pub fn update(message: Message, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
     // Nothing edits the rocket while a drag has it open.
     let editing = !ctx.doc.dragging() && !ctx.drag.active();
     match message {
         Message::PickMode(Some(target)) => ctx.refs.start(target),
         Message::PickMode(None) => ctx.refs.end(),
-        Message::PickField(reference) => ctx.refs.pick(ctx.doc.rocket(), reference),
+        Message::PickField(reference) => ctx.core.refs.pick(ctx.core.doc.rocket(), reference),
         Message::PickMenuClose => ctx.refs.close_menu(),
         Message::Formula(target, text, unit) if editing => commit(ctx, target, &text, unit),
         Message::ScrubFormula(target) => ctx.refs.confirm = Some(target),

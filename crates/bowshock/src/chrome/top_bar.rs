@@ -13,7 +13,7 @@ use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
 use crate::app::document::{EXTENSION, UNTITLED};
 use super::Message;
-use crate::app::{assembly, Ctx, Mode, Request};
+use crate::app::{Ctx, Mode, Request};
 use bowshock_ui::logo;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
@@ -134,7 +134,7 @@ fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let run: Element<'a, Message> = if ctx.run_pending() {
         button("Running…", weight).icon(Mark::Play).key("F5").disabled("Flights are flying").into()
     } else if ctx.assembly_doc.is_some() {
-        button(label, weight).icon(Mark::Play).key("F5").disabled(assembly::NO_FLIGHTS).into()
+        button(label, weight).icon(Mark::Play).key("F5").disabled(crate::app::document::NO_FLIGHTS).into()
     } else if let Some(why) = blocked {
         button(label, weight).icon(Mark::Play).key("F5").disabled(why).into()
     } else {

@@ -2,6 +2,7 @@
 //!
 //! Everything here is a function of the rocket and the selection, so it is unit tested without a window.
 
+use crate::build::BuildCtx;
 use bowshock_model::{DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System};
 
 use super::Category;
@@ -479,7 +480,7 @@ pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<
 
 /// Adds radial part `kind` by a click, with the bin's symmetry count: onto the selected part (or the aft-most body tube), fins
 /// flush with its aft end and lugs and buttons at its middle, then selects it. Returns its id.
-pub fn attach_radial(ctx: &mut Ctx, name: &str, kind: RadialKind) -> Option<PartId> {
+pub fn attach_radial(ctx: &mut BuildCtx<'_>, name: &str, kind: RadialKind) -> Option<PartId> {
     let rocket = ctx.doc.rocket();
     let host = host_for(rocket, ctx.selection, Zone::Aft).or_else(|| rocket.parts().last().map(|p| p.id))?;
     // A pod is only ever placed on the core (not on the pod part that is selected); everything else goes on the selected part,
@@ -538,7 +539,7 @@ pub fn click_target(rocket: &Rocket, selection: Selection, kind: &PartKind) -> O
 
 /// Adds axial part `name` of `kind` by a click and selects it. Returns its id. The avionics bay ([`BAY_NAME`]) goes in the core
 /// stack only, as its whole self (see [`make_avionics_bay`]).
-pub fn attach_axial(ctx: &mut Ctx, name: &str, kind: PartKind) -> Option<PartId> {
+pub fn attach_axial(ctx: &mut BuildCtx<'_>, name: &str, kind: PartKind) -> Option<PartId> {
     let bay = name == BAY_NAME;
     let target =
         if bay { click_node(ctx.doc.rocket(), ctx.selection, &kind).map(ClickTarget::Core) } else { click_target(ctx.doc.rocket(), ctx.selection, &kind) }?;

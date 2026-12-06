@@ -11,6 +11,7 @@ use bowshock_model::{AssemblyDef, Rocket};
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
+use super::overlay::{ImportDialog, ImportRow};
 use super::{dialogs, library, Ctx, Message as AppMessage};
 use crate::build::parts_bin::shelf::detail;
 use bowshock_ui::theme::{self, MONO};
@@ -57,24 +58,6 @@ impl Here {
     }
 }
 
-/// One assembly of the file and whether it is ticked.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Row {
-    /// The file's definition.
-    pub def: AssemblyDef,
-    /// Ticked: the buttons carry it out.
-    pub checked: bool,
-}
-
-/// The open window: the file's name and its assemblies.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Dialog {
-    /// The file's name.
-    pub file: String,
-    /// What it holds.
-    pub rows: Vec<Row>,
-}
-
 /// How `def` compares with the copy this computer has: `None` when it has none.
 pub fn here(ctx: &Ctx, def: &AssemblyDef) -> Option<Here> {
     let rocket = ctx.doc.rocket().assembly(&def.identity).map(|d| d.version);
@@ -104,8 +87,8 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
         Ok(defs) => {
             ctx.library.refresh();
             // What is new, or newer than the copy here, is ticked to begin with; what is already here is not.
-            let rows = defs.into_iter().map(|def| Row { checked: matches!(here(ctx, &def), None | Some(Here::Older)), def }).collect();
-            ctx.import = Some(Dialog { file, rows });
+            let rows = defs.into_iter().map(|def| ImportRow { checked: matches!(here(ctx, &def), None | Some(Here::Older)), def }).collect();
+            ctx.import = Some(ImportDialog { file, rows });
         }
         Err(e) => ctx.notify(format!("Could not read {}: {e}", path.display())),
     }

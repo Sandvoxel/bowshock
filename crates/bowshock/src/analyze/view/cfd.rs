@@ -6,7 +6,7 @@ use iced::{Element, Widget};
 
 use super::{bubble, muted, row_of};
 use crate::analyze::cfd;
-use crate::analyze::compute::Method;
+use crate::app::aero::Method;
 use crate::analyze::{Message, State};
 use crate::app::Ctx;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2};
@@ -39,7 +39,7 @@ pub(super) fn method_extras<'a>(state: &'a State, ctx: &'a Ctx) -> (Vec<Element<
     let solved_grid = state.cfd.table.as_ref().map(|t| t.grid);
     if cfd_line && !solving && shown && solved_grid.is_some_and(|g| g != CfdGrid::Draft) && cfd::solves_3d() {
         let quick: Element<'_, Message> = push("Quick", Weight::Secondary).on_press(Message::Quick).into();
-        buttons.push(tooltip(quick, bubble(cfd::DRAFT_TOOLTIP)).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());
+        buttons.push(tooltip(quick, bubble(crate::app::cfd_wording::DRAFT_TOOLTIP)).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());
     }
     if cfd_line && !solving && shown && matches!(solved_grid, Some(CfdGrid::Coarse | CfdGrid::Draft)) {
         let refine: Element<'_, Message> = push("Refine", Weight::Secondary).on_press(Message::Refine).into();
@@ -135,8 +135,8 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
         let fresh_lift = lift == cfd::Status::Fresh;
         let shown_lift = table.and_then(|t| t.lift.as_ref()).filter(|_| fresh_lift || angles_partial.is_some());
         let points = match out.analysis {
-            super::Analysis::Stability => format!("{} · at Mach {:.2}", cfd::table_points(info.nodes, shown_lift), out.conditions.mach_fixed),
-            _ => cfd::table_points(info.nodes, shown_lift),
+            super::Analysis::Stability => format!("{} · at Mach {:.2}", crate::app::cfd_wording::table_points(info.nodes, shown_lift), out.conditions.mach_fixed),
+            _ => crate::app::cfd_wording::table_points(info.nodes, shown_lift),
         };
         let grid = match info.grid {
             CfdGrid::Coarse => "coarse",
@@ -146,14 +146,14 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
         let below = info.scaled_below.map_or_else(String::new, |m| format!(" · M<{m:.1} scaled from Extended"));
         lines.push(format!("{stale}{points} · solved on {} · {grid} grid · {}{below}", info.backend, cfd::ago(info.solved_at)));
         if info.grid == CfdGrid::Draft && cfd.solving.is_some() {
-            lines.push(cfd::REFINING_NOTE.to_string());
+            lines.push(crate::app::cfd_wording::REFINING_NOTE.to_string());
         }
         if partial.is_some() || angles_partial.is_some() {
-            lines.push(cfd::PARTIAL_ACTION.to_string());
+            lines.push(crate::app::cfd_wording::PARTIAL_ACTION.to_string());
         } else if verdict == cfd::Status::Stale {
-            lines.push(cfd::stale_reason(cfd.status == cfd::Status::Stale, table.is_some_and(|t| t.lift.is_none()), lift == cfd::Status::Stale));
+            lines.push(crate::app::cfd_wording::stale_reason(cfd.status == cfd::Status::Stale, table.is_some_and(|t| t.lift.is_none()), lift == cfd::Status::Stale));
         }
-        lines.push(if fresh_lift { cfd::stability_from_3d() } else { cfd::stability_from_extended() });
+        lines.push(if fresh_lift { crate::app::cfd_wording::stability_from_3d() } else { crate::app::cfd_wording::stability_from_extended() });
         lines.extend(info.fallback.iter().map(|why| format!("The GPU was not used: {why}.")));
         lines.extend(info.notes.iter().cloned());
         if fresh_lift {
@@ -171,6 +171,6 @@ pub(super) fn angles_row(state: &State) -> Option<Element<'_, Message>> {
         return None;
     }
     let strip = bowshock_ui::widgets::segmented::segmented(&[(true, "On"), (false, "Off")], state.cfd.angles, Message::Angles);
-    let tip: Element<'_, Message> = tooltip(strip, bubble(cfd::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
-    Some(row_of(cfd::ANGLES_LABEL, tip))
+    let tip: Element<'_, Message> = tooltip(strip, bubble(crate::app::cfd_wording::angles_tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
+    Some(row_of(crate::app::cfd_wording::ANGLES_LABEL, tip))
 }

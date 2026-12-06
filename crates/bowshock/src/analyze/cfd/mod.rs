@@ -29,25 +29,19 @@
 
 mod fields;
 mod fresh;
-mod interp;
-mod plan;
 pub mod remote;
 mod run;
 mod share;
 #[cfg(all(test, feature = "cfd"))]
 mod tests;
-mod wording;
 
 pub use fields::*;
 pub use fresh::*;
-pub use interp::*;
-pub use plan::*;
 pub use run::*;
-pub use wording::*;
 
 /// The example rocket's plan, for the tests of the modules that play scripted solves.
 #[cfg(all(test, feature = "cfd"))]
-pub(in crate::analyze) fn test_plan() -> Plan {
+pub(in crate::analyze) fn test_plan() -> crate::app::cfd_plan::Plan {
     let (rocket, vehicle) = tests::example();
-    plan(&rocket, &vehicle, bowshock_ui::units::UnitSystem::default()).expect("the example is an axisymmetric stack")
+    crate::app::cfd_plan::plan(&rocket, &vehicle, bowshock_ui::units::UnitSystem::default()).expect("the example is an axisymmetric stack")
 }

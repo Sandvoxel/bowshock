@@ -4,11 +4,11 @@
 //! under it. There are no colour blocks. It hides as soon as a part is picked up from the bin, so the carried part lands on a
 //! clean drawing sheet, and stays gone once the rocket has a part.
 
+use crate::build::BuildRef;
 use iced::widget::canvas::{Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::widget::{canvas, stack};
 use iced::{alignment, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
-use crate::app::Ctx;
 use bowshock_ui::logo::{self, AXIS};
 use bowshock_ui::theme::{self, MONO, SANS, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_4, TEXT_BODY, TEXT_LABEL};
@@ -35,7 +35,7 @@ const MONO_ADVANCE: f32 = 0.6;
 
 /// `sheet`, with the Cover over it when the document has no parts and nothing is being carried in: once a drag starts the
 /// figure gets out of the way so the first part's ghost lands on a clean drawing sheet.
-pub fn over<'a, M: 'a>(sheet: Element<'a, M>, ctx: &Ctx) -> Element<'a, M> {
+pub fn over<'a, M: 'a>(sheet: Element<'a, M>, ctx: BuildRef<'_>) -> Element<'a, M> {
     if !ctx.doc.rocket().parts().is_empty() || ctx.drag.active() {
         return sheet;
     }

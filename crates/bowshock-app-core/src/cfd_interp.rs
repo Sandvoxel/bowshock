@@ -1,4 +1,4 @@
-use super::plan::LIFT_ALPHAS;
+use crate::cfd_plan::LIFT_ALPHAS;
 use bowshock_model::{CfdLiftTable, CfdPoint, CfdQuality, CfdTable};
 use bowshock_sim::{AlphaPoint, DragBreakdown, MachPoint};
 
@@ -37,7 +37,7 @@ pub fn at(table: &CfdTable, mach: f64) -> CfdPoint {
 
 /// The table's drag at one condition: the solved zero-lift drag plus the build-up method's change of drag from `zero` (its
 /// drag at zero angle) to `now` (at the set angle), part by part. Without `zero` (zero angle) the table's drag stands.
-pub(super) fn blend(c: &CfdPoint, now: &DragBreakdown, zero: Option<&DragBreakdown>) -> DragBreakdown {
+pub(crate) fn blend(c: &CfdPoint, now: &DragBreakdown, zero: Option<&DragBreakdown>) -> DragBreakdown {
     let change = |n: f64, z: fn(&DragBreakdown) -> f64| zero.map_or(0.0, |zero| n - z(zero));
     let friction = c.friction + change(now.friction, |d| d.friction);
     let pressure = c.pressure + change(now.pressure, |d| d.pressure);
@@ -48,7 +48,7 @@ pub(super) fn blend(c: &CfdPoint, now: &DragBreakdown, zero: Option<&DragBreakdo
 }
 
 /// The drag parts at `mach`, linearly interpolated over a sweep of Mach points and held at its ends; `None` for an empty sweep.
-pub(super) fn drag_at(sweep: &[MachPoint], mach: f64) -> Option<DragBreakdown> {
+pub(crate) fn drag_at(sweep: &[MachPoint], mach: f64) -> Option<DragBreakdown> {
     let i = sweep.partition_point(|p| p.mach <= mach);
     let a = sweep.get(i.saturating_sub(1))?;
     let b = match sweep.get(i) {
@@ -70,7 +70,7 @@ pub(super) fn drag_at(sweep: &[MachPoint], mach: f64) -> Option<DragBreakdown> {
 
 /// The first node's point `first` carried down to `mach` by Extended's zero-angle trend, part by part: each part is scaled by
 /// its Extended drag at `mach` (`ext0_m`) over that at the first node (`ext0_lo`). A part Extended has no drag for there is held.
-pub(super) fn below(first: &CfdPoint, ext0_m: &DragBreakdown, ext0_lo: &DragBreakdown, mach: f64) -> CfdPoint {
+pub(crate) fn below(first: &CfdPoint, ext0_m: &DragBreakdown, ext0_lo: &DragBreakdown, mach: f64) -> CfdPoint {
     let scale = |part: f64, m: f64, lo: f64| {
         let s = part * m / lo;
         if lo.abs() < 1e-12 || !s.is_finite() {
@@ -152,7 +152,7 @@ pub struct ExtStab {
 /// The 3D solve's CN and CP at one Mach number: at 2°.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LiftAt {
-    pub(super) a2: (f64, f64),
+    pub a2: (f64, f64),
 }
 
 /// Whether the solve has what the plots need (a point at 2°).
@@ -161,7 +161,7 @@ pub fn lift_usable(lift: &CfdLiftTable) -> bool {
 }
 
 /// The (Mach, CN, CP) of the solve at one angle, ascending in Mach.
-pub(super) fn lift_series(lift: &CfdLiftTable, alpha_deg: f64) -> Vec<(f64, f64, f64)> {
+pub(crate) fn lift_series(lift: &CfdLiftTable, alpha_deg: f64) -> Vec<(f64, f64, f64)> {
     let mut v: Vec<_> = lift.points.iter().filter(|p| (p.alpha_deg - alpha_deg).abs() < 1e-6).map(|p| (p.mach, p.cn, p.x_cp)).collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     v
@@ -169,7 +169,7 @@ pub(super) fn lift_series(lift: &CfdLiftTable, alpha_deg: f64) -> Vec<(f64, f64,
 
 /// CN and CP of one angle's series at `mach`: linear in Mach between nodes, held above the last, and below the first the first
 /// node's CN scaled by Extended's `CNα` ratio and its CP shifted by Extended's CP difference.
-pub(super) fn lift_series_at(series: &[(f64, f64, f64)], mach: f64, ext: &dyn Fn(f64) -> Option<ExtStab>) -> Option<(f64, f64)> {
+pub(crate) fn lift_series_at(series: &[(f64, f64, f64)], mach: f64, ext: &dyn Fn(f64) -> Option<ExtStab>) -> Option<(f64, f64)> {
     let (first, last) = (*series.first()?, *series.last()?);
     if mach < first.0 - 1e-9 {
         let (m, n) = (ext(mach)?, ext(first.0)?);

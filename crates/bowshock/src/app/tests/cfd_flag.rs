@@ -2,7 +2,9 @@
 
 use super::*;
 #[cfg(feature = "cfd")]
-use crate::analyze::{Message as Analyze, Method};
+use crate::analyze::Message as Analyze;
+#[cfg(feature = "cfd")]
+use crate::app::aero::Method;
 use crate::app::Mode;
 
 fn analyze_app(cfd: bool) -> App {

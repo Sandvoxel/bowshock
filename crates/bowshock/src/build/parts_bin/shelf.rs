@@ -18,6 +18,7 @@
 //!   `Add to my library` (a `This rocket` tile the library lacks) and `Delete`, which on a `This rocket` tile is disabled with the
 //!   hint `Used 2 times` while instances use the assembly and on a `Library` tile deletes the file at once.
 
+use crate::build::{BuildCtx, BuildRef};
 use bowshock_model::{AssemblyDef, AssemblyId, FragmentKind};
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, stack, text, text_input, Space};
@@ -247,7 +248,7 @@ impl State {
     }
 
     /// A press on tile `id`: with a part in hand (clicking to place) the shelf drop; otherwise it waits to become a drag or a click.
-    pub fn press(&mut self, ctx: &mut Ctx, id: AssemblyId) {
+    pub fn press(&mut self, ctx: &mut BuildCtx<'_>, id: AssemblyId) {
         self.menu = None;
         self.rename = None;
         if ctx.drag.in_hand() {
@@ -260,7 +261,7 @@ impl State {
     }
 
     /// The cursor moved: a pressed tile that has gone more than `slop` px is carried off the shelf.
-    pub fn cursor_moved(&mut self, ctx: &mut Ctx, slop: f32) {
+    pub fn cursor_moved(&mut self, ctx: &mut BuildCtx<'_>, slop: f32) {
         let at = ctx.cursor;
         let started = self.press.as_ref().filter(|p| matches!((p.origin, at), (Some(o), Some(at)) if o.distance(at) > slop)).map(|p| p.id.clone());
         if let Some(id) = started {
@@ -271,7 +272,7 @@ impl State {
 
     /// The left button went up: a press that never became a drag is a click, which (clicking to place only) picks the instance up.
     /// Any menu closes: the release is one the menu did not take (but for the one that ends a press on a disabled entry).
-    pub fn released(&mut self, ctx: &mut Ctx) {
+    pub fn released(&mut self, ctx: &mut BuildCtx<'_>) {
         let kept = self.menu.as_mut().is_some_and(|m| std::mem::take(&mut m.keep));
         if !kept {
             self.menu = None;
@@ -310,7 +311,7 @@ impl State {
     /// Right click on tile `id` of section `side`: its menu opens at the cursor (window coordinates less the top bar: the bin is the
     /// window's left column). Nothing opens while a part is in hand. The library is looked at again first, so the menu says what is
     /// true now.
-    pub fn open_menu(&mut self, ctx: &mut Ctx, side: Side, id: AssemblyId) {
+    pub fn open_menu(&mut self, ctx: &mut BuildCtx<'_>, side: Side, id: AssemblyId) {
         ctx.library.refresh();
         if ctx.drag.in_hand() || def_of(ctx, side, &id).is_none() {
             return;
@@ -322,7 +323,7 @@ impl State {
     }
 
     /// Carries out a menu entry on the assembly the menu is open for.
-    pub fn menu_action(&mut self, ctx: &mut Ctx, action: MenuAction) -> Task<Action<Message>> {
+    pub fn menu_action(&mut self, ctx: &mut BuildCtx<'_>, action: MenuAction) -> Task<Action<Message>> {
         let Some((side, id)) = self.menu.as_ref().map(|m| (m.side, m.id.clone())) else {
             return Task::none();
         };
@@ -399,8 +400,8 @@ impl State {
     }
 
     /// Drops what refers to an assembly that is gone (undo, a new document, a file deleted), and the menu once a part is in hand.
-    pub fn sync(&mut self, ctx: &Ctx) {
-        let alive = |side: Side, id: &AssemblyId| def_of(ctx, side, id).is_some();
+    pub fn sync(&mut self, ctx: BuildRef<'_>) {
+        let alive = |side: Side, id: &AssemblyId| def_of(ctx.core, side, id).is_some();
         if self.menu.as_ref().is_some_and(|m| !alive(m.side, &m.id)) || ctx.drag.in_hand() {
             self.menu = None;
         }
@@ -418,14 +419,14 @@ impl State {
 
     /// The sections of the shelf. `This rocket` is the document's definitions (an assembly opened as a document holds none, and nothing
     /// can be put into it); the library's go under it, when this computer has a library.
-    fn sections<'a>(&'a self, ctx: &'a Ctx) -> Vec<Section<'a>> {
+    fn sections<'a>(&'a self, ctx: BuildRef<'a>) -> Vec<Section<'a>> {
         let mut sections = Vec::new();
         if ctx.assembly_doc.is_none() {
-            let tiles = ctx.doc.rocket().assemblies().iter().map(|def| self.tile(ctx, def, Side::Rocket)).collect();
+            let tiles = ctx.core.doc.rocket().assemblies().iter().map(|def| self.tile(ctx, def, Side::Rocket)).collect();
             sections.push(Section { title: "This rocket", tiles, empty: empty_text() });
         }
         if ctx.library.available() {
-            let tiles = ctx.library.entries().iter().map(|e| self.tile(ctx, &e.def, Side::Library)).collect();
+            let tiles = ctx.core.library.entries().iter().map(|e| self.tile(ctx, &e.def, Side::Library)).collect();
             sections.push(Section { title: "Library", tiles, empty: library_empty_text() });
         }
         if sections.is_empty() {
@@ -435,7 +436,7 @@ impl State {
     }
 
     /// The tile of `def` in section `side`.
-    fn tile<'a>(&'a self, ctx: &'a Ctx, def: &'a AssemblyDef, side: Side) -> Element<'a, Message> {
+    fn tile<'a>(&'a self, ctx: BuildRef<'a>, def: &'a AssemblyDef, side: Side) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
         let id = def.identity.clone();
         let used = assembly::used(rocket, &id);
@@ -469,7 +470,7 @@ impl State {
         let mut cells: Vec<Element<'a, Message>> = vec![rows::silhouette(rows::assembly_outline(def), 1.0), lines.boxed()];
         if side == Side::Rocket {
             let count = text(count_label(used)).font(MONO).size(TEXT_LABEL).style(if used == 0 { theme::faint } else { theme::muted });
-            cells.push(if assembly::update_for(ctx, &id).is_some() {
+            cells.push(if assembly::update_for(ctx.core, &id).is_some() {
                 column![update_mark(), count].spacing(2).align_x(iced::Right).boxed()
             } else {
                 count.boxed()
@@ -510,9 +511,9 @@ impl State {
 
     /// The shelf: a one-line `SAVED` head (chevron, how many it holds, `Update all` when two or more are out of date; the help for
     /// grouping is its tooltip) and, while `open`, the sections under it, wrapped in the drop target that reports the cursor over it.
-    pub fn view<'a>(&'a self, ctx: &'a Ctx, open: bool) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, ctx: BuildRef<'a>, open: bool) -> Element<'a, Message> {
         let open = open || self.engaged();
-        let count = self.count(ctx);
+        let count = self.count(ctx.core);
         let mut head_cells: Vec<Element<'a, Message>> = vec![chevron(open), label("SAVED"), Space::new().width(Fill).boxed()];
         if !open && count > 0 {
             head_cells.push(text(count.to_string()).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
@@ -523,7 +524,7 @@ impl State {
             .style(|t: &Theme, s| theme::ghost(t, s))
             .on_press(Message::ToggleShelf);
         let mut head = row![tip::hover(toggle.boxed(), empty_text())].align_y(Center);
-        if open && assembly::outdated(ctx).len() >= 2 {
+        if open && assembly::outdated(ctx.core).len() >= 2 {
             head = head.push(
                 container(Element::from(kit_button("Update all", Weight::Ghost).small().on_press(Message::UpdateAll))).padding([0.0, theme::PAD_PANEL]).boxed(),
             );
@@ -533,12 +534,12 @@ impl State {
             column_ = column_.push(self.body(ctx));
         }
         let area = mouse_area(column_).on_enter(Message::ShelfHover(true)).on_exit(Message::ShelfHover(false));
-        stack![area, probe(&ctx.shelf_bounds)].boxed()
+        stack![area, probe(&ctx.core.shelf_bounds)].boxed()
     }
 
     /// The sections of the open shelf (a bounded body that scrolls past about three tiles), or one faint line while nothing is saved.
-    fn body<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        if self.count(ctx) == 0 {
+    fn body<'a>(&'a self, ctx: BuildRef<'a>) -> Element<'a, Message> {
+        if self.count(ctx.core) == 0 {
             let line = if ctx.assembly_doc.is_some() { "An assembly cannot hold other assemblies." } else { "Nothing saved yet" };
             return container(text(line).size(TEXT_LABEL).style(theme::faint)).padding([SPACE_1, theme::PAD_PANEL]).width(Fill).boxed();
         }
@@ -564,9 +565,9 @@ impl State {
 
     /// The tile menu as a window-sized layer (a backdrop that closes it, and the card beside the shelf, level with the click and kept
     /// inside the window), if one is open. The app draws it above the whole page, like the part menu.
-    pub fn menu_layer<'a>(&self, ctx: &Ctx) -> Option<Element<'a, Message>> {
-        let menu = self.menu.as_ref().filter(|m| def_of(ctx, m.side, &m.id).is_some() && !ctx.drag.in_hand())?;
-        let update = menu.side == Side::Rocket && assembly::update_for(ctx, &menu.id).is_some();
+    pub fn menu_layer<'a>(&self, ctx: BuildRef<'_>) -> Option<Element<'a, Message>> {
+        let menu = self.menu.as_ref().filter(|m| def_of(ctx.core, m.side, &m.id).is_some() && !ctx.drag.in_hand())?;
+        let update = menu.side == Side::Rocket && assembly::update_for(ctx.core, &menu.id).is_some();
         let add = menu.side == Side::Rocket && ctx.library.available() && ctx.library.def(&menu.id).is_none();
         let rows = menu_rows(menu.side, assembly::used(ctx.doc.rocket(), &menu.id), update, add);
         let height = rows.iter().map(MenuRow::height).sum::<f32>() + 2.0;

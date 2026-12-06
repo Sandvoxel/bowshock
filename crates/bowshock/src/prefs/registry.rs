@@ -1,7 +1,7 @@
 //! The registry of Preferences: one entry per setting (its page, label, keywords and what draws it). A page is its entries in order;
 //! the search box lists the entries that match, under their page names, drawn by the same code, so a setting has one definition.
 
-use super::Section;
+use super::PrefsSection;
 use crate::app::checks::{Group, Id};
 use crate::app::Ctx;
 
@@ -25,37 +25,37 @@ pub(super) enum Body {
 /// One setting.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Entry {
-    pub section: Section,
+    pub section: PrefsSection,
     pub label: &'static str,
     /// Other words that find it (lower case).
     pub keywords: &'static [&'static str],
     pub body: Body,
 }
 
-const fn entry(section: Section, label: &'static str, keywords: &'static [&'static str], body: Body) -> Entry {
+const fn entry(section: PrefsSection, label: &'static str, keywords: &'static [&'static str], body: Body) -> Entry {
     Entry { section, label, keywords, body }
 }
 
 /// The setting entries of the settings that are not a check, in page order.
 const FIXED: &[Entry] = &[
-    entry(Section::Appearance, "Theme", &["dark", "light", "appearance", "colour", "color", "mode"], Body::Theme),
-    entry(Section::Appearance, "Maps", &["satellite", "imagery", "terrain", "hills", "elevation", "download", "offline"], Body::Maps),
-    entry(Section::Editor, "Placing parts", &["drag", "drop", "click", "place", "carry", "build"], Body::Placing),
-    entry(Section::Units, "Unit set", &["metric", "imperial", "mm", "inch", "si", "system", "custom"], Body::UnitSet),
+    entry(PrefsSection::Appearance, "Theme", &["dark", "light", "appearance", "colour", "color", "mode"], Body::Theme),
+    entry(PrefsSection::Appearance, "Maps", &["satellite", "imagery", "terrain", "hills", "elevation", "download", "offline"], Body::Maps),
+    entry(PrefsSection::Editor, "Placing parts", &["drag", "drop", "click", "place", "carry", "build"], Body::Placing),
+    entry(PrefsSection::Units, "Unit set", &["metric", "imperial", "mm", "inch", "si", "system", "custom"], Body::UnitSet),
     entry(
-        Section::Units,
+        PrefsSection::Units,
         "Per-quantity units",
         &["length", "mass", "velocity", "speed", "pressure", "force", "inches", "kilograms", "mm", "g", "ft"],
         Body::PerQuantity,
     ),
     entry(
-        Section::Storage,
+        PrefsSection::Storage,
         "Files and caches",
         &["storage", "cache", "motors", "folder", "clear", "gpu", "disk", "settings", "delete", "space"],
         Body::Storage,
     ),
     #[cfg(feature = "cfd")]
-    entry(Section::Compute, "Where solves run", &["compute", "gpu", "cpu", "solver", "machine", "remote", "share", "cfd", "device"], Body::Compute),
+    entry(PrefsSection::Compute, "Where solves run", &["compute", "gpu", "cpu", "solver", "machine", "remote", "share", "cfd", "device"], Body::Compute),
 ];
 
 /// Words that find a check, by the group of its page.
@@ -70,16 +70,16 @@ fn check_keywords(id: Id) -> &'static [&'static str] {
 /// Every entry of this build, in page order.
 pub(super) fn all() -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
-    for section in Section::ALL {
+    for section in PrefsSection::ALL {
         for e in FIXED.iter().filter(|e| e.section == section) {
             out.push(*e);
         }
-        if section == Section::Checks {
-            out.extend(Id::ALL.into_iter().map(|id| entry(Section::Checks, id.label(), check_keywords(id), Body::Check(id))));
+        if section == PrefsSection::Checks {
+            out.extend(Id::ALL.into_iter().map(|id| entry(PrefsSection::Checks, id.label(), check_keywords(id), Body::Check(id))));
         }
         #[cfg(feature = "cfd")]
-        if section == Section::Experimental {
-            out.push(entry(Section::Experimental, "CFD", &["experimental", "solver", "feature", "flow", "table"], Body::Cfd));
+        if section == PrefsSection::Experimental {
+            out.push(entry(PrefsSection::Experimental, "CFD", &["experimental", "solver", "feature", "flow", "table"], Body::Cfd));
         }
     }
     out

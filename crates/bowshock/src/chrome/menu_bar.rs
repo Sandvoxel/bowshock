@@ -8,6 +8,7 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space, Stac
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
 use super::Message;
+use crate::app::menu::{ExportKind, TopMenu};
 use crate::app::{Ctx, Mode, Request, Selection};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
@@ -38,31 +39,9 @@ const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
 /// Shift's glyph in a hint.
 const SHIFT: &str = if cfg!(target_os = "macos") { "⇧" } else { "Shift+" };
 
-/// The menus of the bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TopMenu {
-    File,
-    Edit,
-    View,
-}
-
-impl TopMenu {
-    /// The menus in bar order.
-    pub const ALL: [TopMenu; 3] = [TopMenu::File, TopMenu::Edit, TopMenu::View];
-
-    /// The label in the bar.
-    pub fn label(self) -> &'static str {
-        match self {
-            TopMenu::File => "File",
-            TopMenu::Edit => "Edit",
-            TopMenu::View => "View",
-        }
-    }
-
-    /// Left edge of this menu's label, and of its panel.
-    fn x(self) -> f32 {
-        LABELS_X + Self::ALL.iter().position(|m| *m == self).unwrap_or(0) as f32 * LABEL_W
-    }
+/// Left edge of the label of `menu`, and of its panel.
+fn menu_x(menu: TopMenu) -> f32 {
+    LABELS_X + TopMenu::ALL.iter().position(|m| *m == menu).unwrap_or(0) as f32 * LABEL_W
 }
 
 /// One selectable row.
@@ -109,7 +88,6 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
 }
 
 fn file_rows(ctx: &Ctx) -> Vec<Row> {
-    use crate::export::Kind;
     let mut rows = vec![
         item("New", format!("{MOD}N"), Message::Request(Request::New)),
         item("Open…", format!("{MOD}O"), Message::Request(Request::Open)),
@@ -120,8 +98,8 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         Row::Separator,
         item("Import OpenRocket (.ork)…", "", Message::Request(Request::ImportOrk)),
         item("Import assemblies…", "", Message::Request(Request::ImportPick)),
-        item("Export 3D model…", "", Message::Request(Request::ExportOpen(Kind::Model))),
-        item("Export image…", "", Message::Request(Request::ExportOpen(Kind::Image))),
+        item("Export 3D model…", "", Message::Request(Request::ExportOpen(ExportKind::Model))),
+        item("Export image…", "", Message::Request(Request::ExportOpen(ExportKind::Image))),
         item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
         Row::Separator,
         Row::Section("RECENT"),
@@ -147,8 +125,8 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
         item("Rename", "F2", Message::Request(Request::Rename)),
         item_if(deletable, "Delete", "", Message::Request(Request::Delete)),
         Row::Separator,
-        item_if(crate::app::assembly::can_group(ctx), "Group", format!("{MOD}G"), Message::Request(Request::Group)),
-        item_if(crate::app::assembly::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Request(Request::Ungroup)),
+        item_if(crate::app::selection_set::can_group(ctx), "Group", format!("{MOD}G"), Message::Request(Request::Group)),
+        item_if(crate::app::selection_set::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Request(Request::Ungroup)),
         Row::Separator,
         item("Preferences…", format!("{MOD},"), Message::Request(Request::PrefsShow)),
     ]
@@ -204,7 +182,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
     }
     let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
     let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
-    let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu.x(), ..Padding::ZERO });
+    let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu_x(menu), ..Padding::ZERO });
     let bar = container(label_row(Some(menu), true)).width(Fill).height(TOPBAR_H).padding(Padding { left: LABELS_X, ..Padding::ZERO }).align_y(Center);
     Some(Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed())
 }
@@ -293,8 +271,8 @@ mod tests {
         assert!(matches!(message(&rows, "Save as…"), Some(Message::Request(Request::SaveAs))));
         assert!(matches!(message(&rows, "Import OpenRocket (.ork)…"), Some(Message::Request(Request::ImportOrk))));
         assert!(matches!(message(&rows, "Import assemblies…"), Some(Message::Request(Request::ImportPick))));
-        assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Request(Request::ExportOpen(crate::export::Kind::Model)))));
-        assert!(matches!(message(&rows, "Export image…"), Some(Message::Request(Request::ExportOpen(crate::export::Kind::Image)))));
+        assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Request(Request::ExportOpen(ExportKind::Model)))));
+        assert!(matches!(message(&rows, "Export image…"), Some(Message::Request(Request::ExportOpen(ExportKind::Image)))));
         assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Request(Request::PrintOpen))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));

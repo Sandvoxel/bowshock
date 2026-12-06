@@ -11,7 +11,8 @@ use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::joint_load::{joint_loads, JointReport};
 use bowshock_sim::FlightResult;
 
-use super::flight::{MotorChoice, Run};
+use super::flight::Run;
+use crate::app::flight::MotorChoice;
 use crate::app::Ctx;
 
 /// How many runs' loads are kept: the flights on the screen, with room for the compared ones.

@@ -27,7 +27,7 @@ impl Fx {
     }
 
     fn send(&mut self, message: Message) {
-        let _ = self.state.update(message, self.app.ctx_mut());
+        let _ = self.state.update(message, &mut self.app.build_ctx());
         self.app.sync();
     }
 

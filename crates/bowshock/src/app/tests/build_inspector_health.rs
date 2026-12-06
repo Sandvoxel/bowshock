@@ -1,6 +1,7 @@
 //! The inspector's health chips against a real app.
 
 mod tests {
+    use crate::app::health::*;
     use crate::build::inspector::health::*;
     use bowshock_model::{InternalKind, PartId, Rocket};
     use bowshock_ui::widgets::chip::Severity;
@@ -30,10 +31,10 @@ mod tests {
         assert_eq!(check.severity, Severity::Err, "{}", check.text);
         assert!(check.text.starts_with("Flutters at") && check.text.contains("thick for 1.25×"), "{}", check.text);
         // The Analyze screen's number is the same: one fin group, one margin.
-        let (jobs, _) = crate::analyze::compute::jobs(rocket, ctx.physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
-        let out = crate::analyze::compute::compute(&crate::analyze::compute::Request {
-            analysis: crate::analyze::Analysis::Flutter,
-            method: crate::analyze::Method::Extended,
+        let (jobs, _) = crate::app::aero::jobs(rocket, ctx.physics.motors(), bowshock_sim::from_model::Phase::Full).unwrap();
+        let out = crate::app::aero::compute(&crate::app::aero::Request {
+            analysis: crate::app::aero::Analysis::Flutter,
+            method: crate::app::aero::Method::Extended,
             conditions: Default::default(),
             jobs,
             bands: Default::default(),
@@ -42,7 +43,7 @@ mod tests {
             #[cfg(feature = "cfd")]
             drag_tables: Vec::new(),
         });
-        let crate::analyze::compute::Data::Flutter(Some(on_screen)) = &out.runs[0].data else { panic!("the example has fins") };
+        let crate::app::aero::Data::Flutter(Some(on_screen)) = &out.runs[0].data else { panic!("the example has fins") };
         assert_eq!(on_screen.min_margin(), flight.flutter.as_ref().unwrap().min_margin());
         // The fix the message names works: fins 5 mm thick.
         let mut thicker = rocket.clone();
@@ -127,6 +128,7 @@ mod tests {
 
 mod delay_tests {
     use crate::app::checks::{Checks, Id};
+    use crate::app::health::*;
     use crate::build::inspector::health::*;
     use bowshock_sim::from_model::Warning;
     use bowshock_ui::widgets::chip::Severity;

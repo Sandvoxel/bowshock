@@ -3,7 +3,7 @@ use super::*;
 /// Opening another menu while one is open switches to it instead of closing.
 #[test]
 fn opening_another_menu_switches_to_it() {
-    use crate::chrome::TopMenu;
+    use crate::app::menu::TopMenu;
     let (mut app, _) = app();
     app.update(Message::Menu(Some(TopMenu::File)));
     assert_eq!(app.ctx.menu, Some(TopMenu::File));
@@ -17,7 +17,7 @@ fn opening_another_menu_switches_to_it() {
 #[test]
 fn hovering_the_parts_bin_keeps_the_menu_open() {
     let (mut app, _) = app();
-    app.update(Message::Menu(Some(crate::chrome::TopMenu::File)));
+    app.update(Message::Menu(Some(crate::app::menu::TopMenu::File)));
     assert!(app.ctx.menu.is_some());
     let row = parts_bin::RowId::new(parts_bin::Category::Fins, 0);
     app.update(Message::PartsBin(parts_bin::Message::Hover(true)));
@@ -33,7 +33,7 @@ fn hovering_the_parts_bin_keeps_the_menu_open() {
 #[test]
 fn worker_news_keeps_the_menus_open() {
     let (mut app, _) = app();
-    app.update(Message::Menu(Some(crate::chrome::TopMenu::File)));
+    app.update(Message::Menu(Some(crate::app::menu::TopMenu::File)));
     #[cfg(feature = "cfd")]
     app.update(Message::Analyze(crate::analyze::Message::Cfd(0, crate::analyze::cfd::Event::Machines(Vec::new()))));
     app.update(Message::MotorsFetched(0, Vec::new()));
