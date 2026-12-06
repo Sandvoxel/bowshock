@@ -278,7 +278,7 @@ fn the_compute_setting_goes_with_the_solve_and_a_failed_connect_shows_on_the_scr
     assert_eq!(t.machines()[0].state, MachineState::Connecting("Building the worker: Compiling bowshock-cfd v0.1.0 (31/118)".to_string()));
     assert!(solve_view::compact(app.analyze()).len() > 1);
     // A connect that fails is the solve's error: no table, the text on the screen, no CPU fallback.
-    let why = crate::analyze::cfd::remote::error_text(
+    let why = crate::app::cfd_remote::error_text(
         "nobody@invalid.invalid",
         &bowshock_remote::RemoteError::Ssh("Could not resolve hostname invalid.invalid".to_string()),
     );

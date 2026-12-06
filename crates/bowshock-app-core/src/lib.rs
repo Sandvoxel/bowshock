@@ -8,6 +8,8 @@ pub mod cfd_interp;
 #[cfg(feature = "cfd")]
 pub mod cfd_plan;
 #[cfg(feature = "cfd")]
+pub mod cfd_remote;
+#[cfg(feature = "cfd")]
 pub mod cfd_wording;
 pub mod checks;
 pub mod ctx;

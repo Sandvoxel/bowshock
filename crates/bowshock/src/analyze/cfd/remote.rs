@@ -14,7 +14,9 @@ use bowshock_core as solver;
 use std::ops::ControlFlow;
 
 #[cfg(feature = "cfd")]
-use bowshock_remote::{DeviceInfo, Remote, RemoteError, RemoteHost, SetupStatus};
+use crate::app::cfd_remote::{device_label, error_text, status_text};
+#[cfg(feature = "cfd")]
+use bowshock_remote::{Remote, RemoteError, RemoteHost, SetupStatus};
 
 /// How a run through a [`Session`] failed.
 pub(super) enum Failed {
@@ -45,44 +47,6 @@ pub(super) struct Session {
     pub label: String,
 }
 
-/// `<gpu> on <host>`.
-#[cfg(feature = "cfd")]
-pub fn device_label(device: &DeviceInfo) -> String {
-    format!("{} on {}", device.gpu.as_deref().unwrap_or("no GPU"), device.host)
-}
-
-/// The set-up step as a line of text for the screen.
-#[cfg(feature = "cfd")]
-pub fn status_text(status: &SetupStatus) -> String {
-    match status {
-        SetupStatus::Connecting => "Connecting".to_string(),
-        SetupStatus::Checking => "Checking the remote worker".to_string(),
-        SetupStatus::Uploading { bytes } => format!("Uploading the worker ({:.1} MB)", *bytes as f64 / 1e6),
-        SetupStatus::Building { line } => {
-            let line = line.trim();
-            if line.is_empty() {
-                "Building the worker on the remote".to_string()
-            } else {
-                format!("Building the worker: {line}")
-            }
-        }
-        SetupStatus::Probing => "Looking for the GPU".to_string(),
-        SetupStatus::Ready(device) => format!("Ready: {}", device_label(device)),
-    }
-}
-
-/// An error of the remote as one line for the screen, with `target` named.
-#[cfg(feature = "cfd")]
-pub fn error_text(target: &str, error: &RemoteError) -> String {
-    let what = match error {
-        RemoteError::Ssh(e) => format!("could not connect over SSH: {}", e.trim()),
-        RemoteError::Setup(e) => format!("could not set up the worker: {}", e.trim()),
-        RemoteError::NoGpu(e) => format!("no usable GPU: {}", e.trim()),
-        RemoteError::Protocol(e) => format!("the worker misbehaved: {}", e.trim()),
-        RemoteError::Solver(e) => e.to_string(),
-    };
-    format!("Remote GPU {target}: {what}")
-}
 
 /// Opens the session of machine `index`, called `name`, at `host`: sends [`Event::Machine`] for each step of the set-up and once
 /// connected. Blocks (the first connection to a computer that has no worker builds one, minutes).
@@ -138,22 +102,3 @@ impl Session {
     }
 }
 
-/// What a connection test reports.
-#[cfg(feature = "cfd")]
-#[derive(Debug, Clone)]
-pub enum Probe {
-    /// A set-up step.
-    Status(String),
-    /// The end: `NVIDIA GeForce RTX 3090 on omarchy`, or why not.
-    Done(Result<String, String>),
-}
-
-/// Tests the connection to `host`, called `name` (provisioning the worker if need be): blocking; `report` gets each step.
-#[cfg(feature = "cfd")]
-pub fn test(host: &Host, name: &str, report: impl Fn(Probe)) -> Probe {
-    Probe::Done(
-        bowshock_remote::test_connection(&RemoteHost { target: host.target.clone(), port: host.port }, &|s| report(Probe::Status(status_text(&s))))
-            .map(|device| device_label(&device))
-            .map_err(|e| error_text(name, &e)),
-    )
-}

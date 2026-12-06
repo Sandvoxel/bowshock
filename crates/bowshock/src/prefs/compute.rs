@@ -14,7 +14,7 @@ use iced::widget::{column, container, row, text, text_input};
 use iced::{Element, Fill, Task, Widget};
 
 use super::{card, group, setting};
-use crate::analyze::cfd::remote::{self, Probe};
+use crate::app::cfd_remote::{self as remote, Probe};
 use crate::app::settings::{Machine, MachineRef, Mode};
 use crate::app::worker::{self, StreamHandle};
 use crate::app::Ctx;
