@@ -27,7 +27,7 @@ use crate::build::BuildCtx;
 
 use bowshock_model::{AssemblyDef, AssemblyError, AssemblyId, FragmentKind, InstanceId, InstanceUpdate, PartId, Rocket};
 
-use super::{drag, library, Ctx};
+use crate::app::{drag, library, Ctx};
 use std::path::PathBuf;
 
 /// The name a new group gets: `Assembly 1`, or the next number no definition of the document has.

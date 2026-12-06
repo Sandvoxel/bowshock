@@ -47,7 +47,7 @@ use bowshock_app_core::live;
 use bowshock_ui::ui;
 use super::{App, KeyPress, Message, Pending, Selection};
 use crate::build::{inspector, parts_bin};
-use crate::chrome;
+use bowshock_chrome::chrome;
 use bowshock_ui::units::UnitSystem;
 use crate::viewport::manipulate::Edit;
 use crate::viewport::pick::{Pick, SurfaceTarget};

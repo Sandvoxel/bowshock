@@ -9,9 +9,9 @@ use iced::{Background, Center, Element, Fill, Theme, Widget};
 
 use super::quick::Quick;
 use super::{coarse, fine, number, rail_speed, symbol, Choice, Message, Picker, MAX_PINS};
-use crate::app::checks::Id;
+use bowshock_app_core::checks::Id;
 use bowshock_ui::ui::label;
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::Quantity;
@@ -226,11 +226,11 @@ fn ballast<'a>(p: &Picker, ctx: &Ctx) -> Option<Element<'a, Message>> {
 }
 
 /// One line of the spec table: a label, its unit and a cell per motor.
-pub(crate) struct Spec {
-    pub(crate) name: &'static str,
+pub struct Spec {
+    pub name: &'static str,
     /// The unit shown with the label when several motors share a row (a single motor's cell carries its own).
     pub(super) unit: String,
-    pub(crate) cells: Vec<String>,
+    pub cells: Vec<String>,
 }
 
 /// The cell of one motor's quick flight: `f` of the answer, `…` while it is on its way and `—` when there is none.
@@ -244,7 +244,7 @@ fn quick_cell(answer: Option<Option<Quick>>, f: impl Fn(Quick) -> String) -> Str
 
 /// The spec lines of `motors`. With one motor the cells carry their units and the lines are what is known about it; with several
 /// the units move to the labels and the quick flights' numbers join the table.
-pub(crate) fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
+pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
     let db = &ctx.physics.motors().motors;
     let units = ctx.units;
     let several = motors.len() > 1;

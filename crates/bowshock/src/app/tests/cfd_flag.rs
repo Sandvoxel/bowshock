@@ -41,7 +41,7 @@ fn switching_cfd_off_takes_the_screen_back_to_the_method_before_it() {
     app.update(Message::Analyze(Analyze::Method(Method::CfdTable)));
     assert_eq!(app.analyze().method, Method::CfdTable);
     app.update(Message::Analyze(Analyze::CompareWith(Method::Extended)));
-    app.update(Message::Prefs(crate::prefs::Message::Cfd(false)));
+    app.update(Message::Prefs(bowshock_chrome::prefs::Message::Cfd(false)));
     app.update(Message::Analyze(Analyze::Ignore));
     assert_eq!(app.analyze().method, Method::Barrowman);
     assert!(app.analyze().cfd.solving.is_none());

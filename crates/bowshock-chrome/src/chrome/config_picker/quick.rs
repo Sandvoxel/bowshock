@@ -25,7 +25,7 @@ const CACHE_LIMIT: usize = 4000;
 /// mounts.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Key {
-    /// [`Document::revision`](crate::app::document::Document::revision) the rocket was at.
+    /// [`Document::revision`](bowshock_app_core::document::Document::revision) the rocket was at.
     pub revision: u64,
     /// The motor mount the candidate flew in.
     pub mount: PartId,

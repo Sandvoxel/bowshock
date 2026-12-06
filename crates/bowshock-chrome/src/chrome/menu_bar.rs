@@ -8,8 +8,8 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space, Stac
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
 use super::Message;
-use crate::app::menu::{ExportKind, TopMenu};
-use crate::app::{Ctx, Mode, Request, Selection};
+use bowshock_app_core::menu::{ExportKind, TopMenu};
+use bowshock_app_core::{Ctx, Mode, Request, Selection};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
@@ -30,7 +30,7 @@ const LABELS_X: f32 = BAR_PAD + LOGO_W + BAR_SPACING + RULE_W + BAR_SPACING;
 /// Width of a menu panel.
 const MENU_W: f32 = 300.0;
 /// Height of a menu row.
-const ROW_H: f32 = 26.0;
+pub const ROW_H: f32 = 26.0;
 /// The leading gutter of a menu that holds check marks.
 const GUTTER_W: f32 = 18.0;
 
@@ -125,8 +125,8 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
         item("Rename", "F2", Message::Request(Request::Rename)),
         item_if(deletable, "Delete", "", Message::Request(Request::Delete)),
         Row::Separator,
-        item_if(crate::app::selection_set::can_group(ctx), "Group", format!("{MOD}G"), Message::Request(Request::Group)),
-        item_if(crate::app::selection_set::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Request(Request::Ungroup)),
+        item_if(bowshock_app_core::selection_set::can_group(ctx), "Group", format!("{MOD}G"), Message::Request(Request::Group)),
+        item_if(bowshock_app_core::selection_set::can_ungroup(ctx), "Ungroup", format!("{SHIFT}{MOD}G"), Message::Request(Request::Ungroup)),
         Row::Separator,
         item("Preferences…", format!("{MOD},"), Message::Request(Request::PrefsShow)),
     ]

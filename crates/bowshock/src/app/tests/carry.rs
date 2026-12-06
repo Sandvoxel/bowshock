@@ -286,7 +286,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
     let rocket_before = app.ctx.doc.rocket().clone();
 
     let mixed = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
-    app.update(Message::Prefs(crate::prefs::Message::Units(mixed)));
+    app.update(Message::Prefs(bowshock_chrome::prefs::Message::Units(mixed)));
     assert_eq!(app.ctx.units.label(), "in · kg · s");
     // Lengths read in inches and masses in kilograms through the same set.
     assert_eq!(ui::with_unit(0.0762, Quantity::Length, app.ctx.units), "3.00 in");
@@ -297,7 +297,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
 
     // A preset replaces it, and so does a project-wide chip choice (cleared when the set changes).
     bowshock_ui::units::set_unit_override(Quantity::Length, &Quantity::Length.units()[4]);
-    app.update(Message::Prefs(crate::prefs::Message::Units(UnitSystem::M_KG_S)));
+    app.update(Message::Prefs(bowshock_chrome::prefs::Message::Units(UnitSystem::M_KG_S)));
     assert_eq!(Quantity::Length.unit_for(app.ctx.units).symbol, "m");
     assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::M_KG_S);
     let _ = std::fs::remove_file(&file);

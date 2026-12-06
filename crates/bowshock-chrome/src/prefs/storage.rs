@@ -11,7 +11,7 @@ use iced::widget::{column, container, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
 use super::{card, Message as PrefsMessage};
-use crate::app::{worker, Action, Ctx};
+use bowshock_app_core::{worker, Action, Ctx};
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::widgets::button::{button, Weight};

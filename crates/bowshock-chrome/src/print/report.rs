@@ -13,9 +13,9 @@ use bowshock_sim::Summary;
 
 use super::pdf::{Page, PageSize, Pdf};
 use super::templates::MARGIN;
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
-use crate::app::flight::{prepare_rocket, Spec};
+use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Row height of a table, mm.
@@ -469,7 +469,7 @@ mod tests {
     use super::*;
 
     fn example() -> Rocket {
-        Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
+        Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
     }
 
     #[test]

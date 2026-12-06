@@ -8,7 +8,7 @@ use crate::app::checks::Id;
 use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
 use crate::app::menu::PrefsSection;
-use crate::prefs::Message as Prefs;
+use bowshock_chrome::prefs::Message as Prefs;
 #[cfg(feature = "cfd")]
 use bowshock_ui::units::Family;
 
@@ -136,7 +136,7 @@ fn placing_parts_is_set_in_the_editor_section_and_kept() {
     assert!(Settings::load(Some(&file)).click_to_place, "Click to place is in the settings file");
     app.update(Message::Prefs(Prefs::Placing(false)));
     assert!(!app.ctx().click_to_place && !Settings::load(Some(&file)).click_to_place);
-    assert_eq!(crate::prefs::editor::PLACING_NOTE, "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.");
+    assert_eq!(bowshock_chrome::prefs::editor::PLACING_NOTE, "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.");
     let _ = std::fs::remove_file(&file);
 }
 

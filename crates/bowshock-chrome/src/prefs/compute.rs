@@ -14,10 +14,10 @@ use iced::widget::{column, container, row, text, text_input};
 use iced::{Element, Fill, Task, Widget};
 
 use super::{card, group, setting};
-use crate::app::cfd_remote::{self as remote, Probe};
-use crate::app::settings::{Machine, MachineRef, Mode};
-use crate::app::worker::{self, StreamHandle};
-use crate::app::Ctx;
+use bowshock_app_core::cfd_remote::{self as remote, Probe};
+use bowshock_app_core::settings::{Machine, MachineRef, Mode};
+use bowshock_app_core::worker::{self, StreamHandle};
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::widgets::button::{button as push, Weight};
@@ -83,8 +83,8 @@ pub enum ComputeMessage {
 pub struct ComputeState {
     /// The text of the Add machine field.
     pub add_text: String,
-    pub(crate) tests: BTreeMap<String, Test>,
-    pub(crate) runs: BTreeMap<String, (u64, StreamHandle)>,
+    pub tests: BTreeMap<String, Test>,
+    pub runs: BTreeMap<String, (u64, StreamHandle)>,
     serial: u64,
 }
 

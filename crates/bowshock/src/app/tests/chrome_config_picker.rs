@@ -9,7 +9,7 @@ use iced::keyboard::{key::Named, Key, Modifiers};
 
 use crate::app::physics::MotorOrigin;
 use crate::app::{App, Ctx};
-use crate::chrome::config_picker::{
+use bowshock_chrome::chrome::config_picker::{
     default_filter, detail, quick, Effect, Message, Outcome, Picker, Remote, FEW_LOCAL, MAX_PINS, MAX_ROWS, QUICK_BATCH, QUICK_PENDING, ROW_H,
 };
 

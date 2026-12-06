@@ -362,6 +362,7 @@ name = "bowshock"
 version = "0.1.0"
 dependencies = [
  "bowshock-app-core",
+ "bowshock-chrome",
  "bowshock-core",
  "bowshock-model",
  "bowshock-motors",
@@ -421,6 +422,18 @@ version = "0.1.0"
 dependencies = [
  "luma",
  "rayon",
+]
+
+[[package]]
+name = "bowshock-chrome"
+version = "0.1.0"
+dependencies = [
+ "bowshock-app-core",
+ "bowshock-model",
+ "bowshock-motors",
+ "bowshock-sim",
+ "bowshock-ui",
+ "iced",
 ]
 
 [[package]]

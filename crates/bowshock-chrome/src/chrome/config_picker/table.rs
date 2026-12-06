@@ -11,9 +11,9 @@ use iced::{Background, Center, Element, Fill, Length, Theme, Widget};
 use super::{
     coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID,
 };
-use crate::app::checks::Id;
-use crate::app::physics::MotorOrigin;
-use crate::app::Ctx;
+use bowshock_app_core::checks::Id;
+use bowshock_app_core::physics::MotorOrigin;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::units::Quantity;

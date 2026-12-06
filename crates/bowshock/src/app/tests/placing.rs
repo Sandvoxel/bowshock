@@ -219,7 +219,7 @@ fn a_part_in_hand_is_put_back_by_leaving_build_and_by_switching_the_setting() {
     assert!(app.drag.axial.is_none() && app.ctx.doc.rocket() == &before && !app.ctx.doc.dragging());
     app.update(Message::Mode(Mode::Build));
     tube_row(&mut app);
-    app.update(Message::Prefs(crate::prefs::Message::Placing(false)));
+    app.update(Message::Prefs(bowshock_chrome::prefs::Message::Placing(false)));
     assert!(app.drag.axial.is_none() && !app.ctx.doc.dragging());
 }
 

@@ -8,14 +8,11 @@
 mod analyze;
 mod app;
 mod build;
-mod chrome;
 mod drive;
 mod export;
 mod gallery;
 mod platform;
 mod plot_demo;
-mod prefs;
-mod print;
 mod simulate;
 mod viewport;
 

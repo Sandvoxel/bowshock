@@ -13,7 +13,7 @@ use iced::widget::{button, container, row, stack, text, tooltip, Space};
 use iced::{Center, Element, Fill, Widget};
 
 use super::{Message, State};
-use crate::app::{Ctx, Mode, Request};
+use bowshock_app_core::{Ctx, Mode, Request};
 use bowshock_ui::ui;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TEXT_LABEL};
@@ -130,7 +130,7 @@ fn stability_tip(ctx: &Ctx, b: &Balance) -> Tip {
 /// The error and warning chips with the width each needs (they never wrap), then the neutral chip of an OpenRocket import's notes.
 /// Hovering a chip lists its issues; pressing it selects the first cause that has a part (the screen goes to Build for it). A
 /// rocket with no parts has no issue to show: the empty screens say what to do, and the strip does not call a new rocket an error.
-pub(crate) fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
+pub fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
     let width_of = |label: &str| 36.0 + label.chars().count() as f32 * 6.8;
     let mut out: Vec<(f32, Element<'a, Message>)> = Vec::new();
     if !ctx.doc.rocket().parts().is_empty() && ctx.physics.worst() != Level::Ok {

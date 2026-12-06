@@ -20,7 +20,7 @@ pub use bowshock_app_core::{
     aero, checks, ctx, dialogs, document, env, files_name, flash, flight, flutter, health, library, menu, overlay, physics, recent, refs, request,
     selection_set, settings, symmetry, worker,
 };
-pub use bowshock_app_core::{Action, Ctx, Mode, Request, RunLine, RunReport, RunSummary, Selection};
+pub use bowshock_app_core::{Action, Ctx, Mode, Request, RunLine, RunSummary, Selection};
 pub use message::{KeyPress, Message};
 
 use bowshock_model::PartId;
@@ -28,10 +28,11 @@ use iced::widget::{column, mouse_area};
 use iced::{keyboard, mouse, Element, Task, Theme, Widget};
 
 use crate::build::{self, inspector, lanes, parts_bin, BuildCtx, BuildRef};
-use crate::chrome;
+use bowshock_chrome::chrome;
 use bowshock_ui::theme;
 use crate::viewport;
-use crate::{analyze, export, prefs, print, simulate};
+use crate::{analyze, export, simulate};
+use bowshock_chrome::{prefs, print};
 use route::part_ids;
 
 /// The application state.

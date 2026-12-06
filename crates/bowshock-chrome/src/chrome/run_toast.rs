@@ -8,7 +8,7 @@ use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{Center, Element, Fill, Padding, Widget};
 
 use super::Message;
-use crate::app::{Ctx, Mode, Request, RunLine, RunReport};
+use bowshock_app_core::{Ctx, Mode, Request, RunLine, RunReport};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TOPBAR_H};
 use bowshock_ui::units::{self, Quantity};
@@ -18,7 +18,7 @@ use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 /// Width of the panel.
 const TOAST_W: f32 = 320.0;
 /// Flights listed before `+N more`.
-const MAX_ROWS: usize = 4;
+pub const MAX_ROWS: usize = 4;
 /// The mono size of a flight's numbers.
 const STATS_SIZE: f32 = 11.5;
 

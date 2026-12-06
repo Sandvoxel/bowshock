@@ -14,7 +14,7 @@ mod appearance;
 mod checks;
 #[cfg(feature = "cfd")]
 pub mod compute;
-pub(crate) mod editor;
+pub mod editor;
 #[cfg(feature = "cfd")]
 mod experimental;
 mod nav;
@@ -25,11 +25,11 @@ mod units;
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Background, Element, Fill, Task, Theme, Widget};
 
-use crate::app::checks::Id;
-use crate::app::menu::PrefsSection;
+use bowshock_app_core::checks::Id;
+use bowshock_app_core::menu::PrefsSection;
 #[cfg(feature = "cfd")]
-use crate::app::settings::LocalSolver;
-use crate::app::{self, Action, Ctx, Request};
+use bowshock_app_core::settings::LocalSolver;
+use bowshock_app_core::{self as app, Action, Ctx, Request};
 use bowshock_ui::ui;
 use bowshock_ui::theme::{self, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
@@ -158,8 +158,8 @@ impl State {
     }
 
     /// The page on show (tests).
-    #[cfg(test)]
-    pub(crate) fn section(&self) -> PrefsSection {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn section(&self) -> PrefsSection {
         self.section
     }
 

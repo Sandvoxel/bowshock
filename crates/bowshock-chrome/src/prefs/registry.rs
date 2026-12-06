@@ -2,8 +2,8 @@
 //! the search box lists the entries that match, under their page names, drawn by the same code, so a setting has one definition.
 
 use super::PrefsSection;
-use crate::app::checks::{Group, Id};
-use crate::app::Ctx;
+use bowshock_app_core::checks::{Group, Id};
+use bowshock_app_core::Ctx;
 
 /// What draws an entry (see `State::draw`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

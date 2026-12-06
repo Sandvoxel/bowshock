@@ -6,7 +6,7 @@ use iced::widget::{column, container, text};
 use iced::{Element, Fill, Widget};
 
 use super::{card, group, Message};
-use crate::app::Ctx;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_2, SPACE_3};
 use bowshock_ui::widgets::field::checkbox;

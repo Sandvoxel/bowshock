@@ -15,7 +15,7 @@ use bowshock_motors::{same_motor_name, Motor, MotorDb};
 use bowshock_sim::from_model::find_motor;
 use iced::Task;
 
-use super::{worker, Ctx, Message};
+use crate::app::{worker, Ctx, Message};
 
 /// The longest any one request of the lookup may take: short, so an offline machine finds out at once.
 const TIMEOUT: Duration = Duration::from_secs(8);

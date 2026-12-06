@@ -12,7 +12,7 @@ use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
 use super::overlay::{ImportDialog, ImportRow};
-use super::{dialogs, library, Ctx, Message as AppMessage};
+use crate::app::{dialogs, library, Ctx, Message as AppMessage};
 use crate::build::parts_bin::shelf::detail;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
@@ -242,7 +242,7 @@ fn finish(ctx: &mut Ctx, outcome: &Outcome, to: &str) {
 /// The window over a dimmed backdrop, while it is open.
 pub(super) fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     let dialog = ctx.import.as_ref()?;
-    let nothing = || AppMessage::Chrome(crate::chrome::Message::Nothing);
+    let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let mut list = column![].spacing(SPACE_1);
     for (n, row_) in dialog.rows.iter().enumerate() {
         let name = checkbox(row_.def.name.as_str(), row_.checked, move |on| Message::Toggle(n, on)).map(AppMessage::Import);
