@@ -8,12 +8,12 @@ use bowshock_sim::MachPoint;
 use super::compute::{alpha_at, mach_at, Analysis, Data, Output, Run};
 use super::flutter::FlutterAnalysis;
 use super::overlay::{Field, Overlay};
-use crate::app::ui;
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::chip::Severity;
-use crate::widgets::gauge::{Bands, Stability};
-use crate::widgets::glyph::Tone;
-use crate::widgets::plot::SeriesColor;
+use bowshock_ui::ui;
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::chip::Severity;
+use bowshock_ui::widgets::gauge::{Bands, Stability};
+use bowshock_ui::widgets::glyph::Tone;
+use bowshock_ui::widgets::plot::SeriesColor;
 
 /// What sits left of a row's value.
 #[derive(Debug, Clone, PartialEq)]

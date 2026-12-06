@@ -44,13 +44,13 @@ use self::part::Params;
 use crate::app::symmetry::Rejoin;
 use crate::app::{self, Ctx, Selection};
 use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{text as type_scale, SPACE_2, SPACE_3};
-use crate::widgets::accordion::{self, Accordion};
-use crate::widgets::button::{button, icon_button, Weight};
-use crate::widgets::disclosure::Disclosed;
-use crate::widgets::field::rule;
-use crate::widgets::glyph::Mark;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{text as type_scale, SPACE_2, SPACE_3};
+use bowshock_ui::widgets::accordion::{self, Accordion};
+use bowshock_ui::widgets::button::{button, icon_button, Weight};
+use bowshock_ui::widgets::disclosure::Disclosed;
+use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::glyph::Mark;
 
 pub use self::edit::Field;
 
@@ -88,7 +88,7 @@ pub enum Message {
     /// The part menu of a pick was dismissed.
     PickMenuClose,
     /// A formula was committed in a field: the text typed and the unit it was typed in.
-    Formula(FieldRef, String, &'static crate::units::Unit),
+    Formula(FieldRef, String, &'static bowshock_ui::units::Unit),
     /// A scrub was tried on a formula field: ask before it is replaced by a value.
     ScrubFormula(FieldRef),
     /// The answer to *Replace formula with a value?*
@@ -969,7 +969,7 @@ impl State {
                     };
                     let tag = text(label).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink);
                     let tag = mouse_area(tag).on_press(Message::NextInstance).interaction(mouse::Interaction::Pointer).boxed();
-                    cells.push(crate::widgets::tip::hover(tag, "The copy shown here, and in the viewport's handles. Click for the next one."));
+                    cells.push(bowshock_ui::widgets::tip::hover(tag, "The copy shown here, and in the viewport's handles. Click for the next one."));
                 }
                 row![row(cells).align_y(iced::Center), pencil()].spacing(2).align_y(iced::Center).boxed()
             }

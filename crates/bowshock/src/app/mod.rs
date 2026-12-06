@@ -26,7 +26,6 @@ pub mod settings;
 pub mod symmetry;
 #[cfg(test)]
 mod tests;
-pub mod ui;
 pub mod worker;
 
 pub(crate) use ctx::Pending;
@@ -40,7 +39,7 @@ use iced::{keyboard, mouse, Element, Task, Theme, Widget};
 
 use crate::build::{self, inspector, lanes, parts_bin};
 use crate::chrome;
-use crate::theme;
+use bowshock_ui::theme;
 use crate::viewport;
 use crate::{analyze, export, prefs, print, simulate};
 use route::part_ids;

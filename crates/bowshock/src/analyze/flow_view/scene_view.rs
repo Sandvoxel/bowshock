@@ -4,7 +4,7 @@
 //!
 //! Navigation follows the kit (design/components/Navigation): right-drag orbits, middle-drag pans, the wheel and a pinch zoom about the
 //! cursor, two-finger scroll orbits (pan with `Shift`, zoom with `Cmd`/`Ctrl`), `F` or a double click fits; the left drag orbits too, there
-//! being nothing else for it to do here. The camera is the viewport's ([`crate::viewport::camera::Camera`]) in the viewport's world
+//! being nothing else for it to do here. The camera is the viewport's ([`bowshock_ui::camera::Camera`]) in the viewport's world
 //! frame (`+Z` along the rocket from the nose, `+Y` up = the lee side).
 
 use super::gpu3::{Draw3, View3};
@@ -12,13 +12,14 @@ use super::map;
 use super::pick3::{self, Hit, HitKind};
 use super::scene3::{world, Extent, Prepared3, Scalar3, Sheet, SheetDraw, WallScalar};
 use super::{compact_number, line, put, Msg, DOUBLE_CLICK};
-use crate::app::{ui, Ctx};
-use crate::theme;
-use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2};
-use crate::units::Unit;
-use crate::viewport::camera::Camera;
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::segmented::segmented_fill;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2};
+use bowshock_ui::units::Unit;
+use bowshock_ui::camera::Camera;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::segmented::segmented_fill;
 use bowshock_core::Field3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, Path, Stroke};
 use iced::widget::Space;
@@ -695,7 +696,7 @@ struct Bar {
 
 impl Bar {
     /// Draws the bar on a panel with its top left at `at`, `width` wide.
-    fn draw(&self, f: &mut Frame, at: Point, width: f32, t: &crate::tokens::Tokens) {
+    fn draw(&self, f: &mut Frame, at: Point, width: f32, t: &bowshock_ui::tokens::Tokens) {
         use iced::advanced::text::Alignment::{Left, Right};
         let h = 10.0;
         let (x0, x1) = (at.x + 100.0, at.x + width - 72.0);
@@ -917,7 +918,7 @@ impl canvas::Program<Msg> for Overlay3 {
             Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => {
                 let p = cursor.position_in(bounds)?;
                 let offset = p - Point::new(bounds.width / 2.0, bounds.height / 2.0);
-                scene(SceneMsg::Zoom { factor: crate::widgets::pinch::factor(*delta), offset })
+                scene(SceneMsg::Zoom { factor: bowshock_ui::widgets::pinch::factor(*delta), offset })
             }
             _ => None,
         }
@@ -1162,7 +1163,7 @@ mod tests {
         let centre = Point::new(450.0, 300.0);
         s.update(SceneMsg::Hover(Some(centre)));
         let h = s.hover.expect("the picture is hit at its middle");
-        let unit = crate::units::Quantity::Length.unit_for(crate::units::UnitSystem::default());
+        let unit = bowshock_ui::units::Quantity::Length.unit_for(bowshock_ui::units::UnitSystem::default());
         let lines = s.readout(unit);
         match h.hit.kind {
             HitKind::Sheet { .. } => assert!(lines[0].starts_with("M ") && lines[1].contains("cell"), "{lines:?}"),

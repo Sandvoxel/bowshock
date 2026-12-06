@@ -15,13 +15,13 @@ use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
 
 use super::ejection::{self, ChargeEdit};
 use crate::app::{self, Ctx};
-use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{self, Quantity, UnitSystem};
-use crate::widgets::button::{button, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::modal::modal;
-use crate::widgets::unit_input::unit_input;
+use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::modal::modal;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the window's card.
 const CARD_W: f32 = 780.0;
@@ -144,7 +144,7 @@ fn groups(ctx: &Ctx) -> Vec<Element<'_, Message>> {
             }
             blocks.push(charge_block(ctx, id));
         }
-        out.push(column![crate::app::ui::label(title.to_uppercase()), container(column(blocks)).width(Fill).style(panel_style)].spacing(SPACE_2).boxed());
+        out.push(column![bowshock_ui::ui::label(title.to_uppercase()), container(column(blocks)).width(Fill).style(panel_style)].spacing(SPACE_2).boxed());
     }
     out
 }

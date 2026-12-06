@@ -9,15 +9,16 @@ use iced::{Element, Fill, Widget};
 
 use super::form::{text_row, Form};
 use super::{Band, Message, State};
-use crate::app::{ui, Ctx};
-use crate::theme;
-use crate::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::accordion::Section;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::labeled;
-use crate::widgets::unit_input::unit_input;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::accordion::Section;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// A text field with a unit field's ruled look: a `line-200` border at rest (the stock input's is the fainter `line-100`).
 fn ruled(theme: &iced::Theme, status: text_input::Status) -> text_input::Style {

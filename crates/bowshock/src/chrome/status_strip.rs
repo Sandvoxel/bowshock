@@ -13,16 +13,17 @@ use iced::widget::{button, container, row, stack, text, tooltip, Space};
 use iced::{Center, Element, Fill, Widget};
 
 use super::{Message as ChromeMessage, State};
-use crate::app::{ui, Ctx, Message, Mode};
-use crate::theme;
-use crate::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::glyph::{self, Mark, Tone};
-use crate::widgets::issue_chip::{count_label, issue_chip, Issue};
-use crate::widgets::segmented::segmented;
-use crate::widgets::status;
-use crate::widgets::tip::Tip;
+use crate::app::{Ctx, Message, Mode};
+use bowshock_ui::ui;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::glyph::{self, Mark, Tone};
+use bowshock_ui::widgets::issue_chip::{count_label, issue_chip, Issue};
+use bowshock_ui::widgets::segmented::segmented;
+use bowshock_ui::widgets::status;
+use bowshock_ui::widgets::tip::Tip;
 
 /// Labels of the phase entries (Full stack, then one per upper stage).
 const STAGE_LABELS: [&str; 6] = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"];
@@ -98,7 +99,7 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
     let room = ((width - used - chips_w - 24.0) / NOTICE_CHAR_W).floor().max(0.0) as usize;
     let notice = ctx.notice.as_ref().filter(|(_, until)| Instant::now() < *until);
     if let Some((message, _)) = notice.filter(|_| !live_now && room >= NOTICE_MIN) {
-        let tone: fn(&crate::tokens::Tokens) -> iced::Color = if is_failure(message) { |t| t.err } else { |t| t.ok };
+        let tone: fn(&bowshock_ui::tokens::Tokens) -> iced::Color = if is_failure(message) { |t| t.err } else { |t| t.ok };
         trailing.push(single_line(message, NOTICE_MAX.min(room), TEXT_BODY, false, theme::colored(tone)));
     }
     trailing.extend(chips.into_iter().map(|(_, chip)| chip));

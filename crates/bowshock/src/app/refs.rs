@@ -15,10 +15,10 @@ use iced::{Color, Element, Fill, Point, Widget};
 
 use crate::app::{self, Ctx};
 use crate::build::inspector;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::units::{self, Quantity};
-use crate::widgets::unit_input::Chip;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity};
+use bowshock_ui::widgets::unit_input::Chip;
 
 /// Width of the part menu.
 const MENU_W: f32 = 236.0;
@@ -179,7 +179,7 @@ pub fn resolve(rocket: &Rocket, token: &str) -> Option<f64> {
 
 /// How a reference token shows as a chip: `Body tube · Ø` with the part's system colour, red and struck through when the
 /// part has been deleted (its last known name is remembered by the formula). `None` for text that is not a reference.
-pub fn chip(rocket: &Rocket, t: &crate::tokens::Tokens, token: &str) -> Option<Chip> {
+pub fn chip(rocket: &Rocket, t: &bowshock_ui::tokens::Tokens, token: &str) -> Option<Chip> {
     let (r, slug) = FieldRef::from_token(token)?;
     let short = dim_short(r.dim);
     match (rocket.kind_of(r.part), rocket.dim(r.part, r.dim)) {
@@ -200,7 +200,7 @@ pub fn broken_name(rocket: &Rocket, part: PartId, dim: Dim) -> Option<String> {
 }
 
 /// A formula text with its tokens written as the chips show them and the operators as maths: `2 × [Body tube · Ø]`.
-pub fn pretty(rocket: &Rocket, t: &crate::tokens::Tokens, text: &str) -> String {
+pub fn pretty(rocket: &Rocket, t: &bowshock_ui::tokens::Tokens, text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -258,7 +258,7 @@ pub fn circular_message(rocket: &Rocket, target: FieldRef, referenced: FieldRef)
 }
 
 /// The colour of a system's parts (the square on a chip and in the part menu).
-fn system_color(t: &crate::tokens::Tokens, system: bowshock_model::System) -> Color {
+fn system_color(t: &bowshock_ui::tokens::Tokens, system: bowshock_model::System) -> Color {
     use bowshock_model::System;
     match system {
         System::Structure => t.part_body,

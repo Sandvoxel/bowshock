@@ -14,7 +14,7 @@ pub fn set_dock_icon() {
     if in_bundle {
         return;
     }
-    let data = NSData::with_bytes(&crate::icons::png(1024));
+    let data = NSData::with_bytes(&bowshock_ui::icons::png(1024));
     let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else { return };
     // SAFETY: on the main thread (`mtm`) with a valid, retained image.
     unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };

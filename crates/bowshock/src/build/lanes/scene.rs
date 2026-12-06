@@ -5,8 +5,8 @@ use bowshock_model::{ConfigId, FragmentKind, InstanceId, InternalKind, PartClass
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{find_motor, Phase};
 
-use crate::app::ui;
-use crate::units::{Quantity, UnitSystem};
+use bowshock_ui::ui;
+use bowshock_ui::units::{Quantity, UnitSystem};
 
 /// Width of one bin of the mass shading, metres.
 pub const MASS_BIN: f64 = 0.05;

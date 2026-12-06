@@ -14,14 +14,14 @@ use iced::time::{Duration, Instant};
 use iced::widget::shader::{self, Action};
 use iced::{keyboard, mouse, Point, Rectangle, Size, Vector};
 
-use super::camera::Camera;
+use bowshock_ui::camera::Camera;
 use super::capture::Capture;
 use super::dynamic::DynamicGeometry;
 use super::mesh::{Cut, Mesh};
 use super::pipeline::{DrawPlan, InstanceUniforms, Pipeline, Uniforms};
 use super::{InsideView, Message};
-use crate::tokens::Tokens;
-use crate::widgets::pinch;
+use bowshock_ui::tokens::Tokens;
+use bowshock_ui::widgets::pinch;
 
 /// A vertex as the radial-part emitters write it; [`super::solids::Sink::adopt`] turns it into a [`super::solids::GpuVertex`].
 #[repr(C)]
@@ -424,7 +424,7 @@ mod tests {
             let camera = Camera { target: (mesh.min + mesh.max) / 2.0, scale: 600.0, ..Camera::upright() };
             let scene = Scene {
                 camera,
-                tokens: crate::tokens::DARK,
+                tokens: bowshock_ui::tokens::DARK,
                 mesh: mesh.clone(),
                 instances: vec![Instance::whole(glam::Mat4::IDENTITY)],
                 interaction: mouse::Interaction::default(),

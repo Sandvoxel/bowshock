@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 /// The grid of the last case built by the hook under `DIAG_GRID`/`DIAG_COLLAPSE`: its part table, to name what a collapsed cell sits against.
 static GRID_PARTS: Mutex<Vec<(usize, usize, usize, Vec<String>)>> = Mutex::new(Vec::new());

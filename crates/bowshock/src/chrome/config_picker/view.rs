@@ -6,14 +6,15 @@ use iced::widget::{column, container, mouse_area, responsive, row, stack, text, 
 use iced::{Background, Center, Color, Element, Fill, Widget};
 
 use super::{detail, filters, table, Message, Picker, STAGE_LABELS};
-use crate::app::{ui, Ctx};
+use crate::app::Ctx;
+use bowshock_ui::ui;
 use crate::chrome::Message as ChromeMessage;
-use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::button::{button as action, icon_button, Weight};
-use crate::widgets::glyph::Mark;
-use crate::widgets::segmented::{segmented_dense_tips, Dense};
+use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
+use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
 
 /// Smallest the card gets, px (the window may be smaller: the card then fills it).
 const MIN_W: f32 = 900.0;
@@ -110,7 +111,7 @@ impl Picker {
         let blocked = self.blocked(ctx);
         let cancel: Element<'a, Message> = action("Cancel", Weight::Secondary).on_press(Message::Cancel).into();
         let mut buttons = row![name, cancel].spacing(SPACE_2).align_y(Center);
-        let gated = |button: crate::widgets::button::Button<'a, Message>, message: Message| -> Element<'a, Message> {
+        let gated = |button: bowshock_ui::widgets::button::Button<'a, Message>, message: Message| -> Element<'a, Message> {
             match blocked {
                 Some(why) => button.disabled(why).into(),
                 None => button.on_press(message).into(),

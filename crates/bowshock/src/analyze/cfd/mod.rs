@@ -49,5 +49,5 @@ pub use wording::*;
 #[cfg(all(test, feature = "cfd"))]
 pub(in crate::analyze) fn test_plan() -> Plan {
     let (rocket, vehicle) = tests::example();
-    plan(&rocket, &vehicle, crate::units::UnitSystem::default()).expect("the example is an axisymmetric stack")
+    plan(&rocket, &vehicle, bowshock_ui::units::UnitSystem::default()).expect("the example is an axisymmetric stack")
 }

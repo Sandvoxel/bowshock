@@ -6,7 +6,7 @@ use iced::Element;
 
 use super::{card, group, setting, Message};
 use crate::app::Ctx;
-use crate::widgets::segmented::segmented;
+use bowshock_ui::widgets::segmented::segmented;
 
 /// What the setting's note says.
 pub const PLACING_NOTE: &str = "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.";

@@ -36,7 +36,7 @@
 
 use bowshock_model::{PartId, RadialKind, Rocket};
 
-use crate::units::{len, len_unit, UnitSystem};
+use bowshock_ui::units::{len, len_unit, UnitSystem};
 
 /// Where the aft button should sit: this far in from the aft end of the airframe (1 in), metres.
 pub const AFT_AIM: f64 = 0.025;

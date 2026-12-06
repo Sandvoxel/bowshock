@@ -13,7 +13,7 @@ use super::carry::{centred_landing, Landing};
 use super::{handles, pick, Camera, Message};
 use crate::app::drag::InternalDrag;
 use crate::build::parts_bin::items::{ebay_landing, EBAY_NAME};
-use crate::theme;
+use bowshock_ui::theme;
 
 pub struct Overlay<'a> {
     pub rocket: &'a Rocket,

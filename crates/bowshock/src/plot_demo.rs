@@ -17,12 +17,12 @@
 use iced::widget::{column, container, row, text};
 use iced::{Element, Length, Widget};
 
-use super::{
+use bowshock_ui::widgets::plot::{
     header, legend, Axis, EventMark, EventRole, HLine, LabelAt, LineStyle, Panel, Phase, PlotGroup, PlotMessage, PlotState, PlotView, Series, SeriesColor, Tag,
 };
-use crate::theme::{self, MONO};
-use crate::tokens;
-use crate::widgets::ground_track::{GroundMessage, GroundTrack, GroundTrackView, Track, TrackPoint, Wind};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens;
+use bowshock_ui::widgets::ground_track::{GroundMessage, GroundTrack, GroundTrackView, Track, TrackPoint, Wind};
 
 const G: f64 = 9.81;
 
@@ -477,7 +477,7 @@ impl Demo {
     pub fn view(&self) -> Element<'_, DemoMessage> {
         let options = Section::ALL.map(|s| (s, s.label()));
         let switcher =
-            container(crate::widgets::segmented::segmented(&options, self.section, DemoMessage::Section)).height(tokens::CONTROL_H).align_left(Length::Shrink);
+            container(bowshock_ui::widgets::segmented::segmented(&options, self.section, DemoMessage::Section)).height(tokens::CONTROL_H).align_left(Length::Shrink);
         column![switcher, self.show.view(self.section).map(DemoMessage::Show)].spacing(tokens::SPACE_3).height(Length::Fill).boxed()
     }
 
@@ -493,7 +493,7 @@ impl Demo {
     #[cfg(test)]
     fn standalone(&self) -> Element<'_, DemoMessage> {
         let toggle: Element<'_, DemoMessage> =
-            crate::widgets::button::button(if self.dark { "Light" } else { "Dark" }, crate::widgets::button::Weight::Secondary)
+            bowshock_ui::widgets::button::button(if self.dark { "Light" } else { "Dark" }, bowshock_ui::widgets::button::Weight::Secondary)
                 .on_press(DemoMessage::ToggleTheme)
                 .into();
         container(column![row![iced::widget::Space::new().width(Length::Fill), toggle], self.view()].spacing(tokens::SPACE_3))

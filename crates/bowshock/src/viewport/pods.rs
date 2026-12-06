@@ -4,14 +4,14 @@
 //! A pod copy is its [`PodBody`](bowshock_model::PodBody) moved rigidly: turned about the core axis by the copy's angle, out by
 //! the axis distance and along by the pod's station ([`Pose`]). The model edits and describes a pod as a small rocket of its own
 //! ([`Rocket::pod_rocket`]), and every viewport routine already works from a rocket and a [`Camera`], so a pod is seen by running
-//! the same routine on that small rocket with [`Camera::in_frame`], a camera that projects the pod's own coordinates to the
+//! the same routine on that small rocket with [`in_frame`], a camera that projects the pod's own coordinates to the
 //! screen exactly where the world camera would put the moved copy. Picking, handles, brackets and the surface a fin lands on
 //! all use it; the mesh carries the pod's own mesh by the same pose.
 
 use bowshock_model::{PartId, PodFrame, RadialKind, RadialPart, Rocket};
 use glam::Vec3;
 
-use super::camera::Camera;
+use bowshock_ui::camera::Camera;
 use super::mesh::{Marks, Mesh, PartBox};
 use super::scene::GHOST;
 use super::solids::LAYER_RADIAL;
@@ -70,22 +70,20 @@ pub fn poses(frame: &PodFrame) -> Vec<Pose> {
     frame.angles.iter().map(|&angle| Pose { z0: frame.station as f32, axis: frame.axis_radius as f32, angle: angle as f32 }).collect()
 }
 
-impl Camera {
-    /// This camera as it sees the pod's own coordinates: `project` of a point of the pod's frame gives the screen position that
-    /// this camera's `project` gives its place in the world, and rays and directions follow. Scale and projection are kept.
-    pub fn in_frame(&self, pose: Pose) -> Camera {
-        let (right, back) = (pose.dir_to_local(self.right()), pose.dir_to_local(self.back()));
-        let like = |v: Vec3| Camera { upright: self.upright, ..Camera::default() }.in_turntable(v);
-        let back_t = like(back);
-        let pitch = back_t.y.clamp(-1.0, 1.0).asin();
-        // Straight up or down the yaw is free; keep the camera's own.
-        let yaw = if pitch.cos().abs() > 1e-6 { back_t.x.atan2(back_t.z) } else { self.yaw };
-        let (sy, cy) = yaw.sin_cos();
-        let r0 = Camera { upright: self.upright, ..Camera::default() }.turntable_to_world(Vec3::new(cy, 0.0, -sy));
-        let u0 = back.cross(r0);
-        let roll = right.dot(u0).atan2(right.dot(r0));
-        Camera { target: pose.to_local(self.target), yaw, pitch, roll, scale: self.scale, ortho_blend: self.ortho_blend, upright: self.upright, ..*self }
-    }
+/// `camera` as it sees the pod's own coordinates: `project` of a point of the pod's frame gives the screen position that
+/// `camera`'s `project` gives its place in the world, and rays and directions follow. Scale and projection are kept.
+pub fn in_frame(camera: &Camera, pose: Pose) -> Camera {
+    let (right, back) = (pose.dir_to_local(camera.right()), pose.dir_to_local(camera.back()));
+    let like = |v: Vec3| Camera { upright: camera.upright, ..Camera::default() }.in_turntable(v);
+    let back_t = like(back);
+    let pitch = back_t.y.clamp(-1.0, 1.0).asin();
+    // Straight up or down the yaw is free; keep the camera's own.
+    let yaw = if pitch.cos().abs() > 1e-6 { back_t.x.atan2(back_t.z) } else { camera.yaw };
+    let (sy, cy) = yaw.sin_cos();
+    let r0 = Camera { upright: camera.upright, ..Camera::default() }.turntable_to_world(Vec3::new(cy, 0.0, -sy));
+    let u0 = back.cross(r0);
+    let roll = right.dot(u0).atan2(right.dot(r0));
+    Camera { target: pose.to_local(camera.target), yaw, pitch, roll, scale: camera.scale, ortho_blend: camera.ortho_blend, upright: camera.upright, ..*camera }
 }
 
 /// A part that is inside a pod, seen through the pod's frame: the pod as a rocket of its own and a camera for each copy.
@@ -106,7 +104,7 @@ impl PodView {
     pub fn of_pod(rocket: &Rocket, pod: &RadialPart, camera: &Camera) -> Option<PodView> {
         let frame = rocket.pod_frame(pod)?;
         let poses = poses(&frame);
-        let cameras = poses.iter().map(|&p| camera.in_frame(p)).collect();
+        let cameras = poses.iter().map(|&p| in_frame(camera, p)).collect();
         Some(PodView { pod: pod.id, sub: rocket.pod_rocket(pod.id)?, poses, cameras })
     }
 
@@ -247,7 +245,7 @@ mod tests {
         ];
         for pose in [Pose { z0: 0.6, axis: 0.075, angle: 1.0 }, Pose { z0: 0.1, axis: 0.05, angle: 4.0 }, Pose { z0: 0.0, axis: 0.0, angle: 0.0 }] {
             for camera in cameras {
-                let local = camera.in_frame(pose);
+                let local = in_frame(&camera, pose);
                 for p in [Vec3::ZERO, Vec3::new(0.02, 0.03, 0.4), Vec3::new(-0.04, 0.01, 0.1)] {
                     let (a, b) = (camera.project(pose.to_world(p), SIZE), local.project(p, SIZE));
                     assert!(a.distance(b) < 0.05, "{camera:?} {pose:?} {p:?}: {a:?} vs {b:?}");

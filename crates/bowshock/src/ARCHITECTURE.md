@@ -194,7 +194,7 @@ nest). Its `PodBody` holds its own axial stack and the radial / internal parts o
 `Rocket` method works for a part inside a pod (it runs on `Rocket::pod_rocket`, the pod as a small rocket, and writes back).
 `Rocket::parts()/radials()/internals()/stations()/index_of()` are **core only**; use `ids()`, `pods()`, `pod_of(id)`, `pod_frame(pod)`.
 Mass includes every copy (parallel axis about the core axis); `bowshock-sim` flies each copy as an extra body (see `from_model.rs`).
-The viewport looks at a pod copy through `Camera::in_frame(Pose)`, a camera in the pod's own coordinates, so picking, handles,
+The viewport looks at a pod copy through `pods::in_frame(&Camera, Pose)`, a camera in the pod's own coordinates, so picking, handles,
 brackets and the fin-landing surface reuse the core's code on the pod's small rocket; the mesh carries the pod's own mesh by the pose.
 Grabbing any part of a pod carries the whole pod; the `POD ×N` tag under a selected pod part selects the set. Not supported: detaching
 copies, nested pods, motors in pods.

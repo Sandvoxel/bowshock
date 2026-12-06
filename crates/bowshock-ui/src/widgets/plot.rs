@@ -22,8 +22,7 @@ use iced::{Border, Color, Element, Length, Rectangle, Theme, Widget};
 use crate::theme::{self, MONO};
 use crate::tokens::{self, Tokens};
 
-pub mod demo;
-pub(crate) mod ticks;
+pub mod ticks;
 mod view;
 
 pub use view::PlotView;

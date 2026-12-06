@@ -16,12 +16,12 @@ pub const SANS_SEMIBOLD: Font = SANS.weight(font::Weight::Semibold);
 pub const SANS_MEDIUM: Font = SANS.weight(font::Weight::Medium);
 
 pub const FONTS: [&[u8]; 6] = [
-    include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-Medium.ttf"),
-    include_bytes!("../assets/fonts/IBMPlexMono-SemiBold.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexSans-Regular.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexSans-Medium.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexSans-SemiBold.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexMono-Regular.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexMono-Medium.ttf"),
+    include_bytes!("../../bowshock/assets/fonts/IBMPlexMono-SemiBold.ttf"),
 ];
 
 fn seed(t: &Tokens) -> Seed {

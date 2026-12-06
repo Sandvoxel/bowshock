@@ -13,10 +13,10 @@ use iced::{Border, Element, Fill, Padding, Point, Theme, Widget};
 use super::channels::{self, Channel, Group};
 use super::layout::{panel_dim, right_dim, Side};
 use super::{LayoutEdit, Message};
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::units::UnitSystem;
-use crate::widgets::glyph::{self, Mark, Tone};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 
 /// The widget id of the search field.
 pub(super) const SEARCH_ID: &str = "plot-source-search";

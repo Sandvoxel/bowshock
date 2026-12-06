@@ -2,7 +2,7 @@ use bowshock_model::CfdGrid;
 use bowshock_sim::BodyKind;
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 #[test]
 fn lift_nodes_are_the_interior_nodes_inside_the_range() {

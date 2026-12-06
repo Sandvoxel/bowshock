@@ -40,15 +40,15 @@ pub use items::{airframe_items, axial_catalogue, internal_catalogue, mass_catalo
 use presets::PresetEntry;
 use rows::{RowState, RowView};
 
-use crate::app::ui::{label, len, len_unit, radial_size_label, size_label};
+use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
 use crate::app::{self, assembly, drag, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
-use crate::units::{with_unit_scaled, Quantity, UnitSystem};
-use crate::widgets::icons::{rail_button, RailIcon};
-use crate::widgets::segmented::{segmented_dense, Dense};
-use crate::widgets::target;
-use crate::widgets::tip::{self, Tip};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
+use bowshock_ui::widgets::icons::{rail_button, RailIcon};
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
+use bowshock_ui::widgets::target;
+use bowshock_ui::widgets::tip::{self, Tip};
 
 /// Movement in px after pressing a row beyond which the press is a drag rather than a click.
 const DRAG_SLOP: f32 = 4.0;
@@ -728,7 +728,7 @@ enum ZoneTone {
 }
 
 impl ZoneTone {
-    fn color(self, t: &crate::tokens::Tokens) -> iced::Color {
+    fn color(self, t: &bowshock_ui::tokens::Tokens) -> iced::Color {
         match self {
             Self::Delete => t.err,
             Self::Save => t.accent,
@@ -745,7 +745,7 @@ fn slim_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'
         let border = if active { theme::frame(tone.color(t)) } else { iced::Border::default() };
         container::Style { background: Some(Background::Color(color)), border, ..container::Style::default() }
     });
-    let inset = container(if active { Space::new().boxed() } else { crate::widgets::dashed::frame(|t| t.line_200) }).padding(2).width(Fill).height(Fill);
+    let inset = container(if active { Space::new().boxed() } else { bowshock_ui::widgets::dashed::frame(|t| t.line_200) }).padding(2).width(Fill).height(Fill);
     let words = container(text(words).font(MONO).size(TEXT_LABEL).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if active { tone.color(t) } else { t.ink_muted }), ..text::Style::default() }
@@ -870,8 +870,8 @@ impl<M> canvas::Program<M> for SymmetryGlyph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::ui::size_label;
-    use crate::units::UnitSystem;
+    use bowshock_ui::ui::size_label;
+    use bowshock_ui::units::UnitSystem;
 
     #[test]
     fn defaults_follow_the_reference_diameter() {
@@ -893,7 +893,7 @@ mod tests {
         assert_eq!(internal_size(coupler, None, u), "Ø auto × 152.4");
         assert_eq!(internal_size(&mass_catalogue()[4].1, None, u), "100 g · 30.0");
         // In a mixed set the lengths are inches and the mass kilograms in the same row.
-        let mixed = u.with(crate::units::Family::Length, "in").with(crate::units::Family::Mass, "kg");
+        let mixed = u.with(bowshock_ui::units::Family::Length, "in").with(bowshock_ui::units::Family::Mass, "kg");
         assert_eq!(internal_size(&mass_catalogue()[4].1, None, mixed), "0.100 kg · 1.18");
         // A charge says its grams (or auto) and its role.
         let charge = recovery_catalogue().pop().unwrap().1;

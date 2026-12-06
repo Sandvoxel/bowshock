@@ -8,8 +8,8 @@ use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widge
 
 use super::{Message, Section};
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
 
 /// Width of the section list, its right edge line included.
 const NAV_W: f32 = 168.0;

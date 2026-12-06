@@ -13,16 +13,16 @@ use super::flight::{Flight, Run};
 use super::{format, Message, State};
 use crate::app::checks::{Checks, Id};
 use crate::app::Ctx;
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{self, Quantity};
-use crate::widgets::accordion::Section;
-use crate::widgets::button::icon_button;
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::rule;
-use crate::widgets::glyph::{Mark, Tone};
-use crate::widgets::plot::SeriesColor;
-use crate::widgets::tip;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity};
+use bowshock_ui::widgets::accordion::Section;
+use bowshock_ui::widgets::button::icon_button;
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::glyph::{Mark, Tone};
+use bowshock_ui::widgets::plot::SeriesColor;
+use bowshock_ui::widgets::tip;
 
 /// Height of a result row.
 const ROW_H: f32 = 22.0;

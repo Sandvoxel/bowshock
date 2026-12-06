@@ -1,0 +1,22 @@
+[package]
+name = "bowshock-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Bowshock desktop app: design tokens, theme, units and the widget kit (iced)"
+
+[dependencies]
+iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
+png = "0.18"
+glam = { version = "0.33", features = ["bytemuck"] }
+bowshock-model = { path = "../bowshock-model" }
+# Rasterises the application icon (the same version iced's software renderer uses).
+tiny-skia = "0.12"
+
+[dev-dependencies]
+iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13" }
+
+[lints]
+workspace = true

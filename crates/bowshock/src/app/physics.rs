@@ -15,7 +15,7 @@ use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning
 
 use super::checks::Checks;
 use crate::build::inspector::health::{self, Flight};
-use crate::widgets::gauge::GaugeState;
+use bowshock_ui::widgets::gauge::GaugeState;
 
 /// Mach number of the builder's balance readout.
 pub const BALANCE_MACH: f64 = 0.3;
@@ -199,7 +199,7 @@ pub struct Physics {
     cfd_plans: Vec<Result<crate::analyze::cfd::Plan, String>>,
     /// The units `cfd_plans` was made in.
     #[cfg(feature = "cfd")]
-    cfd_units: Option<crate::units::UnitSystem>,
+    cfd_units: Option<bowshock_ui::units::UnitSystem>,
     liftoff: Result<Balance, BridgeError>,
     burnout: Result<Balance, BridgeError>,
     warnings: Vec<Warning>,
@@ -345,7 +345,7 @@ impl Physics {
     /// [`flight_issues`](Self::issues) is not reflown (its issues stay those of the last flight); the first sync after the
     /// release flies it.
     #[cfg_attr(not(feature = "cfd"), allow(unused_variables))] // `units` only keys the CFD plans
-    pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: crate::units::UnitSystem, live: bool) -> bool {
+    pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: bowshock_ui::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
         let fly = !live && self.flight_for != Some(revision);
         #[cfg(feature = "cfd")]
@@ -575,17 +575,17 @@ mod tests {
     fn sync_recomputes_only_when_the_revision_or_phase_changes() {
         let mut physics = Physics::new();
         let rocket = finned();
-        assert!(physics.sync(&Rocket::default(), 0, crate::units::UnitSystem::MM_G_S, false));
+        assert!(physics.sync(&Rocket::default(), 0, bowshock_ui::units::UnitSystem::MM_G_S, false));
         assert!(physics.balance().is_none() && physics.error() == Some(&BridgeError::EmptyRocket));
-        assert!(physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false));
-        assert!(!physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false));
+        assert!(physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false));
+        assert!(!physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false));
         let balance = *physics.balance().unwrap();
         // A finned rocket: CP aft of CG, positive margin, length and diameter from the geometry.
         assert!(balance.cp > balance.cg && balance.margin_cal > 0.0);
         assert!((balance.length - 1.1286).abs() < 1e-9 && (balance.reference_diameter - 0.0762).abs() < 1e-9);
         // Burnout has no more mass than liftoff.
         assert!(physics.burnout().unwrap().mass <= balance.mass);
-        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
+        assert!(physics.sync(&rocket, 2, bowshock_ui::units::UnitSystem::MM_G_S, false));
         // The only configuration's margin is the strip's.
         assert_eq!(physics.config_margin(rocket.active_config_id()), Some(balance.margin_cal));
         assert!(!physics.is_staged());
@@ -595,16 +595,16 @@ mod tests {
     fn a_live_interaction_defers_the_flight_to_its_release() {
         let mut physics = Physics::new();
         let rocket = finned();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         assert_eq!(physics.flight_for, Some(1));
         // A scrub changes the revision every frame: the balance follows, the flight waits.
-        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, true));
+        assert!(physics.sync(&rocket, 2, bowshock_ui::units::UnitSystem::MM_G_S, true));
         assert_eq!(physics.computed_for, Some((2, Phase::Full)));
         assert_eq!(physics.flight_for, Some(1));
         // The release (same revision, no longer live) flies once.
-        assert!(physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
+        assert!(physics.sync(&rocket, 2, bowshock_ui::units::UnitSystem::MM_G_S, false));
         assert_eq!(physics.flight_for, Some(2));
-        assert!(!physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false));
+        assert!(!physics.sync(&rocket, 2, bowshock_ui::units::UnitSystem::MM_G_S, false));
     }
 
     #[test]
@@ -613,7 +613,7 @@ mod tests {
         let mut rocket = finned();
         // The bare airframe is far over the default 3 cal scale; this test is about Ok readings, so widen the document's band.
         rocket.set_stability_bands(bowshock_model::StabilityBands { over: 20.0, ..Default::default() });
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         // No motor and no recovery: warnings, but no errors; the stability reading is Ok and is not counted.
         assert!(physics.warnings().iter().any(|w| w.level == Level::Ok));
         assert!(physics.issues().count() >= 2 && physics.issues().all(|w| w.level != Level::Ok));
@@ -625,10 +625,10 @@ mod tests {
     fn an_unstable_margin_is_an_issue() {
         let mut physics = Physics::new();
         let mut rocket = Rocket::from_bytes(include_bytes!("../../assets/examples/hpr_l1_cert.bowshock")).unwrap();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
         rocket.remove_radial(fins);
-        physics.sync(&rocket, 2, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 2, bowshock_ui::units::UnitSystem::MM_G_S, false);
         let after: Vec<String> = physics.issues().filter(|w| w.level == Level::Err).map(|w| w.message.clone()).collect();
         assert!(after.iter().any(|m| m.starts_with("Unstable")), "{after:?}");
     }
@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn a_disabled_check_is_not_an_issue() {
         use crate::app::checks::{Checks, Id};
-        let units = crate::units::UnitSystem::MM_G_S;
+        let units = bowshock_ui::units::UnitSystem::MM_G_S;
         let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
         let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
@@ -691,7 +691,7 @@ mod tests {
     #[test]
     fn a_changed_threshold_changes_the_verdict() {
         use crate::app::checks::{Checks, Id};
-        let units = crate::units::UnitSystem::MM_G_S;
+        let units = bowshock_ui::units::UnitSystem::MM_G_S;
         let (mut physics, rocket) = (Physics::new(), late_example());
         physics.sync(&rocket, 1, units, false);
         let has = |physics: &Physics, text: &str| messages(physics).iter().any(|m| m.contains(text));
@@ -716,10 +716,10 @@ mod tests {
             checks.set_on(id, false);
         }
         physics.set_checks(&checks);
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         assert_eq!(messages(&physics), ["No motor in the current configuration"]);
         let empty = Rocket::default();
-        physics.sync(&empty, 2, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&empty, 2, bowshock_ui::units::UnitSystem::MM_G_S, false);
         assert_eq!(messages(&physics), ["Rocket has no parts"]);
     }
 
@@ -727,7 +727,7 @@ mod tests {
     fn a_rocket_without_a_motor_cannot_fly() {
         let mut physics = Physics::new();
         let rocket = finned();
-        physics.sync(&rocket, 1, crate::units::UnitSystem::MM_G_S, false);
+        physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
         assert_eq!(physics.cannot_fly(&rocket), Some("Cannot fly: no motor in this configuration"));
         assert_eq!(physics.cannot_fly(&Rocket::default()), Some("Add parts to fly"));
     }

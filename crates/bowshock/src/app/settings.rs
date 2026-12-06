@@ -12,9 +12,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
-/// What is stored on disk: the unit symbol chosen for each [`crate::units::Family`], by its key.
+/// What is stored on disk: the unit symbol chosen for each [`bowshock_ui::units::Family`], by its key.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Stored {
     #[serde(default)]
@@ -408,7 +408,7 @@ impl super::Ctx {
 
     /// Switches to the unit set `units` (Preferences) and keeps it.
     pub fn set_units(&mut self, units: UnitSystem) {
-        crate::units::clear_unit_overrides();
+        bowshock_ui::units::clear_unit_overrides();
         self.units = units;
         self.save_settings();
     }
@@ -472,7 +472,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::units::Family;
+    use bowshock_ui::units::Family;
 
     fn temp(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("bowshock_settings_{}_{name}", std::process::id()))

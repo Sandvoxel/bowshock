@@ -44,7 +44,7 @@ use crate::build::parts_bin::items;
 use crate::chrome;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
-use crate::widgets::target;
+use bowshock_ui::widgets::target;
 use canvas::{Carry, Lanes};
 pub use edit::End;
 use geometry::{Framing, Zoom};

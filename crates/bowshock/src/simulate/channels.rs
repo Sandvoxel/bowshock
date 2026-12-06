@@ -9,8 +9,8 @@
 
 use bowshock_sim::Sample;
 
-use crate::units::{Quantity, Unit, UnitSystem};
-use crate::widgets::plot::SeriesColor;
+use bowshock_ui::units::{Quantity, Unit, UnitSystem};
+use bowshock_ui::widgets::plot::SeriesColor;
 
 /// What a source measures: the compatibility class of the y-axis. Sources join one plot only if they have the same `Dim`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn every_dimension_follows_its_family_in_a_mixed_set() {
-        use crate::units::Family;
+        use bowshock_ui::units::Family;
         let set = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg").with(Family::Distance, "ft").with(Family::Pressure, "psi");
         assert_eq!(Dim::Station.unit(set).symbol, "in");
         assert_eq!(Dim::Mass.unit(set).symbol, "kg");

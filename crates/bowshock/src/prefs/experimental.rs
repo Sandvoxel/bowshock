@@ -7,9 +7,9 @@ use iced::{Element, Fill, Widget};
 
 use super::{card, group, Message};
 use crate::app::Ctx;
-use crate::theme;
-use crate::tokens::{SPACE_2, SPACE_3};
-use crate::widgets::field::checkbox;
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{SPACE_2, SPACE_3};
+use bowshock_ui::widgets::field::checkbox;
 
 /// What the CFD row says.
 pub const CFD_NOTE: &str = "Solve drag and stability tables with the CFD solver (Analyze > CFD table), and choose where the solves run.";

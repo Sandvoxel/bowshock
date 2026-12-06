@@ -16,11 +16,11 @@ use super::part::Params;
 use super::silhouette;
 use super::{Message, State};
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{text as type_scale, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::unit_input::State as InputState;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{text as type_scale, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::unit_input::State as InputState;
 
 /// Width of the link icon after a field.
 const ICON_W: f32 = 14.0;
@@ -91,7 +91,7 @@ fn text_button<'a>(label: String, message: Message) -> Element<'a, Message> {
 }
 
 /// The tag of a group or of a free part: an outlined mono label with an optional link glyph.
-fn tag<'a>(label: String, glyph: Option<Element<'a, Message>>, color: fn(&crate::tokens::Tokens) -> iced::Color) -> Element<'a, Message> {
+fn tag<'a>(label: String, glyph: Option<Element<'a, Message>>, color: fn(&bowshock_ui::tokens::Tokens) -> iced::Color) -> Element<'a, Message> {
     let label = text(label).font(MONO).size(type_scale::NUM_LABEL.size).style(theme::colored(color));
     let mut cells: Vec<Element<'a, Message>> = Vec::new();
     cells.extend(glyph);
@@ -122,7 +122,7 @@ pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a,
     let candidates = rocket.rejoin_candidates(id);
     if r.count > 1 {
         let overrides = r.overrides.len();
-        let (label, color): (String, fn(&crate::tokens::Tokens) -> iced::Color) =
+        let (label, color): (String, fn(&bowshock_ui::tokens::Tokens) -> iced::Color) =
             if overrides > 0 { (format!("LINKED ×{} · {overrides} OVR", r.count), |t| t.warn) } else { (format!("LINKED ×{}", r.count), |t| t.accent) };
         let glyph = silhouette::link(11.0, color);
         if overrides > 0 {

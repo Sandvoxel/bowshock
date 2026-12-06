@@ -14,17 +14,18 @@ use super::readout::{Row as ReadoutRow, Section, Tag};
 use super::Message;
 use crate::app::refs::{dim_name, dim_quantity};
 use crate::app::worker;
-use crate::app::{self, ui, Ctx};
+use crate::app::{self, Ctx};
+use bowshock_ui::ui;
 use crate::simulate::flight::{prepare_rocket, Spec};
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::chip::Severity;
-use crate::widgets::field::{checkbox, select};
-use crate::widgets::glyph::Mark;
-use crate::widgets::plot::{Axis, LabelAt, Panel, PlotGroup, PlotMessage, PlotState, PlotView, Series, SeriesColor, YTicks};
-use crate::widgets::unit_input::unit_input;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::chip::Severity;
+use bowshock_ui::widgets::field::{checkbox, select};
+use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::plot::{Axis, LabelAt, Panel, PlotGroup, PlotMessage, PlotState, PlotView, Series, SeriesColor, YTicks};
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the label column of the left panel's rows.
 const LABEL_W: f32 = 70.0;
@@ -603,7 +604,7 @@ impl State {
                 column![
                     row![
                         select(parts.clone(), part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
-                        Element::from(crate::widgets::button::icon_button(Mark::Close, "Remove variable").on_press(opt(Msg::RemoveVariable(i))))
+                        Element::from(bowshock_ui::widgets::button::icon_button(Mark::Close, "Remove variable").on_press(opt(Msg::RemoveVariable(i))))
                     ]
                     .spacing(SPACE_1)
                     .align_y(iced::Center),
@@ -704,7 +705,7 @@ impl State {
         };
         let mut header: Vec<Element<'a, Message>> = vec![ui::label(status)];
         if run.running() {
-            header.push(crate::widgets::spinner::spinner(14.0));
+            header.push(bowshock_ui::widgets::spinner::spinner(14.0));
         }
         let top = container(row(header).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]);
         let plot: Element<'a, Message> = match &self.group {
@@ -1004,7 +1005,7 @@ fn table<'a>(run: &'a Run, units: UnitSystem) -> Element<'a, Message> {
             .collect::<Vec<_>>(),
     )
     .spacing(1);
-    column![head, crate::widgets::field::rule(), scrollable(rows).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill)].boxed()
+    column![head, bowshock_ui::widgets::field::rule(), scrollable(rows).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill)].boxed()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

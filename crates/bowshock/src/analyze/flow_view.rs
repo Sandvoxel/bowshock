@@ -38,14 +38,15 @@ use bowshock_model::CfdTable;
 
 use super::solve::thousands;
 use super::Message;
-use crate::app::{ui, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3};
-use crate::units::{Quantity, Unit};
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::field::rule;
-use crate::widgets::plot::ticks::{fmt_fixed, nice_ticks, range_decimals};
-use crate::widgets::segmented::{segmented, segmented_fill};
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3};
+use bowshock_ui::units::{Quantity, Unit};
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::plot::ticks::{fmt_fixed, nice_ticks, range_decimals};
+use bowshock_ui::widgets::segmented::{segmented, segmented_fill};
 
 pub use map::Scalar;
 pub use prepared::Prepared;
@@ -642,7 +643,7 @@ impl canvas::Program<Msg> for Overlay<'_> {
             Event::Mouse(mouse::Event::WheelScrolled { .. } | mouse::Event::PinchGesture { .. }) => {
                 let p = cursor.position_in(bounds)?;
                 let factor = match event {
-                    Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => crate::widgets::pinch::factor(*delta),
+                    Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => bowshock_ui::widgets::pinch::factor(*delta),
                     Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
                         let lines = match delta {
                             mouse::ScrollDelta::Lines { y, .. } => *y,
@@ -981,7 +982,7 @@ fn why_none(state: &super::State, table: &CfdTable) -> String {
 /// takes the width of its column.
 pub(super) fn toggle<'a>(label: &'static str, on: bool, msg: Msg, tip: &'static str, fill: bool) -> Element<'a, Msg> {
     let strip = if fill { segmented_fill(&[(true, label)], on, move |_| msg.clone()) } else { segmented(&[(true, label)], on, move |_| msg.clone()) };
-    let bubble = container(text(tip).size(crate::tokens::TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
+    let bubble = container(text(tip).size(bowshock_ui::tokens::TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
     iced::widget::tooltip(strip, bubble).position(iced::widget::tooltip::Position::Bottom).gap(SPACE_1).boxed()
 }
 

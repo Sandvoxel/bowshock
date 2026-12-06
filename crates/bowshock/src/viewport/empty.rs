@@ -9,9 +9,9 @@ use iced::widget::{canvas, stack};
 use iced::{alignment, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
 use crate::app::Ctx;
-use crate::logo::{self, AXIS};
-use crate::theme::{self, MONO, SANS, SANS_MEDIUM};
-use crate::tokens::{SPACE_4, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::logo::{self, AXIS};
+use bowshock_ui::theme::{self, MONO, SANS, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_4, TEXT_BODY, TEXT_LABEL};
 
 /// The label under the registration marks.
 const LABEL: &str = "VON KÁRMÁN NOSE · DETACHED SHOCK · M 2.4";

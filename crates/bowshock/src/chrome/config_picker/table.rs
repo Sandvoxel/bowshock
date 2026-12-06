@@ -14,10 +14,10 @@ use super::{
 use crate::app::checks::Id;
 use crate::app::physics::MotorOrigin;
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{Tokens, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::units::Quantity;
-use crate::widgets::spinner::spinner;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{Tokens, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::spinner::spinner;
 
 /// Column widths, px (the motor column takes the rest).
 const W_IMPULSE: f32 = 76.0;

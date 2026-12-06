@@ -6,7 +6,7 @@ use bowshock_model::CfdGrid;
 use bowshock_sim::{vs_mach, Atmosphere};
 
 use super::*;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 /// Linear interpolation in Mach of one OpenRocket drag column at alpha 0 (clamped at the ends).
 fn or_at(rows: &[(f64, serde_json::Value)], mach: f64, key: &str) -> f64 {

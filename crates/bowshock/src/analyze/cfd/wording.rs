@@ -500,7 +500,10 @@ mod tests {
             }
         }
         let mut files = Vec::new();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        // every crate of the app, not the solver's
+        for krate in ["bowshock", "bowshock-ui"] {
+            walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(krate).join("src"), &mut files);
+        }
         let mut found = Vec::new();
         for f in files.iter().filter(|f| !f.ends_with("wording.rs") && !f.ends_with("solve_demo.rs")) {
             let text = std::fs::read_to_string(f).unwrap();

@@ -201,7 +201,7 @@ mod tests {
     /// The checked-in files are in step with the logo (regenerate with `cargo run -p bowshock -- icons crates/bowshock/assets/icons`).
     #[test]
     fn the_checked_in_icon_files_match_the_logo() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bowshock/assets/icons");
         let ico_bytes = std::fs::read(dir.join("bowshock.ico")).expect("assets/icons/bowshock.ico; regenerate with `bowshock icons`");
         let largest = ico_entries(&ico_bytes).into_iter().find(|e| e.0 == 256).unwrap();
         assert!(matches_master(256, &decode(&ico_bytes[largest.1..largest.1 + largest.2]).1, 2), "bowshock.ico is stale");

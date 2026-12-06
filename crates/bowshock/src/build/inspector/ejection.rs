@@ -21,14 +21,14 @@ use iced::{Element, Fill, Widget};
 use super::form::{choose, text_row, value_row};
 use super::part::Params;
 use super::Message;
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, TEXT_LABEL};
-use crate::units::{self, Quantity, UnitSystem};
-use crate::widgets::button::{button, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::field::{checkbox, labeled};
-use crate::widgets::tip;
-use crate::widgets::unit_input::{unit_input, State};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::{checkbox, labeled};
+use bowshock_ui::widgets::tip;
+use bowshock_ui::widgets::unit_input::{unit_input, State};
 
 /// One change to an ejection charge's [`ChargeSetup`], from a field of the inspector.
 #[derive(Clone, Debug, PartialEq)]

@@ -45,7 +45,7 @@ use iced_test::futures::futures::StreamExt;
 use iced_test::instruction::{Interaction, Mouse, Target};
 use iced_test::Instruction;
 
-use crate::widgets::target;
+use bowshock_ui::widgets::target;
 
 enum Step {
     Run(Instruction),

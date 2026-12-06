@@ -48,12 +48,12 @@ impl RailIcon {
 
     fn bytes(self) -> &'static [u8] {
         match self {
-            RailIcon::Airframe => include_bytes!("../../assets/icons/bs-rail-airframe.svg"),
-            RailIcon::FinsGuides => include_bytes!("../../assets/icons/bs-rail-fins-guides.svg"),
-            RailIcon::Internal => include_bytes!("../../assets/icons/bs-rail-internal.svg"),
-            RailIcon::Recovery => include_bytes!("../../assets/icons/bs-rail-recovery.svg"),
-            RailIcon::Mass => include_bytes!("../../assets/icons/bs-rail-mass.svg"),
-            RailIcon::Presets => include_bytes!("../../assets/icons/bs-rail-presets.svg"),
+            RailIcon::Airframe => include_bytes!("../../../bowshock/assets/icons/bs-rail-airframe.svg"),
+            RailIcon::FinsGuides => include_bytes!("../../../bowshock/assets/icons/bs-rail-fins-guides.svg"),
+            RailIcon::Internal => include_bytes!("../../../bowshock/assets/icons/bs-rail-internal.svg"),
+            RailIcon::Recovery => include_bytes!("../../../bowshock/assets/icons/bs-rail-recovery.svg"),
+            RailIcon::Mass => include_bytes!("../../../bowshock/assets/icons/bs-rail-mass.svg"),
+            RailIcon::Presets => include_bytes!("../../../bowshock/assets/icons/bs-rail-presets.svg"),
         }
     }
 }

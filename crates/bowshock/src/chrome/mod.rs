@@ -20,12 +20,13 @@ use bowshock_sim::from_model::Phase;
 use iced::widget::{button, column, container, mouse_area, row, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
-use crate::app::{self, ui, Ctx, Selection};
-use crate::theme::{self, MONO};
-use crate::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
-use crate::units::Quantity;
-use crate::widgets::glyph::{self, Mark, Tone};
-use crate::widgets::tip::Tip;
+use crate::app::{self, Ctx, Selection};
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::glyph::{self, Mark, Tone};
+use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::{overlay as menu_overlay, TopMenu};
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
@@ -406,7 +407,7 @@ enum Anchor {
 /// `panel` floated over the screen at `anchor`, against the status strip or the top bar, on a transparent layer that closes it
 /// when clicked.
 fn floating<'a>(panel: Element<'a, Message>, anchor: Anchor) -> Element<'a, Message> {
-    let scrim = crate::widgets::modal::scrim(Message::Dismiss);
+    let scrim = bowshock_ui::widgets::modal::scrim(Message::Dismiss);
     let pad = match anchor {
         Anchor::TopRight => Padding { top: TOPBAR_H, ..Padding::ZERO },
         _ => Padding { bottom: STATUSBAR_H, ..Padding::ZERO },

@@ -23,13 +23,14 @@ use super::pen::{swap, Pen};
 use super::pods::{self, PodLayout};
 use super::scene::{describe, Bar, BarKey, Group, Scene, MASS_BIN};
 use super::Message;
-use crate::app::{ui, Selection};
+use crate::app::Selection;
+use bowshock_ui::ui;
 use crate::build::rail::{Site, Tip};
-use crate::theme::{self, MONO, SANS, SANS_MEDIUM};
-use crate::tokens::{Tokens, TEXT_BODY, TEXT_LABEL};
-use crate::units::{Quantity, UnitSystem};
-use crate::widgets::target;
-use crate::widgets::tip::{place as place_tip, Tip as HoverTip};
+use bowshock_ui::theme::{self, MONO, SANS, SANS_MEDIUM};
+use bowshock_ui::tokens::{Tokens, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::target;
+use bowshock_ui::widgets::tip::{place as place_tip, Tip as HoverTip};
 
 const TEXT_BAR: f32 = 11.5;
 pub(super) const TEXT_SMALL: f32 = 10.5;
@@ -749,7 +750,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                 // Zoomed in, the wheel (or a two-finger scroll) travels along the rocket; a pinch, or the wheel with Ctrl / ⌘, zooms.
                 // At the whole-rocket fit there is nowhere to travel, so the wheel zooms in from there.
                 let k = match event {
-                    Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => crate::widgets::pinch::factor(*delta),
+                    Event::Mouse(mouse::Event::PinchGesture { delta, .. }) => bowshock_ui::widgets::pinch::factor(*delta),
                     Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
                         let (y, px) = match delta {
                             mouse::ScrollDelta::Lines { y, .. } => (*y, *y * WHEEL_LINE_PX),
@@ -977,7 +978,7 @@ impl Lanes<'_> {
 
     /// The ruler down the left edge: a mass profile while shading is on, ticks (longer at the numbered ones) with their numbers
     /// hung below them. Stage names are not on it (they cannot be set across a ruler this narrow): hover a separation to read them.
-    fn draw_ruler(&self, f: &mut Pen, t: &Tokens, axis: &Axis, unit: &crate::units::Unit, size: Size, busy: bool, avoid: Option<Rectangle>) {
+    fn draw_ruler(&self, f: &mut Pen, t: &Tokens, axis: &Axis, unit: &bowshock_ui::units::Unit, size: Size, busy: bool, avoid: Option<Rectangle>) {
         // Mass shading: a faint bar chart per 50 mm behind the ticks.
         if busy && !self.scene.mass.is_empty() {
             let max = self.scene.mass.iter().copied().fold(0.0f32, f32::max).max(1e-6);
@@ -1539,7 +1540,7 @@ mod tests {
         let tip = l.hover_tip(&Interaction { over: Some(Over::Joint(0)), ..Interaction::default() }, &pods, SIZE.height - TIP_ROOM).expect("a tip");
         let panel = Rectangle::with_size(Size::new(SIZE.height, SIZE.width));
         for anchor in [Point::ORIGIN, Point::new(panel.width, 0.0), Point::new(0.0, panel.height), Point::new(panel.width, panel.height)] {
-            let rect = crate::widgets::tip::place(anchor, tip.size(), panel);
+            let rect = bowshock_ui::widgets::tip::place(anchor, tip.size(), panel);
             assert!(
                 rect.x >= 0.0 && rect.y >= 0.0 && rect.x + rect.width <= panel.width + 0.5 && rect.y + rect.height <= panel.height + 0.5,
                 "{anchor:?} {rect:?}"

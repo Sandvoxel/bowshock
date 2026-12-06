@@ -5,8 +5,8 @@ use bowshock_model::{InternalKind, MassRole, PartId, PartRef, RadialKind, Rocket
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, Path, Stroke};
 use iced::{mouse, Color, Element, Point, Rectangle, Renderer, Theme, Widget};
 
-use crate::theme::tokens;
-use crate::tokens::Tokens;
+use bowshock_ui::theme::tokens;
+use bowshock_ui::tokens::Tokens;
 
 /// Size of the header silhouette, logical px.
 pub const SIZE: (f32, f32) = (24.0, 16.0);

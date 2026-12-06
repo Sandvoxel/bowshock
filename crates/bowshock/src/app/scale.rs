@@ -10,11 +10,11 @@ use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Widget};
 
 use crate::app::{Ctx, Message as AppMessage};
-use crate::theme::{self, MONO};
-use crate::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::units::Quantity;
-use crate::widgets::button::{button, Weight};
-use crate::widgets::field::{checkbox, labeled};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::button::{button, Weight};
+use bowshock_ui::widgets::field::{checkbox, labeled};
 
 /// Text-input id of the factor field, so the overlay can focus it when it opens.
 pub const FACTOR_ID: &str = "scale-factor";
@@ -39,7 +39,7 @@ impl Dialog {
     /// The overlay for the whole rocket, at factor 1.
     pub fn whole(ctx: &Ctx) -> Dialog {
         let unit = Quantity::Length.unit_for(ctx.units);
-        Dialog { parts: None, factor: "1".into(), target: crate::units::format_in(ctx.doc.rocket().length(), unit), masses: true }
+        Dialog { parts: None, factor: "1".into(), target: bowshock_ui::units::format_in(ctx.doc.rocket().length(), unit), masses: true }
     }
 
     /// The overlay for the given parts, at factor 1.
@@ -108,7 +108,7 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
             if let Some(d) = &mut ctx.scale {
                 d.factor = text;
                 if let (None, Some(f)) = (&d.parts, d.value()) {
-                    d.target = crate::units::format_in(length * f, unit);
+                    d.target = bowshock_ui::units::format_in(length * f, unit);
                 }
             }
         }
@@ -189,7 +189,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
         let label = format!("Length ({})", unit.symbol);
         fields.push(
             row![
-                crate::widgets::field::label::<AppMessage>("Target length"),
+                bowshock_ui::widgets::field::label::<AppMessage>("Target length"),
                 field(&dialog.target, Message::Target, None),
                 text(label).size(TEXT_BODY).style(theme::faint)
             ]
@@ -199,7 +199,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
         );
         if let Some(f) = valid {
             let now = ctx.doc.rocket().length();
-            let (a, b) = (crate::units::format_in(now, unit), crate::units::format_in(now * f, unit));
+            let (a, b) = (bowshock_ui::units::format_in(now, unit), bowshock_ui::units::format_in(now * f, unit));
             fields.push(text(format!("{a} → {b} {}", unit.symbol)).size(TEXT_BODY).font(MONO).style(theme::muted).boxed());
         }
     }
@@ -215,7 +215,7 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     let apply: Element<'_, AppMessage> = apply.into();
     let buttons = row![Space::new().width(Fill), cancel, apply].spacing(SPACE_2).align_y(iced::Center);
     let body = column![blurb, column(fields).spacing(SPACE_2)].spacing(SPACE_3 + 2.0).boxed();
-    Some(crate::widgets::modal::modal(heading(dialog), body, buttons.boxed(), 440.0, nothing(), nothing()))
+    Some(bowshock_ui::widgets::modal::modal(heading(dialog), body, buttons.boxed(), 440.0, nothing(), nothing()))
 }
 
 /// The overlay's title: what is being scaled.

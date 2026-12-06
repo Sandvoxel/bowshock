@@ -10,7 +10,7 @@ use iced::{Point, Rectangle};
 
 use super::scene::{Bar, BarKey, Lane, Scene};
 
-use crate::units::Unit;
+use bowshock_ui::units::Unit;
 
 /// Extent along the axis of the lane-name header (the strip above the nose).
 pub const LABEL_W: f32 = 34.0;
@@ -50,7 +50,7 @@ impl Axis {
     /// The default: the rocket's length between the lane names and the far edge, with the margins the viewport beside the lanes
     /// frames it with (`camera::fit_margin_y`, the panes being the same height), so nose and tail are level in both.
     pub fn fit(width: f32, length: f64) -> Axis {
-        let margin = crate::viewport::camera::fit_margin_y(width);
+        let margin = bowshock_ui::camera::fit_margin_y(width);
         let (fore, aft) = ((margin - LABEL_W).max(PAD_L), margin.max(PAD_R));
         let usable = (width - LABEL_W - fore - aft).max(40.0);
         Axis { x0: LABEL_W + fore, ppm: usable / length.max(0.05) as f32 }
@@ -344,7 +344,7 @@ fn nice_step(at_least: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::{Quantity, UnitSystem};
+    use bowshock_ui::units::{Quantity, UnitSystem};
     use bowshock_model::System;
 
     fn mm() -> Unit {
@@ -355,7 +355,7 @@ mod tests {
     fn fit_puts_the_tip_after_the_lane_names_and_the_tail_before_the_edge() {
         // The viewport's margins (84 px above and below at this height), so the nose and tail are level with the viewport's.
         let axis = Axis::fit(700.0, 1.142);
-        let margin = crate::viewport::camera::fit_margin_y(700.0);
+        let margin = bowshock_ui::camera::fit_margin_y(700.0);
         assert!((axis.px(0.0) - margin).abs() < 1e-3);
         assert!((axis.px(1.142) - (700.0 - margin)).abs() < 1e-2);
         assert!((axis.station(axis.px(0.5)) - 0.5).abs() < 1e-6);

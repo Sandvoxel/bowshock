@@ -29,15 +29,16 @@ use iced::{Background, Element, Fill, Task, Theme, Widget};
 use crate::app::checks::Id;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
-use crate::app::{self, ui, Ctx};
-use crate::theme::{self, SANS_MEDIUM};
-use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
-use crate::units::UnitSystem;
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::empty::empty;
-use crate::widgets::modal::modal;
+use crate::app::{self, Ctx};
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, SANS_MEDIUM};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::modal::modal;
 #[cfg(feature = "cfd")]
-use crate::widgets::segmented::segmented;
+use bowshock_ui::widgets::segmented::segmented;
 
 /// Width of the window's card.
 const CARD_W: f32 = 780.0;

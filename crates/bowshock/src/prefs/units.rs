@@ -7,12 +7,13 @@ use iced::widget::{container, row, text};
 use iced::{Center, Element, Fill, Widget};
 
 use super::{card, group, setting, Message};
-use crate::app::{ui, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::SPACE_3;
-use crate::units::{Family, Quantity, UnitSystem};
-use crate::widgets::field;
-use crate::widgets::segmented::{segmented_dense, Dense};
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::SPACE_3;
+use bowshock_ui::units::{Family, Quantity, UnitSystem};
+use bowshock_ui::widgets::field;
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
 /// An entry of the unit select: a named set, or the custom mix. The custom entry reads `Custom…` while a named set is current;
 /// while a custom mix is current it stays `Custom`. It has nothing to open: the per-quantity strips are on the page.

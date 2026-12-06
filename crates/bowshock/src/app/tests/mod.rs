@@ -12,11 +12,12 @@ mod preview;
 mod view;
 
 use super::message::shortcut;
-use super::{drag, live, part_menu, scale, settings, ui};
+use super::{drag, live, part_menu, scale, settings};
+use bowshock_ui::ui;
 use super::{App, KeyPress, Message, Pending, Selection};
 use crate::build::{inspector, parts_bin};
 use crate::chrome;
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 use crate::viewport::manipulate::Edit;
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::Message as Vp;

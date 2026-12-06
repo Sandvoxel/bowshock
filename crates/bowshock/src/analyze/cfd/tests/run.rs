@@ -7,7 +7,7 @@ use bowshock_sim::{vs_mach, Atmosphere};
 
 use super::*;
 use crate::analyze::solve::{Iteration, Outcome, PointDone, Tracker};
-use crate::units::UnitSystem;
+use bowshock_ui::units::UnitSystem;
 
 #[test]
 fn failed_3d_points_are_dropped_and_fewer_than_two_nodes_is_an_error() {

@@ -8,10 +8,11 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space, Stac
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
 use super::Message as ChromeMessage;
-use crate::app::{ui, Ctx, Message, Mode, Selection};
-use crate::theme::{self, MONO};
-use crate::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
-use crate::widgets::glyph::{icon, Mark, Tone};
+use crate::app::{Ctx, Message, Mode, Selection};
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark and `BOWSHOCK`).
 pub const LOGO_W: f32 = 112.0;
@@ -202,7 +203,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
         col = col.push(row_view(r, gutter));
     }
     let panel = container(mouse_area(col).on_press(Message::Chrome(ChromeMessage::Nothing))).width(MENU_W).style(theme::overlay);
-    let scrim = crate::widgets::modal::scrim(Message::Menu(None));
+    let scrim = bowshock_ui::widgets::modal::scrim(Message::Menu(None));
     let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu.x(), ..Padding::ZERO });
     let bar = container(label_row(Some(menu), true)).width(Fill).height(TOPBAR_H).padding(Padding { left: LABELS_X, ..Padding::ZERO }).align_y(Center);
     Some(Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed())

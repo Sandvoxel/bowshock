@@ -8,7 +8,7 @@
 
 use super::map::{self, LUT};
 use super::scene3::{Prepared3, Scalar3, SheetDraw, TileSel, WallScalar, WallVertex, Window};
-use crate::viewport::camera::Camera;
+use bowshock_ui::camera::Camera;
 use iced::wgpu::{self, util::DeviceExt};
 use iced::widget::shader::{self, Viewport};
 use iced::{Rectangle, Size};

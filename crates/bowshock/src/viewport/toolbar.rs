@@ -6,9 +6,9 @@ use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, column, container, pick_list, row, text, Space};
 use iced::{alignment, mouse, Background, Border, Element, Length, Point, Rectangle, Renderer, Theme, Widget};
 
-use crate::theme::{self, MONO, SANS_MEDIUM};
-use crate::tokens::{CONTROL_H, SPACE_1, SPACE_3};
-use crate::widgets::tip;
+use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_3};
+use bowshock_ui::widgets::tip;
 
 /// Label size of a cell (the same as every SegmentedControl).
 const TEXT: f32 = 12.0;

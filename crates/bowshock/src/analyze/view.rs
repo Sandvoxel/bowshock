@@ -15,21 +15,22 @@ use super::import::Source;
 use super::plots::Built;
 use super::readout::{Row, Tag};
 use super::{MachField, Message, State};
-use crate::app::{ui, Ctx};
-use crate::theme::{self, MONO, SANS_SEMIBOLD};
-use crate::tokens::{BIN_W, CONTROL_H, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::Quantity;
-use crate::widgets::accordion;
-use crate::widgets::button::{button as push, Weight};
-use crate::widgets::chip::{chip, Severity};
-use crate::widgets::empty::empty;
-use crate::widgets::field::{self, rule};
-use crate::widgets::glyph::Tone;
-use crate::widgets::ground_track::GroundTrackView;
-use crate::widgets::plot::{self, PlotView, Readout, SeriesColor};
-use crate::widgets::segmented::{segmented_dense_tips, Dense};
-use crate::widgets::tip::Tip;
-use crate::widgets::unit_input::unit_input;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{BIN_W, CONTROL_H, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::accordion;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::field::{self, rule};
+use bowshock_ui::widgets::glyph::Tone;
+use bowshock_ui::widgets::ground_track::GroundTrackView;
+use bowshock_ui::widgets::plot::{self, PlotView, Readout, SeriesColor};
+use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
+use bowshock_ui::widgets::tip::Tip;
+use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the label column of the Conditions rows (wider than the inspector's: "Angle of attack" must fit).
 const LABEL_W: f32 = 112.0;
@@ -342,7 +343,7 @@ fn mach_input<'a>(state: &'a State, field: MachField) -> Element<'a, Message> {
 fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let c = &state.cond;
     let units = &ctx.units;
-    let burnout = row_of("CG for margin", crate::widgets::segmented::segmented(&[(false, "Liftoff"), (true, "Burnout")], c.burnout, Message::Burnout));
+    let burnout = row_of("CG for margin", bowshock_ui::widgets::segmented::segmented(&[(false, "Liftoff"), (true, "Burnout")], c.burnout, Message::Burnout));
     let finish = row_of("Finish", field::select(&FINISHES[..], Some(c.finish), Message::Finish));
     let input = |label: &'static str, value: f64, quantity: Quantity, on: fn(f64) -> Message| -> Element<'a, Message> {
         unit_input(label, value, quantity, units).label_width(LABEL_W).on_commit(on).on_scrub(on).into()
@@ -379,7 +380,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.push(finish);
         }
         Analysis::Dispersion => {
-            rows.push(row_of("Runs", crate::widgets::segmented::segmented(&[(50, "50"), (100, "100"), (200, "200")], c.runs, Message::Runs)));
+            rows.push(row_of("Runs", bowshock_ui::widgets::segmented::segmented(&[(50, "50"), (100, "100"), (200, "200")], c.runs, Message::Runs)));
             rows.push(input("Mean wind", c.wind, Quantity::Velocity, Message::Wind));
         }
         Analysis::Flutter | Analysis::Optimize => {}

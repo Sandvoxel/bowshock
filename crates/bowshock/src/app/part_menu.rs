@@ -10,9 +10,9 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space};
 use iced::{Element, Fill, Padding, Point, Widget};
 
 use crate::app::{self, Ctx};
-use crate::theme::{self, MONO};
-use crate::tokens::{SPACE_2, TEXT_LABEL};
-use crate::widgets::glyph::{icon, Mark, Tone};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, TEXT_LABEL};
+use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the menu.
 const WIDTH: f32 = 208.0;
@@ -145,7 +145,7 @@ fn entry(row_: &Row) -> Element<'static, app::Message> {
                         .on_press(app::Message::PartMenu(Action::Count(*n))),
                 )
             });
-            column![container(crate::app::ui::label("SYMMETRY")).padding([4.0, 10.0]).height(HEAD), container(chips).padding([0.0, 8.0])].boxed()
+            column![container(bowshock_ui::ui::label("SYMMETRY")).padding([4.0, 10.0]).height(HEAD), container(chips).padding([0.0, 8.0])].boxed()
         }
         Row::Item { label, key, action, check, danger } => {
             let mark: Element<'static, app::Message> = match check {

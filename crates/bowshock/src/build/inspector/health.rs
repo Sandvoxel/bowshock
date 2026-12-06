@@ -15,9 +15,10 @@ use bowshock_sim::{simulate, Launch};
 
 use crate::analyze::flutter::{stocks, FlutterAnalysis};
 use crate::app::checks::{Checks, Id};
-use crate::app::{ui, Ctx};
-use crate::units::Quantity;
-use crate::widgets::chip::Severity;
+use crate::app::Ctx;
+use bowshock_ui::ui;
+use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::chip::Severity;
 
 /// One chip: a severity and the words (what, by how much, the limit).
 #[derive(Clone, Debug, PartialEq)]

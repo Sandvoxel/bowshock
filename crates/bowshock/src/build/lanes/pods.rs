@@ -157,7 +157,7 @@ mod tests {
     use super::*;
     use crate::build::lanes::geometry::{self, bar_rect};
     use crate::build::lanes::scene::{BarKey, Inputs};
-    use crate::units::UnitSystem;
+    use bowshock_ui::units::UnitSystem;
     use bowshock_model::{InternalKind, MassRole, NoseShape, PartKind, Rocket};
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;

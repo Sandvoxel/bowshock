@@ -15,7 +15,7 @@ use bowshock_sim::from_model::{self, Check, Limits};
 use crate::analyze::compute::FLUTTER_MIN_MARGIN;
 use crate::build::inspector::health::DELAY_OK;
 use crate::simulate::flight::{MAX_GROUND_HIT, MAX_LANDING_ENERGY, MIN_OFF_RAIL_CAL, MIN_RAIL_EXIT};
-use crate::units::Quantity;
+use bowshock_ui::units::Quantity;
 
 /// One check, a row of Preferences > Checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

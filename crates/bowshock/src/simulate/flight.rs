@@ -18,7 +18,7 @@ use bowshock_sim::{BranchKind, EventKind, FlightResult, Launch, SimInput, Turbul
 
 use crate::app::checks::{Checks, Id};
 use crate::app::Ctx;
-use crate::widgets::chip::Severity;
+use bowshock_ui::widgets::chip::Severity;
 
 /// Identifies a flight within the screen.
 pub type FlightId = u64;

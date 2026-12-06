@@ -6,7 +6,7 @@
 //!
 //! Frames: the simulation's world is x east, y north, z up ([`Sample::position`]); the replay's viewport world is
 //! [`V`]`(e, n, u) = (e, -n, -u)`, so the upright camera's screen-up (world `-Z`) is up. The rocket mesh has its nose tip at the
-//! origin and stations running down `+Z` (see [`crate::viewport::camera`]).
+//! origin and stations running down `+Z` (see [`bowshock_ui::camera`]).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -24,16 +24,16 @@ use super::plots;
 use super::rig::{self, BodyPose, CanopyPose, FlamePose, Pose, Puff, Rig};
 use super::ropesim::{Baked, Cursor, RopeKind, SimFrame};
 use crate::app::Ctx;
-use crate::theme::{self, MONO};
-use crate::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use crate::units::{self, Quantity};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity};
 use crate::viewport::dynamic::DynamicGeometry;
 use crate::viewport::scene::{Environment, GroundImagery, Instance, Scene};
 use crate::viewport::{self, Camera, Cut, InsideView, Marks, Mesh};
-use crate::widgets::button::icon_button;
-use crate::widgets::glyph::Mark;
-use crate::widgets::plot::SeriesColor;
-use crate::widgets::segmented::{segmented_dense, segmented_dense_tips, Dense};
+use bowshock_ui::widgets::button::icon_button;
+use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::plot::SeriesColor;
+use bowshock_ui::widgets::segmented::{segmented_dense, segmented_dense_tips, Dense};
 
 /// The rocket is drawn at least this long on screen (px), however far the camera is zoomed out.
 const MIN_ROCKET_PX: f32 = 48.0;
@@ -1618,7 +1618,7 @@ mod tests {
         let rigs = [Rigged::Sim { frame: &frame, baked: &baked, scale: 1.0 }, Rigged::Pose(Pose::default())];
         let camera = Camera { target: Vec3::new(0.0, 0.0, -11.0), scale: 50.0, ..Camera::upright() };
         let size = Size::new(800.0, 600.0);
-        let g = rope_and_cloth(&rigs, &[Color::WHITE; 2], &camera, Vec3::ZERO, size, &crate::tokens::DARK).expect("the baked flight draws");
+        let g = rope_and_cloth(&rigs, &[Color::WHITE; 2], &camera, Vec3::ZERO, size, &bowshock_ui::tokens::DARK).expect("the baked flight draws");
         // The cord: `CORD_SIDES` facets of two triangles over each of its two segments; the line: two triangles per segment.
         assert_eq!(g.indices.len() / 3, CORD_SIDES * 2 * 2 + 2 * 2);
         // At 50 px/m the cord's real 5 mm radius would be a quarter of a pixel: it is drawn `CORD_MIN_PX` wide instead.
@@ -1626,7 +1626,7 @@ mod tests {
         let radius = g.vertices[..CORD_SIDES].iter().map(|p| (Vec3::from(p.position) - first).length()).fold(0.0, f32::max);
         assert!((2.0 * radius * 50.0 - CORD_MIN_PX).abs() < 1e-3, "{radius}");
         // A flight still on its kinematic rig draws nothing here.
-        assert!(rope_and_cloth(&rigs[1..], &[Color::WHITE], &camera, Vec3::ZERO, size, &crate::tokens::DARK).is_none());
+        assert!(rope_and_cloth(&rigs[1..], &[Color::WHITE], &camera, Vec3::ZERO, size, &bowshock_ui::tokens::DARK).is_none());
     }
 
     /// An event at `t` (stage `stage`).
