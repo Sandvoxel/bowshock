@@ -52,6 +52,9 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::PickMenuClose
             | Message::RocketName(_)
             | Message::RocketDesigner(_)
+            | Message::RocketDescription(_)
+            | Message::RocketTags(_)
+            | Message::Publisher(..)
             | Message::Band(..)
             | Message::StageOn(..)
             | Message::TiltLockout(..)

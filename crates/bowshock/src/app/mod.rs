@@ -60,6 +60,8 @@ pub struct App {
     prefs: prefs::State,
     /// The Ground tests window.
     ground_tests: inspector::ground_tests::State,
+    /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
+    recovery_seen: Option<(u64, bool)>,
 }
 
 impl App {
@@ -95,6 +97,7 @@ impl App {
             print: print::State::new(),
             prefs: prefs::State::new(),
             ground_tests: inspector::ground_tests::State::new(),
+            recovery_seen: None,
         }
     }
 
@@ -109,6 +112,11 @@ impl App {
     /// so this is how one starts from a given rocket (from a rocket whose CFD table is already solved and stored, say).
     pub fn launch(example: bool, animate: bool) -> Self {
         let env = if cfg!(test) { env::Env { animate, ..env::Env::for_tests() } } else { env::Env::from_process(animate) };
+        App::launch_in(env, example)
+    }
+
+    /// [`launch`](Self::launch) over a given `env` (tests that need a recovery folder).
+    pub(crate) fn launch_in(env: env::Env, example: bool) -> Self {
         let mut app = App::with_env(env);
         if example {
             files::example(&mut BuildCtx::new(&mut app.ctx, &mut app.drag));
@@ -122,12 +130,38 @@ impl App {
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
         app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
+        if let Some(dir) = app.ctx.env.history_dir.clone() {
+            bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);
+        }
+        app.recover(example);
         app.after_update();
         // A headless `drive` run delivers no key subscription events, so `BOWSHOCK_DRIVE_TAB=1` presses Tab once at start-up.
         if app.ctx.env.drive_tab {
             app.layout.toggle_sides();
         }
         app
+    }
+
+    /// Brings back, silently, the unsaved work of windows that ended without quitting (a crash, a kill): the first into this window
+    /// when it starts with nothing to open, each other one in a window of its own. A window started on a recovery file is one of
+    /// those and leaves the rest to the window that started it.
+    fn recover(&mut self, example: bool) {
+        let Some(dir) = self.ctx.env.recovery_dir.clone() else { return };
+        let opening = self.ctx.env.open_path.clone();
+        if opening.as_ref().is_some_and(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case(bowshock_app_core::recovery::EXTENSION))) {
+            return;
+        }
+        let mut orphans = bowshock_app_core::recovery::orphans(&dir).into_iter();
+        if opening.is_none() && !example {
+            if let Some(first) = orphans.next() {
+                files::restore(&mut BuildCtx::new(&mut self.ctx, &mut self.drag), &first);
+            }
+        }
+        for path in orphans {
+            if let Err(e) = library::open_in_new_window(&path) {
+                self.ctx.notify(format!("Could not recover {}: {e}", path.display()));
+            }
+        }
     }
 
     /// [`launch`](Self::launch) and the lookup of the motors a start-up document is missing (see [`motor_fetch`]).
@@ -261,8 +295,9 @@ impl App {
         }
     }
 
-    /// Recomputes what depends on the document (physics, the viewport mesh), applies requests made during the update, and has
-    /// Station Lanes follow the viewport's camera.
+    /// Recomputes what depends on the document (physics, the viewport mesh), applies requests made during the update, has
+    /// Station Lanes follow the viewport's camera, and keeps the crash recovery file in step with the document (written while it
+    /// has unsaved changes, removed when it has none; not mid-drag, whose state is not a document yet).
     fn after_update(&mut self) {
         let ctx = &mut self.ctx;
         let live = ctx.doc.editing_live();
@@ -270,6 +305,15 @@ impl App {
         let reloaded = std::mem::take(&mut ctx.reloaded);
         if reloaded {
             ctx.physics.snap_gauge();
+        }
+        let seen = (ctx.doc.revision(), ctx.doc.is_dirty());
+        if self.recovery_seen != Some(seen) && !ctx.doc.dragging() {
+            self.recovery_seen = Some(seen);
+            if ctx.doc.is_dirty() {
+                ctx.recovery.update(&ctx.doc, ctx.assembly_doc.as_ref());
+            } else {
+                ctx.recovery.discard();
+            }
         }
         ctx.sanitize_selection(self.drag.active());
         self.parts_bin.sync_shelf(BuildRef { core: &self.ctx, drag: &self.drag });
@@ -306,6 +350,7 @@ impl App {
                 iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => Some(Message::Chrome(chrome::Message::Nothing)),
                 // Another window may have saved to the assemblies library meanwhile: it is looked at again.
                 iced::Event::Window(iced::window::Event::Focused) => Some(Message::Focused),
+                iced::Event::Window(iced::window::Event::FileDropped(path)) => Some(Message::OpenDropped(path)),
                 _ => None,
             }
         });

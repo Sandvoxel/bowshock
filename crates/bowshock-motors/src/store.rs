@@ -352,6 +352,14 @@ pub fn today() -> String {
     civil_date(secs / 86_400)
 }
 
+/// The current time (UTC) as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn now_utc() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let day = civil_date(secs / 86_400);
+    let t = secs % 86_400;
+    format!("{day}T{:02}:{:02}:{:02}Z", t / 3600, t % 3600 / 60, t % 60)
+}
+
 /// The proleptic Gregorian date `days` after 1970-01-01 (H. Hinnant's `civil_from_days`).
 fn civil_date(days: u64) -> String {
     let z = days as i64 + 719_468;

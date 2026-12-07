@@ -10,13 +10,20 @@
 //!   and puts them back. The state before the drag is kept whole; cancelling restores it exactly (materials, finishes,
 //!   overrides, internals, motors in every configuration), committing records one step.
 //!
-//! Files are the model's binary format ([`Rocket::to_bytes`] / [`Rocket::from_bytes`]: a magic header, then deflated CBOR) with
-//! the `.bowshock` extension.
+//! Files are the model's binary format ([`Rocket::to_file`] / [`Rocket::from_file`]: a header with versions, metadata and a
+//! thumbnail, then deflated CBOR) with the `.bowshock` extension.
+//!
+//! The undo steps share their snapshots (`Arc`), so [`Document::history`] hands the whole history to the crash-recovery writer and
+//! to the local history store ([`crate::history`], [`crate::recovery`]) without copying a rocket.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use bowshock_model::{AssemblyId, FormatError, Rocket};
+use bowshock_model::{AssemblyId, Carried, FormatError, FormatVersion, Rocket, SaveInfo, FORMAT};
+use serde::{Deserialize, Serialize};
+
+use crate::history::fnv1a;
 
 /// File extension of a Bowshock document (no dot).
 pub const EXTENSION: &str = "bowshock";
@@ -25,14 +32,26 @@ pub const UNTITLED: &str = "untitled";
 /// Most steps of history kept.
 const MAX_UNDO: usize = 200;
 
-/// A state of the rocket to go back to, and what the edit that left it was called.
+/// A state of the rocket to go back to, and what the edit that left it was called. Steps share their snapshots, so cloning a
+/// history copies no rocket.
 #[derive(Clone, Debug)]
-struct Step {
-    rocket: Rocket,
-    label: String,
+pub struct HistoryStep {
+    /// The rocket as it was.
+    pub rocket: Arc<Rocket>,
+    /// What the edit that left this state was called.
+    pub label: String,
     /// How far the viewport's camera moved along the axis with this step (a fore-end length drag keeps the part's aft end
     /// still on screen); undo moves it back by as much, redo forward again. Metres.
-    shift: f32,
+    pub shift: f32,
+}
+
+/// A document's undo and redo steps, oldest first (the last of each is the next to undo or redo).
+#[derive(Clone, Debug, Default)]
+pub struct History {
+    /// Steps [`Document::undo`] reverts, the most recent last.
+    pub undo: Vec<HistoryStep>,
+    /// Steps [`Document::redo`] reapplies, the next last.
+    pub redo: Vec<HistoryStep>,
 }
 
 /// Why a document could not be opened or saved.
@@ -64,13 +83,17 @@ pub struct Document {
     rocket: Rocket,
     path: Option<PathBuf>,
     dirty: bool,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
+    undo: Vec<HistoryStep>,
+    redo: Vec<HistoryStep>,
     revision: u64,
     /// The state before the drag in progress.
-    drag: Option<Step>,
+    drag: Option<HistoryStep>,
     /// Key of the coalescing run in progress.
     merging: Option<String>,
+    /// The format version of the file this document was opened from, when that is newer than this app's own.
+    newer: Option<FormatVersion>,
+    /// A hash of the bytes last read from or written to `path`.
+    file_hash: Option<u64>,
 }
 
 impl Default for Document {
@@ -80,7 +103,7 @@ impl Default for Document {
 }
 
 /// An assembly document: the document is an assembly opened for editing (see `AssemblyDef::to_rocket`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyDoc {
     /// Which assembly.
     pub identity: AssemblyId,
@@ -96,16 +119,41 @@ pub const NO_FLIGHTS: &str = "An assembly has no flights";
 impl Document {
     /// An unsaved document holding `rocket`, with no history.
     pub fn new(rocket: Rocket) -> Self {
-        Document { rocket, path: None, dirty: false, undo: Vec::new(), redo: Vec::new(), revision: 0, drag: None, merging: None }
+        Document {
+            rocket,
+            path: None,
+            dirty: false,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            revision: 0,
+            drag: None,
+            merging: None,
+            newer: None,
+            file_hash: None,
+        }
     }
 
     /// Reads the document at `path`.
     pub fn open(path: &Path) -> Result<Self, DocError> {
         let bytes = std::fs::read(path).map_err(DocError::Io)?;
-        let rocket = Rocket::from_bytes(&bytes).map_err(DocError::Format)?;
-        let mut doc = Document::new(rocket);
+        let opened = Rocket::from_file(&bytes).map_err(DocError::Format)?;
+        let mut doc = Document::new(opened.rocket);
         doc.path = Some(path.to_path_buf());
+        doc.newer = (opened.version > FORMAT).then_some(opened.version);
+        doc.file_hash = Some(fnv1a(&bytes));
         Ok(doc)
+    }
+
+    /// A document rebuilt from a crash-recovery file: `rocket` with its `history`, at `path` if it had one. It is dirty (the work
+    /// was never saved). Its revision is 1, so a caller that swaps it in for a fresh document (revision 0) sees every derived
+    /// view refresh, and the recovery file is written again at once.
+    pub fn restored(rocket: Rocket, path: Option<PathBuf>, history: History) -> Document {
+        let mut doc = Document::new(rocket);
+        doc.path = path;
+        doc.dirty = true;
+        doc.revision = 1;
+        doc.set_history(history);
+        doc
     }
 
     /// The rocket. Read it freely; change it only through the editing methods.
@@ -116,6 +164,18 @@ impl Document {
     /// Where the document is saved, if it has been.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// The file format version the document was opened from, when it is newer than this app writes: saving over the file would drop
+    /// what this version does not know, so the app asks for a new file instead. Cleared by a save.
+    pub fn newer_format(&self) -> Option<FormatVersion> {
+        self.newer
+    }
+
+    /// A hash ([`crate::history::fnv1a`]) of the bytes last read from or written to [`path`](Self::path); `None` for a document that
+    /// is not from a file (new, imported, restored, an assembly).
+    pub fn file_hash(&self) -> Option<u64> {
+        self.file_hash
     }
 
     /// The file name without its extension (`hpr_l1_cert`); an unsaved document shows the rocket's name, else [`UNTITLED`].
@@ -158,7 +218,7 @@ impl Document {
         self.redo.last().map(|s| s.label.as_str())
     }
 
-    /// Records that the last step moved the viewport's camera `shift` along the axis (see [`Step::shift`]).
+    /// Records that the last step moved the viewport's camera `shift` along the axis (see [`HistoryStep::shift`]).
     pub fn set_undo_shift(&mut self, shift: f32) {
         if let Some(step) = self.undo.last_mut() {
             step.shift = shift;
@@ -181,7 +241,26 @@ impl Document {
         self.redo.last().map_or(0.0, |s| s.shift)
     }
 
-    fn push_undo(&mut self, step: Step) {
+    /// The undo and redo steps. The snapshots are shared, not copied.
+    pub fn history(&self) -> History {
+        History { undo: self.undo.clone(), redo: self.redo.clone() }
+    }
+
+    /// Replaces the undo and redo steps (a reopened file's saved history), keeping the most recent [`MAX_UNDO`] of each. The
+    /// rocket, path and dirty flag are untouched, and so is the revision: nothing derived from the rocket changes.
+    pub fn set_history(&mut self, history: History) {
+        self.merging = None;
+        self.undo = most_recent(history.undo);
+        self.redo = most_recent(history.redo);
+    }
+
+    /// Stores the copies of the motors and chosen products the file should carry (see [`Carried`]). Not an edit: no undo step, no
+    /// revision bump, and the document does not become unsaved.
+    pub fn set_carried(&mut self, carried: Carried) {
+        self.rocket.set_carried(carried);
+    }
+
+    fn push_undo(&mut self, step: HistoryStep) {
         self.undo.push(step);
         if self.undo.len() > MAX_UNDO {
             self.undo.remove(0);
@@ -207,11 +286,11 @@ impl Document {
     /// coalescing run first.
     pub fn edit<R>(&mut self, label: &str, f: impl FnOnce(&mut Rocket) -> R) -> R {
         self.seal();
-        let before = self.rocket.clone();
+        let before = Arc::new(self.rocket.clone());
         let out = f(&mut self.rocket);
         self.settle();
-        if self.rocket != before {
-            self.push_undo(Step { rocket: before, label: label.to_string(), shift: 0.0 });
+        if self.rocket != *before {
+            self.push_undo(HistoryStep { rocket: before, label: label.to_string(), shift: 0.0 });
             self.changed();
         }
         out
@@ -230,7 +309,7 @@ impl Document {
             return out;
         }
         let out = self.edit(label, f);
-        if self.undo.last().is_some_and(|s| s.label == label && s.rocket != self.rocket) {
+        if self.undo.last().is_some_and(|s| s.label == label && *s.rocket != self.rocket) {
             self.merging = Some(key.to_string());
         }
         out
@@ -239,7 +318,7 @@ impl Document {
     /// Ends the coalescing run in progress. If the run ended exactly where it began (a drag put back where it started) its
     /// step is dropped.
     pub fn seal(&mut self) {
-        if self.merging.take().is_some() && self.undo.last().is_some_and(|s| s.rocket == self.rocket) {
+        if self.merging.take().is_some() && self.undo.last().is_some_and(|s| *s.rocket == self.rocket) {
             self.undo.pop();
         }
     }
@@ -249,7 +328,7 @@ impl Document {
     pub fn begin_drag(&mut self, label: &str) {
         self.seal();
         if self.drag.is_none() {
-            self.drag = Some(Step { rocket: self.rocket.clone(), label: label.to_string(), shift: 0.0 });
+            self.drag = Some(HistoryStep { rocket: Arc::new(self.rocket.clone()), label: label.to_string(), shift: 0.0 });
         }
     }
 
@@ -273,7 +352,7 @@ impl Document {
 
     /// The rocket as it was when the drag began.
     pub fn drag_base(&self) -> Option<&Rocket> {
-        self.drag.as_ref().map(|s| &s.rocket)
+        self.drag.as_ref().map(|s| &*s.rocket)
     }
 
     /// Changes the rocket during a drag without recording a step. Outside a drag this is a plain [`edit`](Self::edit).
@@ -296,14 +375,14 @@ impl Document {
         let Some(base) = self.drag.take() else {
             return false;
         };
-        if commit && self.rocket != base.rocket {
+        if commit && self.rocket != *base.rocket {
             self.push_undo(base);
             self.changed();
             true
         } else {
-            if self.rocket != base.rocket {
-                let mut restored = base.rocket;
-                restored.carry_cfd_from(&self.rocket);
+            if self.rocket != *base.rocket {
+                let mut restored = Arc::unwrap_or_clone(base.rocket);
+                carry_over(&mut restored, &self.rocket);
                 self.rocket = restored;
                 self.revision += 1;
             }
@@ -317,10 +396,11 @@ impl Document {
             return None;
         }
         self.seal();
-        let mut step = self.undo.pop()?;
-        step.rocket.carry_cfd_from(&self.rocket);
-        let current = std::mem::replace(&mut self.rocket, step.rocket);
-        self.redo.push(Step { rocket: current, label: step.label.clone(), shift: step.shift });
+        let step = self.undo.pop()?;
+        let mut restored = Arc::unwrap_or_clone(step.rocket);
+        carry_over(&mut restored, &self.rocket);
+        let current = std::mem::replace(&mut self.rocket, restored);
+        self.redo.push(HistoryStep { rocket: Arc::new(current), label: step.label.clone(), shift: step.shift });
         self.changed();
         Some(step.label)
     }
@@ -331,10 +411,11 @@ impl Document {
             return None;
         }
         self.seal();
-        let mut step = self.redo.pop()?;
-        step.rocket.carry_cfd_from(&self.rocket);
-        let current = std::mem::replace(&mut self.rocket, step.rocket);
-        self.undo.push(Step { rocket: current, label: step.label.clone(), shift: step.shift });
+        let step = self.redo.pop()?;
+        let mut restored = Arc::unwrap_or_clone(step.rocket);
+        carry_over(&mut restored, &self.rocket);
+        let current = std::mem::replace(&mut self.rocket, restored);
+        self.undo.push(HistoryStep { rocket: Arc::new(current), label: step.label.clone(), shift: step.shift });
         self.changed();
         Some(step.label)
     }
@@ -349,7 +430,7 @@ impl Document {
         stored
     }
 
-    /// Replaces the whole document (New, Open, the example): clears history and the dirty flag.
+    /// Replaces the whole document (New, Open, the example): clears history, the dirty flag and what is known of the file.
     pub fn replace(&mut self, rocket: Rocket, path: Option<PathBuf>) {
         self.rocket = rocket;
         self.path = path;
@@ -358,6 +439,8 @@ impl Document {
         self.redo.clear();
         self.drag = None;
         self.merging = None;
+        self.newer = None;
+        self.file_hash = None;
         self.revision += 1;
     }
 
@@ -371,7 +454,10 @@ impl Document {
     pub fn load(&mut self, path: &Path, fix: impl FnOnce(&mut Rocket)) -> Result<(), DocError> {
         let mut opened = Document::open(path)?;
         fix(&mut opened.rocket);
+        let (newer, file_hash) = (opened.newer, opened.file_hash);
         self.replace(opened.rocket, opened.path);
+        self.newer = newer;
+        self.file_hash = file_hash;
         Ok(())
     }
 
@@ -382,19 +468,49 @@ impl Document {
     }
 
     /// Writes the document to its path.
-    pub fn save(&mut self) -> Result<(), DocError> {
+    pub fn save(&mut self, save: &SaveInfo) -> Result<(), DocError> {
         let path = self.path.clone().ok_or(DocError::NoPath)?;
-        self.save_as(&path)
+        self.save_as(&path, save)
     }
 
-    /// Writes the document to `path` (given the `.bowshock` extension if it has none) and makes that its path.
-    pub fn save_as(&mut self, path: &Path) -> Result<(), DocError> {
+    /// Writes the document to `path` (given the `.bowshock` extension if it has none) and makes that its path. The first save gives
+    /// the document its permanent id and its creation date and version (not edits: no undo step, the document is not made unsaved).
+    pub fn save_as(&mut self, path: &Path, save: &SaveInfo) -> Result<(), DocError> {
         let path = if path.extension().is_none() { path.with_extension(EXTENSION) } else { path.to_path_buf() };
-        std::fs::write(&path, self.rocket.to_bytes()).map_err(DocError::Io)?;
+        let info = &mut self.rocket.info;
+        if info.id.is_empty() {
+            info.id = AssemblyId::random().to_string();
+        }
+        if info.created.is_empty() {
+            info.created = save.now.to_string();
+        }
+        if info.created_with.is_empty() {
+            info.created_with = save.app_version.to_string();
+        }
+        let bytes = self.rocket.to_file(save);
+        std::fs::write(&path, &bytes).map_err(DocError::Io)?;
+        self.file_hash = Some(fnv1a(&bytes));
+        self.newer = None;
         self.path = Some(path);
         self.dirty = false;
         Ok(())
     }
+}
+
+/// The last [`MAX_UNDO`] of `steps`.
+fn most_recent(mut steps: Vec<HistoryStep>) -> Vec<HistoryStep> {
+    let excess = steps.len().saturating_sub(MAX_UNDO);
+    steps.drain(..excess);
+    steps
+}
+
+/// What belongs to the file and its caches rather than to the design survives a swap of snapshots (undo, redo, a cancelled drag):
+/// the CFD tables solved since, and the id and creation stamp a save gave the document after the snapshot was taken.
+fn carry_over(to: &mut Rocket, from: &Rocket) {
+    to.carry_cfd_from(from);
+    to.info.id.clone_from(&from.info.id);
+    to.info.created.clone_from(&from.info.created);
+    to.info.created_with.clone_from(&from.info.created_with);
 }
 
 #[cfg(test)]
@@ -559,14 +675,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bowshock-document-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut doc = Document::default();
-        assert!(matches!(doc.save(), Err(DocError::NoPath)));
+        assert!(matches!(doc.save(&SaveInfo::anonymous()), Err(DocError::NoPath)));
         doc.edit("Add", |r| {
             r.insert(0, nose()).unwrap();
             r.insert(1, tube(0.5)).unwrap();
         });
         assert!(doc.is_dirty());
         // The extension is added when missing.
-        doc.save_as(&dir.join("rocket")).unwrap();
+        doc.save_as(&dir.join("rocket"), &SaveInfo::anonymous()).unwrap();
         assert!(!doc.is_dirty());
         assert_eq!(doc.path().unwrap(), dir.join("rocket.bowshock"));
         assert_eq!(doc.title(), "rocket");
@@ -582,7 +698,7 @@ mod tests {
             r.set_kind(id, tube(0.6));
         });
         assert!(other.is_dirty());
-        other.save().unwrap();
+        other.save(&SaveInfo::anonymous()).unwrap();
         assert!(!other.is_dirty());
         // Plain text (including the old JSON format) is refused with the plain message.
         std::fs::write(dir.join("bad.bowshock"), "{\"format_version\":2}").unwrap();
@@ -591,5 +707,125 @@ mod tests {
         assert_eq!(refused.unwrap_err().to_string(), "Not a Bowshock document");
         assert_eq!(other.rocket().parts()[1].kind.length(), 0.6);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("bowshock-document-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn stamped<'a>(app_version: &'a str, now: &'a str) -> SaveInfo<'a> {
+        SaveInfo { app_version, now, ..SaveInfo::default() }
+    }
+
+    #[test]
+    fn saving_and_reopening_keeps_the_id_and_creation_and_updates_modified() {
+        let dir = temp_dir("meta");
+        let path = dir.join("a.bowshock");
+        let mut doc = Document::default();
+        doc.edit("Add", |r| {
+            r.insert(0, nose()).unwrap();
+            r.insert(1, tube(0.5)).unwrap();
+        });
+        let steps = doc.undo.len();
+        doc.save_as(&path, &stamped("1.0.0", "2026-12-06T18:21:34Z")).unwrap();
+        // The first save names the document; that is not an edit.
+        let id = doc.rocket().info.id.clone();
+        assert_eq!(id.len(), 32);
+        assert_eq!((doc.rocket().info.created.as_str(), doc.rocket().info.created_with.as_str()), ("2026-12-06T18:21:34Z", "1.0.0"));
+        assert!(!doc.is_dirty() && doc.undo.len() == steps);
+        let first = Rocket::from_file(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!((first.meta.id.as_str(), first.meta.modified.as_str()), (id.as_str(), "2026-12-06T18:21:34Z"));
+
+        // Opened and saved again (by a later version a day on): same id, same creation, new modification.
+        let mut again = Document::open(&path).unwrap();
+        assert_eq!(again.rocket().info.id, id);
+        again.edit("Longer", |r| {
+            let tube_id = r.parts()[1].id;
+            r.set_kind(tube_id, tube(0.6));
+        });
+        again.save(&stamped("1.1.0", "2026-12-07T09:00:00Z")).unwrap();
+        let second = Rocket::from_file(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(second.meta.id, id);
+        assert_eq!((second.meta.created.as_str(), second.meta.created_with.as_str()), ("2026-12-06T18:21:34Z", "1.0.0"));
+        assert_eq!((second.meta.modified.as_str(), second.meta.written_with.as_str()), ("2026-12-07T09:00:00Z", "1.1.0"));
+        assert_eq!(second.rocket.info.id, id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undoing_past_the_first_save_keeps_the_documents_id() {
+        let dir = temp_dir("undo-id");
+        let mut doc = Document::default();
+        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
+        doc.save_as(&dir.join("a.bowshock"), &stamped("1.0.0", "2026-12-06T18:21:34Z")).unwrap();
+        let id = doc.rocket().info.id.clone();
+        doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
+        assert_eq!(doc.undo().as_deref(), Some("Add tube"));
+        assert_eq!(doc.undo().as_deref(), Some("Add nose"));
+        assert_eq!(doc.rocket().info.id, id, "the snapshot before the first save has no id; the document keeps its own");
+        assert_eq!(doc.rocket().info.created, "2026-12-06T18:21:34Z");
+        assert_eq!(doc.redo().as_deref(), Some("Add nose"));
+        assert_eq!(doc.rocket().info.id, id);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_from_a_newer_minor_is_noted_until_it_is_saved_over() {
+        let dir = temp_dir("newer");
+        let path = dir.join("n.bowshock");
+        let mut doc = Document::default();
+        doc.edit("Add", |r| r.insert(0, nose()).unwrap());
+        doc.save_as(&path, &SaveInfo::anonymous()).unwrap();
+        assert_eq!(doc.newer_format(), None);
+        assert_eq!(doc.file_hash(), Some(fnv1a(&std::fs::read(&path).unwrap())));
+
+        // A 2.9 writer (the version is the header's minor at bytes 10..12; it still requires only what this app reads).
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[10..12].copy_from_slice(&9u16.to_le_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        let mut opened = Document::open(&path).unwrap();
+        assert_eq!(opened.newer_format(), Some(FormatVersion { major: 2, minor: 9 }));
+        assert_eq!(opened.file_hash(), Some(fnv1a(&bytes)));
+        // `load` keeps both; a replacement clears them.
+        let mut loaded = Document::default();
+        loaded.load(&path, |_| {}).unwrap();
+        assert_eq!((loaded.newer_format(), loaded.file_hash()), (opened.newer_format(), opened.file_hash()));
+        opened.save(&SaveInfo::anonymous()).unwrap();
+        assert_eq!(opened.newer_format(), None);
+        loaded.new_document();
+        assert_eq!((loaded.newer_format(), loaded.file_hash()), (None, None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_is_shared_trimmed_and_restorable() {
+        let mut doc = Document::default();
+        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
+        doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
+        doc.undo();
+        let history = doc.history();
+        assert_eq!((history.undo.len(), history.redo.len()), (1, 1));
+        assert!(Arc::ptr_eq(&history.undo[0].rocket, &doc.history().undo[0].rocket), "no rocket is copied");
+
+        // A restored document is dirty, at its path, with the history it was given.
+        let restored = Document::restored(doc.rocket().clone(), Some(PathBuf::from("/x/a.bowshock")), history.clone());
+        assert!(restored.is_dirty() && restored.can_undo() && restored.can_redo());
+        assert_eq!(restored.path(), Some(Path::new("/x/a.bowshock")));
+        assert_eq!((restored.undo_label(), restored.redo_label()), (Some("Add nose"), Some("Add tube")));
+        assert_ne!(restored.revision(), Document::default().revision());
+
+        // Setting a history keeps the rocket, path and dirty flag, and only the most recent steps.
+        let step = |n: usize| HistoryStep { rocket: Arc::new(Rocket::default()), label: format!("step {n}"), shift: 0.0 };
+        let long = History { undo: (0..MAX_UNDO + 5).map(step).collect(), redo: Vec::new() };
+        let mut clean = Document::default();
+        let revision = clean.revision();
+        clean.set_history(long);
+        assert_eq!(clean.undo.len(), MAX_UNDO);
+        assert_eq!(clean.undo_label(), Some(format!("step {}", MAX_UNDO + 4).as_str()));
+        assert_eq!(clean.undo[0].label, "step 5");
+        assert!(!clean.is_dirty() && clean.revision() == revision);
     }
 }

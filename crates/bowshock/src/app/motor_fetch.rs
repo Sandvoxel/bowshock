@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use bowshock_model::{FlightMotor, MotorRef, Rocket};
+use bowshock_model::{MotorRef, Rocket};
 use bowshock_motors::thrustcurve::{Client, RemoteMotor, SearchQuery, TcError};
 use bowshock_motors::{same_motor_name, Motor, MotorDb};
 use bowshock_sim::from_model::find_motor;
@@ -29,13 +29,7 @@ pub type Outcome = (MotorRef, Result<Motor, String>);
 
 /// The distinct motors `rocket` names that `db` cannot resolve: every configuration's motors and every flight's explicit motor.
 pub fn missing(rocket: &Rocket, db: &MotorDb) -> Vec<MotorRef> {
-    let named =
-        rocket.configurations().iter().flat_map(|c| c.motors.iter().filter_map(|slot| slot.motor.as_ref())).chain(rocket.flights().iter().filter_map(|f| {
-            match &f.motor {
-                FlightMotor::Motor(m) => Some(m),
-                _ => None,
-            }
-        }));
+    let named = rocket.motor_refs();
     let mut out: Vec<MotorRef> = Vec::new();
     for reference in named {
         let same = |o: &MotorRef| o.id == reference.id && same_motor_name(&o.designation, &o.manufacturer, &reference.designation, &reference.manufacturer);
@@ -207,7 +201,7 @@ fn designations(names: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::{InternalKind, NoseShape, PartKind};
+    use bowshock_model::{FlightMotor, InternalKind, NoseShape, PartKind};
     use bowshock_motors::thrustcurve::parse_search;
 
     fn rocket(refs: [(&str, &str); 3]) -> Rocket {

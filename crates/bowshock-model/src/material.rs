@@ -11,11 +11,15 @@
 //! `E / 2(1 + ν)` from typical data-sheet moduli with `ν ≈ 0.35`; the paper and fibre tubes are estimates. A real laminate's
 //! stiffness depends on its layup, so a measured value belongs in the fin's own override.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::sync::RwLock;
+
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// How a [`Material`]'s density is measured.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MaterialKind {
     /// Solid stock: density in kg/m^3 (tubes, plates, nose cones).
     Bulk,
@@ -136,6 +140,8 @@ const G_POLYSTYRENE: (f64, &str) = (1.2e9, PLASTIC);
 const G_EPOXY: (f64, &str) = (1.1e9, PLASTIC);
 
 /// The built-in database, bulk materials first, then surface, then line.
+///
+/// Never change a built-in material's properties once released: saved files rely on them. Add a new key instead.
 static MATERIALS: [Material; 26] = [
     bulk(MaterialId::CARDBOARD, "Cardboard", 680.0, 0.0016, G_CARDBOARD),
     bulk(MaterialId::KRAFT_PHENOLIC, "Kraft phenolic", 950.0, 0.0016, G_KRAFT_PHENOLIC),
@@ -165,14 +171,102 @@ static MATERIALS: [Material; 26] = [
     line(MaterialId::ELASTIC_CORD_6MM, "Nylon elastic cord (flat 6 mm, 1/4 in)", 0.0045),
 ];
 
-/// Every material in the database.
+/// Every material in the built-in database (what the pickers offer; materials carried in by opened files are not listed).
 pub fn materials() -> &'static [Material] {
     &MATERIALS
 }
 
-/// The materials measured the same way as `kind` (for a material select that only offers what fits).
+/// The built-in materials measured the same way as `kind` (for a material select that only offers what fits).
 pub fn materials_of_kind(kind: MaterialKind) -> impl Iterator<Item = &'static Material> {
     MATERIALS.iter().filter(move |m| m.kind == kind)
+}
+
+/// A material as a file carries it (see [`crate::format`]): every property, so a reader that does not know the key still has it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MaterialCopy {
+    /// Database key.
+    pub key: String,
+    /// Display name.
+    pub name: String,
+    /// Density in the unit of `kind`.
+    pub density: f64,
+    /// What the density is per.
+    pub kind: MaterialKind,
+    /// Typical wall, m.
+    pub default_wall: f64,
+    /// Shear modulus, Pa.
+    pub shear_modulus: f64,
+    /// Where the shear modulus comes from.
+    pub shear_source: String,
+}
+
+impl From<&Material> for MaterialCopy {
+    fn from(m: &Material) -> MaterialCopy {
+        MaterialCopy {
+            key: m.id.0.to_string(),
+            name: m.name.to_string(),
+            density: m.density,
+            kind: m.kind,
+            default_wall: m.default_wall,
+            shear_modulus: m.shear_modulus,
+            shear_source: m.shear_source.to_string(),
+        }
+    }
+}
+
+/// Materials files brought in that the built-in table does not know (see [`register_carried`]). Entries are leaked: there are
+/// only ever a handful, and a [`MaterialId`] is a `&'static str`.
+static CARRIED: RwLock<Vec<&'static Material>> = RwLock::new(Vec::new());
+
+thread_local! {
+    /// The keys serialised while [`collect_used`] runs.
+    static USED: RefCell<Option<BTreeSet<&'static str>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` (which serialises a document) and returns its result with a copy of every material the serialisation wrote.
+pub(crate) fn collect_used<T>(f: impl FnOnce() -> T) -> (T, Vec<MaterialCopy>) {
+    let outer = USED.with(|u| u.borrow_mut().replace(BTreeSet::new()));
+    let out = f();
+    let used = USED.with(|u| std::mem::replace(&mut *u.borrow_mut(), outer)).unwrap_or_default();
+    (out, used.into_iter().map(|key| MaterialCopy::from(MaterialId(key).material())).collect())
+}
+
+/// Copies of the materials files brought into this process that the built-in table lacks (for a local file, such as a crash
+/// recovery file, that must read back in another process).
+pub fn carried_materials() -> Vec<MaterialCopy> {
+    CARRIED.read().unwrap_or_else(|e| e.into_inner()).iter().map(|m| MaterialCopy::from(*m)).collect()
+}
+
+/// Makes each material of `copies` available under its key, unless this build already knows the key (its own table wins).
+pub fn register_materials(copies: &[MaterialCopy]) {
+    copies.iter().for_each(register_carried);
+}
+
+/// Makes a material a file carried available under its key, unless this build already knows the key (its own table wins).
+pub(crate) fn register_carried(c: &MaterialCopy) {
+    if MaterialId::from_key(&c.key).is_some() {
+        return;
+    }
+    let mut carried = CARRIED.write().unwrap_or_else(|e| e.into_inner());
+    // Another thread may have registered it since the check above.
+    if carried.iter().any(|m| m.id.0 == c.key) {
+        return;
+    }
+    let key: &'static str = Box::leak(c.key.clone().into_boxed_str());
+    let material = Material {
+        id: MaterialId(key),
+        name: Box::leak(c.name.clone().into_boxed_str()),
+        density: c.density,
+        kind: c.kind,
+        default_wall: c.default_wall,
+        shear_modulus: c.shear_modulus,
+        shear_source: Box::leak(c.shear_source.clone().into_boxed_str()),
+    };
+    carried.push(Box::leak(Box::new(material)));
+}
+
+fn carried(key: &str) -> Option<&'static Material> {
+    CARRIED.read().unwrap_or_else(|e| e.into_inner()).iter().copied().find(|m| m.id.0 == key)
 }
 
 impl MaterialId {
@@ -181,15 +275,15 @@ impl MaterialId {
         self.0
     }
 
-    /// The material with database key `key`.
+    /// The material with database key `key`: a built-in one, else one an opened file carried.
     pub fn from_key(key: &str) -> Option<MaterialId> {
-        MATERIALS.iter().find(|m| m.id.0 == key).map(|m| m.id)
+        MATERIALS.iter().find(|m| m.id.0 == key).map(|m| m.id).or_else(|| carried(key).map(|m| m.id))
     }
 
     /// The database entry.
     pub fn material(self) -> &'static Material {
-        // Ids are only made from the table's own keys, so the lookup cannot miss.
-        MATERIALS.iter().find(|m| m.id == self).unwrap_or(&MATERIALS[0])
+        // Ids are only made from the table's own keys or carried ones, so the lookup cannot miss.
+        MATERIALS.iter().find(|m| m.id == self).or_else(|| carried(self.0)).unwrap_or(&MATERIALS[0])
     }
 
     /// Display name.
@@ -225,6 +319,11 @@ impl MaterialId {
 
 impl Serialize for MaterialId {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        USED.with(|u| {
+            if let Some(used) = u.borrow_mut().as_mut() {
+                used.insert(self.0);
+            }
+        });
         s.serialize_str(self.0)
     }
 }

@@ -235,6 +235,12 @@ pub enum Message {
     RocketName(String),
     /// The rocket's designer (Rocket inspector).
     RocketDesigner(String),
+    /// The rocket's description (Rocket inspector).
+    RocketDescription(String),
+    /// The rocket's tags, comma-separated as typed (Rocket inspector).
+    RocketTags(String),
+    /// One publisher field of an assembly, as typed (Rocket inspector, assemblies only).
+    Publisher(PublisherField, String),
     /// One of the stability thresholds (calibers), from the Rocket inspector's settings.
     Band(Band, f64),
     /// Cut this tube at this station (the fix for a stage with no joint).
@@ -247,6 +253,65 @@ pub enum Message {
     Peek(PartId),
     /// A member's *Select the assembly*: back to the whole instance.
     SelectAssembly(PartId),
+}
+
+/// A field of the publisher section of an assembly's Rocket inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublisherField {
+    /// Who makes it.
+    Manufacturer,
+    /// The manufacturer's part number.
+    PartNumber,
+    /// Where to buy it.
+    Url,
+    /// List price, US dollars.
+    Price,
+    /// Under what terms it may be shared.
+    Licence,
+    /// What it fits, comma-separated.
+    Fits,
+}
+
+impl PublisherField {
+    /// The key of this field's typing draft in [`State::drafts`].
+    fn draft_key(self) -> &'static str {
+        match self {
+            PublisherField::Manufacturer => "publisher:manufacturer",
+            PublisherField::PartNumber => "publisher:part_number",
+            PublisherField::Url => "publisher:url",
+            PublisherField::Price => "publisher:price",
+            PublisherField::Licence => "publisher:licence",
+            PublisherField::Fits => "publisher:fits",
+        }
+    }
+}
+
+/// A comma-separated list as typed: split on `,`, trimmed, empties dropped.
+pub(crate) fn parse_list(text: &str) -> Vec<String> {
+    text.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+}
+
+/// Applies one publisher field's text to `rocket`'s vendor; an all-empty vendor is dropped.
+fn apply_publisher(rocket: &mut Rocket, field: PublisherField, value: &str) {
+    let vendor = rocket.info.vendor.get_or_insert_with(bowshock_model::Vendor::default);
+    match field {
+        PublisherField::Manufacturer => vendor.manufacturer = value.to_string(),
+        PublisherField::PartNumber => vendor.part_number = value.to_string(),
+        PublisherField::Url => vendor.url = value.to_string(),
+        PublisherField::Licence => vendor.licence = value.to_string(),
+        PublisherField::Fits => vendor.fits = parse_list(value),
+        PublisherField::Price => {
+            let value = value.trim();
+            if value.is_empty() {
+                vendor.price_usd = None;
+            } else if let Ok(price) = value.parse::<f64>() {
+                vendor.price_usd = Some(price);
+            }
+        }
+    }
+    if rocket.info.vendor.as_ref().is_some_and(bowshock_model::Vendor::is_empty) {
+        rocket.info.vendor = None;
+    }
 }
 
 /// The inspector's state: what is being typed or open, not the rocket.
@@ -268,6 +333,9 @@ pub struct State {
     rejoin_picking: Option<PartId>,
     /// The dimension that was last limited, and why (shown under its field).
     pub limit: Option<(PartId, Dim, &'static str)>,
+    /// What the user last typed in a field whose text is parsed (tags, publisher), so re-rendering from the parsed value
+    /// doesn't eat a trailing comma or decimal point. Shown while it still parses to the stored value.
+    pub drafts: std::collections::BTreeMap<&'static str, String>,
 }
 
 impl State {
@@ -468,6 +536,18 @@ impl State {
             }
             Message::RocketDesigner(designer) => {
                 ctx.doc.edit_merging("Edit designer", "rocket:designer", |r| r.designer = designer);
+            }
+            Message::RocketDescription(description) => {
+                ctx.doc.edit_merging("Edit description", "rocket:description", |r| r.info.description = description);
+            }
+            Message::RocketTags(text) => {
+                let tags = parse_list(&text);
+                self.drafts.insert("rocket:tags", text);
+                ctx.doc.edit_merging("Edit tags", "rocket:tags", |r| r.info.tags = tags);
+            }
+            Message::Publisher(field, text) => {
+                self.drafts.insert(field.draft_key(), text.clone());
+                ctx.doc.edit_merging("Edit publisher", "rocket:publisher", |r| apply_publisher(r, field, &text));
             }
             Message::Band(band, value) => {
                 ctx.doc.edit_merging("Edit stability limit", "rocket:bands", |r| {
@@ -1061,4 +1141,49 @@ fn pencil<'a>() -> Element<'a, Message> {
 /// The header's `…` button (drive target `#inspector-more`).
 pub(super) fn more_button<'a>(on_press: Message) -> Element<'a, Message> {
     container(Element::from(icon_button(Mark::Ellipsis, "More").on_press(on_press))).id(iced::widget::Id::new("inspector-more")).boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drag::Drags;
+
+    fn send(state: &mut State, ctx: &mut Ctx, message: Message) {
+        let mut drag = Drags::default();
+        let _ = state.update(message, &mut BuildCtx::new(ctx, &mut drag));
+    }
+
+    #[test]
+    fn description_and_tags_edit_the_document_info() {
+        let (mut state, mut ctx) = (State::new(), Ctx::default());
+        send(&mut state, &mut ctx, Message::RocketDescription("Dual-deploy bay".into()));
+        assert_eq!(ctx.doc.rocket().info.description, "Dual-deploy bay");
+        assert_eq!(ctx.doc.undo_label(), Some("Edit description"));
+        ctx.doc.undo();
+        assert_eq!(ctx.doc.rocket().info.description, "");
+        assert!(!ctx.doc.can_undo());
+
+        send(&mut state, &mut ctx, Message::RocketTags(" a, b ,, c ".into()));
+        assert_eq!(ctx.doc.rocket().info.tags, ["a", "b", "c"]);
+        assert_eq!(ctx.doc.undo_label(), Some("Edit tags"));
+        ctx.doc.undo();
+        assert!(ctx.doc.rocket().info.tags.is_empty());
+        assert!(!ctx.doc.can_undo());
+    }
+
+    #[test]
+    fn publisher_fields_set_and_clear_the_vendor() {
+        let (mut state, mut ctx) = (State::new(), Ctx::default());
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Manufacturer, "Acme".into()));
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Price, "12.5".into()));
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Price, "12.x".into()));
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Fits, "54 mm, 75 mm".into()));
+        let vendor = ctx.doc.rocket().info.vendor.clone().expect("vendor set");
+        assert_eq!((vendor.manufacturer.as_str(), vendor.price_usd), ("Acme", Some(12.5)));
+        assert_eq!(vendor.fits, ["54 mm", "75 mm"]);
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Price, String::new()));
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Fits, String::new()));
+        send(&mut state, &mut ctx, Message::Publisher(PublisherField::Manufacturer, String::new()));
+        assert_eq!(ctx.doc.rocket().info.vendor, None);
+    }
 }

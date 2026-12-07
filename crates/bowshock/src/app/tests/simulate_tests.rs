@@ -342,7 +342,7 @@ fn flights_are_saved_with_the_file_and_loaded_back_without_results() {
     state.update(Message::Edit(Edit::Turbulence(bowshock_sim::Turbulence::High)), app.ctx_mut());
 
     let path = std::env::temp_dir().join(format!("bowshock_flights_{}.bowshock", std::process::id()));
-    app.ctx_mut().doc.save_as(&path).expect("saves");
+    app.ctx_mut().doc.save_as(&path, &bowshock_model::SaveInfo::anonymous()).expect("saves");
     let bytes = std::fs::read(&path).unwrap();
     assert!(bytes.starts_with(bowshock_model::MAGIC));
     let saved = bowshock_model::Rocket::from_bytes(&bytes).unwrap();
@@ -556,7 +556,7 @@ fn the_layout_is_saved_with_the_file_and_loaded_back() {
     let layout = state.layout.clone();
 
     let path = std::env::temp_dir().join(format!("bowshock_plots_{}.bowshock", std::process::id()));
-    app.ctx_mut().doc.save_as(&path).expect("saves");
+    app.ctx_mut().doc.save_as(&path, &bowshock_model::SaveInfo::anonymous()).expect("saves");
     let bytes = std::fs::read(&path).unwrap();
     assert!(bytes.starts_with(bowshock_model::MAGIC));
     let saved = bowshock_model::Rocket::from_bytes(&bytes).unwrap();

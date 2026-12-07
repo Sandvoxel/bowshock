@@ -325,6 +325,35 @@ impl Physics {
         note
     }
 
+    /// Makes the motors `rocket` carries (see [`Rocket::carried`]) available: a copy whose id the database lacks is added (not
+    /// kept on disk); one the database has with the same curve changes nothing; one whose id the database has with another curve
+    /// becomes a motor of its own, `eng:<hash>`, and the rocket's references follow it. Returns a notice for each of the latter.
+    pub fn adopt_motor_copies(&mut self, rocket: &mut Rocket) -> Vec<String> {
+        let mut notices = Vec::new();
+        for copy in rocket.carried().motors.clone() {
+            if copy.id.is_empty() {
+                continue;
+            }
+            let mut motor = from_model::motor_from_copy(&copy);
+            match self.motors.get(&copy.id) {
+                None => {}
+                Some(have) if have.content_hash() == motor.content_hash() => continue,
+                Some(_) => {
+                    motor.id = motor.file_id();
+                    rocket.rename_motor_id(&copy.id, &motor.id);
+                    notices.push(format!(
+                        "{}: this rocket keeps its own thrust curve; pick the catalogue's in the motor picker to use it instead",
+                        motor.designation
+                    ));
+                }
+            }
+            self.computed_for = None;
+            self.flight_for = None;
+            self.motors.upsert(motor);
+        }
+        notices
+    }
+
     /// The motor database.
     pub fn motors(&self) -> &MotorDb {
         &self.motors
@@ -851,6 +880,42 @@ mod tests {
         assert!(physics.add_embedded(odd.clone()).is_some());
         assert!(physics.motors().get(&odd.id).is_some());
         let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn adopting_carried_motors_adds_keeps_or_renames() {
+        let mut physics = Physics::from_env(&crate::env::Env::for_tests());
+        let eng = |name: &str, thrust: &str| bowshock_motors::parse_eng(&format!("{name} 29 194 14 0.09408 0.2016 AT\n0.024 102.4\n0.5 {thrust}\n1.29 0\n")).unwrap().remove(0);
+        let mut own = eng("ZZ99", "180");
+        own.id = "eng:own".into();
+        let mut rocket = example();
+        let copy = |m: &Motor| bowshock_model::Carried { motors: vec![from_model::motor_copy(m)], products: Vec::new() };
+
+        // Missing: added, no notice.
+        rocket.set_carried(copy(&own));
+        assert!(physics.motors().get("eng:own").is_none());
+        assert!(physics.adopt_motor_copies(&mut rocket).is_empty());
+        assert_eq!(physics.motors().get("eng:own").map(|m| m.content_hash()), Some(own.content_hash()));
+
+        // Identical: nothing changes.
+        let len = physics.motors().len();
+        assert!(physics.adopt_motor_copies(&mut rocket).is_empty());
+        assert_eq!(physics.motors().len(), len);
+
+        // Different under the same id: renamed, refs rewritten, one notice.
+        let other = eng("ZZ99", "200");
+        let mut changed = other.clone();
+        changed.id = "eng:own".into();
+        let mount = rocket.motor_mounts()[0].id;
+        rocket.set_motor(rocket.active_config_id(), mount, Some(from_model::motor_ref(&changed))).unwrap();
+        rocket.set_carried(copy(&changed));
+        let notices = physics.adopt_motor_copies(&mut rocket);
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].starts_with("ZZ99: this rocket keeps its own thrust curve"));
+        assert!(physics.motors().get(&other.file_id()).is_some());
+        assert!(physics.motors().get("eng:own").is_some_and(|m| m.content_hash() == own.content_hash()));
+        assert!(rocket.motor_refs().iter().all(|r| r.id != "eng:own"));
+        assert_eq!(rocket.carried().motors[0].id, other.file_id());
     }
 
     #[test]

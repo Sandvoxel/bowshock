@@ -205,6 +205,7 @@ impl App {
                 | Message::Example
                 | Message::ImportOrk
                 | Message::OpenRecent(_)
+                | Message::OpenDropped(_)
                 | Message::Run
                 | Message::RunSelected
                 | Message::RunPerConfiguration
@@ -345,7 +346,7 @@ impl App {
                     return files::pick_import();
                 }
             }
-            Message::OpenRecent(path) => {
+            Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
                     files::open(&mut BuildCtx::new(ctx, carry), &path);
                 }
@@ -363,6 +364,7 @@ impl App {
             Message::UnsavedCancel => ctx.unsaved = None,
             Message::CloseRequested => {
                 if files::guard(ctx, Pending::Exit) {
+                    ctx.recovery.shutdown();
                     return iced::exit();
                 }
             }

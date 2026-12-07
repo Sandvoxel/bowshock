@@ -49,6 +49,12 @@ pub struct Env {
     pub sites_file: Option<PathBuf>,
     /// `BOWSHOCK_IMPORT_FILE`: answers the file dialog of File > Import assemblies… (a drive script cannot pick a file).
     pub import_file: Option<PathBuf>,
+    /// `BOWSHOCK_RECOVERY_DIR`, else `~/.config/bowshock/recovery/` in the windowed app: where the crash-recovery file of the open
+    /// document is kept (`None`: no recovery file, nothing restored, as in a headless drive run).
+    pub recovery_dir: Option<PathBuf>,
+    /// `BOWSHOCK_HISTORY_DIR`, else `~/.config/bowshock/history/` in the windowed app: where the undo history of saved documents is
+    /// kept on this computer (`None`: none is kept or restored).
+    pub history_dir: Option<PathBuf>,
     /// Editing an assembly starts a second Bowshock on its file (the windowed app); headless runs and tests open it in this window.
     pub spawn_windows: bool,
     /// Download satellite imagery for the Simulate map and 3D replay: in the windowed app, and in a headless run or a test only
@@ -163,6 +169,9 @@ impl Env {
             // `BOWSHOCK_ASSEMBLIES_DIR` names one.
             assemblies_dir: var("BOWSHOCK_ASSEMBLIES_DIR").map(PathBuf::from).or_else(|| if animate { config_file("assemblies") } else { None }),
             sites_file: var("BOWSHOCK_SITES_FILE").map(PathBuf::from).or_else(|| if animate { config_file("sites.toml") } else { None }),
+            // Like the library: a headless `bowshock drive` writes and restores nothing unless a variable names the folder.
+            recovery_dir: var("BOWSHOCK_RECOVERY_DIR").map(PathBuf::from).or_else(|| if animate { config_file("recovery") } else { None }),
+            history_dir: var("BOWSHOCK_HISTORY_DIR").map(PathBuf::from).or_else(|| if animate { config_file("history") } else { None }),
             import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
             spawn_windows: animate,
             fetch_imagery: imagery,
@@ -198,6 +207,8 @@ impl Env {
             fetch_motors: false,
             assemblies_dir: None,
             sites_file: None,
+            recovery_dir: None,
+            history_dir: None,
             import_file: None,
             spawn_windows: false,
             fetch_imagery: false,
@@ -224,6 +235,7 @@ mod tests {
         assert!(env.thrustcurve_api.is_none() && env.parts_server.is_none() && !env.fetch_motors && env.capture_png.is_none());
         assert!(env.assemblies_dir.is_none() && env.sites_file.is_none() && env.import_file.is_none() && !env.spawn_windows);
         assert!(!env.fetch_imagery && env.imagery_cache.is_none());
+        assert!(env.recovery_dir.is_none() && env.history_dir.is_none());
     }
 
     #[test]
