@@ -501,7 +501,16 @@ mod tests {
     }
 
     fn copy_at_origin() -> SiteCopy {
-        SiteCopy { name: "x".to_string(), latitude: 0.0, longitude: 0.0, altitude: 0.0, organiser: None, waiver_ft: None, note: None, origin: SiteOrigin::BuiltIn }
+        SiteCopy {
+            name: "x".to_string(),
+            latitude: 0.0,
+            longitude: 0.0,
+            altitude: 0.0,
+            organiser: None,
+            waiver_ft: None,
+            note: None,
+            origin: SiteOrigin::BuiltIn,
+        }
     }
 
     #[test]

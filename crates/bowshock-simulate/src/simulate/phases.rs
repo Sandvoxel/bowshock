@@ -287,7 +287,13 @@ mod tests {
             .map(|i| {
                 let t = i as f64;
                 let altitude = if t <= 5.0 { sep.altitude + 20.0 * (t - 3.0) } else { top * (30.0 - t) / 25.0 };
-                Sample { t, altitude, speed: 1.0 + t, position: [sep.position[0] + 3.0 * (t - 3.0), sep.position[1] - (t - 3.0), altitude], ..Sample::default() }
+                Sample {
+                    t,
+                    altitude,
+                    speed: 1.0 + t,
+                    position: [sep.position[0] + 3.0 * (t - 3.0), sep.position[1] - (t - 3.0), altitude],
+                    ..Sample::default()
+                }
             })
             .collect();
         let trajectory = Trajectory { samples, events: vec![event(3.0, EventKind::Separation), event(30.0, EventKind::Landing)] };

@@ -199,7 +199,10 @@ impl Edit {
 
     /// Whether a single flight's undo step names the edit (`Set wind profile`) instead of the generic `Edit flight`.
     fn named(&self) -> bool {
-        matches!(self, Edit::WindLevels(_) | Edit::Latitude(_) | Edit::Longitude(_) | Edit::AirStart(_) | Edit::Site(_) | Edit::Named(_) | Edit::Forecast { .. })
+        matches!(
+            self,
+            Edit::WindLevels(_) | Edit::Latitude(_) | Edit::Longitude(_) | Edit::AirStart(_) | Edit::Site(_) | Edit::Named(_) | Edit::Forecast { .. }
+        )
     }
 
     /// The undo step of a single flight's edit that [`Edit::named`] names.
@@ -1240,7 +1243,8 @@ impl State {
             Message::SaveSiteCancel => self.site_save = None,
             Message::SaveSiteCommit => {
                 let Some(save) = self.site_save.take() else { return Task::none() };
-                let site = bowshock_app_core::user_sites::UserSite { name: save.name.clone(), ..bowshock_app_core::user_sites::UserSite::from_copy(&save.place) };
+                let site =
+                    bowshock_app_core::user_sites::UserSite { name: save.name.clone(), ..bowshock_app_core::user_sites::UserSite::from_copy(&save.place) };
                 // A name that is one of the user's replaces that site's place.
                 match ctx.user_sites.save(site) {
                     Ok(()) => {

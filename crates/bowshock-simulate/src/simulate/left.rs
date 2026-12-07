@@ -296,8 +296,19 @@ fn site_row<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let trigger = button(face).width(Fill).padding([4.0, SPACE_2]).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
         let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let line = if open { t.accent } else if hot { t.ink_muted } else { t.line_200 };
-        button::Style { background: Some(t.bg_300.into()), text_color: t.ink, border: Border { color: line, width: 1.0, radius: 0.0.into() }, ..button::Style::default() }
+        let line = if open {
+            t.accent
+        } else if hot {
+            t.ink_muted
+        } else {
+            t.line_200
+        };
+        button::Style {
+            background: Some(t.bg_300.into()),
+            text_color: t.ink,
+            border: Border { color: line, width: 1.0, radius: 0.0.into() },
+            ..button::Style::default()
+        }
     });
     let trigger = trigger.on_press(Message::SiteMenu(!open));
     let shown: Element<'a, Message> = match &state.site_menu {
@@ -356,8 +367,10 @@ fn site_actions<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>>
             let left = state.site_left.as_deref().and_then(|n| ctx.user_sites.find(n)).and_then(|i| ctx.user_sites.sites().get(i));
             if let Some(site) = left {
                 let tip = "Replace this site's location and altitude with the flight's";
-                let update: Element<'a, Message> =
-                    push(format!("Update {}", site.name), Weight::Ghost).tooltip(tip).on_press(Message::SiteUpdate(SiteCopy { name: site.name.clone(), ..place.clone() })).into();
+                let update: Element<'a, Message> = push(format!("Update {}", site.name), Weight::Ghost)
+                    .tooltip(tip)
+                    .on_press(Message::SiteUpdate(SiteCopy { name: site.name.clone(), ..place.clone() }))
+                    .into();
                 out.push(row![Space::new().width(Fill), update].boxed());
             }
             let save: Element<'a, Message> = push("Save as site…", Weight::Ghost).tooltip(tip).on_press(Message::SaveSiteOpen(place)).into();
@@ -370,7 +383,12 @@ fn site_actions<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>>
             let mut out: Vec<Element<'a, Message>> = vec![row![Space::new().width(Fill), save].boxed()];
             if let Some(i) = resolved.updated {
                 let new: Element<'a, Message> = push("Use new location", Weight::Ghost).on_press(Message::PickSite(SitePick::BuiltIn(i))).into();
-                out.push(row![text("Site updated: use new location?").size(TEXT_BODY - 1.0).style(theme::muted).width(Fill), new].spacing(SPACE_1).align_y(iced::Center).boxed());
+                out.push(
+                    row![text("Site updated: use new location?").size(TEXT_BODY - 1.0).style(theme::muted).width(Fill), new]
+                        .spacing(SPACE_1)
+                        .align_y(iced::Center)
+                        .boxed(),
+                );
             }
             out
         }
@@ -388,7 +406,8 @@ fn site_menu<'a>(state: &'a State, ctx: &'a Ctx, query: &'a str, shown: Option<(
         let heading = text(label.to_uppercase()).font(MONO).size(TEXT_LABEL).style(theme::faint);
         container(heading).padding(iced::Padding { top: 8.0, left: 12.0, right: 12.0, bottom: 2.0 }).height(SITE_HEAD_H).boxed()
     };
-    let mut list: Vec<Element<'a, Message>> = vec![site_option("Custom", "Any other place: type its altitude and coordinates", chosen == Some(sites::Chosen::Custom), Message::SiteMenu(false))];
+    let mut list: Vec<Element<'a, Message>> =
+        vec![site_option("Custom", "Any other place: type its altitude and coordinates", chosen == Some(sites::Chosen::Custom), Message::SiteMenu(false))];
     let mut height = SITE_ROW_H;
 
     // The user's own sites, each with a rename and a delete control.
@@ -411,7 +430,9 @@ fn site_menu<'a>(state: &'a State, ctx: &'a Ctx, query: &'a str, shown: Option<(
                     .style(theme::input)
                     .width(Fill);
                 let cancel: Element<'a, Message> = icon_button(Mark::Close, "Cancel the rename").on_press(Message::SiteRenameCancel).width(22).into();
-                list.push(container(row![field, cancel].spacing(SPACE_1).align_y(iced::Center)).padding([0.0, 10.0]).height(SITE_ROW_H).center_y(SITE_ROW_H).boxed());
+                list.push(
+                    container(row![field, cancel].spacing(SPACE_1).align_y(iced::Center)).padding([0.0, 10.0]).height(SITE_ROW_H).center_y(SITE_ROW_H).boxed(),
+                );
             }
             _ => {
                 let detail = site.organiser.clone().unwrap_or_else(|| place_text(site.latitude, site.longitude));
@@ -473,10 +494,10 @@ fn site_option<'a>(name: &str, detail: &str, current: bool, message: Message) ->
 
 /// [`site_option`] with `trailing` controls after the pick area.
 fn site_row_with<'a>(name: &str, detail: String, current: bool, message: Message, trailing: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    let edge = container(Space::new()).width(2).height(SITE_ROW_H).style(move |theme: &Theme| container::Style {
-        background: current.then(|| theme::tokens(theme).accent.into()),
-        ..container::Style::default()
-    });
+    let edge = container(Space::new())
+        .width(2)
+        .height(SITE_ROW_H)
+        .style(move |theme: &Theme| container::Style { background: current.then(|| theme::tokens(theme).accent.into()), ..container::Style::default() });
     let lines = column![
         text(name.to_string()).size(TEXT_BODY).style(theme::ink).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill),
         text(detail).size(TEXT_LABEL).style(theme::faint).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill)

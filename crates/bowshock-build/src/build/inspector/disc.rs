@@ -207,7 +207,8 @@ mod tests {
         assert!(matches!(r.bulkhead(id).unwrap().hole, Hole::Custom(d) if (d - outer / 2.0).abs() < 1e-12));
         assert_eq!(summary(&r, id), "Ring \u{b7} plain");
         assert!(DiscEdit::Hole(HoleChoice::Solid).apply(&mut r, id) && r.bulkhead(id).unwrap().hole == Hole::Solid);
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         r.move_internal(id, tube, 0.4).unwrap();
         assert!(DiscEdit::Hole(HoleChoice::Auto).apply(&mut r, id) && r.is_ring(id));
         assert!(DiscEdit::Hole(HoleChoice::Custom).apply(&mut r, id));

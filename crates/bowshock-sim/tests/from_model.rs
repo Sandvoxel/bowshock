@@ -1,7 +1,10 @@
 //! The model -> simulation bridge: a realistic single-stage rocket (H128W on a 3" airframe) and a two-stage one, built through
 //! the `bowshock-model` API.
 
-use bowshock_model::{Ballast, Bulkhead, DeployEvent, Deployment, EventKind as ModelEvent, InternalKind, MassRole, MotorRef, NoseShape, PartId, PartKind, RadialKind, Rocket, StageEvent, StageTrigger};
+use bowshock_model::{
+    Ballast, Bulkhead, DeployEvent, Deployment, EventKind as ModelEvent, InternalKind, MassRole, MotorRef, NoseShape, PartId, PartKind, RadialKind, Rocket,
+    StageEvent, StageTrigger,
+};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{balance, recovery, sim_input, vehicle, warnings, BridgeError, Level, Phase};
 use bowshock_sim::{simulate, BodyKind, Deploy, EventKind, Launch, NoseShape as SimNose, Protuberance, Timing, Trigger};
@@ -207,7 +210,8 @@ fn a_cups_hardware_takes_room_from_the_motor() {
     let lower = r.parts()[2].id;
     // A mount just long enough for the motor, with a cup on its fore end.
     r.set_internal_kind(mount_id, mount(0.041, motor));
-    let cup = r.attach_internal(lower, 0.05 - 0.006, Bulkhead::new(0.006).with_hardware(bowshock_model::Hardware::None, bowshock_model::Face::Fore).into()).unwrap();
+    let cup =
+        r.attach_internal(lower, 0.05 - 0.006, Bulkhead::new(0.006).with_hardware(bowshock_model::Hardware::None, bowshock_model::Face::Fore).into()).unwrap();
     assert!(r.bulkhead_cup(cup).is_some());
     let b = balance(&r, &db, Phase::Full, 0.3, 0.0, true).unwrap();
     let fits = |r: &Rocket| !warnings(r, &db, &b).iter().any(|w| w.message.starts_with("Motor too long"));

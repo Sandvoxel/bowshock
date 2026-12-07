@@ -8,9 +8,7 @@ use bowshock_motors::thrustcurve::RemoteMotor;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Space};
 use iced::{Background, Center, Element, Fill, Length, Theme, Widget};
 
-use super::{
-    coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID,
-};
+use super::{coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::physics::MotorOrigin;
 use bowshock_app_core::Ctx;
@@ -318,7 +316,10 @@ fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], ban
             container(Space::new())
                 .width(6)
                 .height(6)
-                .style(move |t: &Theme| container::Style { background: Some(Background::Color(color.resolve(theme::tokens(t)))), ..container::Style::default() })
+                .style(move |t: &Theme| container::Style {
+                    background: Some(Background::Color(color.resolve(theme::tokens(t)))),
+                    ..container::Style::default()
+                })
                 .boxed(),
         );
     }

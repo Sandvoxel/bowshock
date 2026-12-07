@@ -1,6 +1,5 @@
 //! Placing a carried part: the free ghost, snapping by the part's ends, click to place, and the parts bin as a way to delete.
 
-use bowshock_model::{Bulkhead, Hole};
 use super::*;
 use crate::app::Mode;
 use bowshock_app_core::render::scene::GHOST;
@@ -8,6 +7,7 @@ use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHEL
 use bowshock_build::build::{BuildCtx, BuildRef};
 use bowshock_build::viewport::assembly::{self, End};
 use bowshock_model::{Bay, Dim, InternalKind};
+use bowshock_model::{Bulkhead, Hole};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
 
@@ -276,7 +276,12 @@ fn a_part_from_the_bin_dropped_back_on_the_bin_changes_nothing() {
     drag::start_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, RadialKind::LaunchLug { length: 0.05, diameter: 0.01 });
     app.update(Message::Released);
     assert!(app.drag.radial.is_none() && app.ctx.doc.rocket() == &before);
-    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid)));
+    drag::start_internal(
+        &mut BuildCtx::new(&mut app.ctx, &mut app.drag),
+        Some(0),
+        "Bulkhead",
+        InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid)),
+    );
     app.update(Message::Released);
     assert!(app.drag.internal.is_none() && app.ctx.doc.rocket() == &before);
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo);
@@ -546,7 +551,8 @@ fn a_bulkhead_dropped_clicked_or_snapped_on_a_motor_mounts_fore_end_is_a_cup() {
     use parts_bin::items;
     let (mut app, [_, tube, _]) = app();
     let mount = app.ctx.doc.edit("Mount", |r| {
-        r.attach_internal(tube, 0.2, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap()
+        r.attach_internal(tube, 0.2, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap()
     });
     let kind = parts_bin::structure_catalogue()[bulkhead_row().index].1.clone();
     let t = kind.extent();

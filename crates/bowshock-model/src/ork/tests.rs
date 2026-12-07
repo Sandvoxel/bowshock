@@ -233,7 +233,9 @@ fn a_stage_override_with_subcomponents_sets_the_stage_total() {
 #[test]
 fn a_generic_mass_named_as_avionics_is_the_flight_computer() {
     let mass = |name: &str, kind: &str| {
-        format!("<masscomponent><name>{name}</name><packedlength>0.05</packedlength><mass>0.3</mass><masscomponenttype>{kind}</masscomponenttype></masscomponent>")
+        format!(
+            "<masscomponent><name>{name}</name><packedlength>0.05</packedlength><mass>0.3</mass><masscomponenttype>{kind}</masscomponenttype></masscomponent>"
+        )
     };
     let body = format!(
         "{NOSE}<bodytube><name>t</name><length>0.5</length><radius>auto</radius><thickness>0.002</thickness><subcomponents>{}{}{}{}</subcomponents></bodytube>",

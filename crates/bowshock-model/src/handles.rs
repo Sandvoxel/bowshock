@@ -138,7 +138,14 @@ impl Dim {
     pub fn is_bay(self) -> bool {
         matches!(
             self,
-            Dim::BayReachFore | Dim::BayReachAft | Dim::BayForeThickness | Dim::BayAftThickness | Dim::BayForeCap | Dim::BayAftCap | Dim::BayRods | Dim::BayRodDiameter
+            Dim::BayReachFore
+                | Dim::BayReachAft
+                | Dim::BayForeThickness
+                | Dim::BayAftThickness
+                | Dim::BayForeCap
+                | Dim::BayAftCap
+                | Dim::BayRods
+                | Dim::BayRodDiameter
         )
     }
 

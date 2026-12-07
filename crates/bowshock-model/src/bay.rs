@@ -457,13 +457,12 @@ impl Rocket {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::Bulkhead;
     use crate::expr::{Expr, FieldRef};
     use crate::geometry::{NoseShape, PartKind};
-    use crate::bulkhead::Bulkhead;
     use crate::mass::MassProps;
     use crate::scale::ScaleScope;
 
@@ -493,7 +492,12 @@ mod tests {
     }
 
     fn bay_rocket() -> (Rocket, PartId, PartId) {
-        rocket_with(|bore| InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: BAND + 2.0 * D, bay: Some(Box::new(Bay::default_for(bore))) })
+        rocket_with(|bore| InternalKind::Coupler {
+            outer_diameter: None,
+            thickness: 0.0016,
+            length: BAND + 2.0 * D,
+            bay: Some(Box::new(Bay::default_for(bore))),
+        })
     }
 
     #[test]
@@ -573,7 +577,10 @@ mod tests {
         let json = serde_json::to_value(plain(0.1)).unwrap();
         assert!(json["Coupler"].get("bay").is_none(), "{json}");
         let old = serde_json::json!({"Coupler": {"outer_diameter": null, "thickness": 0.002, "length": 0.1}});
-        assert_eq!(serde_json::from_value::<InternalKind>(old).unwrap(), InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None });
+        assert_eq!(
+            serde_json::from_value::<InternalKind>(old).unwrap(),
+            InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }
+        );
         let (plain_rocket, _, id) = rocket_with(|_| plain(0.2));
         assert_eq!(Rocket::from_bytes(&plain_rocket.to_bytes()).unwrap().bay(id), None);
     }
@@ -597,7 +604,12 @@ mod tests {
         // The bin's bay: plug at the bore and cap at the outer diameter, at each end of the coupler (offsets in the tube).
         let (plug, cap, c_fore, c_aft) = (0.00635, 0.0032, 0.1, 0.3);
         let mut parts = vec![without.component_mass(coupler).unwrap()];
-        for (offset, thickness, diameter) in [(c_fore, plug, size.inner_diameter), (c_fore - cap, cap, size.outer_diameter), (c_aft - plug, plug, size.inner_diameter), (c_aft, cap, size.outer_diameter)] {
+        for (offset, thickness, diameter) in [
+            (c_fore, plug, size.inner_diameter),
+            (c_fore - cap, cap, size.outer_diameter),
+            (c_aft - plug, plug, size.inner_diameter),
+            (c_aft, cap, size.outer_diameter),
+        ] {
             let id = without.attach_internal(tube, offset, Bulkhead::new(thickness).with_outer(diameter).with_stepped(Stepped::Off).into()).unwrap();
             parts.push(without.component_mass(id).unwrap());
         }
@@ -682,7 +694,16 @@ mod tests {
         let (r2, _, c) = rocket_with(|_| plain(0.2));
         assert!(r2.dim(c, Dim::BayReachFore).is_none() && r2.dim(c, Dim::BayRods).is_none());
         // Keys round-trip and the kinds are right.
-        for dim in [Dim::BayReachFore, Dim::BayReachAft, Dim::BayForeThickness, Dim::BayAftThickness, Dim::BayForeCap, Dim::BayAftCap, Dim::BayRods, Dim::BayRodDiameter] {
+        for dim in [
+            Dim::BayReachFore,
+            Dim::BayReachAft,
+            Dim::BayForeThickness,
+            Dim::BayAftThickness,
+            Dim::BayForeCap,
+            Dim::BayAftCap,
+            Dim::BayRods,
+            Dim::BayRodDiameter,
+        ] {
             assert_eq!(crate::dim_from_key(&crate::dim_key(dim)), Some(dim));
             assert!(dim.is_bay());
         }

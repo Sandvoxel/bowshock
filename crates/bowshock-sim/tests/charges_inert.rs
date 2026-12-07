@@ -1,7 +1,9 @@
 //! Ejection charges are a planning tool: a rocket with charge parts deploys, descends and lands exactly as the same rocket
 //! without them (only their few grams of mass differ).
 
-use bowshock_model::{ChargeRole, ChargeSetup, DeployEvent, Deployment, InternalKind, JointChoice, MassRole, MaterialId, NoseShape, PartId, PartKind, RadialKind, Rocket};
+use bowshock_model::{
+    ChargeRole, ChargeSetup, DeployEvent, Deployment, InternalKind, JointChoice, MassRole, MaterialId, NoseShape, PartId, PartKind, RadialKind, Rocket,
+};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{sim_input, Phase};
 use bowshock_sim::{simulate, EventKind, FlightResult, Launch};

@@ -596,8 +596,8 @@ pub fn screen_bounds(camera: &Camera, size: Size, z0: f64, kind: &PartKind) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::{Bulkhead, Hole};
     use bowshock_model::NoseShape;
+    use bowshock_model::{Bulkhead, Hole};
     use std::f32::consts::FRAC_PI_2;
 
     /// Side-on: the nose points left and +Z runs to the right.
@@ -651,7 +651,8 @@ mod tests {
         use bowshock_model::{Bulkhead, Cup};
         let (mut r, cam) = (rocket(), side());
         let tube = r.parts()[1].id;
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let cup = r.attach_internal(tube, 0.3 - 0.006, Bulkhead::new(0.006).into()).unwrap();
         let (station, bore) = (r.part_station(cup).unwrap(), r.inner_diameter_at(tube, 0.3).unwrap());
         // Between the mount's outer diameter and the bore, a little aft of the disc: only the cup's sides are there.

@@ -885,7 +885,9 @@ mod tests {
     #[test]
     fn adopting_carried_motors_adds_keeps_or_renames() {
         let mut physics = Physics::from_env(&crate::env::Env::for_tests());
-        let eng = |name: &str, thrust: &str| bowshock_motors::parse_eng(&format!("{name} 29 194 14 0.09408 0.2016 AT\n0.024 102.4\n0.5 {thrust}\n1.29 0\n")).unwrap().remove(0);
+        let eng = |name: &str, thrust: &str| {
+            bowshock_motors::parse_eng(&format!("{name} 29 194 14 0.09408 0.2016 AT\n0.024 102.4\n0.5 {thrust}\n1.29 0\n")).unwrap().remove(0)
+        };
         let mut own = eng("ZZ99", "180");
         own.id = "eng:own".into();
         let mut rocket = example();

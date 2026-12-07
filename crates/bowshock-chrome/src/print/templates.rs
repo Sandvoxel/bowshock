@@ -261,7 +261,13 @@ pub(super) fn piece_name(piece: &Piece) -> String {
         None => "",
     };
     let what = match piece.kind {
-        PieceKind::Disc if piece.side.is_none() => if piece.inner > 0.0 { "ring" } else { "bulkhead" },
+        PieceKind::Disc if piece.side.is_none() => {
+            if piece.inner > 0.0 {
+                "ring"
+            } else {
+                "bulkhead"
+            }
+        }
         PieceKind::Disc => "plug",
         PieceKind::Cap => "cap",
         PieceKind::Wall => "cup sides",
@@ -316,7 +322,12 @@ fn disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec
             }
         }
         if let Some(wall) = pieces.iter().find(|p| p.kind == PieceKind::Wall).filter(|_| disc.kind == PieceKind::Disc) {
-            notes.push(format!("One piece with its sides: Ø {} / Ø {} × {} deep", len(wall.diameter, units), len(wall.inner, units), len(piece_length(wall), units)));
+            notes.push(format!(
+                "One piece with its sides: Ø {} / Ø {} × {} deep",
+                len(wall.diameter, units),
+                len(wall.inner, units),
+                len(piece_length(wall), units)
+            ));
         }
         let title = if disc.kind == PieceKind::Disc && !bay { name.clone() } else { format!("{name} · {}", piece_name(disc)) };
         let size = if disc.inner > 0.0 {
@@ -750,7 +761,10 @@ mod tests {
             assert_eq!(c.len(), 3, "{c:?}");
             let centre = c[0].1;
             assert!(c.iter().any(|&(r, at)| (r - 15.0).abs() < 1e-6 && (at.0 - centre.0).abs() < 1e-6), "the ring's hole");
-            assert!(c.iter().any(|&(r, at)| (r - wire * 500.0).abs() < 1e-6 && (at.0 - centre.0 - lift).abs() < 1e-6 && (at.1 - centre.1).abs() < 1e-6), "the bolt hole");
+            assert!(
+                c.iter().any(|&(r, at)| (r - wire * 500.0).abs() < 1e-6 && (at.0 - centre.0 - lift).abs() < 1e-6 && (at.1 - centre.1).abs() < 1e-6),
+                "the bolt hole"
+            );
         }
         let texts: Vec<&str> = drawings[0].items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.as_str()) } else { None }).collect();
         assert!(texts.iter().any(|t| t.contains("Centering ring \u{b7} Fore cap")) && texts.iter().any(|t| t.contains("OD") && t.contains("ID")), "{texts:?}");
@@ -771,7 +785,9 @@ mod tests {
         let (mut rocket, coupler) = rocket_with_bay();
         let tube = rocket.parent_of(coupler).unwrap();
         rocket.remove_internal(coupler);
-        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        rocket
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
         assert!(rocket.bulkhead_cup(id).is_some());
         let drawings = ring_drawings(&rocket, UnitSystem::MM_G_S);

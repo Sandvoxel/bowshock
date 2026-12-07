@@ -219,10 +219,7 @@ impl StepCache {
             if !current {
                 let mut bytes = Vec::new();
                 put_step(&mut bytes, &step.rocket, &step.label, step.shift)?;
-                self.entries.insert(
-                    key,
-                    Cached { _rocket: step.rocket.clone(), label: step.label.clone(), shift: step.shift, bytes, seen: generation },
-                );
+                self.entries.insert(key, Cached { _rocket: step.rocket.clone(), label: step.label.clone(), shift: step.shift, bytes, seen: generation });
             }
         }
         if sweep {

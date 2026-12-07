@@ -6,11 +6,11 @@ use iced::widget::{column, container, mouse_area, responsive, row, stack, text, 
 use iced::{Background, Center, Color, Element, Fill, Widget};
 
 use super::{detail, filters, table, Message, Picker, STAGE_LABELS};
-use bowshock_app_core::Ctx;
-use bowshock_ui::ui;
 use crate::chrome::Message as ChromeMessage;
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
 use bowshock_ui::widgets::glyph::Mark;
@@ -38,11 +38,7 @@ impl Picker {
             let width = (window.width * SHARE).max(MIN_W).min(window.width - 2.0 * MARGIN).max(0.0);
             let height = (window.height * SHARE).max(MIN_H).min(window.height - 2.0 * MARGIN).max(0.0);
             let detail_w = (width * 0.26).clamp(DETAIL_MIN, DETAIL_MAX);
-            let card = container(mouse_area(self.card(ctx, detail_w)).on_press(Message::Swallow))
-                .width(width)
-                .height(height)
-                .style(theme::overlay)
-                .clip(true);
+            let card = container(mouse_area(self.card(ctx, detail_w)).on_press(Message::Swallow)).width(width).height(height).style(theme::overlay).clip(true);
             container(card).center(Fill).boxed()
         });
         let backdrop = container(Space::new().width(Fill).height(Fill))
@@ -87,7 +83,12 @@ impl Picker {
                     (s.index, format!("{label} · {held}"), None)
                 })
                 .collect();
-            line = line.push(Space::new().width(SPACE_3).boxed()).push(segmented_dense_tips(options, self.stage, Message::Tab, Dense { height: 26.0, pad: 8.0, size: 12.0 }));
+            line = line.push(Space::new().width(SPACE_3).boxed()).push(segmented_dense_tips(
+                options,
+                self.stage,
+                Message::Tab,
+                Dense { height: 26.0, pad: 8.0, size: 12.0 },
+            ));
         }
         let mount = match self.mount(ctx) {
             Some(m) => format!(
@@ -104,7 +105,8 @@ impl Picker {
 
     /// The footer: the loader link and key hints at the left; the name and the buttons at the right.
     fn footer<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        let load: Element<'a, Message> = action("Load .eng / .rse…", Weight::Ghost).tooltip("Add motor files of your own to the list").on_press(Message::LoadFiles).into();
+        let load: Element<'a, Message> =
+            action("Load .eng / .rse…", Weight::Ghost).tooltip("Add motor files of your own to the list").on_press(Message::LoadFiles).into();
         let hint = text("↑ ↓ move   Enter use   P pin   Esc close").font(MONO).size(TEXT_LABEL).style(theme::faint);
         let placeholder = if self.editing.is_some() { "Named after its motors" } else { "Name (optional)" };
         let name = text_input(placeholder, &self.name).on_input(Message::Name).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input).width(200);

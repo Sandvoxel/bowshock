@@ -564,7 +564,9 @@ mod tests {
             .insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 })
             .unwrap();
         let tube = rocket.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
-        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        rocket
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
         let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
         let at = rows.iter().position(|r| r[1] == "Cup").expect("the cup is a part of its own kind");

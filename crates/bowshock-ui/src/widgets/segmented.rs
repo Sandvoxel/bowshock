@@ -89,7 +89,13 @@ fn is_numeric(label: &str) -> bool {
 }
 
 /// The strip of `options` (value, label, tooltip) laid out by `layout`.
-fn strip<'a, T, M>(options: Vec<(T, Cow<'a, str>, Option<Cow<'a, str>>)>, selected: T, on_select: impl Fn(T) -> M, layout: Layout, dense: Dense) -> Element<'a, M>
+fn strip<'a, T, M>(
+    options: Vec<(T, Cow<'a, str>, Option<Cow<'a, str>>)>,
+    selected: T,
+    on_select: impl Fn(T) -> M,
+    layout: Layout,
+    dense: Dense,
+) -> Element<'a, M>
 where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,

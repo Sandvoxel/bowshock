@@ -1,6 +1,6 @@
-use bowshock_model::{Bulkhead, Hole};
 use super::*;
 use bowshock_build::build::BuildCtx;
+use bowshock_model::{Bulkhead, Hole};
 
 #[test]
 fn a_fin_set_pulled_off_the_body_is_removed_on_empty_space_or_lands_on_another_tube() {
@@ -324,8 +324,10 @@ fn a_picked_up_tube_is_ghosted_with_its_fins_and_internals_where_a_drop_would_pu
     use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL};
     let (mut app, [_, tube, _]) = app();
     let fins = finned(&mut app, tube, 0.1);
-    let bulkhead =
-        app.ctx.doc.edit("Bulkhead", |r| r.attach_internal(tube, 0.05, bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap());
+    let bulkhead = app
+        .ctx
+        .doc
+        .edit("Bulkhead", |r| r.attach_internal(tube, 0.05, bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap());
     app.after_update();
     let before = app.ctx.doc.rocket().clone();
     let fin_vertices = app.viewport.mesh().vertices.iter().filter(|v| v.layer == LAYER_RADIAL).count();

@@ -175,9 +175,13 @@ impl Env {
             import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
             spawn_windows: animate,
             fetch_imagery: imagery,
-            imagery_cache: var("BOWSHOCK_IMAGERY_CACHE")
-                .map(PathBuf::from)
-                .or_else(|| if imagery { cache_home(|name| std::env::var_os(name)).map(|c| c.join("bowshock").join("imagery")) } else { None }),
+            imagery_cache: var("BOWSHOCK_IMAGERY_CACHE").map(PathBuf::from).or_else(|| {
+                if imagery {
+                    cache_home(|name| std::env::var_os(name)).map(|c| c.join("bowshock").join("imagery"))
+                } else {
+                    None
+                }
+            }),
             #[cfg(any(test, feature = "test-support"))]
             capture_png: var("BOWSHOCK_CAPTURE_PNG").map(PathBuf::from),
         }
@@ -250,9 +254,7 @@ mod tests {
     fn imagery_downloads_in_the_window_and_in_a_drive_only_when_asked() {
         assert!(fetch_imagery(None, true) && !fetch_imagery(None, false));
         assert!(fetch_imagery(Some("1"), false) && !fetch_imagery(Some("0"), true) && !fetch_imagery(Some(" off "), true));
-        let env = |pairs: &'static [(&'static str, &'static str)]| {
-            move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(v))
-        };
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(v));
         let home = cache_home(env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/c"), ("LOCALAPPDATA", "/l")]));
         let expected = if cfg!(target_os = "macos") {
             "/h/Library/Caches"

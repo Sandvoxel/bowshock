@@ -104,10 +104,7 @@ fn click_at(x: f32, y: f32) -> Vec<&'static str> {
     let input: UnitInput<'_, &'static str> = unit_input("Ø", 0.1, Quantity::Length, &UnitSystem::MM_G_S).state(State::AutoOff).on_badge("reset");
     let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), Size::new(400.0, 100.0), Element::from(input));
     sim.point_at(Point::new(x, y));
-    let click = [
-        iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-    ];
+    let click = [iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))];
     let _ = sim.simulate(click);
     sim.into_messages().collect()
 }

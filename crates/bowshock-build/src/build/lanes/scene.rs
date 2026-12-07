@@ -882,9 +882,7 @@ mod tests {
         let nose = rocket.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let _ = nose;
-        let ring = |r: &mut Rocket, at: f64| {
-            r.attach_internal(tube, at, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap()
-        };
+        let ring = |r: &mut Rocket, at: f64| r.attach_internal(tube, at, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         let a = ring(&mut rocket, 0.1);
         let b = ring(&mut rocket, 0.3);
         let scene = build(&rocket, false, Phase::Full);

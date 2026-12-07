@@ -8,8 +8,8 @@ mod commands;
 mod edit;
 mod placing;
 mod pods;
-mod recovery;
 mod preview;
+mod recovery;
 mod view;
 
 mod analyze_optimize_view;

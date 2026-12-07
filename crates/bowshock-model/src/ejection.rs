@@ -1202,7 +1202,10 @@ mod tests {
         })
         .unwrap();
         if let Value::Map(entries) = &mut value {
-            let old = Value::Map(vec![(Value::Text("ejection".into()), Value::Map(vec![(Value::Integer(7.into()), Value::Map(vec![(Value::Text("pins".into()), Value::Integer(2.into()))]))]))]);
+            let old = Value::Map(vec![(
+                Value::Text("ejection".into()),
+                Value::Map(vec![(Value::Integer(7.into()), Value::Map(vec![(Value::Text("pins".into()), Value::Integer(2.into()))]))]),
+            )]);
             entries.push((Value::Text("recovery".into()), old));
         }
         let mut bytes = Vec::new();

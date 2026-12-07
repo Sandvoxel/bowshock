@@ -560,7 +560,8 @@ impl Rocket {
     fn coupler_end_of(&self, id: PartId) -> Option<Step> {
         let (fore, aft) = self.part_span(id)?;
         let pod = self.pod_index(id);
-        let couplers = self.internals().iter().chain(self.pod_internals()).filter(|c| matches!(c.kind, InternalKind::Coupler { .. }) && self.pod_index(c.id) == pod);
+        let couplers =
+            self.internals().iter().chain(self.pod_internals()).filter(|c| matches!(c.kind, InternalKind::Coupler { .. }) && self.pod_index(c.id) == pod);
         couplers.into_iter().find_map(|c| {
             let (c_fore, c_aft) = self.part_span(c.id)?;
             let outward = if (fore - c_fore).abs() < FLUSH && aft <= c_aft + FLUSH {
@@ -648,7 +649,9 @@ mod tests {
     #[test]
     fn a_disc_around_a_motor_tube_is_a_ring_and_a_solid_elsewhere() {
         let (mut r, tube) = tube_rocket();
-        let mount = r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        let mount = r
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let ring = r.attach_internal(tube, 0.4, Bulkhead::new(0.006).into()).unwrap();
         let solid = r.attach_internal(tube, 0.1, Bulkhead::new(0.006).into()).unwrap();
         let size = r.resolved(ring).unwrap();
@@ -672,7 +675,8 @@ mod tests {
     #[test]
     fn the_hole_can_be_forced() {
         let (mut r, tube) = tube_rocket();
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let id = r.attach_internal(tube, 0.4, Bulkhead::new(0.006).with_hole(Hole::Solid).into()).unwrap();
         assert!(!r.is_ring(id) && r.resolved(id).unwrap().inner_diameter == 0.0, "a solid disc stays solid around a tube");
         let custom = r.attach_internal(tube, 0.1, Bulkhead::new(0.006).with_hole(Hole::Custom(0.02)).into()).unwrap();
@@ -748,7 +752,8 @@ mod tests {
     #[test]
     fn hardware_on_a_ring_stands_off_the_axis_in_the_middle_of_its_width() {
         let (mut r, tube) = tube_rocket();
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let ring = r.attach_internal(tube, 0.4, Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Fore).into()).unwrap();
         assert!(r.is_ring(ring));
         let pieces = r.bulkhead_pieces(ring);
@@ -779,7 +784,8 @@ mod tests {
     fn the_hole_the_cap_and_the_thickness_are_dimensions_and_a_ring_alone_has_a_hole_handle() {
         use crate::handles::HandleView;
         let (mut r, tube) = tube_rocket();
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let ring = r.attach_internal(tube, 0.4, Bulkhead::new(0.006).into()).unwrap();
         let solid = r.attach_internal(tube, 0.1, Bulkhead::new(0.006).into()).unwrap();
         let has_hole_handle = |r: &Rocket, id| r.handle_specs(id).iter().any(|h| h.dim == Dim::InnerDiameter && h.view == HandleView::Inside);
@@ -834,7 +840,9 @@ mod tests {
         r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: D, tip_radius: 0.0 }).unwrap();
         let upper = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: D }).unwrap();
         let main = r.insert(2, PartKind::BodyTube { length: 0.4, diameter: D }).unwrap();
-        let charge = r.attach_internal(upper, 0.5, InternalKind::EjectionCharge { setup: crate::ejection::ChargeSetup { joint: Some(main), ..Default::default() } }).unwrap();
+        let charge = r
+            .attach_internal(upper, 0.5, InternalKind::EjectionCharge { setup: crate::ejection::ChargeSetup { joint: Some(main), ..Default::default() } })
+            .unwrap();
         let start = r.charge(charge).unwrap().compartment.free_length;
         let ring = r.attach_internal(upper, 0.1, Bulkhead::new(0.01).with_hole(Hole::Custom(0.03)).into()).unwrap();
         assert_eq!(r.charge(charge).unwrap().compartment.free_length, start, "a hole leaves the gas a way through");
@@ -843,7 +851,8 @@ mod tests {
         // The disc a tube passes through (auto hole) is a ring; the same disc where nothing passes is solid.
         r.remove_internal(ring);
         r.remove_internal(solid);
-        r.attach_internal(upper, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        r.attach_internal(upper, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         r.attach_internal(upper, 0.35, Bulkhead::new(0.01).into()).unwrap();
         assert_eq!(r.charge(charge).unwrap().compartment.free_length, start, "a ring around a tube is open");
         r.attach_internal(upper, 0.1, Bulkhead::new(0.01).into()).unwrap();
@@ -852,7 +861,8 @@ mod tests {
 
     /// A 54 mm motor mount 0.3 long with its fore end at `at` behind the fore face of `tube`.
     fn mount_at(r: &mut Rocket, tube: PartId, at: f64) -> PartId {
-        r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap()
+        r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap()
     }
 
     #[test]

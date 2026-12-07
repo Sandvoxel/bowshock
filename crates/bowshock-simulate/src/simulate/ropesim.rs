@@ -523,14 +523,18 @@ impl RigSim {
     /// The static part of the simulation of `rig` over `result`.
     fn new(rig: &Rig, result: &Arc<FlightResult>) -> Self {
         let meshes = rig.canopies.iter().map(|c| Arc::new(canopy_mesh(c))).collect();
-        let mut sim = RigSim { rig: rig.clone(), result: result.clone(), steps: Vec::new(), tracks: Vec::new(), meshes, topologies: Vec::new(), end: 0, body_drag: true };
+        let mut sim =
+            RigSim { rig: rig.clone(), result: result.clone(), steps: Vec::new(), tracks: Vec::new(), meshes, topologies: Vec::new(), end: 0, body_drag: true };
         if result.trajectory.samples.is_empty() || rig.sections.is_empty() {
             return sim;
         }
         let srcs = std::iter::once(Src::Main).chain((0..result.branches.len()).map(Src::Branch));
         // The gusts are seeded by the flight, so a bake is the same every time and two flights differ.
         let seed = result.summary.apogee.to_bits() ^ result.trajectory.samples.len() as u64;
-        sim.tracks = srcs.enumerate().map(|(i, src)| Track::new(rig::trajectory(result, src), rig::landed_at(result, src), splitmix(seed.wrapping_add(i as u64)))).collect();
+        sim.tracks = srcs
+            .enumerate()
+            .map(|(i, src)| Track::new(rig::trajectory(result, src), rig::landed_at(result, src), splitmix(seed.wrapping_add(i as u64))))
+            .collect();
         sim.steps = rig::timeline(rig, result).steps;
         sim.topologies = sim.steps.iter().map(|step| topology(rig, step, &sim.meshes)).collect();
         let last = sim.tracks.iter().map(|t| t.land).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -1448,7 +1452,12 @@ fn finish(
     let total: f64 = reach.iter().filter(|r| r.is_finite()).sum::<f64>().max(1e-9);
     let iso = reach.iter().map(|r| if r.is_finite() { iso * r / total } else { 0.0 }).collect();
     let spine = (0..n as u32).collect();
-    let areas = indices.as_chunks::<3>().0.iter().map(|t| (rest[t[1] as usize] - rest[t[0] as usize]).cross(rest[t[2] as usize] - rest[t[0] as usize]).length() / 2.0).collect();
+    let areas = indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| (rest[t[1] as usize] - rest[t[0] as usize]).cross(rest[t[2] as usize] - rest[t[0] as usize]).length() / 2.0)
+        .collect();
     CanopyMesh { mass: mass / n as f64, rest, edges, indices, areas, lines: tied, line_lengths, line_segments: segments, reach, mouth, iso, pressure, spine }
 }
 
@@ -1798,7 +1807,8 @@ mod tests {
     /// Area of `cloth` projected across `dir` (signed, so folds cancel).
     fn projected(baked: &Baked, cloth: &ClothFrame, dir: DVec3) -> f64 {
         let p = |i: u32| DVec3::from_array(cloth.positions[i as usize].map(f64::from));
-        let sum: f64 = baked.canopy_triangles(cloth.canopy).as_chunks::<3>().0.iter().map(|t| (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).dot(dir) / 2.0).sum();
+        let sum: f64 =
+            baked.canopy_triangles(cloth.canopy).as_chunks::<3>().0.iter().map(|t| (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).dot(dir) / 2.0).sum();
         sum.abs()
     }
 
@@ -1938,7 +1948,11 @@ mod tests {
         }
         let booster_out = result.branches[booster].trajectory.events.iter().find(|e| e.kind == EventKind::Deploy("Booster main".to_string())).unwrap().t;
         let frame = baked.frame_at(booster_out + 5.0, 1.0);
-        assert!(frame.canopies.iter().any(|c| c.name == "Booster main" && c.branch == Some(booster)), "{:?}", frame.canopies.iter().map(|c| (&c.name, c.branch)).collect::<Vec<_>>());
+        assert!(
+            frame.canopies.iter().any(|c| c.name == "Booster main" && c.branch == Some(booster)),
+            "{:?}",
+            frame.canopies.iter().map(|c| (&c.name, c.branch)).collect::<Vec<_>>()
+        );
         assert!(frame.ropes.iter().all(|r| r.kind != RopeKind::Cord), "the booster's joints have no cord");
     }
 
@@ -2070,18 +2084,43 @@ mod tests {
         let baked = baked(&dual(true));
         let bake = started.elapsed();
         let result = baked.sim.result.clone();
-        println!("bake {bake:?} to {:.1} s, {} snapshots; drogue {:.2} s, main {:.2} s", baked.end(), baked.snapshots.len(), deploy_time(&result, "Drogue"), deploy_time(&result, "Main"));
+        println!(
+            "bake {bake:?} to {:.1} s, {} snapshots; drogue {:.2} s, main {:.2} s",
+            baked.end(),
+            baked.snapshots.len(),
+            deploy_time(&result, "Drogue"),
+            deploy_time(&result, "Main")
+        );
         let mut t = deploy_time(&result, "Drogue") - 0.5;
         while t <= baked.end() {
             let frame = baked.frame_at(t, 1.0);
             let air = baked.sim.tracks[0].at(t);
             let dir = (air.vel - air.wind).try_normalize().unwrap_or(DVec3::NEG_Z);
-            let areas: Vec<String> = frame.canopies.iter().map(|c| format!("{} {:.2} top {:.2}", c.name, projected(&baked, c, dir) / disc(&baked, c.canopy), c.positions.iter().map(|p| p[2]).fold(f32::MIN, f32::max))).collect();
+            let areas: Vec<String> = frame
+                .canopies
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{} {:.2} top {:.2}",
+                        c.name,
+                        projected(&baked, c, dir) / disc(&baked, c.canopy),
+                        c.positions.iter().map(|p| p[2]).fold(f32::MIN, f32::max)
+                    )
+                })
+                .collect();
             let cords: Vec<String> = frame.ropes.iter().filter(|r| r.kind == RopeKind::Cord).map(|r| format!("{:.3}", stretch(r))).collect();
             let lines = frame.ropes.iter().filter(|r| r.kind == RopeKind::Line).map(stretch).fold(0.0, f64::max);
             // Each body: its nose's vertical component and its pivot's height over the trajectory.
-            let bodies: Vec<String> = frame.bodies.iter().map(|b| format!("{:+.2}@{:+.2}", (quat(b.attitude) * DVec3::X).z, b.position[2] - air.pos.z)).collect();
-            println!("{t:7.2} s  v {:6.1}  z {:7.1}  {}  cords {}  lines max {lines:.3}  bodies {}", air.vel.z, air.pos.z, areas.join(", "), cords.join(" "), bodies.join(" "));
+            let bodies: Vec<String> =
+                frame.bodies.iter().map(|b| format!("{:+.2}@{:+.2}", (quat(b.attitude) * DVec3::X).z, b.position[2] - air.pos.z)).collect();
+            println!(
+                "{t:7.2} s  v {:6.1}  z {:7.1}  {}  cords {}  lines max {lines:.3}  bodies {}",
+                air.vel.z,
+                air.pos.z,
+                areas.join(", "),
+                cords.join(" "),
+                bodies.join(" ")
+            );
             t += if t < deploy_time(&result, "Drogue") + 3.0 || (t - deploy_time(&result, "Main")).abs() < 4.0 { 0.25 } else { 2.0 };
         }
     }
@@ -2148,7 +2187,8 @@ mod tests {
     /// One section (nose cone and tube, 3 in across) with a 0.9 m parachute "Chute" packed in its aft half that opens no joint.
     fn single() -> Rocket {
         let mut r = Rocket::default();
-        r.insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+        r.insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 })
+            .unwrap();
         let tube = r.insert(1, bowshock_model::PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
         let chute = bowshock_model::InternalKind::Parachute {
             diameter: 0.9,
@@ -2269,7 +2309,8 @@ mod tests {
     fn liveliness(turbulence: bowshock_sim::Turbulence) -> (f64, f64, f64) {
         let rocket = dual(true);
         let launch = bowshock_sim::Launch { wind_speed: 5.0, turbulence, ..bowshock_sim::Launch::default() };
-        let input = bowshock_sim::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), bowshock_sim::from_model::Phase::Full, launch).expect("it flies");
+        let input = bowshock_sim::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), bowshock_sim::from_model::Phase::Full, launch)
+            .expect("it flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         let rig = rig::rig(&rocket);
         let baked = RigSim::bake(&rig, &result);
@@ -2343,7 +2384,12 @@ mod tests {
                 least_apart = least_apart.min((middle(one).z - middle(two).z).abs());
             }
             if s.n % 240 == 0 {
-                println!("{t:5.1} s: middles {:+.2} and {:+.2} m, gap {:.2} m", middle(one).z - 1000.0 + 25.0 * t, middle(two).z - 1000.0 + 25.0 * t, least_gap);
+                println!(
+                    "{t:5.1} s: middles {:+.2} and {:+.2} m, gap {:.2} m",
+                    middle(one).z - 1000.0 + 25.0 * t,
+                    middle(two).z - 1000.0 + 25.0 * t,
+                    least_gap
+                );
             }
         });
         println!("least vertical separation {least_apart:.2} m ({:.0} % of the {cord} m cord), least gap {least_gap:.3} m", least_apart / cord * 100.0);
@@ -2364,8 +2410,12 @@ mod tests {
         let rig = rig::rig(&rocket);
         println!("sections {:#?}\njoints {:#?}\ncanopies {:#?}", rig.sections, rig.joints, rig.canopies);
         // The document's first flight's conditions (wind, rail), as the app flies it; calm air without one.
-        let launch = rocket.flights().first().map_or_else(bowshock_sim::Launch::default, |def| bowshock_app_core::flight::launch_of(&bowshock_app_core::flight::Spec::of(def)));
-        let input = bowshock_sim::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), bowshock_sim::from_model::Phase::Full, launch).expect("it flies");
+        let launch = rocket
+            .flights()
+            .first()
+            .map_or_else(bowshock_sim::Launch::default, |def| bowshock_app_core::flight::launch_of(&bowshock_app_core::flight::Spec::of(def)));
+        let input = bowshock_sim::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), bowshock_sim::from_model::Phase::Full, launch)
+            .expect("it flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         println!("descent {:?}", result.summary.descent_rates);
         for (i, b) in result.branches.iter().enumerate() {
@@ -2443,7 +2493,11 @@ mod tests {
             }
             let play = started.elapsed() / frames;
             let particles = baked.sim.topologies.iter().flatten().map(|t| t.w.len()).max().unwrap_or(0);
-            println!("{name}: flight {:.1} s, {particles} particles, bake {bake:?}; frame_at mean {:?} worst {worst:?}; playback {play:?} per frame", baked.end(), total / count);
+            println!(
+                "{name}: flight {:.1} s, {particles} particles, bake {bake:?}; frame_at mean {:?} worst {worst:?}; playback {play:?} per frame",
+                baked.end(),
+                total / count
+            );
         }
     }
 

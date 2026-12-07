@@ -403,7 +403,6 @@ fn label(frame: &mut Frame, content: String, at: Point, color: iced::Color, alig
     frame.fill_text(Text { content, position: at, color, size: TEXT_LABEL.into(), font: MONO, align_x: align.into(), align_y: valign, ..Text::default() });
 }
 
-
 /// The arrow beside a glyph pinned to the viewport's edge, pointing along unit `dir` to where the marker really is.
 fn pointer(frame: &mut Frame, c: Point, dir: Vector, color: iced::Color) {
     let perp = Vector::new(-dir.y, dir.x);

@@ -10,10 +10,10 @@ use iced::{Background, Center, Element, Fill, Theme, Widget};
 use super::quick::Quick;
 use super::{coarse, fine, number, rail_speed, symbol, Choice, Message, Picker, MAX_PINS};
 use bowshock_app_core::checks::Id;
-use bowshock_ui::ui::label;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui::label;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as action, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
@@ -123,17 +123,18 @@ fn columns<'a>(p: &Picker, ctx: &Ctx, shown: &[usize]) -> Element<'a, Message> {
     let motors = &ctx.physics.motors().motors;
     let chips = shown.iter().enumerate().map(|(at, &m)| {
         let color = Picker::column_color(at, shown.len());
-        let swatch = container(Space::new()).width(6).height(6).style(move |t: &Theme| container::Style {
-            background: Some(Background::Color(color.resolve(theme::tokens(t)))),
-            ..container::Style::default()
-        });
+        let swatch = container(Space::new())
+            .width(6)
+            .height(6)
+            .style(move |t: &Theme| container::Style { background: Some(Background::Color(color.resolve(theme::tokens(t)))), ..container::Style::default() });
         let name = button(text(motors[m].designation.clone()).font(MONO).size(11.5).style(theme::ink))
             .padding([2.0, 4.0])
             .style(theme::ghost)
             .on_press(Message::Select(m));
         let mut chip = row![swatch, name].spacing(1).align_y(Center);
         if p.is_pinned(m) {
-            chip = chip.push(button(text("\u{00D7}").size(TEXT_BODY).style(theme::muted)).padding([0.0, 4.0]).style(theme::ghost).on_press(Message::Pin(m)).boxed());
+            chip = chip
+                .push(button(text("\u{00D7}").size(TEXT_BODY).style(theme::muted)).padding([0.0, 4.0]).style(theme::ghost).on_press(Message::Pin(m)).boxed());
         }
         chip.boxed()
     });
@@ -281,13 +282,22 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
         add("Diameter", Some(Quantity::Length), &|m| coarse(m.diameter, Quantity::Length, units));
     } else {
         add("Size", None, &|m| {
-            format!("\u{00D8}{} × {} {}", coarse(m.diameter, Quantity::Length, units), coarse(m.length, Quantity::Length, units), symbol(Quantity::Length, units))
+            format!(
+                "\u{00D8}{} × {} {}",
+                coarse(m.diameter, Quantity::Length, units),
+                coarse(m.length, Quantity::Length, units),
+                symbol(Quantity::Length, units)
+            )
         });
     }
     add("Delays", None, &|m| {
         let label = motor_search::delays_label(m);
         // Side by side there is no room for the `adj` of an adjustable delay: the detail's delay section says it.
-        if several { label.trim_end_matches(" adj").to_string() } else { label }
+        if several {
+            label.trim_end_matches(" adj").to_string()
+        } else {
+            label
+        }
     });
     if several {
         let flights: Vec<Option<Option<Quick>>> = motors.iter().map(|&m| p.quick_of(ctx, m)).collect();
@@ -352,9 +362,11 @@ fn specs<'a>(p: &Picker, ctx: &Ctx, shown: &[usize]) -> Element<'a, Message> {
     if several {
         let names = shown.iter().enumerate().map(|(i, &m)| {
             let color = Picker::column_color(i, shown.len());
-            let t = text(db[m].designation.clone()).font(MONO).size(11.0).wrapping(iced::widget::text::Wrapping::None).style(move |th: &Theme| {
-                iced::widget::text::Style { color: Some(color.resolve(theme::tokens(th))), selection: None }
-            });
+            let t = text(db[m].designation.clone())
+                .font(MONO)
+                .size(11.0)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .style(move |th: &Theme| iced::widget::text::Style { color: Some(color.resolve(theme::tokens(th))), selection: None });
             container(t).width(Fill).clip(true).boxed()
         });
         lines.push(row![Space::new().width(COMPARE_LABEL_W)].extend(names).spacing(SPACE_2).boxed());

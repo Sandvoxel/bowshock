@@ -2,7 +2,9 @@
 //! simulation input built from it and the document ([`prepare`], [`prepare_rocket`]). The Simulate screen, Analyze's optimiser,
 //! the configuration picker and the print report all fly specs, so they live with the document and not with a screen.
 
-use bowshock_model::{AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel};
+use bowshock_model::{
+    AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel,
+};
 use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
 use bowshock_sim::DragTable;
@@ -238,13 +240,8 @@ pub fn carried_for_save(rocket: &Rocket, db: &bowshock_motors::MotorDb) -> Carri
             .or_else(|| rocket.carried().motors.iter().find(|m| m.id == reference.id).cloned());
         motors.extend(copy);
     }
-    let products = rocket
-        .carried()
-        .products
-        .iter()
-        .filter(|p| rocket.sourcing().values().any(|c| c.product.as_deref() == Some(p.id.as_str())))
-        .cloned()
-        .collect();
+    let products =
+        rocket.carried().products.iter().filter(|p| rocket.sourcing().values().any(|c| c.product.as_deref() == Some(p.id.as_str()))).cloned().collect();
     Carried { motors, products }
 }
 

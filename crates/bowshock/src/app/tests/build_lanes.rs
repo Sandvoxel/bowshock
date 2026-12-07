@@ -1,12 +1,12 @@
 //! Station Lanes against a real app.
 
-use bowshock_model::{Bulkhead, Hole};
 use crate::app::Selection;
 use crate::app::{App, Message as App_};
 use bowshock_build::build::lanes::geometry::{Axis, Framing, Zoom};
 use bowshock_build::build::lanes::*;
 use bowshock_build::build::lanes::{carry_of, edit, menu};
 use bowshock_build::drag;
+use bowshock_model::{Bulkhead, Hole};
 use bowshock_model::{InternalKind, MassRole, PartKind};
 use bowshock_model::{PartId, System};
 use iced::{Point, Size};

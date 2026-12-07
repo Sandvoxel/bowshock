@@ -140,13 +140,34 @@ const METRICS: [Metric; 12] = [
     Metric { name: "Max velocity", quantity: Some(Quantity::Velocity), unit: "", decimals: 0, value: |r| Some(r.result.summary.max_velocity), bearing: false },
     Metric { name: "Max Mach", quantity: None, unit: "", decimals: 2, value: |r| Some(r.result.summary.max_mach), bearing: false },
     Metric { name: "Max accel", quantity: None, unit: "g", decimals: 1, value: |r| Some(r.result.summary.max_acceleration_g), bearing: false },
-    Metric { name: "Rail exit", quantity: Some(Quantity::Velocity), unit: "", decimals: 1, value: |r| Some(r.result.summary.rail_exit_velocity), bearing: false },
+    Metric {
+        name: "Rail exit",
+        quantity: Some(Quantity::Velocity),
+        unit: "",
+        decimals: 1,
+        value: |r| Some(r.result.summary.rail_exit_velocity),
+        bearing: false,
+    },
     Metric { name: "Stability off rail", quantity: None, unit: "cal", decimals: 2, value: |r| Some(r.result.summary.stability_off_rail_cal), bearing: false },
     Metric { name: "Flight time", quantity: None, unit: "s", decimals: 1, value: |r| Some(r.result.summary.flight_time), bearing: false },
-    Metric { name: "Ground hit", quantity: Some(Quantity::Velocity), unit: "", decimals: 1, value: |r| Some(r.result.summary.ground_hit_velocity), bearing: false },
+    Metric {
+        name: "Ground hit",
+        quantity: Some(Quantity::Velocity),
+        unit: "",
+        decimals: 1,
+        value: |r| Some(r.result.summary.ground_hit_velocity),
+        bearing: false,
+    },
     Metric { name: "Landing distance", quantity: Some(Quantity::Altitude), unit: "", decimals: 0, value: |r| Some(r.result.summary.landing.0), bearing: false },
     Metric { name: "Landing bearing", quantity: None, unit: "°", decimals: 0, value: |r| Some(r.result.summary.landing.1), bearing: true },
-    Metric { name: "Descent rate", quantity: Some(Quantity::Velocity), unit: "", decimals: 1, value: |r| r.result.summary.descent_rates.last().map(|d| d.1), bearing: false },
+    Metric {
+        name: "Descent rate",
+        quantity: Some(Quantity::Velocity),
+        unit: "",
+        decimals: 1,
+        value: |r| r.result.summary.descent_rates.last().map(|d| d.1),
+        bearing: false,
+    },
 ];
 
 /// One cell of the comparison: the value, and away from the reference its difference (`312 (Δ +14)`).
@@ -181,8 +202,7 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let shown = |si: f64| unit.map_or(si, |u| u.from_si(si));
         let symbol = unit.map_or(m.unit, |u| u.symbol);
         let label = if symbol.is_empty() { m.name.to_string() } else { format!("{} {symbol}", m.name) };
-        let mut cells: Vec<Element<'a, Message>> =
-            vec![text(label).size(TEXT_BODY).style(theme::muted).width(METRIC_W).wrapping(text::Wrapping::None).boxed()];
+        let mut cells: Vec<Element<'a, Message>> = vec![text(label).size(TEXT_BODY).style(theme::muted).width(METRIC_W).wrapping(text::Wrapping::None).boxed()];
         let reference_value = ref_run.and_then(m.value).map(shown);
         for f in &flights {
             let stale = f.is_stale(state.stamp(ctx, &f.spec));
@@ -192,7 +212,9 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
                 Some(v) => compare_cell(v, reference_value, m.decimals, m.bearing),
                 None => "—".to_string(),
             };
-            cells.push(container(text(cell).font(MONO).size(TEXT_BODY).style(if stale { theme::faint } else { theme::ink })).width(Fill).align_right(Fill).boxed());
+            cells.push(
+                container(text(cell).font(MONO).size(TEXT_BODY).style(if stale { theme::faint } else { theme::ink })).width(Fill).align_right(Fill).boxed(),
+            );
         }
         rows.push(row(cells).spacing(SPACE_2).align_y(iced::Center).height(ROW_H).boxed());
     }
