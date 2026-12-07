@@ -1,7 +1,7 @@
 //! Picking and screen-space geometry of airframe parts: a ray from the camera against each part's surface of revolution (an
 //! internal part's drawn solid) and the part's screen bounds. (Handles live in `handles`.)
 
-use bowshock_model::{InternalKind, PartId, PartKind, RadialKind, RadialPart, Rocket};
+use bowshock_model::{InternalKind, PartId, PartKind, PieceKind, RadialKind, RadialPart, Rocket};
 use glam::{DVec3, Vec3};
 use iced::{Point, Rectangle, Size};
 
@@ -360,10 +360,10 @@ pub fn pick_inside(rocket: &Rocket, camera: &Camera, at: Point, size: Size, insi
 /// A coupler is skin, cut away and see-through like the shell it joins: it is what the press is on only where no other part is.
 /// An inner tube or a coupler that sticks out of the rocket (a motor mount hanging out of the back, an avionics bay's coupler past the
 /// last tube) is exposed there whatever the view shows: the stretch outside the rocket can be picked even where the shell hides the
-/// rest of it.
+/// rest of it. A U-bolt or an eyebolt on a bulkhead or a bay's end picks the part it is on, where the part is shown.
 fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64) -> Option<(PartId, f64)> {
     let length = rocket.length();
-    let hits: Vec<(PartId, f64, bool)> = rocket
+    let mut hits: Vec<(PartId, f64, bool)> = rocket
         .internals()
         .iter()
         .filter_map(|p| {
@@ -376,8 +376,25 @@ fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64
             hit.map(|t| (p.id, t, matches!(p.kind, InternalKind::Coupler { .. })))
         })
         .collect();
+    hits.extend(rocket.internals().iter().filter(|p| inside.shows(p.id)).filter_map(|p| Some((p.id, hit_hardware(rocket, p.id, o, d, margin)?, false))));
     let nearest = |skin: bool| hits.iter().filter(|h| h.2 == skin).min_by(|a, b| a.1.total_cmp(&b.1)).map(|&(id, t, _)| (id, t));
     nearest(false).or_else(|| nearest(true))
+}
+
+/// The nearest hit on the U-bolts and eyebolts of bulkhead or bay coupler `id`: each the cylinder its loop stands in (as wide as
+/// the loop, from inside the disc out to the loop's tip), its axis where the mesh draws it (off the part's axis along +X by the
+/// piece's offset).
+fn hit_hardware(rocket: &Rocket, id: PartId, o: DVec3, d: DVec3, margin: f64) -> Option<f64> {
+    let z0 = rocket.part_station(id)?;
+    let bolts = rocket.bulkhead_pieces(id).into_iter().chain(rocket.bay_pieces(id));
+    bolts
+        .filter(|q| matches!(q.kind, PieceKind::UBolt | PieceKind::Eyebolt))
+        .filter_map(|q| {
+            let (fore, aft) = (q.fore.min(q.aft), q.fore.max(q.aft));
+            let shape = InternalShape::Tube { length: (aft - fore) as f32, outer: (q.diameter / 2.0) as f32, bore: 0.0 };
+            hit_shape(o - DVec3::new(q.axis_offset, 0.0, 0.0), d, z0 + fore, shape, margin)
+        })
+        .min_by(f64::total_cmp)
 }
 
 /// The stretches of inner tube or coupler `part` (its fore face at station `z0`, drawn as `shape`) that lie outside a rocket `length`
@@ -604,6 +621,22 @@ mod tests {
         assert_eq!(pick(&r, &cam, at(0.8, 0.0), SIZE), None);
         // Above the nose's slim tip but inside the tube's silhouette height.
         assert_eq!(pick(&r, &cam, at(0.02, 0.04), SIZE), None);
+    }
+
+    #[test]
+    fn an_eyebolt_picks_the_bulkhead_it_is_on() {
+        use bowshock_model::{Bulkhead, Face, Hardware};
+        let mut r = rocket();
+        let tube = r.parts()[1].id;
+        let disc = r.attach_internal(tube, 0.2, Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft).into()).unwrap();
+        let bolt = r.bulkhead_pieces(disc).into_iter().find(|q| q.kind == PieceKind::Eyebolt).expect("an eyebolt");
+        let station = r.part_station(disc).unwrap();
+        // Aimed at the eye, clear of the disc behind it: the bolt is what the press lands on, and it picks the bulkhead.
+        let z = (station + (bolt.fore.max(bolt.aft) - 0.002)) as f32;
+        assert!(f64::from(z) > station + 0.006 + 0.001, "beyond the disc's aft face");
+        let cam = side();
+        let at = cam.project(Vec3::new(bolt.axis_offset as f32, 0.0, z), SIZE);
+        assert_eq!(pick_inside(&r, &cam, at, SIZE, Inside::All), Some(Pick::Internal(disc)));
     }
 
     #[test]
