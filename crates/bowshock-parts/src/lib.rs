@@ -17,12 +17,12 @@
 //! # Data source
 //!
 //! The catalog is built by the catalog pipeline (vendor store dumps → per-vendor parsers → `catalog.json`, see its
-//! `SCHEMA.md`); `data/parts.bin` is that `catalog.json` in the binary container.
+//! `SCHEMA.md`); `data/parts/parts.bin` (the `bowshock-data` submodule) is that `catalog.json` in the binary container.
 //!
 //! # Regenerating the bundled catalog
 //!
 //! ```text
-//! cargo run -p bowshock-parts --bin parts_catalog -- <catalog.json> crates/bowshock-parts/data/parts.bin
+//! cargo run -p bowshock-parts --bin parts_catalog -- <catalog.json> data/parts/parts.bin
 //! ```
 
 pub mod apply;

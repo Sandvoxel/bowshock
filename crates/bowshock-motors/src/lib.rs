@@ -10,7 +10,7 @@
 //!
 //! # Data source and attribution
 //!
-//! The bundled catalogue (`data/thrustcurve.bin`) is a snapshot of every motor with a data file on
+//! The bundled catalogue (`data/motors/thrustcurve.bin` in the `bowshock-data` submodule) is a snapshot of every motor with a data file on
 //! [ThrustCurve.org](https://www.thrustcurve.org), the hobby-rocket motor database maintained by John Coker, built from
 //! certification-test and manufacturer data. Each motor keeps its data file's attribution comments and its ThrustCurve
 //! motorId; apps showing the data credit it with [`thrustcurve::CREDIT`]. The snapshot date is [`MotorDb::catalogue_info`].
@@ -18,7 +18,7 @@
 //! # Regenerating the catalogue
 //!
 //! ```text
-//! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- crates/bowshock-motors/data/thrustcurve.bin
+//! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- data/motors/thrustcurve.bin
 //! ```
 //!
 //! The generator lists every motor (one search per impulse class and per manufacturer, any availability), downloads the data

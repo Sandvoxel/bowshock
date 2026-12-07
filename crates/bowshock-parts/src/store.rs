@@ -1,4 +1,4 @@
-//! The binary catalog container: the bundled snapshot (`data/parts.bin`), cached downloads and server files.
+//! The binary catalog container: the bundled snapshot (`data/parts/parts.bin`), cached downloads and server files.
 //!
 //! | bytes  | content |
 //! |--------|---------|
@@ -24,7 +24,7 @@ const HEADER_LEN: usize = MAGIC.len() + 2;
 const MAX_INFLATED: u64 = 512 << 20;
 
 /// The snapshot as compiled in, written by the `parts_catalog` generator.
-static BUNDLED_BYTES: &[u8] = include_bytes!("../data/parts.bin");
+static BUNDLED_BYTES: &[u8] = include_bytes!("../../../data/parts/parts.bin");
 
 static BUNDLED: LazyLock<Catalog> = LazyLock::new(|| from_bytes(BUNDLED_BYTES).unwrap_or_else(|e| panic!("the bundled parts catalog is invalid: {e}")));
 

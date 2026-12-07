@@ -1,4 +1,4 @@
-//! The binary motor file: the bundled catalogue (`data/thrustcurve.bin`) and each cached download are a [`MotorFile`].
+//! The binary motor file: the bundled catalogue (`data/motors/thrustcurve.bin`) and each cached download are a [`MotorFile`].
 //!
 //! # Layout
 //!
