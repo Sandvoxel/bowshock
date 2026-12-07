@@ -46,7 +46,7 @@ fn dual_deploy(tether_nose: bool) -> (Rocket, [PartId; 5]) {
     }
     r.attach_internal(booster, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
     r.attach_internal(av_bay, 0.10, InternalKind::MassComponent { mass: 0.06, length: 0.07, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
-    let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+    let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
     r.move_internal(coupler, av_bay, -0.1).unwrap();
     if !tether_nose {
         assert!(r.set_device_joint(main, JointChoice::Joint(main_bay)));
@@ -312,7 +312,7 @@ fn two_stage_dual_deploy() -> Rocket {
     };
     let band = |r: &mut Rocket, i: usize, name: &str| {
         let id = tube(r, i, 0.025, name);
-        let cp = r.attach_internal(id, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3 }).unwrap();
+        let cp = r.attach_internal(id, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
         r.move_internal(cp, id, -0.1375).unwrap();
         r.attach_internal(id, 0.0, InternalKind::MassComponent { mass: 0.15, length: 0.02, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
     };

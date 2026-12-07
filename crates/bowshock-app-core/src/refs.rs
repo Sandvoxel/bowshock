@@ -133,6 +133,14 @@ pub fn dim_short(dim: Dim) -> String {
         Dim::ForeShoulderThickness => "Fore shoulder wall".into(),
         Dim::FilletRadius => "Fillet".into(),
         Dim::TipRadius => "Tip radius".into(),
+        Dim::BayReachFore => "Reach fore".into(),
+        Dim::BayReachAft => "Reach aft".into(),
+        Dim::BayForeThickness => "Fore closure".into(),
+        Dim::BayAftThickness => "Aft closure".into(),
+        Dim::BayForeCap => "Fore cap".into(),
+        Dim::BayAftCap => "Aft cap".into(),
+        Dim::BayRods => "Rods".into(),
+        Dim::BayRodDiameter => "Rod Ø".into(),
         Dim::Vertex(i) => format!("Vertex {}", i + 1),
     }
 }

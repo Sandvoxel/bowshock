@@ -12,6 +12,7 @@ use std::f64::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bay::BayPiece;
 use crate::geometry::{PartKind, RadialKind, RadialPart};
 use crate::internal::{InternalKind, InternalPart};
 use crate::material::MaterialId;
@@ -75,6 +76,15 @@ fn annulus(rho: f64, ro: f64, ri: f64, len: f64) -> MassProps {
 fn cylinder_lump(mass: f64, len: f64, ro: f64, ri: f64) -> MassProps {
     let sq = ro * ro + ri * ri;
     MassProps { mass, cg: len / 2.0, i_long: mass / 12.0 * (3.0 * sq + len * len), i_rot: mass / 2.0 * sq }
+}
+
+/// One solid of a bay, CG relative to the coupler's fore end: a solid cylinder over its span. A rod off the axis adds `m a^2` about
+/// the long axis and, averaged over the directions the rods stand in, `m a^2 / 2` about a transverse one.
+fn piece_props(p: &BayPiece) -> MassProps {
+    let mut props = cylinder_lump(p.mass, p.length(), p.diameter / 2.0, 0.0);
+    props.i_rot += p.mass * p.axis_offset * p.axis_offset;
+    props.i_long += p.mass * p.axis_offset * p.axis_offset / 2.0;
+    props.shifted(p.fore)
 }
 
 /// The shell of axial part `kind` with wall `wall`, integrated in thin discs; CG relative to the fore face. A nose is read through
@@ -242,7 +252,15 @@ impl Rocket {
         let (ro, ri) = (size.outer_diameter / 2.0, size.inner_diameter / 2.0);
         let bulk = p.material.density_as(Bulk, p.kind.default_material());
         Some(match &p.kind {
-            InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } => annulus(bulk, ro, ri, *length),
+            InternalKind::InnerTube { length, .. } => annulus(bulk, ro, ri, *length),
+            // A bay is its coupler and every solid it holds ([`Bay::pieces`](crate::Bay::pieces)).
+            InternalKind::Coupler { length, bay, .. } => {
+                let tube = annulus(bulk, ro, ri, *length);
+                match bay {
+                    Some(bay) => MassProps::combine(std::iter::once(tube).chain(bay.pieces(crate::bay::BayHost::of(&size)).iter().map(piece_props))),
+                    None => tube,
+                }
+            }
             InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => annulus(bulk, ro, ri, *thickness),
             InternalKind::Parachute { diameter, line_count, line_length, line_material, packed_length, .. } => {
                 let canopy = PI / 4.0 * diameter * diameter * p.material.density_as(Surface, MaterialId::RIPSTOP_NYLON);

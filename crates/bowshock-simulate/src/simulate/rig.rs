@@ -1405,7 +1405,7 @@ pub(super) mod tests {
             r.attach_internal(main_bay, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
         }
         r.attach_internal(booster, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
-        let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         r.move_internal(coupler, av_bay, -0.1).unwrap();
         let id = r.active_config_id();
         r.set_motor(id, mount, Some(MotorRef::new("H128W", "AeroTech"))).unwrap();
@@ -1626,7 +1626,7 @@ pub(super) mod tests {
         };
         let band = |r: &mut Rocket, i: usize, name: &str| {
             let id = tube(r, i, 0.025, name);
-            let cp = r.attach_internal(id, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3 }).unwrap();
+            let cp = r.attach_internal(id, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
             r.move_internal(cp, id, -0.1375).unwrap();
             let altimeter = InternalKind::MassComponent { mass: 0.15, length: 0.02, diameter: Some(0.03), role: bowshock_model::MassRole::Altimeter };
             r.attach_internal(id, 0.0, altimeter).unwrap();

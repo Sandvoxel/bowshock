@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use crate::bay::{Bay, BayEnd, Closure, Rods};
 use crate::config::Ballast;
 use crate::expr::{dim_kind, Kind};
 use crate::geometry::{FinTab, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder};
@@ -142,9 +143,12 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
             thickness: thickness * f,
         },
         InternalKind::Bulkhead { diameter, thickness } => InternalKind::Bulkhead { diameter: scale_opt(*diameter, f), thickness: thickness * f },
-        InternalKind::Coupler { outer_diameter, thickness, length } => {
-            InternalKind::Coupler { outer_diameter: scale_opt(*outer_diameter, f), thickness: thickness * f, length: length * f }
-        }
+        InternalKind::Coupler { outer_diameter, thickness, length, bay } => InternalKind::Coupler {
+            outer_diameter: scale_opt(*outer_diameter, f),
+            thickness: thickness * f,
+            length: length * f,
+            bay: bay.as_ref().map(|b| Box::new(scale_bay(b, f))),
+        },
         InternalKind::Parachute { diameter, cd, line_count, line_length, line_material, packed_length, packed_diameter, deploy } => InternalKind::Parachute {
             diameter: diameter * f,
             cd: *cd,
@@ -165,6 +169,19 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
         },
         InternalKind::EjectionCharge { .. } => k.clone(),
     }
+}
+
+/// A bay with its closure thicknesses and rod diameter scaled by `f`.
+fn scale_bay(bay: &Bay, f: f64) -> Bay {
+    let end = |e: BayEnd| BayEnd {
+        closure: match e.closure {
+            Closure::Open => Closure::Open,
+            Closure::Flat { thickness } => Closure::Flat { thickness: thickness * f },
+            Closure::Stepped { plug, cap } => Closure::Stepped { plug: plug * f, cap: cap * f },
+        },
+        hardware: e.hardware,
+    };
+    Bay { fore: end(bay.fore), aft: end(bay.aft), rods: bay.rods.map(|r| Rods { diameter: r.diameter * f, ..r }), bulkhead_material: bay.bulkhead_material }
 }
 
 fn internal_fields(i: &mut InternalPart, pass: Pass) {

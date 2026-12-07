@@ -1845,7 +1845,7 @@ mod tests {
         r.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
         let band = r.insert(2, bowshock_model::PartKind::BodyTube { length: 0.025, diameter: 0.0762 }).unwrap();
         r.insert(3, bowshock_model::PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
-        let coupler = r.attach_internal(band, 0.0, bowshock_model::InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3 }).unwrap();
+        let coupler = r.attach_internal(band, 0.0, bowshock_model::InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
         r.move_internal(coupler, band, -0.1375).unwrap();
         let mesh = Mesh::from_rocket(&r, Marks::default());
         let owned = |owner: f32| mesh.vertices.iter().filter(move |v| v.owner == owner);

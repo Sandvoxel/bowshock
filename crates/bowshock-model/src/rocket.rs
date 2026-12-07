@@ -1551,10 +1551,10 @@ mod tests {
         let long_tube = InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 2.0, motor_mount: false, overhang: 0.0 };
         assert!(r.internal_fits(&long_tube, wide, 0.0));
         // A coupler longer than the tube still goes in: it sticks out aft to join the next section.
-        let coupler = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 5.0 };
+        let coupler = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 5.0, bay: None };
         assert!(r.internal_fits(&coupler, wide, 0.0));
         // A coupler straddles the nearer end of its tube, half in and half out.
-        let short = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 };
+        let short = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None };
         let length = r.part(wide).unwrap().kind.length();
         assert_eq!(r.new_internal_offset(wide, 0.01, &short), Some(-0.05));
         assert_eq!(r.new_internal_offset(wide, length, &short), Some(length - 0.05));
@@ -1562,7 +1562,7 @@ mod tests {
         let id = r.attach_internal(wide, 0.0, short.clone()).unwrap();
         r.move_internal(id, wide, (length - 0.1) / 2.0).unwrap();
         assert!(r.coupler_centred(wide, r.internal(id).unwrap().offset, &short));
-        let long = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: length + 0.2 };
+        let long = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: length + 0.2, bay: None };
         assert!(r.set_internal_kind(id, long.clone()));
         assert!((r.internal(id).unwrap().offset + 0.1).abs() < 1e-9, "{}", r.internal(id).unwrap().offset);
         assert_eq!(r.coupler_snaps(wide, &short), vec![-0.05, (length - 0.1) / 2.0, length - 0.05]);

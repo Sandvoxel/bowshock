@@ -500,7 +500,7 @@ mod tests {
         r.attach_internal(av_bay, 0.10, InternalKind::MassComponent { mass: 0.06, length: 0.07, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
         // The av bay: a coupler through the main bay | av bay joint and the altimeter make it an avionics bay, pinned to both
         // bays, so the main comes out between the main bay and the av bay and the drogue between the av bay and the booster.
-        let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         r.move_internal(coupler, av_bay, -0.1).unwrap();
         let id = r.active_config_id();
         r.set_motor(id, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();

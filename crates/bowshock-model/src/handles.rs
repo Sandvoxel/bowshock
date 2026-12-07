@@ -64,6 +64,22 @@ pub enum Dim {
     ForeShoulderThickness,
     /// Radius of the fillet along a fin's root.
     FilletRadius,
+    /// How far a bay coupler reaches out of the front of its band (the offset and length follow; the aft end stays).
+    BayReachFore,
+    /// How far a bay coupler reaches out of the back of its band (the length follows; the fore end stays).
+    BayReachAft,
+    /// Thickness of a bay's fore closure: the plug of a stepped end, the disc of a flat one.
+    BayForeThickness,
+    /// Thickness of a bay's aft closure: the plug of a stepped end, the disc of a flat one.
+    BayAftThickness,
+    /// Thickness of the cap of a bay's stepped fore end.
+    BayForeCap,
+    /// Thickness of the cap of a bay's stepped aft end.
+    BayAftCap,
+    /// Number of threaded rods through a bay (a whole number; 0 for none).
+    BayRods,
+    /// Diameter of a bay's threaded rods.
+    BayRodDiameter,
     /// A freeform fin's vertex (moved with [`Rocket::set_vertex`], not [`Rocket::set_dim`]).
     Vertex(usize),
 }
@@ -99,8 +115,24 @@ impl Dim {
             Dim::ForeShoulderDiameter => "FORE SHOULDER DIAMETER".into(),
             Dim::ForeShoulderThickness => "FORE SHOULDER THICKNESS".into(),
             Dim::FilletRadius => "FILLET RADIUS".into(),
+            Dim::BayReachFore => "REACH FORE".into(),
+            Dim::BayReachAft => "REACH AFT".into(),
+            Dim::BayForeThickness => "FORE CLOSURE".into(),
+            Dim::BayAftThickness => "AFT CLOSURE".into(),
+            Dim::BayForeCap => "FORE CAP".into(),
+            Dim::BayAftCap => "AFT CAP".into(),
+            Dim::BayRods => "RODS".into(),
+            Dim::BayRodDiameter => "ROD DIAMETER".into(),
             Dim::Vertex(i) => format!("VERTEX {}", i + 1),
         }
+    }
+
+    /// Whether the dimension is one of an avionics bay's ([`Rocket::bay`]).
+    pub fn is_bay(self) -> bool {
+        matches!(
+            self,
+            Dim::BayReachFore | Dim::BayReachAft | Dim::BayForeThickness | Dim::BayAftThickness | Dim::BayForeCap | Dim::BayAftCap | Dim::BayRods | Dim::BayRodDiameter
+        )
     }
 
     /// Whether the value is an angle (radians).
@@ -351,6 +383,7 @@ impl Rocket {
                 let res = self.resolved(id)?;
                 match (dim, &p.kind) {
                     (Dim::Position, _) => Some(p.offset),
+                    (d, InternalKind::Coupler { .. }) if d.is_bay() => self.bay_dim(id, d),
                     (
                         Dim::Length | Dim::ForeLength,
                         InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } | InternalKind::MassComponent { length, .. },
@@ -440,6 +473,7 @@ impl Rocket {
                     Dim::Wall => (0.0005, res.outer_diameter / 2.0, "MINIMUM WALL", "WALL = RADIUS"),
                     Dim::InnerDiameter => (0.0, res.outer_diameter, "SOLID DISC", "RING FILLS THE TUBE"),
                     Dim::Overhang => (-p.kind.extent(), 0.5, "FULLY RECESSED", "MAXIMUM OVERHANG"),
+                    d if d.is_bay() => return self.bay_dim_limits(id, d),
                     _ => return None,
                 }
             }
@@ -476,6 +510,7 @@ impl Rocket {
             return self.in_pod(id, |s| s.set_dim(id, dim, value)).flatten();
         }
         let (v, limited) = self.clamp_dim(id, dim, value)?;
+        let v = if dim == Dim::BayRods { v.round() } else { v };
         let ok = match self.kind_of(id)? {
             PartRef::Axial(p) => {
                 let (kind, old_fore, old_aft) = (p.kind.clone(), p.kind.fore_diameter(), p.kind.aft_diameter());
@@ -555,6 +590,8 @@ impl Rocket {
                     self.set_fore_length(id, kind, v)
                 } else if dim == Dim::Position {
                     self.move_internal(id, parent, v).is_ok()
+                } else if dim.is_bay() {
+                    self.set_bay_dim(id, dim, v)
                 } else {
                     match (&mut kind, dim) {
                         (

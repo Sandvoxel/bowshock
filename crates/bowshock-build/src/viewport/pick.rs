@@ -791,7 +791,7 @@ mod tests {
         let tube = r.parts()[1].id;
         // The tube runs from station 0.2 to 0.7. A coupler in its fore end (0.2 to 0.4) holds an altimeter box (0.25 to 0.3,
         // 9 mm either side of the axis side-on); a shock cord (0.45 to 0.53) runs on under a parachute packed over it (0.5 to 0.6).
-        let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         r.move_internal(coupler, tube, 0.0).unwrap();
         let box_ = InternalKind::MassComponent { mass: 0.05, length: 0.05, diameter: Some(0.03), role: MassRole::Altimeter };
         let altimeter = r.attach_internal(tube, 0.05, box_).unwrap();

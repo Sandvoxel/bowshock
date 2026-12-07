@@ -395,7 +395,7 @@ impl Rocket {
             .collect()
     }
 
-    /// By airframe part (index into the parts): whether it is an avionics bay, a part holding a coupler and flight electronics
+    /// By airframe part (index into the parts): whether it is an avionics bay, a part holding a bay coupler ([`Bay`](crate::Bay)) or a coupler and flight electronics
     /// (a mass component whose role [`is_avionics`](crate::MassRole::is_avionics)) placed in the part or inside that coupler.
     pub(crate) fn avionics_bays(&self) -> Vec<bool> {
         let electronics: Vec<&InternalPart> =
@@ -409,7 +409,7 @@ impl Rocket {
                     mid > a - TOL && mid < b + TOL
                 })
             };
-            if electronics.iter().any(|m| m.parent == c.parent || inside(m)) {
+            if c.kind.bay().is_some() || electronics.iter().any(|m| m.parent == c.parent || inside(m)) {
                 out[i] = true;
             }
         }
@@ -897,7 +897,7 @@ mod tests {
     /// in it unless `electronics` is `None` (the role of the mass instead).
     fn band(r: &mut Rocket, index: usize, electronics: Option<MassRole>) -> PartId {
         let band = r.insert(index, PartKind::BodyTube { length: 0.025, diameter: 0.0762 }).unwrap();
-        let cp = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3 }).unwrap();
+        let cp = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
         r.move_internal(cp, band, -0.1375).unwrap();
         if let Some(role) = electronics {
             r.attach_internal(band, 0.0, InternalKind::MassComponent { mass: 0.2, length: 0.02, diameter: Some(0.03), role }).unwrap();
@@ -1018,7 +1018,7 @@ mod tests {
         r.attach_internal(aft, 0.6, mount()).unwrap();
         let booster_main = r.attach_internal(ext, 0.05, chute(at(DeployEvent::Apogee))).unwrap();
         r.attach_internal(ext, 0.2, cord()).unwrap();
-        let glued = r.attach_internal(ext, 0.3, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let glued = r.attach_internal(ext, 0.3, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         r.move_internal(glued, ext, 0.3).unwrap();
         r.attach_internal(aft2, 0.4, mount()).unwrap();
         (r, [nose, fore, band1, aft, band2, ext, aft2], [drogue, main, booster_main])
@@ -1181,7 +1181,7 @@ mod tests {
         let (mut r, [nose, upper, ..]) = stack();
         let c = r.attach_internal(upper, 0.05, chute(at(DeployEvent::Apogee))).unwrap();
         // A coupler through the nose joint (shoulder-style coupler in the upper tube's fore end).
-        let cp = r.attach_internal(upper, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let cp = r.attach_internal(upper, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
         r.move_internal(cp, upper, -0.05).unwrap();
         assert!(r.recovery_joints()[0].coupled);
         let plan = r.recovery_plan();
@@ -1198,7 +1198,7 @@ mod tests {
         let (mut r, [_, upper, mid, _]) = stack();
         let c = r.attach_internal(upper, 0.2, chute(at(DeployEvent::Apogee))).unwrap();
         for (tube, off) in [(upper, -0.05), (mid, -0.05)] {
-            let cp = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+            let cp = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
             r.move_internal(cp, tube, off).unwrap();
         }
         assert_eq!(r.recovery_plan().device(c).unwrap().opens, None);

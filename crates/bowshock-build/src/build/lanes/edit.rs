@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn a_coupler_starts_across_the_tubes_end_and_can_run_past_it() {
         let (mut r, _, a, _) = rocket();
-        let id = r.attach_internal(a, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let id = r.attach_internal(a, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
         // New: half in the tube, half out past its aft end (station 0.7).
         let (fore, aft) = r.part_span(id).unwrap();
         assert!((fore - 0.65).abs() < 1e-9 && (aft - 0.75).abs() < 1e-9, "{fore} {aft}");
