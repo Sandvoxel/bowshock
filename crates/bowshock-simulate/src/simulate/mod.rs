@@ -332,8 +332,10 @@ pub enum Message {
     SaveSiteOpen(bowshock_model::SiteCopy),
     /// Text typed in the name prompt.
     SaveSiteName(String),
-    /// Save the place under the name typed (Enter or `Save`).
+    /// Save the place under the name typed (Enter or `Save`/`Replace`): a name of one of the user's sites replaces that site's place.
     SaveSiteCommit,
+    /// `Update <site>`: put the flight's altitude and location (with the name of the user's site it was at) into that site.
+    SiteUpdate(bowshock_model::SiteCopy),
     /// Close the name prompt.
     SaveSiteCancel,
     /// Rename the user's site `i`: opens the row's name field.
@@ -469,6 +471,8 @@ pub struct State {
     site_notice: Option<String>,
     /// The name prompt of `Save as site…`.
     site_save: Option<SaveSite>,
+    /// The user's site the edited flights were at before a typed altitude or place made them custom: what `Update` overwrites.
+    site_left: Option<String>,
     /// The wind level whose fields are open in the table.
     wind_level: Option<usize>,
     /// The text of the latitude and longitude fields: the flights' location, or what is being typed in
@@ -540,6 +544,7 @@ impl State {
             site_rename: None,
             site_notice: None,
             site_save: None,
+            site_left: None,
             wind_level: None,
             coord_text: [String::new(), String::new()],
             coord_editing: None,
@@ -1236,14 +1241,27 @@ impl State {
             Message::SaveSiteCommit => {
                 let Some(save) = self.site_save.take() else { return Task::none() };
                 let site = bowshock_app_core::user_sites::UserSite { name: save.name.clone(), ..bowshock_app_core::user_sites::UserSite::from_copy(&save.place) };
-                match ctx.user_sites.add(site) {
+                // A name that is one of the user's replaces that site's place.
+                match ctx.user_sites.save(site) {
                     Ok(()) => {
-                        let saved = ctx.user_sites.sites().iter().find(|s| s.name == save.name.trim());
+                        let saved = ctx.user_sites.find(&save.name).and_then(|i| ctx.user_sites.sites().get(i));
                         if let Some(copy) = saved.map(bowshock_app_core::user_sites::UserSite::copy) {
                             return self.update(Message::Edit(Edit::Named(copy)), ctx);
                         }
                     }
                     Err(e) => self.site_save = Some(SaveSite { error: Some(e.to_string()), ..save }),
+                }
+            }
+            Message::SiteUpdate(place) => {
+                let site = bowshock_app_core::user_sites::UserSite::from_copy(&place);
+                match ctx.user_sites.save(site) {
+                    Ok(()) => {
+                        let saved = ctx.user_sites.find(&place.name).and_then(|i| ctx.user_sites.sites().get(i));
+                        if let Some(copy) = saved.map(bowshock_app_core::user_sites::UserSite::copy) {
+                            return self.update(Message::Edit(Edit::Named(copy)), ctx);
+                        }
+                    }
+                    Err(e) => self.site_notice = Some(e.to_string()),
                 }
             }
             Message::SiteRename(i) => {
@@ -1503,6 +1521,10 @@ impl State {
 
     /// Applies `edit` to the conditions of every flight in `ids`.
     fn edit(&mut self, edit: Edit, ids: &[FlightId]) {
+        if matches!(edit, Edit::Site(_) | Edit::Named(_)) {
+            self.site_left = None;
+        }
+        let mut left = None;
         for flight in self.flights.iter_mut().filter(|f| ids.contains(&f.id)) {
             let spec = &mut flight.spec;
             let before = (spec.location, spec.site_altitude);
@@ -1557,8 +1579,13 @@ impl State {
             }
             // Typing another altitude or place leaves the named site: the copy would no longer say where the flight is.
             if !matches!(edit, Edit::Site(_)) && (spec.location, spec.site_altitude) != before {
-                spec.site = None;
+                if let Some(c) = spec.site.take().filter(|c| c.origin == bowshock_model::SiteOrigin::User) {
+                    left = Some(c.name);
+                }
             }
+        }
+        if left.is_some() {
+            self.site_left = left;
         }
     }
 

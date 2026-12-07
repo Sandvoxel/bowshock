@@ -313,7 +313,7 @@ fn site_row<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 
 /// The controls under the Site field: the name prompt of a place being saved, else `Save as site…` for a custom place, or for a
 /// site only the rocket carries `Save to my sites` and, when a built-in site of that name has moved, the offer of its new place.
-fn site_actions<'a>(state: &'a State, ctx: &Ctx) -> Vec<Element<'a, Message>> {
+fn site_actions<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let note = |s: String| text(s).size(TEXT_BODY - 1.0).style(theme::muted).boxed();
     if let Some(save) = &state.site_save {
         let name = text_input("Name of the site", &save.name)
@@ -324,7 +324,8 @@ fn site_actions<'a>(state: &'a State, ctx: &Ctx) -> Vec<Element<'a, Message>> {
             .padding([4.0, SPACE_2])
             .style(theme::input)
             .width(Fill);
-        let ok = push("Save", Weight::Ghost);
+        let replaces = ctx.user_sites.find(&save.name).and_then(|i| ctx.user_sites.sites().get(i));
+        let ok = push(replaces.map_or_else(|| "Save".to_string(), |s| format!("Replace {}", s.name)), Weight::Ghost);
         let ok: Element<'a, Message> = if save.name.trim().is_empty() { ok.into() } else { ok.on_press(Message::SaveSiteCommit).into() };
         let cancel: Element<'a, Message> = push("Cancel", Weight::Ghost).on_press(Message::SaveSiteCancel).into();
         let mut out: Vec<Element<'a, Message>> = vec![row![name, ok, cancel].spacing(SPACE_1).align_y(iced::Center).boxed()];
@@ -350,8 +351,18 @@ fn site_actions<'a>(state: &'a State, ctx: &Ctx) -> Vec<Element<'a, Message>> {
                 origin: SiteOrigin::User,
             };
             let tip = "Keep this location and altitude in My sites, to pick again in any rocket";
+            let mut out: Vec<Element<'a, Message>> = Vec::new();
+            // The user's site the flight was at before it was edited: one click puts the new values into it.
+            let left = state.site_left.as_deref().and_then(|n| ctx.user_sites.find(n)).and_then(|i| ctx.user_sites.sites().get(i));
+            if let Some(site) = left {
+                let tip = "Replace this site's location and altitude with the flight's";
+                let update: Element<'a, Message> =
+                    push(format!("Update {}", site.name), Weight::Ghost).tooltip(tip).on_press(Message::SiteUpdate(SiteCopy { name: site.name.clone(), ..place.clone() })).into();
+                out.push(row![Space::new().width(Fill), update].boxed());
+            }
             let save: Element<'a, Message> = push("Save as site…", Weight::Ghost).tooltip(tip).on_press(Message::SaveSiteOpen(place)).into();
-            vec![row![Space::new().width(Fill), save].boxed()]
+            out.push(row![Space::new().width(Fill), save].boxed());
+            out
         }
         (sites::Chosen::InRocket, Some(copy)) => {
             let tip = "Add this site to My sites, to pick again in any rocket";

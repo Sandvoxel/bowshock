@@ -34,6 +34,9 @@ you press Run, and a result whose rocket or conditions have changed since is dra
   lists do not have shows under **In this rocket**, with **Save to my sites** to keep it; a site that shares a name with a listed one
   but is somewhere else stays as stored. When a built-in site of the name the rocket carries has since moved, **Site updated: use new
   location?** offers its new place (one undo step, like picking any site). Typing another altitude or coordinates makes the flight Custom again.
+  A name in the **Save as site…** prompt that is one of My sites turns the button into **Replace <name>**: the site takes the flight's
+  altitude and location (its organiser, waiver and note stay). After you edit the altitude or coordinates of a flight that was at one
+  of My sites, **Update <name>** does the same in one click. Built-in sites are never changed.
 * **Atmosphere**: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing **field
   radius** to judge landings against.
 * **Wind**: a constant ground wind (speed and the direction it blows from), a **wind profile** of layers by altitude (add levels by

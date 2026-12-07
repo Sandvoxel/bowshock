@@ -32,7 +32,7 @@ pub enum Weight {
 
 /// A push button. Build it with [`button`] or [`icon_button`], then convert it with `Element::from` / `.into()`.
 pub struct Button<'a, M> {
-    label: Option<&'a str>,
+    label: Option<std::borrow::Cow<'a, str>>,
     mark: Option<Mark>,
     key: Option<&'a str>,
     shortcut: Option<&'a str>,
@@ -46,9 +46,9 @@ pub struct Button<'a, M> {
 }
 
 /// A labelled button of the given `weight`.
-pub fn button<'a, M>(label: &'a str, weight: Weight) -> Button<'a, M> {
+pub fn button<'a, M>(label: impl Into<std::borrow::Cow<'a, str>>, weight: Weight) -> Button<'a, M> {
     Button {
-        label: Some(label),
+        label: Some(label.into()),
         mark: None,
         key: None,
         shortcut: None,
@@ -151,7 +151,7 @@ impl<'a, M: Clone + 'a> From<Button<'a, M>> for Element<'a, M> {
         if let Some(mark) = b.mark {
             content.push(glyph::icon(mark, tone, if b.label.is_some() { 12.0 } else { 14.0 }));
         }
-        if let Some(label) = b.label {
+        if let Some(label) = b.label.clone() {
             content.push(text(label).font(SANS_MEDIUM).size(if b.small { 12.0 } else { TEXT_BODY }).wrapping(text::Wrapping::None).boxed());
         }
         if let Some(key) = b.key {

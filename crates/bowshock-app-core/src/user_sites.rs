@@ -177,6 +177,32 @@ impl UserSites {
         })
     }
 
+    /// The index of the site called `name` (case and surrounding space aside).
+    pub fn find(&self, name: &str) -> Option<usize> {
+        self.sites.iter().position(|s| same_name(&s.name, name))
+    }
+
+    /// Saves `site`: replaces the place of the site of that name, keeping its name and its organiser, waiver and note where `site`
+    /// has none, or adds it when there is none.
+    ///
+    /// # Errors
+    /// [`Refused`] when the name is blank, the file is unreadable or writing it fails.
+    pub fn save(&mut self, site: UserSite) -> Result<(), Refused> {
+        self.editable()?;
+        match self.find(&site.name) {
+            None => self.add(site),
+            Some(index) => self.change(|sites| {
+                let old = &mut sites[index];
+                old.latitude = site.latitude;
+                old.longitude = site.longitude;
+                old.altitude = site.altitude;
+                old.organiser = site.organiser.or(old.organiser.take());
+                old.waiver_ft = site.waiver_ft.or(old.waiver_ft);
+                old.note = site.note.or(old.note.take());
+            }),
+        }
+    }
+
     /// Renames site `index` to `name`, or refuses.
     ///
     /// # Errors
@@ -281,6 +307,25 @@ mod tests {
         assert_eq!(again.sites()[1].waiver_ft, Some(1500.0));
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("[[site]]") && !text.contains("organiser = \"\""), "{text}");
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn saving_over_a_site_replaces_its_place_and_keeps_what_it_had() {
+        let path = temp("save");
+        let mut list = UserSites::at(Some(path.clone()));
+        list.add(UserSite { organiser: Some("Club".to_string()), note: Some("Gate B".to_string()), waiver_ft: Some(1500.0), ..site("Back forty") }).unwrap();
+        list.save(UserSite { latitude: 35.0, altitude: 300.0, ..site(" back FORTY ") }).unwrap();
+        let again = UserSites::at(Some(path.clone()));
+        assert_eq!(again.sites().len(), 1);
+        let s = &again.sites()[0];
+        assert_eq!((s.name.as_str(), s.latitude, s.altitude), ("Back forty", 35.0, 300.0));
+        assert_eq!((s.organiser.as_deref(), s.note.as_deref(), s.waiver_ft), (Some("Club"), Some("Gate B"), Some(1500.0)));
+        list.save(UserSite { organiser: Some("New club".to_string()), ..site("Back forty") }).unwrap();
+        assert_eq!(list.sites()[0].organiser.as_deref(), Some("New club"));
+        list.save(site("Other")).unwrap();
+        assert_eq!(list.sites().len(), 2);
+        assert_eq!(list.save(site(" ")), Err(Refused::NoName));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
