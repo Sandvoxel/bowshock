@@ -1479,3 +1479,53 @@ fn a_site_the_lists_lack_stays_in_the_rocket_and_can_be_saved_to_my_sites() {
     assert_eq!(resolved.chosen, sites::Chosen::User(0));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
+
+#[test]
+fn editing_a_flight_at_my_site_offers_to_update_it_and_a_taken_name_replaces_it() {
+    let path = sites_file("update");
+    let mut app = App::with_example();
+    app.ctx_mut().user_sites = bowshock_app_core::user_sites::UserSites::at(Some(path.clone()));
+    let site = bowshock_app_core::user_sites::UserSite {
+        name: "Back forty".to_string(),
+        latitude: 36.5,
+        longitude: -101.25,
+        altitude: 640.0,
+        organiser: Some("Club".to_string()),
+        waiver_ft: None,
+        note: None,
+    };
+    app.ctx_mut().user_sites.add(site.clone()).unwrap();
+    let mut state = state_for(&app);
+    let [nominal, ..] = ids_of(&state);
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
+    let spec = |state: &State| state.flight(nominal).unwrap().spec.clone();
+    state.update(Message::PickSite(bowshock_simulate::simulate::SitePick::User(0)), app.ctx_mut());
+    assert_eq!(spec(&state).site, Some(site.copy()));
+
+    // Moving the altitude makes it custom, and remembers the site it left.
+    state.update(Message::Edit(Edit::SiteAltitude(700.0)), app.ctx_mut());
+    assert_eq!(spec(&state).site, None);
+    let s = spec(&state);
+    let place = bowshock_model::SiteCopy { name: "Back forty".to_string(), altitude: s.site_altitude, ..site.copy() };
+    let place = bowshock_model::SiteCopy { latitude: s.location.unwrap().latitude, longitude: s.location.unwrap().longitude, ..place };
+    app.ctx_mut().doc.seal();
+    state.update(Message::SiteUpdate(place), app.ctx_mut());
+    let saved = &app.ctx().user_sites.sites()[0];
+    assert_eq!((saved.altitude, saved.organiser.as_deref()), (700.0, Some("Club")), "the place is replaced, the organiser kept");
+    assert_eq!(app.ctx().user_sites.sites().len(), 1);
+    let s = spec(&state);
+    assert_eq!(s.site.as_ref().map(|c| (c.name.as_str(), c.altitude)), Some(("Back forty", 700.0)), "the flight is at the updated site");
+    let resolved = sites::resolve(sites::sites(), app.ctx().user_sites.sites(), s.location, s.site_altitude, s.site.as_ref());
+    assert_eq!(resolved.chosen, sites::Chosen::User(0));
+
+    // A new place saved under the name of one of my sites replaces it.
+    state.update(Message::Edit(Edit::Latitude(Some(40.0))), app.ctx_mut());
+    let place = bowshock_model::SiteCopy { name: String::new(), latitude: 40.0, ..s.site.clone().unwrap() };
+    state.update(Message::SaveSiteOpen(place), app.ctx_mut());
+    state.update(Message::SaveSiteName("BACK forty".into()), app.ctx_mut());
+    state.update(Message::SaveSiteCommit, app.ctx_mut());
+    assert_eq!(app.ctx().user_sites.sites().len(), 1);
+    assert_eq!(app.ctx().user_sites.sites()[0].latitude, 40.0);
+    assert_eq!(spec(&state).site.as_ref().map(|c| c.latitude), Some(40.0));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}

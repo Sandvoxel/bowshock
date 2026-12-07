@@ -1,6 +1,6 @@
 # env: BOWSHOCK_SITES_FILE=target/drive-fixtures/sites.toml
 # The user's own launch sites (needs --example): pick a built-in site, type another altitude so the place is Custom, `Save as site…`
-# under a name, and see the picker list it under `My sites` above the built-in regions.
+# under a name, and see the picker list it under `My sites` above the built-in regions. Then edit the altitude and `Update` the site.
 #
 # Self-contained: the user sites live in `target/drive-fixtures/sites.toml` (BOWSHOCK_SITES_FILE; a headless run keeps none of its
 # own) and the last block deletes the site again, so a run starts from and leaves an empty list. If a run aborts midway,
@@ -27,6 +27,16 @@ type enter
 # The saved site is the flight's site now, and the picker lists it first under `My sites`.
 click "Back forty"
 screenshot SitesMine-listed.png
+click (189, 304)
+
+# Edit its altitude again: the flight is Custom, and `Update Back forty` overwrites the site with the new place in one click.
+click (188, 575)
+type "720"
+type enter
+screenshot SitesMine-update.png
+click "Update Back forty"
+screenshot SitesMine-updated.png
+click "Back forty"
 
 # Clean up: delete it (the cross in its row).
 click (264, 447)
