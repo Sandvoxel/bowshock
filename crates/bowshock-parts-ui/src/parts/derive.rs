@@ -13,7 +13,7 @@ use bowshock_parts::inventory::{owned_id, parse_owned_id, Inventory};
 use bowshock_parts::plan::{self, FlatGroup, Order, Settings, Sources};
 use bowshock_parts::require::{self, Group, Need, NeedKind};
 use bowshock_parts::sheet;
-use bowshock_parts::{descent, vendor_name, Catalog, CatalogPart, Choice, Choices, Method};
+use bowshock_parts::{carried_product, descent, vendor_name, Catalog, CatalogPart, Choice, Choices, Method};
 use bowshock_sim::from_model::Level as HealthLevel;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 
@@ -607,7 +607,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                 _ => match choice {
                     Some(c) if missing && (c.product.is_some() || c.inventory.is_some()) => Status::Gone,
                     Some(c) if c.inventory.is_some() || c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
-                    Some(Choice { product: Some(id), .. }) => Status::Vendor(inputs.catalog.get(id).map_or_else(|| "?".to_string(), |p| p.vendor.clone())),
+                    Some(Choice { product: Some(id), .. }) => Status::Vendor(inputs.catalog.get(id).cloned().or_else(|| carried_product(rocket, id)).map_or_else(|| "?".to_string(), |p| p.vendor)),
                     _ => match count() {
                         (0, 0) => Status::None,
                         (0, near) => Status::Near(near),
@@ -641,7 +641,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
         let requirement = requirement(&need.kind, u);
         let status_row = match &status {
             Status::Vendor(_) => {
-                let title = choice.and_then(|c| c.product.as_deref()).and_then(|id| inputs.catalog.get(id)).map_or_else(String::new, |p| p.title.clone());
+                let title = choice.and_then(|c| c.product.as_deref()).and_then(|id| inputs.catalog.get(id).cloned().or_else(|| carried_product(rocket, id))).map_or_else(String::new, |p| p.title);
                 ("Chosen".to_string(), format!("{} \u{b7} {}", short(&title, 28), right))
             }
             Status::Owned => (String::new(), "From your inventory".to_string()),

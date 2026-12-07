@@ -368,6 +368,7 @@ dependencies = [
  "bowshock-core",
  "bowshock-model",
  "bowshock-motors",
+ "bowshock-parts",
  "bowshock-parts-ui",
  "bowshock-remote",
  "bowshock-sim",
@@ -414,6 +415,7 @@ dependencies = [
  "bowshock-sim",
  "bowshock-ui",
  "bytemuck",
+ "ciborium",
  "glam",
  "iced",
  "iced_test",
@@ -421,6 +423,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "tiny-skia",
  "toml",
 ]
 
