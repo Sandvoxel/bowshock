@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 const FIT_TOLERANCE: f64 = 0.0005;
 
 /// The catalogue as compiled in: a [`MotorFile`] written by the `tc_catalog` generator.
-static CATALOGUE_BYTES: &[u8] = include_bytes!("../data/thrustcurve.bin");
+static CATALOGUE_BYTES: &[u8] = include_bytes!("../../../data/motors/thrustcurve.bin");
 
 /// The catalogue, decoded on first use.
 static CATALOGUE: LazyLock<MotorFile> =

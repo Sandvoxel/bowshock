@@ -1,5 +1,5 @@
 //! Builds the bundled motor catalogue from ThrustCurve.org: every listed motor with a data file, its best curve and its
-//! metadata, written as a [`MotorFile`] (default `crates/bowshock-motors/data/thrustcurve.bin`).
+//! metadata, written as a [`MotorFile`] (default `data/motors/thrustcurve.bin`, the `bowshock-data` submodule).
 //!
 //! ```text
 //! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- [OUT]
@@ -97,7 +97,7 @@ fn run(out: &str) -> Result<(), TcError> {
 }
 
 fn main() -> ExitCode {
-    let out = std::env::args().nth(1).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/data/thrustcurve.bin").to_string());
+    let out = std::env::args().nth(1).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/motors/thrustcurve.bin").to_string());
     match run(&out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
