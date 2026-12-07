@@ -591,7 +591,9 @@ dependencies = [
  "glam",
  "iced",
  "image",
+ "serde",
  "serde_json",
+ "toml",
  "ureq",
 ]
 

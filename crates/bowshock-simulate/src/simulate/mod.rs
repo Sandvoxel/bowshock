@@ -166,7 +166,7 @@ pub enum Edit {
     Longitude(Option<f64>),
     /// A start in the air, `None` for a pad launch.
     AirStart(Option<bowshock_model::AirStart>),
-    /// Built-in launch site `i` of [`sites::SITES`]: its altitude and location, and the standard temperature there when the
+    /// Built-in launch site `i` of [`sites::sites`]: its altitude and location, and the standard temperature there when the
     /// temperature is still the standard sea-level one.
     Site(usize),
     /// A forecast wind: the ground wind, the levels above it and, when asked for, the forecast temperature (K).
@@ -298,6 +298,12 @@ pub enum Message {
     Dropped(bool),
     /// Show or hide the wind profile table.
     WindTable(bool),
+    /// Open the Site picker, or close it.
+    SiteMenu(bool),
+    /// The Site picker's search text.
+    SiteQuery(String),
+    /// Choose built-in site `i` in the Site picker: closes it and applies [`Edit::Site`].
+    PickSite(usize),
     /// Open the fields of wind level `i` (`None` closes them).
     WindLevel(Option<usize>),
     /// Text typed in the latitude (`false`) or longitude (`true`) field.
@@ -413,6 +419,8 @@ pub struct State {
     units: UnitSystem,
     /// Whether the wind profile table is open.
     wind_open: bool,
+    /// The Site picker's search text while the picker is open.
+    site_menu: Option<String>,
     /// The wind level whose fields are open in the table.
     wind_level: Option<usize>,
     /// The text of the latitude and longitude fields: the flights' location, or what is being typed in
@@ -480,6 +488,7 @@ impl State {
             renaming: None,
             units: UnitSystem::default(),
             wind_open: false,
+            site_menu: None,
             wind_level: None,
             coord_text: [String::new(), String::new()],
             coord_editing: None,
@@ -1130,6 +1139,21 @@ impl State {
                 self.rebuild();
             }
             Message::WindTable(open) => self.wind_open = open,
+            Message::SiteMenu(open) => {
+                self.site_menu = open.then(String::new);
+                if open {
+                    return iced::widget::operation::focus(left::SITE_SEARCH_ID);
+                }
+            }
+            Message::SiteQuery(query) => {
+                if let Some(q) = &mut self.site_menu {
+                    *q = query;
+                }
+            }
+            Message::PickSite(i) => {
+                self.site_menu = None;
+                return self.update(Message::Edit(Edit::Site(i)), ctx);
+            }
             Message::WindLevel(i) => self.wind_level = i,
             Message::CoordInput(lon, text) => {
                 self.coord_editing = Some((lon, self.primary()));
@@ -1391,7 +1415,7 @@ impl State {
                     spec.air_start = start.map(|a| bowshock_model::AirStart { altitude: a.altitude.clamp(0.0, 30_000.0), speed: a.speed.clamp(0.0, 2000.0) });
                 }
                 Edit::Site(i) => {
-                    if let Some(site) = sites::SITES.get(*i) {
+                    if let Some(site) = sites::sites().get(*i) {
                         spec.site_altitude = site.altitude;
                         spec.location = Some(bowshock_model::Location { latitude: site.latitude, longitude: site.longitude });
                         if (spec.temperature - 288.15).abs() < 1e-9 {

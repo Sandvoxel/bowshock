@@ -21,8 +21,9 @@ you press Run, and a result whose rocket or conditions have changed since is dra
 
 * **Motor**: any configuration of the rocket, or a motor you pick.
 * **Launch**: launch angle, rail length, delay, a **Pad** or **Air start** (start altitude and speed), and the **Site** (altitude,
-  and latitude and longitude, which switch on Earth rotation). Built-in sites are FAR (Mojave, CA), Spaceport America (NM) and the
-  Black Rock Desert (NV).
+  and latitude and longitude, which switch on Earth rotation). The Site field is a searchable list of built-in sites grouped by state or province (type a
+  name, a club, a state or its code, such as `alabama` or `AL`); each is a launch pad or range coordinate from its organiser's own pages.
+  Any other place is Custom.
 * **Atmosphere**: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing **field
   radius** to judge landings against.
 * **Wind**: a constant ground wind (speed and the direction it blows from), a **wind profile** of layers by altitude (add levels by

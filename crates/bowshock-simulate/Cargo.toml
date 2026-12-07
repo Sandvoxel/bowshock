@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 publish = false
 description = "Bowshock desktop app: the Simulate screen (flights, results, plots, map, 3D replay)"
+build = "build.rs"
 
 [dependencies]
 bowshock-ui = { path = "../bowshock-ui" }
@@ -19,6 +20,9 @@ bowshock-sim = { path = "../bowshock-sim" }
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
 # float_roundtrip: a preset saved and read back must be bit-identical.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# The launch sites are TOML files in the data submodule.
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 # The Simulate wind forecast is fetched from Open-Meteo (same major as bowshock-motors' client).
 ureq = "3"
 # Local wall-clock time: the forecast's default launch hour.

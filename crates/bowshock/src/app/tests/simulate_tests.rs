@@ -769,12 +769,13 @@ fn a_launch_site_is_one_step_and_the_location_and_wind_profile_fly() {
     let [nominal, ..] = ids_of(&state);
     click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
     let spec = |state: &State| state.flight(nominal).unwrap().spec.clone();
-    let far = sites::SITES[0];
-    state.update(Message::Edit(Edit::Site(0)), app.ctx_mut());
+    let index = sites::sites().iter().position(|s| s.name == "FAR (Mojave, CA)").unwrap();
+    let far = &sites::sites()[index];
+    state.update(Message::Edit(Edit::Site(index)), app.ctx_mut());
     app.ctx_mut().doc.seal();
     let s = spec(&state);
     assert_eq!(s.site_altitude, far.altitude);
-    assert_eq!(sites::matching(s.location, s.site_altitude), Some(&sites::SITES[0]));
+    assert_eq!(sites::matching(s.location, s.site_altitude), Some(far));
     assert!((s.temperature - sites::isa_temperature(far.altitude)).abs() < 1e-9, "the standard day at the site");
     assert_eq!(app.ctx().doc.undo_label(), Some("Set launch site"));
     assert_eq!(app.ctx_mut().doc.undo().as_deref(), Some("Set launch site"));

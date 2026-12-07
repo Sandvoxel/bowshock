@@ -12,7 +12,7 @@ use iced::widget::{button, column, container, mouse_area, popover, row, scrollab
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::flight::{Flight, Shared};
-use super::sites::{self, SITES};
+use super::sites;
 use super::{keys, Edit, Message, State, MAX_COMPARED};
 use bowshock_app_core::flight::{self, Spec};
 use bowshock_app_core::Ctx;
@@ -125,7 +125,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     }
 
     // The five that matter first.
-    fields.push(site_row(&shared));
+    fields.push(site_row(state, &shared));
     if spec.wind_levels.is_empty() {
         fields.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
         fields.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
@@ -226,39 +226,96 @@ fn start_rows<'a>(shared: &Shared, spec: &Spec, system: &'a UnitSystem) -> Vec<E
     rows
 }
 
-/// A choice of the Site select: no built-in site, or one of [`SITES`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum SiteChoice {
-    Custom,
-    Site(usize),
-}
+/// The widget id of the Site picker's search field.
+pub(super) const SITE_SEARCH_ID: &str = "site-search";
+/// Width of the Site picker's card.
+const SITE_MENU_W: f32 = 300.0;
+/// Height of a site row: the name and the organiser under it.
+const SITE_ROW_H: f32 = 40.0;
+/// The most the site list grows to before it scrolls.
+const SITE_LIST_MAX: f32 = 280.0;
+/// Height of a region heading in the site list.
+const SITE_HEAD_H: f32 = 24.0;
 
-impl fmt::Display for SiteChoice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SiteChoice::Custom => f.write_str("Custom"),
-            SiteChoice::Site(i) => f.write_str(SITES[*i].name),
-        }
-    }
-}
-
-/// The Site select: the built-in site the flights are at (`Custom` for any other place, `—` when they differ). Picking a site
-/// sets the site altitude and location (see [`Edit::Site`]).
-fn site_row<'a>(shared: &Shared) -> Element<'a, Message> {
+/// The Site picker: a field showing the built-in site the flights are at (`Custom` for any other place, `—` when they differ)
+/// that opens a searchable list hanging under it. The search reads the name, organiser and region (`alabama`, `AL`); the list is
+/// grouped by region with `Custom` first. Picking a site sets the site altitude and location (see [`Edit::Site`]).
+fn site_row<'a>(state: &'a State, shared: &Shared) -> Element<'a, Message> {
+    let all = sites::sites();
     let current = match (shared.location, shared.site_altitude) {
-        (Some(location), Some(altitude)) => {
-            Some(sites::matching(location, altitude).and_then(|s| SITES.iter().position(|x| x == s)).map_or(SiteChoice::Custom, SiteChoice::Site))
-        }
+        (Some(location), Some(altitude)) => Some(sites::matching(location, altitude).and_then(|s| all.iter().position(|x| x == s))),
         _ => None,
     };
-    let options: Vec<SiteChoice> = std::iter::once(SiteChoice::Custom).chain((0..SITES.len()).map(SiteChoice::Site)).collect();
-    labeled(
-        "Site",
-        select(options, current, |c| match c {
-            SiteChoice::Custom => Message::Ignore,
-            SiteChoice::Site(i) => Message::Edit(Edit::Site(i)),
-        }),
-    )
+    let label = match current {
+        Some(Some(i)) => all[i].name.as_str(),
+        Some(None) => "Custom",
+        None => "\u{2014}",
+    };
+    let open = state.site_menu.is_some();
+    let caret = text("\u{25BE}").size(TEXT_BODY).style(theme::muted);
+    let face = row![text(label).size(TEXT_BODY).wrapping(iced::widget::text::Wrapping::None).width(Fill), caret].align_y(iced::Center);
+    let trigger = button(face).width(Fill).padding([4.0, SPACE_2]).style(move |theme: &Theme, status| {
+        let t = theme::tokens(theme);
+        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let line = if open { t.accent } else if hot { t.ink_muted } else { t.line_200 };
+        button::Style { background: Some(t.bg_300.into()), text_color: t.ink, border: Border { color: line, width: 1.0, radius: 0.0.into() }, ..button::Style::default() }
+    });
+    let trigger = trigger.on_press(Message::SiteMenu(!open));
+    let shown: Element<'a, Message> = match &state.site_menu {
+        Some(query) => popover(trigger, Some(site_menu(query, current)))
+            .position(popover::Position::Bottom)
+            .gap(SPACE_1)
+            .on_close(Message::SiteMenu(false))
+            .boxed(),
+        None => trigger.boxed(),
+    };
+    labeled("Site", shown)
+}
+
+/// The card of the Site picker: the search field, then `Custom` and the sites that match `query`, a heading over each region's.
+/// `current` is the flights' site: `Some(None)` for a custom place.
+fn site_menu<'a>(query: &'a str, current: Option<Option<usize>>) -> Element<'a, Message> {
+    let search = text_input("Search sites", query).id(SITE_SEARCH_ID).on_input(Message::SiteQuery).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
+    let mut list: Vec<Element<'a, Message>> = vec![site_option("Custom", "Any other place: type its altitude and coordinates", current == Some(None), Message::SiteMenu(false))];
+    let mut region: Option<&sites::Region> = None;
+    let mut height = SITE_ROW_H;
+    for (i, site) in sites::sites().iter().enumerate().filter(|(_, s)| s.matches(query)) {
+        if region != Some(&site.region) {
+            region = Some(&site.region);
+            let heading = text(site.region.label().to_uppercase()).font(MONO).size(TEXT_LABEL).style(theme::faint);
+            list.push(container(heading).padding(iced::Padding { top: 8.0, left: 12.0, right: 12.0, bottom: 2.0 }).height(SITE_HEAD_H).boxed());
+            height += SITE_HEAD_H;
+        }
+        height += SITE_ROW_H;
+        list.push(site_option(&site.name, &site.organiser, current == Some(Some(i)), Message::PickSite(i)));
+    }
+    if list.len() == 1 {
+        height += 2.0 * SPACE_2 + TEXT_LABEL;
+        list.push(container(text("No site matches").size(TEXT_LABEL).style(theme::faint)).padding([SPACE_2, 12.0]).boxed());
+    }
+    let list = scrollable(column(list).width(Fill)).height(height.min(SITE_LIST_MAX)).direction(theme::thin_scrollbar()).style(theme::scroll);
+    let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
+    let body = column![container(search).padding(8.0), rule, list];
+    container(body).width(SITE_MENU_W).style(theme::overlay).boxed()
+}
+
+/// One row of the Site picker: the name over a muted second line, with the accent edge when it is the current choice.
+fn site_option<'a>(name: &str, detail: &str, current: bool, message: Message) -> Element<'a, Message> {
+    let edge = container(Space::new()).width(2).height(SITE_ROW_H).style(move |theme: &Theme| container::Style {
+        background: current.then(|| theme::tokens(theme).accent.into()),
+        ..container::Style::default()
+    });
+    let lines = column![
+        text(name.to_string()).size(TEXT_BODY).style(theme::ink).wrapping(iced::widget::text::Wrapping::None),
+        text(detail.to_string()).size(TEXT_LABEL).style(theme::faint).wrapping(iced::widget::text::Wrapping::None)
+    ];
+    let press = button(lines).width(Fill).height(SITE_ROW_H).padding([4.0, 10.0]).on_press(message).style(move |theme: &Theme, status| {
+        let t = theme::tokens(theme);
+        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let background = if hot { Some(t.bg_400) } else { current.then_some(t.bg_300) };
+        button::Style { background: background.map(Into::into), text_color: t.ink, border: Border::default(), ..button::Style::default() }
+    });
+    row![edge, press].boxed()
 }
 
 /// The latitude (`lon` false) or longitude field, in degrees: blank is no location (a flat Earth); Enter applies what is typed.
