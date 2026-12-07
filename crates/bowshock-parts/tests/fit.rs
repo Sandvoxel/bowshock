@@ -185,7 +185,7 @@ fn coupler_follows_chosen_tube() {
     assert!(free.iter().all(|f| (f.part.dims.od_m.unwrap() - od).abs() < 0.0006));
     // Choosing the Wildman tube (id 0.0762) admits couplers up to 0.0762 and down to 0.0757.
     let mut chosen = Choices::new();
-    chosen.insert(b.ids[1], Choice { method: Method::Buy, product: Some(row(&c, "42374169231610").id.clone()), inventory: None, lock_vendor: None });
+    chosen.insert(b.ids[1], Choice { method: Method::Buy, product: Some(row(&c, "42374169231610").id.clone()), ..Choice::default() });
     let with = candidates(coupler_need, &c, &[], &Filter::default(), &chosen, &Context::default());
     assert!(!with.is_empty());
     assert!(with.iter().all(|f| (0.0757..=0.0763).contains(&f.part.dims.od_m.unwrap())));

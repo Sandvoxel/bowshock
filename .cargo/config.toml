@@ -3,5 +3,7 @@
 # rebuilt the whole 106k-line crate in ~40 s; with this, ~3 s). Same effect as `CARGO_INCREMENTAL=1`.
 [build]
 incremental = true
-# Parallel rustc front end (nightly): type checking and the other whole-crate passes of the big app crates run on up to 8 threads.
-rustflags = ["-Zthreads=8"]
+
+# The parallel rustc front end (`-Zthreads=8`: type checking and the other whole-crate passes of the big app crates run on up to 8
+# threads) is nightly only, and CI (and anyone on stable) builds with a stable toolchain that rejects every `-Z` flag, so it is not set
+# here. On nightly, set it in your own environment: `export CARGO_BUILD_RUSTFLAGS=-Zthreads=8`.

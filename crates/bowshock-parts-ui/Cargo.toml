@@ -15,6 +15,8 @@ bowshock-app-core = { path = "../bowshock-app-core" }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
 bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
+# The preview of a part to print is a mesh the app's 3D renderer draws.
+glam = { version = "0.33", features = ["bytemuck"] }
 # The 3D export of a single part (STL, 3MF) is the Build screen's own export code.
 bowshock-build = { path = "../bowshock-build" }
 bowshock-parts = { path = "../bowshock-parts", features = ["server"] }

@@ -384,27 +384,6 @@ fn dxf_rotates_a_part() {
     assert!((max_x - 40.0).abs() < 1e-3 && (max_y - 100.0).abs() < 1e-3, "{verts:?}");
 }
 
-#[test]
-fn sendcutsend_flags_thickness_holes_and_sizes() {
-    let ring = disc(38.1, 15.4);
-    assert!(dxf::check_sendcutsend(0.00159, "fiberglass", std::slice::from_ref(&ring)).is_empty());
-    let thin = dxf::check_sendcutsend(0.0005, "fiberglass", std::slice::from_ref(&ring));
-    assert_eq!(thin.len(), 1);
-    assert!(thin[0].contains("thickness"), "{thin:?}");
-    let tiny_hole = Shape { circles: vec![((0.0, 0.0), 0.25)], ..disc(38.1, 15.4) };
-    let flagged = dxf::check_sendcutsend(0.00159, "fiberglass", &[tiny_hole]);
-    assert_eq!(flagged.len(), 1);
-    assert!(flagged[0].contains("hole"), "{flagged:?}");
-    // A hole of exactly half the thickness is fine.
-    let ok_hole = Shape { circles: vec![((0.0, 0.0), 0.4)], ..disc(38.1, 15.4) };
-    assert!(dxf::check_sendcutsend(0.00159, "fiberglass", &[ok_hole]).is_empty());
-    let huge = rectangle(2000.0, 100.0, false);
-    assert!(dxf::check_sendcutsend(0.00159, "fiberglass", &[huge]).iter().any(|m| m.contains("up to")));
-    let small = rectangle(20.0, 10.0, false);
-    assert!(dxf::check_sendcutsend(0.00159, "fiberglass", &[small]).iter().any(|m| m.contains("at least")));
-    assert_eq!(dxf::check_sendcutsend(0.003, "balsa", &[]).len(), 1);
-}
-
 // ---- inventory and settings ----
 
 #[test]
@@ -659,23 +638,6 @@ fn owned_sheets_cost_nothing() {
 }
 
 #[test]
-fn sent_out_parts_make_one_unpriced_dxf_line_per_material_and_thickness() {
-    let catalog = catalog();
-    let mut flats = Flats::new();
-    flats.insert(2, vec![(0.1, 0.08); 4]);
-    let send = Choice { method: Method::SendOut, ..Choice::default() };
-    let needs = [ring(1, 0.00317), fins(2), ring(3, 0.00159)];
-    let choices: Choices = needs.iter().map(|n| (n.part, send.clone())).collect();
-    let order = plan::order(&needs, &choices, &sources(&catalog, &Inventory::default(), &Settings::default(), &flats));
-    assert_eq!(order.lines.len(), 2);
-    let line = order.lines.iter().find(|l| l.title == "DXF: fiberglass 3.17 mm").unwrap();
-    assert_eq!((line.unit_price, line.qty, &line.for_parts[..]), (None, 1, &[1, 2][..]));
-    assert!(order.lines.iter().any(|l| l.title == "DXF: fiberglass 1.59 mm"));
-    assert_eq!(order.send_out.len(), 2);
-    assert!(order.per_vendor.is_empty() && order.total == 0.0 && order.missing.is_empty());
-}
-
-#[test]
 fn csv_quotes_fields() {
     let mut order = plan::Order::default();
     order.lines.push(plan::OrderLine {
@@ -772,16 +734,16 @@ fn suggest_prefers_owned_and_cuts_flat_parts_from_sheet() {
     let id = inv.add("My ring", Category::CenteringRing, None, Dims { od_m: Some(0.0762), id_m: Some(0.0307), thickness_m: Some(0.003), ..Dims::default() }, 3);
     let needs = [ring(1, 0.00317)];
     let picked = suggest(&needs, &Choices::new(), &inv, &Settings::default(), &Flats::new(), &Context::default());
-    assert_eq!(picked[&1], Choice { method: Method::Buy, product: None, inventory: Some(id), lock_vendor: None });
+    assert_eq!(picked[&1], Choice { method: Method::Buy, inventory: Some(id), ..Choice::default() });
     let picked = suggest(&needs, &Choices::new(), &Inventory::default(), &Settings::default(), &Flats::new(), &Context::default());
     assert_eq!(picked[&1], cut_choice());
     // No sheet of that thickness: the premade ring.
     let premade = suggest(&[ring(1, 0.01)], &Choices::new(), &Inventory::default(), &Settings::default(), &Flats::new(), &Context::default());
     assert_eq!(premade[&1], buy(&row(&catalog, "loc", "Centering Rings", Some("29mm")).id));
     // A method the user chose stays.
-    let send = Choice { method: Method::SendOut, ..Choice::default() };
-    let kept = suggest(&needs, &[(1, send.clone())].into(), &Inventory::default(), &Settings::default(), &Flats::new(), &Context::default());
-    assert_eq!(kept[&1], send);
+    let printed = Choice { method: Method::Print, ..Choice::default() };
+    let kept = suggest(&needs, &[(1, printed.clone())].into(), &Inventory::default(), &Settings::default(), &Flats::new(), &Context::default());
+    assert_eq!(kept[&1], printed);
 }
 
 #[test]
@@ -824,7 +786,9 @@ fn a_cup_is_an_unpriced_made_line_and_never_missing() {
     let tube = rocket.parts()[1].id;
     let coupler = rocket.internals().iter().find(|p| p.kind.bay().is_some()).unwrap().id;
     rocket.remove_internal(coupler);
-    rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+    rocket
+        .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+        .unwrap();
     let cup = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
     let wanted = bowshock_parts::require::needs(&rocket);
     let (catalog, inventory, settings, flats) = (catalog(), Inventory::default(), Settings::default(), Flats::new());
@@ -905,7 +869,7 @@ fn what_can_be_manufactured_depends_on_the_kind_of_part() {
     }
     for kind in [NeedKind::Nose { od: 0.076, length: 0.3, shape: NoseShape::TangentOgive }, NeedKind::Transition { fore: 0.076, aft: 0.05, length: 0.1 }] {
         assert_eq!(plan::manufacture_methods(&kind), &[Method::Print], "{kind:?}");
-        assert!(plan::allows(&kind, Method::Print) && !plan::allows(&kind, Method::Cut) && !plan::allows(&kind, Method::SendOut));
+        assert!(plan::allows(&kind, Method::Print) && !plan::allows(&kind, Method::Cut));
     }
     for kind in [
         NeedKind::Tube { od: 0.076, wall: 0.002, length: 0.5, material: material() },
@@ -937,7 +901,7 @@ fn a_printed_part_lists_nothing_and_a_cut_part_keeps_its_sheet() {
     let src = Sources { catalog, inventory: &inventory, settings: &settings, flats: &flats };
     let printed: Choices = [(7, Choice { method: Method::Print, ..Choice::default() })].into();
     let order = plan::order(std::slice::from_ref(&need), &printed, &src);
-    assert!(order.lines.is_empty() && order.missing.is_empty() && order.sheet_layouts.is_empty() && order.own_stock.is_empty() && order.send_out.is_empty());
+    assert!(order.lines.is_empty() && order.missing.is_empty() && order.sheet_layouts.is_empty() && order.own_stock.is_empty());
     let cut: Choices = [(7, Choice { method: Method::Cut, ..Choice::default() })].into();
     let order = plan::order(std::slice::from_ref(&need), &cut, &src);
     assert_eq!(order.sheet_layouts.len() + order.own_stock.len() + order.missing.len(), 1, "{order:?}");

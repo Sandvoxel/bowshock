@@ -69,7 +69,8 @@ pub fn read_stored(zip: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         if u32_at(at) != 0x0201_4B50 {
             return Err("bad central directory entry".to_string());
         }
-        let (crc, size, name_len, extra, comment, local) = (u32_at(at + 16), u32_at(at + 24), u16_at(at + 28), u16_at(at + 30), u16_at(at + 32), u32_at(at + 42));
+        let (crc, size, name_len, extra, comment, local) =
+            (u32_at(at + 16), u32_at(at + 24), u16_at(at + 28), u16_at(at + 30), u16_at(at + 32), u32_at(at + 42));
         let name = String::from_utf8(zip[at + 46..at + 46 + name_len].to_vec()).map_err(|e| e.to_string())?;
         if u32_at(local) != 0x0403_4B50 || u16_at(local + 8) != 0 {
             return Err(format!("{name}: bad local header or compressed"));

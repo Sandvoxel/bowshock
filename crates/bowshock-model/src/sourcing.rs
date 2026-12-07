@@ -1,5 +1,5 @@
 //! Where each part of the design comes from (the Parts screen): a catalog product to buy, an owned item, manufacturing it
-//! (3D printing it, or cutting it from sheet), or a DXF for a laser-cutting service. Stored with the document, keyed by part id (or by [`bay_closure_id`] for the end discs
+//! (3D printing it, or cutting it from sheet). Stored with the document, keyed by part id (or by [`bay_closure_id`] for the end discs
 //! of an avionics bay and the caps of bulkheads, [`bay_fitting_id`] for their rods and hardware), so the choices save, load and undo
 //! with everything else. The catalog itself lives in
 //! `bowshock-parts`; the model only keeps the user's choices.
@@ -99,15 +99,73 @@ pub enum Method {
     /// transitions; see `bowshock_parts::plan::manufacture_methods`).
     Print,
     /// Manufactured by the user, cut from sheet stock: the outline is exported as DXF, SVG or PDF (rings, bulkheads, fins). Files
-    /// written before the Manufacture source existed call it `cut_from_sheet`.
-    #[serde(alias = "cut_from_sheet")]
+    /// written before the Manufacture source existed call it `cut_from_sheet`, and what was once "sent out" as a DXF is the same
+    /// outline.
+    #[serde(alias = "cut_from_sheet", alias = "send_out")]
     Cut,
-    /// Sent out as a DXF to a laser-cutting service.
-    SendOut,
+}
+
+/// Whether a printed nose cone or transition is one solid or a body and its shoulders to glue together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pieces {
+    /// One solid: a ring of material joins each shoulder to the body at its base.
+    #[default]
+    One,
+    /// A file for the body and one for each shoulder; the shoulder has a lip that slides into the body's base.
+    Two,
+}
+
+/// The shape of the ring that joins a printed shoulder to the body of a one-piece nose cone or transition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Joint {
+    /// A funnel at 45° from the shoulder's bore out to the body's wall.
+    #[default]
+    Cone,
+    /// A flat plate across the base.
+    Flat,
+}
+
+/// How a 3D printed nose cone or transition is built, as exported. Lengths are SI metres; `None` is the default noted on each field.
+/// Fins, rings and bulkheads have no options.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PrintOptions {
+    /// One piece or two (a body with a shoulder).
+    #[serde(default)]
+    pub pieces: Pieces,
+    /// The ring of a one-piece part (and the slope of a two-piece part's lip).
+    #[serde(default)]
+    pub joint: Joint,
+    /// Solid all through instead of hollow with a wall (the default).
+    #[serde(default)]
+    pub solid: bool,
+    /// The wall of the printed body and shoulders; the part's own thickness unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall: Option<f64>,
+    /// The thickness of the ring or lip; the printed wall unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring: Option<f64>,
+    /// A nose cone's tip is open (a hole as wide as the wall) instead of closed (the default).
+    #[serde(default)]
+    pub open_tip: bool,
+    /// The diameter of an eye-bolt hole through the base of the (aft) shoulder; no hole unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyebolt: Option<f64>,
+    /// The height of the print bed: a longer part is split into pieces no taller than it; not split unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bed: Option<f64>,
+}
+
+impl PrintOptions {
+    /// Whether every option has its default (so it need not be saved).
+    pub fn is_default(&self) -> bool {
+        *self == PrintOptions::default()
+    }
 }
 
 /// The sourcing choice for one part.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
     /// How the part is obtained.
     #[serde(default)]
@@ -121,6 +179,9 @@ pub struct Choice {
     /// Only consider products from this vendor for the part (kept when suggesting the cheapest order).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock_vendor: Option<String>,
+    /// How a 3D printed part is built (see [`PrintOptions`]).
+    #[serde(default, skip_serializing_if = "PrintOptions::is_default")]
+    pub print: PrintOptions,
 }
 
 impl Rocket {
@@ -188,7 +249,7 @@ mod tests {
         let tube = r.insert(0, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
         // A document with no choices serialises without the key.
         assert!(!crate::format::cbor_text(&r).contains("sourcing"));
-        let choice = Choice { method: Method::SendOut, product: Some("a:b".into()), inventory: Some(3), lock_vendor: None };
+        let choice = Choice { method: Method::Print, product: Some("a:b".into()), inventory: Some(3), ..Choice::default() };
         assert!(r.set_sourcing(tube, Some(choice.clone())));
         assert!(!r.set_sourcing(999, Some(choice.clone())));
         let again = Rocket::from_bytes(&r.to_bytes()).unwrap();
@@ -222,7 +283,7 @@ mod tests {
         let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None };
         let coupler = r.attach_internal(tube, 0.1, kind).unwrap();
         let (plug, cap) = (bay_closure_id(coupler, Face::Aft, false), bay_closure_id(coupler, Face::Aft, true));
-        let choice = Choice { method: Method::SendOut, product: None, inventory: None, lock_vendor: None };
+        let choice = Choice { method: Method::Print, ..Choice::default() };
         // The ids decode, and no part's id is one.
         assert_eq!((bay_closure_of(plug), bay_closure_of(cap)), (Some((coupler, Face::Aft, false)), Some((coupler, Face::Aft, true))));
         assert!(bay_closure_of(coupler).is_none() && bay_closure_of(tube).is_none() && bay_closure_of(BAY_CLOSURE | (1 << 50)).is_none());
@@ -249,7 +310,7 @@ mod tests {
     #[test]
     fn a_bays_rods_and_hardware_have_sourcing_ids_that_leave_the_closures_alone() {
         use crate::bay::Bay;
-        use crate::bulkhead::{Hardware};
+        use crate::bulkhead::Hardware;
         use crate::internal::InternalKind;
         let mut r = Rocket::default();
         let tube = r.insert(0, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
@@ -276,7 +337,7 @@ mod tests {
         assert_eq!(closure, (1 << 62) | (0b11 << 48) | coupler);
 
         // A plain coupler has no fittings to source; a bay's rods and bolts are the pieces its settings make.
-        let choice = Choice { method: Method::Buy, product: None, inventory: None, lock_vendor: None };
+        let choice = Choice::default();
         assert!(!r.set_sourcing(rods, Some(choice.clone())) && r.bay_fitting(rods).is_empty());
         assert!(r.set_bay(coupler, Bay::default_for(0.07)));
         assert_eq!(r.bay_fitting(rods).len(), 2, "two 1/4-20 rods in a 70 mm bore");

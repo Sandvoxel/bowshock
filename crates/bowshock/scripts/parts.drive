@@ -19,12 +19,13 @@ screenshot PartsScreen-profile-hover.png
 click "Shock cord"
 screenshot PartsScreen-shock-cord.png
 
-# A centering ring, Manufacture · Cut by default: the sheet table beside the layout.
+# A centering ring, Manufacture · Cut by default: the sheet table below, its outline above in place of the rocket drawing.
 click profile "Centering ring"
 screenshot PartsScreen-ring.png
 
-# The body tube: no exact match, the closest tubes as near misses.
-click profile "Body tube"
+# The body tube (picked in the list: a ring is manufactured, cut, so the top strip shows the ring's outline in place of the drawing):
+# no exact match, the closest tubes as near misses, and the rocket drawing is back.
+click "Body tube"
 screenshot PartsScreen-tube.png
 
 # Back to the chute; hover the first candidate (the preview), pick it, use it and update the design, then undo.

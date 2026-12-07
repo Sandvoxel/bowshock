@@ -1,8 +1,8 @@
 //! The design → requirements step: what each sourced part of a rocket needs from a product.
 
 use bowshock_model::{
-    bay_closure_id, bay_closure_of, bay_fitting_id, bay_fitting_of, hardware_wire, BayFitting, DeployEvent, Deployment, Face, Hardware, InternalKind, NoseShape,
-    PartId, PartKind, Piece, PieceKind, RadialKind, Rocket,
+    bay_closure_id, bay_closure_of, bay_fitting_id, bay_fitting_of, hardware_wire, BayFitting, DeployEvent, Deployment, Face, Hardware, InternalKind,
+    NoseShape, PartId, PartKind, Piece, PieceKind, RadialKind, Rocket,
 };
 
 /// What one design part needs.
@@ -130,9 +130,12 @@ impl NeedKind {
     /// The group a part of this kind is listed under unless it is a component of a bay or of another part.
     pub fn group(&self) -> Group {
         match self {
-            NeedKind::Tube { .. } | NeedKind::Nose { .. } | NeedKind::Transition { .. } | NeedKind::Coupler { .. } | NeedKind::Bulkhead { .. } | NeedKind::Cup { .. } => {
-                Group::Airframe
-            }
+            NeedKind::Tube { .. }
+            | NeedKind::Nose { .. }
+            | NeedKind::Transition { .. }
+            | NeedKind::Coupler { .. }
+            | NeedKind::Bulkhead { .. }
+            | NeedKind::Cup { .. } => Group::Airframe,
             NeedKind::InnerTube { .. } | NeedKind::Ring { .. } => Group::MotorMount,
             NeedKind::Chute { .. } | NeedKind::Streamer { .. } | NeedKind::ShockCord { .. } => Group::Recovery,
             NeedKind::Fins { .. } => Group::Fins,
@@ -525,7 +528,9 @@ mod tests {
         let (mut rocket, coupler) = rocket_with_coupler();
         let tube = rocket.parent_of(coupler).unwrap();
         rocket.remove_internal(coupler);
-        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        rocket
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let disc = Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft);
         let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(disc)).unwrap();
         let all = needs(&rocket);

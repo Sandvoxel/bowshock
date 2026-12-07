@@ -98,13 +98,3 @@ pub fn stores_modal<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> 
     .spacing(SPACE_2);
     column![stores, catalog].spacing(SPACE_3 + 4.0).boxed()
 }
-
-/// What the cutting service would object to, one line each.
-pub fn violations<'a>(lines: &[String]) -> Element<'a, Message> {
-    let mut body: Vec<Element<'a, Message>> =
-        vec![text("The files were written. These parts break the instant-quote limits of SendCutSend:").size(TEXT_BODY).style(theme::muted).boxed()];
-    for l in lines {
-        body.push(text(l.clone()).size(TEXT_BODY).boxed());
-    }
-    scrollable(column(body).spacing(SPACE_2)).direction(theme::thin_scrollbar()).style(theme::scroll).boxed()
-}

@@ -1,4 +1,4 @@
-//! DXF export of flat parts for laser and waterjet cutting services, and a check of a job against SendCutSend's limits.
+//! DXF export of the outline of flat parts, millimetres.
 
 use std::fmt::Write;
 
@@ -39,7 +39,10 @@ pub fn placed(layout: &[Placed], shapes: &[Shape]) -> Vec<Shape> {
                 (ox + u, oy + v)
             }
         };
-        out.push(Shape { outline: shape.outline.iter().map(|ring| ring.iter().map(|&p| map(p)).collect()).collect(), circles: shape.circles.iter().map(|&(c, r)| (map(c), r)).collect() });
+        out.push(Shape {
+            outline: shape.outline.iter().map(|ring| ring.iter().map(|&p| map(p)).collect()).collect(),
+            circles: shape.circles.iter().map(|&(c, r)| (map(c), r)).collect(),
+        });
     }
     out
 }
@@ -112,82 +115,4 @@ fn num(v: f64) -> String {
     } else {
         s
     }
-}
-
-/// What SendCutSend cuts of one material (from its published limits), inches.
-struct Limits {
-    /// The material's `MaterialId` key.
-    material: &'static str,
-    name: &'static str,
-    thicknesses: &'static [f64],
-    /// Smallest part, (long side, short side).
-    min_part: (f64, f64),
-    /// Largest part, (long side, short side).
-    max_part: (f64, f64),
-}
-
-const SENDCUTSEND: &[Limits] = &[
-    Limits { material: "fiberglass", name: "G10/FR-4", thicknesses: &[0.063, 0.125, 0.187, 0.25, 0.375], min_part: (2.0, 1.0), max_part: (44.0, 30.0) },
-    Limits {
-        material: "carbon_fiber",
-        name: "carbon fiber",
-        thicknesses: &[0.039, 0.063, 0.079, 0.118, 0.157, 0.197],
-        min_part: (2.0, 1.0),
-        max_part: (47.0, 23.0),
-    },
-    Limits { material: "kraft_phenolic", name: "phenolic", thicknesses: &[0.125, 0.25, 0.375], min_part: (2.0, 1.0), max_part: (44.0, 44.0) },
-    Limits { material: "birch_plywood", name: "Baltic birch", thicknesses: &[0.125, 0.25], min_part: (2.0, 1.0), max_part: (44.0, 44.0) },
-    Limits {
-        material: "aluminum",
-        name: "aluminum",
-        thicknesses: &[0.04, 0.063, 0.08, 0.09, 0.1, 0.125, 0.187, 0.25, 0.313, 0.375, 0.5, 0.625, 0.75],
-        min_part: (0.375, 0.25),
-        max_part: (56.0, 44.0),
-    },
-    Limits { material: "polycarbonate", name: "polycarbonate", thicknesses: &[0.118, 0.177, 0.22], min_part: (2.0, 1.0), max_part: (44.0, 44.0) },
-];
-
-/// How far a thickness may be from a stocked one and still count as it, inches (1/16" stock is 0.063").
-const THICKNESS_TOL_IN: f64 = 0.003;
-
-const MM_PER_IN: f64 = 25.4;
-
-/// Where a job (parts of `material` `thickness_m` thick, each a [`Shape`] in mm) breaks SendCutSend's instant-quote limits:
-/// one message per violation. Limits come from the cut-service reference (`cut_services.json`): the thicknesses it stocks
-/// per material, the smallest and largest part, and holes (round `circles`) of at least half the thickness across.
-pub fn check_sendcutsend(thickness_m: f64, material: &str, shapes: &[Shape]) -> Vec<String> {
-    if material.is_empty() {
-        return vec!["No material set: pick one when you upload".to_string()];
-    }
-    let Some(limits) = SENDCUTSEND.iter().find(|l| l.material == material) else {
-        return vec![format!("SendCutSend does not list {material}")];
-    };
-    let mut out = Vec::new();
-    let thickness_in = thickness_m * 1000.0 / MM_PER_IN;
-    if !limits.thicknesses.iter().any(|t| (t - thickness_in).abs() <= THICKNESS_TOL_IN) {
-        let stocked: Vec<String> = limits.thicknesses.iter().map(|t| format!("{t}")).collect();
-        out.push(format!("{:.3} in is not a SendCutSend {} thickness (they cut {} in)", thickness_in, limits.name, stocked.join(", ")));
-    }
-    let min_hole = thickness_m * 1000.0 / 2.0;
-    for (i, shape) in shapes.iter().enumerate() {
-        let n = i + 1;
-        if let Some((x0, y0, x1, y1)) = shape.bounds() {
-            let (a, b) = ((x1 - x0).max(y1 - y0) / MM_PER_IN, (x1 - x0).min(y1 - y0) / MM_PER_IN);
-            if a > limits.max_part.0 || b > limits.max_part.1 {
-                out.push(format!("Part {n} is {a:.1} × {b:.1} in; SendCutSend cuts up to {} × {} in of {}", limits.max_part.0, limits.max_part.1, limits.name));
-            }
-            if a < limits.min_part.0 || b < limits.min_part.1 {
-                out.push(format!(
-                    "Part {n} is {a:.2} × {b:.2} in; SendCutSend needs at least {} × {} in of {}",
-                    limits.min_part.0, limits.min_part.1, limits.name
-                ));
-            }
-        }
-        for (_, r) in &shape.circles {
-            if 2.0 * r + 1e-9 < min_hole {
-                out.push(format!("Part {n} has a {:.2} mm hole; SendCutSend needs holes of at least {min_hole:.2} mm (half the thickness)", 2.0 * r));
-            }
-        }
-    }
-    out
 }

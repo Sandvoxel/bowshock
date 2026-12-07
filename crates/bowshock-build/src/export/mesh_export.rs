@@ -13,10 +13,9 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use bowshock_model::{PartId, Rocket};
+use bowshock_model::Rocket;
 
 use bowshock_app_core::render::mesh::{Marks, Mesh};
-use bowshock_app_core::render::scene::SELECTED;
 use bowshock_app_core::render::solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
 /// Smallest triangle area kept, mm².
@@ -57,21 +56,17 @@ fn unit(a: [f64; 3]) -> [f64; 3] {
     }
 }
 
-/// The model's triangles in the export frame, outward wound, degenerate ones dropped. With `only`, just those of that part (and the
-/// internal parts are then included whatever `internals` says).
-fn triangles(rocket: &Rocket, internals: bool, only: Option<PartId>) -> Vec<Tri> {
-    let mesh = Mesh::from_rocket(rocket, Marks { selected: only, ..Marks::default() });
+/// The model's triangles in the export frame, outward wound, degenerate ones dropped.
+fn triangles(rocket: &Rocket, internals: bool) -> Vec<Tri> {
+    let mesh = Mesh::from_rocket(rocket, Marks::default());
     let length_mm = rocket.length() * 1000.0;
     let mut out = Vec::new();
     // The cutaway's faces (`mesh.caps`) are not part of the model.
     for range in [mesh.inner.clone(), mesh.outer.clone()] {
         for tri in mesh.vertices[range.start as usize..range.end as usize].as_chunks::<3>().0 {
-            if only.is_some() && tri[0].state != SELECTED {
-                continue;
-            }
             let layer = tri[0].layer;
             // A coupler is drawn as skin but is still an internal part.
-            let keep = layer == LAYER_SHELL || layer == LAYER_RADIAL || ((internals || only.is_some()) && (layer == LAYER_INTERNAL || layer == LAYER_SKIN));
+            let keep = layer == LAYER_SHELL || layer == LAYER_RADIAL || (internals && (layer == LAYER_INTERNAL || layer == LAYER_SKIN));
             if !keep {
                 continue;
             }
@@ -107,7 +102,7 @@ fn quantise(v: [f64; 3]) -> (i64, i64, i64) {
 
 /// Wavefront OBJ text of the rocket, in millimetres, one group per system. `internals` adds the internal parts.
 pub fn obj(rocket: &Rocket, internals: bool) -> String {
-    let mut tris = triangles(rocket, internals, None);
+    let mut tris = triangles(rocket, internals);
     tris.sort_by_key(|t| t.system);
     let name = if rocket.name.trim().is_empty() { "rocket" } else { rocket.name.trim() };
     let mut out = String::new();
@@ -149,7 +144,7 @@ pub fn obj(rocket: &Rocket, internals: bool) -> String {
 /// Binary STL of the rocket, in millimetres. `internals` adds the internal parts.
 pub fn stl(rocket: &Rocket, internals: bool) -> Vec<u8> {
     let name = if rocket.name.trim().is_empty() { "rocket" } else { rocket.name.trim() };
-    stl_of(&triangles(rocket, internals, None), name)
+    stl_of(&triangles(rocket, internals), name)
 }
 
 fn stl_of(tris: &[Tri], name: &str) -> Vec<u8> {
@@ -169,82 +164,9 @@ fn stl_of(tris: &[Tri], name: &str) -> Vec<u8> {
     out
 }
 
-/// The triangles of one part alone (the viewport's own, so a part that sits in a bore is a hair, 0.2 mm a surface, smaller than it), moved so the part's bounding box starts at the origin (it lies on the build plate), in mm.
-/// Nothing for an id that is no part with a model of its own (the discs of a bay are drawn with the bay).
-fn part_triangles(rocket: &Rocket, part: PartId) -> Result<Vec<Tri>, String> {
-    let mut tris = triangles(rocket, true, Some(part));
-    if tris.is_empty() {
-        return Err("this piece has no 3D model of its own".to_string());
-    }
-    let min = tris.iter().flat_map(|t| t.p).fold([f64::INFINITY; 3], |m, p| [m[0].min(p[0]), m[1].min(p[1]), m[2].min(p[2])]);
-    for p in tris.iter_mut().flat_map(|t| t.p.iter_mut()) {
-        *p = sub(*p, min);
-    }
-    Ok(tris)
-}
-
-/// Binary STL of part `part` alone (see [`part_triangles`]), in millimetres.
-pub fn part_stl(rocket: &Rocket, part: PartId, name: &str) -> Result<Vec<u8>, String> {
-    Ok(stl_of(&part_triangles(rocket, part)?, name))
-}
-
-/// A 3MF package of part `part` alone (see [`part_triangles`]), in millimetres: one mesh object with shared vertices.
-pub fn part_3mf(rocket: &Rocket, part: PartId, name: &str) -> Result<Vec<u8>, String> {
-    let tris = part_triangles(rocket, part)?;
-    let mut index: HashMap<(i64, i64, i64), usize> = HashMap::new();
-    let (mut vertices, mut triangles) = (String::new(), String::new());
-    for t in &tris {
-        let mut ids = [0usize; 3];
-        for (slot, p) in ids.iter_mut().zip(t.p) {
-            let next = index.len();
-            *slot = *index.entry(quantise(p)).or_insert_with(|| {
-                let _ = writeln!(vertices, r#"     <vertex x="{:.4}" y="{:.4}" z="{:.4}"/>"#, p[0], p[1], p[2]);
-                next
-            });
-        }
-        if ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] {
-            let _ = writeln!(triangles, r#"     <triangle v1="{}" v2="{}" v3="{}"/>"#, ids[0], ids[1], ids[2]);
-        }
-    }
-    let title = name.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
-    let model = format!(
-        concat!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
-            "<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n",
-            " <metadata name=\"Title\">{title}</metadata>\n",
-            " <metadata name=\"Application\">Bowshock</metadata>\n",
-            " <resources>\n",
-            "  <object id=\"1\" name=\"{title}\" type=\"model\">\n",
-            "   <mesh>\n    <vertices>\n{vertices}    </vertices>\n    <triangles>\n{triangles}    </triangles>\n   </mesh>\n",
-            "  </object>\n",
-            " </resources>\n",
-            " <build>\n  <item objectid=\"1\"/>\n </build>\n",
-            "</model>\n"
-        ),
-        title = title,
-        vertices = vertices,
-        triangles = triangles
-    );
-    const TYPES: &str = concat!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
-        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
-        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
-        "<Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>",
-        "</Types>"
-    );
-    const RELS: &str = concat!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
-        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
-        "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>",
-        "</Relationships>"
-    );
-    Ok(super::zip::store(&[("[Content_Types].xml", TYPES.as_bytes()), ("_rels/.rels", RELS.as_bytes()), ("3D/3dmodel.model", model.as_bytes())]))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::PartId;
 
     fn example() -> Rocket {
         Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
@@ -277,7 +199,7 @@ mod tests {
     #[test]
     fn internals_add_triangles() {
         let rocket = example();
-        let (without, with) = (triangles(&rocket, false, None).len(), triangles(&rocket, true, None).len());
+        let (without, with) = (triangles(&rocket, false).len(), triangles(&rocket, true).len());
         assert!(with > without, "{with} vs {without}");
     }
 
@@ -289,107 +211,15 @@ mod tests {
         assert!(count > 1000);
         assert_eq!(bytes.len(), 84 + 50 * count);
         assert!(bytes.starts_with(b"Bowshock "));
-        assert_eq!(count, triangles(&rocket, false, None).len());
+        assert_eq!(count, triangles(&rocket, false).len());
     }
 
     #[test]
     fn triangles_are_wound_outward() {
-        for t in triangles(&example(), true, None) {
+        for t in triangles(&example(), true) {
             let face = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
             let mean = [t.n[0][0] + t.n[1][0] + t.n[2][0], t.n[0][1] + t.n[1][1] + t.n[2][1], t.n[0][2] + t.n[1][2] + t.n[2][2]];
             assert!(dot(face, mean) >= 0.0);
         }
-    }
-
-    /// A centering ring of the example: its id, outer diameter and thickness (mm).
-    fn ring(rocket: &Rocket) -> (PartId, f64, f64) {
-        let part = rocket
-            .internals()
-            .iter()
-            .filter(|p| matches!(p.kind, bowshock_model::InternalKind::Bulkhead(_)))
-            .find(|p| rocket.resolved(p.id).is_some_and(|r| r.inner_diameter > 0.0))
-            .expect("the example has a centering ring");
-        let r = rocket.resolved(part.id).unwrap();
-        (part.id, r.outer_diameter * 1000.0, r.length * 1000.0)
-    }
-
-    fn stl_triangles(bytes: &[u8]) -> Vec<[[f32; 3]; 3]> {
-        let count = u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize;
-        assert_eq!(bytes.len(), 84 + 50 * count);
-        let f = |at: usize| f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
-        (0..count)
-            .map(|i| {
-                let base = 84 + 50 * i + 12;
-                std::array::from_fn(|v| std::array::from_fn(|c| f(base + 12 * v + 4 * c)))
-            })
-            .collect()
-    }
-
-    fn extent(tris: &[[[f32; 3]; 3]]) -> [f64; 3] {
-        let pts = tris.iter().flatten();
-        std::array::from_fn(|c| {
-            let hi = pts.clone().map(|p| f64::from(p[c])).fold(f64::MIN, f64::max);
-            let lo = pts.clone().map(|p| f64::from(p[c])).fold(f64::MAX, f64::min);
-            assert!(lo.abs() < 1e-3, "the part starts at the origin, axis {c}: {lo}");
-            hi
-        })
-    }
-
-    /// Every directed edge of the mesh has its reverse exactly once: a closed, consistently wound surface.
-    fn assert_closed(tris: &[[[f32; 3]; 3]]) {
-        let key = |p: [f32; 3]| p.map(|v| (f64::from(v) * 1000.0).round() as i64);
-        let mut edges: HashMap<([i64; 3], [i64; 3]), i32> = HashMap::new();
-        for t in tris {
-            for i in 0..3 {
-                *edges.entry((key(t[i]), key(t[(i + 1) % 3]))).or_default() += 1;
-            }
-        }
-        for (&(a, b), &n) in &edges {
-            assert_eq!(n, 1, "edge {a:?}->{b:?} used {n} times");
-            assert_eq!(edges.get(&(b, a)), Some(&1), "edge {a:?}->{b:?} has no partner");
-        }
-    }
-
-    #[test]
-    fn a_centering_rings_stl_is_a_closed_mesh_of_its_size() {
-        let rocket = example();
-        let (id, od, thickness) = ring(&rocket);
-        let tris = stl_triangles(&part_stl(&rocket, id, "ring").expect("a ring has a model"));
-        assert!(tris.len() > 100);
-        assert_closed(&tris);
-        let [x, y, z] = extent(&tris);
-        // The viewport holds a part a hair (0.2 mm a surface) inside what it sits in, and the export keeps that.
-        assert!((x - od).abs() < 1.0 && (y - od).abs() < 1.0, "{x} × {y} vs {od}");
-        assert!((z - thickness).abs() < 0.5, "{z} vs {thickness}");
-        assert!(z < od, "a ring is flat");
-    }
-
-    #[test]
-    fn a_centering_rings_3mf_is_a_zip_with_the_model() {
-        let rocket = example();
-        let (id, od, _) = ring(&rocket);
-        let files = super::super::zip::read_stored(&part_3mf(&rocket, id, "Ring & co").expect("a ring has a model")).expect("a valid zip");
-        let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
-        assert_eq!(names, ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
-        let model = String::from_utf8(files[2].1.clone()).expect("XML text");
-        assert!(model.contains(r#"unit="millimeter""#) && model.contains("Ring &amp; co"));
-        let vertices: Vec<[f64; 3]> = model
-            .lines()
-            .filter(|l| l.contains("<vertex "))
-            .map(|l| {
-                let at = |k: &str| l.split(&format!("{k}=\"")).nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap();
-                [at("x"), at("y"), at("z")]
-            })
-            .collect();
-        let triangles = model.lines().filter(|l| l.contains("<triangle ")).count();
-        assert!(vertices.len() > 50 && triangles > 100);
-        assert!(model.lines().filter(|l| l.contains("<triangle ")).all(|l| l.matches("=\"").count() == 3));
-        let width = vertices.iter().map(|v| v[0]).fold(f64::MIN, f64::max);
-        assert!((width - od).abs() < 1.0, "{width} vs {od}");
-    }
-
-    #[test]
-    fn a_part_without_a_model_of_its_own_is_refused() {
-        assert!(part_stl(&example(), u64::MAX, "x").is_err());
     }
 }

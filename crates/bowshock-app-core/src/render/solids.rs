@@ -55,7 +55,7 @@ pub const LAYER_CORD: f32 = 5.0;
 pub const LAYER_SKIN: f32 = 6.0;
 
 /// A far distance: no edge line.
-const NO_EDGE: [f32; 2] = [1.0e3, 1.0e3];
+pub const NO_EDGE: [f32; 2] = [1.0e3, 1.0e3];
 
 /// What every vertex of one part carries.
 #[derive(Debug, Clone, Copy)]

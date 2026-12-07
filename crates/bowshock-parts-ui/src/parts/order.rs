@@ -5,14 +5,12 @@
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, Space};
 use iced::{font, mouse, Background, Element, Fill, Theme, Widget};
 
-use bowshock_app_core::Ctx;
-use bowshock_model::{MaterialId, PartId};
-use bowshock_parts::plan::{OrderLine, DXF_VENDOR, LOCAL_VENDOR, MADE_VENDOR};
+use bowshock_model::PartId;
+use bowshock_parts::plan::{OrderLine, LOCAL_VENDOR, MADE_VENDOR};
 use bowshock_parts::vendor_name;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
-use bowshock_ui::units;
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
@@ -90,7 +88,7 @@ fn total_row<'a>(label: &'a str, value: String, big: bool) -> Element<'a, Messag
 }
 
 /// The whole column.
-pub fn view<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, d: &Derived) -> Element<'a, Message> {
     let order = &d.order;
     let priced: Vec<&OrderLine> = order.lines.iter().filter(|l| l.product.is_some()).collect();
     let stores = order.per_vendor.len();
@@ -118,22 +116,6 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
         for l in priced.iter().filter(|l| l.vendor == *vendor) {
             let price = l.unit_price.map_or_else(|| "quote".to_string(), |p| money(p * f64::from(l.qty)));
             body.push(line(d, l, format!("{}\u{d7} {}", l.qty, l.title), price, state.hover_part));
-        }
-    }
-    let jobs: Vec<&OrderLine> = order.lines.iter().filter(|l| l.vendor == DXF_VENDOR).collect();
-    if !jobs.is_empty() {
-        index += 1;
-        body.push(section(index, "Cutting service", "quoted".to_string()));
-        for l in jobs {
-            let group = order.send_out.iter().find(|g| l.for_parts.iter().any(|p| g.owners.contains(p)));
-            let title = match group {
-                Some(g) => {
-                    let material = g.material.as_deref().and_then(MaterialId::from_key).map_or("Sheet", |m| m.name());
-                    format!("DXF \u{b7} {material} {} {}", units::len(g.thickness, ctx.units), units::len_unit(ctx.units))
-                }
-                None => l.title.clone(),
-            };
-            body.push(line(d, l, title, "quote".to_string(), state.hover_part));
         }
     }
     let shopping: Vec<&OrderLine> = order.lines.iter().filter(|l| l.vendor == LOCAL_VENDOR).collect();
@@ -191,10 +173,7 @@ fn export_menu<'a>(state: &'a State, d: &Derived) -> Element<'a, Message> {
             None => b.on_press(message).into(),
         }
     };
-    let items = vec![
-        item("Order as CSV\u{2026}", Message::ExportCsv, d.order.lines.is_empty().then_some("The order is empty")),
-        item("DXF files\u{2026}", Message::ExportDxf, d.order.send_out.is_empty().then_some("No part is set to send out")),
-    ];
+    let items = vec![item("Order as CSV\u{2026}", Message::ExportCsv, d.order.lines.is_empty().then_some("The order is empty"))];
     let list = state.export_open.then(move || container(column(items).spacing(SPACE_1)).width(MENU_W).padding(SPACE_1).style(|t: &Theme| theme::tooltip(t)));
     let menu = popover(container(trigger).width(Fill), list).position(popover::Position::Top).gap(SPACE_1).on_close(Message::ExportMenu(false));
     container(menu).width(Fill).boxed()

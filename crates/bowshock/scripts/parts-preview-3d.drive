@@ -1,0 +1,93 @@
+# The live preview at the top of the Parts screen: while a part is manufactured the rocket drawing becomes the part as it will be 3D
+# printed (the renderer's 3D view of the export's own geometry, with a cutaway) or cut (its outline on the sheet or the PDF's page).
+# Each option is toggled and the preview screenshotted after it. The 3D view needs the GPU renderer, so this is not in the tiny-skia
+# suite (the name keeps it out). The fixture is the example with a 50 mm shoulder on the nose cone.
+#   ICED_TEST_BACKEND=wgpu BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock cargo run -q -p bowshock --features parts -- drive crates/bowshock/scripts/parts-preview-3d.drive out/parts-preview
+viewport 1400x860
+click "Parts"
+
+# The rocket drawing is there until a part is manufactured.
+screenshot rocket-drawing.png
+
+# The nose cone: one piece, the 45 degree ring (the defaults).
+click "Nose cone"
+click "Manufacture"
+screenshot nose-01-one-piece.png
+click "Cutaway"
+screenshot nose-02-cutaway.png
+# The close-up of the base shows the ring: first the 45 degree funnel, then a flat plate, then a thicker one (typed into the field).
+click "Close-up of the base"
+screenshot nose-03-cutaway-45-ring.png
+click "Flat"
+screenshot nose-04-cutaway-flat-ring.png
+click "2.00"
+type "5"
+type enter
+screenshot nose-05-cutaway-thick-flat-ring.png
+click "45° cone"
+screenshot nose-06-cutaway-thick-45-ring.png
+# Two pieces: the nose and the shoulder with its lip, side by side on the grid.
+click "Two pieces"
+screenshot nose-07-two-pieces-lip-45.png
+click "Flat"
+screenshot nose-08-two-pieces-lip-flat.png
+click "Close-up of the base"
+screenshot nose-09-two-pieces-whole-cutaway.png
+click "Cutaway"
+screenshot nose-10-two-pieces-whole.png
+# Back to one piece, solid all through.
+click "One piece"
+click "Cutaway"
+click "Solid"
+screenshot nose-11-solid-cutaway.png
+click "Hollow"
+# An open tip: ringed in orange in the whole view, and framed (cut open) by its own close-up.
+click "Open"
+screenshot nose-12-open-tip.png
+click "Close-up of the tip"
+screenshot nose-12b-open-tip-close-up.png
+click "Close-up of the tip"
+click "Closed"
+# A hole in the shoulder base (a plate with a hole), in the close-up.
+click "Hole in the shoulder base"
+click "Close-up of the base"
+screenshot nose-13-eyebolt-hole-close-up.png
+click "Close-up of the base"
+# Split to the print bed: the pieces stand on a bed outline of that height.
+click "Split to the bed's height"
+screenshot nose-14-bed-200.png
+click "200.00"
+type "120"
+type enter
+screenshot nose-15-bed-120.png
+click "Two pieces"
+screenshot nose-16-bed-120-two-pieces.png
+click "Cutaway"
+screenshot nose-17-bed-120-two-pieces-solid.png
+
+# The fin set: cut, the outline as laid out; the PDF on each page; then printed flat on the bed.
+click "Fin set"
+screenshot fins-1-cut-dxf.png
+click "SVG"
+screenshot fins-2-cut-svg.png
+click "PDF"
+screenshot fins-3-pdf-a4.png
+click "Letter"
+screenshot fins-4-pdf-letter.png
+click "A3"
+screenshot fins-5-pdf-a3.png
+click "3D print"
+screenshot fins-6-printed-flat.png
+
+# A centering ring: cut, its PDF on each page (the fin set above is too long for A4 or Letter, so it stays on the next page that holds it),
+# then printed, then bought: the rocket drawing is back.
+click "Centering ring"
+screenshot ring-1-pdf-a3.png
+click "A4"
+screenshot ring-2-pdf-a4.png
+click "Letter"
+screenshot ring-3-pdf-letter.png
+click "3D print"
+screenshot ring-4-printed.png
+click "Buy"
+screenshot ring-5-bought-rocket-drawing.png

@@ -933,7 +933,13 @@ impl Mesh {
                         None => (z0, z0 + t),
                     };
                     if ri > 0.0 {
-                        put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro - INSET, ri + INSET, f0, f1, INNER_SEGMENTS), Some((Section::Tube { outer: ro, inner: ri }, f0, f1)));
+                        put(
+                            &mut b,
+                            LAYER_INTERNAL,
+                            ro,
+                            &|s| s.tube(ro - INSET, ri + INSET, f0, f1, INNER_SEGMENTS),
+                            Some((Section::Tube { outer: ro, inner: ri }, f0, f1)),
+                        );
                     } else {
                         put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, f0, f1, INNER_SEGMENTS), Some((Section::Cylinder(ro), f0, f1)));
                     }
@@ -1082,6 +1088,35 @@ impl Mesh {
 
     pub fn is_empty(&self) -> bool {
         self.vertices.is_empty()
+    }
+
+    /// A mesh of triangles made elsewhere (a part as it will be 3D printed): `inner` internal solids, `caps` the faces of a
+    /// cutaway (drawn in Cutaway only) and `outer` the airframe and the radial parts, each a triangle list in the vertices'
+    /// layers and states (see [`GpuVertex`]). It has no parts to pick and no leaders.
+    pub fn custom(inner: Vec<GpuVertex>, caps: Vec<GpuVertex>, outer: Vec<GpuVertex>) -> Mesh {
+        let (n_inner, n_caps, n_outer) = (inner.len() as u32, caps.len() as u32, outer.len() as u32);
+        let mut vertices = inner;
+        vertices.extend(caps);
+        vertices.extend(outer);
+        let (mut min, mut max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+        for v in &vertices {
+            min = min.min(Vec3::from(v.position));
+            max = max.max(Vec3::from(v.position));
+        }
+        if vertices.is_empty() {
+            (min, max) = (Vec3::ZERO, Vec3::ZERO);
+        }
+        Mesh {
+            id: NEXT_MESH_ID.fetch_add(1, Ordering::Relaxed),
+            vertices,
+            inner: 0..n_inner,
+            caps: n_inner..n_inner + n_caps,
+            outer: n_inner + n_caps..n_inner + n_caps + n_outer,
+            min,
+            max,
+            parts: Vec::new(),
+            leaders: Vec::new(),
+        }
     }
 
     /// World bounds of part `id`.
@@ -1368,7 +1403,9 @@ mod tests {
         let mount = InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 };
         rocket.attach_internal(tube_id, 0.3, mount).unwrap();
         let t = 0.006_f32;
-        let cup = rocket.attach_internal(tube_id, 0.3 - f64::from(t), InternalKind::Bulkhead(Bulkhead::new(f64::from(t)).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
+        let cup = rocket
+            .attach_internal(tube_id, 0.3 - f64::from(t), InternalKind::Bulkhead(Bulkhead::new(f64::from(t)).with_hardware(Hardware::Eyebolt, Face::Aft)))
+            .unwrap();
         let z = rocket.part_station(cup).unwrap() as f32;
         let wall = rocket.bulkhead_pieces(cup)[1];
         let radius = |v: &GpuVertex| Vec3::new(v.position[0], v.position[1], 0.0).length();
@@ -1392,7 +1429,10 @@ mod tests {
         assert!(rocket.set_internal_kind(cup, InternalKind::Bulkhead(off)));
         let plain = Mesh::from_rocket(&rocket, Marks::default());
         let loose = &plain.vertices[plain.inner.start as usize..plain.inner.end as usize];
-        assert!(!loose.iter().filter(|v| v.position[2] > z + t + 0.001).any(|v| radius(v) > 0.04 && radius(v) < 0.05 && v.position[2] < z + t + 0.05), "no sides drawn");
+        assert!(
+            !loose.iter().filter(|v| v.position[2] > z + t + 0.001).any(|v| radius(v) > 0.04 && radius(v) < 0.05 && v.position[2] < z + t + 0.05),
+            "no sides drawn"
+        );
         assert!(mesh.caps.len() > plain.caps.len(), "the cutaway caps the sides");
     }
 
@@ -1813,5 +1853,26 @@ mod tests {
             Mesh::from_rocket(&rocket, Marks { motors: Some(&db), free: Some(Free { what, at: Vec3::new(x, 0.0, 0.0) }), ..Marks::default() })
         });
         println!("rocket alone: {without:.2} ms ({v0} vertices); bin tube held: {axial:.2} ms ({v1}); picked-up part held: {picked:.2} ms ({v2}); fins held: {radial:.2} ms ({v3})");
+    }
+
+    #[test]
+    fn a_custom_mesh_keeps_its_three_ranges_and_bounds() {
+        let v = |x: f32, y: f32| GpuVertex {
+            position: [x, y, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            explode: [0.0; 3],
+            edge: super::super::solids::NO_EDGE,
+            state: NORMAL,
+            material: 0.0,
+            system: 0.0,
+            layer: 0.0,
+            owner: 0.0,
+        };
+        let mesh = Mesh::custom(vec![v(0.0, 0.0); 3], vec![v(1.0, -2.0); 3], vec![v(5.0, 3.0); 6]);
+        assert_eq!((mesh.inner.clone(), mesh.caps.clone(), mesh.outer.clone()), (0..3, 3..6, 6..12));
+        assert_eq!((mesh.min, mesh.max), (Vec3::new(0.0, -2.0, 0.0), Vec3::new(5.0, 3.0, 0.0)));
+        assert!(mesh.parts.is_empty() && mesh.leaders.is_empty());
+        assert_ne!(mesh.id, Mesh::custom(Vec::new(), Vec::new(), Vec::new()).id);
+        assert_eq!(Mesh::custom(Vec::new(), Vec::new(), Vec::new()).min, Vec3::ZERO);
     }
 }
