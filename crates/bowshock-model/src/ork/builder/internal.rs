@@ -189,7 +189,9 @@ impl<'w> Builder<'w> {
         let inner = (outer.unwrap_or(p.bore) - 2.0 * thickness).max(0.0);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         // An engine block is only a ring of mass in the simulation: import it as a centering ring.
-        let kind = InternalKind::Bulkhead(Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off).with_cup(Cup::Off) }.with_hole(hole_of(Some(inner))));
+        let kind = InternalKind::Bulkhead(
+            Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off).with_cup(Cup::Off) }.with_hole(hole_of(Some(inner))),
+        );
         let id = self.push_internal(n, p, top, kind, material);
         self.settle_mass(id, n, scale, None);
         top + len

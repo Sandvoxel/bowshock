@@ -171,7 +171,8 @@ pub fn zoom_for(lat: f64, metres: f64, max: u8) -> u8 {
 /// Whether `lat`, `lon` lies in a box round the United States (the contiguous states, Alaska, Hawaii, Puerto Rico), where USGS may
 /// have imagery.
 fn in_us(lat: f64, lon: f64) -> bool {
-    const BOXES: [(f64, f64, f64, f64); 4] = [(24.0, 50.0, -125.5, -66.0), (51.0, 72.0, -180.0, -129.0), (18.5, 22.5, -160.5, -154.5), (17.5, 18.7, -68.0, -64.5)];
+    const BOXES: [(f64, f64, f64, f64); 4] =
+        [(24.0, 50.0, -125.5, -66.0), (51.0, 72.0, -180.0, -129.0), (18.5, 22.5, -160.5, -154.5), (17.5, 18.7, -68.0, -64.5)];
     BOXES.iter().any(|&(s, n, w, e)| (s..=n).contains(&lat) && (w..=e).contains(&lon))
 }
 
@@ -630,12 +631,10 @@ impl Imagery {
     /// ground used are painted in).
     fn trim(&mut self) {
         while self.tiles.len() > MAX_TILES {
-            let oldest = (0..self.keys.len())
-                .filter(|&i| !self.map_wanted.contains(&self.keys[i]))
-                .min_by_key(|&i| match self.slots.get(&self.keys[i]) {
-                    Some(Slot::Ready(n)) => *n,
-                    _ => 0,
-                });
+            let oldest = (0..self.keys.len()).filter(|&i| !self.map_wanted.contains(&self.keys[i])).min_by_key(|&i| match self.slots.get(&self.keys[i]) {
+                Some(Slot::Ready(n)) => *n,
+                _ => 0,
+            });
             let Some(i) = oldest else { return };
             let key = self.keys.remove(i);
             self.tiles.remove(i);

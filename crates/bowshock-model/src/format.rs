@@ -570,7 +570,12 @@ mod tests {
             }
         }
         rename(&mut rocket);
-        let copy = MaterialCopy { key: "unobtainium_test".to_string(), name: "Unobtainium".to_string(), density: 1234.5, ..MaterialCopy::from(MaterialId::FIBERGLASS.material()) };
+        let copy = MaterialCopy {
+            key: "unobtainium_test".to_string(),
+            name: "Unobtainium".to_string(),
+            density: 1234.5,
+            ..MaterialCopy::from(MaterialId::FIBERGLASS.material())
+        };
         // A carried copy of a key this build knows, with another density, is ignored.
         let fake = MaterialCopy { density: 1.0, ..MaterialCopy::from(MaterialId::CARDBOARD.material()) };
         let materials = Value::serialized(&vec![copy, fake]).unwrap();

@@ -176,7 +176,13 @@ pub fn joint_load(
         let (drag, trapped) = statics(i, s);
         if drag + trapped > best_total {
             best_total = drag + trapped;
-            best = JointLoad { time: s.t, cause: if trapped > drag.max(0.0) { LoadCause::TrappedAir } else { LoadCause::Drag }, drag, trapped_air: trapped, ..JointLoad::default() };
+            best = JointLoad {
+                time: s.t,
+                cause: if trapped > drag.max(0.0) { LoadCause::TrappedAir } else { LoadCause::Drag },
+                drag,
+                trapped_air: trapped,
+                ..JointLoad::default()
+            };
         }
     }
     // The thrust stopping: the drop in acceleration it causes times the forward mass, halved.
@@ -309,8 +315,7 @@ pub fn joint_loads(rocket: &bowshock_model::Rocket, vehicle: &Vehicle, result: &
             let mass = if canopy_aft { forward_mass } else { far(oj.fore_section + 1..plan.sections.len()) };
             Hang { mass, from, to: open_at, canopy_aft }
         });
-        let burnouts: Vec<f64> =
-            trajectory.events.iter().filter(|e| matches!(e.kind, EventKind::Burnout | EventKind::Separation)).map(|e| e.t).collect();
+        let burnouts: Vec<f64> = trajectory.events.iter().filter(|e| matches!(e.kind, EventKind::Burnout | EventKind::Separation)).map(|e| e.t).collect();
         let bay = rocket.joint_ejection(oj.joint.between.1).map(|e| {
             let report = rocket.vent_report(e.compartment.part);
             (e, report)

@@ -364,7 +364,13 @@ pub fn rig(rocket: &Rocket) -> Rig {
                         })
                         .sum();
                     // A joint the user tied with no cord in the model hangs on a cord as long as the rocket.
-                    let cord = if j.tethered && cord <= 0.0 { length } else if j.tethered { cord } else { 0.0 };
+                    let cord = if j.tethered && cord <= 0.0 {
+                        length
+                    } else if j.tethered {
+                        cord
+                    } else {
+                        0.0
+                    };
                     let ejection = rocket.joint_ejection(j.joint.between.1).map(|e| e.energy);
                     Joint { station: j.joint.station, tethered: j.tethered, cord, stage: None, ejection }
                 }
@@ -450,11 +456,7 @@ pub fn rig(rocket: &Rocket) -> Rig {
                 .and_then(|s| s.mounts.iter().filter_map(|id| rocket.part_span(*id)).map(|(_, aft)| aft).reduce(f64::max))
                 .or(stage.map(|s| s.aft_station))
                 .unwrap_or(length);
-            sections
-                .iter()
-                .rposition(|s| s.stage == k && s.fore < mount_aft - TOL)
-                .or_else(|| sections.iter().rposition(|s| s.stage == k))
-                .unwrap_or(0)
+            sections.iter().rposition(|s| s.stage == k && s.fore < mount_aft - TOL).or_else(|| sections.iter().rposition(|s| s.stage == k)).unwrap_or(0)
         })
         .collect();
 
@@ -1385,7 +1387,11 @@ pub(super) mod tests {
         let fins = RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.00318 };
         r.attach_radial(booster, 0.65 - 0.120, 0.0, 3, fins).unwrap();
         let mount = r
-            .attach_internal(booster, 0.30, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 })
+            .attach_internal(
+                booster,
+                0.30,
+                InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 },
+            )
             .unwrap();
         let chute = |d: f64, event: DeployEvent| InternalKind::Parachute {
             diameter: d,
@@ -1733,7 +1739,13 @@ pub(super) mod tests {
         let band = &rig.sections[1];
         assert_eq!(band.name, "Sustainer band");
         assert_eq!(band.parts, (2, 2), "the band alone (nose, payload bay, band, ...), its coupler drawn with it");
-        assert!(band.extent.0 < band.fore - 0.1 && band.extent.1 > band.aft + 0.1, "the shoulders reach out of the band: {:?} vs {}..{}", band.extent, band.fore, band.aft);
+        assert!(
+            band.extent.0 < band.fore - 0.1 && band.extent.1 > band.aft + 0.1,
+            "the shoulders reach out of the band: {:?} vs {}..{}",
+            band.extent,
+            band.fore,
+            band.aft
+        );
         assert_eq!((rig.eye(1, 0), rig.eye(1, 1)), band.extent, "the cords tie at the coupler's bulkheads");
         let tube = &rig.sections[2];
         assert_eq!(tube.extent, (tube.fore, tube.aft), "nothing reaches out of the sustainer tube");

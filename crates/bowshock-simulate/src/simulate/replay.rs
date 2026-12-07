@@ -23,14 +23,14 @@ use super::phases;
 use super::plots;
 use super::rig::{self, BodyPose, CanopyPose, FlamePose, Pose, Puff, Rig};
 use super::ropesim::{Baked, Cursor, RopeKind, SimFrame};
-use bowshock_app_core::Ctx;
-use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::units::{self, Quantity};
 use bowshock_app_core::render::dynamic::DynamicGeometry;
 use bowshock_app_core::render::mesh::{Cut, Marks, Mesh};
 use bowshock_app_core::render::scene::{Environment, GroundImagery, InsideView, Instance, Nav, Scene};
+use bowshock_app_core::Ctx;
 use bowshock_ui::camera::Camera;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::icon_button;
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::SeriesColor;
@@ -281,11 +281,8 @@ impl Replay {
             ReplayMsg::Step(dt) => Some(self.seek(self.t + dt, flights)),
             ReplayMsg::Event(next) => {
                 let times = followed(flights, reference).map(|r| event_times(r)).unwrap_or_default();
-                let at = if next {
-                    times.iter().copied().find(|&e| e > self.t + EVENT_EPS)
-                } else {
-                    times.iter().rev().copied().find(|&e| e < self.t - EVENT_EPS)
-                };
+                let at =
+                    if next { times.iter().copied().find(|&e| e > self.t + EVENT_EPS) } else { times.iter().rev().copied().find(|&e| e < self.t - EVENT_EPS) };
                 at.map(|t| self.seek(t, flights))
             }
             ReplayMsg::Follow(follow) => {
@@ -424,10 +421,17 @@ impl Replay {
             .iter()
             .map(|f| {
                 let c = f.color.resolve(tokens);
-                if compare { [c.r, c.g, c.b, TINT] } else { [0.0; 4] }
+                if compare {
+                    [c.r, c.g, c.b, TINT]
+                } else {
+                    [0.0; 4]
+                }
             })
             .collect();
-        let fabric: Vec<Color> = flights.iter().map(|f| Color { a: FABRIC_ALPHA, ..if compare { f.color.resolve(tokens) } else { SeriesColor::Recovery.resolve(tokens) } }).collect();
+        let fabric: Vec<Color> = flights
+            .iter()
+            .map(|f| Color { a: FABRIC_ALPHA, ..if compare { f.color.resolve(tokens) } else { SeriesColor::Recovery.resolve(tokens) } })
+            .collect();
         // The scene is drawn about the scene camera's target (the followed rocket): its coordinates are small there, so the
         // single-precision vertices keep the mesh's fine gaps however high the flight goes.
         let origin = camera.target;
@@ -481,10 +485,7 @@ impl Replay {
         if let Some(r) = followed.filter(|r| !r.branches.is_empty()) {
             bar = bar.push(segmented_dense_tips(body_labels(r), self.body.filter(|&i| i < r.branches.len()), ReplayMsg::Body, DENSE));
         }
-        let bar = container(bar.push(camera_mode).spacing(SPACE_3).align_y(iced::Center))
-            .padding([SPACE_2, SPACE_3])
-            .width(Fill)
-            .style(theme::panel);
+        let bar = container(bar.push(camera_mode).spacing(SPACE_3).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).width(Fill).style(theme::panel);
         let mut controls = column![hud, Space::new().height(Fill)];
         if let Some(note) = note {
             let note = container(text(note).size(TEXT_LABEL).align_x(alignment::Horizontal::Right)).padding([2.0, SPACE_2]).style(theme::overlay);
@@ -965,7 +966,11 @@ pub fn model_matrix(position: [f64; 3], attitude: [f64; 4], pivot: f64, scale: f
 fn instances<'b>(flights: impl Iterator<Item = (&'b [BodyPose], [f32; 4], f32)>, origin: DVec3) -> Vec<Instance> {
     flights
         .flat_map(|(bodies, tint, scale)| {
-            bodies.iter().map(move |b| Instance { model: model_matrix((DVec3::from_array(b.position) - origin).to_array(), b.attitude, b.pivot, scale), parts: b.parts, tint })
+            bodies.iter().map(move |b| Instance {
+                model: model_matrix((DVec3::from_array(b.position) - origin).to_array(), b.attitude, b.pivot, scale),
+                parts: b.parts,
+                tint,
+            })
         })
         .collect()
 }
@@ -1334,7 +1339,8 @@ fn canopy(f: &mut Frame, pen: &Pen, c: &CanopyPose, colour: Color, t: &Tokens) {
     };
     let theta = |i: usize, n: usize| std::f64::consts::TAU * i as f64 / n as f64;
     let phi = |j: usize| std::f64::consts::FRAC_PI_2 * j as f64 / DOME_LATITUDES as f64;
-    let outline = hull((0..DOME_MERIDIANS).flat_map(|i| (0..=DOME_LATITUDES).map(move |j| (i, j))).map(|(i, j)| point(theta(i, DOME_MERIDIANS), phi(j))).collect());
+    let outline =
+        hull((0..DOME_MERIDIANS).flat_map(|i| (0..=DOME_LATITUDES).map(move |j| (i, j))).map(|(i, j)| point(theta(i, DOME_MERIDIANS), phi(j))).collect());
     if outline.len() >= 3 {
         let shape = Path::new(|b| {
             b.move_to(outline[0]);
@@ -1351,7 +1357,10 @@ fn canopy(f: &mut Frame, pen: &Pen, c: &CanopyPose, colour: Color, t: &Tokens) {
         f.stroke(&polyline(gore, Rectangle::new(Point::new(-1e5, -1e5), Size::new(2e5, 2e5))), seam);
     }
     let rim = (0..=DOME_MERIDIANS * 2).map(|i| point(theta(i, DOME_MERIDIANS * 2), 0.0));
-    f.stroke(&polyline(rim, Rectangle::new(Point::new(-1e5, -1e5), Size::new(2e5, 2e5))), Stroke::default().with_color(Color { a: fly, ..colour }).with_width(1.0));
+    f.stroke(
+        &polyline(rim, Rectangle::new(Point::new(-1e5, -1e5), Size::new(2e5, 2e5))),
+        Stroke::default().with_color(Color { a: fly, ..colour }).with_width(1.0),
+    );
     let lines = c.lines.min(MAX_LINES) as usize;
     let to = pen.at(c.confluence);
     let shroud = Stroke::default().with_color(Color { a: 0.6 * fly, ..colour }).with_width(0.75);
@@ -1480,7 +1489,11 @@ fn edge_marker(f: &mut Frame, size: Size, p: Point, name: String, colour: Color,
     let inset = 2.0 * EDGE_PX + 4.0;
     let room = |before: f32, after: f32, d: f32| {
         let space = if d < 0.0 { before } else { after };
-        if d.abs() < 1e-6 { f32::INFINITY } else { (space - inset).max(0.0) / d.abs() }
+        if d.abs() < 1e-6 {
+            f32::INFINITY
+        } else {
+            (space - inset).max(0.0) / d.abs()
+        }
     };
     let k = room(c.x, size.width - c.x, ux).min(room(c.y - EDGE_TOP, size.height - c.y - EDGE_BOTTOM, uy));
     let at = Point::new(c.x + ux * k, c.y + uy * k);
@@ -1657,7 +1670,11 @@ mod tests {
             start: 1.2,
             trajectory: Trajectory {
                 samples: vec![at_height(1.2, 50.0), at_height(2.0, 60.0), at_height(30.0, 0.0)],
-                events: vec![event(1.2, EventKind::Separation, Some(0)), event(4.0, EventKind::Deploy("Main".to_string()), None), event(30.0, EventKind::Landing, None)],
+                events: vec![
+                    event(1.2, EventKind::Separation, Some(0)),
+                    event(4.0, EventKind::Deploy("Main".to_string()), None),
+                    event(30.0, EventKind::Landing, None),
+                ],
             },
             ..Branch::default()
         };
@@ -1668,7 +1685,11 @@ mod tests {
             trajectory: Trajectory { samples: vec![at_height(50.0, 100.0), at_height(70.0, 0.0)], events: vec![event(70.0, EventKind::Landing, None)] },
             ..Branch::default()
         };
-        FlightResult { trajectory: Trajectory { samples: vec![at_height(0.0, 0.0), at_height(60.0, 0.0)], events: main }, branches: vec![booster, nose], ..FlightResult::default() }
+        FlightResult {
+            trajectory: Trajectory { samples: vec![at_height(0.0, 0.0), at_height(60.0, 0.0)], events: main },
+            branches: vec![booster, nose],
+            ..FlightResult::default()
+        }
     }
 
     #[test]
@@ -1796,7 +1817,10 @@ mod tests {
     fn following_frames_the_rig_and_keeps_the_rocket_large() {
         let size = Size::new(800.0, 600.0);
         // A rocket alone, 1.5 m: the frame fits its box to 45% of the smaller side, which is more than the floor.
-        let pose = Pose { bodies: vec![BodyPose { parts: (0, 1), pivot: 0.8, position: [0.0, 0.0, 100.0], attitude: [1.0, 0.0, 0.0, 0.0], branch: None }], ..Pose::default() };
+        let pose = Pose {
+            bodies: vec![BodyPose { parts: (0, 1), pivot: 0.8, position: [0.0, 0.0, 100.0], attitude: [1.0, 0.0, 0.0, 0.0], branch: None }],
+            ..Pose::default()
+        };
         let (min, max) = pose_bounds(&pose, 1.5, None).unwrap();
         let (target, scale) = follow_frame(min, max, 1.5, size);
         assert!((target - v([0.0, 0.0, 100.0])).length() < 1e-4);
@@ -1845,7 +1869,8 @@ mod tests {
         r.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
         let band = r.insert(2, bowshock_model::PartKind::BodyTube { length: 0.025, diameter: 0.0762 }).unwrap();
         r.insert(3, bowshock_model::PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
-        let coupler = r.attach_internal(band, 0.0, bowshock_model::InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
+        let coupler =
+            r.attach_internal(band, 0.0, bowshock_model::InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.3, bay: None }).unwrap();
         r.move_internal(coupler, band, -0.1375).unwrap();
         let mesh = Mesh::from_rocket(&r, Marks::default());
         let owned = |owner: f32| mesh.vertices.iter().filter(move |v| v.owner == owner);

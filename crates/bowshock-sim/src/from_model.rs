@@ -886,13 +886,7 @@ pub fn descent(rocket: &Rocket, vehicle: &Vehicle, phase: Phase) -> (Vec<Recover
     }
     let sections: Vec<DescentSection> = plan.sections[..flown]
         .iter()
-        .map(|s| DescentSection {
-            name: s.name.clone(),
-            stage: s.stage - first,
-            mass: s.mass.mass,
-            tumble_cda: s.tumble_cda(),
-            frontal_area: s.frontal_area(),
-        })
+        .map(|s| DescentSection { name: s.name.clone(), stage: s.stage - first, mass: s.mass.mass, tumble_cda: s.tumble_cda(), frontal_area: s.frontal_area() })
         .collect();
     // By stage: the section holding the motor mount's aft end (the stage's aft-most section when it flies no motor).
     let motor_sections: Vec<usize> = vehicle
@@ -1264,13 +1258,9 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
         }
         if limits.on(Check::MotorFit) && motor.length > mount.room() + limits.fit_tol {
             out.push(
-                Warning::new(
-                    Level::Warn,
-                    format!("Motor too long · {} (mount {:.1})", mm(motor.length), mount.room().max(0.0) * 1000.0),
-                    Some(mount.id),
-                )
-                .of(Check::MotorFit)
-                .at(model::Dim::Length),
+                Warning::new(Level::Warn, format!("Motor too long · {} (mount {:.1})", mm(motor.length), mount.room().max(0.0) * 1000.0), Some(mount.id))
+                    .of(Check::MotorFit)
+                    .at(model::Dim::Length),
             );
         }
     }

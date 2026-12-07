@@ -43,8 +43,8 @@ pub use analysis::{monte_carlo, vs_alpha, vs_mach, AlphaPoint, Dispersion, MachP
 pub use atmosphere::{AirState, Atmosphere};
 pub use drag_table::{DragTable, DragTablePoint, PowerRatio};
 pub use flight::{
-    normal_gravity, simulate, simulate_summary, Branch, BranchKind, BranchSummary, Deploy, Descent, DescentJoint, DescentSection, Event, EventKind, FlightModel,
-    FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
+    normal_gravity, simulate, simulate_summary, Branch, BranchKind, BranchSummary, Deploy, Descent, DescentJoint, DescentSection, Event, EventKind,
+    FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
 };
 pub use flutter::{flutter_velocity, FlutterFin, FlutterGeometry, FlutterInputs, FlutterPoint, FlutterTrace, FlutterWarning};
 pub use roll::{pitch_frequency, roll_resonance, RollResonance};

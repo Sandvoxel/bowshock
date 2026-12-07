@@ -5,7 +5,9 @@
 //! the handle in the viewport can never disagree. The fields that are not a plain dimension (sweep angle, an auto diameter, the
 //! parachute's numbers, mass overrides) are the [`Field`] variants beside [`Field::Dim`].
 
-use bowshock_model::{Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger};
+use bowshock_model::{
+    Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger,
+};
 
 /// Most a shroud-line count may be.
 const MAX_LINES: f64 = 64.0;
@@ -635,8 +637,8 @@ pub fn duplicate(r: &mut Rocket, id: PartId) -> Option<PartId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::Bulkhead;
     use bowshock_model::Anchor;
+    use bowshock_model::Bulkhead;
     use bowshock_model::{Deployment, FinPlanform, MaterialId, NoseShape, PartKind, RadialKind};
 
     /// Nose, one 600 mm tube with a 3-fin set at its aft end, a motor mount, a ring, a parachute and a ballast weight.

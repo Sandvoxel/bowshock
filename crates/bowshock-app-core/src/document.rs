@@ -119,18 +119,7 @@ pub const NO_FLIGHTS: &str = "An assembly has no flights";
 impl Document {
     /// An unsaved document holding `rocket`, with no history.
     pub fn new(rocket: Rocket) -> Self {
-        Document {
-            rocket,
-            path: None,
-            dirty: false,
-            undo: Vec::new(),
-            redo: Vec::new(),
-            revision: 0,
-            drag: None,
-            merging: None,
-            newer: None,
-            file_hash: None,
-        }
+        Document { rocket, path: None, dirty: false, undo: Vec::new(), redo: Vec::new(), revision: 0, drag: None, merging: None, newer: None, file_hash: None }
     }
 
     /// Reads the document at `path`.

@@ -452,7 +452,16 @@ mod tests {
     fn an_unknown_site_stays_in_the_rocket_and_the_same_name_elsewhere_does_not_move_it() {
         let built = [fixture("Pad A", 30.0, -90.0, 100.0)];
         let user = [mine("Mine", 40.0, -100.0, 650.0)];
-        let unknown = SiteCopy { name: "Elsewhere".to_string(), latitude: 10.0, longitude: 20.0, altitude: 5.0, organiser: None, waiver_ft: None, note: None, origin: SiteOrigin::User };
+        let unknown = SiteCopy {
+            name: "Elsewhere".to_string(),
+            latitude: 10.0,
+            longitude: 20.0,
+            altitude: 5.0,
+            organiser: None,
+            waiver_ft: None,
+            note: None,
+            origin: SiteOrigin::User,
+        };
         assert_eq!(resolve(&built, &user, at(10.0, 20.0), 5.0, Some(&unknown)), Resolved { chosen: Chosen::InRocket, updated: None });
         // A user site of the same name at another place: the flight keeps its own values and is not offered the list's.
         let clash = SiteCopy { name: "Mine".to_string(), latitude: 41.0, ..user[0].copy() };

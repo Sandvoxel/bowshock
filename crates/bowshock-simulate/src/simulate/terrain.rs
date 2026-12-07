@@ -83,7 +83,9 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<f32>> {
 /// Fetches elevation tile `key`, from `cache` first and downloading only when `network`. Blocks: call it off the UI thread.
 pub fn fetch(key: TileKey, cache: Option<&Path>, network: bool) -> Outcome {
     match get(Source::Terrarium, key, cache, network) {
-        Got::Bytes(bytes) => decode(&bytes).map_or_else(|| Outcome::Failed("the elevation tile is not a Terrarium PNG".to_string()), |h| Outcome::Tile(Heights(h))),
+        Got::Bytes(bytes) => {
+            decode(&bytes).map_or_else(|| Outcome::Failed("the elevation tile is not a Terrarium PNG".to_string()), |h| Outcome::Tile(Heights(h)))
+        }
         Got::Absent => Outcome::Missing,
         Got::Failed(why) => Outcome::Failed(why),
     }
@@ -204,10 +206,13 @@ impl Terrains {
         self.sites.retain(|k, _| keys.contains(k));
         let mut start = Vec::new();
         for site in sites {
-            let entry = self
-                .sites
-                .entry(site_key(*site))
-                .or_insert_with(|| Site { location: *site, slots: HashMap::new(), built: None, building: false, failure: None });
+            let entry = self.sites.entry(site_key(*site)).or_insert_with(|| Site {
+                location: *site,
+                slots: HashMap::new(),
+                built: None,
+                building: false,
+                failure: None,
+            });
             if entry.built.is_some() {
                 continue;
             }

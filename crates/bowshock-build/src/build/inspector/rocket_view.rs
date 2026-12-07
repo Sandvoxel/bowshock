@@ -3,8 +3,8 @@
 //! collapsed `Stability limits`. Stages, the active configuration and the balance live in the lanes, the status strip and the
 //! config picker, so they are not repeated here; only a stage that has no joint between its motors keeps a note with the fix.
 
-use bowshock_model::{Rocket, StageIssue};
 use super::{parse_list, PublisherField};
+use bowshock_model::{Rocket, StageIssue};
 use iced::widget::{column, container, text, text_input};
 use iced::{Element, Fill, Widget};
 
@@ -43,7 +43,13 @@ fn shown(state: &State, key: &'static str, stored: String, same: impl Fn(&str) -
     }
 }
 
-fn list_field<'a>(state: &'a State, key: &'static str, placeholder: &'static str, stored: &[String], on_input: impl Fn(String) -> Message + 'a) -> Element<'a, Message> {
+fn list_field<'a>(
+    state: &'a State,
+    key: &'static str,
+    placeholder: &'static str,
+    stored: &[String],
+    on_input: impl Fn(String) -> Message + 'a,
+) -> Element<'a, Message> {
     let value = shown(state, key, stored.join(", "), |d| parse_list(d) == stored);
     text_input(placeholder, value).on_input(on_input).size(TEXT_BODY).padding([CONTROL_H / 2.0 - 10.0, SPACE_2]).style(ruled).boxed()
 }
@@ -63,7 +69,11 @@ fn publisher_rows<'a>(rocket: &Rocket, state: &'a State) -> Vec<Element<'a, Mess
     let price = vendor.price_usd.map(|p| p.to_string()).unwrap_or_default();
     let price_value = shown(state, PublisherField::Price.draft_key(), price.clone(), |d| {
         let d = d.trim();
-        if d.is_empty() { price.is_empty() } else { d.parse::<f64>().is_ok_and(|v| v.to_string() == price) }
+        if d.is_empty() {
+            price.is_empty()
+        } else {
+            d.parse::<f64>().is_ok_and(|v| v.to_string() == price)
+        }
     });
     let price_input = text_input("USD", price_value)
         .on_input(|s| Message::Publisher(PublisherField::Price, s))

@@ -2,19 +2,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::App;
-use bowshock_app_core::flight::MotorChoice;
-use bowshock_simulate::simulate::flight::{self, Flight};
 use crate::app::Ctx;
+use bowshock_app_core::flight::MotorChoice;
 use bowshock_app_core::flight::{FlightId, Spec};
+use bowshock_model::{PlotLayout, PlotX};
+use bowshock_simulate::simulate::flight::{self, Flight};
 use bowshock_simulate::simulate::layout::{self, Preset};
 use bowshock_simulate::simulate::picker::Mode;
 use bowshock_simulate::simulate::{ejection, forecast, format, imagery, left, results, sites, terrain, CentreView, Done, Edit, LayoutEdit, Message, State};
-use bowshock_model::{PlotLayout, PlotX};
 use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::ground_track;
 use bowshock_ui::widgets::ground_track::GroundMessage;
 use bowshock_ui::widgets::plot::{PanelAction, PlotMessage, SeriesColor};
 use iced::{keyboard, Point, Rectangle};
-use bowshock_ui::widgets::ground_track;
 use std::time::Instant;
 
 /// Flies flight `id` synchronously the way the worker thread does, and delivers the result.
@@ -1253,7 +1253,11 @@ fn the_replay_opens_at_its_own_time_and_steps_finely_and_by_event() {
     state.update(Message::Replay(ReplayMsg::Event(true)), app.ctx_mut());
     // The next event after 4.1 s (the ejection charge, 8 s after burnout, then the apogee).
     let events: Vec<f64> = state.flights[0].run.as_ref().unwrap().result.trajectory.events.iter().map(|e| e.t).collect();
-    assert!(events.iter().any(|t| (state.replay.t - t).abs() < 1e-6) && state.replay.t > 4.1 && state.replay.t <= apogee + 1e-6, "{} vs apogee {apogee}", state.replay.t);
+    assert!(
+        events.iter().any(|t| (state.replay.t - t).abs() < 1e-6) && state.replay.t > 4.1 && state.replay.t <= apogee + 1e-6,
+        "{} vs apogee {apogee}",
+        state.replay.t
+    );
     state.update(Message::Replay(ReplayMsg::Event(false)), app.ctx_mut());
     assert!(state.replay.t < apogee && state.replay.t > 0.0, "the burnout before it");
     let home = key(&state, app.ctx(), Named::Home, false).expect("home");

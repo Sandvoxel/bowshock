@@ -226,9 +226,7 @@ impl InternalKind {
     pub fn system(&self) -> System {
         match self {
             InternalKind::InnerTube { motor_mount: true, .. } => System::Propulsion,
-            InternalKind::InnerTube { .. } | InternalKind::Bulkhead(_) | InternalKind::Coupler { .. } => {
-                System::Structure
-            }
+            InternalKind::InnerTube { .. } | InternalKind::Bulkhead(_) | InternalKind::Coupler { .. } => System::Structure,
             InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. } | InternalKind::EjectionCharge { .. } => {
                 System::Recovery
             }

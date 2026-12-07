@@ -10,8 +10,8 @@
 use bowshock_model::{PartId, RadialPart, Rocket};
 use glam::Vec3;
 
-use bowshock_ui::camera::Camera;
 use bowshock_app_core::render::pods::{poses, Pose};
+use bowshock_ui::camera::Camera;
 
 /// `camera` as it sees the pod's own coordinates: `project` of a point of the pod's frame gives the screen position that
 /// `camera`'s `project` gives its place in the world, and rays and directions follow. Scale and projection are kept.
@@ -80,7 +80,16 @@ mod tests {
                 ..Camera::default()
             },
             Camera { target: Vec3::new(0.0, 0.0, 0.3), yaw: 2.0, pitch: 1.2, roll: -0.3, scale: 400.0, ortho_blend: 0.4, upright: true, ..Camera::default() },
-            Camera { target: Vec3::ZERO, yaw: 0.3, pitch: std::f32::consts::FRAC_PI_2, roll: 0.2, scale: 400.0, ortho_blend: 0.0, upright: true, ..Camera::default() },
+            Camera {
+                target: Vec3::ZERO,
+                yaw: 0.3,
+                pitch: std::f32::consts::FRAC_PI_2,
+                roll: 0.2,
+                scale: 400.0,
+                ortho_blend: 0.0,
+                upright: true,
+                ..Camera::default()
+            },
         ];
         for pose in [Pose { z0: 0.6, axis: 0.075, angle: 1.0 }, Pose { z0: 0.1, axis: 0.05, angle: 4.0 }, Pose { z0: 0.0, axis: 0.0, angle: 0.0 }] {
             for camera in cameras {
@@ -108,7 +117,16 @@ mod tests {
 
     /// Side-on and orthographic: the nose points left, +Z runs right, +Y is up.
     fn side() -> Camera {
-        Camera { target: Vec3::new(0.0, 0.0, 0.8), yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, roll: 0.0, scale: 800.0, ortho_blend: 1.0, upright: true, ..Camera::default() }
+        Camera {
+            target: Vec3::new(0.0, 0.0, 0.8),
+            yaw: -std::f32::consts::FRAC_PI_2,
+            pitch: 0.0,
+            roll: 0.0,
+            scale: 800.0,
+            ortho_blend: 1.0,
+            upright: true,
+            ..Camera::default()
+        }
     }
 
     #[test]

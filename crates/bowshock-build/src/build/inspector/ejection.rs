@@ -11,7 +11,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bowshock_model::{
-    ChargeRole, ChargeSetup, JointFit, PartId, PartKind, Packing, PinKind, Rocket, SizeBy, TestShot, Vent, CHARGE_LENGTH, HIGH_ALTITUDE, MAX_PINS, MAX_TESTS,
+    ChargeRole, ChargeSetup, JointFit, Packing, PartId, PartKind, PinKind, Rocket, SizeBy, TestShot, Vent, CHARGE_LENGTH, HIGH_ALTITUDE, MAX_PINS, MAX_TESTS,
     MIN_MARGIN, PIN_SAFETY, VENT_MAX_COUNT,
 };
 use bowshock_sim::joint_load::LoadCause;
@@ -350,9 +350,8 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         ChargeRole::Primary => format!("{} at {}", grams(e.recommended, system), units::with_unit_scaled(e.sized_pressure, Quantity::Pressure, system, 1)),
         ChargeRole::Backup => format!("{} (backup rule)", grams(e.recommended, system)),
     };
-    let use_it = (setup.charge.is_some_and(|c| (c - e.recommended).abs() > 1e-9)).then(|| {
-        button("Use", Weight::Ghost).small().tooltip("Back to the calculator's charge").on_press(edit(ChargeEdit::Charge(None))).into()
-    });
+    let use_it = (setup.charge.is_some_and(|c| (c - e.recommended).abs() > 1e-9))
+        .then(|| button("Use", Weight::Ghost).small().tooltip("Back to the calculator's charge").on_press(edit(ChargeEdit::Charge(None))).into());
     rows.push(value_row("Recommended", recommended, use_it));
 
     let (severity, words) = if e.pins == 0 {
@@ -371,10 +370,7 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         row![text(force).font(MONO).size(12.5).style(theme::ink), Element::from(chip(severity, words))].spacing(SPACE_2).align_y(iced::Center).boxed(),
     ));
     if !e.breaks() && e.pins > 0 {
-        rows.push(text_row(
-            "To break them",
-            format!("{} for ×{:.1} margin", grams(e.mass_for_pins(e.pins), system), e.sized_margin.max(MIN_MARGIN)),
-        ));
+        rows.push(text_row("To break them", format!("{} for ×{:.1} margin", grams(e.mass_for_pins(e.pins), system), e.sized_margin.max(MIN_MARGIN))));
     }
 
     rows.extend(vent_inline(p, e.compartment.part, e.joint.between.1, e.fit, e.leak_area));
@@ -465,10 +461,7 @@ fn flight_rows<'a>(p: &Params<'a>, e: &bowshock_model::Ejection) -> Vec<Element<
         rows.push(labeled("Pins needed", Element::from(chip(severity, label))));
         rows.push(muted(note));
         if !check.breaks_recommended {
-            rows.push(text_row(
-                "Charge",
-                format!("breaks only {} pins: {} needed for those", e.max_pins(), grams(check.mass_to_break, system)),
-            ));
+            rows.push(text_row("Charge", format!("breaks only {} pins: {} needed for those", e.max_pins(), grams(check.mass_to_break, system))));
         }
         if report.altitude > HIGH_ALTITUDE {
             rows.push(muted(format!(
@@ -493,11 +486,8 @@ pub fn pins_needed(e: &bowshock_model::Ejection, check: &bowshock_model::PinChec
         return (Severity::Ok, "none".to_string(), note);
     }
     let few = check.recommended.saturating_sub(e.pins).max(1);
-    let (severity, label) = if check.holds {
-        (Severity::Ok, "pins hold".to_string())
-    } else {
-        (Severity::Warn, format!("{few} pin{} too few", if few > 1 { "s" } else { "" }))
-    };
+    let (severity, label) =
+        if check.holds { (Severity::Ok, "pins hold".to_string()) } else { (Severity::Warn, format!("{few} pin{} too few", if few > 1 { "s" } else { "" })) };
     let note = format!(
         "{} × {} (lower bound) / {} (upper), with {friction} of friction",
         check.recommended,
@@ -652,8 +642,7 @@ pub fn vent_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
                 move |v, live| Message::Vent(id, VentEdit::Diameter(Some(v)), live),
                 Some(edit(VentEdit::Diameter(None))),
             ));
-            let (severity, words) =
-                if report.vented { (Severity::Ok, "vented") } else { (Severity::Warn, "undersized: counts as sealed") };
+            let (severity, words) = if report.vented { (Severity::Ok, "vented") } else { (Severity::Warn, "undersized: counts as sealed") };
             rows.push(labeled("Bay", Element::from(chip(severity, words))));
             if !report.vented {
                 rows.push(suggestion(short_rule(&report, system), rule, id, report));

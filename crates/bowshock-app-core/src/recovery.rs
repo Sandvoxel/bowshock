@@ -476,7 +476,8 @@ mod tests {
 
     /// The files of `dir` with this extension, by name.
     fn files(dir: &Path, extension: &str) -> Vec<PathBuf> {
-        let mut found: Vec<PathBuf> = fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == extension)).collect();
+        let mut found: Vec<PathBuf> =
+            fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == extension)).collect();
         found.sort();
         found
     }

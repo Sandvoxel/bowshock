@@ -522,7 +522,11 @@ impl View {
         let instance = ctx.drag.instance.is_some();
         let carried = ctx.drag.axial.as_ref().filter(|_| !instance).and_then(|d| Some(Carried { origin: d.origin.as_ref()?, base: ctx.doc.drag_base() }));
         let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| {
-            if d.name == items::BAY_NAME { bay_origin(&d.kind) } else { bowshock_app_core::render::held::bin_origin(&d.kind) }
+            if d.name == items::BAY_NAME {
+                bay_origin(&d.kind)
+            } else {
+                bowshock_app_core::render::held::bin_origin(&d.kind)
+            }
         });
         let free = free.as_ref().and_then(|key| self.free_marks(ctx, key, bin_origin.as_ref()));
         // An assembly instance over a target, and an avionics bay from the bin over a node (the band and its bay coupler, or the bay

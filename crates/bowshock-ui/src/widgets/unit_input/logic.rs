@@ -88,7 +88,11 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         let with_badge = chrome + VALUE_MIN + if m.badge_w > 0.0 { m.badge_w + 6.0 } else { 0.0 };
         let label_w = if self.label_width > 0.0 {
             let room = bounds.width - with_badge - SPACE_2;
-            if room >= MIN_LABEL_W { room.min(self.label_width) } else { 0.0 }
+            if room >= MIN_LABEL_W {
+                room.min(self.label_width)
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
@@ -98,7 +102,8 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         // The `ƒ` of a formula sits before the value (kit: UnitInput, States); every other badge sits before the unit.
         let by = field.y + (CONTROL_H - BADGE_H) / 2.0;
         let formula = leading.then_some(Rectangle { x: field.x + GRIP_W, y: by, width: BADGE_H, height: BADGE_H });
-        let badge = (m.badge_w > 0.0 && field.width >= with_badge).then_some(Rectangle { x: unit.x - 4.0 - m.badge_w, y: by, width: m.badge_w, height: BADGE_H });
+        let badge =
+            (m.badge_w > 0.0 && field.width >= with_badge).then_some(Rectangle { x: unit.x - 4.0 - m.badge_w, y: by, width: m.badge_w, height: BADGE_H });
         let right = badge.map_or(unit.x, |b| b.x) - 2.0;
         let grip = Rectangle { x: field.x, y: field.y, width: GRIP_W, height: CONTROL_H };
         let left = field.x + GRIP_W + if leading { BADGE_H + 2.0 } else { 0.0 };

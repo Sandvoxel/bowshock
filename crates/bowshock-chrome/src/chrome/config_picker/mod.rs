@@ -45,9 +45,9 @@ use bowshock_sim::from_model;
 use iced::{keyboard, Task, Theme};
 
 use super::Message as ChromeMessage;
+use bowshock_app_core::flight::{launch_of, Spec};
 use bowshock_app_core::physics::MotorOrigin;
 use bowshock_app_core::{self as app, Action, Ctx};
-use bowshock_app_core::flight::{launch_of, Spec};
 use bowshock_ui::tokens::Tokens;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};
@@ -537,7 +537,13 @@ impl Picker {
 
     /// The Y of the top of the table row of listed motor `position`, px.
     fn y_of(&self, position: usize) -> f32 {
-        let headings = if self.n_recent == 0 { 0.0 } else if position < self.n_recent { HEAD_H } else { 2.0 * HEAD_H };
+        let headings = if self.n_recent == 0 {
+            0.0
+        } else if position < self.n_recent {
+            HEAD_H
+        } else {
+            2.0 * HEAD_H
+        };
         headings + position as f32 * ROW_H
     }
 
@@ -727,7 +733,13 @@ impl Picker {
         self.quick.start(missing.iter().map(|(k, _)| k.clone()));
         for chunk in missing.chunks(QUICK_BATCH) {
             let jobs = chunk.iter().map(|(key, m)| quick::Job { key: key.clone(), motor: motors.motors[*m].clone() }).collect();
-            self.effects.push(Effect::Quick(Box::new(quick::Batch { rocket: rocket.clone(), mount: mount.id, others: others.clone(), launch: launch.clone(), jobs })));
+            self.effects.push(Effect::Quick(Box::new(quick::Batch {
+                rocket: rocket.clone(),
+                mount: mount.id,
+                others: others.clone(),
+                launch: launch.clone(),
+                jobs,
+            })));
         }
     }
 
@@ -1139,7 +1151,10 @@ pub fn download(motor: Box<RemoteMotor>, api_base: Option<String>) -> Task<Actio
 /// Flies `batch` on a worker thread: answers [`Message::Quick`].
 pub fn quick_task(batch: Box<quick::Batch>) -> Task<Action<ChromeMessage>> {
     let keys = batch.keys();
-    app::worker::perform(move || quick::fly(*batch), move |result| to_chrome(Message::Quick(result.unwrap_or_else(|| keys.into_iter().map(|k| (k, None)).collect()))))
+    app::worker::perform(
+        move || quick::fly(*batch),
+        move |result| to_chrome(Message::Quick(result.unwrap_or_else(|| keys.into_iter().map(|k| (k, None)).collect()))),
+    )
 }
 
 /// Puts the keyboard in the search field.

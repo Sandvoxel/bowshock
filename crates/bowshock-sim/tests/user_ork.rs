@@ -37,7 +37,13 @@ fn print_the_plan_and_flight_of_an_ork() {
     }
     println!("== Stages");
     for s in r.stages() {
-        println!("  {} {:.3}..{:.3} sep {:?}", s.name, s.fore_station, s.aft_station, s.separation.map(|x| (name(&r, x.joint_between.0), name(&r, x.joint_between.1))));
+        println!(
+            "  {} {:.3}..{:.3} sep {:?}",
+            s.name,
+            s.fore_station,
+            s.aft_station,
+            s.separation.map(|x| (name(&r, x.joint_between.0), name(&r, x.joint_between.1)))
+        );
     }
     let plan = r.recovery_plan();
     println!("== Sections");
@@ -46,7 +52,8 @@ fn print_the_plan_and_flight_of_an_ork() {
     }
     println!("== Joints");
     for j in &plan.joints {
-        let cords: Vec<String> = j.cords.iter().map(|c| format!("{} in {}", name(&r, *c), r.internal(*c).map_or_else(String::new, |p| name(&r, p.parent)))).collect();
+        let cords: Vec<String> =
+            j.cords.iter().map(|c| format!("{} in {}", name(&r, *c), r.internal(*c).map_or_else(String::new, |p| name(&r, p.parent)))).collect();
         println!(
             "  {} | {} opened by {:?} cords {cords:?} tethered {} sections {}/{}",
             name(&r, j.joint.between.0),
@@ -69,7 +76,10 @@ fn print_the_plan_and_flight_of_an_ork() {
     // A 5 m/s wind from the north, so the pieces land apart.
     let input = sim_input(&r, &db, Phase::Full, Launch { wind_speed: 5.0, ..Launch::default() }).expect("sim input");
     let result = simulate(&input);
-    println!("== Flight: {} lands {:.0} m at {:.0} deg, t {:.1} s, rates {:?}", result.summary.body, result.summary.landing.0, result.summary.landing.1, result.summary.flight_time, result.summary.descent_rates);
+    println!(
+        "== Flight: {} lands {:.0} m at {:.0} deg, t {:.1} s, rates {:?}",
+        result.summary.body, result.summary.landing.0, result.summary.landing.1, result.summary.flight_time, result.summary.descent_rates
+    );
     for e in &result.trajectory.events {
         println!("  {:7.2} s {:7.1} m {:?} {:?}", e.t, e.altitude, e.kind, e.stage);
     }

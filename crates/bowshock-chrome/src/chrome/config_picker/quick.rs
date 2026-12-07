@@ -97,7 +97,8 @@ pub fn fly(batch: Batch) -> Vec<(Key, Option<Quick>)> {
     jobs.into_iter()
         .map(|Job { key, motor }| {
             let mut flown = rocket.clone();
-            let placed = flown.set_motor(config, mount, Some(from_model::motor_ref(&motor))).is_ok() && flown.set_motor_delay(config, mount, f64::INFINITY).is_ok();
+            let placed =
+                flown.set_motor(config, mount, Some(from_model::motor_ref(&motor))).is_ok() && flown.set_motor_delay(config, mount, f64::INFINITY).is_ok();
             let quick = placed
                 .then(|| {
                     let mut db = others.clone();

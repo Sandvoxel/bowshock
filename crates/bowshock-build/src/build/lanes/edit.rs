@@ -2,8 +2,8 @@
 //! part would land on, snapping to faces, and adding a part at a station. Pure functions on [`Rocket`], applied by the lanes'
 //! `update` through `ctx.doc` (so they undo like every other edit), and unit-tested here.
 
-use bowshock_model::{Dim, InternalKind, PartId, PartKind, RadialKind, Rocket};
 use crate::build::parts_bin::items::end_landing;
+use bowshock_model::{Dim, InternalKind, PartId, PartKind, RadialKind, Rocket};
 
 /// Shortest length a drag may give a part, metres.
 pub const MIN_EXTENT: f64 = 0.002;
@@ -191,7 +191,8 @@ pub fn snap_span(start: f64, extent: f64, flush: &[f64], faces: &[f64], toleranc
 /// Snaps one dragged edge at `station` to the nearest of `faces` within `tolerance`; a face of `flush` within `tolerance` wins
 /// over any other.
 pub fn snap_edge(station: f64, flush: &[f64], faces: &[f64], tolerance: f64) -> f64 {
-    let nearest = |faces: &[f64]| faces.iter().copied().filter(|f| (f - station).abs() <= tolerance).min_by(|a, b| (a - station).abs().total_cmp(&(b - station).abs()));
+    let nearest =
+        |faces: &[f64]| faces.iter().copied().filter(|f| (f - station).abs() <= tolerance).min_by(|a, b| (a - station).abs().total_cmp(&(b - station).abs()));
     nearest(flush).or_else(|| nearest(faces)).unwrap_or(station)
 }
 
@@ -237,8 +238,8 @@ pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::{Bulkhead, Hole};
     use bowshock_model::NoseShape;
+    use bowshock_model::{Bulkhead, Hole};
 
     /// A 0.2 m nose, a 0.5 m tube and a 0.3 m tube (stations 0 / 0.2 / 0.7 / 1.0).
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
@@ -313,9 +314,8 @@ mod tests {
     #[test]
     fn resizing_an_internal_part_keeps_it_in_its_tube_and_either_end_works() {
         let (mut r, _, a, _) = rocket();
-        let id = r
-            .attach_internal(a, 0.1, InternalKind::MassComponent { mass: 0.1, length: 0.1, diameter: None, role: bowshock_model::MassRole::Ballast })
-            .unwrap();
+        let id =
+            r.attach_internal(a, 0.1, InternalKind::MassComponent { mass: 0.1, length: 0.1, diameter: None, role: bowshock_model::MassRole::Ballast }).unwrap();
         // Aft end out past the tube's end stops at the wall (station 0.7).
         assert!(resize_part(&mut r, id, End::Aft, 5.0));
         assert!((r.part_span(id).unwrap().1 - 0.7).abs() < 1e-9 && (r.part_station(id).unwrap() - 0.3).abs() < 1e-9);
@@ -379,7 +379,9 @@ mod tests {
     #[test]
     fn a_motor_mount_snaps_flush_with_the_tube_ends_before_any_other_face() {
         let (mut r, _, a, _) = rocket();
-        let mount = r.attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+        let mount = r
+            .attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 })
+            .unwrap();
         let ring = r.attach_internal(a, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         assert_eq!(flush_ends(&r, mount), vec![0.2, 0.7]);
         assert!(flush_ends(&r, ring).is_empty());

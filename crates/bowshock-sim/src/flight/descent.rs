@@ -19,8 +19,8 @@
 use super::branch::push;
 use super::run::{pointing, tilt};
 use super::{
-    clearance, steady, touchdown, Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Fidelity, Launch, Mode, Raw, SimInput,
-    Slope,
+    clearance, steady, touchdown, Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Fidelity, Launch, Mode, Raw,
+    SimInput, Slope,
 };
 use super::{State, Trajectory, Tweaks, HANGING_CD};
 use crate::aero::Aero;

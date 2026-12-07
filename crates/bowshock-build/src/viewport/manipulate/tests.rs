@@ -1,11 +1,11 @@
-use bowshock_model::Bulkhead;
 use super::super::handles::{self, Context};
 use super::super::markers::{self, BalanceMarks};
 use super::super::pick::{self, Pick};
 use super::super::{Camera, InsideView, Message};
 use super::{visible, Drag, Edit, Hand, Hover, Live, Overlay, State, Visible};
-use bowshock_ui::units::UnitSystem;
+use bowshock_model::Bulkhead;
 use bowshock_model::{Dim, PartId, Rocket};
+use bowshock_ui::units::UnitSystem;
 use glam::Vec3;
 use iced::widget::canvas::Event;
 use iced::{keyboard, mouse, Point, Rectangle, Size, Vector};
@@ -190,7 +190,12 @@ mod edit_tests {
         };
         let i = r.index_of(tube).unwrap();
         let bounds = pick::screen_bounds(&side(), SIZE, r.stations()[i], &r.parts()[i].kind);
-        let v = visible(&Context { rocket: &r, camera: &side(), size: SIZE, instance: 0, bounds, cube: false, avoid: Vec::new() }, mount, false, InsideView::Cutaway);
+        let v = visible(
+            &Context { rocket: &r, camera: &side(), size: SIZE, instance: 0, bounds, cube: false, avoid: Vec::new() },
+            mount,
+            false,
+            InsideView::Cutaway,
+        );
         let h = v.placed.iter().find(|p| p.spec.dim == Dim::Position).copied().unwrap();
         let mut drag = Drag {
             id: mount,
@@ -206,10 +211,14 @@ mod edit_tests {
         // The first target is the tube's own end. 83 px at 800 px/m moves it 104 mm: 0.2038, 3.8 mm (3 px) off the aft-flush place
         // 0.2 (the ring's aft face, 0.203, is 1 px away).
         assert_eq!(drag.targets[0].priority, 0);
-        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, 83.0), keyboard::Modifiers::SHIFT) else { panic!("a position edit") };
+        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, 83.0), keyboard::Modifiers::SHIFT) else {
+            panic!("a position edit")
+        };
         assert!((value - 0.2).abs() < 1e-9, "{value}");
         // The fore end: back to 0 from 4 px short of it.
-        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, -77.0), keyboard::Modifiers::SHIFT) else { panic!("a position edit") };
+        let Some(Edit::Dim(_, Dim::Position, value)) = o.drag_to(&mut drag, h.at + Vector::new(0.0, -77.0), keyboard::Modifiers::SHIFT) else {
+            panic!("a position edit")
+        };
         assert!(value.abs() < 1e-9, "{value}");
     }
 }

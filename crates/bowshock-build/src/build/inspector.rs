@@ -1060,8 +1060,9 @@ impl State {
         let name: Element<'a, Message> = match &self.renaming {
             Some((Selection::Part(p), buffer)) if *p == id => self.rename_field(buffer),
             _ => {
-                let mut cells: Vec<Element<'a, Message>> =
-                    vec![rename_title(text(rocket.part_label(id).unwrap_or_default()).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed())];
+                let mut cells: Vec<Element<'a, Message>> = vec![rename_title(
+                    text(rocket.part_label(id).unwrap_or_default()).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed(),
+                )];
                 if let Some(r) = rocket.radial(id).filter(|r| r.count > 1 && !r.kind.is_pod()) {
                     // A group that lost a copy names the letters it has left (`Fin set ×2 · A, C`); else the copy on show.
                     let left = crate::build::lanes::remaining_copies(r);

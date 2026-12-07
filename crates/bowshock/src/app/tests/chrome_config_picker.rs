@@ -458,7 +458,9 @@ fn base_configuration(app: &mut App) -> (u64, PartId, PartId, [usize; 3]) {
     let second = app
         .ctx_mut()
         .doc
-        .edit("Second mount", |r| r.attach_internal(tube, 0.5, InternalKind::InnerTube { outer_diameter: 0.040, thickness: 0.001, length: 0.34, motor_mount: true, overhang: 0.0 }))
+        .edit("Second mount", |r| {
+            r.attach_internal(tube, 0.5, InternalKind::InnerTube { outer_diameter: 0.040, thickness: 0.001, length: 0.34, motor_mount: true, overhang: 0.0 })
+        })
         .unwrap();
     app.sync();
     let ctx = app.ctx_mut();

@@ -12,9 +12,9 @@ use bowshock_sim::from_model::{find_motor, motor_ref};
 use iced::Task;
 
 use super::dialogs;
-use bowshock_build::build::BuildCtx;
 use super::document::{AssemblyDoc, EXTENSION};
 use crate::app::{library, Ctx, Message, Mode, Pending};
+use bowshock_build::build::BuildCtx;
 
 /// The built-in example, a 38 mm high-power rocket (the kit's `hpr_l1_cert`). `tests::example_is_current` keeps it loadable and
 /// in step with the model.
@@ -476,8 +476,8 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::Bulkhead;
     use bowshock_build::drag::Drags;
+    use bowshock_model::Bulkhead;
 
     /// Opening an `.ork` imports it as a new untitled document and says so in the status strip.
     #[test]
@@ -652,7 +652,8 @@ mod tests {
         let mut r = Rocket::default();
         let tube = r.insert(0, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
         let mount = |r: &mut Rocket, at: f64| {
-            r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.1, motor_mount: true, overhang: 0.0 }).unwrap()
+            r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.1, motor_mount: true, overhang: 0.0 })
+                .unwrap()
         };
         let (a, b) = (mount(&mut r, 0.1), mount(&mut r, 0.3));
         let id = r.active_config_id();

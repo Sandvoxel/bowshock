@@ -7,8 +7,8 @@
 //! past either end, see `Rocket::internal_offset`); a body part whose bore the part does not
 //! fit refuses it ([`Landing::fits`] is false) and the part stays where it last was.
 
-use bowshock_model::{InternalKind, PartId, Rocket};
 use crate::build::parts_bin::items::end_landing;
+use bowshock_model::{InternalKind, PartId, Rocket};
 
 /// An internal part being carried by a press on it.
 #[derive(Debug, Clone)]
@@ -61,7 +61,8 @@ impl Carry {
     /// goes there, before anything else; otherwise a coupler near one of its snap points in that tube (straddling either end 50/50,
     /// or centred on it) goes there. Anything else is left as it is.
     pub fn snap_shift(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
-        let nearest = |snaps: Vec<f64>| snaps.into_iter().map(|s| (s, (s - landing.offset).abs())).filter(|(_, d)| *d <= tolerance).min_by(|a, b| a.1.total_cmp(&b.1));
+        let nearest =
+            |snaps: Vec<f64>| snaps.into_iter().map(|s| (s, (s - landing.offset).abs())).filter(|(_, d)| *d <= tolerance).min_by(|a, b| a.1.total_cmp(&b.1));
         let best = nearest(rocket.mount_flush(landing.parent, &self.kind))
             .or_else(|| nearest(rocket.coupler_snaps(landing.parent, &self.kind)))
             .or_else(|| nearest(rocket.cup_snaps(landing.parent, &self.kind)));

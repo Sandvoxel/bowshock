@@ -220,7 +220,11 @@ impl shader::Pipeline for Pipeline {
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: NonZeroU64::new(INSTANCE_SIZE) },
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: NonZeroU64::new(INSTANCE_SIZE),
+                },
                 count: None,
             }],
         });
@@ -275,11 +279,10 @@ impl shader::Pipeline for Pipeline {
 
         // The environment's and the dynamic geometry's entry points share the body shader's uniforms.
         let body_source = [include_str!("body.wgsl"), include_str!("environment.wgsl"), include_str!("dynamic.wgsl")].concat();
-        let body_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("viewport.body"), source: wgpu::ShaderSource::Wgsl(body_source.into()) });
-        let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("viewport.blit"),
-            source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()),
-        });
+        let body_shader =
+            device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("viewport.body"), source: wgpu::ShaderSource::Wgsl(body_source.into()) });
+        let blit_shader =
+            device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("viewport.blit"), source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
 
         let body_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("viewport.body_layout"),
@@ -432,7 +435,12 @@ impl shader::Pipeline for Pipeline {
                 })],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, front_face: wgpu::FrontFace::Ccw, cull_mode: None, ..Default::default() },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                ..Default::default()
+            },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(true),

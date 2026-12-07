@@ -10,9 +10,9 @@ use iced::widget::{button, column, container, row, text, text_input, Space};
 use iced::{Center, Element, Fill, Length, Widget};
 
 use super::{default_filter, Message, Picker, SEARCH_ID};
-use bowshock_ui::ui::label;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui::label;
 use bowshock_ui::widgets::field::{checkbox, select};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
@@ -91,7 +91,11 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
 
     let narrowed = p.filter != default_filter() || p.any_size;
     let clear: Element<'a, Message> = if narrowed {
-        button(text("Clear filters").size(TEXT_LABEL).style(theme::colored(|t| t.accent))).padding([2.0, 0.0]).style(theme::ghost).on_press(Message::ClearFilters).boxed()
+        button(text("Clear filters").size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
+            .padding([2.0, 0.0])
+            .style(theme::ghost)
+            .on_press(Message::ClearFilters)
+            .boxed()
     } else {
         Space::new().boxed()
     };

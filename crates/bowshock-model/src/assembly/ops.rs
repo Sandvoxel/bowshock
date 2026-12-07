@@ -262,7 +262,14 @@ impl Rocket {
         // A formula of a member that refers outside is frozen: the field keeps its value, the formula goes.
         self.formulas.retain(|f| !real.contains(&f.target.part) || f.expr.refs().iter().all(|r| real.contains(&r.part)));
         let identity = AssemblyId::random();
-        self.assemblies.push(AssemblyDef { identity: identity.clone(), version: 1, name: name.to_string(), fragment, vendor: None, description: String::new() });
+        self.assemblies.push(AssemblyDef {
+            identity: identity.clone(),
+            version: 1,
+            name: name.to_string(),
+            fragment,
+            vendor: None,
+            description: String::new(),
+        });
         let id = self.fresh_id();
         self.instances.push(AssemblyInstance { id, assembly: identity, version: 1, members });
         Ok(id)

@@ -1,9 +1,9 @@
 use super::super::handles::{self, Placed};
 use super::{CHEVRON, CHEVRON_GAP, CIRCLE, GLYPH_EM, SQUARE};
-pub(super) use bowshock_ui::widgets::marks::brackets;
 use bowshock_model::Dim;
 use bowshock_ui::theme::MONO;
 use bowshock_ui::tokens::{Tokens, TEXT_LABEL};
+pub(super) use bowshock_ui::widgets::marks::brackets;
 use iced::widget::canvas::{Frame, LineCap, LineDash, LineJoin, Path, Stroke, Text};
 use iced::{alignment, Color, Point, Rectangle, Size, Vector};
 
@@ -14,7 +14,6 @@ pub(super) fn bounds(points: &[Point]) -> Rectangle {
     }
     Rectangle::new(min, Size::new(max.x - min.x, max.y - min.y))
 }
-
 
 pub(super) fn text(frame: &mut Frame, content: impl Into<String>, at: Point, color: Color, size: f32, ax: alignment::Horizontal, ay: alignment::Vertical) {
     frame.fill_text(Text { content: content.into(), position: at, color, size: size.into(), font: MONO, align_x: ax.into(), align_y: ay, ..Text::default() });
