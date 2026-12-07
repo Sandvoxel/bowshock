@@ -166,9 +166,11 @@ pub enum Edit {
     Longitude(Option<f64>),
     /// A start in the air, `None` for a pad launch.
     AirStart(Option<bowshock_model::AirStart>),
-    /// Built-in launch site `i` of [`sites::sites`]: its altitude and location, and the standard temperature there when the
-    /// temperature is still the standard sea-level one.
-    Site(usize),
+    /// A launch site: its altitude and location, the copy of it the conditions keep (see [`bowshock_model::Conditions::site`])
+    /// and the standard temperature there when the temperature is still the standard sea-level one.
+    Site(bowshock_model::SiteCopy),
+    /// Keeps the copy of the site the flight is at, without moving it: for the flights at the copy's place, the rest are left alone.
+    Named(bowshock_model::SiteCopy),
     /// A forecast wind: the ground wind, the levels above it and, when asked for, the forecast temperature (K).
     Forecast { speed: f64, from: f64, levels: Vec<bowshock_model::WindLevel>, temperature: Option<f64> },
 }
@@ -190,14 +192,14 @@ impl Edit {
             Edit::WindLevels(_) => "wind profile",
             Edit::Latitude(_) | Edit::Longitude(_) => "launch location",
             Edit::AirStart(_) => "air start",
-            Edit::Site(_) => "launch site",
+            Edit::Site(_) | Edit::Named(_) => "launch site",
             Edit::Forecast { .. } => "forecast wind",
         }
     }
 
     /// Whether a single flight's undo step names the edit (`Set wind profile`) instead of the generic `Edit flight`.
     fn named(&self) -> bool {
-        matches!(self, Edit::WindLevels(_) | Edit::Latitude(_) | Edit::Longitude(_) | Edit::AirStart(_) | Edit::Site(_) | Edit::Forecast { .. })
+        matches!(self, Edit::WindLevels(_) | Edit::Latitude(_) | Edit::Longitude(_) | Edit::AirStart(_) | Edit::Site(_) | Edit::Named(_) | Edit::Forecast { .. })
     }
 
     /// The undo step of a single flight's edit that [`Edit::named`] names.
@@ -207,6 +209,28 @@ impl Edit {
             other => format!("Set {}", other.label()),
         }
     }
+}
+
+/// A choice in the Site picker.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SitePick {
+    /// Built-in site `i` of [`sites::sites`].
+    BuiltIn(usize),
+    /// The user's site `i` (see [`bowshock_app_core::user_sites::UserSites::sites`]).
+    User(usize),
+    /// A site only the rocket carries.
+    Rocket(bowshock_model::SiteCopy),
+}
+
+/// The Site picker's name prompt: a place being saved to the user's sites.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveSite {
+    /// The name typed.
+    pub name: String,
+    /// The place to save (its name is replaced by `name`).
+    pub place: bowshock_model::SiteCopy,
+    /// Why the last attempt was refused.
+    pub error: Option<String>,
 }
 
 /// An edit of the plots' layout: the presets row, the panel chrome and the source picker all send these.
@@ -302,8 +326,26 @@ pub enum Message {
     SiteMenu(bool),
     /// The Site picker's search text.
     SiteQuery(String),
-    /// Choose built-in site `i` in the Site picker: closes it and applies [`Edit::Site`].
-    PickSite(usize),
+    /// Choose a site in the Site picker: closes it and applies [`Edit::Site`].
+    PickSite(SitePick),
+    /// `Save as site…` (a custom place) or `Save to my sites` (a site only the rocket has): ask for the name of the place.
+    SaveSiteOpen(bowshock_model::SiteCopy),
+    /// Text typed in the name prompt.
+    SaveSiteName(String),
+    /// Save the place under the name typed (Enter or `Save`).
+    SaveSiteCommit,
+    /// Close the name prompt.
+    SaveSiteCancel,
+    /// Rename the user's site `i`: opens the row's name field.
+    SiteRename(usize),
+    /// Text typed in a site row's name field.
+    SiteRenameInput(String),
+    /// Rename the site to the name typed (Enter).
+    SiteRenameCommit,
+    /// Close a site row's name field.
+    SiteRenameCancel,
+    /// Delete the user's site `i`.
+    SiteDelete(usize),
     /// Open the fields of wind level `i` (`None` closes them).
     WindLevel(Option<usize>),
     /// Text typed in the latitude (`false`) or longitude (`true`) field.
@@ -421,6 +463,12 @@ pub struct State {
     wind_open: bool,
     /// The Site picker's search text while the picker is open.
     site_menu: Option<String>,
+    /// The user's site being renamed in the Site picker (index, text typed).
+    site_rename: Option<(usize, String)>,
+    /// The Site picker's note about the last refused rename or delete.
+    site_notice: Option<String>,
+    /// The name prompt of `Save as site…`.
+    site_save: Option<SaveSite>,
     /// The wind level whose fields are open in the table.
     wind_level: Option<usize>,
     /// The text of the latitude and longitude fields: the flights' location, or what is being typed in
@@ -489,6 +537,9 @@ impl State {
             units: UnitSystem::default(),
             wind_open: false,
             site_menu: None,
+            site_rename: None,
+            site_notice: None,
+            site_save: None,
             wind_level: None,
             coord_text: [String::new(), String::new()],
             coord_editing: None,
@@ -1141,7 +1192,11 @@ impl State {
             Message::WindTable(open) => self.wind_open = open,
             Message::SiteMenu(open) => {
                 self.site_menu = open.then(String::new);
+                self.site_rename = None;
+                self.site_notice = None;
                 if open {
+                    // A hand edit of the file shows up the next time the picker opens.
+                    ctx.user_sites.reload();
                     return iced::widget::operation::focus(left::SITE_SEARCH_ID);
                 }
             }
@@ -1150,9 +1205,72 @@ impl State {
                     *q = query;
                 }
             }
-            Message::PickSite(i) => {
+            Message::PickSite(pick) => {
                 self.site_menu = None;
-                return self.update(Message::Edit(Edit::Site(i)), ctx);
+                self.site_rename = None;
+                let copy = match pick {
+                    SitePick::BuiltIn(i) => sites::sites().get(i).map(sites::LaunchSite::copy),
+                    SitePick::User(i) => ctx.user_sites.sites().get(i).map(bowshock_app_core::user_sites::UserSite::copy),
+                    SitePick::Rocket(copy) => Some(copy),
+                };
+                if let Some(copy) = copy {
+                    return self.update(Message::Edit(Edit::Site(copy)), ctx);
+                }
+            }
+            Message::SaveSiteOpen(place) => {
+                // A site the rocket carries is saved under its own name at once; only a refusal (the name is taken) asks again.
+                let named = !place.name.is_empty();
+                self.site_save = Some(SaveSite { name: place.name.clone(), place, error: None });
+                if named {
+                    return self.update(Message::SaveSiteCommit, ctx);
+                }
+                return iced::widget::operation::focus(left::SITE_SAVE_ID);
+            }
+            Message::SaveSiteName(name) => {
+                if let Some(save) = &mut self.site_save {
+                    save.name = name;
+                    save.error = None;
+                }
+            }
+            Message::SaveSiteCancel => self.site_save = None,
+            Message::SaveSiteCommit => {
+                let Some(save) = self.site_save.take() else { return Task::none() };
+                let site = bowshock_app_core::user_sites::UserSite { name: save.name.clone(), ..bowshock_app_core::user_sites::UserSite::from_copy(&save.place) };
+                match ctx.user_sites.add(site) {
+                    Ok(()) => {
+                        let saved = ctx.user_sites.sites().iter().find(|s| s.name == save.name.trim());
+                        if let Some(copy) = saved.map(bowshock_app_core::user_sites::UserSite::copy) {
+                            return self.update(Message::Edit(Edit::Named(copy)), ctx);
+                        }
+                    }
+                    Err(e) => self.site_save = Some(SaveSite { error: Some(e.to_string()), ..save }),
+                }
+            }
+            Message::SiteRename(i) => {
+                self.site_notice = None;
+                self.site_rename = ctx.user_sites.sites().get(i).map(|s| (i, s.name.clone()));
+                return iced::widget::operation::focus(left::SITE_RENAME_ID);
+            }
+            Message::SiteRenameInput(text) => {
+                if let Some((_, buffer)) = &mut self.site_rename {
+                    *buffer = text;
+                }
+            }
+            Message::SiteRenameCancel => self.site_rename = None,
+            Message::SiteRenameCommit => {
+                if let Some((i, name)) = self.site_rename.take() {
+                    match ctx.user_sites.rename(i, &name) {
+                        Ok(()) => self.site_notice = None,
+                        Err(e) => {
+                            self.site_notice = Some(e.to_string());
+                            self.site_rename = Some((i, name));
+                        }
+                    }
+                }
+            }
+            Message::SiteDelete(i) => {
+                self.site_rename = None;
+                self.site_notice = ctx.user_sites.remove(i).err().map(|e| e.to_string());
             }
             Message::WindLevel(i) => self.wind_level = i,
             Message::CoordInput(lon, text) => {
@@ -1387,6 +1505,7 @@ impl State {
     fn edit(&mut self, edit: Edit, ids: &[FlightId]) {
         for flight in self.flights.iter_mut().filter(|f| ids.contains(&f.id)) {
             let spec = &mut flight.spec;
+            let before = (spec.location, spec.site_altitude);
             match &edit {
                 Edit::RailLength(v) => spec.rail_length = v.max(0.05),
                 Edit::LaunchAngle(v) => spec.launch_angle = v.clamp(0.0, 70f64.to_radians()),
@@ -1414,13 +1533,17 @@ impl State {
                 Edit::AirStart(start) => {
                     spec.air_start = start.map(|a| bowshock_model::AirStart { altitude: a.altitude.clamp(0.0, 30_000.0), speed: a.speed.clamp(0.0, 2000.0) });
                 }
-                Edit::Site(i) => {
-                    if let Some(site) = sites::sites().get(*i) {
-                        spec.site_altitude = site.altitude;
-                        spec.location = Some(bowshock_model::Location { latitude: site.latitude, longitude: site.longitude });
-                        if (spec.temperature - 288.15).abs() < 1e-9 {
-                            spec.temperature = sites::isa_temperature(site.altitude);
-                        }
+                Edit::Site(site) => {
+                    spec.site_altitude = site.altitude;
+                    spec.location = Some(bowshock_model::Location { latitude: site.latitude, longitude: site.longitude });
+                    spec.site = Some(site.clone());
+                    if (spec.temperature - 288.15).abs() < 1e-9 {
+                        spec.temperature = sites::isa_temperature(site.altitude);
+                    }
+                }
+                Edit::Named(site) => {
+                    if sites::is_at(site, spec.location, spec.site_altitude) {
+                        spec.site = Some(site.clone());
                     }
                 }
                 Edit::Forecast { speed, from, levels, temperature } => {
@@ -1431,6 +1554,10 @@ impl State {
                         spec.temperature = t.clamp(220.0, 330.0);
                     }
                 }
+            }
+            // Typing another altitude or place leaves the named site: the copy would no longer say where the flight is.
+            if !matches!(edit, Edit::Site(_)) && (spec.location, spec.site_altitude) != before {
+                spec.site = None;
             }
         }
     }
@@ -1443,6 +1570,14 @@ impl State {
         }
         if self.renaming.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
             return Some(Message::CancelRename);
+        }
+        if matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
+            if self.site_rename.is_some() {
+                return Some(Message::SiteRenameCancel);
+            }
+            if self.site_save.is_some() {
+                return Some(Message::SaveSiteCancel);
+            }
         }
         // Cmd/Ctrl+A selects every flight (a focused text field takes the key first, so this is only reached from the list).
         if let keyboard::Key::Character(c) = key {

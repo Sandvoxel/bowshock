@@ -1,0 +1,23 @@
+# env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/site-in-rocket.bowshock BOWSHOCK_SITES_FILE=target/drive-fixtures/sites-none.toml
+# A rocket file carrying a launch site that is on no list (`Cousin's pasture`, fixtures/site-in-rocket.bowshock): the Site field names
+# it, the picker lists it under `In this rocket` and `Save to my sites` offers it for every rocket.
+#
+# Self-contained: the user sites live in `target/drive-fixtures/sites-none.toml`, which the last block empties again. If a run aborts
+# midway, `rm -f target/drive-fixtures/sites-none.toml`.
+#   BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/site-in-rocket.bowshock BOWSHOCK_SITES_FILE=target/drive-fixtures/sites-none.toml \
+#     target/debug/bowshock drive crates/bowshock/scripts/sites-in-rocket.drive out/sites-in-rocket
+viewport 1280x800
+
+click "Simulate"
+screenshot SitesInRocket-field.png
+# The picker lists the rocket's own site under `In this rocket` and marks it as the current one.
+click (189, 304)
+screenshot SitesInRocket-open.png
+# Close the picker (its field), save the site, and open it again: it is under `My sites` now and the group of the rocket is gone.
+click (189, 304)
+click "Save to my sites"
+click (189, 304)
+screenshot SitesInRocket-saved.png
+# Clean up: delete it (the cross in its row).
+click (264, 447)
+screenshot SitesInRocket-deleted.png
