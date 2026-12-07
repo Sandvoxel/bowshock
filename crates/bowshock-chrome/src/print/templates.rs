@@ -253,7 +253,7 @@ pub(super) fn piece_length(piece: &Piece) -> f64 {
 }
 
 /// What a solid of a bay or a bulkhead is called: "Fore plug", "Aft cap", "Rod", "U-bolt", "Eyebolt", "Ring" (the disc of a bulkhead
-/// with a hole) or "Bulkhead".
+/// with a hole), "Bulkhead" or "Cup sides".
 pub(super) fn piece_name(piece: &Piece) -> String {
     let side = match piece.side {
         Some(Face::Fore) => "Fore ",
@@ -264,6 +264,7 @@ pub(super) fn piece_name(piece: &Piece) -> String {
         PieceKind::Disc if piece.side.is_none() => if piece.inner > 0.0 { "ring" } else { "bulkhead" },
         PieceKind::Disc => "plug",
         PieceKind::Cap => "cap",
+        PieceKind::Wall => "cup sides",
         PieceKind::Rod => "rod",
         PieceKind::UBolt => "U-bolt",
         PieceKind::Eyebolt => "eyebolt",
@@ -274,8 +275,8 @@ pub(super) fn piece_name(piece: &Piece) -> String {
 }
 
 /// The templates of one avionics bay or bulkhead: for a bay's closed end the plug (at the bore) and, on a stepped end, the cap (at the
-/// outer diameter); for a bulkhead its disc (with the hole of a ring) and its cap. Each has the holes the rods and the hardware make
-/// through it. Rod holes stand at their circle and angle (0° at the right, counter-clockwise on the page); a U-bolt's two holes and an
+/// outer diameter); for a bulkhead its disc (with the hole of a ring, and for a cup a note of its sides) and its cap. Each has the holes
+/// the rods and the hardware make through it. Rod holes stand at their circle and angle (0° at the right, counter-clockwise on the page); a U-bolt's two holes and an
 /// eyebolt's one lie on the vertical through the bolt's axis, the centre of a solid disc or the middle of a ring's width (to the right).
 fn disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec<Drawing> {
     let bay = part.kind.bay().is_some();
@@ -313,6 +314,9 @@ fn disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec
             if bolt.axis_offset > 0.0 {
                 notes.push(format!("Bolt {} off the centre, in the middle of the ring", len(bolt.axis_offset, units)));
             }
+        }
+        if let Some(wall) = pieces.iter().find(|p| p.kind == PieceKind::Wall).filter(|_| disc.kind == PieceKind::Disc) {
+            notes.push(format!("One piece with its sides: Ø {} / Ø {} × {} deep", len(wall.diameter, units), len(wall.inner, units), len(piece_length(wall), units)));
         }
         let title = if disc.kind == PieceKind::Disc && !bay { name.clone() } else { format!("{name} · {}", piece_name(disc)) };
         let size = if disc.inner > 0.0 {
@@ -759,6 +763,24 @@ mod tests {
         let c = circles(&drawings[0]);
         assert_eq!(c.len(), 2);
         assert!((c[1].1 .0 - c[0].1 .0).abs() < 1e-6, "on the centre");
+    }
+
+    #[test]
+    fn a_cups_template_is_its_top_with_the_bolt_on_the_centre_and_a_note_of_its_sides() {
+        use bowshock_model::{Bulkhead, Face, Hardware};
+        let (mut rocket, coupler) = rocket_with_bay();
+        let tube = rocket.parent_of(coupler).unwrap();
+        rocket.remove_internal(coupler);
+        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
+        assert!(rocket.bulkhead_cup(id).is_some());
+        let drawings = ring_drawings(&rocket, UnitSystem::MM_G_S);
+        assert_eq!(drawings.len(), 1, "one piece: its top is the template");
+        let c = circles(&drawings[0]);
+        assert_eq!(c.len(), 2, "the disc and the eyebolt's hole: {c:?}");
+        assert!((c[1].1 .0 - c[0].1 .0).abs() < 1e-6 && (c[1].1 .1 - c[0].1 .1).abs() < 1e-6, "on the centre");
+        let texts: Vec<&str> = drawings[0].items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.as_str()) } else { None }).collect();
+        assert!(texts.iter().any(|t| t.contains("One piece with its sides") && t.contains("54")), "{texts:?}");
     }
 
     #[test]

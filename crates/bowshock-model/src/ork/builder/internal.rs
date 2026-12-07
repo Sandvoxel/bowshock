@@ -2,7 +2,7 @@ use roxmltree::Node;
 
 use super::super::xml::*;
 use super::super::{Builder, IgnitionSpec, MotorSpec, MountRec, Parent, RecoveryRec};
-use crate::bulkhead::{Bulkhead, Hole, Stepped};
+use crate::bulkhead::{Bulkhead, Cup, Hole, Stepped};
 use crate::config::MotorRef;
 use crate::internal::{DeployEvent, Deployment, InternalKind, InternalPart, MassRole};
 use crate::material::{MaterialId, MaterialKind};
@@ -162,8 +162,8 @@ impl<'w> Builder<'w> {
             d => d.and_then(Dim::value).map(|r| 2.0 * r),
         };
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
-        // Imported discs are never stepped: the file's mass is the disc alone.
-        let disc = Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off) };
+        // Imported discs are never stepped or cupped: the file's mass is the disc alone.
+        let disc = Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off).with_cup(Cup::Off) };
         let kind = if ring {
             // An automatic inner radius is the outer radius of a sibling inner tube; inside an inner tube there is none, so the
             // ring is a solid disc.
@@ -189,7 +189,7 @@ impl<'w> Builder<'w> {
         let inner = (outer.unwrap_or(p.bore) - 2.0 * thickness).max(0.0);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         // An engine block is only a ring of mass in the simulation: import it as a centering ring.
-        let kind = InternalKind::Bulkhead(Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off) }.with_hole(hole_of(Some(inner))));
+        let kind = InternalKind::Bulkhead(Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off).with_cup(Cup::Off) }.with_hole(hole_of(Some(inner))));
         let id = self.push_internal(n, p, top, kind, material);
         self.settle_mass(id, n, scale, None);
         top + len

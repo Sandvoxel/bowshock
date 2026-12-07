@@ -66,6 +66,17 @@ pub enum NeedKind {
         /// The [`bowshock_model::MaterialId`] key of the part.
         material: String,
     },
+    /// A bulkhead that is a cup over the fore end of a motor mount: one piece, a solid top `thickness` thick of diameter `od` and sides
+    /// `depth` deep from `od` in to `id`, the mount's outer diameter. Made (turned or printed), not matched to a product (see
+    /// [`crate::plan::is_local`]).
+    Cup {
+        od: f64,
+        id: f64,
+        thickness: f64,
+        depth: f64,
+        /// The [`bowshock_model::MaterialId`] key of the part.
+        material: String,
+    },
     Fins {
         count: u32,
         thickness: f64,
@@ -119,7 +130,7 @@ impl NeedKind {
     /// The group a part of this kind is listed under unless it is a component of a bay or of another part.
     pub fn group(&self) -> Group {
         match self {
-            NeedKind::Tube { .. } | NeedKind::Nose { .. } | NeedKind::Transition { .. } | NeedKind::Coupler { .. } | NeedKind::Bulkhead { .. } => {
+            NeedKind::Tube { .. } | NeedKind::Nose { .. } | NeedKind::Transition { .. } | NeedKind::Coupler { .. } | NeedKind::Bulkhead { .. } | NeedKind::Cup { .. } => {
                 Group::Airframe
             }
             NeedKind::InnerTube { .. } | NeedKind::Ring { .. } => Group::MotorMount,
@@ -187,7 +198,16 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
                     Some(NeedKind::InnerTube { od: *outer_diameter, wall: *thickness, length: *length, motor_mm: motor_mm(res.inner_diameter) })
                 }
                 InternalKind::Coupler { thickness, length, .. } => Some(NeedKind::Coupler { od: res.outer_diameter, wall: *thickness, length: *length }),
-                InternalKind::Bulkhead(b) => Some(disc_need(res.outer_diameter, res.inner_diameter, b.disc.thickness, internal.material.key())),
+                InternalKind::Bulkhead(b) => Some(match rocket.bulkhead_cup(internal.id) {
+                    Some(cup) => NeedKind::Cup {
+                        od: res.outer_diameter,
+                        id: cup.mount_diameter,
+                        thickness: b.disc.thickness,
+                        depth: cup.depth,
+                        material: internal.material.key().to_string(),
+                    },
+                    None => disc_need(res.outer_diameter, res.inner_diameter, b.disc.thickness, internal.material.key()),
+                }),
                 InternalKind::Parachute { diameter, cd, packed_length, deploy, .. } => {
                     let mine = deploy_order(deploy);
                     Some(NeedKind::Chute {
@@ -498,5 +518,29 @@ mod tests {
         let all = needs(&rocket);
         let at = all.iter().position(|n| n.part == plain).unwrap();
         assert!(matches!(all[at].kind, NeedKind::Bulkhead { .. }) && all.get(at + 1).is_none_or(|n| n.part != bay_closure_id(plain, Face::Aft, true)));
+    }
+
+    #[test]
+    fn a_cup_is_one_made_part_with_its_bolt_and_not_a_bulkhead_to_buy() {
+        let (mut rocket, coupler) = rocket_with_coupler();
+        let tube = rocket.parent_of(coupler).unwrap();
+        rocket.remove_internal(coupler);
+        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        let disc = Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft);
+        let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(disc)).unwrap();
+        let all = needs(&rocket);
+        let at = all.iter().position(|n| n.part == id).unwrap();
+        let bore = rocket.inner_diameter_at(tube, 0.3).unwrap();
+        let NeedKind::Cup { od, id: pocket, thickness, depth, .. } = &all[at].kind else { panic!("{:?}", all[at].kind) };
+        assert!((od - bore).abs() < 1e-9 && (pocket - 0.054).abs() < 1e-12 && (thickness - 0.006).abs() < 1e-12 && (depth - 0.054).abs() < 1e-12);
+        assert_eq!((all[at].group, all[at].label.as_str()), (Group::Airframe, "Cup"));
+        // Its bolt is on the fore face, listed with it.
+        assert_eq!(all[at + 1].part, bay_fitting_id(id, BayFitting::Hardware(Face::Fore)));
+        assert!(matches!(all[at + 1].kind, NeedKind::Hardware { kind: Hardware::Eyebolt, .. }));
+        // Off, it is a plain bulkhead to buy or cut.
+        let off = rocket.bulkhead(id).copied().unwrap().with_cup(bowshock_model::Cup::Off);
+        assert!(rocket.set_internal_kind(id, InternalKind::Bulkhead(off)));
+        let all = needs(&rocket);
+        assert!(matches!(all.iter().find(|n| n.part == id).unwrap().kind, NeedKind::Bulkhead { .. }));
     }
 }

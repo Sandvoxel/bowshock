@@ -184,6 +184,7 @@ impl Bay {
                     name_body: true,
                     density,
                     material: bay.bulkhead_material,
+                    cup: None,
                 }
                 .pieces(),
             );

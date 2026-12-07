@@ -461,7 +461,7 @@ impl Picker {
     fn problem(mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Option<&'static str> {
         if diameter > mount.inner_diameter + tolerance {
             Some("Too wide for mount")
-        } else if length > mount.length + mount.overhang + tolerance {
+        } else if length > mount.room() + tolerance {
             Some("Too long for mount")
         } else {
             None

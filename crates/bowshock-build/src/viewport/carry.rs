@@ -8,7 +8,7 @@
 //! fit refuses it ([`Landing::fits`] is false) and the part stays where it last was.
 
 use bowshock_model::{InternalKind, PartId, Rocket};
-use crate::build::parts_bin::items::coupler_end_landing;
+use crate::build::parts_bin::items::end_landing;
 
 /// An internal part being carried by a press on it.
 #[derive(Debug, Clone)]
@@ -62,7 +62,9 @@ impl Carry {
     /// or centred on it) goes there. Anything else is left as it is.
     pub fn snap_shift(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
         let nearest = |snaps: Vec<f64>| snaps.into_iter().map(|s| (s, (s - landing.offset).abs())).filter(|(_, d)| *d <= tolerance).min_by(|a, b| a.1.total_cmp(&b.1));
-        let best = nearest(rocket.mount_flush(landing.parent, &self.kind)).or_else(|| nearest(rocket.coupler_snaps(landing.parent, &self.kind)));
+        let best = nearest(rocket.mount_flush(landing.parent, &self.kind))
+            .or_else(|| nearest(rocket.coupler_snaps(landing.parent, &self.kind)))
+            .or_else(|| nearest(rocket.cup_snaps(landing.parent, &self.kind)));
         match best {
             Some((offset, _)) => Landing { offset, fits: rocket.internal_fits(&self.kind, landing.parent, offset), ..landing },
             None => landing,
@@ -72,10 +74,11 @@ impl Carry {
 
 /// Where a new internal part of `kind` (dragged in from the parts bin) lands with the cursor at station `z` of the axis: in the
 /// body part under the cursor, centred on the cursor, its fore edge snapped to a multiple of `step` metres (any if `None`); a bulkhead
-/// near the end of a coupler goes flush inside it instead (see [`coupler_end_landing`]).
+/// near the end of a coupler goes flush inside it instead, and one near the fore end of a motor mount caps it as a cup (see
+/// [`end_landing`]).
 pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Option<f64>) -> Option<Landing> {
-    // A bulkhead near the end of a coupler lands flush inside it.
-    if let Some((parent, offset)) = coupler_end_landing(rocket, kind, z) {
+    // A bulkhead near the end of a coupler lands flush inside it, one near a motor mount's fore end on it.
+    if let Some((parent, offset)) = end_landing(rocket, kind, z) {
         return Some(Landing { parent, offset, fits: rocket.internal_fits(kind, parent, offset) });
     }
     let stations = rocket.stations();
@@ -155,6 +158,22 @@ mod tests {
         // Out of reach it stays.
         let far = Landing { parent: wide, offset: 0.15, fits: true };
         assert_eq!(carry.snap_shift(&r, far, 0.02).offset, 0.15);
+    }
+
+    #[test]
+    fn shift_sets_a_bulkhead_on_a_motor_mounts_fore_end_as_a_cup() {
+        let (mut r, [_, wide, _], mount) = rocket();
+        // Move the mount aft so there is room ahead of it: its fore end is at offset 0.2.
+        r.move_internal(mount, wide, 0.2).unwrap();
+        let disc = r.attach_internal(wide, 0.05, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+        let carry = Carry::new(&r, disc, 0.4).unwrap();
+        // The disc's aft face on the mount's fore end: its fore edge a thickness ahead of it.
+        let near = Landing { parent: wide, offset: 0.2, fits: true };
+        let snapped = carry.snap_shift(&r, near, 0.02);
+        assert!((snapped.offset - 0.194).abs() < 1e-9, "{}", snapped.offset);
+        assert!(r.move_internal(disc, wide, snapped.offset).is_ok() && r.bulkhead_cup(disc).is_some_and(|c| c.mount == mount));
+        let far = Landing { parent: wide, offset: 0.05, fits: true };
+        assert_eq!(carry.snap_shift(&r, far, 0.02).offset, 0.05);
     }
 
     #[test]

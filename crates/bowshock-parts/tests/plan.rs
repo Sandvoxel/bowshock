@@ -818,6 +818,33 @@ fn bay_rocket() -> bowshock_model::Rocket {
 }
 
 #[test]
+fn a_cup_is_an_unpriced_made_line_and_never_missing() {
+    use bowshock_model::{Bulkhead, InternalKind};
+    let mut rocket = bay_rocket();
+    let tube = rocket.parts()[1].id;
+    let coupler = rocket.internals().iter().find(|p| p.kind.bay().is_some()).unwrap().id;
+    rocket.remove_internal(coupler);
+    rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+    let cup = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+    let wanted = bowshock_parts::require::needs(&rocket);
+    let (catalog, inventory, settings, flats) = (catalog(), Inventory::default(), Settings::default(), Flats::new());
+    let src = sources(&catalog, &inventory, &settings, &flats);
+    let need = wanted.iter().find(|n| n.part == cup).unwrap();
+    assert!(plan::is_local(&need.kind) && !plan::is_flat(&need.kind));
+    let order = plan::order(&wanted, &Choices::new(), &src);
+    assert!(!order.missing.contains(&cup), "{:?}", order.missing);
+    let made: Vec<_> = order.lines.iter().filter(|l| l.vendor == plan::MADE_VENDOR).collect();
+    assert_eq!(made.len(), 1);
+    assert!(made[0].title.starts_with("Cup \u{d8}") && made[0].title.contains("over a \u{d8}54 mm tube"), "{}", made[0].title);
+    assert_eq!((made[0].qty, made[0].for_parts.clone(), made[0].unit_price, made[0].product.clone()), (1, vec![cup], None, None));
+    assert!(order.lines.iter().all(|l| l.vendor != plan::LOCAL_VENDOR));
+    assert!(!order.per_vendor.contains_key(plan::MADE_VENDOR));
+    // Nothing in the catalog is offered for it.
+    let suggested = plan::suggest(&wanted, &Choices::new(), &src, &Filter::default(), &Context::default());
+    assert!(!suggested.contains_key(&cup));
+}
+
+#[test]
 fn a_bays_rods_and_hardware_are_unpriced_shopping_lines_and_never_missing() {
     let rocket = bay_rocket();
     let wanted = bowshock_parts::require::needs(&rocket);

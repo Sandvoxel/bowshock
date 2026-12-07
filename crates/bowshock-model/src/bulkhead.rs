@@ -1,15 +1,20 @@
-//! The bulkhead: one internal part for a solid disc, a centering ring and the stepped closure of an avionics bay.
+//! The bulkhead: one internal part for a solid disc, a centering ring, a cup over a motor mount and the stepped closure of an avionics bay.
 //!
-//! A [`Bulkhead`] is a disc with a [`Hole`] (a ring when it has one), an optional step (a cap one size up, [`Stepped`]) and
-//! optional hardware (a U-bolt or an eyebolt on one [`Face`]). Its settings that an avionics bay's ends also have are the [`Disc`]:
-//! [`Bay`](crate::Bay) ends reuse it, so a closure and a bulkhead make their solids by the same rule ([`Piece`]s). Rocket queries
-//! ([`Rocket::bulkhead_pieces`], [`Rocket::bulkhead_span`], [`Rocket::bulkhead_step`]) read the rocket the disc sits in:
+//! A [`Bulkhead`] is a disc with a [`Hole`] (a ring when it has one), an optional step (a cap one size up, [`Stepped`]), an optional
+//! [`Cup`] (sides that plug the fore end of a motor mount) and optional hardware (a U-bolt or an eyebolt on one [`Face`]). Its settings
+//! that an avionics bay's ends also have are the [`Disc`]: [`Bay`](crate::Bay) ends reuse it, so a closure and a bulkhead make their
+//! solids by the same rule ([`Piece`]s). Rocket queries ([`Rocket::bulkhead_pieces`], [`Rocket::bulkhead_span`],
+//! [`Rocket::bulkhead_step`], [`Rocket::bulkhead_cup`]) read the rocket the disc sits in:
 //!
 //! - an auto hole is the outer diameter of the inner tube passing through the disc, else none (a solid disc);
 //! - an auto step is a cap at the coupler's outer diameter when the disc sits flush inside an end of a coupler (the disc then
-//!   fills the coupler's bore), else none; [`Stepped::On`] steps it anywhere, [`Stepped::Off`] never.
+//!   fills the coupler's bore), else none; [`Stepped::On`] steps it anywhere, [`Stepped::Off`] never;
+//! - an auto cup is a one-piece plug when the disc's aft face is on the fore end of a motor mount: the solid disc spans the bore
+//!   of the tube it sits in and its sides fill the gap from that bore in to the mount's outer diameter, as deep as set, so the mount
+//!   slides into the pocket. Both diameters follow the tubes; [`Cup::Off`] never cups it.
 //!
-//! The cap stands outside the disc's span: [`InternalKind::extent`] stays the disc's thickness.
+//! The cap and the cup's sides stand outside the disc's span: [`InternalKind::extent`] stays the disc's thickness. The hardware of a
+//! cup is on its fore face, on the axis; its shaft and nut reach aft into the mount ([`Rocket::cup_intrusion`]).
 
 use std::f64::consts::PI;
 
@@ -28,6 +33,8 @@ pub const DEFAULT_CAP: f64 = 0.0032;
 pub const MIN_THICKNESS: f64 = 0.0005;
 /// How close (metres) a disc's face must be to a coupler's end to sit flush with it.
 const FLUSH: f64 = 1e-6;
+/// Depth of a [`Cup::Depth`] set where there is no mount to measure by, metres (two inches).
+pub const DEFAULT_CUP_DEPTH: f64 = 0.0508;
 /// A nut is as thick as this many rod diameters; its flats are [`NUT_FLATS`] diameters across.
 pub(crate) const NUT_THICKNESS: f64 = 0.8;
 const NUT_FLATS: f64 = 1.8;
@@ -87,6 +94,18 @@ pub enum Stepped {
     Off,
 }
 
+/// Whether a bulkhead is a cup over the fore end of a motor mount.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Cup {
+    /// A cup one outer diameter of the mount deep where the disc's aft face is on the fore end of a motor mount, else a plain disc.
+    #[default]
+    Auto,
+    /// Never.
+    Off,
+    /// A cup this deep, metres, where the disc's aft face is on the fore end of a motor mount, else a plain disc.
+    Depth(f64),
+}
+
 /// What is bolted through a disc.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Hardware {
@@ -141,11 +160,14 @@ pub struct Bulkhead {
     pub disc: Disc,
     /// The face its hardware stands on; also the side a cap forced on away from a coupler end stands on.
     pub face: Face,
+    /// Whether it is a cup over a motor mount.
+    #[serde(default)]
+    pub cup: Cup,
 }
 
 impl Default for Bulkhead {
     fn default() -> Self {
-        Bulkhead { outer_diameter: None, hole: Hole::Auto, disc: Disc::default(), face: Face::Aft }
+        Bulkhead { outer_diameter: None, hole: Hole::Auto, disc: Disc::default(), face: Face::Aft, cup: Cup::Auto }
     }
 }
 
@@ -168,6 +190,11 @@ impl Bulkhead {
     /// The same with the given step setting.
     pub fn with_stepped(self, stepped: Stepped) -> Bulkhead {
         Bulkhead { disc: Disc { stepped, ..self.disc }, ..self }
+    }
+
+    /// The same with the given cup setting.
+    pub fn with_cup(self, cup: Cup) -> Bulkhead {
+        Bulkhead { cup, ..self }
     }
 
     /// The same with `hardware` on `face`.
@@ -211,6 +238,19 @@ pub struct Step {
     pub outward: Face,
 }
 
+/// A bulkhead made a cup, its auto settings resolved (see [`Rocket::bulkhead_cup`]). Metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CupShape {
+    /// The motor mount its aft face is on.
+    pub mount: PartId,
+    /// Outer diameter of the mount: the inner diameter of the cup's sides.
+    pub mount_diameter: f64,
+    /// How far the sides reach aft of the disc, limited to the length of the mount.
+    pub depth: f64,
+    /// The deepest it may be: the length of the mount.
+    pub reach: f64,
+}
+
 /// What a [`Piece`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PieceKind {
@@ -218,6 +258,8 @@ pub enum PieceKind {
     Disc,
     /// A disc one size up against the outside of a disc's face.
     Cap,
+    /// The sides of a cup: an annulus aft of its disc, from the tube's bore in to the mount tube's outer diameter.
+    Wall,
     /// One rod of a bay, nuts included.
     Rod,
     /// A U-bolt.
@@ -295,15 +337,18 @@ pub(crate) struct DiscBuild {
     pub name_body: bool,
     pub density: f64,
     pub material: MaterialId,
+    /// For a cup, how deep its sides are and the outer diameter of the mount they fill in to; its hardware stands on the fore face,
+    /// on the axis.
+    pub cup: Option<(f64, f64)>,
 }
 
 impl DiscBuild {
-    /// The solids of the disc, fore to aft by kind: the body, its cap, its hardware.
+    /// The solids of the disc, fore to aft by kind: the body, a cup's sides, its cap, its hardware.
     pub(crate) fn pieces(&self) -> Vec<Piece> {
         let (fore, aft) = self.body;
         let (outer, inner) = (self.outer.max(0.0), self.inner.clamp(0.0, self.outer.max(0.0)));
         let ring = |od: f64, t: f64| self.density * PI / 4.0 * (od * od - inner * inner) * t;
-        let offset = if inner > 0.0 { (outer + inner) / 4.0 } else { 0.0 };
+        let offset = if inner > 0.0 && self.cup.is_none() { (outer + inner) / 4.0 } else { 0.0 };
         let cap = self.cap.filter(|_| self.disc.cap > 0.0);
         let mut out = vec![Piece {
             kind: PieceKind::Disc,
@@ -317,6 +362,21 @@ impl DiscBuild {
             mass: ring(outer, aft - fore),
             material: self.material,
         }];
+        if let Some((depth, mount)) = self.cup.filter(|c| c.0 > 0.0) {
+            let mount = mount.clamp(0.0, outer);
+            out.push(Piece {
+                kind: PieceKind::Wall,
+                side: None,
+                fore: aft,
+                aft: aft + depth,
+                diameter: outer,
+                inner: mount,
+                axis_offset: 0.0,
+                angle: 0.0,
+                mass: self.density * PI / 4.0 * (outer * outer - mount * mount) * depth,
+                material: self.material,
+            });
+        }
         if let Some((side, od)) = cap {
             let t = self.disc.cap;
             let (cf, ca) = if side == Face::Fore { (fore - t, fore) } else { (aft, aft + t) };
@@ -416,6 +476,7 @@ impl Rocket {
     pub fn internal_kind_label(&self, id: PartId) -> Option<&'static str> {
         let p = self.internal(id)?;
         Some(match p.kind {
+            InternalKind::Bulkhead(_) if self.bulkhead_cup(id).is_some() => "Cup",
             InternalKind::Bulkhead(_) if self.is_ring(id) => "Centering ring",
             InternalKind::Bulkhead(_) => "Bulkhead",
             _ => p.kind.name(),
@@ -423,19 +484,75 @@ impl Rocket {
     }
 
     /// How bulkhead `id` steps, if it does (see the module notes). `None` for a plain disc and for any part that is not a bulkhead.
+    /// A cup's aft face is on its mount, so only a cap on its fore face fits.
     pub fn bulkhead_step(&self, id: PartId) -> Option<Step> {
         let p = self.internal(id)?;
         let InternalKind::Bulkhead(b) = &p.kind else { return None };
         if b.disc.stepped == Stepped::Off {
             return None;
         }
+        let cupped = self.bulkhead_cup(id).is_some();
         if let Some(step) = self.coupler_end_of(id) {
-            return Some(step);
+            return Some(step).filter(|s| s.outward == Face::Fore || !cupped);
         }
         (b.disc.stepped == Stepped::On).then(|| {
             let bore = self.inner_diameter_at(p.parent, p.offset + p.kind.extent() / 2.0).unwrap_or(0.0);
-            Step { bore, outer_diameter: bore, outward: b.face }
+            Step { bore, outer_diameter: bore, outward: if cupped { Face::Fore } else { b.face } }
         })
+    }
+
+    /// The cup bulkhead `id` is, once its auto settings are resolved: its aft face on the fore end of a motor mount in the tube it
+    /// sits in (see the module notes). `None` for a plain disc, a disc that is not on a mount, and any part that is not a bulkhead.
+    pub fn bulkhead_cup(&self, id: PartId) -> Option<CupShape> {
+        let p = self.internal(id)?;
+        let InternalKind::Bulkhead(b) = &p.kind else { return None };
+        if b.cup == Cup::Off {
+            return None;
+        }
+        let aft = p.offset + b.disc.thickness;
+        let (mount, outer_diameter, length) = self.internals_of(p.parent).find_map(|t| match t.kind {
+            InternalKind::InnerTube { outer_diameter, length, motor_mount: true, .. } if (t.offset - aft).abs() < FLUSH => Some((t.id, outer_diameter, length)),
+            _ => None,
+        })?;
+        let depth = match b.cup {
+            Cup::Depth(d) if d.is_finite() => d,
+            _ => outer_diameter,
+        };
+        Some(CupShape { mount, mount_diameter: outer_diameter, depth: depth.clamp(0.0, length), reach: length })
+    }
+
+    /// Where a bulkhead of `kind` stands as a cup on motor mount `mount`: its aft face on the mount's fore end, as (the tube it is in,
+    /// the offset of its fore edge). `None` for any kind of part but a bulkhead, for anything but a motor mount of the core, and for a
+    /// mount with less than the bulkhead's thickness of its tube ahead of it.
+    pub fn cup_place(&self, mount: PartId, kind: &InternalKind) -> Option<(PartId, f64)> {
+        let (InternalKind::Bulkhead(_), Some(m)) = (kind, self.internals().iter().find(|p| p.id == mount)) else { return None };
+        (m.kind.is_motor_mount() && m.offset >= kind.extent()).then(|| (m.parent, m.offset - kind.extent()))
+    }
+
+    /// Where Shift sets a bulkhead of `kind` in `parent` as a cup: its aft face on the fore end of each motor mount there (offsets of
+    /// its fore edge).
+    pub fn cup_snaps(&self, parent: PartId, kind: &InternalKind) -> Vec<f64> {
+        self.internals_of(parent).filter_map(|m| self.cup_place(m.id, kind)).map(|(_, offset)| offset).collect()
+    }
+
+    /// How far the hardware of bulkhead `id` reaches aft of its aft face, into the bore of the motor mount it caps: the nut on the
+    /// shaft and the thread standing past it. 0 for a bulkhead that is not a cup or has no hardware.
+    pub fn cup_intrusion(&self, id: PartId) -> f64 {
+        let (Some(b), Some(_), Some(size)) = (self.bulkhead(id), self.bulkhead_cup(id), self.resolved(id)) else { return 0.0 };
+        if b.disc.hardware == Hardware::None {
+            return 0.0;
+        }
+        (NUT_THICKNESS + THREAD_PAST) * hardware_wire(size.outer_diameter)
+    }
+
+    /// How much of the fore end of the bore of motor mount `mount` the hardware of the cups on it takes up, metres: the most of
+    /// [`cup_intrusion`](Self::cup_intrusion) among them, 0 where there is none. A motor is as long as the mount's room less this.
+    pub fn mount_blocked(&self, mount: PartId) -> f64 {
+        let Some(tube) = self.internal(mount) else { return 0.0 };
+        self.internals_of(tube.parent)
+            .filter(|c| self.bulkhead_cup(c.id).is_some_and(|cup| cup.mount == mount))
+            .map(|c| self.cup_intrusion(c.id))
+            .fold(0.0, f64::max)
     }
 
     /// The step of bulkhead `id` against the coupler it sits flush inside the end of: its fore face on the coupler's fore end (the cap
@@ -458,23 +575,24 @@ impl Rocket {
         })
     }
 
-    /// Every solid of bulkhead `id`, body first, then cap and hardware, positions in metres from the disc's fore face (a cap or a
-    /// bolt on the fore side lies at a negative `fore`). The one list mass, rendering, templates and sourcing read. Empty if `id` is
-    /// not a bulkhead.
+    /// Every solid of bulkhead `id`, body first, then a cup's sides, its cap and hardware, positions in metres from the disc's fore
+    /// face (a cap or a bolt on the fore side lies at a negative `fore`, a cup's sides at a positive one past the disc). The one list
+    /// mass, rendering, templates and sourcing read. Empty if `id` is not a bulkhead.
     pub fn bulkhead_pieces(&self, id: PartId) -> Vec<Piece> {
         let (Some(p), Some(size)) = (self.internal(id), self.resolved(id)) else { return Vec::new() };
         let InternalKind::Bulkhead(b) = &p.kind else { return Vec::new() };
-        let step = self.bulkhead_step(id);
+        let (step, cup) = (self.bulkhead_step(id), self.bulkhead_cup(id));
         DiscBuild {
             disc: Disc { cap: b.disc.cap.max(0.0), ..b.disc },
             body: (0.0, b.disc.thickness.max(0.0)),
             outer: size.outer_diameter,
             inner: size.inner_diameter,
             cap: step.map(|s| (s.outward, s.outer_diameter)),
-            face: b.face,
+            face: if cup.is_some() { Face::Fore } else { b.face },
             name_body: false,
             density: p.material.density_as(MaterialKind::Bulk, p.kind.default_material()),
             material: p.material,
+            cup: cup.map(|c| (c.depth, c.mount_diameter)),
         }
         .pieces()
     }
@@ -730,6 +848,116 @@ mod tests {
         assert_eq!(r.charge(charge).unwrap().compartment.free_length, start, "a ring around a tube is open");
         r.attach_internal(upper, 0.1, Bulkhead::new(0.01).into()).unwrap();
         assert!(r.charge(charge).unwrap().compartment.free_length < start, "an auto disc where no tube passes is solid");
+    }
+
+    /// A 54 mm motor mount 0.3 long with its fore end at `at` behind the fore face of `tube`.
+    fn mount_at(r: &mut Rocket, tube: PartId, at: f64) -> PartId {
+        r.attach_internal(tube, at, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap()
+    }
+
+    #[test]
+    fn a_disc_with_its_aft_face_on_a_mounts_fore_end_is_a_cup_of_the_two_diameters() {
+        let (mut r, tube) = tube_rocket();
+        mount_at(&mut r, tube, 0.3);
+        let t = 0.006;
+        let cup = r.attach_internal(tube, 0.3 - t, Bulkhead::new(t).into()).unwrap();
+        let bore = r.inner_diameter_at(tube, 0.3).unwrap();
+        let shape = r.bulkhead_cup(cup).expect("on the mount's fore end");
+        assert!(close(shape.depth, 0.054) && close(shape.mount_diameter, 0.054) && close(shape.reach, 0.3), "one mount diameter deep by default");
+        // A solid top the width of the bore, and sides from the bore in to the mount's outer diameter.
+        let size = r.resolved(cup).unwrap();
+        assert!(size.inner_diameter == 0.0 && close(size.outer_diameter, bore) && !r.is_ring(cup));
+        assert_eq!(r.internal_label(cup).as_deref(), Some("Cup"));
+        let pieces = r.bulkhead_pieces(cup);
+        assert_eq!(pieces.iter().map(|p| p.kind).collect::<Vec<_>>(), [PieceKind::Disc, PieceKind::Wall]);
+        let (top, wall) = (pieces[0], pieces[1]);
+        assert!(top.inner == 0.0 && close(top.diameter, bore) && close(top.length(), t));
+        assert!(close(wall.diameter, bore) && close(wall.inner, 0.054) && close(wall.fore, t) && close(wall.length(), 0.054));
+        // One piece: the part weighs the top and the sides; the extent and the closing span are the top's.
+        let rho = MaterialId::BIRCH_PLYWOOD.density_as(MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
+        let want = rho * PI / 4.0 * (bore * bore * t + (bore * bore - 0.054 * 0.054) * 0.054);
+        assert!(close(r.component_mass(cup).unwrap().mass, want), "{} vs {want}", r.component_mass(cup).unwrap().mass);
+        assert!(close(r.part_span(cup).unwrap().1 - r.part_span(cup).unwrap().0, t));
+        let (f, a) = r.bulkhead_span(cup).unwrap();
+        assert!(close(a - f, t));
+        // The mass is that of a plain disc plus the sides: the cup is heavier.
+        let mut plain = *r.bulkhead(cup).unwrap();
+        plain.cup = Cup::Off;
+        assert!(r.set_internal_kind(cup, plain.into()));
+        assert!(r.bulkhead_cup(cup).is_none() && pieces_of(&r, cup) == [PieceKind::Disc]);
+        assert!(close(r.component_mass(cup).unwrap().mass, rho * PI / 4.0 * bore * bore * t));
+        assert_eq!(r.internal_label(cup).as_deref(), Some("Bulkhead"));
+    }
+
+    #[test]
+    fn a_cup_follows_its_tubes_and_stops_being_one_where_the_mount_is_not() {
+        let (mut r, tube) = tube_rocket();
+        let mount = mount_at(&mut r, tube, 0.3);
+        let t = 0.006;
+        let id = r.attach_internal(tube, 0.3 - t, Bulkhead::new(t).into()).unwrap();
+        // Both radii track the tubes: a wider mount fills more of the gap, a longer disc moves the mount's face out of flush.
+        let InternalKind::InnerTube { thickness, length, overhang, .. } = r.internal(mount).unwrap().kind else { unreachable!() };
+        assert!(r.set_internal_kind(mount, InternalKind::InnerTube { outer_diameter: 0.04, thickness, length, motor_mount: true, overhang }));
+        let wall = r.bulkhead_pieces(id)[1];
+        assert!(close(wall.inner, 0.04) && close(wall.length(), 0.04), "the default depth is one mount diameter");
+        r.set_dim(id, Dim::Diameter, 0.05).unwrap();
+        assert!(close(r.bulkhead_pieces(id)[1].diameter, 0.05));
+        // A disc that is not on the fore end is plain: further fore, further aft, and a mount that is not a motor mount.
+        r.set_dim(id, Dim::Position, 0.1).unwrap();
+        assert!(r.bulkhead_cup(id).is_none() && r.resolved(id).unwrap().inner_diameter == 0.0);
+        r.set_dim(id, Dim::Position, 0.3 - t).unwrap();
+        assert!(r.bulkhead_cup(id).is_some());
+        r.set_dim(id, Dim::Thickness, 0.01).unwrap();
+        assert!(r.bulkhead_cup(id).is_none(), "its aft face moved off the mount");
+        r.set_dim(id, Dim::Position, 0.29).unwrap();
+        assert!(r.bulkhead_cup(id).is_some());
+        assert!(r.set_internal_kind(mount, InternalKind::InnerTube { outer_diameter: 0.04, thickness, length, motor_mount: false, overhang }));
+        assert!(r.bulkhead_cup(id).is_none(), "only a motor mount is cupped");
+        // The depth is a dimension limited to the mount's length; setting it makes it custom, and the reset is auto.
+        assert!(r.set_internal_kind(mount, InternalKind::InnerTube { outer_diameter: 0.04, thickness, length, motor_mount: true, overhang }));
+        assert!(close(r.dim(id, Dim::CupDepth).unwrap(), 0.04));
+        r.set_dim(id, Dim::CupDepth, 0.1).unwrap();
+        assert_eq!(r.bulkhead(id).unwrap().cup, Cup::Depth(0.1));
+        assert!(close(r.bulkhead_pieces(id)[1].length(), 0.1));
+        assert_eq!(r.set_dim(id, Dim::CupDepth, 5.0).unwrap().limited, Some("MOUNT LENGTH"));
+        assert!(close(r.dim(id, Dim::CupDepth).unwrap(), 0.3));
+        assert_eq!(crate::dim_from_key(&crate::dim_key(Dim::CupDepth)), Some(Dim::CupDepth));
+        // Off removes the dimension with the cup, and the setting survives the file and a scale.
+        r.set_dim(id, Dim::CupDepth, 0.05).unwrap();
+        let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
+        assert_eq!(back.bulkhead(id).unwrap().cup, Cup::Depth(0.05));
+        r.scale(2.0, &crate::scale::ScaleScope::Whole, false);
+        assert_eq!(r.bulkhead(id).unwrap().cup, Cup::Depth(0.1));
+    }
+
+    #[test]
+    fn the_hardware_of_a_cup_is_on_the_axis_of_its_fore_face_and_reaches_into_the_mount() {
+        let (mut r, tube) = tube_rocket();
+        let mount = mount_at(&mut r, tube, 0.3);
+        let t = 0.006;
+        // The face the hardware was set on does not matter: it is on the fore face.
+        let id = r.attach_internal(tube, 0.3 - t, Bulkhead::new(t).with_hardware(Hardware::Eyebolt, Face::Aft).into()).unwrap();
+        let pieces = r.bulkhead_pieces(id);
+        assert_eq!(pieces.iter().map(|p| p.kind).collect::<Vec<_>>(), [PieceKind::Disc, PieceKind::Wall, PieceKind::Eyebolt]);
+        let bolt = pieces[2];
+        assert!(bolt.side == Some(Face::Fore) && close(bolt.aft, 0.0) && bolt.fore < 0.0 && bolt.axis_offset == 0.0);
+        let want: f64 = pieces.iter().map(|p| p.mass).sum();
+        assert!(close(r.component_mass(id).unwrap().mass, want));
+        // The shaft and its nut stand aft of the disc: the mount has that much less room for a motor.
+        let wire = hardware_wire(pieces[0].diameter);
+        assert!(close(r.cup_intrusion(id), (NUT_THICKNESS + THREAD_PAST) * wire) && r.cup_intrusion(id) > 0.0);
+        let blocked = r.motor_mounts().into_iter().find(|m| m.id == mount).unwrap();
+        assert!(close(blocked.blocked, r.cup_intrusion(id)) && close(blocked.room(), 0.3 - r.cup_intrusion(id)));
+        // A U-bolt is on the axis too; no hardware takes nothing; a plain disc takes nothing.
+        let b = r.bulkhead(id).unwrap().with_hardware(Hardware::UBolt, Face::Fore);
+        assert!(r.set_internal_kind(id, b.into()));
+        assert!(r.bulkhead_pieces(id)[2].axis_offset == 0.0 && r.cup_intrusion(id) > 0.0);
+        let b = r.bulkhead(id).unwrap().with_hardware(Hardware::None, Face::Fore);
+        assert!(r.set_internal_kind(id, b.into()));
+        assert_eq!((r.cup_intrusion(id), r.mount_blocked(mount)), (0.0, 0.0));
+        let b = r.bulkhead(id).unwrap().with_hardware(Hardware::Eyebolt, Face::Fore).with_cup(Cup::Off);
+        assert!(r.set_internal_kind(id, b.into()));
+        assert_eq!((r.cup_intrusion(id), r.mount_blocked(mount)), (0.0, 0.0));
     }
 
     #[test]

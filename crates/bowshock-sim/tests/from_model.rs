@@ -198,6 +198,35 @@ fn warnings_report_what_is_wrong() {
     assert!(w.iter().any(|w| w.part == Some(chute) && w.message.contains("ejection")), "{w:?}");
 }
 
+/// A cup's eyebolt reaches aft into the bore of the mount it caps: the motor must be that much shorter.
+#[test]
+fn a_cups_hardware_takes_room_from_the_motor() {
+    let (mut r, mount_id) = single_stage();
+    let db = MotorDb::bundled();
+    let motor = db.find("H128W").unwrap().length;
+    let lower = r.parts()[2].id;
+    // A mount just long enough for the motor, with a cup on its fore end.
+    r.set_internal_kind(mount_id, mount(0.041, motor));
+    let cup = r.attach_internal(lower, 0.05 - 0.006, Bulkhead::new(0.006).with_hardware(bowshock_model::Hardware::None, bowshock_model::Face::Fore).into()).unwrap();
+    assert!(r.bulkhead_cup(cup).is_some());
+    let b = balance(&r, &db, Phase::Full, 0.3, 0.0, true).unwrap();
+    let fits = |r: &Rocket| !warnings(r, &db, &b).iter().any(|w| w.message.starts_with("Motor too long"));
+    assert!(fits(&r), "a plain cup leaves the whole bore");
+    let bolted = r.bulkhead(cup).unwrap().with_hardware(bowshock_model::Hardware::Eyebolt, bowshock_model::Face::Fore);
+    assert!(r.set_internal_kind(cup, bolted.into()));
+    assert!(r.cup_intrusion(cup) > 0.005);
+    let w = warnings(&r, &db, &b);
+    let long = w.iter().find(|w| w.message.starts_with("Motor too long")).unwrap_or_else(|| panic!("{w:?}"));
+    assert_eq!(long.part, Some(mount_id));
+    assert!(long.message.contains(&format!("mount {:.1}", (motor - r.cup_intrusion(cup)) * 1000.0)), "{}", long.message);
+    // Room for the bolt, and it fits again; the same bolt on a bulkhead that is not a cup takes nothing.
+    r.set_internal_kind(mount_id, mount(0.041, motor + r.cup_intrusion(cup)));
+    assert!(fits(&r));
+    r.set_internal_kind(mount_id, mount(0.041, motor));
+    assert!(r.set_internal_kind(cup, bolted.with_cup(bowshock_model::Cup::Off).into()));
+    assert!(fits(&r));
+}
+
 /// Two curves with the same designation and maker (the catalogue's H128W and a user's file of a hotter H128W) are two motors:
 /// a configuration names one by id, flies that one, and keeps naming it through a save and load.
 #[test]

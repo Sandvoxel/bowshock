@@ -235,11 +235,20 @@ pub struct MotorMount {
     pub inner_diameter: f64,
     /// Length of the tube.
     pub length: f64,
+    /// How much of the fore end of the bore the hardware of a cup over the mount takes up ([`Rocket::mount_blocked`]).
+    pub blocked: f64,
     /// The pod set the mount is in; `None` for a mount of the core. A pod's mount holds one motor per copy of the pod: the
     /// motors fly with the stage of the core part the pod stands on, lit with it (strap-on boosters).
     pub pod: Option<PartId>,
     /// How many motors the mount stands for: the copies of its pod, 1 for the core.
     pub copies: u8,
+}
+
+impl MotorMount {
+    /// The longest motor the mount takes: its tube and what the motor sticks out behind it, less the room a cup's hardware takes.
+    pub fn room(&self) -> f64 {
+        self.length + self.overhang - self.blocked
+    }
 }
 
 /// Why a configuration change was refused.
@@ -507,6 +516,7 @@ impl Rocket {
                     motor_aft_station: fore + length + overhang,
                     inner_diameter: (outer_diameter - 2.0 * thickness).max(0.0),
                     length,
+                    blocked: self.mount_blocked(p.id),
                     pod: pod.map(|p| p.id),
                     copies: pod.map_or(1, |p| p.count.max(1)),
                 })

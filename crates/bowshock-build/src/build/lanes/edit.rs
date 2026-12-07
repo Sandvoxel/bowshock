@@ -3,7 +3,7 @@
 //! `update` through `ctx.doc` (so they undo like every other edit), and unit-tested here.
 
 use bowshock_model::{Dim, InternalKind, PartId, PartKind, RadialKind, Rocket};
-use crate::build::parts_bin::items::coupler_end_landing;
+use crate::build::parts_bin::items::end_landing;
 
 /// Shortest length a drag may give a part, metres.
 pub const MIN_EXTENT: f64 = 0.002;
@@ -223,9 +223,10 @@ pub fn radial_landing(rocket: &Rocket, kind: &RadialKind, start: f64) -> Option<
 
 /// Where an internal part of `kind` lands with its fore edge at `start`: the tube it is over (its middle decides) and the offset in
 /// it, limited to the tube's walls (a coupler or an inner tube may hang out past either end, see `Rocket::internal_offset`); a
-/// bulkhead near the end of a coupler goes flush inside it instead (see [`coupler_end_landing`]).
+/// bulkhead near the end of a coupler goes flush inside it instead, and one near the fore end of a motor mount caps it as a cup (see
+/// [`end_landing`]).
 pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Option<(PartId, f64)> {
-    if let Some(flush) = coupler_end_landing(rocket, kind, start + kind.extent() / 2.0) {
+    if let Some(flush) = end_landing(rocket, kind, start + kind.extent() / 2.0) {
         return Some(flush);
     }
     let parent = tube_at(rocket, start + kind.extent() / 2.0)?;

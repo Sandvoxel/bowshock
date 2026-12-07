@@ -52,7 +52,8 @@ pub use assembly::{
 pub use bands::StabilityBands;
 pub use bay::{default_rod_diameter, Bay, BayEnd, Rods, MAX_RODS, ROD_NUMBER_8, ROD_QUARTER_INCH, TWO_ROD_BORE};
 pub use bulkhead::{
-    hardware_wire, Bulkhead, Disc, Face, Hardware, Hole, Housing, Piece, PieceKind, Step, Stepped, DEFAULT_CAP, DEFAULT_THICKNESS, MIN_THICKNESS,
+    hardware_wire, Bulkhead, Cup, CupShape, Disc, Face, Hardware, Hole, Housing, Piece, PieceKind, Step, Stepped, DEFAULT_CAP, DEFAULT_CUP_DEPTH, DEFAULT_THICKNESS,
+    MIN_THICKNESS,
 };
 pub use cfd::{CfdGrid, CfdJet, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdStore, CfdTable, MAX_CFD_TABLES};
 pub use config::{fitted_motor_label, Ballast, ConfigError, ConfigId, Configuration, EventKind, MotorMount, MotorRef, MotorSlot, RecoveryTiming, StageEvent, StageTrigger};

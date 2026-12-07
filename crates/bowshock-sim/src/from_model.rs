@@ -1203,11 +1203,11 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
                     .at(model::Dim::InnerDiameter),
             );
         }
-        if limits.on(Check::MotorFit) && motor.length > mount.length + mount.overhang + limits.fit_tol {
+        if limits.on(Check::MotorFit) && motor.length > mount.room() + limits.fit_tol {
             out.push(
                 Warning::new(
                     Level::Warn,
-                    format!("Motor too long · {} (mount {:.1})", mm(motor.length), (mount.length + mount.overhang).max(0.0) * 1000.0),
+                    format!("Motor too long · {} (mount {:.1})", mm(motor.length), mount.room().max(0.0) * 1000.0),
                     Some(mount.id),
                 )
                 .of(Check::MotorFit)
