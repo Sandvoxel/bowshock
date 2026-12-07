@@ -137,6 +137,7 @@ impl Rocket {
             active_config: 0,
             next_config_id: 1,
             notes: std::collections::BTreeMap::new(),
+            sourcing: std::collections::BTreeMap::new(),
             flights: Vec::new(),
             formulas: Vec::new(),
             bands: crate::bands::StabilityBands::default(),

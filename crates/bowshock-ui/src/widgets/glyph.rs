@@ -97,6 +97,8 @@ pub enum Mark {
     Pause,
     /// A lowercase `i` in a circle (an info popover).
     Info,
+    /// A box with an arrow leaving its top-right corner (open in the browser).
+    External,
 }
 
 struct Drawing {
@@ -262,6 +264,24 @@ impl<M> canvas::Program<M> for Drawing {
                     b.line_to(at(back, 11.0));
                 });
                 frame.stroke(&chevron, thin);
+            }
+            Mark::External => {
+                // The box, open at the top-right corner where the arrow leaves it.
+                let frame_path = Path::new(|b| {
+                    b.move_to(at(6.0, 3.0));
+                    b.line_to(at(3.0, 3.0));
+                    b.line_to(at(3.0, 11.0));
+                    b.line_to(at(11.0, 11.0));
+                    b.line_to(at(11.0, 8.0));
+                });
+                frame.stroke(&frame_path, stroke);
+                frame.stroke(&Path::line(at(7.0, 7.0), at(11.5, 2.5)), stroke);
+                let head = Path::new(|b| {
+                    b.move_to(at(8.5, 2.5));
+                    b.line_to(at(11.5, 2.5));
+                    b.line_to(at(11.5, 5.5));
+                });
+                frame.stroke(&head, stroke);
             }
             Mark::Info => {
                 frame.stroke(&Path::circle(at(7.0, 7.0), 5.5 * u), thin);

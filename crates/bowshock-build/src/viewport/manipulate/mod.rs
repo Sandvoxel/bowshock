@@ -39,9 +39,8 @@ const CHEVRON: f32 = 3.0;
 const CHEVRON_GAP: f32 = 1.5;
 /// A handle is grabbed within this many px (per axis) of its centre: a 12 px hit box.
 const HIT: f32 = 6.0;
-/// Corner bracket leg length, and the gap between the part's bounds and its brackets.
-const BRACKET: f32 = 8.0;
-const BRACKET_GAP: f32 = 4.0;
+/// The gap between the part's bounds and its brackets (the brackets themselves are `bowshock_ui::widgets::marks::brackets`).
+const BRACKET_GAP: f32 = bowshock_ui::widgets::marks::BRACKET_GAP;
 /// Non-primary handles closer than this to another hide.
 const CROWD: f32 = 16.0;
 /// A part smaller than this on screen shows no handles.

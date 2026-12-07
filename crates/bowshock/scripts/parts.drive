@@ -1,26 +1,43 @@
-# Parts bin and assembly: `cargo run -q -p bowshock -- drive crates/bowshock/scripts/parts.drive out/parts`
-viewport 1280x800
-screenshot empty.png
-# Click = attach aft.
-click tile "Nose cone"
-click tile "Body tube"
-click tile "Transition"
-screenshot clicked.png
-# Drag Body tube from its row into the viewport, towards the nose/tube node.
-press tile "Body tube"
-move (170, 160)
-move (230, 220)
-move (330, 300)
-move (420, 330)
-move (480, 372)
-screenshot drag.png
-# Far from every node: no snap target.
-move (520, 480)
-screenshot no-snap.png
-move (466, 346)
-release (466, 346)
-screenshot dropped.png
-# Attach a boattail (76.2 -> 60.0) then a tube: the tube is matched to the boattail's aft end.
-click tile "Boattail"
-click tile "Body tube"
-screenshot matched.png
+# The Parts screen: the profile (the part selector), the parts list, the part head, the candidate table and the order.
+# Needs the `parts` feature. Run with the example rocket loaded:
+#   BOWSHOCK_PARTS_CATALOG=crates/bowshock-parts/tests/fixtures/mini_catalog.bin cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive out/parts
+viewport 1400x860
+
+# Parts mode (the top bar's fourth segment): the catalog loads on the first entry and the first unsourced part is selected.
+click "Parts"
+screenshot PartsScreen.png
+
+# The profile selects: a click on the parachute in the drawing selects it (the tree row follows).
+click profile "Parachute"
+screenshot PartsScreen-chute.png
+
+# Hovering a part in the drawing outlines it and names it, with what it needs and where it comes from.
+move profile "Motor mount"
+screenshot PartsScreen-profile-hover.png
+
+# The tree selects too: the first recovery part.
+click "Shock cord"
+screenshot PartsScreen-shock-cord.png
+
+# A centering ring cut from sheet: the sheet table beside the layout.
+click profile "Centering ring"
+screenshot PartsScreen-ring.png
+
+# The body tube: no exact match, the closest tubes as near misses.
+click profile "Body tube"
+screenshot PartsScreen-tube.png
+
+# Back to the chute; hover the first candidate (the preview), pick it, use it and update the design, then undo.
+click profile "Parachute"
+move (500, 380)
+move (502, 380)
+screenshot PartsScreen-hover.png
+click (502, 380)
+click "Use and update design"
+screenshot PartsScreen-applied.png
+click "Undo"
+screenshot PartsScreen-undone.png
+
+# The stores and catalog settings.
+click "All stores"
+screenshot PartsScreen-stores.png

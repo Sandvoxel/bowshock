@@ -17,7 +17,7 @@ use bowshock_ui::units::UnitSystem;
 /// How long a status message stays up.
 const NOTICE_TIME: Duration = Duration::from_secs(3);
 
-/// The three modes of the top bar.
+/// The modes of the top bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Build the rocket.
@@ -26,6 +26,9 @@ pub enum Mode {
     Simulate,
     /// Aerodynamics across the speed range.
     Analyze,
+    /// Find real parts for the design.
+    #[cfg(feature = "parts")]
+    Parts,
 }
 
 /// What is selected, app-wide: the viewport, the lanes and the inspector all read and set it.

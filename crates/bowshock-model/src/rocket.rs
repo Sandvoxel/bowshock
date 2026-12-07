@@ -117,6 +117,9 @@ pub struct Rocket {
     /// Free-text notes by part id (the inspector's Notes section). Empty notes are not stored.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) notes: std::collections::BTreeMap<PartId, String>,
+    /// Where each part comes from (the Parts screen), by part id. Parts with no choice are not stored.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) sourcing: std::collections::BTreeMap<PartId, crate::sourcing::Choice>,
     /// The stored flights of the Simulate screen (name, motors, launch conditions). Never empty.
     #[serde(default = "crate::flights::default_flights")]
     pub(crate) flights: Vec<crate::flights::FlightDef>,
@@ -170,6 +173,7 @@ impl Default for Rocket {
             active_config: 0,
             next_config_id: 1,
             notes: std::collections::BTreeMap::new(),
+            sourcing: std::collections::BTreeMap::new(),
             flights: crate::flights::default_flights(),
             formulas: Vec::new(),
             bands: crate::bands::StabilityBands::default(),
@@ -434,6 +438,7 @@ impl Rocket {
     pub fn remove_radial(&mut self, id: PartId) -> Option<RadialPart> {
         let doomed = self.carried_ids(id);
         self.release_touching(&doomed);
+        self.drop_sourcing(&doomed);
         if self.pod_index(id).is_some() {
             return self.in_pod(id, |s| s.remove_radial(id)).flatten();
         }
@@ -642,6 +647,7 @@ impl Rocket {
     /// assembly it is a member of is detached first.
     pub fn remove_internal(&mut self, id: PartId) -> Option<InternalPart> {
         self.release_touching(&[id]);
+        self.drop_sourcing(&[id]);
         if self.pod_index(id).is_some() {
             return self.in_pod(id, |s| s.remove_internal(id)).flatten();
         }
@@ -821,6 +827,7 @@ impl Rocket {
     pub fn remove(&mut self, id: PartId) -> Option<Part> {
         let doomed = self.carried_ids(id);
         self.release_touching(&doomed);
+        self.drop_sourcing(&doomed);
         if let Some(i) = self.pod_index(id) {
             let pod = self.radials[i].id;
             let part = self.in_pod(id, |s| s.remove(id)).flatten();

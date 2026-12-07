@@ -9,7 +9,7 @@
 //!
 //! The framed HUD panel is a widget: [`hints_bar`] (bottom centre); the toolbar is in `mod.rs`.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use bowshock_model::{PartId, Rocket, StabilityBands, Stage};
 use glam::Vec3;
@@ -25,10 +25,11 @@ use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
 use bowshock_ui::ui::bare;
 use bowshock_ui::units::{with_unit, Quantity, UnitSystem};
+use bowshock_ui::widgets::marks::{self, cg_glyph, cp_glyph};
 use bowshock_ui::widgets::tip::Tip;
 
 /// Radius of the CG and CP glyphs.
-const GLYPH_R: f32 = 6.5;
+const GLYPH_R: f32 = marks::GLYPH_R;
 /// How close (px) a click must be to a diamond to hit it.
 const HIT: f32 = 10.0;
 /// Half-diagonal of a separation's diamond.
@@ -402,31 +403,6 @@ fn label(frame: &mut Frame, content: String, at: Point, color: iced::Color, alig
     frame.fill_text(Text { content, position: at, color, size: TEXT_LABEL.into(), font: MONO, align_x: align.into(), align_y: valign, ..Text::default() });
 }
 
-/// The CG glyph: a ring with two opposite quadrants filled.
-fn cg_glyph(frame: &mut Frame, c: Point, color: iced::Color, bg: iced::Color) {
-    use std::f32::consts::FRAC_PI_2;
-    frame.fill(&Path::circle(c, GLYPH_R), bg);
-    // Top-left and bottom-right quadrants (screen y is down), as polygons sampled along the arc.
-    for start in [PI, 0.0] {
-        let quadrant = Path::new(|b| {
-            b.move_to(c);
-            for i in 0..=12 {
-                let a = start + FRAC_PI_2 * i as f32 / 12.0;
-                b.line_to(Point::new(c.x + GLYPH_R * a.cos(), c.y + GLYPH_R * a.sin()));
-            }
-            b.close();
-        });
-        frame.fill(&quadrant, color);
-    }
-    frame.stroke(&Path::circle(c, GLYPH_R), Stroke::default().with_color(color).with_width(1.5));
-}
-
-/// The CP glyph: a ring with a centred dot.
-fn cp_glyph(frame: &mut Frame, c: Point, color: iced::Color, bg: iced::Color) {
-    frame.fill(&Path::circle(c, GLYPH_R), bg);
-    frame.stroke(&Path::circle(c, GLYPH_R), Stroke::default().with_color(color).with_width(1.5));
-    frame.fill(&Path::circle(c, 2.4), color);
-}
 
 /// The arrow beside a glyph pinned to the viewport's edge, pointing along unit `dir` to where the marker really is.
 fn pointer(frame: &mut Frame, c: Point, dir: Vector, color: iced::Color) {

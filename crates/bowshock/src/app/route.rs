@@ -72,6 +72,8 @@ impl App {
                 | Message::Simulate(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
+                #[cfg(feature = "parts")]
+                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -91,6 +93,8 @@ impl App {
                 | Message::Simulate(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
+                #[cfg(feature = "parts")]
+                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -110,6 +114,8 @@ impl App {
                 | Message::MotorsFetched(..)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing | chrome::Message::Picker(_) | chrome::Message::MotorFiles(_)) => {}
+                #[cfg(feature = "parts")]
+                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -224,6 +230,11 @@ impl App {
                 // Simulate shows the results itself.
                 if mode == Mode::Simulate {
                     ctx.run = None;
+                }
+                #[cfg(feature = "parts")]
+                if mode == Mode::Parts {
+                    self.chrome.dismiss();
+                    return self.parts.enter(ctx).map(lift(Message::Parts));
                 }
                 self.chrome.dismiss();
             }
@@ -403,6 +414,8 @@ impl App {
                 return task;
             }
             Message::Simulate(m) => return self.simulate.update(m, ctx).map(lift(Message::Simulate)),
+            #[cfg(feature = "parts")]
+            Message::Parts(m) => return self.parts.update(m, ctx).map(lift(Message::Parts)),
             Message::Analyze(m) => return self.analyze.update(m, ctx).map(lift(Message::Analyze)),
             Message::Chrome(m) => return self.chrome.update(m, ctx).map(lift(Message::Chrome)),
             Message::Export(m) => return self.export.update(m, &mut BuildCtx::new(ctx, carry), &mut self.viewport).map(lift(Message::Export)),
@@ -463,6 +476,8 @@ impl App {
                 .or_else(|| self.inspector.on_key(key, modifiers, ctx).map(Message::Inspector)),
             Mode::Simulate => self.simulate.on_key(key, modifiers, ctx).map(Message::Simulate),
             Mode::Analyze => self.analyze.on_key(key, modifiers, ctx).map(Message::Analyze),
+            #[cfg(feature = "parts")]
+            Mode::Parts => self.parts.on_key(key, modifiers, ctx).map(Message::Parts),
         };
         match message {
             Some(message) => self.route(message),

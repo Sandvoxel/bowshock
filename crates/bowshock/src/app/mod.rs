@@ -27,6 +27,8 @@ use bowshock_build::export;
 use bowshock_build::viewport;
 use bowshock_chrome::chrome;
 use bowshock_chrome::{prefs, print};
+#[cfg(feature = "parts")]
+use bowshock_parts_ui::parts;
 use bowshock_simulate::simulate;
 use bowshock_ui::theme;
 use route::part_ids;
@@ -45,6 +47,9 @@ pub struct App {
     lanes: lanes::State,
     inspector: inspector::State,
     simulate: simulate::State,
+    /// The Parts screen.
+    #[cfg(feature = "parts")]
+    parts: parts::State,
     analyze: analyze::State,
     chrome: chrome::State,
     /// The 3D model and image export dialogs.
@@ -83,6 +88,8 @@ impl App {
             lanes: lanes::State::new(),
             inspector: inspector::State::new(),
             simulate: simulate::State::new(),
+            #[cfg(feature = "parts")]
+            parts: parts::State::new(),
             chrome: chrome::State::new(),
             export: export::State::new(),
             print: print::State::new(),
@@ -302,7 +309,12 @@ impl App {
                 _ => None,
             }
         });
+        #[cfg(feature = "parts")]
+        let parts_animating = self.parts.animating();
+        #[cfg(not(feature = "parts"))]
+        let parts_animating = false;
         let animating = self.viewport.animating()
+            || parts_animating
             || self.ctx.animating()
             || self.simulate.animating()
             || self.analyze.animating()
@@ -322,6 +334,8 @@ impl App {
                 build::view(&self.layout, &self.parts_bin, &self.viewport, &self.lanes, &self.inspector, ctx).map(route::build_message).boxed()
             }
             Mode::Simulate => self.simulate.view(ctx).map(Message::Simulate).boxed(),
+            #[cfg(feature = "parts")]
+            Mode::Parts => self.parts.view(ctx).map(Message::Parts).boxed(),
             Mode::Analyze => self.analyze.view(ctx).map(Message::Analyze).boxed(),
         };
         let page = column![chrome::top_bar(ctx).map(from_chrome), screen, chrome::status_strip(&self.chrome, ctx).map(from_chrome)];
