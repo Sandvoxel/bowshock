@@ -40,8 +40,10 @@ const BOX_ASPECT: f32 = 0.6;
 const CORD_SWING: f32 = 0.7;
 /// Radius (metres) of the shock cord's strands.
 const CORD_RADIUS: f32 = 0.0015;
-/// Facets of the half-round of a U-bolt's loop and of an eyebolt's eye.
-const LOOP_FACETS: usize = 8;
+/// Facets of the half-round of a U-bolt's loop and of half an eyebolt's eye.
+const LOOP_FACETS: usize = 24;
+/// Facets around the wire of a U-bolt or an eyebolt.
+const WIRE_SIDES: usize = 12;
 
 /// The part of the cutaway that is removed: a wedge about the axis, `span` wide, centred on direction `centre` in the XY plane
 /// (an angle from +X towards +Y). The default is the left half, which faces the home view and the side-on profile: the cut
@@ -363,28 +365,27 @@ fn hardware(s: &mut Sink, kind: PieceKind, (face, out): (f32, f32), (wire, stand
     let sink = -wire;
     match kind {
         PieceKind::UBolt => {
+            // One wire: up one leg, over the half-round, down the other.
             let centre = (stand - r - half).max(0.0);
-            for y in [-half, half] {
-                s.segment(at(y, sink), at(y, centre), r);
-            }
-            let arc = |i: usize| {
-                let t = PI * i as f32 / LOOP_FACETS as f32;
+            let mut path = vec![at(-half, sink), at(-half, centre)];
+            path.extend((1..LOOP_FACETS).map(|i| {
+                let t = PI * (1.0 - i as f32 / LOOP_FACETS as f32);
                 at(half * t.cos(), centre + half * t.sin())
-            };
-            for i in 0..LOOP_FACETS {
-                s.segment(arc(i), arc(i + 1), r);
-            }
+            }));
+            path.extend([at(half, centre), at(half, sink)]);
+            s.wire(&path, r, WIRE_SIDES, false);
         }
         _ => {
+            // A shaft, and the eye as a torus on its end.
             let centre = stand / 2.0;
-            s.segment(at(0.0, sink), at(0.0, centre - half), r);
-            let ring = |i: usize| {
-                let t = std::f32::consts::TAU * i as f32 / (2 * LOOP_FACETS) as f32;
-                at(half * t.cos(), centre + half * t.sin())
-            };
-            for i in 0..2 * LOOP_FACETS {
-                s.segment(ring(i), ring(i + 1), r);
-            }
+            s.wire(&[at(0.0, sink), at(0.0, centre - half)], r, WIRE_SIDES, false);
+            let ring: Vec<Vec3> = (0..2 * LOOP_FACETS)
+                .map(|i| {
+                    let t = std::f32::consts::TAU * i as f32 / (2 * LOOP_FACETS) as f32;
+                    at(half * t.sin(), centre - half * t.cos())
+                })
+                .collect();
+            s.wire(&ring, r, WIRE_SIDES, true);
         }
     }
 }
