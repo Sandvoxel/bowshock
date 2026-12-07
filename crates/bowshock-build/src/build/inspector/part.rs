@@ -119,9 +119,10 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         })
         .picking(in_position),
     ];
-    if let Some(bay) = p.rocket.internal(p.id).filter(|i| super::bay::is_bay(&i.kind)) {
+    // The bay coupler's own section, and the same section on the airframe part that holds it (the switch band).
+    if let Some(bay) = p.rocket.internal(super::bay::target(p.rocket, p.id)).filter(|i| super::bay::is_bay(&i.kind)) {
         let body = rows("bay", &|| super::bay::rows(p, bay));
-        sections.insert(1, Section::new("bay", "Bay", super::bay::summary(p.rocket, p.id), move || body));
+        sections.insert(1, Section::new("bay", "Bay", super::bay::summary(p.rocket, bay.id), move || body));
     }
     if let Some(summary) = material_summary(p) {
         let body = rows("material", &|| material_rows(p).unwrap_or_default());

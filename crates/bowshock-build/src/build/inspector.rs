@@ -534,7 +534,13 @@ impl State {
     fn edit_field(&mut self, ctx: &mut Ctx, field: Field, value: f64, live: bool) {
         let label = field.undo_label();
         match ctx.selection {
-            Selection::Part(id) => {
+            Selection::Part(selected) => {
+                // The Bay section on a switch band edits the bay coupler in it.
+                let id = match field {
+                    Field::Dim(dim) if dim.is_bay() => bay::target(ctx.doc.rocket(), selected),
+                    Field::BandLength => bay::target(ctx.doc.rocket(), selected),
+                    _ => selected,
+                };
                 let mut value = value;
                 if field == Field::Dim(Dim::Position) {
                     if let Some((_, parent_length, extent, _)) = part::placement(ctx.doc.rocket(), id) {
@@ -654,7 +660,8 @@ impl State {
                 ctx.doc.edit("Set deployment", |r| edit::set_trigger(r, id, trigger));
             }
             Message::Bay(change) => {
-                ctx.doc.edit(change.undo_label(), |r| change.apply(r, id));
+                let target = bay::target(ctx.doc.rocket(), id);
+                ctx.doc.edit(change.undo_label(), |r| change.apply(r, target));
             }
             Message::MotorMount(mount) => {
                 ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));
