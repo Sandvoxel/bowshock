@@ -110,15 +110,17 @@ pub enum Status {
     Owned,
     /// Bought at a hardware store or taken from the user's own stock: nothing in the catalog is for it (a bay's rods and bolts).
     Local,
-    /// Cut from sheet stock.
+    /// Manufactured, cut from sheet stock.
     Sheet,
+    /// Manufactured, 3D printed.
+    Printed,
     /// Sent out as DXF.
     Dxf,
     /// Nothing chosen; this many products fit.
     Fit(usize),
     /// Nothing fits exactly; this many are close.
     Near(usize),
-    /// Nothing fits (or, cut from sheet, no stock of the right thickness).
+    /// Nothing fits (or, cut, no stock of the right thickness).
     None,
     /// The chosen product or owned item is no longer there.
     Gone,
@@ -128,7 +130,7 @@ impl Status {
     /// The status square.
     pub fn dot(&self) -> Dot {
         match self {
-            Status::Vendor(_) | Status::Owned | Status::Local | Status::Sheet | Status::Dxf => Dot::Chosen,
+            Status::Vendor(_) | Status::Owned | Status::Local | Status::Sheet | Status::Printed | Status::Dxf => Dot::Chosen,
             Status::Fit(_) => Dot::Open,
             Status::Near(_) | Status::None | Status::Gone => Dot::Problem,
         }
@@ -197,6 +199,8 @@ pub enum ListMode {
     Sheets,
     /// Cut from the user's own wood stock: nothing to list or price.
     OwnStock,
+    /// Nothing: the part is 3D printed.
+    Print,
     /// Nothing: the part is sent out as DXF.
     Dxf,
     /// Nothing to list: the part is hardware (a bay's rod or bolt), bought at a hardware store.
@@ -267,6 +271,11 @@ pub struct Target {
     pub custom: bool,
 }
 
+/// How the list says a part is cut from sheet: the Manufacture source and its method.
+pub const MANUFACTURE_CUT: &str = "Manufacture \u{b7} Cut";
+/// How the list says a part is 3D printed.
+pub const MANUFACTURE_PRINT: &str = "Manufacture \u{b7} 3D print";
+
 /// What is shown for the selected part.
 #[derive(Clone, Debug)]
 pub struct Detail {
@@ -275,8 +284,12 @@ pub struct Detail {
     pub requirement: String,
     pub system: System,
     pub mode: ListMode,
-    /// How a flat part is obtained; `None` for any other part.
-    pub flat: Option<Method>,
+    /// How a part that can be manufactured or sent out (see [`plan::method_for`]) is obtained; `None` for any other part.
+    pub method: Option<Method>,
+    /// The ways the part can be manufactured ([`plan::manufacture_methods`]) and the one chosen when the user picks Manufacture.
+    pub manufacture: (&'static [Method], Option<Method>),
+    /// Whether the part can be sent out as DXF.
+    pub send_out: bool,
     pub columns: Vec<Column>,
     pub rows: Vec<CandRow>,
     /// How many candidates there are before the list was cut to [`MAX_ROWS`].
@@ -610,7 +623,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
     let mut info = BTreeMap::new();
     for need in &needs {
         let choice = choices.get(&need.part);
-        let flat_method = plan::is_flat(&need.kind).then(|| choice.map_or_else(|| plan::default_method(&need.kind), |c| c.method));
+        let flat_method = plan::method_for(&need.kind, choice);
         let missing = order.missing.contains(&need.part);
         let count = || {
             let cands = fit::candidates(need, inputs.catalog, &owned, inputs.filter, &choices, &fctx);
@@ -622,8 +635,9 @@ pub fn derive(inputs: &Inputs) -> Derived {
         } else {
             match flat_method {
                 Some(Method::SendOut) => Status::Dxf,
-                Some(Method::CutFromSheet) if missing => Status::None,
-                Some(Method::CutFromSheet) => Status::Sheet,
+                Some(Method::Print) => Status::Printed,
+                Some(Method::Cut) if missing => Status::None,
+                Some(Method::Cut) => Status::Sheet,
                 _ => match choice {
                     Some(c) if missing && (c.product.is_some() || c.inventory.is_some()) => Status::Gone,
                     Some(c) if c.inventory.is_some() || c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
@@ -648,13 +662,14 @@ pub fn derive(inputs: &Inputs) -> Derived {
             Status::Local if matches!(need.kind, NeedKind::Cup { .. }) => ("made".to_string(), Tone::Muted, "turned or printed".to_string()),
             Status::Local => ("local".to_string(), Tone::Muted, "hardware store".to_string()),
             Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => {
-                ("own stock".to_string(), Tone::Muted, "cut from sheet".to_string())
+                ("own stock".to_string(), Tone::Muted, MANUFACTURE_CUT.to_string())
             }
-            Status::Sheet => (money(price), Tone::Ink, "cut from G10".to_string()),
+            Status::Sheet => (money(price), Tone::Ink, MANUFACTURE_CUT.to_string()),
+            Status::Printed => ("made".to_string(), Tone::Muted, MANUFACTURE_PRINT.to_string()),
             Status::Dxf => ("quote".to_string(), Tone::Muted, "cutting service".to_string()),
             Status::Fit(n) => (format!("{n} fit"), Tone::Muted, String::new()),
             Status::Near(n) => ("no match".to_string(), Tone::Warn, format!("{n} close")),
-            Status::None if flat_method == Some(Method::CutFromSheet) => ("no sheet".to_string(), Tone::Warn, String::new()),
+            Status::None if flat_method == Some(Method::Cut) => ("no sheet".to_string(), Tone::Warn, String::new()),
             Status::None => ("no match".to_string(), Tone::Warn, String::new()),
             Status::Gone => ("gone".to_string(), Tone::Warn, "choose again".to_string()),
         };
@@ -667,8 +682,9 @@ pub fn derive(inputs: &Inputs) -> Derived {
             Status::Owned => (String::new(), "From your inventory".to_string()),
             Status::Local if matches!(need.kind, NeedKind::Cup { .. }) => (String::new(), "Turn it or print it, or use your own stock".to_string()),
             Status::Local => (String::new(), "Buy at a hardware store, or use your own stock".to_string()),
-            Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => (String::new(), "Cut from your own stock".to_string()),
-            Status::Sheet => (String::new(), "Cut from bought sheet".to_string()),
+            Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => (String::new(), format!("{MANUFACTURE_CUT}, from your own stock")),
+            Status::Sheet => (String::new(), format!("{MANUFACTURE_CUT}, from bought sheet")),
+            Status::Printed => (String::new(), MANUFACTURE_PRINT.to_string()),
             Status::Dxf => (String::new(), "Sent out as DXF".to_string()),
             Status::Fit(n) => ("Fits".to_string(), format!("{n} products")),
             Status::Near(n) => (String::new(), format!("Nothing fits exactly; {n} close")),
@@ -758,7 +774,9 @@ fn bay_detail(bay: &BayRow, rows: &[TreeRow]) -> Detail {
         requirement: format!("{n} component{} \u{b7} {}/{n} sourced", if n == 1 { "" } else { "s" }, bay.sourced),
         system: bay.system,
         mode: ListMode::Bay,
-        flat: None,
+        method: None,
+        manufacture: (&[], None),
+        send_out: false,
         columns: Vec::new(),
         rows: Vec::new(),
         total: 0,
@@ -817,12 +835,13 @@ fn detail(
     let u = ctx.units;
     let rocket = ctx.doc.rocket();
     let choice = choices.get(&need.part);
-    let method = plan::is_flat(&need.kind).then(|| choice.map_or_else(|| plan::default_method(&need.kind), |c| c.method));
+    let method = plan::method_for(&need.kind, choice);
     let own = order.own_stock.iter().find(|g| g.owners.contains(&need.part));
     let mode = match method {
         _ if plan::is_local(&need.kind) => ListMode::Local,
-        Some(Method::CutFromSheet) if own.is_some() => ListMode::OwnStock,
-        Some(Method::CutFromSheet) => ListMode::Sheets,
+        Some(Method::Cut) if own.is_some() => ListMode::OwnStock,
+        Some(Method::Cut) => ListMode::Sheets,
+        Some(Method::Print) => ListMode::Print,
         Some(Method::SendOut) => ListMode::Dxf,
         _ => ListMode::Products,
     };
@@ -834,7 +853,9 @@ fn detail(
         requirement: requirement(&need.kind, u),
         system: system_of(rocket, need.part),
         mode,
-        flat: method,
+        method,
+        manufacture: (plan::manufacture_methods(&need.kind), plan::manufacture_default(&need.kind)),
+        send_out: plan::allows(&need.kind, Method::SendOut),
         columns: Vec::new(),
         rows: Vec::new(),
         total: 0,
@@ -968,7 +989,7 @@ fn detail(
                 detail.shares = shares_of(g, need.part, &label_of);
             }
         }
-        ListMode::Local | ListMode::Bay => {}
+        ListMode::Local | ListMode::Bay | ListMode::Print => {}
         ListMode::Dxf => {
             if let Some(g) = order.send_out.iter().find(|g| g.owners.contains(&need.part)) {
                 detail.thickness = format!("{} {len_unit}", len(g.thickness, u));
@@ -982,7 +1003,7 @@ fn detail(
 }
 
 /// The display name of part `id`.
-fn name_of(rocket: &Rocket, id: PartId) -> String {
+pub(super) fn name_of(rocket: &Rocket, id: PartId) -> String {
     if bowshock_model::bay_closure_of(id).is_some() {
         require::closure_label(rocket, id)
     } else if bay_fitting_of(id).is_some() {

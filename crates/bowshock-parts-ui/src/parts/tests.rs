@@ -151,7 +151,7 @@ fn suggest_cheapest_chooses_in_one_undo_step_and_keeps_flat_parts_on_sheet() {
     assert!(!ctx.doc.rocket().sourcing().is_empty());
     for part in &flats {
         if let Some(c) = choice(&ctx, *part) {
-            assert_ne!(c.method, Method::Buy, "a flat part shown as cut from sheet is not swapped to premade");
+            assert_ne!(c.method, Method::Buy, "a flat part shown as manufactured (cut) is not swapped to premade");
         }
     }
     assert!(ctx.doc.undo().is_some());
@@ -184,7 +184,7 @@ fn the_method_switch_writes_the_choice_of_a_flat_part() {
     let (mut ctx, mut state) = example();
     let ring = needs(ctx.doc.rocket()).into_iter().find(|n| plan::is_flat(&n.kind)).expect("the example has a flat part").part;
     let _ = state.update(Message::Select(Some(ring)), &mut ctx);
-    assert_eq!(derived(&state, &ctx).detail.as_ref().and_then(|x| x.flat), Some(Method::CutFromSheet));
+    assert_eq!(derived(&state, &ctx).detail.as_ref().and_then(|x| x.method), Some(Method::Cut));
     let _ = state.update(Message::SetMethod(ring, MethodPick::Dxf), &mut ctx);
     assert_eq!(choice(&ctx, ring).map(|c| c.method), Some(Method::SendOut));
     let d = derived(&state, &ctx);
@@ -385,7 +385,7 @@ fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() 
     let d = derived(&state, &ctx);
     assert_eq!((d.selected, d.detail.as_ref().map(|x| x.part)), (Some(cap), Some(cap)));
     // A bulkhead is cut from sheet unless told otherwise, and the choice is kept for the closure alone.
-    assert_eq!(d.detail.as_ref().and_then(|x| x.flat), Some(Method::CutFromSheet));
+    assert_eq!(d.detail.as_ref().and_then(|x| x.method), Some(Method::Cut));
     let _ = state.update(Message::SetMethod(cap, MethodPick::Dxf), &mut ctx);
     assert_eq!(choice(&ctx, cap).map(|c| c.method), Some(Method::SendOut));
     assert_eq!(choice(&ctx, coupler), None);
@@ -495,7 +495,7 @@ fn selecting_a_bay_lists_its_components_and_each_one_drills_into_its_own_source(
     assert_eq!(d.selected, Some(group));
     let detail = d.detail.as_ref().expect("a detail for the bay");
     assert_eq!((detail.part, detail.mode, detail.label.as_str()), (group, ListMode::Bay, name.as_str()));
-    assert!(detail.rows.is_empty() && detail.flat.is_none() && detail.chosen.is_none());
+    assert!(detail.rows.is_empty() && detail.method.is_none() && detail.chosen.is_none());
     assert_eq!(detail.components.len(), 8);
     assert!(detail.requirement.starts_with("8 components"), "{}", detail.requirement);
     let shorts: Vec<&str> = detail.components.iter().map(|r| d.bays[0].short(&r.label)).collect();
@@ -669,4 +669,158 @@ fn a_cup_is_one_made_row_with_its_bolt_after_it_and_is_not_a_flat_part() {
     let d = derived(&state, &ctx);
     assert_eq!((d.selected, d.detail.as_ref().map(|x| x.mode)), (Some(id), Some(ListMode::Local)));
     let _ = state.view(&ctx);
+}
+
+/// The width and height of each closed polygon in a DXF's `POLYLINE`s, mm (sorted, short side first).
+fn dxf_polygons(text: &str) -> Vec<[f64; 2]> {
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let mut polygons: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut i = 0;
+    while i + 1 < lines.len() {
+        match (lines[i], lines[i + 1]) {
+            ("0", "POLYLINE") => polygons.push(Vec::new()),
+            ("0", "VERTEX") => {
+                // Group codes 10 (x) and 20 (y) follow.
+                let at = |code: &str| lines[i + 2..].windows(2).find(|w| w[0] == code).map(|w| w[1].parse::<f64>().unwrap()).unwrap();
+                polygons.last_mut().unwrap().push((at("10"), at("20")));
+            }
+            _ => {}
+        }
+        i += 2;
+    }
+    polygons.iter().map(|p| extent(p)).collect()
+}
+
+fn extent(points: &[(f64, f64)]) -> [f64; 2] {
+    let span = |f: fn(&(f64, f64)) -> f64| {
+        points.iter().map(f).fold(f64::MIN, f64::max) - points.iter().map(f).fold(f64::MAX, f64::min)
+    };
+    let mut d = [span(|p| p.0), span(|p| p.1)];
+    d.sort_by(f64::total_cmp);
+    d
+}
+
+fn same(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01
+}
+
+#[test]
+fn a_fin_sets_outline_exports_as_dxf_svg_and_pdf_at_one_to_one() {
+    let (ctx, _) = example();
+    let rocket = ctx.doc.rocket();
+    let fins = needs(rocket).into_iter().find(|n| matches!(n.kind, NeedKind::Fins { .. })).expect("the example has fins");
+    let NeedKind::Fins { count, .. } = fins.kind else { unreachable!() };
+    let shapes = flat::shapes(rocket, fins.part);
+    assert_eq!(shapes.len(), count as usize);
+    let (x0, y0, x1, y1) = shapes[0].bounds().expect("an outline");
+    let expected = {
+        let mut d = [x1 - x0, y1 - y0];
+        d.sort_by(f64::total_cmp);
+        d
+    };
+    assert!(expected[0] > 20.0, "a fin is tens of millimetres: {expected:?}");
+    let dir = std::env::temp_dir().join(format!("bowshock-cut-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let path = dir.join("fins.dxf");
+    export::write_cut(rocket, fins.part, export::CutFormat::Dxf, &path).expect("dxf");
+    let dxf = std::fs::read_to_string(&path).unwrap();
+    assert!(dxf.contains("$INSUNITS") && dxf.contains("POLYLINE"));
+    let polygons = dxf_polygons(&dxf);
+    assert_eq!(polygons.len(), count as usize);
+    assert!(polygons.iter().all(|p| same(*p, expected)), "{polygons:?} vs {expected:?}");
+
+    let path = dir.join("fins.svg");
+    export::write_cut(rocket, fins.part, export::CutFormat::Svg, &path).expect("svg");
+    let svg = std::fs::read_to_string(&path).unwrap();
+    assert!(svg.contains("mm\" height=\""), "{svg}");
+    let polygons: Vec<[f64; 2]> = svg
+        .lines()
+        .filter_map(|l| l.strip_prefix("<polygon points=\"")?.split('"').next())
+        .map(|pts| extent(&pts.split(' ').map(|p| p.split_once(',').map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap())).unwrap()).collect::<Vec<_>>()))
+        .collect();
+    assert_eq!(polygons.len(), count as usize);
+    assert!(polygons.iter().all(|p| same(*p, expected)), "{polygons:?} vs {expected:?}");
+
+    let path = dir.join("fins.pdf");
+    export::write_cut(rocket, fins.part, export::CutFormat::Pdf, &path).expect("pdf");
+    let pdf = String::from_utf8(std::fs::read(&path).unwrap()).expect("the content is plain text");
+    assert!(pdf.starts_with("%PDF-1.4"));
+    // One scale in points per millimetre, then paths in millimetres.
+    assert!(pdf.contains("2.8346 0 0 2.8346 0 0 cm"), "{pdf}");
+    let mut polygons: Vec<Vec<(f64, f64)>> = Vec::new();
+    for line in pdf.lines() {
+        let n: Vec<&str> = line.split(' ').collect();
+        match n.as_slice() {
+            [x, y, "m"] => polygons.push(vec![(x.parse().unwrap(), y.parse().unwrap())]),
+            [x, y, "l"] => polygons.last_mut().unwrap().push((x.parse().unwrap(), y.parse().unwrap())),
+            _ => {}
+        }
+    }
+    let polygons: Vec<[f64; 2]> = polygons.iter().map(|p| extent(p)).collect();
+    assert_eq!(polygons.len(), count as usize);
+    assert!(polygons.iter().all(|p| same(*p, expected)), "{polygons:?} vs {expected:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn manufacturing_a_part_says_so_in_the_list_and_orders_nothing_for_a_print() {
+    let (mut ctx, mut state) = example();
+    let all = needs(ctx.doc.rocket());
+    let ring = all.iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("the example has a ring").part;
+    let _ = state.update(Message::Select(Some(ring)), &mut ctx);
+    let _ = state.update(Message::SetMethod(ring, MethodPick::Print), &mut ctx);
+    assert_eq!(choice(&ctx, ring).map(|c| c.method), Some(Method::Print));
+    let d = derived(&state, &ctx);
+    let row = d.rows.iter().find(|r| r.part == ring).expect("a row");
+    assert_eq!((row.status.clone(), row.sub.as_str()), (derive::Status::Printed, "Manufacture \u{b7} 3D print"));
+    assert_eq!(d.detail.as_ref().map(|x| x.mode), Some(ListMode::Print));
+    assert!(d.order.lines.iter().all(|l| !l.for_parts.contains(&ring)) && !d.order.missing.contains(&ring));
+    assert!(d.order.sheet_layouts.iter().all(|l| !l.group.owners.contains(&ring)) && d.order.own_stock.iter().all(|g| !g.owners.contains(&ring)));
+
+    // Cut keeps listing its sheet or stock, and says Manufacture · Cut.
+    let _ = state.update(Message::SetMethod(ring, MethodPick::Cut), &mut ctx);
+    let d = derived(&state, &ctx);
+    assert_eq!(d.rows.iter().find(|r| r.part == ring).map(|r| r.sub.as_str()), Some("Manufacture \u{b7} Cut"));
+    assert!(d.order.sheet_layouts.iter().any(|l| l.group.owners.contains(&ring)) || d.order.own_stock.iter().any(|g| g.owners.contains(&ring)));
+}
+
+#[test]
+fn a_nose_cone_can_be_printed_but_not_cut_and_a_tube_cannot_be_manufactured() {
+    let (mut ctx, mut state) = example();
+    let all = needs(ctx.doc.rocket());
+    let nose = all.iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let tube = all.iter().find(|n| matches!(n.kind, NeedKind::Tube { .. })).expect("a tube").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    let d = derived(&state, &ctx);
+    let detail = d.detail.as_ref().expect("detail");
+    assert_eq!((detail.manufacture.0, detail.send_out, detail.method), (&[Method::Print][..], false, Some(Method::Buy)));
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    assert_eq!(derived(&state, &ctx).rows.iter().find(|r| r.part == nose).map(|r| r.status.clone()), Some(derive::Status::Printed));
+    let _ = state.update(Message::Select(Some(tube)), &mut ctx);
+    let d = derived(&state, &ctx);
+    let detail = d.detail.as_ref().expect("detail");
+    assert!(detail.manufacture.0.is_empty() && detail.method.is_none());
+}
+
+#[test]
+fn the_export_file_is_named_after_the_part() {
+    assert_eq!(export_name("Fin set", "svg"), "fin-set.svg");
+    assert_eq!(export_name("  ", "stl"), "part.stl");
+}
+
+#[test]
+fn a_rings_3d_export_writes_an_stl_and_a_3mf() {
+    let (ctx, _) = example();
+    let ring = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("the example has a ring").part;
+    let dir = std::env::temp_dir().join(format!("bowshock-print-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let stl = dir.join("ring.stl");
+    export::write_print(ctx.doc.rocket(), ring, "Ring", export::PrintFormat::Stl, &stl).expect("stl");
+    let bytes = std::fs::read(&stl).unwrap();
+    assert_eq!(bytes.len(), 84 + 50 * u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize);
+    let mf = dir.join("ring.3mf");
+    export::write_print(ctx.doc.rocket(), ring, "Ring", export::PrintFormat::ThreeMf, &mf).expect("3mf");
+    assert!(std::fs::read(&mf).unwrap().starts_with(b"PK\x03\x04"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

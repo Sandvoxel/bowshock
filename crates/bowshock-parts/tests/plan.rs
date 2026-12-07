@@ -575,7 +575,7 @@ fn owned_choices_make_no_line() {
 }
 
 fn cut_choice() -> Choice {
-    Choice { method: Method::CutFromSheet, ..Choice::default() }
+    Choice { method: Method::Cut, ..Choice::default() }
 }
 
 #[test]
@@ -639,7 +639,7 @@ fn plywood_parts_are_cut_from_own_stock_and_never_priced() {
 fn a_pinned_sheet_is_used() {
     let catalog = catalog();
     let birch = row(&catalog, "nationalbalsa", "1/8 x 12 x 12 Birch", None);
-    let choice = Choice { method: Method::CutFromSheet, product: Some(birch.id.clone()), ..Choice::default() };
+    let choice = Choice { method: Method::Cut, product: Some(birch.id.clone()), ..Choice::default() };
     let order = plan::order(&[ring(1, 0.003175)], &[(1, choice)].into(), &sources(&catalog, &Inventory::default(), &Settings::default(), &Flats::new()));
     assert_eq!(order.lines.len(), 1);
     assert_eq!(order.lines[0].product.as_deref(), Some(birch.id.as_str()));
@@ -890,4 +890,55 @@ fn a_bays_rods_and_hardware_are_unpriced_shopping_lines_and_never_missing() {
     let titles: Vec<String> = local(&plan::order(&bowshock_parts::require::needs(&changed), &Choices::new(), &src)).into_iter().map(|l| l.title).collect();
     assert_eq!(titles.len(), 2, "{titles:?}");
     assert!(titles[0].ends_with("+ 2 nuts") && titles[1] == "Eyebolt for 5.5 mm wire", "{titles:?}");
+}
+
+#[test]
+fn what_can_be_manufactured_depends_on_the_kind_of_part() {
+    let material = || "fiberglass".to_string();
+    let print_or_cut: &[Method] = &[Method::Print, Method::Cut];
+    for kind in [
+        NeedKind::Fins { count: 3, thickness: 0.003, material: material() },
+        NeedKind::Ring { od: 0.076, id: 0.054, thickness: 0.006, material: material() },
+        NeedKind::Bulkhead { od: 0.076, thickness: 0.006, material: material() },
+    ] {
+        assert_eq!(plan::manufacture_methods(&kind), print_or_cut, "{kind:?}");
+    }
+    for kind in [NeedKind::Nose { od: 0.076, length: 0.3, shape: NoseShape::TangentOgive }, NeedKind::Transition { fore: 0.076, aft: 0.05, length: 0.1 }] {
+        assert_eq!(plan::manufacture_methods(&kind), &[Method::Print], "{kind:?}");
+        assert!(plan::allows(&kind, Method::Print) && !plan::allows(&kind, Method::Cut) && !plan::allows(&kind, Method::SendOut));
+    }
+    for kind in [
+        NeedKind::Tube { od: 0.076, wall: 0.002, length: 0.5, material: material() },
+        NeedKind::InnerTube { od: 0.054, wall: 0.002, length: 0.3, motor_mm: Some(54) },
+        NeedKind::Coupler { od: 0.074, wall: 0.002, length: 0.2 },
+        NeedKind::Chute { diameter: 1.0, cd: 1.5, packed_diameter: 0.07, packed_length: 0.2, drogue: false, bore: None },
+        NeedKind::Streamer { length: 0.5, width: 0.05 },
+        NeedKind::ShockCord { length: 3.0 },
+    ] {
+        assert!(plan::manufacture_methods(&kind).is_empty(), "{kind:?}");
+        assert!(!plan::allows(&kind, Method::Print) && !plan::allows(&kind, Method::Cut));
+        assert_eq!(plan::method_for(&kind, None), None);
+    }
+    // A method a part cannot use means buying it.
+    let nose = NeedKind::Nose { od: 0.076, length: 0.3, shape: NoseShape::TangentOgive };
+    let cut = Choice { method: Method::Cut, ..Choice::default() };
+    assert_eq!(plan::method_for(&nose, Some(&cut)), Some(Method::Buy));
+    assert_eq!(plan::method_for(&nose, None), Some(Method::Buy));
+}
+
+#[test]
+fn a_printed_part_lists_nothing_and_a_cut_part_keeps_its_sheet() {
+    let ring = NeedKind::Ring { od: 0.076, id: 0.054, thickness: 0.00318, material: "fiberglass".to_string() };
+    let need = need(7, ring);
+    let catalog = Catalog::bundled();
+    let inventory = Inventory::default();
+    let settings = Settings::default();
+    let flats = Flats::new();
+    let src = Sources { catalog, inventory: &inventory, settings: &settings, flats: &flats };
+    let printed: Choices = [(7, Choice { method: Method::Print, ..Choice::default() })].into();
+    let order = plan::order(std::slice::from_ref(&need), &printed, &src);
+    assert!(order.lines.is_empty() && order.missing.is_empty() && order.sheet_layouts.is_empty() && order.own_stock.is_empty() && order.send_out.is_empty());
+    let cut: Choices = [(7, Choice { method: Method::Cut, ..Choice::default() })].into();
+    let order = plan::order(std::slice::from_ref(&need), &cut, &src);
+    assert_eq!(order.sheet_layouts.len() + order.own_stock.len() + order.missing.len(), 1, "{order:?}");
 }

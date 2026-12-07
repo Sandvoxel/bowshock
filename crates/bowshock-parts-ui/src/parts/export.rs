@@ -1,10 +1,13 @@
-//! Files the screen writes: the order as CSV, and the flat parts sent out as DXF (one file per material and thickness).
+//! Files the screen writes: the order as CSV, the flat parts sent out as DXF (one file per material and thickness), and one
+//! manufactured part alone: its 3D model for printing (STL or 3MF) or its outline for cutting (DXF, SVG or a 1:1 PDF).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bowshock_model::{PartId, Rocket};
+use bowshock_build::export::mesh_export;
 use bowshock_parts::dxf::{self, Shape};
+use bowshock_parts::outline;
 use bowshock_parts::plan::{self, FlatGroup, Order};
 use bowshock_parts::sheet;
 
@@ -68,6 +71,74 @@ pub fn write_dxf(rocket: &Rocket, order: &Order, base: &Path) -> Result<DxfExpor
         }
     }
     Ok(out)
+}
+
+/// The file formats of a 3D printed part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrintFormat {
+    /// Binary STL.
+    Stl,
+    /// 3MF package.
+    ThreeMf,
+}
+
+impl PrintFormat {
+    /// The file extension, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            PrintFormat::Stl => "stl",
+            PrintFormat::ThreeMf => "3mf",
+        }
+    }
+}
+
+/// The file formats of the outline of a part cut from sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CutFormat {
+    /// ASCII DXF, millimetres.
+    Dxf,
+    /// SVG, millimetres.
+    Svg,
+    /// One page PDF to print at actual size.
+    Pdf,
+}
+
+impl CutFormat {
+    /// The file extension, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            CutFormat::Dxf => "dxf",
+            CutFormat::Svg => "svg",
+            CutFormat::Pdf => "pdf",
+        }
+    }
+}
+
+/// Writes part `part` alone as a 3D model to `path`, in millimetres.
+pub fn write_print(rocket: &Rocket, part: PartId, name: &str, format: PrintFormat, path: &Path) -> Result<(), String> {
+    let bytes = match format {
+        PrintFormat::Stl => mesh_export::part_stl(rocket, part, name)?,
+        PrintFormat::ThreeMf => mesh_export::part_3mf(rocket, part, name)?,
+    };
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes the outline of every piece of part `part` (a fin set: each fin) to `path`, at 1:1 scale, laid out side by side. Outline
+/// only: no toolpaths, kerf or feeds.
+pub fn write_cut(rocket: &Rocket, part: PartId, format: CutFormat, path: &Path) -> Result<(), String> {
+    let shapes = flat::shapes(rocket, part);
+    let boxes = flat::flats(rocket).remove(&part).unwrap_or_default();
+    let mut layouts = sheet::pack(&boxes, DXF_SHEET, sheet::GAP);
+    if layouts.len() != 1 || shapes.is_empty() {
+        return Err(if shapes.is_empty() { "this part has no outline".to_string() } else { "the pieces do not fit on one sheet".to_string() });
+    }
+    let layout = layouts.remove(0);
+    let bytes = match format {
+        CutFormat::Dxf => dxf::write(&layout, &shapes, DXF_SHEET).into_bytes(),
+        CutFormat::Svg => outline::svg(&dxf::placed(&layout, &shapes)).ok_or("this part has no outline")?.into_bytes(),
+        CutFormat::Pdf => outline::pdf(&dxf::placed(&layout, &shapes)).ok_or("this part has no outline")?,
+    };
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

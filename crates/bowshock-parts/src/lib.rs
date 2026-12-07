@@ -40,6 +40,7 @@ pub mod descent;
 pub mod dxf;
 pub mod fit;
 pub mod inventory;
+pub mod outline;
 pub mod plan;
 pub mod raw;
 pub mod require;

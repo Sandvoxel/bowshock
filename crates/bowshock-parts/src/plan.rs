@@ -74,13 +74,52 @@ pub struct Sources<'a> {
     pub flats: &'a Flats,
 }
 
-/// How a part is obtained unless the user chose otherwise: cut from sheet for rings, bulkheads and fins, else bought.
+/// How a part is obtained unless the user chose otherwise: manufactured by cutting it from sheet for rings, bulkheads and fins, else
+/// bought.
 pub fn default_method(kind: &NeedKind) -> Method {
     if is_flat(kind) {
-        Method::CutFromSheet
+        Method::Cut
     } else {
         Method::Buy
     }
+}
+
+/// The ways a part of this kind can be manufactured (the choices under *Manufacture*): fins, centering rings and bulkheads can be 3D
+/// printed or cut from sheet; nose cones and transitions can only be 3D printed; tubes, parachutes, streamers, cord, motors and
+/// the rest cannot be manufactured.
+pub fn manufacture_methods(kind: &NeedKind) -> &'static [Method] {
+    match kind {
+        NeedKind::Fins { .. } | NeedKind::Ring { .. } | NeedKind::Bulkhead { .. } => &[Method::Print, Method::Cut],
+        NeedKind::Nose { .. } | NeedKind::Transition { .. } => &[Method::Print],
+        _ => &[],
+    }
+}
+
+/// The method chosen when the user picks Manufacture for a part of this kind: the default method if it is a way of manufacturing
+/// it (cutting, for the flat parts), else the first of [`manufacture_methods`]; `None` when it cannot be manufactured.
+pub fn manufacture_default(kind: &NeedKind) -> Option<Method> {
+    let methods = manufacture_methods(kind);
+    Some(default_method(kind)).filter(|m| methods.contains(m)).or_else(|| methods.first().copied())
+}
+
+/// Whether a part of this kind can be obtained by `method`: buying always; manufacturing as [`manufacture_methods`] says; sending out
+/// for the flat parts.
+pub fn allows(kind: &NeedKind, method: Method) -> bool {
+    match method {
+        Method::Buy => true,
+        Method::SendOut => is_flat(kind),
+        Method::Print | Method::Cut => manufacture_methods(kind).contains(&method),
+    }
+}
+
+/// How the part is obtained as the screen shows it: `None` for a part that can only be bought, else the chosen method (the default
+/// one when there is no choice), `Buy` when the choice names a method the part cannot use.
+pub fn method_for(kind: &NeedKind, choice: Option<&Choice>) -> Option<Method> {
+    if !is_flat(kind) && manufacture_methods(kind).is_empty() {
+        return None;
+    }
+    let method = choice.map_or_else(|| default_method(kind), |c| c.method);
+    Some(if allows(kind, method) { method } else { Method::Buy })
 }
 
 /// Whether the part is a flat one that can be cut from sheet or sent out (ring, bulkhead, fins).
@@ -207,9 +246,9 @@ pub struct Order {
     pub missing: Vec<PartId>,
 }
 
-/// The method a choice means for a need: flat methods only apply to flat parts.
+/// The method a choice means for a need: a method the part cannot use means buying.
 fn method_of(need: &Need, choice: &Choice) -> Method {
-    if is_flat(&need.kind) {
+    if allows(&need.kind, choice.method) {
         choice.method
     } else {
         Method::Buy
@@ -339,8 +378,9 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
 ///
 /// * Buy: a chosen product is one line per product (`qty` purchases of `pack_qty` pieces). Tube needs on the same vendor product
 ///   are cut together: their pieces make one [`cutting::cut`] over that product's lengths. An owned item makes no line.
-/// * Cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
+/// * Manufacture, cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
 ///   share sheets ([`sheet::best_of`]). Wood and other cheap sheet is the user's own stock: listed in `own_stock`, not priced.
+/// * Manufacture, 3D print: nothing to buy, nothing in the order.
 /// * Send out: one `DXF: <material> <thickness>` line per material and thickness, unpriced.
 /// * Local ([`is_local`]: a bay's rods and hardware; a cup is a [`MADE_VENDOR`] line): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
 ///   all-thread, 190 mm + 4 nuts`, `2 × U-bolt for 6 mm wire`); never `missing`, whatever the choices say.
@@ -404,15 +444,17 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
                     }
                 }
             }
+            // Printed at home: nothing to buy and nothing missing.
+            Method::Print => {}
             method => {
                 let pin = pinned_sheet(choice, src.catalog, &owned);
                 let material = pin.and_then(|p| p.material.clone()).or(flat_material(&need.kind).map(str::to_string));
                 // Wood and other cheap sheet is the user's own stock: nothing to price unless a sheet was pinned.
-                if method == Method::CutFromSheet && pin.is_none() && !sheet::priced(material.as_deref()) {
+                if method == Method::Cut && pin.is_none() && !sheet::priced(material.as_deref()) {
                     add_to_group(&mut own_groups, need, material, None, boxes_of(need, src.flats));
                     continue;
                 }
-                let groups = if method == Method::CutFromSheet { &mut cut_groups } else { &mut send_groups };
+                let groups = if method == Method::Cut { &mut cut_groups } else { &mut send_groups };
                 add_to_group(groups, need, material, pin, boxes_of(need, src.flats));
             }
         }
@@ -519,7 +561,7 @@ pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter,
 
     for need in needs {
         let existing = chosen.get(&need.part);
-        let keep = existing.is_some_and(|c| c.product.is_some() || c.inventory.is_some() || (is_flat(&need.kind) && c.method != Method::Buy));
+        let keep = existing.is_some_and(|c| c.product.is_some() || c.inventory.is_some() || (allows(&need.kind, c.method) && c.method != Method::Buy));
         if keep {
             if let Some(row) = existing.and_then(|c| c.product.as_deref()).and_then(|id| src.catalog.get(id)) {
                 fixed.insert(row.vendor.clone());
@@ -543,7 +585,7 @@ pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter,
             let material = flat_material(&need.kind);
             // Own stock (wood): always cut from sheet; nothing to look up.
             if !sheet::priced(material) {
-                out.insert(need.part, Choice { method: Method::CutFromSheet, product: None, inventory: None, lock_vendor: lock });
+                out.insert(need.part, Choice { method: Method::Cut, product: None, inventory: None, lock_vendor: lock });
                 continue;
             }
             let rows = sheet::options(material, thickness, src.catalog, &owned);
@@ -552,7 +594,7 @@ pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter,
                 .filter(|r| r.vendor == "owned" || (!src.settings.excluded.contains(&r.vendor) && lock.as_ref().is_none_or(|l| *l == r.vendor)))
                 .collect();
             if !boxes.is_empty() && sheet::best_of(&rows, &boxes).is_some() {
-                out.insert(need.part, Choice { method: Method::CutFromSheet, product: None, inventory: None, lock_vendor: lock });
+                out.insert(need.part, Choice { method: Method::Cut, product: None, inventory: None, lock_vendor: lock });
                 continue;
             }
         }

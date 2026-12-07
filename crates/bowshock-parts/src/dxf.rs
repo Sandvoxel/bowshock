@@ -22,6 +22,28 @@ impl Shape {
     }
 }
 
+/// The shapes of `layout` as they lie on the sheet: each placed shape (`Placed::index` into `shapes`) moved so its bounding box starts
+/// at the placement (`x`, `y` in m, turned 90° counter-clockwise when `rotated`). In mm, y up.
+pub fn placed(layout: &[Placed], shapes: &[Shape]) -> Vec<Shape> {
+    let mut out = Vec::with_capacity(layout.len());
+    for placed in layout {
+        let Some(shape) = shapes.get(placed.index) else { continue };
+        let Some((x0, y0, _, y1)) = shape.bounds() else { continue };
+        let h = y1 - y0;
+        let (ox, oy) = (placed.x * 1000.0, placed.y * 1000.0);
+        let map = |(x, y): (f64, f64)| {
+            let (u, v) = (x - x0, y - y0);
+            if placed.rotated {
+                (ox + h - v, oy + u)
+            } else {
+                (ox + u, oy + v)
+            }
+        };
+        out.push(Shape { outline: shape.outline.iter().map(|ring| ring.iter().map(|&p| map(p)).collect()).collect(), circles: shape.circles.iter().map(|&(c, r)| (map(c), r)).collect() });
+    }
+    out
+}
+
 /// An ASCII DXF (R12 entities) of `layout`: each placed shape (`Placed::index` into `shapes`) moved so its bounding box starts
 /// at the placement (`x`, `y` in m, turned 90° counter-clockwise when `rotated`). `sheet` (m) sets the drawing extents.
 ///
@@ -41,19 +63,7 @@ pub fn write(layout: &[Placed], shapes: &[Shape], sheet: (f64, f64)) -> String {
     group(&mut out, 0, "ENDSEC");
     group(&mut out, 0, "SECTION");
     group(&mut out, 2, "ENTITIES");
-    for placed in layout {
-        let Some(shape) = shapes.get(placed.index) else { continue };
-        let Some((x0, y0, _, y1)) = shape.bounds() else { continue };
-        let h = y1 - y0;
-        let (ox, oy) = (placed.x * 1000.0, placed.y * 1000.0);
-        let map = |(x, y): (f64, f64)| {
-            let (u, v) = (x - x0, y - y0);
-            if placed.rotated {
-                (ox + h - v, oy + u)
-            } else {
-                (ox + u, oy + v)
-            }
-        };
+    for shape in placed(layout, shapes) {
         for ring in shape.outline.iter().filter(|r| r.len() >= 2) {
             let ring = match ring.split_last() {
                 Some((last, rest)) if rest.first() == Some(last) && rest.len() >= 2 => rest,
@@ -67,7 +77,7 @@ pub fn write(layout: &[Placed], shapes: &[Shape], sheet: (f64, f64)) -> String {
             for &p in ring {
                 group(&mut out, 0, "VERTEX");
                 group(&mut out, 8, "0");
-                point(&mut out, 10, map(p));
+                point(&mut out, 10, p);
             }
             group(&mut out, 0, "SEQEND");
             group(&mut out, 8, "0");
@@ -75,7 +85,7 @@ pub fn write(layout: &[Placed], shapes: &[Shape], sheet: (f64, f64)) -> String {
         for &(c, r) in &shape.circles {
             group(&mut out, 0, "CIRCLE");
             group(&mut out, 8, "0");
-            point(&mut out, 10, map(c));
+            point(&mut out, 10, c);
             group(&mut out, 40, &num(r));
         }
     }

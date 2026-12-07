@@ -19,7 +19,7 @@ screenshot PartsScreen-profile-hover.png
 click "Shock cord"
 screenshot PartsScreen-shock-cord.png
 
-# A centering ring cut from sheet: the sheet table beside the layout.
+# A centering ring, Manufacture · Cut by default: the sheet table beside the layout.
 click profile "Centering ring"
 screenshot PartsScreen-ring.png
 

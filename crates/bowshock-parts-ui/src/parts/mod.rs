@@ -56,13 +56,15 @@ use derive::{choice_for, derive, effective_choices, numbers_of, Derived, Inputs,
 /// The files the catalog loader accepts.
 const CATALOG_FILES: &[(&str, &[&str])] = &[("Parts catalog", &["bin", "json"])];
 
-/// How a flat part is obtained, as the part head's switch names it.
+/// How a part is obtained, as the part head's switches name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodPick {
     /// Bought premade.
     Premade,
-    /// Cut from sheet stock.
-    Sheet,
+    /// Manufactured: 3D printed.
+    Print,
+    /// Manufactured: cut from sheet stock.
+    Cut,
     /// Sent out as DXF.
     Dxf,
 }
@@ -71,7 +73,8 @@ impl MethodPick {
     fn method(self) -> Method {
         match self {
             MethodPick::Premade => Method::Buy,
-            MethodPick::Sheet => Method::CutFromSheet,
+            MethodPick::Print => Method::Print,
+            MethodPick::Cut => Method::Cut,
             MethodPick::Dxf => Method::SendOut,
         }
     }
@@ -79,7 +82,8 @@ impl MethodPick {
     fn of(method: Method) -> MethodPick {
         match method {
             Method::Buy => MethodPick::Premade,
-            Method::CutFromSheet => MethodPick::Sheet,
+            Method::Print => MethodPick::Print,
+            Method::Cut => MethodPick::Cut,
             Method::SendOut => MethodPick::Dxf,
         }
     }
@@ -169,6 +173,18 @@ pub enum Message {
     ExportDxf,
     /// The DXF dialog answered.
     DxfPath(Option<PathBuf>),
+    /// The format of a 3D printed part's export.
+    PrintFormat(export::PrintFormat),
+    /// The format of a cut part's outline export.
+    CutFormat(export::CutFormat),
+    /// Export the selected 3D printed part (asks for the file).
+    ExportPrint,
+    /// The file dialog of a part's 3D export answered.
+    PrintPath(PartId, export::PrintFormat, Option<PathBuf>),
+    /// Export the outline of the selected cut part (asks for the file).
+    ExportCut,
+    /// The file dialog of a part's outline export answered.
+    CutPath(PartId, export::CutFormat, Option<PathBuf>),
     /// Move the order's lines into the inventory.
     MarkOrdered,
     /// Open a product page in the browser.
@@ -269,6 +285,10 @@ pub struct State {
     targets: BTreeMap<PartId, (f64, f64)>,
     modal: Option<Modal>,
     export_open: bool,
+    /// The format the Export button of a 3D printed part writes.
+    print_format: export::PrintFormat,
+    /// The format the Export button of a cut part writes.
+    cut_format: export::CutFormat,
     /// Bumped by every change of what [`derive`] reads besides the document and the selection.
     stamp: u64,
     cache: RefCell<Option<(Key, Rc<Derived>)>>,
@@ -301,6 +321,8 @@ impl Default for State {
             targets: BTreeMap::new(),
             modal: None,
             export_open: false,
+            print_format: export::PrintFormat::Stl,
+            cut_format: export::CutFormat::Dxf,
             stamp: 0,
             cache: RefCell::new(None),
         }
@@ -312,11 +334,27 @@ fn el<'a>(w: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     w.into()
 }
 
+/// The file a part is exported to unless the user says otherwise: its name lower-cased, `Fin set` as `fin-set.stl`.
+fn export_name(label: &str, extension: &str) -> String {
+    let words: Vec<String> = label.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    format!("{}.{extension}", if words.is_empty() { "part".to_string() } else { words.join("-") })
+}
+
 fn own(m: Message) -> Action<Message> {
     Action::Own(m)
 }
 
 impl State {
+    /// The format the Export button of a 3D printed part writes.
+    fn print_format(&self) -> export::PrintFormat {
+        self.print_format
+    }
+
+    /// The format the Export button of a cut part writes.
+    fn cut_format(&self) -> export::CutFormat {
+        self.cut_format
+    }
+
     pub fn new() -> Self {
         State::default()
     }
@@ -700,7 +738,7 @@ impl State {
                 let (Some(d), Some(id)) = (self.derived(ctx), self.picked.clone()) else { return Task::none() };
                 let (Some(detail), Some(product)) = (d.detail.as_ref(), self.product(&id)) else { return Task::none() };
                 let part = detail.part;
-                let method = if detail.mode == ListMode::Sheets { Method::CutFromSheet } else { Method::Buy };
+                let method = if detail.mode == ListMode::Sheets { Method::Cut } else { Method::Buy };
                 let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
                 let choice = choice_for(&product, method, lock);
                 ctx.doc.edit(&format!("Use {}", product.title), |r| {
@@ -740,7 +778,7 @@ impl State {
             Message::Suggest => {
                 let (Some(d), Some(loaded)) = (self.derived(ctx), &self.loaded) else { return Task::none() };
                 let src = Sources { catalog: loaded.active.catalog(), inventory: &self.inventory, settings: &self.settings, flats: &d.flats };
-                // The flat parts' shown method (cut from sheet until the user says otherwise) is kept, not replaced by a premade part.
+                // The flat parts' shown method (manufactured, cut, until the user says otherwise) is kept, not replaced by a premade part.
                 let before = effective_choices(ctx.doc.rocket(), &d.needs);
                 let chosen = plan::suggest(&d.needs, &before, &src, &self.filter(), &d.fctx);
                 let changed: Vec<(PartId, bowshock_parts::Choice)> =
@@ -796,6 +834,43 @@ impl State {
                     }
                 }
             }
+            Message::PrintFormat(format) => self.print_format = format,
+            Message::CutFormat(format) => self.cut_format = format,
+            Message::ExportPrint => {
+                let Some(detail) = self.derived(ctx).and_then(|d| d.detail.clone()) else { return Task::none() };
+                let (part, format) = (detail.part, self.print_format);
+                let (title, filter): (&'static str, (&'static str, &'static [&'static str])) = match format {
+                    export::PrintFormat::Stl => ("Export the part as STL", ("STL", &["stl"])),
+                    export::PrintFormat::ThreeMf => ("Export the part as 3MF", ("3MF", &["3mf"])),
+                };
+                return dialogs::save_file(ctx.env.export_file.clone(), title, export_name(&detail.label, format.extension()), filter, move |p| {
+                    own(Message::PrintPath(part, format, p))
+                });
+            }
+            Message::PrintPath(part, format, Some(path)) => {
+                let name = derive::name_of(ctx.doc.rocket(), part);
+                match export::write_print(ctx.doc.rocket(), part, &name, format, &path) {
+                    Ok(()) => ctx.notify(format!("Wrote {}", path.display())),
+                    Err(e) => ctx.notify(format!("Could not export the part: {e}")),
+                }
+            }
+            Message::ExportCut => {
+                let Some(detail) = self.derived(ctx).and_then(|d| d.detail.clone()) else { return Task::none() };
+                let (part, format) = (detail.part, self.cut_format);
+                let (title, filter): (&'static str, (&'static str, &'static [&'static str])) = match format {
+                    export::CutFormat::Dxf => ("Export the outline as DXF", ("DXF", &["dxf"])),
+                    export::CutFormat::Svg => ("Export the outline as SVG", ("SVG", &["svg"])),
+                    export::CutFormat::Pdf => ("Export the outline as PDF", ("PDF", &["pdf"])),
+                };
+                return dialogs::save_file(ctx.env.export_file.clone(), title, export_name(&detail.label, format.extension()), filter, move |p| {
+                    own(Message::CutPath(part, format, p))
+                });
+            }
+            Message::CutPath(part, format, Some(path)) => match export::write_cut(ctx.doc.rocket(), part, format, &path) {
+                Ok(()) => ctx.notify(format!("Wrote {}", path.display())),
+                Err(e) => ctx.notify(format!("Could not export the outline: {e}")),
+            },
+            Message::PrintPath(_, _, None) | Message::CutPath(_, _, None) => {}
             Message::MarkOrdered => self.mark_ordered(ctx),
             Message::OpenUrl(url) => {
                 if ctx.env.animate {
@@ -917,7 +992,7 @@ impl State {
 
         let mut centre: Vec<Element<'a, Message>> = vec![container(self.profile(ctx, &d)).width(Fill).height(LANES_H).style(theme::ground).boxed(), rule()];
         if let Some(detail) = &d.detail {
-            centre.push(head::view(ctx, detail));
+            centre.push(head::view(self, ctx, detail));
             centre.push(rule());
         }
         centre.push(container(list::pane(self, ctx, &d)).width(Fill).height(Fill).boxed());

@@ -1,0 +1,12 @@
+# env: BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock
+# The ejection charge inspector's inline vent holes row (checkbox, count stepper and hole size):
+#   BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/vent-holes.drive target/drive-all/vent-holes
+viewport 1280x1100
+scale 1
+click lane "Av bay"
+click rail "Recovery"
+click tile "Ejection charge"
+screenshot vent-placed.png
+# Tick the vent holes checkbox: the row below shows the count stepper and the hole size.
+click (994, 538)
+screenshot vent-on.png
