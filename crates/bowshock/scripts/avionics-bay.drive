@@ -1,7 +1,6 @@
-# Avionics bay: one Airframe tile that places a 25.4 mm switch band at the drop, the coupler centred on it (a body diameter of shoulder
-# each side) and the stepped e-bay bulkheads at the coupler's ends; the band and coupler are one "Avionics bay" assembly, selected.
-# Then the plain Tube coupler at the nose-cone joint: sized one body diameter into the tube and as deep into the nose as its bore allows.
-#   --example: the example rocket.
+# Avionics bay (--example: the example rocket): one Airframe tile places a 25.4 mm switch band and ONE bay coupler centred on it, named
+# "Avionics bay". The coupler's Bay section switches it to Aft only. At the nose-cone joint the tile makes a bay
+# coupler alone with only its aft end closed.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/avionics-bay.drive /tmp/bay
 viewport 1280x800
 click "2D"
@@ -12,14 +11,16 @@ screenshot 0-tile.png
 click lane "Body tube"
 click tile "Avionics bay"
 screenshot 1-placed.png
-click lane "Switch band"
-screenshot 2-band-selected.png
-click lane "Avionics bay coupler"
-screenshot 3-coupler.png
+click lane "Avionics bay"
+screenshot 2-coupler.png
+click section "Bay"
+screenshot 3-bay-section.png
+click "Aft only"
+screenshot 4-aft-only.png
 click #shell-view
 click "X-ray"
-screenshot 4-xray.png
-# The plain tube coupler at the nose joint: the first body tube is selected, so it goes on that tube's fore end, which is the nose joint.
-click lane "Body tube"
-click tile "Tube coupler"
-screenshot 5-nose-joint-coupler.png
+screenshot 5-xray.png
+# At the nose-cone joint (the nose cone is selected, so the tile goes after it): a bay coupler alone, aft end closed, sized to the joint.
+click lane "Nose cone"
+click tile "Avionics bay"
+screenshot 6-nose-joint-bay.png

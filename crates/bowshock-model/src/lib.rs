@@ -83,7 +83,7 @@ pub use recovery::{
 pub use rocket::{InsertError, InternalError, RadialError, Resolved, Rocket};
 pub use scale::ScaleScope;
 pub use snap::Target;
-pub use sourcing::{Choice, Method};
+pub use sourcing::{bay_closure_id, bay_closure_of, Choice, Method};
 pub use stage::{JointOption, Separation, SplitError, Stage, StageIssue};
 pub use vent::{hole_diameter, Vent, VentReport, VENT_AREA_PER_VOLUME, VENT_MAX_COUNT, VENT_MIN_COUNT};
 pub use symmetry::{instance_letter, FieldOverride, InstanceParams, RadialField, Winner};

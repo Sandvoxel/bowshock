@@ -12,6 +12,7 @@
 //! that dimension (a handle's double click uses it). `Dim::Span` and `Dim::Height` are the one *Height* field.
 
 mod assembly;
+pub mod bay;
 pub mod drill;
 pub mod edit;
 pub mod ejection;
@@ -133,6 +134,8 @@ pub enum Message {
     Trigger(Trigger),
     /// Whether an inner tube holds a motor.
     MotorMount(bool),
+    /// A change to the bay settings of the selected coupler.
+    Bay(bay::BayEdit),
     /// Plug the motor of this mount (no ejection charge) in the active configuration.
     Plug(bool),
     /// Set the ejection delay (s) of this mount's motor in the active configuration: the tip's one-click nearest delay.
@@ -649,6 +652,9 @@ impl State {
             }
             Message::Trigger(trigger) => {
                 ctx.doc.edit("Set deployment", |r| edit::set_trigger(r, id, trigger));
+            }
+            Message::Bay(change) => {
+                ctx.doc.edit(change.undo_label(), |r| change.apply(r, id));
             }
             Message::MotorMount(mount) => {
                 ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));

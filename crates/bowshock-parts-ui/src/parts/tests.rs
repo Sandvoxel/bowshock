@@ -290,3 +290,41 @@ fn the_screen_builds_before_and_after_the_catalog_loads() {
     let (ctx, state, _) = chute();
     let _ = state.view(&ctx);
 }
+
+#[test]
+fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() {
+    use bowshock_model::{bay_closure_id, Bay, BaySide, InternalKind};
+    let (mut ctx, mut state) = example();
+    let tube = ctx.doc.rocket().parts().iter().find(|p| matches!(p.kind, bowshock_model::PartKind::BodyTube { .. })).expect("a body tube").id;
+    let mut coupler = 0;
+    ctx.doc.edit("Add a bay", |r| {
+        coupler = r.attach_internal(tube, 0.05, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.15, bay: None }).expect("fits");
+        let bore = r.resolved(coupler).expect("resolved").inner_diameter;
+        assert!(r.set_bay(coupler, Bay::default_for(bore)));
+    });
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    let (plug, cap) = (bay_closure_id(coupler, BaySide::Fore, false), bay_closure_id(coupler, BaySide::Fore, true));
+    let d = derived(&state, &ctx);
+    let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
+    assert!(rows.windows(2).any(|w| w[0] == coupler && w[1] == plug), "the closures follow their coupler");
+    assert!(rows.contains(&cap) && d.rows.iter().find(|r| r.part == plug).is_some_and(|r| r.label.ends_with("Fore plug")));
+
+    // Selecting a closure shows it, and leaves the app (Build) on the bay.
+    let _ = state.update(Message::Select(Some(cap)), &mut ctx);
+    assert_eq!(ctx.selection.part(), Some(coupler));
+    let d = derived(&state, &ctx);
+    assert_eq!((d.selected, d.detail.as_ref().map(|x| x.part)), (Some(cap), Some(cap)));
+    // A bulkhead is cut from sheet unless told otherwise, and the choice is kept for the closure alone.
+    assert_eq!(d.detail.as_ref().and_then(|x| x.flat), Some(Method::CutFromSheet));
+    let _ = state.update(Message::SetMethod(cap, MethodPick::Dxf), &mut ctx);
+    assert_eq!(choice(&ctx, cap).map(|c| c.method), Some(Method::SendOut));
+    assert_eq!(choice(&ctx, coupler), None);
+    assert_eq!(derived(&state, &ctx).selected, Some(cap));
+    // The sheet plan has the closure's rod and bolt holes in its DXF.
+    assert!(flat::shapes(ctx.doc.rocket(), cap)[0].circles.len() >= 3);
+
+    // Choosing another part elsewhere (Build) shows that part, not the closure.
+    ctx.select_one(Some(tube));
+    assert_eq!(derived(&state, &ctx).selected, Some(tube));
+    let _ = state.view(&ctx);
+}

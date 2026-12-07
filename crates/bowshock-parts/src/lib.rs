@@ -4,7 +4,8 @@
 //!   snapshot compiled into the binary.
 //! * [`store`]: the binary catalog container (`BSPARTS`). [`update`] (feature `server`) pulls newer snapshots from a
 //!   user-run server.
-//! * [`require`]: what each design part needs ([`require::Need`]); [`fit`]: which products meet it, ranked; [`descent`]:
+//! * [`require`]: what each design part needs ([`require::Need`]; the closure discs of an avionics bay are bulkhead needs of their
+//!   own, under [`require::bay_closure_id`]); [`fit`]: which products meet it, ranked; [`descent`]:
 //!   descent rates for recovery devices; [`apply`]: write a product's dimensions into the design.
 //! * [`cutting`]: cut plans for tube stock; [`sheet`]: sheet layouts for flat parts; [`dxf`]: DXF export for cutting services.
 //! * [`plan`]: the order (lines, totals per vendor, shipping) and the cheapest suggestion; [`inventory`]: parts the user owns.

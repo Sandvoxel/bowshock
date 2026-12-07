@@ -366,6 +366,8 @@ fn kind_line(need: &Need, rocket: &Rocket) -> String {
         r.kind.name()
     } else if let Some(p) = rocket.part(need.part) {
         p.kind.name()
+    } else if bowshock_model::bay_closure_of(need.part).is_some() {
+        "bulkhead"
     } else {
         ""
     };
@@ -782,7 +784,9 @@ fn detail(
 
 /// The display name of part `id`.
 fn name_of(rocket: &Rocket, id: PartId) -> String {
-    if let Some(p) = rocket.internal(id) {
+    if bowshock_model::bay_closure_of(id).is_some() {
+        require::closure_label(rocket, id)
+    } else if let Some(p) = rocket.internal(id) {
         p.display_name()
     } else if let Some(r) = rocket.radials().iter().find(|r| r.id == id) {
         r.display_name()

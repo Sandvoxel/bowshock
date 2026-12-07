@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use bowshock_model::{InternalKind, Rocket};
+use bowshock_model::{BayPieceKind, InternalKind, PartId, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Balance, Level, Phase, Warning};
 use bowshock_sim::Summary;
 
 use super::pdf::{Page, PageSize, Pdf};
-use super::templates::MARGIN;
+use super::templates::{bay_piece_name, piece_length, MARGIN};
 use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
@@ -271,8 +271,30 @@ pub fn parts_rows(rocket: &Rocket, u: UnitSystem) -> Vec<Vec<String>> {
         };
         let material = if i.kind.material_kind().is_some() { i.material.name().to_string() } else { "—".to_string() };
         rows.push(vec![i.display_name(), i.kind.name().to_string(), material, size, mass_of(i.id), "1".to_string()]);
+        rows.extend(bay_rows(rocket, i.id, u));
     }
     rows.push(vec!["Total (no motors)".to_string(), String::new(), String::new(), String::new(), mass(rocket.dry_mass().mass, u), String::new()]);
+    rows
+}
+
+/// The rows of the solids of bay coupler `id`, indented under its own row (their mass is already in the coupler's): the closure
+/// discs as bulkheads, the rods together, each end's hardware. Empty for a coupler that is no bay.
+fn bay_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
+    let unit = ui::len_unit(u);
+    let pieces = rocket.bay_pieces(id);
+    let rods = pieces.iter().filter(|p| p.kind == BayPieceKind::Rod).count();
+    let mut rows = Vec::new();
+    for (i, p) in pieces.iter().enumerate() {
+        if p.kind == BayPieceKind::Rod && pieces[..i].iter().any(|q| q.kind == BayPieceKind::Rod) {
+            continue;
+        }
+        let (kind, size, n) = match p.kind {
+            BayPieceKind::Plug | BayPieceKind::Cap => ("Bulkhead", format!("Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
+            BayPieceKind::Rod => ("All-thread", format!("Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), rods),
+            BayPieceKind::UBolt | BayPieceKind::Eyebolt => ("Hardware", format!("{} wide × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
+        };
+        rows.push(vec![format!("  {}", bay_piece_name(p)), kind.to_string(), p.material.name().to_string(), size, mass(p.mass * n as f64, u), n.to_string()]);
+    }
     rows
 }
 
@@ -481,6 +503,26 @@ mod tests {
         assert!(rows.iter().all(|r| r.len() == 6));
         assert!(rows.last().unwrap()[0].starts_with("Total"));
         assert!(rows.iter().any(|r| r[1] == "Fin set" && r[5].parse::<u32>().is_ok_and(|n| n >= 3)));
+    }
+
+    #[test]
+    fn the_parts_list_names_a_bays_closures_rods_and_hardware_under_its_coupler() {
+        let mut rocket = Rocket::default();
+        rocket
+            .insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 })
+            .unwrap();
+        let tube = rocket.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+        let coupler = rocket.attach_internal(tube, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        let before = parts_rows(&rocket, UnitSystem::MM_G_S).len();
+        assert!(rocket.set_bay(coupler, bowshock_model::Bay::default_for(0.07)));
+        let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
+        let names: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+        // Under the coupler: a plug, cap and U-bolt for each end, then the rods in one row.
+        assert_eq!(rows.len(), before + 7, "{names:?}");
+        let at = names.iter().position(|n| *n == "  Fore plug").expect("listed");
+        assert_eq!(&names[at..at + 7], ["  Fore plug", "  Fore cap", "  Fore U-bolt", "  Aft plug", "  Aft cap", "  Aft U-bolt", "  Rod"]);
+        assert_eq!((rows[at][1].as_str(), rows[at + 6][1].as_str(), rows[at + 6][5].as_str()), ("Bulkhead", "All-thread", "2"));
+        assert!(rows.iter().all(|r| r.len() == 6));
     }
 
     #[test]

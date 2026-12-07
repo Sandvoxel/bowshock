@@ -119,6 +119,10 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         })
         .picking(in_position),
     ];
+    if let Some(bay) = p.rocket.internal(p.id).filter(|i| super::bay::is_bay(&i.kind)) {
+        let body = rows("bay", &|| super::bay::rows(p, bay));
+        sections.insert(1, Section::new("bay", "Bay", super::bay::summary(p.rocket, p.id), move || body));
+    }
     if let Some(summary) = material_summary(p) {
         let body = rows("material", &|| material_rows(p).unwrap_or_default());
         sections.push(Section::new("material", "Material & finish", summary, move || body));
@@ -449,6 +453,9 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
             rows.push(f.num("Wall", *thickness, Quantity::Length, dim(Dim::Wall)));
             rows.push(f.derived("Inner Ø", inner, Quantity::Length, Field::BoreDiameter));
             rows.extend(super::ejection::vent_rows(p, part.id));
+            if part.kind.bay().is_none() {
+                rows.push(super::bay::make_row());
+            }
         }
         InternalKind::Parachute { diameter, cd, line_count, line_length, packed_length, .. } => {
             rows.push(f.num("Canopy Ø", *diameter, Quantity::Length, Field::CanopyDiameter));

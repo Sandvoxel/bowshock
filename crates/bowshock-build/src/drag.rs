@@ -273,6 +273,8 @@ fn insert_part(rocket: &mut Rocket, index: usize, kind: &PartKind, origin: Optio
     let matched = rocket.matched(index, kind);
     let placed = match origin {
         Some(part) => rocket.restore(index, Part { kind: matched.clone(), ..part.clone() }).is_ok(),
+        // An avionics bay at a nose cone's joint is a bay coupler alone, with no switch band.
+        None if bay && items::make_nose_bay(rocket, index) => return Some(kind.clone()),
         None => rocket
             .insert(index, kind.clone())
             .map(|id| {
@@ -312,7 +314,7 @@ pub fn place(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind) -> bool {
     place_as(ctx, index, kind, false)
 }
 
-/// [`place`] for the avionics bay: the switch band `kind` with its coupler and bulkheads ([`items::make_avionics_bay`]), selected.
+/// [`place`] for the avionics bay: the switch band `kind` with its bay coupler ([`items::make_avionics_bay`]), or at a nose cone's joint the bay coupler alone ([`items::make_nose_bay`]), selected.
 pub fn place_bay(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind) -> bool {
     let before = ctx.doc.rocket().ids();
     let placed = place_as(ctx, index, kind, true);
