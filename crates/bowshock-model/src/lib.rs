@@ -16,6 +16,7 @@ mod assembly;
 mod bands;
 mod bay;
 mod bulkhead;
+mod carried;
 mod cfd;
 mod config;
 mod ejection;
@@ -28,6 +29,7 @@ mod handles;
 mod internal;
 mod mass;
 mod material;
+mod meta;
 mod nose;
 mod notes;
 pub mod ork;
@@ -46,7 +48,7 @@ pub type PartId = u64;
 
 pub use assembly::{
     AssemblyDef, AssemblyError, AssemblyId, AssemblyInstance, Fit, Fragment, FragmentKind, Host, InstanceId, InstanceUpdate, Placed, Placement,
-    ASSEMBLY_FORMAT_VERSION, ASSEMBLY_MAGIC,
+    ASSEMBLY_MAGIC,
 };
 
 pub use bands::StabilityBands;
@@ -70,12 +72,14 @@ pub use flights::{
     example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX,
     SiteCopy, SiteOrigin, Turbulence, WindLevel, MAX_LAUNCH_ANGLE, MAX_PANEL_SOURCES, MAX_PLOT_PANELS, MAX_PLOT_VIEWS, MAX_WIND_LEVELS,
 };
-pub use format::{FormatError, FORMAT_VERSION, MAGIC};
+pub use carried::{Carried, MotorCopy, ProductCopy};
+pub use format::{peek, read_container, write_container, Container, FormatError, FormatVersion, Opened, Peek, FORMAT, MAGIC};
 pub use geometry::{Anchor, FilletShape, FinPlanform, FinSection, FinTab, NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder, MAX_COUNT};
 pub use handles::{Dim, DimEdit, HandleKind, HandleSpec, HandleView};
 pub use internal::{DeployEvent, Deployment, InternalKind, InternalPart, MassRole, PartClass, PartRef, System, AUTO_FILL};
 pub use mass::MassProps;
-pub use material::{materials, materials_of_kind, Finish, Material, MaterialId, MaterialKind};
+pub use material::{carried_materials, materials, materials_of_kind, register_materials, Finish, Material, MaterialCopy, MaterialId, MaterialKind};
+pub use meta::{DocInfo, Meta, SaveInfo, Summary, Vendor};
 pub use nose::{blunting, NoseProfile};
 pub use pod::PodFrame;
 pub use recovery::{

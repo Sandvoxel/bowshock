@@ -22,7 +22,8 @@ const USAGE: &str = "usage: bowshock [--example]                         open th
        bowshock drive [--example] <script> [out-dir]  run a UI script headless, saving screenshots (see src/drive.rs)
        bowshock gallery [script [out-dir]]            the widget gallery
        bowshock import <file.ork> <out.bowshock>      convert an OpenRocket design (warnings on stderr)
-       bowshock icons <out-dir>                       write bowshock.ico and bowshock.icns (the application icon files)";
+       bowshock icons <out-dir>                       write bowshock.ico and bowshock.icns (the application icon files)
+       bowshock thumbnail <file> <out.png> <width>    write a file's preview image (the stored one, else drawn at width x width*5/16)";
 
 fn main() -> std::process::ExitCode {
     if std::env::args_os().len() > 1 {
@@ -61,6 +62,19 @@ fn main() -> std::process::ExitCode {
                 }
             }
         }
+        ["thumbnail", input, output, size] => match size.parse::<u32>() {
+            Ok(size) if size > 0 => match thumbnail(std::path::Path::new(input), std::path::Path::new(output), size) {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("bowshock thumbnail: {e}");
+                    std::process::ExitCode::FAILURE
+                }
+            },
+            _ => {
+                eprintln!("{USAGE}");
+                std::process::ExitCode::from(2)
+            }
+        },
         ["import", ork, out] => import_ork(std::path::Path::new(ork), std::path::Path::new(out)),
         ["icons", dir] => match bowshock_ui::icons::write_all(std::path::Path::new(dir)) {
             Ok(()) => {
@@ -94,6 +108,24 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::from(2)
         }
     }
+}
+
+/// `bowshock thumbnail`: writes the PNG stored in a `.bowshock` / `.bowasm`, or draws one when the file has none.
+fn thumbnail(input: &std::path::Path, output: &std::path::Path, size: u32) -> Result<(), String> {
+    let bytes = std::fs::read(input).map_err(|e| format!("{}: {e}", input.display()))?;
+    let stored = bowshock_model::peek(&bytes).map_err(|e| format!("{}: {e}", input.display()))?.thumbnail;
+    let png = match stored {
+        Some(png) => png,
+        None => {
+            let rocket = if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("bowasm")) {
+                bowshock_model::AssemblyDef::from_bytes(&bytes).map_err(|e| format!("{}: {e}", input.display()))?.to_rocket()
+            } else {
+                bowshock_model::Rocket::from_bytes(&bytes).map_err(|e| format!("{}: {e}", input.display()))?
+            };
+            bowshock_app_core::thumbnail::render(&rocket, size, size * 5 / 16)
+        }
+    };
+    std::fs::write(output, png).map_err(|e| format!("{}: {e}", output.display()))
 }
 
 /// `bowshock import`: converts an OpenRocket `.ork` into a `.bowshock` document. What could not be carried over is listed on

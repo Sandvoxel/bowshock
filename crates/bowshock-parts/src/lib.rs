@@ -11,6 +11,7 @@
 //!   [`bowshock_model::bay_fitting_id`]), and the switch band it sits in); [`fit`]: which products meet it, ranked; [`descent`]:
 //!   descent rates for recovery devices; [`apply`]: write a product's dimensions into the design.
 //! * [`cutting`]: cut plans for tube stock; [`sheet`]: sheet layouts for flat parts; [`dxf`]: DXF export for cutting services.
+//! * [`carry`]: the chosen products a document carries, so a choice still reads where the catalogue lacks the product.
 //! * [`plan`]: the order (lines, totals per vendor, shipping) and the cheapest suggestion; [`inventory`]: parts the user owns.
 //!
 //! All lengths are metres, masses kilograms, prices US dollars.
@@ -31,6 +32,7 @@
 
 pub mod apply;
 mod bundled;
+pub mod carry;
 pub mod catalog;
 pub mod cutting;
 pub mod descent;
@@ -47,6 +49,7 @@ pub mod store;
 pub mod update;
 
 pub use bowshock_model::{Choice, Method};
+pub use carry::{carried_product, carry_products, product_copy};
 pub use catalog::{vendor_name, Catalog, CatalogError, CatalogPart, Category, Confidence, Dims};
 
 /// The sourcing choice of every part that has one, by part id (stored in the document, see [`bowshock_model::Rocket`]).

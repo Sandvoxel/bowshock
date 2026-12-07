@@ -41,7 +41,7 @@ use bowshock_parts::fit::Filter;
 use bowshock_parts::inventory::Inventory;
 use bowshock_parts::plan::{self, Settings, Sources};
 use bowshock_parts::require::bay_of;
-use bowshock_parts::{Catalog, CatalogPart, Method};
+use bowshock_parts::{carried_product, Catalog, CatalogPart, Method};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, LANES_H, RAIL_W, RIGHT_PANEL_W, SPACE_2, TEXT_BODY};
 use bowshock_ui::units::UnitSystem;
@@ -461,7 +461,7 @@ impl State {
 
     /// The preview of product `id` applied to part `part` (one balance).
     fn preview(&self, ctx: &Ctx, part: PartId, id: &str) -> Option<Preview> {
-        let product = self.product(id)?;
+        let product = self.product(id).or_else(|| carried_product(ctx.doc.rocket(), id))?;
         let rocket = apply(ctx.doc.rocket(), part, &product);
         Some(Preview { revision: ctx.doc.revision(), part, numbers: numbers_of(ctx, &rocket), rocket, product: id.to_string() })
     }
