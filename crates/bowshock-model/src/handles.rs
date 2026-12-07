@@ -2,7 +2,7 @@
 //! with [`Rocket::set_dim`] (limited, with the reason when it stops), and listed per part as [`HandleSpec`]s for the
 //! viewport's handles (design kit, DirectEdit). All values SI: metres and radians.
 
-use crate::bulkhead::{Hole, Stepped};
+use crate::bulkhead::{Cup, Hole, Stepped};
 use crate::geometry::{Anchor, NoseShape, PartKind, RadialKind, Shoulder};
 use crate::internal::{InternalKind, PartRef};
 use crate::{PartId, Rocket};
@@ -39,6 +39,8 @@ pub enum Dim {
     Thickness,
     /// Thickness of the cap of a stepped bulkhead.
     Cap,
+    /// How deep the sides of a cup reach aft of its disc.
+    CupDepth,
     /// Fin cant angle.
     Cant,
     /// Angle of the first copy around the axis.
@@ -105,6 +107,7 @@ impl Dim {
             Dim::Sweep => "SWEEP".into(),
             Dim::Thickness => "THICKNESS".into(),
             Dim::Cap => "CAP THICKNESS".into(),
+            Dim::CupDepth => "CUP DEPTH".into(),
             Dim::Cant => "CANT".into(),
             Dim::Angle => "ANGLE".into(),
             Dim::Gap => "GAP".into(),
@@ -400,6 +403,7 @@ impl Rocket {
                     (Dim::Wall, InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. }) => Some(*thickness),
                     (Dim::Thickness, InternalKind::Bulkhead(b)) => Some(b.disc.thickness),
                     (Dim::Cap, InternalKind::Bulkhead(b)) if b.disc.stepped != Stepped::Off => Some(b.disc.cap),
+                    (Dim::CupDepth, InternalKind::Bulkhead(_)) => self.bulkhead_cup(id).map(|c| c.depth),
                     (Dim::InnerDiameter, InternalKind::Bulkhead(_)) => Some(res.inner_diameter),
                     (Dim::Overhang, InternalKind::InnerTube { overhang, .. }) => Some(*overhang),
                     (Dim::PackedLength, InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. }) => Some(*packed_length),
@@ -473,6 +477,7 @@ impl Rocket {
                     Dim::Length if spans => (0.0005, room, "MINIMUM", "MAXIMUM LENGTH"),
                     Dim::Length | Dim::PackedLength | Dim::Thickness => (0.0005, room, "MINIMUM", "TUBE END"),
                     Dim::Cap => (0.0, 0.05, "NO CAP", "MAXIMUM THICKNESS"),
+                    Dim::CupDepth => (0.0, self.bulkhead_cup(id)?.reach, "NO SIDES", "MOUNT LENGTH"),
                     Dim::Diameter => {
                         let wall = match p.kind {
                             InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. } => thickness,
@@ -614,6 +619,7 @@ impl Rocket {
                         (InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. }, Dim::Wall) => *thickness = v,
                         (InternalKind::Bulkhead(b), Dim::Thickness) => b.disc.thickness = v,
                         (InternalKind::Bulkhead(b), Dim::Cap) => b.disc.cap = v,
+                        (InternalKind::Bulkhead(b), Dim::CupDepth) => b.cup = Cup::Depth(v),
                         (InternalKind::Bulkhead(b), Dim::InnerDiameter) => b.hole = if v > 0.0 { Hole::Custom(v) } else { Hole::Solid },
                         (InternalKind::InnerTube { overhang, .. }, Dim::Overhang) => *overhang = v,
                         (InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. }, Dim::PackedLength) => {

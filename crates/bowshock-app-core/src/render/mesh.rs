@@ -313,14 +313,21 @@ impl Builder {
 
 /// Emits the solids of bay coupler or bulkhead `id` beside the part's own body (see [`Rocket::bay_pieces`] and
 /// [`Rocket::bulkhead_pieces`]): a bay's end discs as bulkheads (the plug at the bore, the cap at the coupler's outer diameter) and a
-/// bulkhead's cap, rods as thin cylinders at their circle and angle, and the hardware as thin wire in the YZ plane on its face (a
-/// U-bolt's two legs and half-round loop, an eyebolt's shaft and ring), off the axis on a ring. `z0` is the part's fore face, `outer`
+/// bulkhead's cap, a cup's sides (an annulus aft of its disc, as tall as the cup is deep), rods as thin cylinders at their circle and
+/// angle, and the hardware as thin wire in the YZ plane on its face (a U-bolt's two legs and half-round loop, an eyebolt's shaft and
+/// ring), off the axis on a ring; a cup's reaches through the disc and on aft into the mount, as far as it takes room there. `z0` is the part's fore face, `outer`
 /// the radius a cap may fill and `bore` the one a bay's plug may, as drawn. A bulkhead's own disc is drawn by the caller. Tags are
 /// set by the caller; the cutaway caps the discs.
 fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bore): (f32, f32), system: f32, state: f32) {
     let bay = rocket.bay(id).is_some();
     let pieces = if bay { rocket.bay_pieces(id) } else { rocket.bulkhead_pieces(id) };
-    let wire = pieces.iter().find(|p| p.kind == PieceKind::Disc).map_or(0.0, |p| hardware_wire(p.diameter) as f32);
+    let disc = pieces.iter().find(|p| p.kind == PieceKind::Disc);
+    let wire = disc.map_or(0.0, |p| hardware_wire(p.diameter) as f32);
+    // The shaft or legs sink a wire diameter into the closure; a cup's go through the disc and on into the mount.
+    let sink = match disc {
+        Some(d) if rocket.cup_intrusion(id) > 0.0 => (d.length() + rocket.cup_intrusion(id)) as f32,
+        _ => wire,
+    };
     for piece in pieces {
         let (fore, aft) = (z0 + piece.fore as f32, z0 + piece.aft as f32);
         match piece.kind {
@@ -339,6 +346,14 @@ fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bo
                 let section = if hole > 0.0 { Section::Tube { outer: r, inner: hole } } else { Section::Cylinder(r) };
                 b.cap_section(section, fore, aft, system, state);
             }
+            PieceKind::Wall => {
+                // Inside the bore it is drawn in and against the mount it fills in to, as a ring's face is (see the disc's own).
+                let r = (piece.diameter as f32 / 2.0).min(bore);
+                let hole = (piece.inner as f32 / 2.0).min(r);
+                let fore = fore + END_SET;
+                b.inner.tube(r - INSET, hole + INSET, fore, aft, INNER_SEGMENTS);
+                b.cap_section(Section::Tube { outer: r, inner: hole }, fore, aft, system, state);
+            }
             PieceKind::Rod => {
                 let (s, c) = (piece.angle as f32).sin_cos();
                 let at = |z: f32| Vec3::new(c, s, 0.0) * piece.axis_offset as f32 + Vec3::Z * z;
@@ -348,21 +363,20 @@ fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bo
                 // The piece spans from the disc's outer face out to the loop's tip; which end is the face tells the way out.
                 let out = if piece.side == Some(Face::Fore) { -1.0 } else { 1.0 };
                 let face = if out < 0.0 { aft } else { fore };
-                hardware(&mut b.inner, piece.kind, (face, out), (wire, (aft - fore).abs(), piece.diameter as f32), piece.axis_offset as f32);
+                hardware(&mut b.inner, piece.kind, (face, out), (wire, (aft - fore).abs(), piece.diameter as f32, sink), piece.axis_offset as f32);
             }
         }
     }
 }
 
 /// A U-bolt or eyebolt on the face at `face.0`, reaching out along `face.1` (+1 aft, -1 fore), of wire diameter `dims.0`, `dims.1`
-/// out and `dims.2` wide, its axis `lift` off the part's along +X. Both lie in the plane of the axis and Y: the loop is `width` wide
+/// out and `dims.2` wide, its legs or shaft `dims.3` sunk into the closure, its axis `lift` off the part's along +X. Both lie in the plane of the axis and Y: the loop is `width` wide
 /// outside, so its centre line stands half of `width - wire` either side of its axis, and its tip is `stand` out.
-fn hardware(s: &mut Sink, kind: PieceKind, (face, out): (f32, f32), (wire, stand, width): (f32, f32, f32), lift: f32) {
+fn hardware(s: &mut Sink, kind: PieceKind, (face, out): (f32, f32), (wire, stand, width, sink): (f32, f32, f32, f32), lift: f32) {
     let r = wire / 2.0;
     let half = (width - wire) / 2.0;
     let at = |y: f32, z: f32| Vec3::new(lift, y, face + out * z);
-    // The shaft or legs sink a wire diameter into the closure.
-    let sink = -wire;
+    let sink = -sink;
     match kind {
         PieceKind::UBolt => {
             // One wire: up one leg, over the half-round, down the other.
@@ -517,6 +531,14 @@ pub fn internal_shape(rocket: &Rocket, part: &InternalPart) -> Option<InternalSh
         InternalKind::InnerTube { .. } => InternalShape::Tube { length, outer: top, bore: 0.0 },
         _ => InternalShape::Tube { length, outer: top, bore },
     })
+}
+
+/// The sides of cup `part` as the solid they are drawn, for picking it: how far aft of the part's fore face they start, and the
+/// ring they fill. `None` if `part` is not a cup.
+pub fn cup_wall_shape(rocket: &Rocket, part: &InternalPart) -> Option<(f64, InternalShape)> {
+    let (cup, InternalKind::Bulkhead(b)) = (rocket.bulkhead_cup(part.id)?, &part.kind) else { return None };
+    let (ro, _) = drawn_radii(rocket, part)?;
+    Some((b.disc.thickness, InternalShape::Tube { length: cup.depth as f32, outer: ro, bore: (cup.mount_diameter as f32 / 2.0).min(ro) }))
 }
 
 impl Mesh {
@@ -876,7 +898,7 @@ impl Mesh {
                         put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, f0, f1, INNER_SEGMENTS), Some((Section::Cylinder(ro), f0, f1)));
                     }
                     // Its cap and hardware stand with the internal solids, bounded with the disc.
-                    if step.is_some() || disc.disc.hardware != bowshock_model::Hardware::None {
+                    if step.is_some() || disc.disc.hardware != bowshock_model::Hardware::None || rocket.bulkhead_cup(part.id).is_some() {
                         let explode = Vec3::new(0.0, y, parent_dz);
                         b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode, owner });
                         b.inner.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_INTERNAL, explode, owner });
@@ -1296,6 +1318,42 @@ mod tests {
         let b = mesh.part_bounds(plain).unwrap();
         let z = rocket.part_station(plain).unwrap() as f32;
         assert!((b.min.z - z).abs() < 1e-4 && (b.max.z - (z + 0.006)).abs() < 1e-4, "{b:?}");
+    }
+
+    #[test]
+    fn a_cup_draws_its_sides_around_the_mount_and_its_bolt_through_the_disc_into_it() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, tube()).unwrap();
+        let mount = InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 };
+        rocket.attach_internal(tube_id, 0.3, mount).unwrap();
+        let t = 0.006_f32;
+        let cup = rocket.attach_internal(tube_id, 0.3 - f64::from(t), InternalKind::Bulkhead(Bulkhead::new(f64::from(t)).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
+        let z = rocket.part_station(cup).unwrap() as f32;
+        let wall = rocket.bulkhead_pieces(cup)[1];
+        let radius = |v: &GpuVertex| Vec3::new(v.position[0], v.position[1], 0.0).length();
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
+        // The sides run from the bore in to the mount's outer diameter, for a mount diameter's depth aft of the disc, and are bounded
+        // with the disc: the eyebolt's eye is out the fore face, its shaft inside the mount.
+        let inside = |v: &&GpuVertex| v.position[2] >= z + t && v.position[2] <= z + t + wall.length() as f32 + 1e-4;
+        let sides: Vec<&GpuVertex> = inner.iter().filter(inside).filter(|v| radius(v) > 0.04).collect();
+        assert!(!sides.is_empty() && sides.iter().all(|v| radius(v) < 0.05), "the sides' outer wall lies in the bore, aft of the disc");
+        assert!(inner.iter().filter(inside).any(|v| radius(v) > 0.0268 && radius(v) < 0.0272), "against the mount's outer diameter");
+        let b = mesh.part_bounds(cup).unwrap();
+        assert!((b.max.z - (z + t + wall.length() as f32)).abs() < 1e-3, "the sides are part of the cup: {b:?}");
+        let eye = rocket.bulkhead_pieces(cup)[2];
+        assert!(b.min.z < z - 0.005 && eye.fore < 0.0, "the eye stands out of the fore face");
+        let reach = (rocket.cup_intrusion(cup) as f32).max(0.001);
+        let shaft = inner.iter().filter(|v| v.position[2] > z + t + 0.5 * reach && radius(v) < 0.01 && v.position[2] < z + t + reach + 1e-3);
+        assert!(shaft.count() > 0, "the shaft reaches aft of the disc into the mount's bore");
+        // Off, it is a plain disc again: nothing aft of it.
+        let off = rocket.bulkhead(cup).unwrap().with_cup(bowshock_model::Cup::Off);
+        assert!(rocket.set_internal_kind(cup, InternalKind::Bulkhead(off)));
+        let plain = Mesh::from_rocket(&rocket, Marks::default());
+        let loose = &plain.vertices[plain.inner.start as usize..plain.inner.end as usize];
+        assert!(!loose.iter().filter(|v| v.position[2] > z + t + 0.001).any(|v| radius(v) > 0.04 && radius(v) < 0.05 && v.position[2] < z + t + 0.05), "no sides drawn");
+        assert!(mesh.caps.len() > plain.caps.len(), "the cutaway caps the sides");
     }
 
     #[test]

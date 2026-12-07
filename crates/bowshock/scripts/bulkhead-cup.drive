@@ -1,0 +1,36 @@
+# Bulkhead cup: a Bulkhead / ring whose aft face is on the fore end of a motor mount is a cup. Run with the example rocket's motor mount:
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/bulkhead-cup.drive /tmp/cup
+# It is one piece, a solid top as wide as the bore and sides in to the mount's outer diameter, so the mount slides into it. A click with the
+# mount selected puts it there; the Disc section has the Cup setting (Auto / Plain / Custom) and its Depth, and an eyebolt on a cup is on the axis
+# of its fore face, its shaft reaching aft into the mount.
+viewport 1280x800
+click "2D"
+click lane "Motor mount"
+click rail "Internal"
+click tile "Bulkhead / ring"
+screenshot 0-cup-lane.png
+click section "Disc"
+screenshot 1-cup-section.png
+# An eyebolt on a cup: on the axis, on the fore face, whichever face was set.
+click "Eyebolt"
+screenshot 2-cup-eyebolt-section.png
+# Plain makes it a plain disc again, Auto a cup.
+click "Plain"
+screenshot 3-cup-off.png
+click "Auto"
+screenshot 4-cup-auto.png
+# Zoom to the mount in 3D and cut the shell open: the cup's top at the fore end, its sides (hatched) around the mount's fore end, the
+# eyebolt's eye out of the fore face and its shaft through the disc into the mount's bore.
+click "3D"
+click right lane "Motor mount"
+click "Focus"
+click #shell-view
+click "Cutaway"
+screenshot 5-cup-cutaway.png
+click #shell-view
+click "X-ray"
+screenshot 6-cup-xray.png
+# Focused on the cup itself it is seen end-on from aft: the sides fill the gap from the bore in to the mount.
+click right lane "Cup"
+click "Focus"
+screenshot 7-cup-end-on.png

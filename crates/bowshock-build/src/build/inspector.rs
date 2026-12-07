@@ -592,6 +592,9 @@ impl State {
             Message::ResetAuto(Field::Dim(Dim::InnerDiameter)) => {
                 ctx.doc.edit("Auto inner diameter", |r| edit::reset_inner_diameter(r, id));
             }
+            Message::ResetAuto(Field::Dim(Dim::CupDepth)) => {
+                ctx.doc.edit("Auto cup depth", |r| edit::reset_cup_depth(r, id));
+            }
             Message::ResetAuto(Field::Dim(d @ (Dim::ShoulderDiameter | Dim::ForeShoulderDiameter))) => {
                 ctx.doc.edit("Auto shoulder diameter", |r| r.reset_shoulder_diameter(id, d == Dim::ShoulderDiameter));
             }

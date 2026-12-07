@@ -350,7 +350,7 @@ fn matching<'c>(
                 plain(p, dl * 1e4 + price(p), deltas)
             })
             .collect(),
-        // No category of the catalog sells a bay's rods or hardware: they are bought at a hardware store (see `plan::is_local`).
-        NeedKind::Rod { .. } | NeedKind::Hardware { .. } => Vec::new(),
+        // No category of the catalog sells a bay's rods or hardware, or a cup: they are bought at a hardware store or made (see `plan::is_local`).
+        NeedKind::Rod { .. } | NeedKind::Hardware { .. } | NeedKind::Cup { .. } => Vec::new(),
     }
 }

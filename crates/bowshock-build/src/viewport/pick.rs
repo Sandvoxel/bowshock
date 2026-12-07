@@ -360,7 +360,8 @@ pub fn pick_inside(rocket: &Rocket, camera: &Camera, at: Point, size: Size, insi
 /// A coupler is skin, cut away and see-through like the shell it joins: it is what the press is on only where no other part is.
 /// An inner tube or a coupler that sticks out of the rocket (a motor mount hanging out of the back, an avionics bay's coupler past the
 /// last tube) is exposed there whatever the view shows: the stretch outside the rocket can be picked even where the shell hides the
-/// rest of it. A U-bolt or an eyebolt on a bulkhead or a bay's end picks the part it is on, where the part is shown.
+/// rest of it. A U-bolt or an eyebolt on a bulkhead or a bay's end picks the part it is on, where the part is shown, and so do the
+/// sides of a cup.
 fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64) -> Option<(PartId, f64)> {
     let length = rocket.length();
     let mut hits: Vec<(PartId, f64, bool)> = rocket
@@ -377,6 +378,12 @@ fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64
         })
         .collect();
     hits.extend(rocket.internals().iter().filter(|p| inside.shows(p.id)).filter_map(|p| Some((p.id, hit_hardware(rocket, p.id, o, d, margin)?, false))));
+    // The sides of a cup are part of it, aft of the disc.
+    let sides = rocket.internals().iter().filter(|p| inside.shows(p.id)).filter_map(|p| {
+        let (at, shape) = mesh::cup_wall_shape(rocket, p)?;
+        Some((p.id, hit_shape(o, d, rocket.part_station(p.id)? + at, shape, margin)?, false))
+    });
+    hits.extend(sides);
     let nearest = |skin: bool| hits.iter().filter(|h| h.2 == skin).min_by(|a, b| a.1.total_cmp(&b.1)).map(|&(id, t, _)| (id, t));
     nearest(false).or_else(|| nearest(true))
 }
@@ -637,6 +644,23 @@ mod tests {
         let cam = side();
         let at = cam.project(Vec3::new(bolt.axis_offset as f32, 0.0, z), SIZE);
         assert_eq!(pick_inside(&r, &cam, at, SIZE, Inside::All), Some(Pick::Internal(disc)));
+    }
+
+    #[test]
+    fn the_sides_of_a_cup_pick_the_cup() {
+        use bowshock_model::{Bulkhead, Cup};
+        let (mut r, cam) = (rocket(), side());
+        let tube = r.parts()[1].id;
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        let cup = r.attach_internal(tube, 0.3 - 0.006, Bulkhead::new(0.006).into()).unwrap();
+        let (station, bore) = (r.part_station(cup).unwrap(), r.inner_diameter_at(tube, 0.3).unwrap());
+        // Between the mount's outer diameter and the bore, a little aft of the disc: only the cup's sides are there.
+        let at = cam.project(Vec3::new(0.0, ((0.054 + bore) / 4.0) as f32, (station + 0.006 + 0.02) as f32), SIZE);
+        assert_eq!(pick_inside(&r, &cam, at, SIZE, Inside::All), Some(Pick::Internal(cup)));
+        assert_eq!(pick_inside(&r, &cam, at, SIZE, Inside::Only(cup)), Some(Pick::Internal(cup)));
+        let off = r.bulkhead(cup).unwrap().with_cup(Cup::Off);
+        assert!(r.set_internal_kind(cup, off.into()));
+        assert_ne!(pick_inside(&r, &cam, at, SIZE, Inside::All), Some(Pick::Internal(cup)), "a plain disc has no sides");
     }
 
     #[test]

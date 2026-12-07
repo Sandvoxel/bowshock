@@ -393,6 +393,14 @@ pub fn requirement(kind: &NeedKind, u: UnitSystem) -> String {
         NeedKind::Bulkhead { od, thickness, material } => {
             format!("\u{d8}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*thickness, u), material_name(material).to_lowercase())
         }
+        NeedKind::Cup { od, id, thickness, depth, material } => format!(
+            "\u{d8}{} / \u{d8}{} \u{d7} {} {unit} \u{b7} {} top \u{b7} {}",
+            len(*od, u),
+            len(*id, u),
+            len(*thickness + *depth, u),
+            len(*thickness, u),
+            material_name(material).to_lowercase()
+        ),
         NeedKind::Fins { count, thickness, material } => {
             format!("{count} fins \u{b7} {} {unit} {}", len(*thickness, u), material_name(material).to_lowercase())
         }
@@ -617,6 +625,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
         let (right, tone, sub) = match &status {
             Status::Vendor(v) => (money(price), Tone::Ink, vendor_name(v).to_string()),
             Status::Owned => ("owned".to_string(), Tone::Ink, "inventory".to_string()),
+            Status::Local if matches!(need.kind, NeedKind::Cup { .. }) => ("made".to_string(), Tone::Muted, "turned or printed".to_string()),
             Status::Local => ("local".to_string(), Tone::Muted, "hardware store".to_string()),
             Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => {
                 ("own stock".to_string(), Tone::Muted, "cut from sheet".to_string())
@@ -636,6 +645,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                 ("Chosen".to_string(), format!("{} \u{b7} {}", short(&title, 28), right))
             }
             Status::Owned => (String::new(), "From your inventory".to_string()),
+            Status::Local if matches!(need.kind, NeedKind::Cup { .. }) => (String::new(), "Turn it or print it, or use your own stock".to_string()),
             Status::Local => (String::new(), "Buy at a hardware store, or use your own stock".to_string()),
             Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => (String::new(), "Cut from your own stock".to_string()),
             Status::Sheet => (String::new(), "Cut from bought sheet".to_string()),

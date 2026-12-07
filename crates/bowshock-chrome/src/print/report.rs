@@ -279,7 +279,8 @@ pub fn parts_rows(rocket: &Rocket, u: UnitSystem) -> Vec<Vec<String>> {
 }
 
 /// The rows of the solids of part `id`, indented under its own row (their mass is already in it): of a bay coupler the closure
-/// discs as bulkheads, the rods together, each end's hardware; of a bulkhead its cap and hardware (its disc is the part's own row).
+/// discs as bulkheads, the rods together, each end's hardware; of a bulkhead its cap, a cup's sides and its hardware (its disc is the
+/// part's own row).
 /// Empty for any other part.
 fn piece_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
     let unit = ui::len_unit(u);
@@ -295,6 +296,7 @@ fn piece_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
         let (kind, size, n) = match p.kind {
             PieceKind::Disc | PieceKind::Cap if p.inner > 0.0 => ("Centering ring", size("Ø"), 1),
             PieceKind::Disc | PieceKind::Cap => ("Bulkhead", size("Ø"), 1),
+            PieceKind::Wall => ("Cup", format!("Ø{} / Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(p.inner, u), ui::len(piece_length(p), u)), 1),
             PieceKind::Rod => ("All-thread", size("Ø"), rods),
             PieceKind::UBolt | PieceKind::Eyebolt => ("Hardware", format!("{} wide × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
         };
@@ -552,6 +554,26 @@ mod tests {
         assert!(rocket.set_internal_kind(id, InternalKind::Bulkhead(solid)));
         let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
         assert!(rows.iter().any(|r| r[0] == "Bulkhead" && r[1] == "Bulkhead") && rows.iter().any(|r| r[0] == "  Aft cap" && r[1] == "Bulkhead"));
+    }
+
+    #[test]
+    fn the_parts_list_names_a_cup_and_its_sides_and_its_bolt_on_the_fore_face() {
+        use bowshock_model::{Bulkhead, Face, Hardware};
+        let mut rocket = Rocket::default();
+        rocket
+            .insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 })
+            .unwrap();
+        let tube = rocket.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+        rocket.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap();
+        let id = rocket.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).unwrap();
+        let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
+        let at = rows.iter().position(|r| r[1] == "Cup").expect("the cup is a part of its own kind");
+        assert_eq!(rows[at][0], "Cup");
+        // The sides, then the bolt, indented: one part, their mass already in its row.
+        assert_eq!((rows[at + 1][0].as_str(), rows[at + 1][1].as_str()), ("  Cup sides", "Cup"));
+        assert!(rows[at + 1][3].contains("54") && rows[at + 1][3].contains("\u{d8}"), "{:?}", rows[at + 1]);
+        assert_eq!((rows[at + 2][0].as_str(), rows[at + 2][1].as_str()), ("  Fore eyebolt", "Hardware"));
+        assert!(rocket.component_mass(id).unwrap().mass > rocket.bulkhead_pieces(id)[0].mass);
     }
 
     #[test]

@@ -31,7 +31,7 @@ fn ring(od: f64, id: f64) -> Shape {
 }
 
 /// The flat discs of bay coupler or bulkhead `id`: for a bay its closure discs (see [`closure_discs`]); for a bulkhead the disc itself
-/// and its cap. Each a disc with the holes the bay's rods and the hardware through it make. Rod holes stand at their circle and angle
+/// (not a cup's) and its cap. Each a disc with the holes the bay's rods and the hardware through it make. Rod holes stand at their circle and angle
 /// (0° to the right, counter-clockwise, y up as in the DXF); a U-bolt's two holes and an eyebolt's one lie on the vertical through
 /// the bolt's axis (the centre of a solid disc, the middle of a ring's width), as the Print templates draw them.
 fn disc_pieces(rocket: &Rocket, id: PartId) -> Vec<Flat> {
@@ -40,7 +40,8 @@ fn disc_pieces(rocket: &Rocket, id: PartId) -> Vec<Flat> {
     let Some(base) = solids.iter().find(|p| p.kind == PieceKind::Disc).filter(|p| p.diameter > 0.0) else { return Vec::new() };
     let wire = hardware_wire(base.diameter);
     // A bulkhead is its own disc; its cap and a bay's discs are sourced under their closure ids.
-    let own = (!bay).then_some((id, *base));
+    // A cup is one piece with its sides: it is made, not cut from sheet (see `NeedKind::Cup`).
+    let own = (!bay && rocket.bulkhead_cup(id).is_none()).then_some((id, *base));
     own.into_iter()
         .chain(closure_discs(rocket, id))
         .map(|(part, disc)| {

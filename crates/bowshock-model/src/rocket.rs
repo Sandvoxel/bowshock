@@ -727,7 +727,9 @@ impl Rocket {
             InternalKind::Bulkhead(b) => {
                 // Stepped against a coupler, the body fills that coupler's bore.
                 let (o, oa) = pick(b.outer_diameter, self.bulkhead_step(id).map_or(bore, |s| s.bore));
+                // A cup's top is solid whatever the hole says.
                 let (i, ia) = match b.hole {
+                    _ if self.bulkhead_cup(id).is_some() => (0.0, false),
                     Hole::Auto => (tube.map_or(0.0, |t| t.0), true),
                     Hole::Solid => (0.0, false),
                     Hole::Custom(d) => (d, false),

@@ -93,7 +93,7 @@ impl Picker {
             Some(m) => format!(
                 "Mount Ø{} · up to {} long",
                 ui::bare(m.inner_diameter, Quantity::Length, ctx.units),
-                ui::with_unit(m.length + m.overhang, Quantity::Length, ctx.units)
+                ui::with_unit(m.room(), Quantity::Length, ctx.units)
             ),
             None => String::new(),
         };

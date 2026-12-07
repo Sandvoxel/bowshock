@@ -541,6 +541,54 @@ fn a_bulkhead_near_a_coupler_end_lands_flush_inside_it_and_steps_there_by_itself
     assert_eq!(r.internal(id).unwrap().display_name(), "Bulkhead 2");
 }
 
+#[test]
+fn a_bulkhead_dropped_clicked_or_snapped_on_a_motor_mounts_fore_end_is_a_cup() {
+    use parts_bin::items;
+    let (mut app, [_, tube, _]) = app();
+    let mount = app.ctx.doc.edit("Mount", |r| {
+        r.attach_internal(tube, 0.2, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).unwrap()
+    });
+    let kind = parts_bin::structure_catalogue()[bulkhead_row().index].1.clone();
+    let t = kind.extent();
+    let (tube_at, mount_at) = (app.ctx.doc.rocket().part_station(tube).unwrap(), app.ctx.doc.rocket().part_station(mount).unwrap());
+    // Near the mount's fore end the carried bulkhead lands with its aft face on it; farther off it lands where the cursor is.
+    let (parent, offset) = items::end_landing(app.ctx.doc.rocket(), &kind, mount_at - t / 2.0 + 0.01).expect("on the mount's fore end");
+    assert_eq!(parent, tube);
+    assert!((tube_at + offset + t - mount_at).abs() < 1e-9);
+    assert!(items::end_landing(app.ctx.doc.rocket(), &kind, mount_at - 0.1).is_none());
+    assert!(items::end_landing(app.ctx.doc.rocket(), &structure_motor_mount(), mount_at - t / 2.0).is_none(), "only a bulkhead caps");
+
+    // Dropped there: one part, a cup over the mount, its top as wide as the tube's bore, sides in to the mount's outer diameter.
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(bulkhead_row().index), items::BULKHEAD_NAME, kind.clone());
+    app.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent, offset });
+    drag::finish_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), true);
+    let r = app.ctx.doc.rocket();
+    let id = r.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead(_))).expect("a bulkhead").id;
+    let cup = r.bulkhead_cup(id).expect("a cup by itself");
+    assert_eq!((cup.mount, r.internal_label(id).as_deref()), (mount, Some("Cup")));
+    assert!((r.part_span(id).unwrap().1 - mount_at).abs() < 1e-9);
+    assert!((cup.depth - 0.054).abs() < 1e-12 && r.resolved(id).unwrap().inner_diameter == 0.0);
+    assert_eq!(r.bulkhead_pieces(id)[1].kind, bowshock_model::PieceKind::Wall);
+    // Moved off the end it is a plain disc again.
+    assert!(app.ctx.doc.edit("Move", |r| r.move_internal(id, tube, offset - 0.05).is_ok()));
+    assert!(app.ctx.doc.rocket().bulkhead_cup(id).is_none() && app.ctx.doc.rocket().internal_label(id).as_deref() == Some("Bulkhead"));
+    app.ctx.doc.edit("Back", |r| r.move_internal(id, tube, offset).is_ok());
+
+    // A click with the mount selected caps it as well, once: the end is taken, the second goes where a click puts it by default.
+    app.ctx.doc.edit("Remove", |r| r.remove_internal(id).is_some());
+    app.ctx.selection = Selection::Part(mount);
+    let first = items::attach_internal(&mut app.ctx, items::BULKHEAD_NAME, kind.clone()).unwrap();
+    assert_eq!(app.ctx.doc.rocket().bulkhead_cup(first).map(|c| c.mount), Some(mount));
+    app.ctx.selection = Selection::Part(mount);
+    let second = items::attach_internal(&mut app.ctx, items::BULKHEAD_NAME, kind).unwrap();
+    assert!(app.ctx.doc.rocket().bulkhead_cup(second).is_none() || second == first);
+    assert_eq!(app.ctx.doc.rocket().bulkhead_cup(first).map(|c| c.mount), Some(mount));
+}
+
+fn structure_motor_mount() -> InternalKind {
+    parts_bin::structure_catalogue()[0].1.clone()
+}
+
 const BAND: PartKind = PartKind::BodyTube { length: parts_bin::items::BAY_BAND, diameter: 0.0762 };
 
 fn bay_row() -> parts_bin::RowId {

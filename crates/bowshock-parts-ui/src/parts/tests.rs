@@ -573,3 +573,30 @@ fn a_stepped_bolted_bulkhead_lists_its_cap_and_bolt_after_it_and_selecting_them_
     assert_eq!(derived(&state, &ctx).selected, Some(tube));
     let _ = state.view(&ctx);
 }
+
+#[test]
+fn a_cup_is_one_made_row_with_its_bolt_after_it_and_is_not_a_flat_part() {
+    use bowshock_model::{bay_fitting_id, BayFitting, Bulkhead, Face, Hardware, InternalKind};
+    let (mut ctx, mut state, coupler) = with_bay();
+    let tube = ctx.doc.rocket().parent_of(coupler).unwrap();
+    let mut id = 0;
+    ctx.doc.edit("Add a cup", |r| {
+        r.remove_internal(coupler);
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).expect("fits");
+        id = r.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).expect("fits");
+    });
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    let bolt = bay_fitting_id(id, BayFitting::Hardware(Face::Fore));
+    let d = derived(&state, &ctx);
+    let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
+    assert!(rows.windows(2).any(|w| w == [id, bolt]), "the bolt follows the cup: {rows:?}");
+    let row = d.rows.iter().find(|r| r.part == id).unwrap();
+    assert!(row.label.starts_with("Cup") && matches!(row.status, derive::Status::Local), "{:?}", row.label);
+    assert!(d.rows.iter().find(|r| r.part == id).is_some_and(|r| r.requirement.contains("54")), "the diameters and the height");
+    // Made, not cut from sheet: no flat shape for the cup.
+    assert!(flat::shapes(ctx.doc.rocket(), id).is_empty());
+    let _ = state.update(Message::Select(Some(id)), &mut ctx);
+    let d = derived(&state, &ctx);
+    assert_eq!((d.selected, d.detail.as_ref().map(|x| x.mode)), (Some(id), Some(ListMode::Local)));
+    let _ = state.view(&ctx);
+}

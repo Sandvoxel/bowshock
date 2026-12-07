@@ -23,6 +23,8 @@ pub const DXF_VENDOR: &str = "dxf";
 /// The vendor of the hardware-store lines of an order (rods, bolts and the like: bought locally or taken from your own stock,
 /// unpriced).
 pub const LOCAL_VENDOR: &str = "local";
+/// The vendor of the lines of an order for parts you make yourself (a cup, turned or printed): unpriced.
+pub const MADE_VENDOR: &str = "made";
 
 /// The flat bounding boxes (w, h in m) of each flat design part: one per ring or bulkhead, one per fin of a fin set. The
 /// outlines come from the UI's templates; this crate does not draw.
@@ -86,11 +88,11 @@ pub fn is_flat(kind: &NeedKind) -> bool {
     matches!(kind, NeedKind::Ring { .. } | NeedKind::Bulkhead { .. } | NeedKind::Fins { .. })
 }
 
-/// Whether the part is hardware the catalog has no category for (a bay's rods, U-bolts and eyebolts): it is bought at a hardware
-/// store or comes from the user's own stock, so it is always sourced and never matched to a product. It is a [`LOCAL_VENDOR`] line
-/// of the order.
+/// Whether the part is one the catalog has no category for (a bay's rods, U-bolts and eyebolts, a cup): it is bought at a hardware
+/// store, made, or comes from the user's own stock, so it is always sourced and never matched to a product. It is a [`LOCAL_VENDOR`]
+/// line of the order.
 pub fn is_local(kind: &NeedKind) -> bool {
-    matches!(kind, NeedKind::Rod { .. } | NeedKind::Hardware { .. })
+    matches!(kind, NeedKind::Rod { .. } | NeedKind::Hardware { .. } | NeedKind::Cup { .. })
 }
 
 /// Millimetres of `m`, whole when they are: `190`, `5.6`.
@@ -112,7 +114,7 @@ fn thread(d: f64) -> String {
 }
 
 /// The shopping-list line of a local need: what to ask for and how many (the rods are counted, their nuts named in the title;
-/// a U-bolt or eyebolt is one). `None` for any other need.
+/// a U-bolt, an eyebolt or a cup is one). `None` for any other need.
 pub fn shopping(kind: &NeedKind) -> Option<(String, u32)> {
     match kind {
         NeedKind::Rod { diameter, length, count, nuts } => {
@@ -126,6 +128,9 @@ pub fn shopping(kind: &NeedKind) -> Option<(String, u32)> {
         NeedKind::Hardware { kind, wire, .. } => {
             let name = if *kind == Hardware::Eyebolt { "Eyebolt" } else { "U-bolt" };
             Some((format!("{name} for {} mm wire", mm(*wire)), 1))
+        }
+        NeedKind::Cup { od, id, thickness, depth, .. } => {
+            Some((format!("Cup \u{d8}{} mm, {} mm tall over a \u{d8}{} mm tube (turned or printed)", mm(*od), mm(thickness + depth), mm(*id)), 1))
         }
         _ => None,
     }
@@ -337,7 +342,7 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
 /// * Cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
 ///   share sheets ([`sheet::best_of`]). Wood and other cheap sheet is the user's own stock: listed in `own_stock`, not priced.
 /// * Send out: one `DXF: <material> <thickness>` line per material and thickness, unpriced.
-/// * Local ([`is_local`]: a bay's rods and hardware): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
+/// * Local ([`is_local`]: a bay's rods and hardware; a cup is a [`MADE_VENDOR`] line): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
 ///   all-thread, 190 mm + 4 nuts`, `2 × U-bolt for 6 mm wire`); never `missing`, whatever the choices say.
 ///
 /// A need with no choice, no product or no sheet to cut from is `missing`. Shipping is charged once per vendor with priced lines.
@@ -352,13 +357,14 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
 
     for need in needs {
         if let Some((title, qty)) = shopping(&need.kind) {
-            match out.lines.iter_mut().find(|l| l.vendor == LOCAL_VENDOR && l.title == title) {
+            let vendor = if matches!(need.kind, NeedKind::Cup { .. }) { MADE_VENDOR } else { LOCAL_VENDOR };
+            match out.lines.iter_mut().find(|l| l.vendor == vendor && l.title == title) {
                 Some(l) => {
                     l.qty += qty;
                     l.for_parts.push(need.part);
                 }
                 None => out.lines.push(OrderLine {
-                    vendor: LOCAL_VENDOR.to_string(),
+                    vendor: vendor.to_string(),
                     title,
                     variant: None,
                     sku: None,

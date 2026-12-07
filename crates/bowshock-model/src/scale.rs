@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use crate::bay::{Bay, BayEnd, Rods};
-use crate::bulkhead::{Bulkhead, Hole};
+use crate::bulkhead::{Bulkhead, Cup, Hole};
 use crate::config::Ballast;
 use crate::expr::{dim_kind, Kind};
 use crate::geometry::{FinTab, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder};
@@ -146,6 +146,10 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
             },
             disc: b.disc.scaled(f),
             face: b.face,
+            cup: match b.cup {
+                Cup::Depth(d) => Cup::Depth(d * f),
+                other => other,
+            },
         }),
         InternalKind::Coupler { outer_diameter, thickness, length, bay } => InternalKind::Coupler {
             outer_diameter: scale_opt(*outer_diameter, f),

@@ -120,6 +120,7 @@ pub fn dim_short(dim: Dim) -> String {
         Dim::Sweep => "Sweep".into(),
         Dim::Thickness => "Thickness".into(),
         Dim::Cap => "Cap".into(),
+        Dim::CupDepth => "Cup depth".into(),
         Dim::Cant => "Cant".into(),
         Dim::Angle => "Rotation".into(),
         Dim::Gap => "Gap".into(),

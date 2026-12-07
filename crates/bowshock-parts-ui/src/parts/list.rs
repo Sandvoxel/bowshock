@@ -70,11 +70,20 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
     }
 }
 
-/// What a bay's rod or bolt is: not in the catalog, asked for at a hardware store (or taken from the user's own stock).
+/// What a bay's rod or bolt is: not in the catalog, asked for at a hardware store (or taken from the user's own stock); and what a
+/// cup is: one piece to turn or print.
 fn local_card<'a>(d: &Derived, detail: &Detail) -> Element<'a, Message> {
     let mut rows = vec![card_row("Ask for", detail.ask.clone())];
     if let Some(bay) = d.bay_of(detail.part) {
         rows.push(card_row("Part of", bay.label.clone()));
+    }
+    if d.needs.iter().any(|n| n.part == detail.part && matches!(n.kind, bowshock_parts::require::NeedKind::Cup { .. })) {
+        return card(
+            "Make it".to_string(),
+            rows,
+            "No catalog sells a cup: it is one piece, a solid top with sides that fit over the motor tube, to turn from stock or print. It is \
+             on the order as an unpriced line.",
+        );
     }
     card(
         "Buy at a hardware store".to_string(),

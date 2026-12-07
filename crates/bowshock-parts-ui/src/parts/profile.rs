@@ -403,7 +403,7 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
         };
         let (top, bottom) = (layout.axis - r as f32 * layout.scale, layout.axis + r as f32 * layout.scale);
         let outer = Rectangle { x: x0, y: top, width: (x1 - x0).max(1.0), height: (bottom - top).max(1.0) };
-        let polys = match look {
+        let mut polys = match look {
             Look::Walls(_) | Look::Block(_) if hole > 0.0 => {
                 // Two walls, each at least 2 px thick.
                 let wall = (((r - hole) as f32) * layout.scale).max(2.0);
@@ -411,6 +411,14 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
             }
             _ => vec![rect_poly(outer)],
         };
+        // A cup is one piece: its sides stand aft of the disc, from the bore in to the mount's outer diameter.
+        if let Some(cup) = rocket.bulkhead_cup(part.id) {
+            let sides = Rectangle { x: x1, width: (layout.x(z0 + resolved.length + cup.depth) - x1).max(1.0), ..outer };
+            let wall = (((r - cup.mount_diameter / 2.0).max(0.0) as f32) * layout.scale).max(2.0);
+            polys.push(rect_poly(Rectangle { height: wall, ..sides }));
+            polys.push(rect_poly(Rectangle { y: sides.y + sides.height - wall, height: wall, ..sides }));
+        }
+        let outer = bounds_of(polys.iter().flatten().copied());
         out.push(Item {
             id: part.id,
             look,

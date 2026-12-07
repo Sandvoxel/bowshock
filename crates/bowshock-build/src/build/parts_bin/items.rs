@@ -125,6 +125,35 @@ pub fn coupler_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Opti
     end_place(rocket, fore, extent)
 }
 
+/// How far (metres) from the fore end of a motor mount the middle of a carried bulkhead may be, set on that end as a cup, and still land
+/// capping it.
+const MOUNT_END_REACH: f64 = 0.02;
+
+/// Where a carried bulkhead `kind` lands with the cursor at station `z` (its middle) when that is within [`MOUNT_END_REACH`] of where
+/// it caps a motor mount's fore end (its aft face on it; see [`Rocket::cup_place`]), where it is a cup, as (airframe part, offset).
+/// `None` with no mount end near, and for any other kind of part.
+pub fn mount_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(PartId, f64)> {
+    let half = kind.extent() / 2.0;
+    let places = rocket.internals().iter().filter_map(|m| rocket.cup_place(m.id, kind));
+    let near = places.filter_map(|(parent, offset)| Some(((parent, offset), (rocket.part_station(parent)? + offset + half - z).abs())));
+    near.filter(|c| c.1 <= MOUNT_END_REACH).min_by(|a, b| a.1.total_cmp(&b.1)).map(|c| c.0)
+}
+
+/// Where a carried bulkhead `kind` lands with the cursor at station `z`: flush inside the coupler end near it
+/// ([`coupler_end_landing`]), else on the motor mount end near it ([`mount_end_landing`]).
+pub fn end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(PartId, f64)> {
+    coupler_end_landing(rocket, kind, z).or_else(|| mount_end_landing(rocket, kind, z))
+}
+
+/// Where a click puts a bulkhead when a motor mount is selected: capping its fore end as a cup, unless a bulkhead is there already.
+/// `None` with no motor mount selected, or where it cannot cap it (see [`Rocket::cup_place`]).
+fn mount_click(rocket: &Rocket, selection: Selection, kind: &InternalKind) -> Option<(PartId, f64)> {
+    let (parent, offset) = rocket.cup_place(selection.part()?, kind)?;
+    let station = rocket.part_station(parent)? + offset;
+    let taken = rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - station).abs() < 1e-6));
+    (!taken).then_some((parent, offset))
+}
+
 /// Where a click puts a bulkhead when a coupler is selected: at an end of it that has no bulkhead yet, the fore end first. `None`
 /// with no coupler selected, or when both its ends have one already.
 fn coupler_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
@@ -477,8 +506,10 @@ pub fn airframe_row(name: &str) -> usize {
 /// Adds internal part `kind` by a click: into the host for its zone, at its default offset, then selects it. Returns its id.
 pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<PartId> {
     let rocket = ctx.doc.rocket();
-    // A bulkhead clicked with a coupler selected goes flush inside its end, where it steps.
-    if let Some((host, offset)) = coupler_click(rocket, ctx.selection, kind.extent()).filter(|_| matches!(kind, InternalKind::Bulkhead(_))) {
+    // A bulkhead clicked with a coupler selected goes flush inside its end, where it steps; with a motor mount selected it caps its
+    // fore end, where it is a cup.
+    let placed = coupler_click(rocket, ctx.selection, kind.extent()).or_else(|| mount_click(rocket, ctx.selection, &kind));
+    if let Some((host, offset)) = placed.filter(|_| matches!(kind, InternalKind::Bulkhead(_))) {
         let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
         ctx.select_one(Some(id));
         return Some(id);

@@ -5,7 +5,7 @@
 //! the handle in the viewport can never disagree. The fields that are not a plain dimension (sweep angle, an auto diameter, the
 //! parachute's numbers, mass overrides) are the [`Field`] variants beside [`Field::Dim`].
 
-use bowshock_model::{Bulkhead, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger};
+use bowshock_model::{Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger};
 
 /// Most a shroud-line count may be.
 const MAX_LINES: f64 = 64.0;
@@ -352,6 +352,18 @@ pub fn reset_inner_diameter(r: &mut Rocket, id: PartId) -> bool {
     };
     match &mut kind {
         InternalKind::Bulkhead(b) => b.hole = Hole::Auto,
+        _ => return false,
+    }
+    r.set_internal_kind(id, kind)
+}
+
+/// Makes a cup's depth one outer diameter of its mount again.
+pub fn reset_cup_depth(r: &mut Rocket, id: PartId) -> bool {
+    let Some(mut kind) = r.internal(id).map(|p| p.kind.clone()) else {
+        return false;
+    };
+    match &mut kind {
+        InternalKind::Bulkhead(b) => b.cup = Cup::Auto,
         _ => return false,
     }
     r.set_internal_kind(id, kind)

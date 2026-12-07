@@ -22,6 +22,13 @@ The bin has seven categories, also reachable with the keys **1** to **7** while 
 part is in hand the bin becomes a drop zone: over the bin it says `Drop to delete`, over the assemblies shelf at its foot
 `Drop to save` ([Assemblies](assemblies.md)).
 
+A **Bulkhead / ring** is one tile: a bulkhead, a centering ring where an inner tube passes through it, and the stepped closure of a
+coupler's end. Dropped (or clicked, with the motor mount selected) on the fore end of a motor mount, its aft face against the tube, it is a
+**cup**, one piece: a solid top as wide as the body tube's bore, with sides that fill the gap in to the mount's outer diameter, one
+mount diameter deep unless you set the **Cup** depth. The motor tube slides into the pocket. An eyebolt or U-bolt on a cup is on the axis
+of its fore face and its shaft and nut reach into the mount, so the motor-fit check counts the mount that much shorter. Set **Cup** to
+Plain to keep an ordinary disc there.
+
 ## The viewport
 
 * **Right-drag** orbits, **middle-drag** pans, **Alt + right-drag** rolls, the wheel zooms about the cursor. On a trackpad,
