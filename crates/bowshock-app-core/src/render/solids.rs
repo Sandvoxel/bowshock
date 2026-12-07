@@ -234,6 +234,51 @@ impl Sink {
         }
     }
 
+    /// A round wire of `radius` swept along `path` (points along a curve), `sides` round, with smooth normals: a torus or a bent rod
+    /// shades as one surface instead of a chain of facets. The cross-section is carried along the path without twisting. An open
+    /// path gets flat caps at both ends; a `closed` one joins its last point back to its first.
+    pub fn wire(&mut self, path: &[Vec3], radius: f32, sides: usize, closed: bool) {
+        let n = path.len();
+        if n < 2 || sides < 3 {
+            return;
+        }
+        let at = |i: usize| if closed { path[i % n] } else { path[i.min(n - 1)] };
+        let tangent = |i: usize| {
+            let (prev, next) = if closed { (path[(i + n - 1) % n], path[(i + 1) % n]) } else { (path[i.saturating_sub(1)], path[(i + 1).min(n - 1)]) };
+            (next - prev).normalize_or_zero()
+        };
+        // One frame per point, each the last one's normal projected off the new tangent (parallel transport).
+        let first = tangent(0);
+        let helper = if first.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
+        let mut normal = first.cross(helper).normalize_or_zero();
+        let mut frames: Vec<(Vec3, Vec3)> = Vec::with_capacity(n);
+        for i in 0..n {
+            let t = tangent(i);
+            normal = (normal - t * normal.dot(t)).normalize_or_zero();
+            frames.push((normal, t.cross(normal)));
+        }
+        let ring = |i: usize, k: usize| {
+            let (u, v) = frames[i % n];
+            let (s, c) = (TAU * k as f32 / sides as f32).sin_cos();
+            u * c + v * s
+        };
+        let rings = if closed { n } else { n - 1 };
+        for i in 0..rings {
+            let (a, b) = (at(i), at(i + 1));
+            for k in 0..sides {
+                let (a0, a1, b0, b1) = (ring(i, k), ring(i, k + 1), ring(i + 1, k), ring(i + 1, k + 1));
+                self.tri([a + a0 * radius, a + a1 * radius, b + b1 * radius], [a0, a1, b1]);
+                self.tri([a + a0 * radius, b + b1 * radius, b + b0 * radius], [a0, b1, b0]);
+            }
+        }
+        if !closed {
+            for (i, out) in [(0, -tangent(0)), (n - 1, tangent(n - 1))] {
+                let points: Vec<Vec3> = (0..sides).map(|k| path[i] + ring(i, k) * radius).collect();
+                self.fan(&points, out);
+            }
+        }
+    }
+
     /// A fin plate: the polygon `outline` of `(z, height)` points (root edge at height 0) standing on a surface of radius `base`
     /// at `angle` (0 is +Y, increasing towards +X), `thickness` thick, its root sunk slightly into the parent, canted by `cant`
     /// radians about its span line through the root's leading edge (see [`tilt_point`]). Any simple polygon, convex or not.
