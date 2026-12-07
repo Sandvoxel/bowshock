@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use bowshock_model::PartId;
+use bowshock_model::{Hardware, PartId, ROD_NUMBER_8, ROD_QUARTER_INCH};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, CatalogPart, Category};
@@ -19,6 +19,10 @@ pub const DEFAULT_SHIPPING: f64 = 12.0;
 
 /// The vendor of the DXF lines of an order (files you send out, priced by the cutting service).
 pub const DXF_VENDOR: &str = "dxf";
+
+/// The vendor of the hardware-store lines of an order (rods, bolts and the like: bought locally or taken from your own stock,
+/// unpriced).
+pub const LOCAL_VENDOR: &str = "local";
 
 /// The flat bounding boxes (w, h in m) of each flat design part: one per ring or bulkhead, one per fin of a fin set. The
 /// outlines come from the UI's templates; this crate does not draw.
@@ -80,6 +84,51 @@ pub fn default_method(kind: &NeedKind) -> Method {
 /// Whether the part is a flat one that can be cut from sheet or sent out (ring, bulkhead, fins).
 pub fn is_flat(kind: &NeedKind) -> bool {
     matches!(kind, NeedKind::Ring { .. } | NeedKind::Bulkhead { .. } | NeedKind::Fins { .. })
+}
+
+/// Whether the part is hardware the catalog has no category for (a bay's rods, U-bolts and eyebolts): it is bought at a hardware
+/// store or comes from the user's own stock, so it is always sourced and never matched to a product. It is a [`LOCAL_VENDOR`] line
+/// of the order.
+pub fn is_local(kind: &NeedKind) -> bool {
+    matches!(kind, NeedKind::Rod { .. } | NeedKind::Hardware { .. })
+}
+
+/// Millimetres of `m`, whole when they are: `190`, `5.6`.
+fn mm(m: f64) -> String {
+    let v = m * 1000.0;
+    if (v - v.round()).abs() < 0.05 {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.1}")
+    }
+}
+
+/// The thread of all-thread of diameter `d`: `1/4-20`, `#8-32`, or its diameter when it is none of the common ones.
+fn thread(d: f64) -> String {
+    match [(ROD_QUARTER_INCH, "1/4-20"), (ROD_NUMBER_8, "#8-32")].into_iter().find(|(size, _)| (size - d).abs() < 1e-4) {
+        Some((_, name)) => name.to_string(),
+        None => format!("\u{d8}{} mm", mm(d)),
+    }
+}
+
+/// The shopping-list line of a local need: what to ask for and how many (the rods are counted, their nuts named in the title;
+/// a U-bolt or eyebolt is one). `None` for any other need.
+pub fn shopping(kind: &NeedKind) -> Option<(String, u32)> {
+    match kind {
+        NeedKind::Rod { diameter, length, count, nuts } => {
+            let nuts = match nuts {
+                0 => String::new(),
+                1 => " + 1 nut".to_string(),
+                n => format!(" + {n} nuts"),
+            };
+            Some((format!("{} all-thread, {} mm{nuts}", thread(*diameter), mm(*length)), *count))
+        }
+        NeedKind::Hardware { kind, wire, .. } => {
+            let name = if *kind == Hardware::Eyebolt { "Eyebolt" } else { "U-bolt" };
+            Some((format!("{name} for {} mm wire", mm(*wire)), 1))
+        }
+        _ => None,
+    }
 }
 
 /// One line of the order.
@@ -288,6 +337,8 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
 /// * Cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
 ///   share sheets ([`sheet::best_of`]). Wood and other cheap sheet is the user's own stock: listed in `own_stock`, not priced.
 /// * Send out: one `DXF: <material> <thickness>` line per material and thickness, unpriced.
+/// * Local ([`is_local`]: a bay's rods and hardware): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
+///   all-thread, 190 mm + 4 nuts`, `2 × U-bolt for 6 mm wire`); never `missing`, whatever the choices say.
 ///
 /// A need with no choice, no product or no sheet to cut from is `missing`. Shipping is charged once per vendor with priced lines.
 pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
@@ -300,6 +351,26 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
     let mut own_groups: Vec<Group> = Vec::new();
 
     for need in needs {
+        if let Some((title, qty)) = shopping(&need.kind) {
+            match out.lines.iter_mut().find(|l| l.vendor == LOCAL_VENDOR && l.title == title) {
+                Some(l) => {
+                    l.qty += qty;
+                    l.for_parts.push(need.part);
+                }
+                None => out.lines.push(OrderLine {
+                    vendor: LOCAL_VENDOR.to_string(),
+                    title,
+                    variant: None,
+                    sku: None,
+                    qty,
+                    unit_price: None,
+                    url: String::new(),
+                    product: None,
+                    for_parts: vec![need.part],
+                }),
+            }
+            continue;
+        }
         let Some(choice) = choices.get(&need.part) else {
             out.missing.push(need.part);
             continue;

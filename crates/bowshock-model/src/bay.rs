@@ -428,6 +428,14 @@ impl Rocket {
         }
     }
 
+    /// The short switch band coupler `id` sits in: its parent when that is a body tube no longer than it is wide. `None` for a
+    /// coupler in a longer tube or a nose cone's shoulder.
+    pub fn bay_band(&self, id: PartId) -> Option<PartId> {
+        let parent = self.internal(id)?.parent;
+        let part = self.part(parent)?;
+        matches!(part.kind, crate::geometry::PartKind::BodyTube { length, diameter } if length <= diameter).then_some(parent)
+    }
+
     /// The stations of the bay's outer faces: the fore cap's outer face and the aft cap's. `None` if `id` is not a bay coupler.
     pub fn bay_span(&self, id: PartId) -> Option<(f64, f64)> {
         let bay = self.bay(id)?;

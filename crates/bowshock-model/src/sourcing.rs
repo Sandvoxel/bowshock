@@ -13,6 +13,11 @@ use crate::PartId;
 
 /// Ids with this bit set are not parts but the closures of avionics bays (see [`bay_closure_id`]).
 const BAY_CLOSURE: PartId = 1 << 62;
+/// Ids with this bit set (and not [`BAY_CLOSURE`]) are the rods or the hardware of an avionics bay (see [`bay_fitting_id`]).
+const BAY_FITTING: PartId = 1 << 61;
+/// Ids with this bit set stand for a bay as a whole, the one item its components are listed under (see [`bay_group_id`]). Not a
+/// sourcing key: the bay is not bought, its components are.
+const BAY_GROUP: PartId = 1 << 60;
 /// A closure's slot (end and plug or cap) sits above the bits of the coupler's id.
 const SLOT_SHIFT: u32 = 48;
 const SLOT_MASK: PartId = 0b11 << SLOT_SHIFT;
@@ -31,6 +36,53 @@ pub fn bay_closure_of(id: PartId) -> Option<(PartId, BaySide, bool)> {
     let slot = (id & SLOT_MASK) >> SLOT_SHIFT;
     let (side, cap) = (if slot & 2 == 0 { BaySide::Fore } else { BaySide::Aft }, slot & 1 == 1);
     (id == bay_closure_id(owner, side, cap)).then_some((owner, side, cap))
+}
+
+/// A bought or made fitting of an avionics bay that is not a closure disc.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BayFitting {
+    /// All the bay's rods: one sourced item, `count` of them.
+    Rods,
+    /// The U-bolt or eyebolt on one end.
+    Hardware(BaySide),
+}
+
+/// The id the rods or hardware `fitting` of bay coupler `coupler` are sourced under. Like [`bay_closure_id`], a key no part's id
+/// can be and no closure's id equals; the closures keep the ids they have always had.
+pub fn bay_fitting_id(coupler: PartId, fitting: BayFitting) -> PartId {
+    let slot: PartId = match fitting {
+        BayFitting::Rods => 0,
+        BayFitting::Hardware(BaySide::Fore) => 1,
+        BayFitting::Hardware(BaySide::Aft) => 2,
+    };
+    BAY_FITTING | (slot << SLOT_SHIFT) | coupler
+}
+
+/// The bay coupler and fitting a sourcing id stands for; `None` for the id of a part or a closure.
+pub fn bay_fitting_of(id: PartId) -> Option<(PartId, BayFitting)> {
+    let owner = id & ((1 << SLOT_SHIFT) - 1);
+    let fitting = match (id & SLOT_MASK) >> SLOT_SHIFT {
+        0 => BayFitting::Rods,
+        1 => BayFitting::Hardware(BaySide::Fore),
+        2 => BayFitting::Hardware(BaySide::Aft),
+        _ => return None,
+    };
+    (id == bay_fitting_id(owner, fitting)).then_some((owner, fitting))
+}
+
+/// The id that stands for the whole of bay coupler `coupler` (the bay as one item in a list, with its components under it).
+pub fn bay_group_id(coupler: PartId) -> PartId {
+    BAY_GROUP | coupler
+}
+
+/// The bay coupler a [`bay_group_id`] stands for; `None` for any other id.
+pub fn bay_group_of(id: PartId) -> Option<PartId> {
+    (id & !((1 << SLOT_SHIFT) - 1) == BAY_GROUP).then_some(id & ((1 << SLOT_SHIFT) - 1))
+}
+
+/// The bay coupler an id of the bay's own (a closure, a fitting, or the bay as a whole) belongs to; `None` for the id of a part.
+pub fn bay_owner_of(id: PartId) -> Option<PartId> {
+    bay_closure_of(id).map(|c| c.0).or_else(|| bay_fitting_of(id).map(|f| f.0)).or_else(|| bay_group_of(id))
 }
 
 /// How a part is obtained.
@@ -69,10 +121,10 @@ impl Rocket {
         &self.sourcing
     }
 
-    /// Sets (or with `None` clears) the sourcing choice of part `id`, or of a bay's closure (see [`bay_closure_id`]) that is closed.
-    /// Returns whether `id` is one.
+    /// Sets (or with `None` clears) the sourcing choice of part `id`, or of a bay's closure (see [`bay_closure_id`]) or rods or
+    /// hardware (see [`bay_fitting_id`]) that exist. Returns whether `id` is one.
     pub fn set_sourcing(&mut self, id: PartId, choice: Option<Choice>) -> bool {
-        if self.kind_of(id).is_none() && self.bay_closure(id).is_none() {
+        if self.kind_of(id).is_none() && self.bay_closure(id).is_none() && self.bay_fitting(id).is_empty() {
             return false;
         }
         match choice {
@@ -90,9 +142,20 @@ impl Rocket {
         self.bay_pieces(coupler).into_iter().find(|p| p.side == Some(side) && p.kind == kind)
     }
 
-    /// Forgets the choices of parts that are being removed, and of the closures of the bays among them.
+    /// The solids of the bay fitting `id` (see [`bay_fitting_id`]): every rod, or the one bolt of an end. Empty if `id` is not a
+    /// fitting of a bay, or the bay has none such.
+    pub fn bay_fitting(&self, id: PartId) -> Vec<BayPiece> {
+        let Some((coupler, fitting)) = bay_fitting_of(id) else { return Vec::new() };
+        let of = |p: &BayPiece| match fitting {
+            BayFitting::Rods => p.kind == BayPieceKind::Rod,
+            BayFitting::Hardware(side) => p.side == Some(side) && matches!(p.kind, BayPieceKind::UBolt | BayPieceKind::Eyebolt),
+        };
+        self.bay_pieces(coupler).into_iter().filter(of).collect()
+    }
+
+    /// Forgets the choices of parts that are being removed, and of the closures and fittings of the bays among them.
     pub(crate) fn drop_sourcing(&mut self, ids: &[PartId]) {
-        self.sourcing.retain(|key, _| !ids.contains(key) && bay_closure_of(*key).is_none_or(|(coupler, ..)| !ids.contains(&coupler)));
+        self.sourcing.retain(|key, _| !ids.contains(key) && bay_owner_of(*key).is_none_or(|coupler| !ids.contains(&coupler)));
     }
 }
 
@@ -145,6 +208,53 @@ mod tests {
         assert!(r.bay_closure(cap).is_none() && !r.set_sourcing(cap, None));
         assert!(r.sourcing().contains_key(&cap), "kept for when the end is stepped again");
 
+        // They go with the coupler.
+        r.remove_internal(coupler);
+        assert!(r.sourcing().is_empty(), "{:?}", r.sourcing());
+    }
+
+    #[test]
+    fn a_bays_rods_and_hardware_have_sourcing_ids_that_leave_the_closures_alone() {
+        use crate::bay::{Bay, Closure, Hardware};
+        use crate::internal::InternalKind;
+        let mut r = Rocket::default();
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
+        let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None };
+        let coupler = r.attach_internal(tube, 0.1, kind).unwrap();
+        let rods = bay_fitting_id(coupler, BayFitting::Rods);
+        let (fore, aft) = (bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Fore)), bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Aft)));
+        // The ids decode to their own kind only; closures, fittings, the bay as a whole and parts never collide.
+        assert_eq!(
+            (bay_fitting_of(rods), bay_fitting_of(fore), bay_fitting_of(aft)),
+            (Some((coupler, BayFitting::Rods)), Some((coupler, BayFitting::Hardware(BaySide::Fore))), Some((coupler, BayFitting::Hardware(BaySide::Aft))))
+        );
+        let closure = bay_closure_id(coupler, BaySide::Aft, true);
+        let group = bay_group_id(coupler);
+        let all = [coupler, tube, rods, fore, aft, closure, group];
+        for (i, a) in all.iter().enumerate() {
+            assert!(all.iter().skip(i + 1).all(|b| a != b), "{all:?}");
+        }
+        assert!(bay_fitting_of(coupler).is_none() && bay_fitting_of(closure).is_none() && bay_fitting_of(group).is_none());
+        assert!(bay_closure_of(rods).is_none() && bay_closure_of(fore).is_none() && bay_closure_of(group).is_none());
+        assert_eq!((bay_group_of(group), bay_group_of(coupler), bay_group_of(rods)), (Some(coupler), None, None));
+        assert_eq!([rods, fore, closure, group, coupler].map(bay_owner_of), [Some(coupler), Some(coupler), Some(coupler), Some(coupler), None]);
+        // The closure id is what it has always been.
+        assert_eq!(closure, (1 << 62) | (0b11 << 48) | coupler);
+
+        // A plain coupler has no fittings to source; a bay's rods and bolts are the pieces its settings make.
+        let choice = Choice { method: Method::Buy, product: None, inventory: None, lock_vendor: None };
+        assert!(!r.set_sourcing(rods, Some(choice.clone())) && r.bay_fitting(rods).is_empty());
+        assert!(r.set_bay(coupler, Bay::default_for(0.07)));
+        assert_eq!(r.bay_fitting(rods).len(), 2, "two 1/4-20 rods in a 70 mm bore");
+        assert!(r.bay_fitting(fore).len() == 1 && r.bay_fitting(aft).len() == 1);
+        assert!(r.set_sourcing(rods, Some(choice.clone())) && r.set_sourcing(fore, Some(choice.clone())));
+        // An open end has no hardware to source (the choice is kept for when it closes).
+        let mut bay = r.bay(coupler).unwrap().clone();
+        bay.aft.closure = Closure::Open;
+        bay.fore.hardware = Hardware::Eyebolt;
+        assert!(r.set_bay(coupler, bay));
+        assert!(r.bay_fitting(aft).is_empty() && !r.set_sourcing(aft, Some(choice)));
+        assert!(r.sourcing().contains_key(&fore));
         // They go with the coupler.
         r.remove_internal(coupler);
         assert!(r.sourcing().is_empty(), "{:?}", r.sourcing());

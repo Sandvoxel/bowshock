@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use bowshock_app_core::Ctx;
-use bowshock_model::{InternalKind, MaterialId, PartId, Rocket, System};
+use bowshock_model::{bay_fitting_of, bay_group_id, bay_owner_of, Hardware, InternalKind, MaterialId, PartId, Rocket, System};
 use bowshock_parts::apply::apply;
 use bowshock_parts::dxf;
 use bowshock_parts::fit::{self, Candidate, Context, Filter};
@@ -105,6 +105,8 @@ pub enum Status {
     Vendor(String),
     /// An owned item is chosen.
     Owned,
+    /// Bought at a hardware store or taken from the user's own stock: nothing in the catalog is for it (a bay's rods and bolts).
+    Local,
     /// Cut from sheet stock.
     Sheet,
     /// Sent out as DXF.
@@ -123,7 +125,7 @@ impl Status {
     /// The status square.
     pub fn dot(&self) -> Dot {
         match self {
-            Status::Vendor(_) | Status::Owned | Status::Sheet | Status::Dxf => Dot::Chosen,
+            Status::Vendor(_) | Status::Owned | Status::Local | Status::Sheet | Status::Dxf => Dot::Chosen,
             Status::Fit(_) => Dot::Open,
             Status::Near(_) | Status::None | Status::Gone => Dot::Problem,
         }
@@ -144,6 +146,8 @@ pub struct TreeRow {
     pub part: PartId,
     pub label: String,
     pub group: Group,
+    /// The avionics bay coupler it is a component of (see [`Need::bay`]).
+    pub bay: Option<PartId>,
     pub system: System,
     /// The one-line requirement.
     pub requirement: String,
@@ -153,6 +157,32 @@ pub struct TreeRow {
     pub tone: Tone,
     /// The bottom right: the store, `sheet`, `DXF`.
     pub sub: String,
+}
+
+/// An avionics bay as the list shows it: one item with its components under it. A bay is one part of the design, but not one thing
+/// to buy: it is the sum of its components, each of which has its own source.
+#[derive(Clone, Debug)]
+pub struct BayRow {
+    /// What selects the bay as a whole ([`bay_group_id`] of its coupler).
+    pub id: PartId,
+    /// The bay's coupler.
+    pub coupler: PartId,
+    /// The bay's name (`Avionics bay`).
+    pub label: String,
+    pub system: System,
+    /// Its components, in the order the list shows them.
+    pub parts: Vec<PartId>,
+    /// How many of them have a source.
+    pub sourced: usize,
+    /// Chosen when every component is, a problem when one is, else open.
+    pub dot: Dot,
+}
+
+impl BayRow {
+    /// A component's name under the bay: its label without the bay's name (`Fore plug`).
+    pub fn short<'l>(&self, label: &'l str) -> &'l str {
+        label.strip_prefix(self.label.as_str()).and_then(|rest| rest.strip_prefix(" \u{b7} ")).unwrap_or(label)
+    }
 }
 
 /// What the pane under the part head lists.
@@ -166,6 +196,10 @@ pub enum ListMode {
     OwnStock,
     /// Nothing: the part is sent out as DXF.
     Dxf,
+    /// Nothing to list: the part is hardware (a bay's rod or bolt), bought at a hardware store.
+    Local,
+    /// An avionics bay as a whole: its components, each with its source and a way in to choose it.
+    Bay,
 }
 
 /// A column of the candidate table between the product and the price.
@@ -267,6 +301,10 @@ pub struct Detail {
     pub premade: usize,
     /// A flat part's thickness with its unit (`6.0 mm`), for the sheet messages.
     pub thickness: String,
+    /// What to ask for at the hardware store (`2 × 1/4-20 all-thread, 216.6 mm + 4 nuts`) for a local part.
+    pub ask: String,
+    /// The components of a bay, in order, for the bay as a whole.
+    pub components: Vec<TreeRow>,
 }
 
 /// The whole derived screen.
@@ -274,6 +312,8 @@ pub struct Detail {
 pub struct Derived {
     pub needs: Vec<Need>,
     pub rows: Vec<TreeRow>,
+    /// The avionics bays, in the order of their first component.
+    pub bays: Vec<BayRow>,
     pub order: Order,
     pub design: Option<Numbers>,
     pub selected: Option<PartId>,
@@ -295,6 +335,11 @@ impl Derived {
     /// The name of part `id`.
     pub fn label(&self, id: PartId) -> Option<&str> {
         self.needs.iter().find(|n| n.part == id).map(|n| n.label.as_str())
+    }
+
+    /// The bay that `id` selects as a whole, or that part `id` is a component of.
+    pub fn bay_of(&self, id: PartId) -> Option<&BayRow> {
+        self.bays.iter().find(|b| b.id == id || b.parts.contains(&id))
     }
 }
 
@@ -354,6 +399,17 @@ pub fn requirement(kind: &NeedKind, u: UnitSystem) -> String {
         NeedKind::Chute { diameter, cd, .. } => format!("\u{d8}{} {unit} \u{b7} Cd {cd:.2}", len(*diameter, u)),
         NeedKind::Streamer { length, width } => format!("{} \u{d7} {} {unit}", len(*length, u), len(*width, u)),
         NeedKind::ShockCord { length } => format!("{} {unit} long", len(*length, u)),
+        NeedKind::Rod { diameter, length, count, nuts } => {
+            let nuts = match nuts {
+                0 => String::new(),
+                n => format!(" \u{b7} {n} nut{}", if *n == 1 { "" } else { "s" }),
+            };
+            format!("{count} \u{d7} \u{d8}{} \u{d7} {} {unit}{nuts}", len(*diameter, u), len(*length, u))
+        }
+        NeedKind::Hardware { kind, wire, width } => {
+            let name = if *kind == Hardware::Eyebolt { "eyebolt" } else { "U-bolt" };
+            format!("{name} \u{b7} \u{d8}{} wire \u{d7} {} {unit} wide", len(*wire, u), len(*width, u))
+        }
     }
 }
 
@@ -368,6 +424,12 @@ fn kind_line(need: &Need, rocket: &Rocket) -> String {
         p.kind.name()
     } else if bowshock_model::bay_closure_of(need.part).is_some() {
         "bulkhead"
+    } else if let Some((_, fitting)) = bay_fitting_of(need.part) {
+        match (fitting, &need.kind) {
+            (_, NeedKind::Hardware { kind: Hardware::Eyebolt, .. }) => "eyebolt",
+            (bowshock_model::BayFitting::Rods, _) => "threaded rod",
+            _ => "U-bolt",
+        }
     } else {
         ""
     };
@@ -376,7 +438,9 @@ fn kind_line(need: &Need, rocket: &Rocket) -> String {
 
 /// The lane of part `id`.
 fn system_of(rocket: &Rocket, id: PartId) -> System {
-    if let Some(p) = rocket.internal(id) {
+    if let Some(coupler) = bay_owner_of(id) {
+        system_of(rocket, coupler)
+    } else if let Some(p) = rocket.internal(id) {
         p.kind.system()
     } else if let Some(r) = rocket.radials().iter().find(|r| r.id == id) {
         r.kind.system()
@@ -509,7 +573,6 @@ pub fn derive(inputs: &Inputs) -> Derived {
     let src = Sources { catalog: inputs.catalog, inventory: inputs.inventory, settings: inputs.settings, flats: &flats };
     let order = plan::order(&needs, &choices, &src);
     let (fctx, targets) = descent_context(inputs, &needs);
-    let selected = inputs.selected.filter(|p| needs.iter().any(|n| n.part == *p));
 
     let mut rows = Vec::with_capacity(needs.len());
     let mut info = BTreeMap::new();
@@ -522,20 +585,24 @@ pub fn derive(inputs: &Inputs) -> Derived {
             let near = cands.iter().filter(|c| c.near).count();
             (cands.len() - near, near)
         };
-        let status = match flat_method {
-            Some(Method::SendOut) => Status::Dxf,
-            Some(Method::CutFromSheet) if missing => Status::None,
-            Some(Method::CutFromSheet) => Status::Sheet,
-            _ => match choice {
-                Some(c) if missing && (c.product.is_some() || c.inventory.is_some()) => Status::Gone,
-                Some(c) if c.inventory.is_some() || c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
-                Some(Choice { product: Some(id), .. }) => Status::Vendor(inputs.catalog.get(id).map_or_else(|| "?".to_string(), |p| p.vendor.clone())),
-                _ => match count() {
-                    (0, 0) => Status::None,
-                    (0, near) => Status::Near(near),
-                    (n, _) => Status::Fit(n),
+        let status = if plan::is_local(&need.kind) {
+            Status::Local
+        } else {
+            match flat_method {
+                Some(Method::SendOut) => Status::Dxf,
+                Some(Method::CutFromSheet) if missing => Status::None,
+                Some(Method::CutFromSheet) => Status::Sheet,
+                _ => match choice {
+                    Some(c) if missing && (c.product.is_some() || c.inventory.is_some()) => Status::Gone,
+                    Some(c) if c.inventory.is_some() || c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
+                    Some(Choice { product: Some(id), .. }) => Status::Vendor(inputs.catalog.get(id).map_or_else(|| "?".to_string(), |p| p.vendor.clone())),
+                    _ => match count() {
+                        (0, 0) => Status::None,
+                        (0, near) => Status::Near(near),
+                        (n, _) => Status::Fit(n),
+                    },
                 },
-            },
+            }
         };
         let price = order
             .lines
@@ -546,6 +613,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
         let (right, tone, sub) = match &status {
             Status::Vendor(v) => (money(price), Tone::Ink, vendor_name(v).to_string()),
             Status::Owned => ("owned".to_string(), Tone::Ink, "inventory".to_string()),
+            Status::Local => ("local".to_string(), Tone::Muted, "hardware store".to_string()),
             Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => {
                 ("own stock".to_string(), Tone::Muted, "cut from sheet".to_string())
             }
@@ -564,6 +632,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
                 ("Chosen".to_string(), format!("{} \u{b7} {}", short(&title, 28), right))
             }
             Status::Owned => (String::new(), "From your inventory".to_string()),
+            Status::Local => (String::new(), "Buy at a hardware store, or use your own stock".to_string()),
             Status::Sheet if order.own_stock.iter().any(|g| g.owners.contains(&need.part)) => (String::new(), "Cut from your own stock".to_string()),
             Status::Sheet => (String::new(), "Cut from bought sheet".to_string()),
             Status::Dxf => (String::new(), "Sent out as DXF".to_string()),
@@ -580,6 +649,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
             part: need.part,
             label: need.label.clone(),
             group: need.group(),
+            bay: need.bay,
             system: system_of(rocket, need.part),
             requirement,
             status,
@@ -589,11 +659,90 @@ pub fn derive(inputs: &Inputs) -> Derived {
         });
     }
 
+    let bays = bays(rocket, &rows);
+    for bay in &bays {
+        let n = bay.parts.len();
+        info.insert(
+            bay.id,
+            PartInfo {
+                name: bay.label.clone(),
+                kind: format!("{} \u{b7} bay", bay.system.name()),
+                needs: format!("{n} component{}", if n == 1 { "" } else { "s" }),
+                status: ("Sourced".to_string(), format!("{}/{n}", bay.sourced)),
+                dot: bay.dot,
+            },
+        );
+    }
+    let selected = inputs.selected.filter(|p| needs.iter().any(|n| n.part == *p) || bays.iter().any(|b| b.id == *p));
+
     let design = numbers_of(ctx, rocket);
-    let detail = selected
-        .and_then(|p| needs.iter().find(|n| n.part == p))
-        .map(|need| detail(inputs, need, &choices, &owned, &order, &flats, &fctx, targets.get(&need.part).copied(), design.as_ref()));
-    Derived { needs, rows, order, design, selected, detail, fctx, flats, info }
+    let detail = selected.and_then(|p| match bays.iter().find(|b| b.id == p) {
+        Some(bay) => Some(bay_detail(bay, &rows)),
+        None => needs
+            .iter()
+            .find(|n| n.part == p)
+            .map(|need| detail(inputs, need, &choices, &owned, &order, &flats, &fctx, targets.get(&need.part).copied(), design.as_ref())),
+    });
+    Derived { needs, rows, bays, order, design, selected, detail, fctx, flats, info }
+}
+
+/// The avionics bays among `rows`, each with its components in the order of `rows`.
+fn bays(rocket: &Rocket, rows: &[TreeRow]) -> Vec<BayRow> {
+    let mut out: Vec<BayRow> = Vec::new();
+    for coupler in rows.iter().filter_map(|r| r.bay) {
+        if out.iter().any(|b| b.coupler == coupler) {
+            continue;
+        }
+        let parts: Vec<&TreeRow> = rows.iter().filter(|r| r.bay == Some(coupler)).collect();
+        let sourced = parts.iter().filter(|r| r.status.dot() == Dot::Chosen).count();
+        let dot = if sourced == parts.len() {
+            Dot::Chosen
+        } else if parts.iter().any(|r| r.status.dot() == Dot::Problem) {
+            Dot::Problem
+        } else {
+            Dot::Open
+        };
+        out.push(BayRow {
+            id: bay_group_id(coupler),
+            coupler,
+            label: name_of(rocket, coupler),
+            system: system_of(rocket, coupler),
+            parts: parts.iter().map(|r| r.part).collect(),
+            sourced,
+            dot,
+        });
+    }
+    out
+}
+
+/// What is shown for a bay selected as a whole: no candidates, its components.
+fn bay_detail(bay: &BayRow, rows: &[TreeRow]) -> Detail {
+    let n = bay.parts.len();
+    Detail {
+        part: bay.id,
+        label: bay.label.clone(),
+        requirement: format!("{n} component{} \u{b7} {}/{n} sourced", if n == 1 { "" } else { "s" }, bay.sourced),
+        system: bay.system,
+        mode: ListMode::Bay,
+        flat: None,
+        columns: Vec::new(),
+        rows: Vec::new(),
+        total: 0,
+        near: 0,
+        target: None,
+        material: String::new(),
+        pieces: 0,
+        shares: Vec::new(),
+        violations: Vec::new(),
+        chosen: None,
+        design_rate: None,
+        packing: None,
+        any_sheet: false,
+        premade: 0,
+        thickness: String::new(),
+        ask: String::new(),
+        components: rows.iter().filter(|r| r.bay == Some(bay.coupler)).cloned().collect(),
+    }
 }
 
 /// `s` cut to `n` characters with an ellipsis.
@@ -635,6 +784,7 @@ fn detail(
     let method = plan::is_flat(&need.kind).then(|| choice.map_or_else(|| plan::default_method(&need.kind), |c| c.method));
     let own = order.own_stock.iter().find(|g| g.owners.contains(&need.part));
     let mode = match method {
+        _ if plan::is_local(&need.kind) => ListMode::Local,
         Some(Method::CutFromSheet) if own.is_some() => ListMode::OwnStock,
         Some(Method::CutFromSheet) => ListMode::Sheets,
         Some(Method::SendOut) => ListMode::Dxf,
@@ -664,6 +814,8 @@ fn detail(
         any_sheet: false,
         premade: 0,
         thickness: String::new(),
+        ask: plan::shopping(&need.kind).map_or_else(String::new, |(title, qty)| format!("{qty} \u{d7} {title}")),
+        components: Vec::new(),
     };
     let len_unit = units::len_unit(u);
 
@@ -770,6 +922,7 @@ fn detail(
                 detail.shares = shares_of(g, need.part, &label_of);
             }
         }
+        ListMode::Local | ListMode::Bay => {}
         ListMode::Dxf => {
             if let Some(g) = order.send_out.iter().find(|g| g.owners.contains(&need.part)) {
                 detail.thickness = format!("{} {len_unit}", len(g.thickness, u));
@@ -786,6 +939,8 @@ fn detail(
 fn name_of(rocket: &Rocket, id: PartId) -> String {
     if bowshock_model::bay_closure_of(id).is_some() {
         require::closure_label(rocket, id)
+    } else if bay_fitting_of(id).is_some() {
+        require::fitting_label(rocket, id)
     } else if let Some(p) = rocket.internal(id) {
         p.display_name()
     } else if let Some(r) = rocket.radials().iter().find(|r| r.id == id) {

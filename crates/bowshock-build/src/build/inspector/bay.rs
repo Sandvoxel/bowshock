@@ -2,7 +2,7 @@
 //! switch band, each end's closure and hardware, and the rods. Every number is a [`Dim`] field (scrubbed, formulas, pick mode) except
 //! the band's length, which is the parent tube's.
 
-use bowshock_model::{Bay, BaySide, Closure, Dim, Hardware, InternalKind, InternalPart, PartId, PartKind, Rocket, Rods, DEFAULT_CAP, DEFAULT_PLUG};
+use bowshock_model::{Bay, BaySide, Closure, Dim, Hardware, InternalKind, InternalPart, PartId, Rocket, Rods, DEFAULT_CAP, DEFAULT_PLUG};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::SPACE_2;
 use bowshock_ui::units::Quantity;
@@ -96,9 +96,7 @@ impl BayEdit {
 /// The part a bay coupler sits in when that is a short switch band (a body tube no longer than it is wide), the one whose length the
 /// `Band length` field edits.
 pub fn band_of(rocket: &Rocket, id: PartId) -> Option<PartId> {
-    let parent = rocket.internal(id)?.parent;
-    let part = rocket.part(parent)?;
-    matches!(part.kind, PartKind::BodyTube { length, diameter } if length <= diameter).then_some(parent)
+    rocket.bay_band(id)
 }
 
 /// The summary a closed `Bay` section shows: the preset and the rods.

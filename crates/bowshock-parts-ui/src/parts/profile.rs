@@ -4,14 +4,17 @@
 //! internal parts in their lane colours), and a foot row with the CG and CP glyphs, their dotted station lines and the margin bar.
 //! Every part the screen can source is a hit target: hover outlines it and names it in a tip, a click selects it (the app-wide
 //! selection, so the tree, the part head and Build follow). Parts no catalog sells (mass components, avionics, charges) are drawn
-//! in outline only and ignore clicks; a click on empty canvas clears the selection. While a product is previewed the candidate
+//! in outline only and ignore clicks; a click on empty canvas clears the selection. An avionics bay is one part to click: a click on
+//! any of it selects the bay as a whole (every component outlined), and a click on a component while the bay is selected selects
+//! that component (its coupler tube, a closure, the rods, a bolt, the switch band). While a product is previewed the candidate
 //! rocket is drawn, with the selected part's design shape dashed under it and the design's CG and CP ghosted.
 
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
 use std::rc::Rc;
 
-use bowshock_model::{InternalKind, PartId, Rocket, System};
+use bowshock_model::{bay_fitting_id, bay_group_id, bay_group_of, BayFitting, BayPieceKind, BaySide, InternalKind, PartId, Rocket, System};
+use bowshock_parts::require::{bay_of, fitting_label};
 use bowshock_ui::theme::{tokens, MONO};
 use bowshock_ui::tokens::{Tokens, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
@@ -38,6 +41,8 @@ const MIN_BAR: f32 = 6.0;
 const MIN_HIT: f32 = 8.0;
 /// Slack round a hit shape, px.
 const HIT_SLACK: f32 = 1.0;
+/// Slack round a rod, which is a line a few px thick, px.
+const ROD_GRIP: f32 = 3.0;
 /// Grip of the CG / CP glyphs and their dotted lines, px.
 const MARK_GRIP: f32 = 6.0;
 /// Side of a part's status square, px.
@@ -176,6 +181,8 @@ enum Look {
     Walls(System),
     /// A solid internal part (ring, bulkhead, chute, streamer).
     Block(System),
+    /// A bay's rods: thin bars, given a wider grip to click.
+    Rod(System),
     /// A shock cord: a dashed outline.
     Cord,
     /// Something no catalog sells: an outline.
@@ -216,7 +223,20 @@ impl Item {
     fn hits(&self, p: Point) -> bool {
         match self.hit {
             Some(r) => grow(r, HIT_SLACK).contains(p),
-            None => self.polys.iter().any(|poly| inside(poly, p) || near_edge(poly, p, if self.look == Look::Fin { 2.0 } else { HIT_SLACK })),
+            None => self.polys.iter().any(|poly| {
+                inside(poly, p)
+                    || near_edge(
+                        poly,
+                        p,
+                        if self.look == Look::Fin {
+                            2.0
+                        } else if matches!(self.look, Look::Rod(_)) {
+                            ROD_GRIP
+                        } else {
+                            HIT_SLACK
+                        },
+                    )
+            }),
         }
     }
 }
@@ -426,6 +446,54 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
                 kind: format!("{} \u{b7} bulkhead", system.name()),
             });
         }
+        // The rods (one item for all of them, each a thin bar at its height in this view) and each end's bolt, outside its closure.
+        let pieces = rocket.bay_pieces(part.id);
+        let rods: Vec<Vec<Point>> = pieces
+            .iter()
+            .filter(|p| p.kind == BayPieceKind::Rod)
+            .map(|rod| {
+                let thick = (rod.diameter as f32 * layout.scale).max(2.0);
+                let y = layout.axis - (rod.axis_offset * rod.angle.cos()) as f32 * layout.scale;
+                let (b0, b1) = (layout.x(z0 + rod.fore), layout.x(z0 + rod.aft));
+                rect_poly(Rectangle { x: b0, y: y - thick / 2.0, width: (b1 - b0).max(1.0), height: thick })
+            })
+            .collect();
+        if let Some(rod) = pieces.iter().find(|p| p.kind == BayPieceKind::Rod) {
+            let id = bay_fitting_id(part.id, BayFitting::Rods);
+            out.push(Item {
+                id,
+                look: Look::Rod(system),
+                bounds: bounds_of(rods.iter().flatten().copied()),
+                polys: rods,
+                hit: None,
+                station: z0 + rod.fore,
+                misfit: None,
+                canopy: false,
+                top: 1,
+                name: fitting_label(rocket, id),
+                kind: format!("{} \u{b7} threaded rod", system.name()),
+            });
+        }
+        for side in [BaySide::Fore, BaySide::Aft] {
+            let id = bay_fitting_id(part.id, BayFitting::Hardware(side));
+            let Some(bolt) = pieces.iter().find(|p| p.side == Some(side) && matches!(p.kind, BayPieceKind::UBolt | BayPieceKind::Eyebolt)) else { continue };
+            let half = bolt.diameter as f32 / 2.0 * layout.scale;
+            let (b0, b1) = (layout.x(z0 + bolt.fore), layout.x(z0 + bolt.aft));
+            let bar = Rectangle { x: b0, y: layout.axis - half, width: (b1 - b0).max(1.0), height: (2.0 * half).max(1.0) };
+            out.push(Item {
+                id,
+                look: Look::Block(system),
+                polys: vec![rect_poly(bar)],
+                bounds: bar,
+                hit: Some(at_least(bar, MIN_HIT)),
+                station: z0 + bolt.fore,
+                misfit: None,
+                canopy: false,
+                top: 1,
+                name: fitting_label(rocket, id),
+                kind: format!("{} \u{b7} {}", system.name(), if bolt.kind == BayPieceKind::Eyebolt { "eyebolt" } else { "u-bolt" }),
+            });
+        }
     }
     out
 }
@@ -463,6 +531,26 @@ impl Profile<'_> {
     fn part_at(&self, items: &[Item], p: Point) -> Option<Over> {
         let item = items.iter().filter(|i| i.hits(p)).min_by(|a, b| a.area().total_cmp(&b.area()))?;
         Some(if self.info.contains_key(&item.id) { Over::Part(item.id) } else { Over::Inert(item.id) })
+    }
+
+    /// What a click on part `id` selects: for a part of an avionics bay, the bay as a whole, unless the bay (or one of its
+    /// components) is selected already, which makes the click select that component.
+    fn click_target(&self, id: PartId) -> PartId {
+        let Some(bay) = bay_of(self.rocket, id) else { return id };
+        let inside = self.selected.is_some_and(|s| bay_group_of(s) == Some(bay) || bay_of(self.rocket, s) == Some(bay));
+        if inside {
+            id
+        } else {
+            bay_group_id(bay)
+        }
+    }
+
+    /// The drawn items `id` stands for: the part itself, or for a bay as a whole every one of its components.
+    fn members<'i>(&self, items: &'i [Item], id: PartId) -> Vec<&'i Item> {
+        match bay_group_of(id) {
+            Some(bay) => items.iter().filter(|i| bay_of(self.rocket, i.id) == Some(bay)).collect(),
+            None => items.iter().filter(|i| i.id == id).collect(),
+        }
     }
 
     /// The CG, CP or margin bar under `p`, in the foot row or on a dotted line.
@@ -538,7 +626,11 @@ impl Profile<'_> {
                 *n
             };
             let named = if nth == 1 { name } else { format!("{name}#{nth}") };
-            let r = item.hit.unwrap_or(item.bounds);
+            // The rods' bounds span the gap between them: aim at one bar.
+            let r = match (&item.look, item.polys.first()) {
+                (Look::Rod(_), Some(bar)) => bounds_of(bar.iter().copied()),
+                _ => item.hit.unwrap_or(item.bounds),
+            };
             let spots = [(0.5, 0.5), (0.5, 0.25), (0.5, 0.75), (0.25, 0.5), (0.75, 0.5), (0.5, 0.1), (0.5, 0.9)];
             let found = spots
                 .iter()
@@ -668,7 +760,7 @@ impl Profile<'_> {
                     frame.stroke(&path, solid(t.sys_aero, 1.0));
                 }
             }
-            Look::Walls(system) | Look::Block(system) => {
+            Look::Walls(system) | Look::Block(system) | Look::Rod(system) => {
                 let (fill, edge) = lane_colors(t, system);
                 for poly in &item.polys {
                     let path = poly_path(poly);
@@ -711,18 +803,25 @@ impl Profile<'_> {
         }
     }
 
-    /// The selection: an accent outline, corner brackets and the name tag (the kit's selection, never a wash).
-    fn draw_selected(&self, frame: &mut Frame, t: &Tokens, item: &Item, size: Size) {
-        for poly in &item.polys {
+    /// The selection: an accent outline, corner brackets and the name tag (the kit's selection, never a wash). A bay as a whole is
+    /// every one of its components, with one pair of brackets and one tag round them all.
+    fn draw_selected(&self, frame: &mut Frame, t: &Tokens, items: &[&Item], id: PartId, size: Size) {
+        for poly in items.iter().flat_map(|i| &i.polys) {
             frame.stroke(&poly_path(poly), solid(t.accent, 1.5));
         }
-        let bounds = if item.look == Look::Fin { bounds_of(item.polys[..item.top].iter().flatten().copied()) } else { item.bounds };
+        let fin = items.first().filter(|i| i.look == Look::Fin && items.len() == 1);
+        let bounds = match fin {
+            Some(item) => bounds_of(item.polys[..item.top].iter().flatten().copied()),
+            None => bounds_of(
+                items.iter().flat_map(|i| [Point::new(i.bounds.x, i.bounds.y), Point::new(i.bounds.x + i.bounds.width, i.bounds.y + i.bounds.height)]),
+            ),
+        };
         brackets(frame, bounds, t.accent, false);
-        if item.look == Look::Fin {
+        if let Some(item) = fin {
             let copies = bounds_of(item.polys[item.top..].iter().flatten().copied());
             brackets(frame, copies, t.accent, true);
         }
-        let name = self.info.get(&item.id).map_or_else(|| item.name.clone(), |i| i.name.clone()).to_uppercase();
+        let name = self.info.get(&id).map_or_else(|| items.first().map_or_else(String::new, |i| i.name.clone()), |i| i.name.clone()).to_uppercase();
         let (w, h) = (mono_w(&name, TEXT_LABEL) + 8.0, 15.0);
         let above = bounds.y - 4.0 - h - 2.0;
         let y = if above < RULER_H { bounds.y + bounds.height + 6.0 } else { above };
@@ -810,7 +909,7 @@ impl canvas::Program<Message> for Shared<'_> {
                 let items = items(p.rocket, &layout, p.units);
                 let over = p.over(&items, &layout, at);
                 let part = |o: Option<Over>| match o {
-                    Some(Over::Part(id)) => Some(id),
+                    Some(Over::Part(id)) => Some(p.click_target(id)),
                     _ => None,
                 };
                 let changed = part(over) != part(state.over);
@@ -827,7 +926,7 @@ impl canvas::Program<Message> for Shared<'_> {
                 let at = cursor.position_in(bounds)?;
                 let items = items(p.rocket, &layout, p.units);
                 match p.over(&items, &layout, at) {
-                    Some(Over::Part(id)) => Some(Action::publish(Message::Select(Some(id))).and_capture()),
+                    Some(Over::Part(id)) => Some(Action::publish(Message::Select(Some(p.click_target(id)))).and_capture()),
                     // Inert parts and the marks only explain themselves: a near miss must not drop the selection.
                     Some(_) => Some(Action::capture()),
                     None => Some(Action::publish(Message::Select(None)).and_capture()),
@@ -870,16 +969,20 @@ impl canvas::Program<Message> for Shared<'_> {
 
         // Hover: the canvas's own part, or the part hovered in the tree or the order.
         let hovered = match state.over {
-            Some(Over::Part(id)) | Some(Over::Inert(id)) => Some(id),
+            Some(Over::Part(id)) => Some(p.click_target(id)),
+            Some(Over::Inert(id)) => Some(id),
             _ => p.hover,
         };
-        if let Some(item) = hovered.filter(|h| Some(*h) != p.selected).and_then(|id| items.iter().find(|i| i.id == id)) {
-            for poly in &item.polys {
+        if let Some(id) = hovered.filter(|h| Some(*h) != p.selected) {
+            for poly in p.members(&items, id).into_iter().flat_map(|i| &i.polys) {
                 frame.stroke(&poly_path(&outset(poly, 1.0)), solid(t.ink, 1.5));
             }
         }
-        if let Some(item) = p.selected.and_then(|id| items.iter().find(|i| i.id == id)) {
-            p.draw_selected(&mut frame, t, item, size);
+        if let Some(id) = p.selected {
+            let selected = p.members(&items, id);
+            if !selected.is_empty() {
+                p.draw_selected(&mut frame, t, &selected, id, size);
+            }
         }
         if let Some((id, level)) = p.flash {
             if let Some(item) = items.iter().find(|i| i.id == id) {
@@ -1030,7 +1133,7 @@ mod tests {
         assert!(b.rocket.set_bay(coupler, bowshock_model::Bay::default_for(bore)));
         let layout = Layout::new(SIZE, 1.3, 0.05).unwrap();
         let all = items(&b.rocket, &layout, UnitSystem::default());
-        assert_eq!(all.len(), plain_items + 4, "a plug and a cap at each end");
+        assert_eq!(all.len(), plain_items + 4 + 3, "a plug and a cap at each end, the rods and a bolt at each end");
         let ids: Vec<PartId> = bowshock_parts::require::bay_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
         let (plug, cap) = (all.iter().find(|i| i.id == ids[0]).unwrap(), all.iter().find(|i| i.id == ids[1]).unwrap());
         assert!(cap.bounds.height > plug.bounds.height, "the cap is the outer diameter, the plug the bore");
@@ -1040,6 +1143,58 @@ mod tests {
         p.info.insert(ids[0], info("Fore plug"));
         let all = items(&b.rocket, &p.layout(SIZE).unwrap(), p.units);
         assert_eq!(p.part_at(&all, centre_of(&all, ids[0])), Some(Over::Part(ids[0])));
+    }
+
+    #[test]
+    fn a_bays_rods_and_bolts_are_targets_and_a_click_selects_the_bay_then_its_component() {
+        let mut b = built();
+        let coupler = b.rocket.attach_internal(b.tube, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
+        let bore = b.rocket.resolved(coupler).unwrap().inner_diameter;
+        assert!(b.rocket.set_bay(coupler, bowshock_model::Bay::default_for(bore)));
+        let rods = bay_fitting_id(coupler, BayFitting::Rods);
+        let (fore, aft) = (bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Fore)), bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Aft)));
+        let discs: Vec<PartId> = bowshock_parts::require::bay_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
+        let mut p = profile(&b);
+        for id in [coupler, rods, fore, aft].into_iter().chain(discs.iter().copied()) {
+            p.info.insert(id, info(&bowshock_parts::require::fitting_label(&b.rocket, id)));
+        }
+        let group = bay_group_id(coupler);
+        let all = items(&b.rocket, &p.layout(SIZE).unwrap(), p.units);
+
+        // The rods are one item of thin bars (one per rod) along the coupler; a bolt is a block outside each end.
+        let rod = all.iter().find(|i| i.id == rods).expect("the rods are drawn");
+        assert_eq!((rod.polys.len(), matches!(rod.look, Look::Rod(_))), (2, true), "two 1/4-20 rods");
+        assert!(rod.name.ends_with("Threaded rod") && rod.kind.ends_with("threaded rod"), "{} / {}", rod.name, rod.kind);
+        let coupler_box = all.iter().find(|i| i.id == coupler).unwrap().bounds;
+        assert!(
+            rod.bounds.x < coupler_box.x && rod.bounds.x + rod.bounds.width > coupler_box.x + coupler_box.width,
+            "the rods run past both ends of the coupler"
+        );
+        let (hf, ha) = (all.iter().find(|i| i.id == fore).expect("a bolt"), all.iter().find(|i| i.id == aft).expect("a bolt"));
+        assert!(hf.bounds.x + hf.bounds.width <= coupler_box.x + 1e-3 && ha.bounds.x >= coupler_box.x + coupler_box.width - 1e-3, "outside the ends");
+        assert!(hf.kind.ends_with("u-bolt"), "{}", hf.kind);
+        // Each can be picked: a rod by its own bar, a bolt by its block.
+        let bar = bounds_of(rod.polys[0].iter().copied());
+        assert_eq!(p.part_at(&all, Point::new(bar.center_x(), bar.center_y())), Some(Over::Part(rods)));
+        assert_eq!(p.part_at(&all, centre_of(&all, fore)), Some(Over::Part(fore)));
+        assert!(p.drive_targets(SIZE).iter().any(|(id, _)| *id == target::id(target::PROFILE, &bowshock_parts::require::fitting_label(&b.rocket, rods))));
+
+        // The bay as a whole is all of it; a component alone is itself.
+        assert_eq!(p.members(&all, group).len(), 1 + discs.len() + 3, "the coupler, its closures, the rods and the two bolts");
+        assert_eq!(p.members(&all, rods).len(), 1);
+        assert!(p.members(&all, b.tube).len() == 1 && p.members(&all, 12345).is_empty());
+
+        // A click on any part of the bay selects the bay; once the bay (or a component of it) is selected, it selects the component.
+        for id in [coupler, rods, fore, discs[0]] {
+            assert_eq!(p.click_target(id), group);
+        }
+        assert_eq!(p.click_target(b.ring), b.ring, "other parts are themselves");
+        for selected in [group, rods, coupler, discs[1]] {
+            p.selected = Some(selected);
+            assert_eq!((p.click_target(coupler), p.click_target(rods), p.click_target(discs[0])), (coupler, rods, discs[0]));
+        }
+        p.selected = Some(b.ring);
+        assert_eq!(p.click_target(fore), group);
     }
 
     #[test]
