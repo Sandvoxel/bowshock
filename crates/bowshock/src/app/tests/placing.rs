@@ -753,3 +753,21 @@ fn the_bay_presets_and_field_edits_change_the_model_and_undo_in_one_step() {
     app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Make)));
     assert_eq!(bay(&app).fore, both.fore);
 }
+
+#[test]
+fn the_switch_band_shows_and_edits_its_bay() {
+    use bowshock_build::build::inspector::bay::BayEdit;
+    use parts_bin::items::BayPreset;
+    let (mut app, _) = app();
+    app.ctx.selection = Selection::None;
+    let band = parts_bin::items::attach_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), parts_bin::items::BAY_NAME, BAND).expect("placed");
+    let coupler = app.ctx.doc.rocket().bay_in(band).expect("a bay coupler in the band");
+    // A click on the bay in the viewport selects the band: its Bay section edits the coupler.
+    app.ctx.selection = Selection::Part(band);
+    app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Preset(BayPreset::Aft))));
+    assert_eq!(BayPreset::of(app.ctx.doc.rocket().bay(coupler).unwrap()), Some(BayPreset::Aft));
+    app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::BayRodDiameter), 0.005, false)));
+    assert!((app.ctx.doc.rocket().bay(coupler).unwrap().rods.unwrap().diameter - 0.005).abs() < 1e-12);
+    app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::BandLength, 0.03, false)));
+    assert!((app.ctx.doc.rocket().part(band).unwrap().kind.length() - 0.03).abs() < 1e-12);
+}

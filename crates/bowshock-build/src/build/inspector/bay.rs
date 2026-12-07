@@ -184,3 +184,12 @@ pub fn make_row<'a>() -> Element<'a, Message> {
 pub fn is_bay(kind: &InternalKind) -> bool {
     kind.bay().is_some()
 }
+
+/// The part the Bay section of selected part `id` edits: `id` itself, or the bay coupler in it when `id` is the airframe part
+/// holding one (the switch band, which is what a click on the bay in the viewport selects).
+pub fn target(rocket: &Rocket, id: PartId) -> PartId {
+    if rocket.internal(id).is_some() {
+        return id;
+    }
+    rocket.bay_in(id).unwrap_or(id)
+}
