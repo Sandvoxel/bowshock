@@ -14,6 +14,7 @@ pub mod ground_track;
 pub mod icons;
 pub mod info;
 pub mod issue_chip;
+pub mod marks;
 pub mod modal;
 pub mod pinch;
 pub mod plot;

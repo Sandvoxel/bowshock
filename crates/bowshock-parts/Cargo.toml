@@ -1,0 +1,31 @@
+[package]
+name = "bowshock-parts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Rocket parts catalog for Bowshock: product rows, the bundled catalog, matching design parts to products, cut plans, sheet layouts, orders, inventory and DXF export (SI units)"
+
+[lib]
+name = "bowshock_parts"
+
+[features]
+# The blocking HTTP client that pulls newer catalog snapshots from a user-run server. Reading the bundled catalog needs no
+# network and is always built.
+server = ["dep:ureq"]
+
+[dependencies]
+bowshock-model = { path = "../bowshock-model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The catalog container is CBOR, then raw deflate (the same container style as the motor catalogue and the .bowshock document).
+ciborium = "0.2"
+flate2 = "1"
+ureq = { version = "3", optional = true }
+
+[[bin]]
+name = "parts_catalog"
+
+[lints]
+workspace = true

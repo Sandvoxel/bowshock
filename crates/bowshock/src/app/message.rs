@@ -30,7 +30,7 @@ pub struct KeyPress {
 pub enum Message {
     /// A pane divider of the Build screen moved.
     Resized(iced::widget::pane_grid::ResizeEvent),
-    /// The top bar's Build / Simulate / Analyze switch.
+    /// The top bar's Build / Simulate / Analyze (/ Source) switch.
     Mode(Mode),
     /// Animation / notice clock tick.
     Frame(Instant),
@@ -108,6 +108,9 @@ pub enum Message {
     Inspector(inspector::Message),
     /// The Simulate screen.
     Simulate(simulate::Message),
+    /// The Parts screen.
+    #[cfg(feature = "parts")]
+    Parts(bowshock_parts_ui::parts::Message),
     /// The Analyze screen.
     Analyze(analyze::Message),
     /// The top bar and status strip: configuration menu, phase, issues, motor picker.

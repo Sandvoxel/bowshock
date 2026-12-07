@@ -124,3 +124,12 @@ fn the_icon_controls_of_the_build_screen_are_drive_targets() {
     }
     assert!(sim.find(target::id(TILE, "No such part")).is_err());
 }
+
+#[cfg(feature = "parts")]
+#[test]
+fn the_parts_screen_opens_and_draws() {
+    let mut app = App::with_example();
+    drop(app.update(Message::Mode(crate::app::Mode::Parts)));
+    assert_eq!(app.ctx().mode, crate::app::Mode::Parts);
+    drop(app.view());
+}

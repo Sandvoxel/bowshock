@@ -368,6 +368,7 @@ dependencies = [
  "bowshock-core",
  "bowshock-model",
  "bowshock-motors",
+ "bowshock-parts-ui",
  "bowshock-remote",
  "bowshock-sim",
  "bowshock-simulate",
@@ -518,6 +519,32 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "bowshock-parts"
+version = "0.1.0"
+dependencies = [
+ "bowshock-model",
+ "ciborium",
+ "flate2",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "bowshock-parts-ui"
+version = "0.1.0"
+dependencies = [
+ "bowshock-app-core",
+ "bowshock-model",
+ "bowshock-parts",
+ "bowshock-sim",
+ "bowshock-ui",
+ "iced",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

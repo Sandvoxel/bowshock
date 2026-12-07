@@ -296,14 +296,7 @@ fn clear(kind: Kind, dir: &Path) -> Result<(), String> {
 
 /// Shows `folder` in the system file manager.
 fn open_folder(folder: &Path) {
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(windows) {
-        "explorer"
-    } else {
-        "xdg-open"
-    };
-    let _ = std::process::Command::new(program).arg(folder).status();
+    bowshock_app_core::open::open(folder);
 }
 
 /// `1.4 MB`, `812 kB`, `37 B`.

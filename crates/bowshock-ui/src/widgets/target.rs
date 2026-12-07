@@ -30,8 +30,11 @@ pub const SHELF: &str = "shelf";
 /// A saved assembly's tile in the shelf's Library list, by its name (`library "Payload section"`).
 pub const LIBRARY: &str = "library";
 
+/// A part drawn on the Parts screen's profile (its name; `profile "Centering ring" 2` is the second of that name).
+pub const PROFILE: &str = "profile";
+
 /// The kinds `drive.rs` accepts in `click <kind> "<name>"`.
-pub const KINDS: [&str; 6] = [TILE, RAIL, LANE, SECTION, SHELF, LIBRARY];
+pub const KINDS: [&str; 7] = [TILE, RAIL, LANE, SECTION, SHELF, LIBRARY, PROFILE];
 
 /// The id of the `name` of a family `kind`.
 pub fn id(kind: &str, name: &str) -> Id {

@@ -33,6 +33,8 @@ iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb628960
 [features]
 default = []
 cfd = ["dep:bowshock-core", "bowshock-core/gpu", "dep:bowshock-remote"]
+# `Mode::Parts`. Off by default; the app turns it on.
+parts = []
 # The constructors and accessors the app's own tests use (`Ctx::new`, `Ctx::select_parts`, ...); the app enables it for its tests only.
 test-support = []
 

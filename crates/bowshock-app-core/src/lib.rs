@@ -27,6 +27,7 @@ pub mod health;
 pub mod library;
 pub mod live;
 pub mod menu;
+pub mod open;
 pub mod overlay;
 pub mod physics;
 pub mod recent;

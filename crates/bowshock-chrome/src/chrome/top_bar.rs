@@ -51,8 +51,11 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     let redo: Element<'_, Message> = if ctx.doc.can_redo() { redo.on_press(Message::Request(Request::Redo)).into() } else { redo.into() };
     let (undo, redo) = (with_word(undo, "Undo"), with_word(redo, "Redo"));
 
-    let modes =
-        segmented(&[(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")], ctx.mode, |mode| Message::Request(Request::Mode(mode)));
+    #[cfg(feature = "parts")]
+    let mode_list = [(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze"), (Mode::Parts, "Parts")];
+    #[cfg(not(feature = "parts"))]
+    let mode_list = [(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")];
+    let modes = segmented(&mode_list, ctx.mode, |mode| Message::Request(Request::Mode(mode)));
 
     let simulate = run_control(ctx);
 

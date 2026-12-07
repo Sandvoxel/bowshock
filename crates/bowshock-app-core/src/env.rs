@@ -36,6 +36,8 @@ pub struct Env {
     pub presets_dir: Option<PathBuf>,
     /// `BOWSHOCK_THRUSTCURVE_API`: base URL of the ThrustCurve.org client.
     pub thrustcurve_api: Option<String>,
+    /// The URL of the parts-catalog server (`BOWSHOCK_PARTS_SERVER`); with none, Source never touches the network.
+    pub parts_server: Option<String>,
     /// Fetch the motors a loaded document needs from ThrustCurve.org: in the windowed app, and in a headless run or a test only
     /// when `BOWSHOCK_THRUSTCURVE_API` names an endpoint explicitly.
     pub fetch_motors: bool,
@@ -94,6 +96,21 @@ pub fn default_motors_dir() -> Option<PathBuf> {
     var("BOWSHOCK_MOTORS_DIR").map(PathBuf::from).or_else(|| config_file("motors"))
 }
 
+/// The parts catalog cache: `$BOWSHOCK_PARTS_CATALOG`, else `~/.config/bowshock/parts/catalog.bin`.
+pub fn default_parts_catalog() -> Option<PathBuf> {
+    var("BOWSHOCK_PARTS_CATALOG").map(PathBuf::from).or_else(|| config_file("parts/catalog.bin"))
+}
+
+/// The inventory of parts the user owns, shared by every rocket: `~/.config/bowshock/inventory.json`.
+pub fn default_inventory() -> Option<PathBuf> {
+    config_file("inventory.json")
+}
+
+/// The Source settings (shipping, excluded stores, parts server): `~/.config/bowshock/sourcing.json`.
+pub fn default_sourcing_settings() -> Option<PathBuf> {
+    config_file("sourcing.json")
+}
+
 /// Whether satellite imagery is downloaded: `BOWSHOCK_IMAGERY` (`0`, `false` or `off` is no, anything else yes) decides when it is set,
 /// else only the windowed app (`animate`) downloads.
 fn fetch_imagery(flag: Option<&str>, animate: bool) -> bool {
@@ -137,6 +154,7 @@ impl Env {
             motors_dir: default_motors_dir(),
             presets_dir: var("BOWSHOCK_PRESETS_DIR").map(PathBuf::from).or_else(|| config_file("presets")),
             thrustcurve_api: std::env::var("BOWSHOCK_THRUSTCURVE_API").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            parts_server: std::env::var("BOWSHOCK_PARTS_SERVER").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             fetch_motors: animate || std::env::var("BOWSHOCK_THRUSTCURVE_API").is_ok_and(|v| !v.trim().is_empty()),
             // Like the settings: a headless `bowshock drive` keeps no library (a script must not write into the user's), unless
             // `BOWSHOCK_ASSEMBLIES_DIR` names one.
@@ -172,6 +190,7 @@ impl Env {
             motors_dir: None,
             presets_dir: None,
             thrustcurve_api: None,
+            parts_server: None,
             fetch_motors: false,
             assemblies_dir: None,
             import_file: None,
@@ -197,7 +216,7 @@ mod tests {
         assert!(env.cfd_demo.is_empty());
         assert!(env.open_path.is_none() && env.export_file.is_none() && env.compare_file.is_none());
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
-        assert!(env.thrustcurve_api.is_none() && !env.fetch_motors && env.capture_png.is_none());
+        assert!(env.thrustcurve_api.is_none() && env.parts_server.is_none() && !env.fetch_motors && env.capture_png.is_none());
         assert!(env.assemblies_dir.is_none() && env.import_file.is_none() && !env.spawn_windows);
         assert!(!env.fetch_imagery && env.imagery_cache.is_none());
     }

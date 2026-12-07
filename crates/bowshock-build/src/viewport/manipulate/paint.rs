@@ -1,5 +1,6 @@
 use super::super::handles::{self, Placed};
-use super::{BRACKET, BRACKET_GAP, CHEVRON, CHEVRON_GAP, CIRCLE, GLYPH_EM, SQUARE};
+use super::{CHEVRON, CHEVRON_GAP, CIRCLE, GLYPH_EM, SQUARE};
+pub(super) use bowshock_ui::widgets::marks::brackets;
 use bowshock_model::Dim;
 use bowshock_ui::theme::MONO;
 use bowshock_ui::tokens::{Tokens, TEXT_LABEL};
@@ -14,24 +15,6 @@ pub(super) fn bounds(points: &[Point]) -> Rectangle {
     Rectangle::new(min, Size::new(max.x - min.x, max.y - min.y))
 }
 
-/// Corner brackets round `b`, solid or dashed.
-pub(super) fn brackets(frame: &mut Frame, b: Rectangle, color: Color, dashed: bool) {
-    let (x0, y0, x1, y1) = (b.x - BRACKET_GAP, b.y - BRACKET_GAP, b.x + b.width + BRACKET_GAP, b.y + b.height + BRACKET_GAP);
-    if dashed {
-        let outline = Path::rectangle(Point::new(x0, y0), Size::new(x1 - x0, y1 - y0));
-        let stroke = Stroke { line_dash: LineDash { segments: &[4.0, 3.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) };
-        frame.stroke(&outline, stroke);
-        return;
-    }
-    let corners = Path::new(|p| {
-        for (x, y, sx, sy) in [(x0, y0, 1.0, 1.0), (x1, y0, -1.0, 1.0), (x1, y1, -1.0, -1.0), (x0, y1, 1.0, -1.0)] {
-            p.move_to(Point::new(x + sx * BRACKET, y));
-            p.line_to(Point::new(x, y));
-            p.line_to(Point::new(x, y + sy * BRACKET));
-        }
-    });
-    frame.stroke(&corners, Stroke::default().with_color(color).with_width(1.5));
-}
 
 pub(super) fn text(frame: &mut Frame, content: impl Into<String>, at: Point, color: Color, size: f32, ax: alignment::Horizontal, ay: alignment::Vertical) {
     frame.fill_text(Text { content: content.into(), position: at, color, size: size.into(), font: MONO, align_x: ax.into(), align_y: ay, ..Text::default() });
