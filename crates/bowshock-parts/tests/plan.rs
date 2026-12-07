@@ -40,7 +40,7 @@ fn buy(product: &str) -> Choice {
 }
 
 fn need(part: u64, kind: NeedKind) -> Need {
-    Need { part, label: format!("part {part}"), parent: None, kind }
+    Need { part, label: format!("part {part}"), parent: None, bay: None, kind }
 }
 
 fn tube(part: u64, length: f64) -> Need {
@@ -802,4 +802,65 @@ fn nose_need_is_a_plain_buy() {
     let product = catalog.get(picked[&1].product.as_deref().unwrap()).unwrap();
     assert_eq!(product.category, Category::NoseCone);
     assert_eq!(product.dims.nose_shape.as_deref(), Some("von_karman"));
+}
+
+// ---- a bay's rods and hardware ----
+
+/// A rocket with one default avionics bay (a nose, a tube and a coupler with two closed ends).
+fn bay_rocket() -> bowshock_model::Rocket {
+    use bowshock_model::{Bay, InternalKind, PartKind, Rocket};
+    let mut rocket = Rocket::default();
+    rocket.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 }).unwrap();
+    let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+    let coupler = rocket.attach_internal(tube, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+    assert!(rocket.set_bay(coupler, Bay::default_for(0.07)));
+    rocket
+}
+
+#[test]
+fn a_bays_rods_and_hardware_are_unpriced_shopping_lines_and_never_missing() {
+    let rocket = bay_rocket();
+    let wanted = bowshock_parts::require::needs(&rocket);
+    let (catalog, inventory, settings, flats) = (catalog(), Inventory::default(), Settings::default(), Flats::new());
+    let src = sources(&catalog, &inventory, &settings, &flats);
+    let local = |order: &plan::Order| order.lines.iter().filter(|l| l.vendor == plan::LOCAL_VENDOR).cloned().collect::<Vec<_>>();
+
+    // With no choice at all the rods and bolts are sourced; the coupler tube and the (own-stock) closures are the ones with none.
+    let order = plan::order(&wanted, &Choices::new(), &src);
+    let local_parts: Vec<_> = wanted.iter().filter(|n| plan::is_local(&n.kind)).map(|n| n.part).collect();
+    assert_eq!(local_parts.len(), 3, "the rods and a bolt on each end");
+    assert!(local_parts.iter().all(|p| !order.missing.contains(p)), "{:?}", order.missing);
+    let lines = local(&order);
+    assert_eq!(lines.len(), 2, "the two bolts are one line: {lines:?}");
+    assert_eq!(lines[0].title, "1/4-20 all-thread, 216.6 mm + 4 nuts");
+    assert_eq!((lines[0].qty, lines[0].for_parts.clone()), (2, vec![local_parts[0]]));
+    assert_eq!(lines[1].title, "U-bolt for 5.5 mm wire");
+    assert_eq!((lines[1].qty, lines[1].for_parts.clone()), (2, vec![local_parts[1], local_parts[2]]));
+    assert!(lines.iter().all(|l| l.unit_price.is_none() && l.product.is_none() && l.url.is_empty()));
+    // Unpriced: no vendor total, no shipping.
+    assert!(!order.per_vendor.contains_key(plan::LOCAL_VENDOR));
+    assert_eq!(order.total, 0.0);
+
+    // A choice for them changes nothing (they match no product), and the suggestion does not try to.
+    let some = Choice { method: Method::Buy, product: Some("x:y:z".into()), ..Choice::default() };
+    let choices: Choices = local_parts.iter().map(|p| (*p, some.clone())).collect();
+    assert_eq!(local(&plan::order(&wanted, &choices, &src)), lines);
+    let suggested = plan::suggest(&wanted, &Choices::new(), &src, &Filter::default(), &Context::default());
+    assert!(local_parts.iter().all(|p| !suggested.contains_key(p)));
+
+    // The shopping list is part of the CSV export: vendor, title and quantity, no price.
+    let csv = plan::csv(&order);
+    assert!(csv.contains("local,\"1/4-20 all-thread, 216.6 mm + 4 nuts\",,,2,,,"), "{csv}");
+    assert!(csv.contains("local,U-bolt for 5.5 mm wire,,,2,,,"), "{csv}");
+
+    // An open end has no bolt and no nut; an eyebolt is asked for by name.
+    let mut changed = rocket.clone();
+    let coupler = changed.internals().iter().find(|p| p.kind.bay().is_some()).unwrap().id;
+    let mut bay = changed.bay(coupler).unwrap().clone();
+    bay.aft.closure = bowshock_model::Closure::Open;
+    bay.fore.hardware = bowshock_model::Hardware::Eyebolt;
+    assert!(changed.set_bay(coupler, bay));
+    let titles: Vec<String> = local(&plan::order(&bowshock_parts::require::needs(&changed), &Choices::new(), &src)).into_iter().map(|l| l.title).collect();
+    assert_eq!(titles.len(), 2, "{titles:?}");
+    assert!(titles[0].ends_with("+ 2 nuts") && titles[1] == "Eyebolt for 5.5 mm wire", "{titles:?}");
 }

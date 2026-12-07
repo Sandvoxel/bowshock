@@ -1,7 +1,8 @@
 //! The lower centre: the candidates of the selected part as a table (in the manner of Simulate's tables: fixed number columns,
 //! right-aligned mono numbers, the unit in the column title), with its toolbar. A flat part cut from composite plate (G10,
 //! carbon) lists that plate with prices; one cut from the user's own wood stock, or sent out as DXF, gets a card saying what
-//! to cut and which parts share the stock. Under it, the action bar: what the hovered or picked product does to the design, and
+//! to cut and which parts share the stock. A bay selected as a whole lists its components, each a way in to that component's own
+//! source; a bay's rod or bolt gets a card saying what to ask for at the hardware store. Under it, the action bar: what the hovered or picked product does to the design, and
 //! the buttons that use it.
 
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, Space};
@@ -20,7 +21,8 @@ use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
 
-use super::derive::{mass_delta, CandRow, Cell, Column, Derived, Detail, ListMode, MAX_ROWS};
+use super::derive::{mass_delta, CandRow, Cell, Column, Derived, Detail, ListMode, Tone as RowTone, TreeRow, MAX_ROWS};
+use super::tree::square;
 use super::{Band, Message, State};
 
 /// Width of the price column.
@@ -37,6 +39,10 @@ const EDGE_W: f32 = 2.0;
 const CARD_W: f32 = 460.0;
 /// Width of a card row's label.
 const CARD_LABEL_W: f32 = 120.0;
+/// Width of a component's source column.
+const COMPONENT_SOURCE_W: f32 = 150.0;
+/// Height of a component row.
+const COMPONENT_H: f32 = 40.0;
 /// Height of the action bar.
 pub const BAR_H: f32 = 52.0;
 
@@ -59,7 +65,103 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
         }
         ListMode::OwnStock => own_stock_card(detail),
         ListMode::Dxf => dxf_card(detail),
+        ListMode::Local => local_card(d, detail),
+        ListMode::Bay => components(d, detail),
     }
+}
+
+/// What a bay's rod or bolt is: not in the catalog, asked for at a hardware store (or taken from the user's own stock).
+fn local_card<'a>(d: &Derived, detail: &Detail) -> Element<'a, Message> {
+    let mut rows = vec![card_row("Ask for", detail.ask.clone())];
+    if let Some(bay) = d.bay_of(detail.part) {
+        rows.push(card_row("Part of", bay.label.clone()));
+    }
+    card(
+        "Buy at a hardware store".to_string(),
+        rows,
+        "No catalog sells all-thread, nuts or U-bolts as parts of a bay, so there is nothing to match: they are on the order as an unpriced \
+         shopping list, or take them from your own stock.",
+    )
+}
+
+/// The components of a bay selected as a whole: each one's name, what it needs, where it comes from and its status. Picking one
+/// selects it, which lists its products (or says what to buy).
+fn components<'a>(d: &Derived, detail: &Detail) -> Element<'a, Message> {
+    let Some(bay) = d.bay_of(detail.part) else { return Space::new().boxed() };
+    let count = format!("{} {}", detail.components.len(), if detail.components.len() == 1 { "COMPONENT" } else { "COMPONENTS" });
+    let toolbar =
+        container(row![ui::label(count), ui::label(format!("{}/{} SOURCED", bay.sourced, detail.components.len()))].spacing(SPACE_3).align_y(iced::Center))
+            .padding([0.0, SPACE_3])
+            .height(34)
+            .center_y(34)
+            .width(Fill);
+    let head = container(
+        row![
+            Space::new().width(EDGE_W + MARK_W).boxed(),
+            title("Component".into(), Length::FillPortion(3), false),
+            title("Needs".into(), Length::FillPortion(4), false),
+            title("Source".into(), Length::Fixed(COMPONENT_SOURCE_W), true),
+            Space::new().width(LINK_W).boxed()
+        ]
+        .spacing(SPACE_2)
+        .align_y(iced::Center),
+    )
+    .padding([0.0, SPACE_3])
+    .height(24)
+    .center_y(24);
+    let rows: Vec<Element<'a, Message>> = detail.components.iter().map(|r| component_row(bay.short(&r.label).to_string(), r)).collect();
+    let note = container(
+        text("A bay is not bought whole: it is a mix of parts you buy or make separately. Pick one to choose where it comes from.")
+            .size(TEXT_LABEL + 1.0)
+            .style(theme::faint),
+    )
+    .padding([SPACE_2, SPACE_3]);
+    column![toolbar, head, rule(), scrollable(column(rows)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill), rule(), note]
+        .height(Fill)
+        .width(Fill)
+        .boxed()
+}
+
+/// One component of a bay: its status square, name, requirement and source (`$12.40 · Fruity Chutes`, `local · hardware store`, `no match`).
+fn component_row<'a>(name: String, r: &TreeRow) -> Element<'a, Message> {
+    let part = r.part;
+    let tone = r.tone;
+    let mut source: Vec<Element<'a, Message>> = vec![text(r.right.clone())
+        .font(MONO)
+        .size(TEXT_BODY)
+        .wrapping(text::Wrapping::None)
+        .style(move |theme: &Theme| {
+            let t = theme::tokens(theme);
+            text::Style {
+                color: Some(match tone {
+                    RowTone::Ink => t.ink,
+                    RowTone::Muted => t.ink_muted,
+                    RowTone::Warn => t.warn,
+                }),
+                selection: None,
+            }
+        })
+        .boxed()];
+    if !r.sub.is_empty() {
+        source.push(text(r.sub.clone()).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed());
+    }
+    let source = column(source).spacing(1).align_x(iced::Right);
+    let cells: Vec<Element<'a, Message>> = vec![
+        container(square(r.status.dot())).width(MARK_W).center_x(MARK_W).boxed(),
+        container(text(name).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)).width(Length::FillPortion(3)).boxed(),
+        container(text(r.requirement.clone()).font(MONO).size(TEXT_LABEL).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End))
+            .width(Length::FillPortion(4))
+            .boxed(),
+        container(source).width(COMPONENT_SOURCE_W).align_right(COMPONENT_SOURCE_W).boxed(),
+        container(text("\u{203a}").size(TEXT_BODY).style(theme::faint)).width(LINK_W).center_x(LINK_W).boxed(),
+    ];
+    let content = container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).width(Fill).height(COMPONENT_H).center_y(COMPONENT_H);
+    let button = button(content).padding(0).width(Fill).on_press(Message::Select(Some(part))).style(|theme: &Theme, status| {
+        let t = theme::tokens(theme);
+        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
+    });
+    mouse_area(button).on_enter(Message::HoverPart(Some(part))).on_exit(Message::HoverPart(None)).interaction(mouse::Interaction::Pointer).boxed()
 }
 
 /// A card row: `Material   Birch plywood`.
@@ -366,7 +468,7 @@ pub fn actions<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Option<Elemen
             summary = text(format!("{} is cut by the service from the DXF.", detail.label)).size(TEXT_BODY).style(theme::muted).boxed();
             buttons = vec![export.into()];
         }
-        ListMode::OwnStock => return None,
+        ListMode::OwnStock | ListMode::Local | ListMode::Bay => return None,
         _ if detail.rows.is_empty() => return None,
         mode => {
             let shown_id = state.hover.as_deref().or(state.picked.as_deref());

@@ -1,13 +1,13 @@
 //! The right panel: the order, in the right-panel pattern of Simulate and Analyze. A head with the counts, one numbered section
-//! per store with its lines (each names the parts it is for and selects them on a click), the cutting-service jobs, and a pinned
-//! foot with the totals, what is still unsourced, and the export and Mark ordered buttons.
+//! per store with its lines (each names the parts it is for and selects them on a click), the cutting-service jobs, the hardware
+//! store's shopping list (a bay's rods and bolts: unpriced), and a pinned foot with the totals, what is still unsourced, and the export and Mark ordered buttons.
 
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, Space};
 use iced::{font, mouse, Background, Element, Fill, Theme, Widget};
 
 use bowshock_app_core::Ctx;
 use bowshock_model::{MaterialId, PartId};
-use bowshock_parts::plan::OrderLine;
+use bowshock_parts::plan::{OrderLine, DXF_VENDOR, LOCAL_VENDOR};
 use bowshock_parts::vendor_name;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -120,7 +120,7 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
             body.push(line(d, l, format!("{}\u{d7} {}", l.qty, l.title), price, state.hover_part));
         }
     }
-    let jobs: Vec<&OrderLine> = order.lines.iter().filter(|l| l.product.is_none()).collect();
+    let jobs: Vec<&OrderLine> = order.lines.iter().filter(|l| l.vendor == DXF_VENDOR).collect();
     if !jobs.is_empty() {
         index += 1;
         body.push(section(index, "Cutting service", "quoted".to_string()));
@@ -134,6 +134,14 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
                 None => l.title.clone(),
             };
             body.push(line(d, l, title, "quote".to_string(), state.hover_part));
+        }
+    }
+    let shopping: Vec<&OrderLine> = order.lines.iter().filter(|l| l.vendor == LOCAL_VENDOR).collect();
+    if !shopping.is_empty() {
+        index += 1;
+        body.push(section(index, "Hardware store", "no price".to_string()));
+        for l in shopping {
+            body.push(line(d, l, format!("{}\u{d7} {}", l.qty, l.title), String::new(), state.hover_part));
         }
     }
     let body: Element<'a, Message> = if body.is_empty() {

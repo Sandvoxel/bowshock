@@ -1,7 +1,8 @@
 //! The Parts screen: work backwards from the design to a parts list.
 //!
 //! Three columns, like the other screens. Left: the parts the design needs, by group ([`tree`]); each row says what is chosen
-//! and what it costs, or how many products fit. Centre: the rocket's side profile ([`profile`]), the screen's part selector (a
+//! and what it costs, or how many products fit. An avionics bay is one row that opens to its components (coupler tube, closures,
+//! rods, hardware, the switch band): selecting the bay lists them in the centre, each a way in to its own source. Centre: the rocket's side profile ([`profile`]), the screen's part selector (a
 //! click selects a part, as a click in Build does: the selection is the app's); the part head ([`head`]) naming the selected part
 //! and what it needs; the candidate table ([`list`]); and the action bar.
 //! Right: the order ([`order`]); the stores and catalog settings open as a modal ([`settings`]).
@@ -34,11 +35,12 @@ use iced::widget::{column, container, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Task, Widget};
 
 use bowshock_app_core::{dialogs, env, worker, Action, Ctx, Selection};
-use bowshock_model::{PartId, Rocket};
+use bowshock_model::{bay_group_id, bay_group_of, bay_owner_of, PartId, Rocket};
 use bowshock_parts::apply::apply;
 use bowshock_parts::fit::Filter;
 use bowshock_parts::inventory::Inventory;
 use bowshock_parts::plan::{self, Settings, Sources};
+use bowshock_parts::require::bay_of;
 use bowshock_parts::{Catalog, CatalogPart, Method};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, LANES_H, RAIL_W, RIGHT_PANEL_W, SPACE_2, TEXT_BODY};
@@ -115,8 +117,10 @@ pub enum Message {
     FilePicked(Option<PathBuf>),
     /// The picked catalog file was loaded.
     FileLoaded(Option<Result<(Active, bool), String>>),
-    /// Select a part (the profile, the tree, an order line), or nothing.
+    /// Select a part (the profile, the tree, an order line), a bay's component or the bay as a whole, or nothing.
     Select(Option<PartId>),
+    /// Open or close the list of a bay's components (the bay is named by [`bowshock_model::bay_group_id`]).
+    ToggleBay(PartId),
     /// The cursor is over a part in the profile, the tree or the order (or left them).
     HoverPart(Option<PartId>),
     /// Set how a flat part is obtained.
@@ -243,9 +247,12 @@ pub struct State {
     search: String,
     ship_text: BTreeMap<String, String>,
     server_text: String,
-    /// The closure of a bay that is selected, if one is: the app's selection is then the bay's coupler (a closure is no part of
-    /// the design, so Build shows the bay), and this says which of its closures the screen shows.
-    closure: Option<PartId>,
+    /// The component of a bay that is selected, if one is (its coupler tube, a closure, the rods or a bolt): the app's selection is
+    /// then the bay's coupler (those are no parts of their own in the design, so Build shows the bay), and this says which of them
+    /// the screen shows. With none, a selected bay coupler is the bay as a whole.
+    component: Option<PartId>,
+    /// The bays whose components the list shows besides the one selected (see [`tree::is_open`]).
+    open_bays: BTreeSet<PartId>,
     /// The part under the cursor in the profile, the tree or the order: all three outline it.
     hover_part: Option<PartId>,
     picked: Option<String>,
@@ -276,7 +283,8 @@ impl Default for State {
             search: String::new(),
             ship_text: BTreeMap::new(),
             server_text: String::new(),
-            closure: None,
+            component: None,
+            open_bays: BTreeSet::new(),
             hover_part: None,
             picked: None,
             hover: None,
@@ -308,6 +316,8 @@ impl State {
     /// Called every time the app switches to Parts. The first entry loads the catalog and checks the parts server; every entry
     /// with nothing selected selects the first part without a source.
     pub fn enter(&mut self, ctx: &mut Ctx) -> Task<Action<Message>> {
+        // Coming back with a bay selected (in Build, say) is the bay as a whole, not the component last picked here.
+        self.component = None;
         if self.started {
             self.default_selection(ctx);
             return Task::none();
@@ -332,25 +342,32 @@ impl State {
         )
     }
 
-    /// What the screen shows as selected: a closure of the selected bay, or the app's selected part.
+    /// What the screen shows as selected: a component of the selected bay, else the bay as a whole when the app's selection is a
+    /// bay coupler (or the switch band it sits in), else the app's selected part.
     fn selected(&self, ctx: &Ctx) -> Option<PartId> {
         let owner = ctx.selection.part();
-        self.closure.filter(|c| bowshock_model::bay_closure_of(*c).is_some_and(|(coupler, ..)| Some(coupler) == owner)).or(owner)
+        let rocket = ctx.doc.rocket();
+        let Some(bay) = owner.and_then(|o| bay_of(rocket, o)) else { return owner };
+        self.component.filter(|c| bay_of(rocket, *c) == Some(bay)).or(Some(bay_group_id(bay)))
     }
 
-    /// Selects `part` (a part of the design, or a bay's closure: then its bay is the app's selection).
+    /// Selects `part` (a part of the design, a bay's component or a bay as a whole). A component that is no part of the design (a
+    /// closure, the rods, a bolt, the bay as a whole) makes its bay's coupler the app's selection.
     fn select(&mut self, ctx: &mut Ctx, part: Option<PartId>) {
-        self.closure = part.filter(|p| bowshock_model::bay_closure_of(*p).is_some());
-        ctx.select_one(self.closure.and_then(|c| bowshock_model::bay_closure_of(c).map(|(coupler, ..)| coupler)).or(part));
+        let rocket = ctx.doc.rocket();
+        let coupler = part.and_then(bay_owner_of);
+        let in_bay = part.is_some_and(|p| bay_of(rocket, p).is_some() || coupler.is_some());
+        self.component = part.filter(|p| in_bay && bay_group_of(*p).is_none());
+        ctx.select_one(coupler.or(part));
     }
 
-    /// With nothing selected, the first part without a source (else the first part).
+    /// With nothing selected, the first part without a source (else the first part); a bay's component selects the bay.
     fn default_selection(&mut self, ctx: &mut Ctx) {
         if ctx.selection != Selection::None {
             return;
         }
         let Some(d) = self.derived(ctx) else { return };
-        let first = d.rows.iter().find(|r| r.status.dot() != profile::Dot::Chosen).or(d.rows.first()).map(|r| r.part);
+        let first = d.rows.iter().find(|r| r.status.dot() != profile::Dot::Chosen).or(d.rows.first()).map(|r| r.bay.map_or(r.part, bay_group_id));
         if first.is_some() {
             self.select(ctx, first);
         }
@@ -467,7 +484,14 @@ impl State {
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         let changes_inputs = !matches!(
             message,
-            Message::Hover(_) | Message::Pick(_) | Message::Nothing | Message::HoverPart(_) | Message::Select(_) | Message::ExportMenu(_) | Message::OpenUrl(_)
+            Message::Hover(_)
+                | Message::Pick(_)
+                | Message::Nothing
+                | Message::HoverPart(_)
+                | Message::Select(_)
+                | Message::ToggleBay(_)
+                | Message::ExportMenu(_)
+                | Message::OpenUrl(_)
         );
         let task = self.handle(message, ctx);
         if changes_inputs {
@@ -541,6 +565,21 @@ impl State {
             Message::Select(part) => {
                 self.select(ctx, part);
                 self.clear_picks();
+            }
+            Message::ToggleBay(id) => {
+                let Some(d) = self.derived(ctx) else { return Task::none() };
+                if let Some(bay) = d.bays.iter().find(|b| b.id == id) {
+                    if tree::is_open(&d, &self.open_bays, bay) {
+                        // Closing a bay drops the selection that kept it open.
+                        self.open_bays.remove(&id);
+                        if d.selected.is_some_and(|s| s == id || bay.parts.contains(&s)) {
+                            self.select(ctx, None);
+                            self.clear_picks();
+                        }
+                    } else {
+                        self.open_bays.insert(id);
+                    }
+                }
             }
             Message::HoverPart(part) => self.hover_part = part,
             Message::SetMethod(part, pick) => {
@@ -821,14 +860,15 @@ impl State {
             Named::Escape if self.selected(ctx).is_some() => Some(Message::Select(None)),
             Named::ArrowUp | Named::ArrowDown => {
                 let d = self.derived(ctx)?;
-                let at = self.selected(ctx).and_then(|p| d.rows.iter().position(|r| r.part == p));
+                let listed = tree::visible(&d, &self.open_bays);
+                let at = self.selected(ctx).and_then(|p| listed.iter().position(|l| *l == p));
                 let next = match (named, at) {
                     (Named::ArrowUp, Some(i)) => i.checked_sub(1)?,
-                    (Named::ArrowDown, Some(i)) => (i + 1 < d.rows.len()).then_some(i + 1)?,
+                    (Named::ArrowDown, Some(i)) => (i + 1 < listed.len()).then_some(i + 1)?,
                     (_, None) => 0,
                     _ => return None,
                 };
-                d.rows.get(next).map(|r| Message::Select(Some(r.part)))
+                listed.get(next).map(|p| Message::Select(Some(*p)))
             }
             Named::Enter => self.picked.clone().map(Message::Commit),
             _ => None,
@@ -849,7 +889,7 @@ impl State {
             let right = container(Space::new()).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed();
             return row![left, container(wait).center(Fill).style(theme::ground), right].height(Fill).boxed();
         };
-        let left = container(tree::view(&d, self.hover_part)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed();
+        let left = container(tree::view(&d, self.hover_part, &self.open_bays)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed();
         let right = container(order::view(self, ctx, &d)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed();
 
         let mut centre: Vec<Element<'a, Message>> = vec![container(self.profile(ctx, &d)).width(Fill).height(LANES_H).style(theme::ground).boxed(), rule()];
