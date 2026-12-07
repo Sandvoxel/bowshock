@@ -358,8 +358,9 @@ pub fn pick_inside(rocket: &Rocket, camera: &Camera, at: Point, size: Size, insi
 /// The nearest internal part of `rocket`'s own stack that `inside` shows under the ray, with its ray parameter: each is the
 /// solid it is drawn as (the shock cord the cylinder its zigzag swings in), grown by `margin` metres so thin rings can be hit.
 /// A coupler is skin, cut away and see-through like the shell it joins: it is what the press is on only where no other part is.
-/// An inner tube that sticks out of the rocket (a motor mount hanging out of the back) is exposed there whatever the view shows:
-/// the stretch outside the rocket can be picked even where the shell hides the rest of it.
+/// An inner tube or a coupler that sticks out of the rocket (a motor mount hanging out of the back, an avionics bay's coupler past the
+/// last tube) is exposed there whatever the view shows: the stretch outside the rocket can be picked even where the shell hides the
+/// rest of it.
 fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64) -> Option<(PartId, f64)> {
     let length = rocket.length();
     let hits: Vec<(PartId, f64, bool)> = rocket
@@ -379,10 +380,10 @@ fn hit_internal(rocket: &Rocket, o: DVec3, d: DVec3, inside: Inside, margin: f64
     nearest(false).or_else(|| nearest(true))
 }
 
-/// The stretches of inner tube `part` (its fore face at station `z0`, drawn as `shape`) that lie outside a rocket `length` long,
-/// each as its own fore station and shape: nothing of the airframe covers them. Empty for any other part.
+/// The stretches of inner tube or coupler `part` (its fore face at station `z0`, drawn as `shape`) that lie outside a rocket `length`
+/// long, each as its own fore station and shape: nothing of the airframe covers them. Empty for any other part.
 fn exposed(part: &bowshock_model::InternalPart, z0: f64, shape: InternalShape, length: f64) -> Vec<(f64, InternalShape)> {
-    let (InternalKind::InnerTube { .. }, InternalShape::Tube { length: extent, outer, bore }) = (&part.kind, shape) else {
+    let (InternalKind::InnerTube { .. } | InternalKind::Coupler { .. }, InternalShape::Tube { length: extent, outer, bore }) = (&part.kind, shape) else {
         return Vec::new();
     };
     let z1 = z0 + f64::from(extent);
@@ -602,6 +603,20 @@ mod tests {
         assert_eq!(pick(&r, &cam, at(0.8, 0.0), SIZE), None);
         // Above the nose's slim tip but inside the tube's silhouette height.
         assert_eq!(pick(&r, &cam, at(0.02, 0.04), SIZE), None);
+    }
+
+    #[test]
+    fn a_coupler_sticking_out_of_the_back_is_picked_there_in_the_solid_view() {
+        let mut r = rocket();
+        let tube = r.parts()[1].id;
+        let coupler = r.attach_internal(tube, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        let (z0, z1) = r.part_span(coupler).unwrap();
+        assert!(z1 > r.length() + 0.05, "it hangs out of the back ({z0}..{z1})");
+        let cam = side();
+        let at = |z: f32| cam.project(Vec3::new(0.0, 0.03, z), SIZE);
+        // Behind the rocket the coupler is what the press is on; inside the tube the shell hides it.
+        assert_eq!(pick(&r, &cam, at((r.length() + 0.03) as f32), SIZE), Some(Pick::Internal(coupler)));
+        assert_eq!(pick(&r, &cam, at((r.length() - 0.05) as f32), SIZE), Some(Pick::Axial(tube)));
     }
 
     #[test]
