@@ -50,7 +50,7 @@ pub use assembly::{
 };
 
 pub use bands::StabilityBands;
-pub use bay::{default_rod_diameter, Bay, BayEnd, Rods, MAX_RODS, ROD_NUMBER_8, ROD_QUARTER_INCH, TWO_ROD_BORE};
+pub use bay::{default_rod_diameter, Bay, BayEnd, OpenBayEnd, Rods, MAX_RODS, ROD_NUMBER_8, ROD_QUARTER_INCH, TWO_ROD_BORE};
 pub use bulkhead::{
     hardware_wire, Bulkhead, Cup, CupShape, Disc, Face, Hardware, Hole, Housing, Piece, PieceKind, Step, Stepped, DEFAULT_CAP, DEFAULT_CUP_DEPTH, DEFAULT_THICKNESS,
     MIN_THICKNESS,

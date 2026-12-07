@@ -62,6 +62,8 @@ pub enum Id {
     NoRecovery,
     /// A device waits on an ejection charge that is not there.
     EjectionCharge,
+    /// An avionics bay's open end faces a compartment with an ejection charge.
+    BayOpenEnd,
     /// How the airframe comes apart.
     RecoveryPlan,
     /// A fin tab that does not fit.
@@ -112,7 +114,7 @@ pub enum Group {
 
 impl Id {
     /// Every check, in the order of the page: locked ones first.
-    pub const ALL: [Id; 24] = [
+    pub const ALL: [Id; 25] = [
         Id::NoParts,
         Id::NoMotor,
         Id::UnknownMotor,
@@ -127,6 +129,7 @@ impl Id {
         Id::ThrustToWeight,
         Id::NoRecovery,
         Id::EjectionCharge,
+        Id::BayOpenEnd,
         Id::RecoveryPlan,
         Id::FinTab,
         Id::Packing,
@@ -156,6 +159,7 @@ impl Id {
             Id::ThrustToWeight => "thrust_to_weight",
             Id::NoRecovery => "no_recovery",
             Id::EjectionCharge => "ejection_charge",
+            Id::BayOpenEnd => "bay_open_end",
             Id::RecoveryPlan => "recovery_plan",
             Id::FinTab => "fin_tab",
             Id::Packing => "packing",
@@ -195,6 +199,7 @@ impl Id {
             | Id::ThrustToWeight
             | Id::NoRecovery
             | Id::EjectionCharge
+            | Id::BayOpenEnd
             | Id::RecoveryPlan
             | Id::FinTab => Group::Build,
             Id::Packing | Id::Flutter | Id::EjectionDelay => Group::Flight,
@@ -219,6 +224,7 @@ impl Id {
             Id::ThrustToWeight => "Thrust to weight",
             Id::NoRecovery => "No recovery device",
             Id::EjectionCharge => "Deploys on ejection without a charge",
+            Id::BayOpenEnd => "Bay open to an ejection charge",
             Id::RecoveryPlan => "How the airframe comes apart",
             Id::FinTab => "Fin tab fit",
             Id::Packing => "Recovery device packing",
@@ -249,6 +255,7 @@ impl Id {
             Id::ThrustToWeight => "Liftoff thrust over weight below the minimum.",
             Id::NoRecovery => "No parachute or streamer.",
             Id::EjectionCharge => "A device deploys on ejection in a stage whose motor has no charge.",
+            Id::BayOpenEnd => "An avionics bay has an open end facing a compartment with an ejection charge: the gas goes into the bay.",
             Id::RecoveryPlan => "Loose parts and unconnected sections after separation.",
             Id::FinTab => "A through-the-wall tab that does not fit its slot.",
             Id::Packing => "A parachute or cord that is wider than its tube or past its end.",
@@ -293,6 +300,7 @@ impl Id {
             Id::ThrustToWeight => Check::ThrustToWeight,
             Id::NoRecovery => Check::NoRecovery,
             Id::EjectionCharge => Check::EjectionCharge,
+            Id::BayOpenEnd => Check::BayOpenEnd,
             Id::RecoveryPlan => Check::RecoveryPlan,
             Id::FinTab => Check::FinTab,
             _ => return None,
@@ -474,9 +482,10 @@ mod tests {
         let mut checks = Checks::default();
         checks.set_on(Id::ThrustToWeight, false);
         checks.set_on(Id::Flutter, false);
+        checks.set_on(Id::BayOpenEnd, false);
         checks.set_value(Id::MotorFit, 0.002);
         let limits = checks.limits();
-        assert_eq!(limits.off, vec![Check::ThrustToWeight]);
+        assert_eq!(limits.off, vec![Check::ThrustToWeight, Check::BayOpenEnd]);
         assert_eq!(limits.fit_tol, 0.002);
         assert_eq!(limits.coupler_depth, from_model::COUPLER_DEPTH);
     }

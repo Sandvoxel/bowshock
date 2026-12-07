@@ -257,12 +257,13 @@ impl BayPreset {
     }
 }
 
-/// Puts an avionics bay in place of a switch band at node `index`, when that is the joint between a nose cone without a shoulder
-/// and the body tube behind it: a bay coupler on the tube with only its aft end closed, sized to the joint
-/// ([`fit_coupler_to_nose`]), named "Avionics bay". Returns whether it did; the rocket is left as it was otherwise.
+/// Puts an avionics bay in place of a switch band at node `index`, when that is the joint between a nose cone and the body tube
+/// behind it: a bay coupler on the tube with only its aft end closed, named "Avionics bay". With no shoulder it is sized to the
+/// joint like a plain coupler ([`fit_coupler_to_nose`]); with one, the shoulder is its housing and the coupler goes inside it
+/// ([`fit_bay_to_shoulder`]). Returns whether it did; the rocket is left as it was otherwise.
 pub fn make_nose_bay(rocket: &mut Rocket, index: usize) -> bool {
     let (Some(nose), Some(tube)) = (rocket.parts().first().cloned(), rocket.parts().get(1).cloned()) else { return false };
-    if index != 1 || !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) || nose.shoulder_aft.length > 0.0 {
+    if index != 1 || !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) {
         return false;
     }
     let backup = rocket.clone();
@@ -270,12 +271,69 @@ pub fn make_nose_bay(rocket: &mut Rocket, index: usize) -> bool {
     let Ok(coupler) = rocket.attach_internal(tube.id, 0.0, kind) else { return false };
     rocket.set_name(coupler, Some(BAY_NAME.into()));
     drag::number_new(rocket, coupler);
-    if fit_coupler_to_nose(rocket, coupler) != NoseJoint::Fitted {
+    let fitted = if nose.shoulder_aft.length > 0.0 {
+        fit_bay_to_shoulder(rocket, coupler, &nose, tube.id)
+    } else if fit_coupler_to_nose(rocket, coupler) == NoseJoint::Fitted {
+        make_bay(rocket, coupler, BayPreset::Aft);
+        true
+    } else {
+        false
+    };
+    if !fitted {
         *rocket = backup;
+    }
+    fitted
+}
+
+/// The shortest reach into the nose cone that still straddles the joint, metres: a bay that does not cross the joint leaves the gas
+/// of an ejection charge nothing to start behind (see [`Rocket::ejection_compartment`]).
+const MIN_STRADDLE: f64 = 0.001;
+
+/// Sizes new coupler `id` (a plain coupler on `tube`, behind `nose`) as a bay housed in the aft shoulder of `nose`, with its aft end
+/// closed and its fore end open into the nose: as wide as the shoulder's bore, its aft closure (cap included) flush with the
+/// shoulder's end, so the gas of a charge behind the joint starts at the shoulder's end and pushes the shoulder out of the tube,
+/// with the bay in it. It reaches forward past the joint as deep into the nose as the nose's bore takes it, less
+/// [`NOSE_CLEARANCE`]. Mounted on the tube like the bay of a shoulderless nose, so every bay rule at the joint (not coupled, the tube
+/// is an avionics bay, the section's extent) is the same. Returns whether it fits: not with a solid shoulder, a shoulder no longer
+/// than the aft closure, or a nose whose bore at its base is narrower than the shoulder's.
+fn fit_bay_to_shoulder(rocket: &mut Rocket, id: PartId, nose: &Part, tube: PartId) -> bool {
+    let Some(InternalKind::Coupler { thickness, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return false };
+    let shoulder = nose.shoulder_aft;
+    let Some(outer) = rocket.shoulder_diameter(nose.id, true).map(|d| d - 2.0 * shoulder.thickness).filter(|&o| o > 2.0 * thickness) else { return false };
+    let cap = BayPreset::Aft.apply(Bay::default_for(outer - 2.0 * thickness)).aft.cap();
+    let into_tube = shoulder.length - cap;
+    // Held by the tube, a coupler may hang out of it by 90 % of its own length.
+    let into_nose = (nose_reach(nose, outer) - NOSE_CLEARANCE).clamp(0.0, 8.9 * into_tube);
+    if into_tube <= 0.0 || into_nose < MIN_STRADDLE {
         return false;
     }
-    make_bay(rocket, coupler, BayPreset::Aft);
+    rocket.set_internal_kind(id, InternalKind::Coupler { outer_diameter: Some(outer), thickness, length: into_tube + into_nose, bay: None });
+    let _ = rocket.move_internal(id, tube, -into_nose);
+    make_bay(rocket, id, BayPreset::Aft);
     true
+}
+
+/// How deep into `nose` from its base a coupler of outer diameter `outer` reaches: where the nose's bore, which widens toward its
+/// base, is as wide as the coupler (0 when even the base's bore is narrower).
+fn nose_reach(nose: &Part, outer: f64) -> f64 {
+    let length = nose.kind.length();
+    if nose.inner_diameter_at(length) < outer {
+        return 0.0;
+    }
+    let (mut lo, mut hi) = (0.0, length);
+    if nose.inner_diameter_at(0.0) >= outer {
+        hi = 0.0;
+    } else {
+        for _ in 0..48 {
+            let mid = (lo + hi) / 2.0;
+            if nose.inner_diameter_at(mid) < outer {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+    }
+    length - hi
 }
 
 /// The bin's name for the plain tube coupler.
@@ -316,26 +374,7 @@ pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
         return NoseJoint::Shouldered;
     }
     let outer = outer_diameter.unwrap_or_else(|| tube.inner_diameter_at(0.0));
-    let length = nose.kind.length();
-    // Where the nose's bore, which widens toward its base, is as wide as the coupler.
-    let reach = if nose.inner_diameter_at(length) < outer {
-        0.0
-    } else {
-        let (mut lo, mut hi) = (0.0, length);
-        if nose.inner_diameter_at(0.0) >= outer {
-            hi = 0.0;
-        } else {
-            for _ in 0..48 {
-                let mid = (lo + hi) / 2.0;
-                if nose.inner_diameter_at(mid) < outer {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-        }
-        length - hi
-    };
+    let reach = nose_reach(&nose, outer);
     let into_tube = tube.kind.fore_diameter();
     // Held by the tube, a coupler may hang out of it by 90 % of its own length.
     let into_nose = (reach - NOSE_CLEARANCE).clamp(0.0, 8.9 * into_tube);

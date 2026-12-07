@@ -1,0 +1,18 @@
+# Avionics bay in a shouldered nose cone (--example: the example rocket): with a 50 mm shoulder on the nose cone, the tile at the nose
+# joint makes a bay coupler alone inside the shoulder, as wide as the shoulder's bore with its aft closure at the shoulder's end.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/avionics-bay-shoulder.drive /tmp/bay-shoulder
+viewport 1280x1100
+scale 1
+click "2D"
+click lane "Nose cone"
+click "Shoulders"
+click (1180, 336)
+type "50"
+type enter
+screenshot 0-shoulder.png
+click rail "Airframe"
+click tile "Avionics bay"
+screenshot 1-placed.png
+click "Solid"
+click "Cutaway"
+screenshot 2-cutaway.png
