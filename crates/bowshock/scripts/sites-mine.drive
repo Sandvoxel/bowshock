@@ -1,0 +1,33 @@
+# env: BOWSHOCK_SITES_FILE=target/drive-fixtures/sites.toml
+# The user's own launch sites (needs --example): pick a built-in site, type another altitude so the place is Custom, `Save as site…`
+# under a name, and see the picker list it under `My sites` above the built-in regions.
+#
+# Self-contained: the user sites live in `target/drive-fixtures/sites.toml` (BOWSHOCK_SITES_FILE; a headless run keeps none of its
+# own) and the last block deletes the site again, so a run starts from and leaves an empty list. If a run aborts midway,
+# `rm -f target/drive-fixtures/sites.toml`.
+#   target/debug/bowshock drive --example crates/bowshock/scripts/sites-mine.drive out/sites-mine
+viewport 1280x800
+
+click "Simulate"
+click "Custom"
+type "alabama"
+click "SEARS, Samson (AL)"
+click "Site and atmosphere"
+# Another altitude: the flight is no longer at the site, so the Site field reads Custom and offers `Save as site…`.
+click (188, 575)
+type "700"
+type enter
+screenshot SitesMine-custom.png
+
+click "Save as site…"
+type "Back forty"
+screenshot SitesMine-name.png
+type enter
+
+# The saved site is the flight's site now, and the picker lists it first under `My sites`.
+click "Back forty"
+screenshot SitesMine-listed.png
+
+# Clean up: delete it (the cross in its row).
+click (264, 447)
+screenshot SitesMine-deleted.png

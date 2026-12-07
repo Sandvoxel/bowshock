@@ -10,7 +10,7 @@ use crate::document::{AssemblyDoc, Document};
 use crate::overlay::{ImportDialog, PartMenuOpen, ScaleDialog};
 use crate::physics::Physics;
 use crate::recent::Recent;
-use crate::{env, library, live, refs, selection_set, symmetry};
+use crate::{env, library, live, refs, selection_set, symmetry, user_sites};
 use bowshock_ui::tokens::{self, Tokens};
 use bowshock_ui::units::UnitSystem;
 
@@ -169,6 +169,8 @@ pub struct Ctx {
     pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
     /// The assemblies library on this computer (see [`library`]).
     pub library: library::Library,
+    /// The user's own launch sites (see [`user_sites`]).
+    pub user_sites: user_sites::UserSites,
     /// The File > Import assemblies… window, while it is open (see `import`).
     pub import: Option<ImportDialog>,
     /// The document is an assembly opened for editing (see [`AssemblyDoc`]).
@@ -194,6 +196,7 @@ impl Ctx {
 
     pub fn with_env(env: env::Env) -> Self {
         let library = library::Library::at(env.assemblies_dir.clone());
+        let user_sites = user_sites::UserSites::at(env.sites_file.clone());
         Ctx {
             doc: Document::default(),
             selection: Selection::None,
@@ -240,6 +243,7 @@ impl Ctx {
             bin_bounds: std::cell::Cell::new(None),
             shelf_bounds: std::cell::Cell::new(None),
             library,
+            user_sites,
             import: None,
             assembly_doc: None,
             peek: None,

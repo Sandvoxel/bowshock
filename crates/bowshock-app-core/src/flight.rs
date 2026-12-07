@@ -2,7 +2,7 @@
 //! simulation input built from it and the document ([`prepare`], [`prepare_rocket`]). The Simulate screen, Analyze's optimiser,
 //! the configuration picker and the print report all fly specs, so they live with the document and not with a screen.
 
-use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorMount, MotorRef, Rocket, WindLevel};
+use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel};
 use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
 use bowshock_sim::DragTable;
@@ -94,6 +94,8 @@ pub struct Spec {
     pub wind_levels: Vec<WindLevel>,
     /// The launch site's latitude and longitude.
     pub location: Option<Location>,
+    /// The named site the altitude and location came from (see [`Conditions::site`]).
+    pub site: Option<SiteCopy>,
     /// A start in the air instead of on the pad.
     pub air_start: Option<AirStart>,
 }
@@ -124,6 +126,7 @@ impl Spec {
             drag: def.drag,
             wind_levels: c.wind_levels.clone(),
             location: c.location,
+            site: c.site.clone(),
             air_start: c.air_start,
         }
     }
@@ -146,6 +149,7 @@ impl Spec {
                 field_radius: self.field_radius,
                 wind_levels: self.wind_levels.clone(),
                 location: self.location,
+                site: self.site.clone(),
                 air_start: self.air_start,
             },
             drag: self.drag,

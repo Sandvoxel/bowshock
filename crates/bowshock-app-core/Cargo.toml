@@ -24,6 +24,7 @@ rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a preset saved and read back must be bit-identical.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+toml = "1"
 
 [dev-dependencies]
 # The scene test writes its capture as a PNG.

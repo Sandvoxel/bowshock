@@ -769,12 +769,14 @@ fn a_launch_site_is_one_step_and_the_location_and_wind_profile_fly() {
     let [nominal, ..] = ids_of(&state);
     click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
     let spec = |state: &State| state.flight(nominal).unwrap().spec.clone();
-    let index = sites::sites().iter().position(|s| s.name == "FAR (Mojave, CA)").unwrap();
-    let far = &sites::sites()[index];
-    state.update(Message::Edit(Edit::Site(index)), app.ctx_mut());
+    let far = sites::sites().iter().find(|s| s.name == "FAR (Mojave, CA)").unwrap();
+    state.update(Message::Edit(Edit::Site(far.copy())), app.ctx_mut());
     app.ctx_mut().doc.seal();
     let s = spec(&state);
     assert_eq!(s.site_altitude, far.altitude);
+    assert_eq!(s.site, Some(far.copy()), "the flight keeps a copy of the site");
+    let stored = &app.ctx().doc.rocket().flights().iter().find(|f| f.id == nominal).unwrap().conditions;
+    assert_eq!(stored.site, Some(far.copy()), "and so does the document, in the same undo step");
     assert_eq!(sites::matching(s.location, s.site_altitude), Some(far));
     assert!((s.temperature - sites::isa_temperature(far.altitude)).abs() < 1e-9, "the standard day at the site");
     assert_eq!(app.ctx().doc.undo_label(), Some("Set launch site"));
@@ -1375,4 +1377,105 @@ fn a_run_has_the_load_on_each_joint_that_opens_and_the_summary_shows_it() {
     assert!(loads.iter().all(|r| r.open_at > 0.0 && r.load.peak.is_finite() && r.load.peak >= 0.0));
     assert!(std::rc::Rc::ptr_eq(&loads, &ejection::loads(run, app.ctx())), "kept for as long as the run lives");
     assert_eq!(results::ejection_rows(run, app.ctx()).len(), 2 * loads.len());
+}
+
+/// A scratch file for the user sites of one test.
+fn sites_file(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bowshock_user_sites_{}_{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir.join("sites.toml")
+}
+
+#[test]
+fn a_typed_place_is_saved_as_a_site_and_flights_keep_a_copy() {
+    let path = sites_file("save");
+    let mut app = App::with_example();
+    app.ctx_mut().user_sites = bowshock_app_core::user_sites::UserSites::at(Some(path.clone()));
+    let mut state = state_for(&app);
+    let [nominal, ..] = ids_of(&state);
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
+    let spec = |state: &State| state.flight(nominal).unwrap().spec.clone();
+    state.update(Message::Edit(Edit::Latitude(Some(36.5))), app.ctx_mut());
+    state.update(Message::Edit(Edit::Longitude(Some(-101.25))), app.ctx_mut());
+    state.update(Message::Edit(Edit::SiteAltitude(640.0)), app.ctx_mut());
+    assert_eq!(spec(&state).site, None, "a typed place is custom");
+    let place = bowshock_model::SiteCopy {
+        name: String::new(),
+        latitude: 36.5,
+        longitude: -101.25,
+        altitude: 640.0,
+        organiser: None,
+        waiver_ft: None,
+        note: None,
+        origin: bowshock_model::SiteOrigin::User,
+    };
+    state.update(Message::SaveSiteOpen(place), app.ctx_mut());
+    state.update(Message::SaveSiteName("  Back forty ".into()), app.ctx_mut());
+    state.update(Message::SaveSiteCommit, app.ctx_mut());
+    let saved = app.ctx().user_sites.sites();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].name.as_str(), saved[0].latitude, saved[0].altitude), ("Back forty", 36.5, 640.0));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("Back forty"), "the file has it");
+    let s = spec(&state);
+    assert_eq!(s.site.as_ref().map(|c| (c.name.as_str(), c.origin)), Some(("Back forty", bowshock_model::SiteOrigin::User)));
+    assert_eq!((s.location, s.site_altitude), (Some(bowshock_model::Location { latitude: 36.5, longitude: -101.25 }), 640.0), "saving moves nothing");
+    let resolved = sites::resolve(sites::sites(), app.ctx().user_sites.sites(), s.location, s.site_altitude, s.site.as_ref());
+    assert_eq!(resolved.chosen, sites::Chosen::User(0));
+
+    // A name that is taken is refused and the prompt stays open.
+    state.update(Message::SaveSiteOpen(bowshock_model::SiteCopy { name: String::new(), ..s.site.clone().unwrap() }), app.ctx_mut());
+    state.update(Message::SaveSiteName("back FORTY".into()), app.ctx_mut());
+    state.update(Message::SaveSiteCommit, app.ctx_mut());
+    assert_eq!(app.ctx().user_sites.sites().len(), 1);
+
+    // Rename and delete rewrite the file.
+    state.update(Message::SiteRename(0), app.ctx_mut());
+    state.update(Message::SiteRenameInput("Front forty".into()), app.ctx_mut());
+    state.update(Message::SiteRenameCommit, app.ctx_mut());
+    assert!(std::fs::read_to_string(&path).unwrap().contains("Front forty"));
+    state.update(Message::SiteDelete(0), app.ctx_mut());
+    assert!(app.ctx().user_sites.sites().is_empty());
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("forty"));
+    // The flight did not move: its copy now belongs to the rocket alone.
+    let s = spec(&state);
+    let resolved = sites::resolve(sites::sites(), app.ctx().user_sites.sites(), s.location, s.site_altitude, s.site.as_ref());
+    assert_eq!(resolved.chosen, sites::Chosen::InRocket);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_site_the_lists_lack_stays_in_the_rocket_and_can_be_saved_to_my_sites() {
+    let path = sites_file("rocket");
+    let mut app = App::with_example();
+    app.ctx_mut().user_sites = bowshock_app_core::user_sites::UserSites::at(Some(path.clone()));
+    let mut flights = app.ctx().doc.rocket().flights().to_vec();
+    let copy = bowshock_model::SiteCopy {
+        name: "Cousin's pasture".to_string(),
+        latitude: 41.2,
+        longitude: -96.1,
+        altitude: 330.0,
+        organiser: Some("The cousins".to_string()),
+        waiver_ft: Some(2000.0),
+        note: None,
+        origin: bowshock_model::SiteOrigin::User,
+    };
+    flights[0].conditions.site = Some(copy.clone());
+    flights[0].conditions.location = Some(bowshock_model::Location { latitude: 41.2, longitude: -96.1 });
+    flights[0].conditions.site_altitude = 330.0;
+    app.ctx_mut().doc.edit("Load site", |r| r.set_flights(flights));
+    let mut state = state_for(&app);
+    let [first, ..] = ids_of(&state);
+    let s = state.flight(first).unwrap().spec.clone();
+    assert_eq!(s.site, Some(copy.clone()));
+    let resolved = sites::resolve(sites::sites(), app.ctx().user_sites.sites(), s.location, s.site_altitude, s.site.as_ref());
+    assert_eq!(resolved.chosen, sites::Chosen::InRocket);
+
+    state.update(Message::SaveSiteOpen(copy), app.ctx_mut());
+    let saved = app.ctx().user_sites.sites();
+    assert_eq!(saved.len(), 1, "saved under its own name without asking");
+    assert_eq!((saved[0].organiser.as_deref(), saved[0].waiver_ft), (Some("The cousins"), Some(2000.0)));
+    let s = state.flight(first).unwrap().spec.clone();
+    let resolved = sites::resolve(sites::sites(), app.ctx().user_sites.sites(), s.location, s.site_altitude, s.site.as_ref());
+    assert_eq!(resolved.chosen, sites::Chosen::User(0));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

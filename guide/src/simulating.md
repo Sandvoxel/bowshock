@@ -23,7 +23,17 @@ you press Run, and a result whose rocket or conditions have changed since is dra
 * **Launch**: launch angle, rail length, delay, a **Pad** or **Air start** (start altitude and speed), and the **Site** (altitude,
   and latitude and longitude, which switch on Earth rotation). The Site field is a searchable list of built-in sites grouped by state or province (type a
   name, a club, a state or its code, such as `alabama` or `AL`); each is a launch pad or range coordinate from its organiser's own pages.
-  Any other place is Custom.
+  Any other place is Custom. **Save as site…** (shown for a Custom place) names the current location and altitude and keeps it under
+  **My sites**, the first group of the list, for every rocket; a row there has a pencil to rename it and a cross to delete it. My sites
+  are the `[[site]]` tables of `~/.config/bowshock/sites.toml`, which you can edit by hand: `name`, `latitude`, `longitude` and
+  `altitude` (m) are required; `organiser`, `waiver_ft` and `note` are optional. The list is read again each time the picker opens; a
+  file that cannot be read gives no sites and is left as it is until you fix it.
+
+  Each flight keeps a copy of the site you picked (built-in or yours) in the rocket file, and flies the altitude and location
+  stored with it, so the rocket still says where it flew when you open it on another computer or the lists change. A site the
+  lists do not have shows under **In this rocket**, with **Save to my sites** to keep it; a site that shares a name with a listed one
+  but is somewhere else stays as stored. When a built-in site of the name the rocket carries has since moved, **Site updated: use new
+  location?** offers its new place (one undo step, like picking any site). Typing another altitude or coordinates makes the flight Custom again.
 * **Atmosphere**: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing **field
   radius** to judge landings against.
 * **Wind**: a constant ground wind (speed and the direction it blows from), a **wind profile** of layers by altitude (add levels by

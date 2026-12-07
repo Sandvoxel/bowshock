@@ -274,6 +274,7 @@ impl<'w> Import<'w> {
                 // OpenRocket stores a latitude (default 45°) for its Earth model; a stored one becomes the launch location.
                 location: num(c, "launchlatitude").map(|latitude| crate::flights::Location { latitude, longitude: num(c, "launchlongitude").unwrap_or(0.0) }),
                 wind_levels: Vec::new(),
+                site: None,
                 air_start: None,
             };
             flights.push(FlightDef {

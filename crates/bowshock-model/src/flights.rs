@@ -60,6 +60,41 @@ pub struct Location {
     pub longitude: f64,
 }
 
+/// Where a [`SiteCopy`] was copied from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SiteOrigin {
+    /// A site that ships with the app.
+    BuiltIn,
+    /// A site from the user's own list.
+    User,
+}
+
+/// A copy of the launch site a flight was set to, stored with its conditions so the rocket file still says where it flew when the
+/// site lists of the machine that opens it differ. The flight flies the altitude and location of its conditions, never this copy;
+/// the copy is what the Site picker names and offers to save.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SiteCopy {
+    /// The site's name.
+    pub name: String,
+    /// Latitude (degrees, north positive).
+    pub latitude: f64,
+    /// Longitude (degrees, east positive).
+    pub longitude: f64,
+    /// Elevation above sea level (m).
+    pub altitude: f64,
+    /// The club or body that runs the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organiser: Option<String>,
+    /// The highest altitude (ft) the site's waiver allows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiver_ft: Option<f64>,
+    /// Anything else a flier should know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Whether the site was a built-in or one of the user's.
+    pub origin: SiteOrigin,
+}
+
 /// A flight that starts in the air instead of on the pad: at `altitude`, already moving at `speed` along the launch direction.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AirStart {
@@ -100,6 +135,9 @@ pub struct Conditions {
     /// The launch site's latitude and longitude, `None` for a flat, non-rotating Earth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location: Option<Location>,
+    /// The named launch site `site_altitude` and `location` were taken from, `None` for a place that was typed in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<SiteCopy>,
     /// A start in the air instead of on the rail, `None` for a pad launch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub air_start: Option<AirStart>,
@@ -119,6 +157,7 @@ impl Default for Conditions {
             field_radius: 300.0,
             wind_levels: Vec::new(),
             location: None,
+            site: None,
             air_start: None,
         }
     }
@@ -144,6 +183,7 @@ impl Conditions {
                 .location
                 .filter(|l| l.latitude.is_finite() && l.longitude.is_finite())
                 .map(|l| Location { latitude: l.latitude.clamp(-90.0, 90.0), longitude: (l.longitude + 180.0).rem_euclid(360.0) - 180.0 }),
+            site: self.site.clone().filter(|s| s.latitude.is_finite() && s.longitude.is_finite() && s.altitude.is_finite() && !s.name.trim().is_empty()),
             air_start: self
                 .air_start
                 .filter(|a| a.altitude.is_finite() && a.speed.is_finite())
@@ -458,6 +498,35 @@ mod tests {
             conditions: Conditions { wind_speed: 7.0, turbulence: Turbulence::High, ..Conditions::default() },
             drag: DragSource::CfdTable,
         }
+    }
+
+    fn copy_at_origin() -> SiteCopy {
+        SiteCopy { name: "x".to_string(), latitude: 0.0, longitude: 0.0, altitude: 0.0, organiser: None, waiver_ft: None, note: None, origin: SiteOrigin::BuiltIn }
+    }
+
+    #[test]
+    fn a_site_copy_round_trips_and_an_old_file_has_none() {
+        let copy = SiteCopy {
+            name: "Test field".to_string(),
+            latitude: 34.5,
+            longitude: -86.25,
+            altitude: 210.0,
+            organiser: Some("Club".to_string()),
+            waiver_ft: Some(3000.0),
+            note: None,
+            origin: SiteOrigin::User,
+        };
+        let mut r = Rocket::default();
+        let mut flight = FlightDef::nominal(1);
+        flight.conditions.site = Some(copy.clone());
+        r.set_flights(vec![flight, FlightDef::nominal(2)]);
+        let back = Rocket::from_bytes(&r.to_bytes()).expect("reads back");
+        assert_eq!(back.flights()[0].conditions.site, Some(copy));
+        assert_eq!(back.flights()[1].conditions.site, None);
+        let old: Conditions = serde_json::from_str(r#"{"site_altitude": 50.0}"#).unwrap();
+        assert_eq!(old.site, None);
+        let bad = Conditions { site: Some(SiteCopy { latitude: f64::NAN, ..copy_at_origin() }), ..Conditions::default() };
+        assert_eq!(bad.sanitized().site, None, "a copy that is not a place is dropped");
     }
 
     #[test]

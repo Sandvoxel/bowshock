@@ -44,6 +44,9 @@ pub struct Env {
     /// `BOWSHOCK_ASSEMBLIES_DIR`, else `~/.config/bowshock/assemblies/` in the windowed app: the assemblies library (`None`: no
     /// library at all, as in a headless drive run).
     pub assemblies_dir: Option<PathBuf>,
+    /// `BOWSHOCK_SITES_FILE`, else `~/.config/bowshock/sites.toml` in the windowed app: the user's own launch sites (`None`: they
+    /// live in memory only, as in a headless drive run).
+    pub sites_file: Option<PathBuf>,
     /// `BOWSHOCK_IMPORT_FILE`: answers the file dialog of File > Import assemblies… (a drive script cannot pick a file).
     pub import_file: Option<PathBuf>,
     /// Editing an assembly starts a second Bowshock on its file (the windowed app); headless runs and tests open it in this window.
@@ -159,6 +162,7 @@ impl Env {
             // Like the settings: a headless `bowshock drive` keeps no library (a script must not write into the user's), unless
             // `BOWSHOCK_ASSEMBLIES_DIR` names one.
             assemblies_dir: var("BOWSHOCK_ASSEMBLIES_DIR").map(PathBuf::from).or_else(|| if animate { config_file("assemblies") } else { None }),
+            sites_file: var("BOWSHOCK_SITES_FILE").map(PathBuf::from).or_else(|| if animate { config_file("sites.toml") } else { None }),
             import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
             spawn_windows: animate,
             fetch_imagery: imagery,
@@ -193,6 +197,7 @@ impl Env {
             parts_server: None,
             fetch_motors: false,
             assemblies_dir: None,
+            sites_file: None,
             import_file: None,
             spawn_windows: false,
             fetch_imagery: false,
@@ -217,7 +222,7 @@ mod tests {
         assert!(env.open_path.is_none() && env.export_file.is_none() && env.compare_file.is_none());
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
         assert!(env.thrustcurve_api.is_none() && env.parts_server.is_none() && !env.fetch_motors && env.capture_png.is_none());
-        assert!(env.assemblies_dir.is_none() && env.import_file.is_none() && !env.spawn_windows);
+        assert!(env.assemblies_dir.is_none() && env.sites_file.is_none() && env.import_file.is_none() && !env.spawn_windows);
         assert!(!env.fetch_imagery && env.imagery_cache.is_none());
     }
 

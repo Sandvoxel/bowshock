@@ -38,6 +38,7 @@ pub mod run_report;
 pub mod selection_set;
 pub mod settings;
 pub mod symmetry;
+pub mod user_sites;
 pub mod worker;
 
 pub use ctx::{Ctx, Mode, Selection};
