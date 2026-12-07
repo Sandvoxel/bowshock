@@ -18,6 +18,7 @@ use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::field::{checkbox, rule};
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
+use bowshock_ui::widgets::target;
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
 
@@ -54,6 +55,7 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
     match detail.mode {
         ListMode::Products | ListMode::Sheets => {
             let mut parts: Vec<Element<'a, Message>> = vec![toolbar(state, ctx, detail)];
+            parts.extend(materials_row(detail));
             if detail.rows.is_empty() {
                 parts.push(container(nothing(state, detail)).center(Fill).boxed());
             } else {
@@ -286,6 +288,37 @@ fn toolbar<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, M
     cells.push(checkbox("In stock only", state.in_stock, Message::InStock));
     cells.push(stores_button(state));
     container(row(cells).spacing(SPACE_3).align_y(iced::Center)).padding([0.0, SPACE_3]).height(34).center_y(34).width(Fill).boxed()
+}
+
+/// The material filter: a toggle per material the candidates are made of, with how many there are; any number can be on. Shown
+/// when there is a choice to make (two materials or more) or a material is picked.
+fn materials_row<'a>(detail: &Detail) -> Option<Element<'a, Message>> {
+    let any_on = detail.materials.iter().any(|m| m.on);
+    if detail.mode != ListMode::Products || (detail.materials.len() < 2 && !any_on) {
+        return None;
+    }
+    let mut cells: Vec<Element<'a, Message>> = vec![container(ui::label("MATERIAL")).padding([0.0, SPACE_1]).boxed()];
+    for m in &detail.materials {
+        let tip = if m.on {
+            format!("Stop filtering by {}", m.name.to_lowercase())
+        } else {
+            format!("Only show {} and the other picked materials", m.name.to_lowercase())
+        };
+        let toggle = push(format!("{} {}", m.name, m.count), if m.on { Weight::Primary } else { Weight::Secondary })
+            .small()
+            .tooltip(tip)
+            .on_press(Message::ToggleMaterial(m.key.clone()));
+        let toggle: Element<'a, Message> = if m.on { toggle.icon(Mark::Check).into() } else { toggle.into() };
+        cells.push(target::mark(toggle, target::id(target::MATERIAL, &m.name)));
+    }
+    if any_on {
+        cells.push(push("Clear", Weight::Ghost).small().tooltip("Show every material").on_press(Message::ClearMaterials).into());
+        if detail.unlisted > 0 {
+            let note = format!("{} with no material listed hidden", detail.unlisted);
+            cells.push(container(text(note).size(TEXT_LABEL).style(theme::faint)).padding([0.0, SPACE_1]).boxed());
+        }
+    }
+    Some(container(row(cells).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_1)).padding([SPACE_1, SPACE_3]).width(Fill).boxed())
 }
 
 /// `Stores 21/23`: opens the stores and catalog settings.

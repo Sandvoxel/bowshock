@@ -131,6 +131,10 @@ pub enum Message {
     Search(String),
     /// Drop the filters that hide products (stock, stores, search).
     ClearFilters,
+    /// Filter: pick or unpick one material (a `MaterialId` key); products of any picked material stay.
+    ToggleMaterial(String),
+    /// Filter: unpick every material.
+    ClearMaterials,
     /// Open the stores and catalog settings.
     OpenStores,
     /// Include or leave out one store.
@@ -245,6 +249,9 @@ pub struct State {
     settings_error: Option<String>,
     in_stock: bool,
     search: String,
+    /// The materials picked to filter products by (any number). Kept when the search changes and from part to part: a list applies
+    /// the ones it offers (see [`bowshock_parts::search::active_materials`]).
+    materials: BTreeSet<String>,
     ship_text: BTreeMap<String, String>,
     server_text: String,
     /// The component of a bay that is selected, if one is (its coupler tube, a closure, the rods or a bolt): the app's selection is
@@ -281,6 +288,7 @@ impl Default for State {
             settings_error: None,
             in_stock: true,
             search: String::new(),
+            materials: BTreeSet::new(),
             ship_text: BTreeMap::new(),
             server_text: String::new(),
             component: None,
@@ -448,6 +456,7 @@ impl State {
             targets: &self.targets,
             selected: self.selected(ctx),
             search: &self.search,
+            materials: &self.materials,
         }));
         *self.cache.borrow_mut() = Some((key, d.clone()));
         Some(d)
@@ -607,9 +616,20 @@ impl State {
                 self.search = s;
                 self.clear_picks();
             }
+            Message::ToggleMaterial(key) => {
+                if !self.materials.remove(&key) {
+                    self.materials.insert(key);
+                }
+                self.clear_picks();
+            }
+            Message::ClearMaterials => {
+                self.materials.clear();
+                self.clear_picks();
+            }
             Message::ClearFilters => {
                 self.in_stock = false;
                 self.search.clear();
+                self.materials.clear();
                 if !self.settings.excluded.is_empty() {
                     self.settings.excluded.clear();
                     self.save_settings(ctx);

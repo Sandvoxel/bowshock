@@ -10,6 +10,7 @@
 //!   closure discs (bulkhead needs under [`bowshock_model::bay_closure_id`]), rods and hardware (under
 //!   [`bowshock_model::bay_fitting_id`]), and the switch band it sits in); [`fit`]: which products meet it, ranked; [`descent`]:
 //!   descent rates for recovery devices; [`apply`]: write a product's dimensions into the design.
+//! * [`search`]: narrowing a product list by material (any number picked; none picked keeps everything).
 //! * [`cutting`]: cut plans for tube stock; [`sheet`]: sheet layouts for flat parts; [`dxf`]: DXF export for cutting services.
 //! * [`carry`]: the chosen products a document carries, so a choice still reads where the catalogue lacks the product.
 //! * [`plan`]: the order (lines, totals per vendor, shipping) and the cheapest suggestion; [`inventory`]: parts the user owns.
@@ -42,6 +43,7 @@ pub mod inventory;
 pub mod plan;
 pub mod raw;
 pub mod require;
+pub mod search;
 pub mod sheet;
 pub mod split;
 pub mod store;

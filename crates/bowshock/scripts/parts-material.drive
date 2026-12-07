@@ -1,0 +1,36 @@
+# The Parts screen's material filter: the motor mount's candidates (cardboard, fiberglass, ...) filtered by Cardboard and Fiberglass at
+# once; then the parachutes (a list long enough to show the search box), where the pick stays while the search text changes.
+# Needs the `parts` feature. Run with the example rocket loaded:
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts-material.drive out/parts-material
+viewport 1400x860
+
+click "Parts"
+click "Motor mount"
+click "In stock only"
+screenshot MaterialFilter-none.png
+
+# Any number of materials: the chips toggle, the list is the union of what is picked.
+click material "Cardboard"
+screenshot MaterialFilter-cardboard.png
+click material "Fiberglass"
+screenshot MaterialFilter-cardboard-fiberglass.png
+
+# One more off again.
+click material "Cardboard"
+screenshot MaterialFilter-fiberglass.png
+click material "Cardboard"
+
+# Parachutes (a list long enough to show the search box): the picks stay, but only the materials a list offers are applied, so
+# no parachute list is emptied by them. Pick the one material that applies here, and search: the pick stays as the text changes.
+click "Parachute"
+screenshot MaterialFilter-chutes.png
+click material "Ripstop nylon"
+click "Filter products"
+type "Estes"
+screenshot MaterialFilter-chutes-search.png
+
+# Back on the motor mount the earlier picks apply again; Clear drops every pick.
+click "Motor mount"
+screenshot MaterialFilter-back.png
+click "Clear"
+screenshot MaterialFilter-cleared.png

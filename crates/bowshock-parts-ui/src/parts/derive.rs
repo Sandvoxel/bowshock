@@ -2,7 +2,7 @@
 //! status, the candidates of the selected part as table rows, the order, and the numbers of the design. Pure of UI; the screen
 //! caches the result per document revision.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bowshock_app_core::Ctx;
 use bowshock_model::{bay_fitting_of, bay_group_id, bay_owner_of, Hardware, InternalKind, MaterialId, PartId, Rocket, System};
@@ -12,6 +12,7 @@ use bowshock_parts::fit::{self, Candidate, Context, Filter};
 use bowshock_parts::inventory::{owned_id, parse_owned_id, Inventory};
 use bowshock_parts::plan::{self, FlatGroup, Order, Settings, Sources};
 use bowshock_parts::require::{self, Group, Need, NeedKind};
+use bowshock_parts::search;
 use bowshock_parts::sheet;
 use bowshock_parts::{carried_product, descent, vendor_name, Catalog, CatalogPart, Choice, Choices, Method};
 use bowshock_sim::from_model::Level as HealthLevel;
@@ -44,6 +45,8 @@ pub struct Inputs<'a> {
     pub selected: Option<PartId>,
     /// Only products whose title contains this (any case).
     pub search: &'a str,
+    /// The materials picked to filter by; none: every material.
+    pub materials: &'a BTreeSet<String>,
 }
 
 /// The balance numbers of a rocket.
@@ -305,6 +308,23 @@ pub struct Detail {
     pub ask: String,
     /// The components of a bay, in order, for the bay as a whole.
     pub components: Vec<TreeRow>,
+    /// The materials of the products the search leaves (before the material filter), by name, for the filter's chips.
+    pub materials: Vec<MaterialOption>,
+    /// How many of those have no material listed and so are hidden by the material filter (0 when it is off).
+    pub unlisted: usize,
+}
+
+/// One material the candidate list offers to filter by.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MaterialOption {
+    /// The `MaterialId` key.
+    pub key: String,
+    /// Its display name.
+    pub name: String,
+    /// How many candidates are of it.
+    pub count: usize,
+    /// It is picked (and so filtering).
+    pub on: bool,
 }
 
 /// The whole derived screen.
@@ -756,6 +776,8 @@ fn bay_detail(bay: &BayRow, rows: &[TreeRow]) -> Detail {
         thickness: String::new(),
         ask: String::new(),
         components: rows.iter().filter(|r| r.bay == Some(bay.coupler)).cloned().collect(),
+        materials: Vec::new(),
+        unlisted: 0,
     }
 }
 
@@ -830,15 +852,25 @@ fn detail(
         thickness: String::new(),
         ask: plan::shopping(&need.kind).map_or_else(String::new, |(title, qty)| format!("{qty} \u{d7} {title}")),
         components: Vec::new(),
+        materials: Vec::new(),
+        unlisted: 0,
     };
     let len_unit = units::len_unit(u);
 
     match mode {
         ListMode::Products => {
-            let cands: Vec<Candidate> = fit::candidates(need, inputs.catalog, owned, inputs.filter, choices, fctx)
+            let found: Vec<Candidate> = fit::candidates(need, inputs.catalog, owned, inputs.filter, choices, fctx)
                 .into_iter()
                 .filter(|c| matches_search(c.part, inputs.search))
                 .collect();
+            // The materials on offer are those of what the search leaves; the ones picked that this list lacks are not applied.
+            let counts = search::material_counts(found.iter().map(|c| c.part));
+            let active = search::active_materials(inputs.materials, &counts);
+            detail.materials =
+                counts.into_iter().map(|(key, count)| MaterialOption { name: material_name(&key), on: active.contains(&key), key, count }).collect();
+            detail.materials.sort_by(|a, b| a.name.cmp(&b.name));
+            detail.unlisted = if active.is_empty() { 0 } else { found.iter().filter(|c| search::material_of(c.part).is_none()).count() };
+            let cands: Vec<Candidate> = found.into_iter().filter(|c| search::matches_materials(c.part, &active)).collect();
             detail.total = cands.len();
             detail.near = cands.iter().filter(|c| c.near).count();
             let shown = &cands[..cands.len().min(MAX_ROWS)];
