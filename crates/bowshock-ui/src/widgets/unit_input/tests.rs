@@ -14,21 +14,47 @@ fn a_mixed_value_shows_no_number_and_focusing_starts_empty() {
 }
 
 #[test]
-fn scrub_moves_one_display_step_per_pixel() {
-    // Section 4 of design/README.md: mm shows two decimals, so one pixel is 0.01 mm.
+fn slow_scrub_moves_one_display_step_per_pixel() {
+    // Section 4 of design/README.md: mm shows two decimals, so a 1 px nudge is 0.01 mm.
     let step = units::Quantity::Length.unit_for(units::UnitSystem::MM_G_S).step();
-    let (_, value) = scrub(100.0, 5.0, step, keyboard::Modifiers::default());
-    assert!((value - 100.05).abs() < 1e-9);
-    let (_, value) = scrub(100.0, -3.0, step, keyboard::Modifiers::default());
-    assert!((value - 99.97).abs() < 1e-9);
+    let (_, value) = scrub(100.0, 1.0, step, keyboard::Modifiers::default());
+    assert!((value - 100.01).abs() < 1e-9);
+    let (_, value) = scrub(100.0, -1.0, step, keyboard::Modifiers::default());
+    assert!((value - 99.99).abs() < 1e-9);
+}
+
+#[test]
+fn a_fast_scrub_covers_tens_of_millimetres() {
+    let step = units::Quantity::Length.unit_for(units::UnitSystem::MM_G_S).step();
+    // 200 px in ten 20 px events.
+    let mut shown = 0.0;
+    for _ in 0..10 {
+        shown = scrub(shown, 20.0, step, keyboard::Modifiers::default()).0;
+    }
+    assert!((20.0..100.0).contains(&shown), "{shown}");
+    // The same distance one pixel at a time stays at 2 mm.
+    let mut slow = 0.0;
+    for _ in 0..200 {
+        slow = scrub(slow, 1.0, step, keyboard::Modifiers::default()).0;
+    }
+    assert!((slow - 2.0).abs() < 1e-9, "{slow}");
+}
+
+#[test]
+fn scrub_speed_gain_is_capped_and_symmetric() {
+    let (_, up) = scrub(0.0, 500.0, 0.01, keyboard::Modifiers::default());
+    assert!((up - 500.0 * 32.0 * 0.01).abs() < 1e-9, "{up}");
+    let (_, down) = scrub(0.0, -500.0, 0.01, keyboard::Modifiers::default());
+    assert!((down + up).abs() < 1e-9);
 }
 
 #[test]
 fn shift_is_a_tenth_and_ctrl_is_ten_times() {
+    // Shift never accelerates: ten pixels in one event are still ten pixels.
     let (_, fine) = scrub(0.0, 10.0, 0.01, keyboard::Modifiers::SHIFT);
     assert!((fine - 0.01).abs() < 1e-9, "{fine}");
-    let (_, coarse) = scrub(0.0, 10.0, 0.01, keyboard::Modifiers::CTRL);
-    assert!((coarse - 1.0).abs() < 1e-9, "{coarse}");
+    let (_, coarse) = scrub(0.0, 1.0, 0.01, keyboard::Modifiers::CTRL);
+    assert!((coarse - 0.1).abs() < 1e-9, "{coarse}");
 }
 
 #[test]
@@ -107,6 +133,11 @@ fn a_count_shows_and_steps_as_a_whole_number() {
     let count: UnitInput<'_, ()> = unit_input("Lines", 3.0, Quantity::Count, &UnitSystem::MM_G_S);
     assert_eq!(count.display(&m), "3");
     assert_eq!(Quantity::Count.unit_for(UnitSystem::MM_G_S).step(), 1.0);
+    let (_, value) = scrub(3.0, 1.0, 1.0, keyboard::Modifiers::default());
+    assert_eq!(value, 4.0);
+    let (_, value) = scrub(3.0, 2.0, 1.0, keyboard::Modifiers::SHIFT);
+    // Whole-number units never take a fraction.
+    assert_eq!(value, 3.0);
     let (_, value) = scrub(3.0, 2.0, 1.0, keyboard::Modifiers::default());
-    assert_eq!(value, 5.0);
+    assert_eq!(value, 7.0);
 }

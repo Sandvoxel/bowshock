@@ -5,7 +5,7 @@ click lane "Fins"
 click #inspector-more
 click "Delete"
 screenshot nofins-dark.png
-click "2 errors"
+click "1 error"
 screenshot issues-dark.png
 # A click outside closes the issues list (the headless driver delivers keys to widgets only, so Escape does not reach the app).
 click (640, 300)

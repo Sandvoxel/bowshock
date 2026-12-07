@@ -407,17 +407,27 @@ pub(super) fn make_input<'a>(shown: &str, tone: ValueTone, id: Option<Id>, mixed
     iced::Widget::boxed(input)
 }
 
+/// Largest speed gain a scrub event can earn.
+const MAX_SCRUB_GAIN: f64 = 32.0;
+
 /// One scrub step: moves the display value `shown` by `dx` pixels of `step` display units each, ×0.1 with Shift and ×10
 /// with Ctrl/⌘, and returns the new unquantised value with the value to publish (quantised to the effective step).
+///
+/// The pointer accelerates the value: an event that moves `|dx|` pixels counts as `|dx|` times as many (capped at
+/// [`MAX_SCRUB_GAIN`]), so a 1 px nudge is one display step and a quick sweep covers a long way. Shift is fine control and
+/// never accelerates.
 pub(super) fn scrub(shown: f64, dx: f32, step: f64, mods: keyboard::Modifiers) -> (f64, f64) {
-    let scale = if mods.shift() {
+    let fine = mods.shift();
+    let scale = if fine {
         0.1
     } else if mods.command() || mods.control() {
         10.0
     } else {
         1.0
     };
-    let moved = shown + f64::from(dx) * step * scale;
+    let pixels = f64::from(dx);
+    let gain = if fine { 1.0 } else { pixels.abs().clamp(1.0, MAX_SCRUB_GAIN) };
+    let moved = shown + pixels * gain * step * scale;
     // A whole-number unit (step 1) never takes a fraction, however fine the modifier.
     let quantum = if step >= 1.0 { step } else { step * scale.min(1.0) };
     (moved, (moved / quantum).round() * quantum)

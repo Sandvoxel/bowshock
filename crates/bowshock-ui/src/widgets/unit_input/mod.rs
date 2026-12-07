@@ -5,8 +5,8 @@
 //! * **Typing**: a number, a unit-suffixed value (`3in`, `76.2mm`, `1' 2"`) or arithmetic (`(120-50)/2`, `2*38`), parsed by
 //!   [`crate::units`]. Enter or clicking away commits, Esc reverts. A value that does not parse keeps the last valid one
 //!   and explains itself in a hint line under the field.
-//! * **Scrub**: drag the grip (or Alt-drag the field) sideways; one pixel is one display step, `Shift` ×0.1, `Ctrl`/`⌘`
-//!   ×10. [`UnitInput::on_scrub`] is published live, [`UnitInput::on_commit`] when the mouse is released.
+//! * **Scrub**: drag the grip (or Alt-drag the field) sideways; a slow pixel is one display step and a faster
+//!   drag accelerates (up to 32× per event); `Shift` ×0.1 without acceleration, `Ctrl`/`⌘` ×10. [`UnitInput::on_scrub`] is published live, [`UnitInput::on_commit`] when the mouse is released.
 //! * **Unit chip**: a click cycles the display unit within the quantity (mm → cm → m → in → ft). The choice lives in the
 //!   widget; [`UnitInput::on_unit`] reports it so the app can make it project-wide.
 //! * **References**: text containing `{id}` is a formula. With [`UnitInput::resolver`] it is evaluated, and the raw text is
