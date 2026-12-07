@@ -51,5 +51,5 @@ pub use motor::{Motor, Offer, ThrustCurveInfo, FILE_ID_PREFIX, THRUSTCURVE_ID_PR
 pub use rasp::{parse_eng, ParseError};
 pub use rse::{parse_rse, RseError, PLUGGED_DELAY};
 pub use store::{
-    cache_path, load_cached, save_cached, today, MotorFile, StoreError, CACHE_EXTENSION, MOTOR_FILE_MAGIC, MOTOR_FILE_VERSION, THRUSTCURVE_ATTRIBUTION,
+    cache_path, load_cached, now_utc, save_cached, today, MotorFile, StoreError, CACHE_EXTENSION, MOTOR_FILE_MAGIC, MOTOR_FILE_VERSION, THRUSTCURVE_ATTRIBUTION,
 };

@@ -30,8 +30,9 @@ bowshock-build = { path = "../bowshock-build" }
 # The CFD solver and remote compute, which the app's own `cfd` tests drive directly (the screens own them otherwise). `cfd` only.
 bowshock-core = { workspace = true, features = ["serde"], optional = true }
 bowshock-remote = { path = "../bowshock-remote", optional = true }
-# The Parts mode (find real parts for the design). `parts` only.
+# The Parts mode (find real parts for the design), and the catalogue rows a save carries for the chosen products. `parts` only.
 bowshock-parts-ui = { path = "../bowshock-parts-ui", optional = true }
+bowshock-parts = { path = "../bowshock-parts", optional = true }
 
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
@@ -54,7 +55,7 @@ default = []
 # the solver and the GPU stack.
 cfd = ["bowshock-app-core/cfd", "bowshock-analyze/cfd", "bowshock-build/cfd", "bowshock-chrome/cfd", "bowshock-simulate/cfd", "dep:bowshock-core", "dep:bowshock-remote"]
 # The Parts mode: `Mode::Parts`, its top-bar segment and screen. Off by default.
-parts = ["bowshock-app-core/parts", "bowshock-chrome/parts", "dep:bowshock-parts-ui"]
+parts = ["bowshock-app-core/parts", "bowshock-chrome/parts", "dep:bowshock-parts-ui", "dep:bowshock-parts"]
 
 [lints]
 workspace = true

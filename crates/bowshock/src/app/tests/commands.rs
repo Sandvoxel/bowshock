@@ -121,7 +121,7 @@ fn save_writes_the_file_then_proceeds() {
     let path = std::env::temp_dir().join(format!("bowshock-{}-unsaved-modal.bowshock", std::process::id()));
     let mut app = App::new();
     app.update(Message::Example);
-    app.ctx.doc.save_as(&path).unwrap();
+    app.ctx.doc.save_as(&path, &bowshock_model::SaveInfo::anonymous()).unwrap();
     app.ctx.doc.edit("Rename", |r| r.name = "changed".to_string());
     app.update(Message::New);
     assert!(app.ctx.unsaved.is_some());

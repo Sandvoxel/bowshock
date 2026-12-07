@@ -445,6 +445,59 @@ pub fn motor_ref(motor: &Motor) -> MotorRef {
     MotorRef::new(motor.designation.clone(), motor.manufacturer.clone()).with_id(motor.id.clone())
 }
 
+/// The copy of `motor` a document carries (see [`model::Carried`]): everything a flight needs, nothing of where it came from.
+pub fn motor_copy(m: &Motor) -> model::MotorCopy {
+    model::MotorCopy {
+        id: m.id.clone(),
+        designation: m.designation.clone(),
+        manufacturer: m.manufacturer.clone(),
+        common_name: m.common_name.clone(),
+        diameter: m.diameter,
+        length: m.length,
+        delays: m.delays.clone(),
+        propellant_mass: m.propellant_mass,
+        total_mass: m.total_mass,
+        points: m.points.clone(),
+        approximated: m.approximated,
+    }
+}
+
+/// The motor a carried copy describes: no ThrustCurve metadata, comments or offers.
+pub fn motor_from_copy(c: &model::MotorCopy) -> Motor {
+    Motor {
+        id: c.id.clone(),
+        thrustcurve: None,
+        designation: c.designation.clone(),
+        manufacturer: c.manufacturer.clone(),
+        common_name: c.common_name.clone(),
+        diameter: c.diameter,
+        length: c.length,
+        delays: c.delays.clone(),
+        propellant_mass: c.propellant_mass,
+        total_mass: c.total_mass,
+        points: c.points.clone(),
+        approximated: c.approximated,
+        comments: Vec::new(),
+        offers: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod motor_copy_tests {
+    use super::*;
+
+    #[test]
+    fn motor_copy_round_trips_the_curve_and_masses() {
+        let m = bowshock_motors::parse_eng("H128W 29 194 14 0.09408 0.2016 AT\n0.024 102.4\n0.5 180\n1.29 0\n").unwrap().remove(0);
+        let back = motor_from_copy(&motor_copy(&m));
+        assert_eq!(back.id, m.id);
+        assert_eq!(back.points, m.points);
+        assert_eq!((back.propellant_mass, back.total_mass, back.diameter, back.length), (m.propellant_mass, m.total_mass, m.diameter, m.length));
+        assert_eq!(back.delays, m.delays);
+        assert_eq!(back.content_hash(), m.content_hash());
+    }
+}
+
 fn thrust_curve(m: &Motor) -> ThrustCurve {
     let mut points = m.points.clone();
     // RASP tables start at the first thrust sample; the thrust is zero before it.

@@ -149,6 +149,8 @@ impl Rocket {
             assemblies: Vec::new(),
             instances: Vec::new(),
             stand_in: None,
+            carried: crate::carried::Carried::default(),
+            info: crate::meta::DocInfo::default(),
         }
     }
 

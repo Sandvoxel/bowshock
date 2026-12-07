@@ -281,6 +281,38 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl Rocket {
+    /// Every motor the document names: each configuration slot's motor, then each flight's own motor
+    /// ([`FlightMotor::Motor`](crate::FlightMotor::Motor)), in that order, repeats included.
+    pub fn motor_refs(&self) -> Vec<&MotorRef> {
+        let slots = self.configs.iter().flat_map(|c| c.motors.iter().filter_map(|s| s.motor.as_ref()));
+        let flights = self.flights.iter().filter_map(|f| match &f.motor {
+            crate::flights::FlightMotor::Motor(m) => Some(m),
+            _ => None,
+        });
+        slots.chain(flights).collect()
+    }
+
+    /// Makes every reference to the motor curve `from` (configuration slots, flights, the carried copy) name `to` instead.
+    pub fn rename_motor_id(&mut self, from: &str, to: &str) {
+        let slots = self.configs.iter_mut().flat_map(|c| c.motors.iter_mut().filter_map(|s| s.motor.as_mut()));
+        let flights = self.flights.iter_mut().filter_map(|f| match &mut f.motor {
+            crate::flights::FlightMotor::Motor(m) => Some(m),
+            _ => None,
+        });
+        slots.chain(flights).filter(|m| m.id == from).for_each(|m| m.id = to.to_string());
+        self.carried.motors.iter_mut().filter(|c| c.id == from).for_each(|c| c.id = to.to_string());
+    }
+
+    /// The copies of motor curves and catalogue products the document carries (see [`crate::Carried`]).
+    pub fn carried(&self) -> &crate::carried::Carried {
+        &self.carried
+    }
+
+    /// Replaces the carried copies (what a save refreshes from the motor database and the catalogue).
+    pub fn set_carried(&mut self, c: crate::carried::Carried) {
+        self.carried = c;
+    }
+
     /// Every configuration, in the order they were made. There is always at least one.
     pub fn configurations(&self) -> &[Configuration] {
         &self.configs

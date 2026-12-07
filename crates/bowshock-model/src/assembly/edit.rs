@@ -26,6 +26,8 @@ impl AssemblyDef {
             next_id: frag.next_id,
             ..Rocket::default()
         };
+        rocket.info.vendor = self.vendor.clone();
+        rocket.info.description = self.description.clone();
         if let Some(host) = frag.host {
             let id = frag.next_id;
             let mut tube = Part::new(id, PartKind::BodyTube { length: host.length, diameter: host.outer_diameter });
@@ -76,6 +78,13 @@ impl AssemblyDef {
             fragment.host = Some(Host { outer_diameter: 2.0 * tube.kind.radius_at(mid), thickness: tube.thickness, length: tube.kind.length() });
         }
         fragment.check()?;
-        Ok(AssemblyDef { identity, version, name: name.to_string(), fragment })
+        Ok(AssemblyDef {
+            identity,
+            version,
+            name: name.to_string(),
+            fragment,
+            vendor: rocket.info.vendor.clone(),
+            description: rocket.info.description.clone(),
+        })
     }
 }

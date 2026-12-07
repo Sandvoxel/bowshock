@@ -809,15 +809,15 @@ fn a_definition_round_trips_as_a_standalone_file() {
         let def = r.assemblies()[0].clone();
         let bytes = def.to_bytes();
         assert_eq!(&bytes[..8], ASSEMBLY_MAGIC);
-        assert_eq!(u32::from(u16::from_le_bytes([bytes[8], bytes[9]])), ASSEMBLY_FORMAT_VERSION);
+        assert_eq!(u16::from_le_bytes([bytes[8], bytes[9]]), crate::FORMAT.major);
         assert_eq!(AssemblyDef::from_bytes(&bytes).unwrap(), def);
         // A rocket file is not an assembly file and the other way round.
         assert!(matches!(Rocket::from_bytes(&bytes), Err(FormatError::NotBowshock)));
         assert!(matches!(AssemblyDef::from_bytes(&Rocket::default().to_bytes()), Err(FormatError::NotBowshock)));
-        // Newer versions, damage and inconsistency are refused.
+        // Files that need a newer reader, damage and inconsistency are refused.
         let mut newer = bytes.clone();
-        newer[8..10].copy_from_slice(&(ASSEMBLY_FORMAT_VERSION as u16 + 1).to_le_bytes());
-        assert!(matches!(AssemblyDef::from_bytes(&newer), Err(FormatError::UnsupportedVersion(_))));
+        newer[12..16].copy_from_slice(&[2, 0, 1, 0]);
+        assert!(matches!(AssemblyDef::from_bytes(&newer), Err(FormatError::NeedsNewer { .. })));
         assert!(matches!(AssemblyDef::from_bytes(&bytes[..bytes.len() / 2]), Err(FormatError::Corrupt(_))));
         let mut broken = def.clone();
         broken.fragment.next_id = 0;
@@ -832,6 +832,36 @@ fn a_definition_round_trips_as_a_standalone_file() {
     let json = serde_json::to_string(&id).unwrap();
     assert_eq!(serde_json::from_str::<AssemblyId>(&json).unwrap(), id);
     assert!(serde_json::from_str::<AssemblyId>("\"12\"").is_err());
+}
+
+#[test]
+fn a_version_1_assembly_file_loads_and_version_2_keeps_vendor_and_description() {
+    let rig = rig();
+    let mut r = rig.r.clone();
+    r.group(&[rig.bay], "Bay").unwrap();
+    let def = r.assemblies()[0].clone();
+    let v1 = crate::format::legacy_v1(ASSEMBLY_MAGIC, &def);
+    let (back, meta, version) = AssemblyDef::from_file(&v1).unwrap();
+    assert_eq!(back, def);
+    assert_eq!((version.major, meta), (1, crate::Meta::default()));
+
+    let mut sold = def.clone();
+    sold.description = "A 54 mm av-bay".to_string();
+    sold.vendor = Some(crate::Vendor {
+        manufacturer: "Acme".to_string(),
+        part_number: "AV-54".to_string(),
+        price_usd: Some(39.5),
+        fits: vec!["54 mm".to_string()],
+        ..crate::Vendor::default()
+    });
+    let (back, meta, _) = AssemblyDef::from_file(&sold.to_bytes()).unwrap();
+    assert_eq!(back, sold);
+    assert_eq!((meta.id.as_str(), meta.description.as_str()), (sold.identity.as_str(), "A 54 mm av-bay"));
+    assert_eq!(meta.vendor, sold.vendor);
+    // Opened as a document and back, the publisher and description stay.
+    let editor = sold.to_rocket();
+    assert_eq!(editor.info.vendor, sold.vendor);
+    assert_eq!(AssemblyDef::from_rocket(sold.identity.clone(), sold.version, &sold.name, &editor).unwrap(), sold);
 }
 
 #[test]

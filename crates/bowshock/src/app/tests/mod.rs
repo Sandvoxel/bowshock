@@ -8,6 +8,7 @@ mod commands;
 mod edit;
 mod placing;
 mod pods;
+mod recovery;
 mod preview;
 mod view;
 

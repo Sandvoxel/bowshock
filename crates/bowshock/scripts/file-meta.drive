@@ -1,0 +1,11 @@
+# File metadata: the Rocket inspector's Description and Tags fields (nothing selected shows the Rocket inspector).
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/file-meta.drive /tmp/file-meta
+viewport 1280x800
+scale 1
+screenshot 0-before.png
+click "What it is"
+type "Level 1 cert flight"
+screenshot 1-description.png
+click "Comma-separated"
+type "level 1, cert, hpr"
+screenshot 2-tags.png

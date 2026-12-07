@@ -4,6 +4,7 @@
 //! config picker, so they are not repeated here; only a stage that has no joint between its motors keeps a note with the fix.
 
 use bowshock_model::{Rocket, StageIssue};
+use super::{parse_list, PublisherField};
 use iced::widget::{column, container, text, text_input};
 use iced::{Element, Fill, Widget};
 
@@ -33,6 +34,57 @@ fn name_field<'a>(placeholder: &'static str, value: &'a str, on_input: fn(String
     text_input(placeholder, value).on_input(on_input).size(TEXT_BODY).padding([CONTROL_H / 2.0 - 10.0, SPACE_2]).style(ruled).boxed()
 }
 
+/// The text a parsed field shows: what the user last typed while it still parses to the stored value, else the stored value's own
+/// rendering (so typing `a, ` keeps its comma and an undo still refreshes the field).
+fn shown(state: &State, key: &'static str, stored: String, same: impl Fn(&str) -> bool) -> String {
+    match state.drafts.get(key) {
+        Some(draft) if same(draft) => draft.clone(),
+        _ => stored,
+    }
+}
+
+fn list_field<'a>(state: &'a State, key: &'static str, placeholder: &'static str, stored: &[String], on_input: impl Fn(String) -> Message + 'a) -> Element<'a, Message> {
+    let value = shown(state, key, stored.join(", "), |d| parse_list(d) == stored);
+    text_input(placeholder, value).on_input(on_input).size(TEXT_BODY).padding([CONTROL_H / 2.0 - 10.0, SPACE_2]).style(ruled).boxed()
+}
+
+/// The Publisher rows of an assembly: who sells it, for how much, under what terms, what it fits.
+fn publisher_rows<'a>(rocket: &Rocket, state: &'a State) -> Vec<Element<'a, Message>> {
+    let vendor = rocket.info.vendor.clone().unwrap_or_default();
+    let plain = |label: &'static str, field: PublisherField, placeholder: &'static str, stored: &str| -> Element<'a, Message> {
+        let value = shown(state, field.draft_key(), stored.to_string(), |d| d == stored);
+        let input = text_input(placeholder, value)
+            .on_input(move |s| Message::Publisher(field, s))
+            .size(TEXT_BODY)
+            .padding([CONTROL_H / 2.0 - 10.0, SPACE_2])
+            .style(ruled);
+        labeled(label, input.boxed())
+    };
+    let price = vendor.price_usd.map(|p| p.to_string()).unwrap_or_default();
+    let price_value = shown(state, PublisherField::Price.draft_key(), price.clone(), |d| {
+        let d = d.trim();
+        if d.is_empty() { price.is_empty() } else { d.parse::<f64>().is_ok_and(|v| v.to_string() == price) }
+    });
+    let price_input = text_input("USD", price_value)
+        .on_input(|s| Message::Publisher(PublisherField::Price, s))
+        .size(TEXT_BODY)
+        .padding([CONTROL_H / 2.0 - 10.0, SPACE_2])
+        .style(ruled);
+    vec![
+        plain("Manufacturer", PublisherField::Manufacturer, "Who makes it", &vendor.manufacturer),
+        plain("Part number", PublisherField::PartNumber, "Their part number", &vendor.part_number),
+        plain("Link", PublisherField::Url, "Where to buy it", &vendor.url),
+        labeled("Price (USD)", price_input.boxed()),
+        plain("Licence", PublisherField::Licence, "Terms of sharing", &vendor.licence),
+        labeled(
+            "Fits",
+            list_field(state, PublisherField::Fits.draft_key(), "Sizes or kits, comma-separated", &vendor.fits, |s| {
+                Message::Publisher(PublisherField::Fits, s)
+            }),
+        ),
+    ]
+}
+
 /// The note, and the fix, of a stage with no joint between its two motors (nothing for a healthy rocket).
 fn joint_notes<'a>(rocket: &Rocket, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let units = ctx.units;
@@ -58,11 +110,17 @@ pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Mess
 
     let name = labeled("Name", name_field("Untitled rocket", &rocket.name, Message::RocketName));
     let designer = labeled("Designer", name_field("Who built it", &rocket.designer, Message::RocketDesigner));
+    let description = labeled("Description", name_field("What it is", &rocket.info.description, Message::RocketDescription));
+    let tags = labeled("Tags", list_field(state, "rocket:tags", "Comma-separated", &rocket.info.tags, Message::RocketTags));
     let padded = |rows: Vec<Element<'a, Message>>| container(column(rows).spacing(SPACE_2)).padding([SPACE_3, SPACE_3]).width(Fill).boxed();
 
     // Nothing built yet: the two fields that are about the person, not the rocket.
     if rocket.ids().is_empty() {
-        return (title, vec![padded(vec![name, designer])]);
+        let mut rows = vec![name, designer, description, tags];
+        if ctx.assembly_doc.is_some() {
+            rows.extend(publisher_rows(rocket, state));
+        }
+        return (title, vec![padded(rows)]);
     }
 
     let reference = rocket.reference_diameter().unwrap_or(0.0);
@@ -71,6 +129,8 @@ pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Mess
     let identity = vec![
         name,
         designer,
+        description,
+        tags,
         form.fixed("Reference \u{00D8}", reference, Quantity::Length),
         form.fixed("Length", rocket.length(), Quantity::Length),
         text_row("Parts", format!("{}", rocket.ids().len())),
@@ -88,10 +148,15 @@ pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Mess
     ];
     let limits_summary = format!("{:.2} \u{00B7} {:.2} \u{00B7} {:.2} cal", bands.marginal, bands.stable, bands.over);
 
-    let sections = vec![
+    let mut sections = vec![
         Section::new("rocket", "Rocket", identity_summary, move || identity),
         Section::new("limits", "Stability limits", limits_summary, move || limit_rows),
     ];
+    if ctx.assembly_doc.is_some() {
+        let rows = publisher_rows(rocket, state);
+        let summary = rocket.info.vendor.as_ref().map(|v| v.manufacturer.clone()).unwrap_or_default();
+        sections.insert(1, Section::new("publisher", "Publisher", summary, move || rows));
+    }
     let mut out = Vec::new();
     let notes = joint_notes(rocket, ctx);
     if !notes.is_empty() {

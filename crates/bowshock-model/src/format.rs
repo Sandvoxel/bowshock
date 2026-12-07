@@ -1,62 +1,103 @@
-//! The `.bowshock` file: a [`Rocket`] in a small binary container.
+//! The `.bowshock` file: a [`Rocket`] in a small binary container. A standalone assembly (`.bowasm`, [`crate::AssemblyDef`]) uses
+//! the same container with its own magic.
 //!
-//! # Layout
+//! # Layout (format 2)
 //!
-//! | bytes | content |
-//! |-------|---------|
-//! | 0..8  | the magic `BOWSHOCK` |
-//! | 8..10 | the format version, `u16` little-endian ([`FORMAT_VERSION`]) |
-//! | 10..  | the document: the [`Rocket`] serialised as CBOR (RFC 8949), then compressed as a raw deflate stream |
+//! All numbers little-endian.
 //!
-//! Loading refuses a file with another magic or an unknown version, a damaged stream, and documents whose ids, parents or
-//! ordering are inconsistent, so a loaded rocket always obeys the rules the editing API keeps. There is no reader for any
-//! earlier text format.
+//! | bytes  | content |
+//! |--------|---------|
+//! | 0..8   | the magic `BOWSHOCK` (an assembly: `BOWSHASM`) |
+//! | 8..10  | major version (`u16`) of the writer's format ([`FORMAT`]) |
+//! | 10..12 | minor version (`u16`) |
+//! | 12..16 | the version a reader needs at least to read this file: major, minor (`u16`, `u16`, [`Rocket::requires`]) |
+//! | 16..20 | length of the metadata (`u32`) |
+//! | 20..24 | length of the thumbnail (`u32`, 0 = none) |
+//! | 24..   | the metadata ([`Meta`]) as CBOR, uncompressed; then the thumbnail PNG; then the body: CBOR deflated |
+//!
+//! The metadata and the thumbnail sit at fixed, cheap-to-find offsets so a file browser can show them without inflating the
+//! document ([`peek`]). The body is the CBOR map `{"rocket": <Rocket>, "materials": [<MaterialCopy>…]}` (an assembly:
+//! `"assembly"` instead of `"rocket"`): every material the document uses travels with it, so a reader whose table lacks a key
+//! still has its properties (the reader's own table wins for keys it knows). Motor curves and chosen catalogue products travel
+//! inside the rocket ([`Rocket::carried`]).
+//!
+//! Loading refuses a file with another magic, a file that requires a newer reader ([`FormatError::NeedsNewer`]), a damaged
+//! stream, and documents whose ids, parents or ordering are inconsistent, so a loaded rocket always obeys the rules the editing
+//! API keeps.
 //!
 //! # Versions
 //!
-//! * **1** (current): the first release of the format. The nose cone's `tip_radius` (the spherical tip, 0 and left out when
-//!   pointed) was added to it without a new version, as the rules below allow.
-//!   The assembly definitions and their instances (`assemblies`, `instances`, and the editor's `stand_in` flag, see
-//!   [`crate::AssemblyDef`]) were added the same way: a document without assemblies writes none of the three keys. A standalone
-//!   assembly file is its own container of this family: the magic `BOWSHASM`, a `u16` version
-//!   ([`ASSEMBLY_FORMAT_VERSION`](crate::ASSEMBLY_FORMAT_VERSION)), then the definition as deflated CBOR.
-//!   The centering ring and the bulkhead became one `Bulkhead` kind, and an avionics bay's ends took the shared `Disc` settings, with no new
-//!   version and no conversion: a document written before that does not load. The bundled examples and fixtures were rewritten.
+//! * **1**: `magic`, a `u16` 1, then the rocket (or assembly definition) as deflated CBOR, no metadata. Still read
+//!   ([`read_container`] treats it as a body with default metadata); `tests/data/v1_example.bowshock` is its golden file.
+//! * **2.0** (current): the layout above.
 //!
 //! # Changing the format
 //!
 //! Saved files outlive the build that wrote them, so every change keeps them loading:
 //!
-//! * **Adding a field** needs no new version: give it `#[serde(default)]` (and `skip_serializing_if` when the default should stay
-//!   out of the file) so older files read as before. Do not add `deny_unknown_fields` to a document type.
-//! * **Renaming, removing, retyping or restructuring** a field or enum variant breaks the stored shape. Bump [`FORMAT_VERSION`]
-//!   (it is the header's `u16`), keep reading the old shape by migrating it in [`Rocket::from_bytes`] (decode the old version
-//!   into a `ciborium::Value`, rewrite it, then deserialise), and add a golden file for the new version under `tests/data/`.
-//! * `tests/data/v1_example.bowshock` is the committed version-1 golden file; a test in this module loads it, so an accidental
-//!   break of the shape fails the build.
+//! * **Major** = breaking: renaming, removing, retyping or restructuring a field or enum variant. Bump the major, keep reading
+//!   older majors by migrating them forward in [`Rocket::from_file`] (decode into a `ciborium::Value`, rewrite, deserialise), and
+//!   add one golden file per major under `tests/data/`.
+//! * **Minor** = additive: a new field with `#[serde(default)]` (and `skip_serializing_if` when the default should stay out of the
+//!   file). A newer-minor file loads in an older app and the fields it does not know are dropped (serde ignores them; never add
+//!   `deny_unknown_fields` to a document type). When an older 2.x reader would *misread* a document using the addition (a new
+//!   enum variant, a field that changes a computed result), [`Rocket::requires`] raises the file's `requires` to that minor, only
+//!   for documents that use it, so other documents keep opening in older apps.
+//! * Never change a built-in material's properties once released (saved files rely on them): add a new key instead.
 
 use std::collections::HashSet;
 use std::fmt;
 use std::io::{Read, Write};
 
+use ciborium::Value;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::config::Configuration;
 use crate::geometry::{PartKind, MAX_COUNT};
+use crate::material::{collect_used, register_carried, MaterialCopy};
+use crate::meta::{DocInfo, Meta, SaveInfo};
 use crate::rocket::Rocket;
 use crate::PartId;
 
-/// The version [`Rocket::to_bytes`] writes and [`Rocket::from_bytes`] reads.
-pub const FORMAT_VERSION: u32 = 1;
+/// A file format version: `major` changes break older readers, `minor` changes are additive (see the module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct FormatVersion {
+    /// Breaking revision.
+    pub major: u16,
+    /// Additive revision.
+    pub minor: u16,
+}
+
+impl fmt::Display for FormatVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.major, self.minor)
+    }
+}
+
+/// The version this build writes, and the newest it reads.
+pub const FORMAT: FormatVersion = FormatVersion { major: 2, minor: 0 };
+
+/// What every document of format 2 needs at least (raised per document by features that need a newer reader).
+const FORMAT_BASE: FormatVersion = FormatVersion { major: 2, minor: 0 };
+
+/// The legacy single-version format.
+const LEGACY: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 /// The first eight bytes of every `.bowshock` file.
 pub const MAGIC: &[u8; 8] = b"BOWSHOCK";
 
-/// Bytes before the compressed document: the magic and the `u16` version.
-const HEADER_LEN: usize = MAGIC.len() + 2;
+/// Bytes before the metadata.
+const HEADER_LEN: usize = 24;
+
+/// The largest metadata block a load accepts.
+const MAX_META_BYTES: u32 = 1 << 20;
+
+/// The largest thumbnail a load accepts.
+const MAX_THUMBNAIL_BYTES: u32 = 4 << 20;
 
 /// The largest document a load will inflate (a guard against a decompression bomb, far above any real document).
 const MAX_DOCUMENT_BYTES: u64 = 1 << 30;
@@ -66,8 +107,14 @@ const MAX_DOCUMENT_BYTES: u64 = 1 << 30;
 pub enum FormatError {
     /// The bytes do not start with the Bowshock magic (or are too short to).
     NotBowshock,
-    /// A Bowshock file of a version this build does not read.
-    UnsupportedVersion(u32),
+    /// The file needs a newer reader than this build: the format it requires, and the app version that wrote it (empty if
+    /// unknown).
+    NeedsNewer {
+        /// The least format version that reads the file.
+        requires: FormatVersion,
+        /// [`Meta::written_with`].
+        written_with: String,
+    },
     /// The compressed stream or the CBOR inside it is damaged, or is not the shape of a rocket document.
     Corrupt(String),
     /// Well-formed but inconsistent, with what is wrong.
@@ -78,9 +125,10 @@ impl fmt::Display for FormatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FormatError::NotBowshock => write!(f, "Not a Bowshock document"),
-            FormatError::UnsupportedVersion(v) => {
-                write!(f, "Not a Bowshock document this build can read (format version {v}; this build reads version {FORMAT_VERSION})")
+            FormatError::NeedsNewer { requires, written_with } if !written_with.is_empty() => {
+                write!(f, "Made with Bowshock {written_with} (file format {requires}); update Bowshock to open it")
             }
+            FormatError::NeedsNewer { requires, .. } => write!(f, "Needs a newer Bowshock (file format {requires})"),
             FormatError::Corrupt(why) => write!(f, "damaged Bowshock document: {why}"),
             FormatError::Invalid(why) => write!(f, "inconsistent rocket document: {why}"),
         }
@@ -89,66 +137,234 @@ impl fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-/// Header, then `value` as deflated CBOR.
-pub(crate) fn pack<T: Serialize>(value: &T) -> Vec<u8> {
-    pack_as(MAGIC, FORMAT_VERSION, value)
+/// A read container: its versions, metadata, thumbnail and the inflated body CBOR.
+#[derive(Clone, Debug)]
+pub struct Container {
+    /// The version that wrote it.
+    pub version: FormatVersion,
+    /// The least version that reads it.
+    pub requires: FormatVersion,
+    /// Its metadata (default for a version-1 file).
+    pub meta: Meta,
+    /// Its PNG thumbnail.
+    pub thumbnail: Option<Vec<u8>>,
+    /// The body, inflated CBOR.
+    pub body: Vec<u8>,
 }
 
-/// Like [`pack`] for another container of the same family (the assembly file): its own magic and version.
-pub(crate) fn pack_as<T: Serialize>(magic: &[u8; 8], version: u32, value: &T) -> Vec<u8> {
+/// `value` as CBOR.
+pub(crate) fn to_cbor<T: Serialize + ?Sized>(value: &T) -> Vec<u8> {
     let mut cbor = Vec::new();
     // Every value is a plain number, string or enum and the sink is a Vec; serialising cannot fail.
-    ciborium::into_writer(value, &mut cbor).expect("rocket documents always serialise");
-    let mut out = Vec::with_capacity(HEADER_LEN + cbor.len() / 4);
+    ciborium::into_writer(value, &mut cbor).expect("documents always serialise");
+    cbor
+}
+
+/// A container of the format-2 family (see the module docs): `magic`, version [`FORMAT`], `requires`, `meta`, the optional PNG
+/// `thumbnail`, then `body_cbor` deflated.
+pub fn write_container(magic: &[u8; 8], requires: FormatVersion, meta: &Meta, thumbnail: Option<&[u8]>, body_cbor: &[u8]) -> Vec<u8> {
+    write_raw(magic, FORMAT, requires, &to_cbor(meta), thumbnail, body_cbor)
+}
+
+fn write_raw(magic: &[u8; 8], version: FormatVersion, requires: FormatVersion, meta: &[u8], thumbnail: Option<&[u8]>, body_cbor: &[u8]) -> Vec<u8> {
+    let thumbnail = thumbnail.unwrap_or_default();
+    let mut out = Vec::with_capacity(HEADER_LEN + meta.len() + thumbnail.len() + body_cbor.len() / 4);
     out.extend_from_slice(magic);
-    out.extend_from_slice(&(version as u16).to_le_bytes());
+    for n in [version.major, version.minor, requires.major, requires.minor] {
+        out.extend_from_slice(&n.to_le_bytes());
+    }
+    out.extend_from_slice(&(meta.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(thumbnail.len() as u32).to_le_bytes());
+    out.extend_from_slice(meta);
+    out.extend_from_slice(thumbnail);
     let mut deflate = DeflateEncoder::new(out, Compression::best());
-    deflate.write_all(&cbor).expect("writing to a Vec cannot fail");
+    deflate.write_all(body_cbor).expect("writing to a Vec cannot fail");
     deflate.finish().expect("writing to a Vec cannot fail")
 }
 
-/// Checks the header and returns the inflated CBOR that follows it.
-fn unpack(bytes: &[u8]) -> Result<Vec<u8>, FormatError> {
-    unpack_as(bytes, MAGIC, FORMAT_VERSION)
+/// A header read without the body: versions, metadata, thumbnail and the still-compressed body.
+struct Header<'a> {
+    version: FormatVersion,
+    requires: FormatVersion,
+    meta: Meta,
+    thumbnail: Option<Vec<u8>>,
+    body: &'a [u8],
 }
 
-/// Like [`unpack`] for a container with another `magic` whose newest version is `current`.
-pub(crate) fn unpack_as(bytes: &[u8], magic: &[u8; 8], current: u32) -> Result<Vec<u8>, FormatError> {
-    if bytes.len() < HEADER_LEN || &bytes[..magic.len()] != magic {
+fn read_header<'a>(bytes: &'a [u8], magic: &[u8; 8]) -> Result<Header<'a>, FormatError> {
+    if bytes.len() < 10 || &bytes[..8] != magic {
         return Err(FormatError::NotBowshock);
     }
-    let version = u32::from(u16::from_le_bytes([bytes[magic.len()], bytes[magic.len() + 1]]));
-    if version == 0 || version > current {
-        return Err(FormatError::UnsupportedVersion(version));
+    let u16_at = |i: usize| u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+    let u32_at = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    let major = u16_at(8);
+    if major == 1 {
+        return Ok(Header { version: LEGACY, requires: LEGACY, meta: Meta::default(), thumbnail: None, body: &bytes[10..] });
     }
-    let mut cbor = Vec::new();
-    let mut inflate = DeflateDecoder::new(&bytes[HEADER_LEN..]).take(MAX_DOCUMENT_BYTES + 1);
-    inflate.read_to_end(&mut cbor).map_err(|e| FormatError::Corrupt(e.to_string()))?;
-    if cbor.len() as u64 > MAX_DOCUMENT_BYTES {
+    let corrupt = |why: &str| Err(FormatError::Corrupt(why.to_string()));
+    if major == 0 {
+        return corrupt("format version 0");
+    }
+    if bytes.len() < HEADER_LEN {
+        return corrupt("the header is cut short");
+    }
+    let version = FormatVersion { major, minor: u16_at(10) };
+    let requires = FormatVersion { major: u16_at(12), minor: u16_at(14) };
+    let (meta_len, thumb_len) = (u32_at(16), u32_at(20));
+    if meta_len > MAX_META_BYTES {
+        return corrupt("the metadata is implausibly large");
+    }
+    if thumb_len > MAX_THUMBNAIL_BYTES {
+        return corrupt("the thumbnail is implausibly large");
+    }
+    let meta_end = HEADER_LEN + meta_len as usize;
+    let thumb_end = meta_end + thumb_len as usize;
+    if thumb_end > bytes.len() {
+        return corrupt("the metadata or thumbnail runs past the end of the file");
+    }
+    let meta: Meta = ciborium::from_reader(&bytes[HEADER_LEN..meta_end]).map_err(|e| FormatError::Corrupt(format!("metadata: {e}")))?;
+    let thumbnail = (thumb_len > 0).then(|| bytes[meta_end..thumb_end].to_vec());
+    Ok(Header { version, requires, meta, thumbnail, body: &bytes[thumb_end..] })
+}
+
+/// Reads a container with `magic` (format 2, or a legacy version-1 file) and inflates its body.
+///
+/// # Errors
+/// [`FormatError::NotBowshock`] for another magic, [`FormatError::Corrupt`] for a damaged header, metadata or stream,
+/// [`FormatError::NeedsNewer`] for a file that requires a newer reader.
+pub fn read_container(bytes: &[u8], magic: &[u8; 8]) -> Result<Container, FormatError> {
+    let h = read_header(bytes, magic)?;
+    if h.requires > FORMAT {
+        return Err(FormatError::NeedsNewer { requires: h.requires, written_with: h.meta.written_with });
+    }
+    let mut body = Vec::new();
+    let mut inflate = DeflateDecoder::new(h.body).take(MAX_DOCUMENT_BYTES + 1);
+    inflate.read_to_end(&mut body).map_err(|e| FormatError::Corrupt(e.to_string()))?;
+    if body.len() as u64 > MAX_DOCUMENT_BYTES {
         return Err(FormatError::Corrupt("the document is implausibly large".to_string()));
     }
-    Ok(cbor)
+    Ok(Container { version: h.version, requires: h.requires, meta: h.meta, thumbnail: h.thumbnail, body })
+}
+
+/// What a file says about itself, read without inflating the document ([`peek`]).
+#[derive(Clone, Debug)]
+pub struct Peek {
+    /// An assembly file (`.bowasm`) rather than a rocket.
+    pub assembly: bool,
+    /// The version that wrote it.
+    pub version: FormatVersion,
+    /// The least version that reads it.
+    pub requires: FormatVersion,
+    /// Its metadata.
+    pub meta: Meta,
+    /// Its PNG thumbnail.
+    pub thumbnail: Option<Vec<u8>>,
+}
+
+/// The metadata and thumbnail of a rocket or assembly file, without reading the document (for file browsers and thumbnailers).
+/// A file that requires a newer reader is peeked all the same.
+///
+/// # Errors
+/// [`FormatError::NotBowshock`] for neither magic, [`FormatError::Corrupt`] for a damaged header or metadata.
+pub fn peek(bytes: &[u8]) -> Result<Peek, FormatError> {
+    let assembly = bytes.starts_with(crate::ASSEMBLY_MAGIC);
+    let h = read_header(bytes, if assembly { crate::ASSEMBLY_MAGIC } else { MAGIC })?;
+    Ok(Peek { assembly, version: h.version, requires: h.requires, meta: h.meta, thumbnail: h.thumbnail })
+}
+
+/// The body map `{key: value, "materials": [...]}` of `value`, with a copy of every material it uses.
+pub(crate) fn body_with_materials<T: Serialize>(key: &str, value: &T) -> Vec<u8> {
+    let (value, materials) = collect_used(|| Value::serialized(value).expect("documents always serialise"));
+    let materials = Value::serialized(&materials).expect("materials always serialise");
+    to_cbor(&Value::Map(vec![(Value::Text(key.to_string()), value), (Value::Text("materials".to_string()), materials)]))
+}
+
+/// Reads a body: a version-1 body is `T` itself; a format-2 body is the map of [`body_with_materials`], whose carried materials
+/// are registered before `T` is read.
+pub(crate) fn read_body<T: DeserializeOwned>(c: &Container, key: &str) -> Result<T, FormatError> {
+    let corrupt = |e: &dyn fmt::Display| FormatError::Corrupt(e.to_string());
+    if c.version.major == 1 {
+        return ciborium::from_reader(c.body.as_slice()).map_err(|e| corrupt(&e));
+    }
+    let body: Value = ciborium::from_reader(c.body.as_slice()).map_err(|e| corrupt(&e))?;
+    let Value::Map(entries) = body else {
+        return Err(FormatError::Corrupt("the body is not a map".to_string()));
+    };
+    let get = |k: &str| entries.iter().find(|(name, _)| name.as_text() == Some(k)).map(|(_, v)| v);
+    if let Some(materials) = get("materials") {
+        let materials: Vec<MaterialCopy> = materials.deserialized().map_err(|e| corrupt(&e))?;
+        materials.iter().for_each(register_carried);
+    }
+    get(key).ok_or_else(|| FormatError::Corrupt(format!("the body has no `{key}`")))?.deserialized().map_err(|e| corrupt(&e))
+}
+
+/// A rocket file, opened ([`Rocket::from_file`]).
+#[derive(Clone, Debug)]
+pub struct Opened {
+    /// The document (its [`Rocket::info`] filled from the metadata).
+    pub rocket: Rocket,
+    /// The file's metadata.
+    pub meta: Meta,
+    /// The version that wrote it (newer than [`FORMAT`] for a file from a newer app whose additions this build dropped).
+    pub version: FormatVersion,
+    /// Its PNG thumbnail.
+    pub thumbnail: Option<Vec<u8>>,
 }
 
 impl Rocket {
-    /// The document as a `.bowshock` file (see the module docs for the layout). A plugged motor's infinite delay is stored as
-    /// the CBOR float it is.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        pack(self)
+    /// The least format version that reads this document.
+    ///
+    /// Each feature an older 2.x reader would misread (a new enum variant, a field that changes a computed result) raises the
+    /// result to the minor that introduced it, only when this document uses it; fields older readers can skip don't.
+    pub fn requires(&self) -> FormatVersion {
+        FORMAT_BASE
     }
 
-    /// Loads a document written by [`to_bytes`](Self::to_bytes) and checks it: unique ids, parents that exist, one nose cone at
-    /// the fore end only, symmetry counts in range. Next-id counters are repaired if behind, configuration lists are made
-    /// non-empty with a valid active entry, and motors for mounts that do not exist are dropped.
+    /// The document as a `.bowshock` file (see the module docs for the layout), with what `save` adds to its metadata. A plugged
+    /// motor's infinite delay is stored as the CBOR float it is.
+    pub fn to_file(&self, save: &SaveInfo) -> Vec<u8> {
+        let meta = Meta {
+            written_with: save.app_version.to_string(),
+            modified: save.now.to_string(),
+            id: self.info.id.clone(),
+            created: self.info.created.clone(),
+            created_with: self.info.created_with.clone(),
+            name: self.name.clone(),
+            designer: self.designer.clone(),
+            description: self.info.description.clone(),
+            tags: self.info.tags.clone(),
+            summary: save.summary.clone(),
+            vendor: self.info.vendor.clone(),
+        };
+        write_container(MAGIC, self.requires(), &meta, save.thumbnail, &body_with_materials("rocket", self))
+    }
+
+    /// [`to_file`](Self::to_file) with no app version, time, summary or thumbnail: the bytes depend only on the document.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_file(&SaveInfo::anonymous())
+    }
+
+    /// Loads a document written by [`to_file`](Self::to_file) (or a version-1 file) and checks it: unique ids, parents that
+    /// exist, one nose cone at the fore end only, symmetry counts in range. Next-id counters are repaired if behind,
+    /// configuration lists are made non-empty with a valid active entry, and motors for mounts that do not exist are dropped.
     ///
     /// # Errors
-    /// [`FormatError::NotBowshock`] for anything without the magic (including plain JSON), [`FormatError::UnsupportedVersion`],
+    /// [`FormatError::NotBowshock`] for anything without the magic (including plain JSON), [`FormatError::NeedsNewer`],
     /// [`FormatError::Corrupt`] for a damaged file and [`FormatError::Invalid`] for an inconsistent document.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Rocket, FormatError> {
-        let cbor = unpack(bytes)?;
-        let mut rocket: Rocket = ciborium::from_reader(cbor.as_slice()).map_err(|e| FormatError::Corrupt(e.to_string()))?;
+    pub fn from_file(bytes: &[u8]) -> Result<Opened, FormatError> {
+        let c = read_container(bytes, MAGIC)?;
+        let mut rocket: Rocket = read_body(&c, "rocket")?;
+        rocket.info = DocInfo::from_meta(&c.meta);
         rocket.repair_and_check().map_err(FormatError::Invalid)?;
-        Ok(rocket)
+        Ok(Opened { rocket, meta: c.meta, version: c.version, thumbnail: c.thumbnail })
+    }
+
+    /// The document of [`from_file`](Self::from_file).
+    ///
+    /// # Errors
+    /// As [`from_file`](Self::from_file).
+    pub fn from_bytes(bytes: &[u8]) -> Result<Rocket, FormatError> {
+        Self::from_file(bytes).map(|o| o.rocket)
     }
 
     fn repair_and_check(&mut self) -> Result<(), String> {
@@ -247,7 +463,18 @@ pub(crate) fn to_value(rocket: &Rocket) -> ciborium::Value {
 /// Loads a (possibly edited) value tree as if it were a file.
 #[cfg(test)]
 pub(crate) fn from_value(value: &ciborium::Value) -> Result<Rocket, FormatError> {
-    Rocket::from_bytes(&pack(value))
+    let body = Value::Map(vec![(Value::Text("rocket".to_string()), value.clone())]);
+    Rocket::from_bytes(&write_container(MAGIC, FORMAT, &Meta::default(), None, &to_cbor(&body)))
+}
+
+/// `value` in a version-1 container (`magic`, `u16` 1, deflated CBOR), as the first release wrote it.
+#[cfg(test)]
+pub(crate) fn legacy_v1<T: Serialize>(magic: &[u8; 8], value: &T) -> Vec<u8> {
+    let mut out = magic.to_vec();
+    out.extend_from_slice(&1u16.to_le_bytes());
+    let mut deflate = DeflateEncoder::new(out, Compression::best());
+    deflate.write_all(&to_cbor(value)).unwrap();
+    deflate.finish().unwrap()
 }
 
 /// The map entry `key` of a CBOR map value, for tests that edit a document value.
@@ -267,17 +494,152 @@ mod tests {
 
     /// A version-1 file as it was first written (`tests/data/v1_example.bowshock`, the app's `hpr_l1_cert` example). It must
     /// load for as long as this build reads version 1: if this fails, a change broke existing files. Never regenerate it to make
-    /// a failure go away; change the format by bumping [`FORMAT_VERSION`] with a migration (see the module docs) and add a new
-    /// golden file for the new version beside this one.
+    /// a failure go away; change the format with a new major and a migration (see the module docs) and add a new golden file
+    /// for the new version beside this one.
     #[test]
     fn the_version_1_golden_file_still_loads() {
         const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
         assert_eq!(&GOLDEN[..8], MAGIC);
         assert_eq!(u16::from_le_bytes([GOLDEN[8], GOLDEN[9]]), 1);
-        let r = Rocket::from_bytes(GOLDEN).expect("the golden version-1 file loads");
+        let opened = Rocket::from_file(GOLDEN).expect("the golden version-1 file loads");
+        assert_eq!(opened.version, FormatVersion { major: 1, minor: 0 });
+        assert_eq!(opened.meta, Meta::default());
+        let r = opened.rocket;
         assert_eq!(r.parts().len(), 3);
         assert_eq!(r.flights().len(), 4);
         assert_eq!(Rocket::from_bytes(&r.to_bytes()).unwrap(), r);
+    }
+
+    /// The format 2.0 golden file (the version-1 golden written again by 2.0) loads as the same rocket. Same rules as the
+    /// version-1 golden file: never regenerate it to make a failure go away.
+    #[test]
+    fn the_version_2_0_golden_file_loads_as_the_version_1_rocket() {
+        const V1: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
+        const V2: &[u8] = include_bytes!("../tests/data/v2_0_example.bowshock");
+        let opened = Rocket::from_file(V2).expect("the golden 2.0 file loads");
+        assert_eq!(opened.version, FormatVersion { major: 2, minor: 0 });
+        assert_eq!(opened.rocket, Rocket::from_bytes(V1).unwrap());
+    }
+
+    /// Writes `tests/data/v2_0_example.bowshock` once (`cargo test -p bowshock-model -- --ignored write_v2_golden`).
+    #[test]
+    #[ignore = "writes the committed golden file"]
+    fn write_v2_golden() {
+        let r = Rocket::from_bytes(include_bytes!("../tests/data/v1_example.bowshock")).unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v2_0_example.bowshock"), r.to_bytes()).unwrap();
+    }
+
+    fn header(version: FormatVersion, requires: FormatVersion, meta: &[u8], thumbnail: Option<&[u8]>, body: &[u8]) -> Vec<u8> {
+        write_raw(MAGIC, version, requires, meta, thumbnail, body)
+    }
+
+    #[test]
+    fn a_file_that_requires_a_newer_reader_is_refused_with_who_wrote_it() {
+        let meta = Meta { written_with: "2.7.1".to_string(), ..Meta::default() };
+        let body = to_cbor(&Value::Map(Vec::new()));
+        let bytes = header(FormatVersion { major: 2, minor: 1 }, FormatVersion { major: 2, minor: 1 }, &to_cbor(&meta), None, &body);
+        let e = Rocket::from_bytes(&bytes).unwrap_err();
+        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 2, minor: 1 }));
+        assert!(e.to_string().contains("2.7.1"), "{e}");
+        assert!(e.to_string().contains("2.1"), "{e}");
+        let anonymous = header(FormatVersion { major: 3, minor: 0 }, FormatVersion { major: 3, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
+        assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 3.0)");
+        // Peeking still works on it.
+        assert_eq!(peek(&bytes).unwrap().meta.written_with, "2.7.1");
+    }
+
+    /// A file from a newer minor that this build can read: unknown metadata and document keys are dropped, the rest loads.
+    #[test]
+    fn a_newer_minor_file_loads_and_drops_what_it_does_not_know() {
+        let r = full_rocket();
+        let mut meta = Value::serialized(&Meta { name: r.name.clone(), id: "abc".to_string(), ..Meta::default() }).unwrap();
+        meta.as_map_mut().unwrap().push((Value::Text("from_the_future".to_string()), Value::Bool(true)));
+        let mut rocket = to_value(&r);
+        rocket.as_map_mut().unwrap().push((Value::Text("hologram".to_string()), Value::Integer(7.into())));
+        let body = Value::Map(vec![(Value::Text("rocket".to_string()), rocket), (Value::Text("materials".to_string()), Value::Array(Vec::new()))]);
+        let bytes = header(FormatVersion { major: 2, minor: 9 }, FORMAT, &to_cbor(&meta), None, &to_cbor(&body));
+        let opened = Rocket::from_file(&bytes).unwrap();
+        assert_eq!(opened.version, FormatVersion { major: 2, minor: 9 });
+        assert_eq!(opened.rocket.info.id, "abc");
+        let mut expected = r;
+        expected.info.id = "abc".to_string();
+        assert_eq!(opened.rocket, expected);
+    }
+
+    #[test]
+    fn peek_reads_metadata_and_thumbnail_without_the_body() {
+        let meta = Meta { name: "Peeked".to_string(), tags: vec!["l1".to_string()], ..Meta::default() };
+        let png = [0x89, b'P', b'N', b'G', 1, 2, 3];
+        let bytes = header(FORMAT, FORMAT, &to_cbor(&meta), Some(&png), &[0xff; 40]);
+        let p = peek(&bytes).unwrap();
+        assert!(!p.assembly);
+        assert_eq!((p.version, p.requires), (FORMAT, FORMAT));
+        assert_eq!(p.meta, meta);
+        assert_eq!(p.thumbnail.as_deref(), Some(&png[..]));
+        assert!(matches!(Rocket::from_file(&bytes), Err(FormatError::Corrupt(_))));
+        // The saved metadata and thumbnail sit where the header says.
+        let mut r = full_rocket();
+        r.info.description = "A test".to_string();
+        let saved = r.to_file(&SaveInfo { app_version: "9.9.9", now: "2026-01-02T03:04:05Z", summary: None, thumbnail: Some(&png) });
+        let p = peek(&saved).unwrap();
+        assert_eq!((p.meta.written_with.as_str(), p.meta.modified.as_str()), ("9.9.9", "2026-01-02T03:04:05Z"));
+        assert_eq!((p.meta.name.as_str(), p.meta.description.as_str()), ("Test rocket", "A test"));
+        assert_eq!(p.thumbnail.as_deref(), Some(&png[..]));
+        let back = Rocket::from_file(&saved).unwrap();
+        assert_eq!(back.rocket, r);
+        assert_eq!(back.thumbnail.as_deref(), Some(&png[..]));
+    }
+
+    #[test]
+    fn a_material_the_reader_does_not_know_loads_with_its_carried_properties() {
+        let r = full_rocket();
+        let upper = r.parts()[1].id;
+        let mut rocket = to_value(&r);
+        let text = cbor_text(&r);
+        assert!(text.contains("fiberglass"));
+        // Rename the material in the document to a key this build does not know and carry its copy.
+        fn rename(v: &mut Value) {
+            match v {
+                Value::Text(t) if t == "fiberglass" => *t = "unobtainium_test".to_string(),
+                Value::Array(a) => a.iter_mut().for_each(rename),
+                Value::Map(m) => m.iter_mut().for_each(|(_, v)| rename(v)),
+                _ => {}
+            }
+        }
+        rename(&mut rocket);
+        let copy = MaterialCopy { key: "unobtainium_test".to_string(), name: "Unobtainium".to_string(), density: 1234.5, ..MaterialCopy::from(MaterialId::FIBERGLASS.material()) };
+        // A carried copy of a key this build knows, with another density, is ignored.
+        let fake = MaterialCopy { density: 1.0, ..MaterialCopy::from(MaterialId::CARDBOARD.material()) };
+        let materials = Value::serialized(&vec![copy, fake]).unwrap();
+        let body = Value::Map(vec![(Value::Text("rocket".to_string()), rocket), (Value::Text("materials".to_string()), materials)]);
+        let back = Rocket::from_bytes(&write_container(MAGIC, FORMAT, &Meta::default(), None, &to_cbor(&body))).unwrap();
+        let m = back.part(upper).unwrap().material;
+        assert_eq!(m.key(), "unobtainium_test");
+        assert_eq!((m.density(), m.name()), (1234.5, "Unobtainium"));
+        assert_eq!(MaterialId::CARDBOARD.density(), 680.0);
+        // Written again, the carried material travels on.
+        assert!(Rocket::from_bytes(&back.to_bytes()).unwrap().part(upper).unwrap().material == m);
+        assert!(!crate::materials().iter().any(|x| x.id == m), "the pickers offer built-in materials only");
+    }
+
+    #[test]
+    fn the_materials_a_document_uses_travel_with_it() {
+        let r = full_rocket();
+        let c = read_container(&r.to_bytes(), MAGIC).unwrap();
+        let Value::Map(entries) = ciborium::from_reader::<Value, _>(c.body.as_slice()).unwrap() else { panic!("a map") };
+        let materials: Vec<MaterialCopy> = entries.iter().find(|(k, _)| k.as_text() == Some("materials")).unwrap().1.deserialized().unwrap();
+        let keys: Vec<&str> = materials.iter().map(|m| m.key.as_str()).collect();
+        for key in ["fiberglass", "kevlar_line", "brass"] {
+            assert!(keys.contains(&key), "{key} in {keys:?}");
+        }
+        assert!(!keys.contains(&"lead"));
+    }
+
+    #[test]
+    fn the_same_rocket_writes_the_same_bytes() {
+        let r = full_rocket();
+        assert_eq!(r.to_bytes(), r.to_bytes());
+        assert_eq!(r.to_bytes(), r.clone().to_bytes());
     }
 
     /// Each fin section, the hexagonal one with its wedge length, survives a save and a load.
@@ -387,7 +749,8 @@ mod tests {
         let r = full_rocket();
         let bytes = r.to_bytes();
         assert_eq!(&bytes[..8], MAGIC);
-        assert_eq!(u16::from_le_bytes([bytes[8], bytes[9]]) as u32, FORMAT_VERSION);
+        assert_eq!((u16::from_le_bytes([bytes[8], bytes[9]]), u16::from_le_bytes([bytes[10], bytes[11]])), (FORMAT.major, FORMAT.minor));
+        assert_eq!((u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]])), (2, 0), "requires 2.0");
         let back = Rocket::from_bytes(&bytes).unwrap();
         assert_eq!(back, r);
         assert_eq!(back.active_configuration().name, "Light");
@@ -423,7 +786,7 @@ mod tests {
     fn the_file_is_compressed_binary_not_text() {
         let bytes = full_rocket().to_bytes();
         assert!(std::str::from_utf8(&bytes).is_err() || !bytes.contains(&b'{'));
-        let cbor = unpack(&bytes).unwrap();
+        let cbor = read_container(&bytes, MAGIC).unwrap().body;
         assert!(bytes.len() < cbor.len(), "deflate shrinks the document ({} < {})", bytes.len(), cbor.len());
     }
 
@@ -437,19 +800,26 @@ mod tests {
         wrong_magic[0] = b'X';
         assert!(matches!(Rocket::from_bytes(&wrong_magic), Err(FormatError::NotBowshock)));
         assert_eq!(FormatError::NotBowshock.to_string(), "Not a Bowshock document");
-        // Unknown versions.
-        for version in [0u16, FORMAT_VERSION as u16 + 1] {
-            let mut bytes = good.clone();
-            bytes[8..10].copy_from_slice(&version.to_le_bytes());
-            assert!(matches!(Rocket::from_bytes(&bytes), Err(FormatError::UnsupportedVersion(v)) if v == u32::from(version)));
-        }
+        // Version 0, and a file that requires a newer reader.
+        let mut zero = good.clone();
+        zero[8..10].copy_from_slice(&0u16.to_le_bytes());
+        assert!(matches!(Rocket::from_bytes(&zero), Err(FormatError::Corrupt(_))));
+        let mut newer = good.clone();
+        newer[14..16].copy_from_slice(&(FORMAT.minor + 1).to_le_bytes());
+        assert!(matches!(Rocket::from_bytes(&newer), Err(FormatError::NeedsNewer { .. })));
         // Right header, damaged body: truncated, garbage, valid deflate of non-CBOR, valid CBOR of the wrong shape.
         assert!(matches!(Rocket::from_bytes(&good[..good.len() / 2]), Err(FormatError::Corrupt(_))));
-        let mut garbage = good[..10].to_vec();
+        let meta_end = HEADER_LEN + u32::from_le_bytes([good[16], good[17], good[18], good[19]]) as usize;
+        let mut garbage = good[..meta_end].to_vec();
         garbage.extend_from_slice(&[0xff; 64]);
         assert!(matches!(Rocket::from_bytes(&garbage), Err(FormatError::Corrupt(_))));
-        assert!(matches!(Rocket::from_bytes(&pack(&"just a string")), Err(FormatError::Corrupt(_))));
-        assert!(matches!(Rocket::from_bytes(&good[..10]), Err(FormatError::Corrupt(_))));
+        let mut lengths = good.clone();
+        lengths[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(Rocket::from_bytes(&lengths), Err(FormatError::Corrupt(_))));
+        assert!(matches!(Rocket::from_bytes(&good[..20]), Err(FormatError::Corrupt(_))));
+        let string = write_container(MAGIC, FORMAT, &Meta::default(), None, &to_cbor("just a string"));
+        assert!(matches!(Rocket::from_bytes(&string), Err(FormatError::Corrupt(_))));
+        assert!(matches!(Rocket::from_bytes(&good[..meta_end]), Err(FormatError::Corrupt(_))));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! The assemblies library: a folder on this computer, one `.bowasm` file per assembly (`AssemblyDef::to_bytes`), named
+//! The assemblies library: a folder on this computer, one `.bowasm` file per assembly ([`file_bytes`]), named
 //! `<slug-of-name>-<first 8 hex digits of the identity>.bowasm`.
 //!
 //! The file name is only a convention for people looking at the folder; the identity inside the file is the truth. A scan reads
@@ -14,7 +14,15 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use bowshock_model::{AssemblyDef, AssemblyId};
+use bowshock_model::{AssemblyDef, AssemblyId, SaveInfo};
+
+/// `def` as the app writes an assembly file: with this app's version, the time and a thumbnail of the assembly.
+pub fn file_bytes(def: &AssemblyDef) -> Vec<u8> {
+    let (width, height) = crate::thumbnail::SIZE;
+    let png = crate::thumbnail::render(&def.to_rocket(), width, height);
+    let now = bowshock_motors::now_utc();
+    def.to_file(&SaveInfo { app_version: env!("CARGO_PKG_VERSION"), now: &now, summary: None, thumbnail: Some(&png) })
+}
 
 /// File extension of an assembly (no dot).
 pub const EXTENSION: &str = "bowasm";
@@ -111,7 +119,7 @@ impl Library {
     pub fn save(&mut self, def: &AssemblyDef) -> Result<PathBuf, String> {
         let dir = self.dir.clone().ok_or_else(|| "there is no library folder on this computer".to_string())?;
         let path = dir.join(file_name(def));
-        write_atomic(&path, &def.to_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
+        write_atomic(&path, &file_bytes(def)).map_err(|e| format!("{}: {e}", path.display()))?;
         // The file of an earlier name of this assembly (and any other copy of the identity) goes: one file per assembly.
         for old in self.files_of(&def.identity).into_iter().filter(|p| *p != path) {
             let _ = std::fs::remove_file(old);

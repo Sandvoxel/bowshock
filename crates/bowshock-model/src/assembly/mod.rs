@@ -67,7 +67,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::format::{pack_as, unpack_as, FormatError};
+use crate::format::{body_with_materials, read_body, read_container, write_container, FormatError, FormatVersion};
+use crate::meta::{Meta, SaveInfo, Vendor};
 use crate::rocket::{InsertError, InternalError, RadialError};
 use crate::PartId;
 
@@ -77,12 +78,9 @@ pub use ops::{Fit, InstanceUpdate, Placed, Placement};
 /// Identifies one use of an assembly in a document. Drawn from the part id space (never equal to a part id).
 pub type InstanceId = u64;
 
-/// The first eight bytes of a standalone assembly file ([`AssemblyDef::to_bytes`]).
+/// The first eight bytes of a standalone assembly file ([`AssemblyDef::to_file`]). Its version is the shared
+/// [`FORMAT`](crate::FORMAT) and the layout that of [`crate::format`].
 pub const ASSEMBLY_MAGIC: &[u8; 8] = b"BOWSHASM";
-
-/// The version [`AssemblyDef::to_bytes`] writes and [`AssemblyDef::from_bytes`] reads. The layout rules of [`crate::format`]
-/// apply (a new field with a serde default needs no bump).
-pub const ASSEMBLY_FORMAT_VERSION: u32 = 1;
 
 /// The permanent identity of an assembly: 128 random bits as 32 lower-case hex digits. Every copy of the definition (in a
 /// document, in the library, in another document) carries it, so versions of one assembly can be told from different ones.
@@ -161,6 +159,12 @@ pub struct AssemblyDef {
     pub name: String,
     /// What the assembly is made of.
     pub fragment: Fragment,
+    /// Who publishes it, for an assembly sold as a part (an av-bay kit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor: Option<Vendor>,
+    /// What it is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 impl AssemblyDef {
@@ -169,22 +173,51 @@ impl AssemblyDef {
         self.fragment.kind()
     }
 
-    /// The definition as a standalone file: the magic `BOWSHASM`, a `u16` version, then the definition as deflated CBOR (the
-    /// container of [`crate::format`]); one file per assembly in the library.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        pack_as(ASSEMBLY_MAGIC, ASSEMBLY_FORMAT_VERSION, self)
+    /// The least format version that reads this definition (the rule of [`Rocket::requires`](crate::Rocket::requires)).
+    pub fn requires(&self) -> FormatVersion {
+        FormatVersion { major: 2, minor: 0 }
     }
 
-    /// Loads a definition written by [`to_bytes`](Self::to_bytes) and checks it ([`Fragment::check`]).
+    /// The definition as a standalone file (the container of [`crate::format`] with the magic `BOWSHASM`; the body is
+    /// `{"assembly": <AssemblyDef>, "materials": [...]}`); one file per assembly in the library.
+    pub fn to_file(&self, save: &SaveInfo) -> Vec<u8> {
+        let meta = Meta {
+            written_with: save.app_version.to_string(),
+            modified: save.now.to_string(),
+            id: self.identity.as_str().to_string(),
+            name: self.name.clone(),
+            description: self.description.clone(),
+            summary: save.summary.clone(),
+            vendor: self.vendor.clone(),
+            ..Meta::default()
+        };
+        write_container(ASSEMBLY_MAGIC, self.requires(), &meta, save.thumbnail, &body_with_materials("assembly", self))
+    }
+
+    /// [`to_file`](Self::to_file) with no app version, time, summary or thumbnail.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_file(&SaveInfo::anonymous())
+    }
+
+    /// Loads a definition written by [`to_file`](Self::to_file) (or a version-1 assembly file) and checks it
+    /// ([`Fragment::check`]); with the file's metadata and the version that wrote it.
     ///
     /// # Errors
-    /// [`FormatError::NotBowshock`] for anything without the assembly magic, [`FormatError::UnsupportedVersion`],
+    /// [`FormatError::NotBowshock`] for anything without the assembly magic, [`FormatError::NeedsNewer`],
     /// [`FormatError::Corrupt`] for a damaged file and [`FormatError::Invalid`] for an inconsistent definition.
-    pub fn from_bytes(bytes: &[u8]) -> Result<AssemblyDef, FormatError> {
-        let cbor = unpack_as(bytes, ASSEMBLY_MAGIC, ASSEMBLY_FORMAT_VERSION)?;
-        let def: AssemblyDef = ciborium::from_reader(cbor.as_slice()).map_err(|e| FormatError::Corrupt(e.to_string()))?;
+    pub fn from_file(bytes: &[u8]) -> Result<(AssemblyDef, Meta, FormatVersion), FormatError> {
+        let c = read_container(bytes, ASSEMBLY_MAGIC)?;
+        let def: AssemblyDef = read_body(&c, "assembly")?;
         def.fragment.check().map_err(|e| FormatError::Invalid(e.to_string()))?;
-        Ok(def)
+        Ok((def, c.meta, c.version))
+    }
+
+    /// The definition of [`from_file`](Self::from_file).
+    ///
+    /// # Errors
+    /// As [`from_file`](Self::from_file).
+    pub fn from_bytes(bytes: &[u8]) -> Result<AssemblyDef, FormatError> {
+        Self::from_file(bytes).map(|(def, ..)| def)
     }
 }
 

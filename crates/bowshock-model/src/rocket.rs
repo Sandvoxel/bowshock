@@ -159,6 +159,14 @@ pub struct Rocket {
     /// part of the assembly, stripped again by [`AssemblyDef::from_rocket`](crate::AssemblyDef::from_rocket).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) stand_in: Option<PartId>,
+    /// Copies of the motor curves and catalogue products the document uses (see [`crate::Carried`]): not design, never part of
+    /// the rocket's equality. Not written while empty.
+    #[serde(default, skip_serializing_if = "crate::carried::Carried::is_empty")]
+    pub(crate) carried: crate::carried::Carried,
+    /// The document's id, dates, description, tags and publisher. Travels in the file's metadata, not in the rocket's CBOR
+    /// (see [`crate::format`]).
+    #[serde(skip)]
+    pub info: crate::meta::DocInfo,
 }
 
 impl Default for Rocket {
@@ -186,6 +194,8 @@ impl Default for Rocket {
             assemblies: Vec::new(),
             instances: Vec::new(),
             stand_in: None,
+            carried: crate::carried::Carried::default(),
+            info: crate::meta::DocInfo::default(),
         }
     }
 }

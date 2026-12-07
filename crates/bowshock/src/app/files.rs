@@ -2,8 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use bowshock_app_core::document::DocError;
+use bowshock_app_core::flight::carried_for_save;
+use bowshock_app_core::{history, recovery, thumbnail};
 use bowshock_model::ork::OrkImport;
-use bowshock_model::{FlightMotor, MotorRef, Rocket};
+use bowshock_model::{FlightMotor, MotorRef, Rocket, SaveInfo, Summary};
 use bowshock_motors::{same_motor_name, Motor};
 use bowshock_sim::from_model::{find_motor, motor_ref};
 use iced::Task;
@@ -38,7 +41,10 @@ pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
         Pending::Example => example(ctx),
         Pending::Import => return pick_import(),
         Pending::Recent(path) => open(ctx, &path),
-        Pending::Exit => return iced::exit(),
+        Pending::Exit => {
+            ctx.recovery.shutdown();
+            return iced::exit();
+        }
     }
     Task::none()
 }
@@ -92,8 +98,13 @@ pub(super) fn example(ctx: &mut BuildCtx<'_>) {
 /// Opens the file at `path`, reporting failure in the status strip. An OpenRocket `.ork` is imported as a new untitled document
 /// (see `bowshock_model::ork`); the status strip says how many things could not be carried over.
 pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
-    if path.extension().is_some_and(|x| x.eq_ignore_ascii_case(library::EXTENSION)) {
+    let has_extension = |ext: &str| path.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext));
+    if has_extension(library::EXTENSION) {
         open_assembly(ctx, path);
+        return;
+    }
+    if has_extension(recovery::EXTENSION) {
+        restore(ctx, path);
         return;
     }
     if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("ork")) {
@@ -120,15 +131,50 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
         }
         return;
     }
-    let db = ctx.core.physics.motors();
-    match ctx.core.doc.load(path, |rocket| plug_delayless_motors(rocket, db)) {
+    let mut notices = Vec::new();
+    let physics = &mut ctx.core.physics;
+    let loaded = ctx.core.doc.load(path, |rocket| {
+        notices = physics.adopt_motor_copies(rocket);
+        plug_delayless_motors(rocket, physics.motors());
+    });
+    match loaded {
         Ok(()) => {
             ctx.loaded();
             ctx.drag.reload();
             ctx.fetch_wanted = true;
             ctx.recent.push(path);
+            if let Some(dir) = ctx.env.history_dir.clone() {
+                history::apply_saved(&mut ctx.doc, &dir);
+            }
+            for notice in notices {
+                ctx.notify(notice);
+            }
+            if let Some(v) = ctx.doc.newer_format() {
+                ctx.notify(format!(
+                    "Made with a newer Bowshock (file format {v}). Save will ask for a new file so the original keeps what this version doesn't know."
+                ));
+            }
         }
         Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
+    }
+}
+
+/// Restores the crash recovery file at `path` into this window (see `bowshock_app_core::recovery`): the document comes back
+/// unsaved, with its undo history.
+pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) {
+    match recovery::restore(path) {
+        Ok((doc, assembly, title)) => {
+            ctx.doc = doc;
+            ctx.loaded();
+            ctx.drag.reload();
+            if assembly.is_some() {
+                ctx.mode = Mode::Build;
+            }
+            ctx.assembly_doc = assembly;
+            ctx.fetch_wanted = true;
+            ctx.notify(format!("Recovered unsaved changes to {title}"));
+        }
+        Err(e) => ctx.notify(format!("Could not recover {}: {e}", path.display())),
     }
 }
 
@@ -230,15 +276,28 @@ fn carry_ids(rocket: &mut Rocket, motors: &[MotorRef]) {
 }
 
 /// Opens the assembly file at `path` as a document of its own (`AssemblyDef::to_rocket`): Save writes the next version back to it.
+/// An assembly from elsewhere (a manufacturer's download) that the library lacks, or has at an older version, is added to the
+/// library first and edited there.
 fn open_assembly(ctx: &mut BuildCtx<'_>, path: &Path) {
     let def = std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| bowshock_model::AssemblyDef::from_bytes(&bytes).map_err(|e| e.to_string()));
     match def {
         Ok(def) => {
+            let mut path = path.to_path_buf();
+            let outside = ctx.library.dir().is_some_and(|dir| !path.starts_with(dir));
+            if outside && ctx.library.get(&def.identity).is_none_or(|e| e.def.version < def.version) {
+                match ctx.library.save(&def) {
+                    Ok(saved) => {
+                        ctx.notify(format!("Added {} to your library", def.name));
+                        path = saved;
+                    }
+                    Err(e) => ctx.notify(format!("Could not add {} to your library: {e}", def.name)),
+                }
+            }
             ctx.doc.replace(def.to_rocket(), None);
             ctx.loaded();
             ctx.drag.reload();
             ctx.mode = Mode::Build;
-            ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: def.version, path: path.to_path_buf() });
+            ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: def.version, path });
         }
         Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
     }
@@ -266,7 +325,7 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
     let written = if in_library {
         ctx.library.save(&def)
     } else {
-        library::write_atomic(&open.path, &def.to_bytes()).map(|()| open.path.clone()).map_err(|e| e.to_string())
+        library::write_atomic(&open.path, &library::file_bytes(&def)).map(|()| open.path.clone()).map_err(|e| e.to_string())
     };
     match written {
         Ok(path) => {
@@ -304,16 +363,51 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
     }
 }
 
-/// Saves to the document's path, or asks for one.
+/// What a save adds to the file: the time, a summary of the design and a thumbnail.
+fn save_info(ctx: &Ctx) -> (String, Option<Summary>, Vec<u8>) {
+    let rocket = ctx.doc.rocket();
+    let balance = ctx.physics.balance();
+    let motors = rocket.active_configuration().motors.iter().filter_map(|s| s.motor.as_ref()).map(|m| m.designation.clone()).collect();
+    let summary = Summary {
+        length: rocket.length(),
+        diameter: rocket.reference_diameter().unwrap_or(0.0),
+        mass: balance.map(|b| b.mass),
+        margin_cal: balance.map(|b| b.margin_cal),
+        motors,
+    };
+    let (width, height) = thumbnail::SIZE;
+    (bowshock_motors::now_utc(), Some(summary), thumbnail::render(rocket, width, height))
+}
+
+/// Writes the document to `path` (its own path when `None`) with the copies of the motors and products it uses, then keeps its
+/// undo history on this computer.
+fn write_document(ctx: &mut Ctx, path: Option<&Path>) -> Result<(), DocError> {
+    #[cfg_attr(not(feature = "parts"), allow(unused_mut))]
+    let mut carried = carried_for_save(ctx.doc.rocket(), ctx.physics.motors());
+    #[cfg(feature = "parts")]
+    bowshock_parts::carry_products(ctx.doc.rocket(), &mut carried);
+    ctx.doc.set_carried(carried);
+    let (now, summary, png) = save_info(ctx);
+    let save = SaveInfo { app_version: env!("CARGO_PKG_VERSION"), now: &now, summary, thumbnail: Some(&png) };
+    match path {
+        Some(path) => ctx.doc.save_as(path, &save)?,
+        None => ctx.doc.save(&save)?,
+    }
+    ctx.recovery.save_history(&ctx.doc);
+    Ok(())
+}
+
+/// Saves to the document's path, or asks for one. A document from a newer Bowshock is not written over: Save asks for a new
+/// file, so the original keeps what this version dropped.
 pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
     if ctx.assembly_doc.is_some() {
         save_assembly(ctx);
         return Task::none();
     }
-    if ctx.doc.path().is_none() {
+    if ctx.doc.path().is_none() || ctx.doc.newer_format().is_some() {
         return pick_save(ctx);
     }
-    match ctx.doc.save() {
+    match write_document(ctx, None) {
         Ok(()) => ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title())),
         Err(e) => ctx.notify(format!("Could not save: {e}")),
     }
@@ -322,7 +416,7 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
 
 /// Saves to `path` and makes it the document's path.
 pub(super) fn save_to(ctx: &mut Ctx, path: &Path) {
-    match ctx.doc.save_as(path) {
+    match write_document(ctx, Some(path)) {
         Ok(()) => {
             ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title()));
             ctx.recent.push(path);
@@ -343,7 +437,12 @@ const IMPORTED: &str = " (imported)";
 pub(super) fn pick_open() -> Task<Message> {
     dialogs::pick_file(
         "Open rocket",
-        &[("Bowshock or OpenRocket", &[EXTENSION, "ork"]), ("Bowshock document", &[EXTENSION]), ("OpenRocket design", &["ork"])],
+        &[
+            ("Bowshock, assembly or OpenRocket", &[EXTENSION, library::EXTENSION, "ork"]),
+            ("Bowshock document", &[EXTENSION]),
+            ("Bowshock assembly", &[library::EXTENSION]),
+            ("OpenRocket design", &["ork"]),
+        ],
         Message::OpenPath,
     )
 }
@@ -569,6 +668,31 @@ mod tests {
         assert!(slot(a).is_infinite(), "no delays listed: the 0 s was the old picker's, so plugged");
         assert_eq!(slot(b), 0.0, "a motor that lists delays keeps its 0 s");
         assert!(!ctx.doc.is_dirty());
+    }
+
+    /// A file carries the motors it flies: opened where the motor database lacks one, the carried copy flies.
+    #[test]
+    fn a_file_flies_the_motor_it_carries_when_the_database_lacks_it() {
+        let mut rocket = build_example();
+        let mut motor = MotorDb::bundled().find("H128W").unwrap().clone();
+        motor.designation = "Z128Q".to_string();
+        motor.manufacturer = "Nowhere Motors".to_string();
+        motor.id = "eng:carried-only-test".to_string();
+        let reference = from_model::motor_ref(&motor);
+        let config = rocket.active_config_id();
+        let mount = rocket.motor_mounts()[0].id;
+        rocket.set_motor(config, mount, Some(reference.clone())).unwrap();
+        rocket.set_carried(bowshock_model::Carried { motors: vec![from_model::motor_copy(&motor)], products: Vec::new() });
+        let path = std::env::temp_dir().join(format!("bowshock-carried-{}.bowshock", std::process::id()));
+        std::fs::write(&path, rocket.to_bytes()).unwrap();
+        let mut ctx = Ctx::new();
+        assert!(find_motor(ctx.physics.motors(), &reference).is_none(), "the database does not have it");
+        open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &path);
+        std::fs::remove_file(&path).ok();
+        assert_eq!(ctx.doc.rocket().active_configuration().slot(mount).unwrap().motor.as_ref(), Some(&reference));
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+        assert!(!ctx.physics.warnings().iter().any(|w| w.message.contains("not in the motor database")), "{:?}", ctx.physics.warnings());
+        assert!(super::super::motor_fetch::missing(ctx.doc.rocket(), ctx.physics.motors()).is_empty());
     }
 
     /// Keeps `assets/examples/hpr_l1_cert.bowshock` in step with [`build_example`] and the model's save format. Regenerate it

@@ -10,6 +10,7 @@ use crate::document::{AssemblyDoc, Document};
 use crate::overlay::{ImportDialog, PartMenuOpen, ScaleDialog};
 use crate::physics::Physics;
 use crate::recent::Recent;
+use crate::recovery::Recovery;
 use crate::{env, library, live, refs, selection_set, symmetry, user_sites};
 use bowshock_ui::tokens::{self, Tokens};
 use bowshock_ui::units::UnitSystem;
@@ -175,6 +176,8 @@ pub struct Ctx {
     pub import: Option<ImportDialog>,
     /// The document is an assembly opened for editing (see [`AssemblyDoc`]).
     pub assembly_doc: Option<AssemblyDoc>,
+    /// The crash-recovery file of the open document and the local undo history of saved ones (see [`crate::recovery`]).
+    pub recovery: Recovery,
     /// One member of an assembly instance opened on its own (a double click, a row of the assembly panel): selected alone, shown
     /// read-only.
     pub(super) peek: Option<PartId>,
@@ -197,6 +200,7 @@ impl Ctx {
     pub fn with_env(env: env::Env) -> Self {
         let library = library::Library::at(env.assemblies_dir.clone());
         let user_sites = user_sites::UserSites::at(env.sites_file.clone());
+        let recovery = Recovery::new(env.recovery_dir.clone(), env.history_dir.clone());
         Ctx {
             doc: Document::default(),
             selection: Selection::None,
@@ -246,6 +250,7 @@ impl Ctx {
             user_sites,
             import: None,
             assembly_doc: None,
+            recovery,
             peek: None,
         }
     }

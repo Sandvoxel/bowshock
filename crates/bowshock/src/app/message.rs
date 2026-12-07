@@ -84,6 +84,8 @@ pub enum Message {
     ImportOrk,
     /// File > a recent file.
     OpenRecent(PathBuf),
+    /// A file dropped on the window: opened like a recent file (a rocket, an assembly, an OpenRocket design).
+    OpenDropped(PathBuf),
     /// The "Save changes?" modal's *Save* (Enter): save, then run the held command.
     UnsavedSave,
     /// The modal's *Don't save*: run the held command and lose the changes.

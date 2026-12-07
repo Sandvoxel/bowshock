@@ -2,7 +2,7 @@
 //! simulation input built from it and the document ([`prepare`], [`prepare_rocket`]). The Simulate screen, Analyze's optimiser,
 //! the configuration picker and the print report all fly specs, so they live with the document and not with a screen.
 
-use bowshock_model::{AirStart, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel};
+use bowshock_model::{AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel};
 use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
 use bowshock_sim::DragTable;
@@ -225,6 +225,29 @@ pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
     Ok((input, delay))
 }
 
+/// What `rocket` carries in its file (see [`Rocket::carried`]) as it should be saved now: the copy of every motor it names (from
+/// `db` when the database has it, else the copy it already carried), and the carried products its sourcing still chooses.
+pub fn carried_for_save(rocket: &Rocket, db: &bowshock_motors::MotorDb) -> Carried {
+    let mut motors: Vec<MotorCopy> = Vec::new();
+    for reference in rocket.motor_refs() {
+        if motors.iter().any(|m| m.id == reference.id) {
+            continue;
+        }
+        let copy = from_model::find_motor(db, reference)
+            .map(from_model::motor_copy)
+            .or_else(|| rocket.carried().motors.iter().find(|m| m.id == reference.id).cloned());
+        motors.extend(copy);
+    }
+    let products = rocket
+        .carried()
+        .products
+        .iter()
+        .filter(|p| rocket.sourcing().values().any(|c| c.product.as_deref() == Some(p.id.as_str())))
+        .cloned()
+        .collect();
+    Carried { motors, products }
+}
+
 /// The simulation input of `spec` flown by `rocket` with `motors` (no CFD tables: those live with the session), and the ejection
 /// delay it flies: the flight's motor and delay swapped into `rocket`. What [`prepare`] builds on, and what a worker thread
 /// that has no [`Ctx`] calls.
@@ -305,5 +328,26 @@ mod tests {
         assert!((launch.angle_from_vertical - 5f64.to_radians()).abs() < 1e-12);
         assert_eq!(launch.direction, launch.wind_from);
         assert_eq!((launch.site_altitude, launch.ground_temperature, launch.wind_speed), (120.0, 288.15, 2.2));
+    }
+
+    #[test]
+    fn carried_for_save_copies_db_motors_and_keeps_carried_ones() {
+        let mut rocket = Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let db = bowshock_motors::MotorDb::bundled();
+        let carried = carried_for_save(&rocket, &db);
+        assert!(!carried.motors.is_empty());
+        assert!(carried.motors.iter().all(|c| db.get(&c.id).is_some()));
+
+        // A motor the database lacks keeps the copy the rocket already carries.
+        let mount = rocket.motor_mounts()[0].id;
+        let mut ghost = db.get(&carried.motors[0].id).unwrap().clone();
+        ghost.id = "eng:ghost".into();
+        ghost.designation = "GHOST1".into();
+        rocket.set_motor(rocket.active_config_id(), mount, Some(from_model::motor_ref(&ghost))).unwrap();
+        let mut had = carried.clone();
+        had.motors = vec![from_model::motor_copy(&ghost)];
+        rocket.set_carried(had);
+        let saved = carried_for_save(&rocket, &db);
+        assert!(saved.motors.iter().any(|c| c.id == "eng:ghost" && c.designation == "GHOST1"));
     }
 }
