@@ -816,7 +816,7 @@ fn a_definition_round_trips_as_a_standalone_file() {
         assert!(matches!(AssemblyDef::from_bytes(&Rocket::default().to_bytes()), Err(FormatError::NotBowshock)));
         // Files that need a newer reader, damage and inconsistency are refused.
         let mut newer = bytes.clone();
-        newer[12..16].copy_from_slice(&[2, 0, 1, 0]);
+        newer[12..16].copy_from_slice(&[1, 0, 1, 1]);
         assert!(matches!(AssemblyDef::from_bytes(&newer), Err(FormatError::NeedsNewer { .. })));
         assert!(matches!(AssemblyDef::from_bytes(&bytes[..bytes.len() / 2]), Err(FormatError::Corrupt(_))));
         let mut broken = def.clone();
@@ -835,16 +835,11 @@ fn a_definition_round_trips_as_a_standalone_file() {
 }
 
 #[test]
-fn a_version_1_assembly_file_loads_and_version_2_keeps_vendor_and_description() {
+fn an_assembly_file_keeps_vendor_and_description() {
     let rig = rig();
     let mut r = rig.r.clone();
     r.group(&[rig.bay], "Bay").unwrap();
     let def = r.assemblies()[0].clone();
-    let v1 = crate::format::legacy_v1(ASSEMBLY_MAGIC, &def);
-    let (back, meta, version) = AssemblyDef::from_file(&v1).unwrap();
-    assert_eq!(back, def);
-    assert_eq!((version.major, meta), (1, crate::Meta::default()));
-
     let mut sold = def.clone();
     sold.description = "A 54 mm av-bay".to_string();
     sold.vendor = Some(crate::Vendor {

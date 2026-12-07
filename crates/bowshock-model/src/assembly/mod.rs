@@ -175,7 +175,7 @@ impl AssemblyDef {
 
     /// The least format version that reads this definition (the rule of [`Rocket::requires`](crate::Rocket::requires)).
     pub fn requires(&self) -> FormatVersion {
-        FormatVersion { major: 2, minor: 0 }
+        crate::FORMAT
     }
 
     /// The definition as a standalone file (the container of [`crate::format`] with the magic `BOWSHASM`; the body is
@@ -199,7 +199,7 @@ impl AssemblyDef {
         self.to_file(&SaveInfo::anonymous())
     }
 
-    /// Loads a definition written by [`to_file`](Self::to_file) (or a version-1 assembly file) and checks it
+    /// Loads a definition written by [`to_file`](Self::to_file) and checks it
     /// ([`Fragment::check`]); with the file's metadata and the version that wrote it.
     ///
     /// # Errors

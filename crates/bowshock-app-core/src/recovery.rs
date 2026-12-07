@@ -707,7 +707,7 @@ mod tests {
         fs::write(dir.join("1-1.bowrec"), b"garbage").unwrap();
         fs::write(dir.join("1-2.bowrec"), b"BOWSHREC").unwrap();
         fs::write(dir.join("1-3.bowrec"), &bytes[..bytes.len() / 2]).unwrap();
-        // A file from a newer Bowshock (it requires file format 2.9).
+        // A file from a newer Bowshock (it requires file format 1.9).
         let mut newer = bytes.clone();
         newer[14..16].copy_from_slice(&9u16.to_le_bytes());
         let newer_file = dir.join("1-4.bowrec");
@@ -723,7 +723,7 @@ mod tests {
         assert!(restore(&dir.join("1-5.bowrec")).is_err());
         assert!(!dir.join("1-5.bowrec").exists());
         let why = restore(&newer_file).unwrap_err();
-        assert!(why.contains("2.9"), "{why}");
+        assert!(why.contains("1.9"), "{why}");
         assert!(newer_file.exists());
         assert!(restore(&dir.join("missing.bowrec")).is_err());
         let _ = fs::remove_dir_all(&dir);

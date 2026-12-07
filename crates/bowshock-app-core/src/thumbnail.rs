@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn example_rocket_renders() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../bowshock-model/tests/data/v1_example.bowshock")).expect("golden loads");
+        let rocket = Rocket::from_bytes(include_bytes!("../../bowshock-model/tests/data/v1_0_example.bowshock")).expect("golden loads");
         let (info, buf) = decode(&render(&rocket, SIZE.0, SIZE.1));
         assert_eq!((info.width, info.height), SIZE);
         assert_eq!(info.color_type, png::ColorType::Rgba);
