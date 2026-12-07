@@ -135,7 +135,11 @@ impl FlutterAnalysis {
         if t < first.t || t > last.t {
             return None;
         }
-        let i = p.partition_point(|q| q.t <= t).min(p.len() - 1).max(1);
+        // A trace of one point (a flight that ends where it starts) is that point.
+        if p.len() == 1 {
+            return Some((first.flutter_velocity, first.speed));
+        }
+        let i = p.partition_point(|q| q.t <= t).clamp(1, p.len() - 1);
         let (a, b) = (&p[i - 1], &p[i]);
         let f = if b.t > a.t { ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0) } else { 0.0 };
         Some((a.flutter_velocity + (b.flutter_velocity - a.flutter_velocity) * f, a.speed + (b.speed - a.speed) * f))
@@ -193,5 +197,22 @@ mod tests {
         assert!((vf - 67.92).abs() < 0.07, "{vf}");
         let trace = FlutterTrace::along(&[stock.fin], &Atmosphere::standard(), [(1.5, 136.0, 160.0)]).unwrap();
         assert!(trace.warnings(&[stock.fin]).is_empty() && trace.min_margin().is_finite());
+    }
+
+    /// A flight whose trace up to apogee is a single sample (it ends where it starts) reads that sample at its time, not past the
+    /// end of the trace.
+    #[test]
+    fn a_one_point_trace_reads_its_point() {
+        let motors = MotorDb::bundled();
+        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let input = from_model::sim_input(&rocket, &motors, Phase::Full, bowshock_sim::Launch::default()).unwrap();
+        let stocks = stocks(&rocket, &input.vehicle);
+        let fins: Vec<FlutterFin> = stocks.iter().map(|s| s.fin).collect();
+        let sample = (0.5, 3.0, 20.0);
+        let trace = FlutterTrace::along(&fins, &Atmosphere::standard(), [sample]).unwrap();
+        let point = trace.points[0];
+        let analysis = FlutterAnalysis { stocks, trace, samples: vec![sample], apogee: 3.0 };
+        assert_eq!(analysis.at_time(0.5), Some((point.flutter_velocity, point.speed)));
+        assert_eq!(analysis.at_time(0.6), None);
     }
 }
