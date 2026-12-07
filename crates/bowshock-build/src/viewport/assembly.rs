@@ -298,6 +298,11 @@ impl Overlay<'_> {
         if let Some(snap) = self.far_end(&nodes, at, size) {
             return Some((Choice::Node(snap), None));
         }
+        // The cursor itself past either end of the rocket, beside its axis: the part goes on that end, whatever joint its far end
+        // happens to reach (a long part held by its middle must not snap to a joint up the stack).
+        if let Some((snap, end)) = self.past_end(at, size) {
+            return Some((Choice::Node(snap), Some(end)));
+        }
         let ends = self.ends(at, size);
         let mut caught: Option<(Snap, Option<End>, f32)> = None;
         for &(end, point) in ends.iter().flatten() {
@@ -389,6 +394,42 @@ impl Overlay<'_> {
             }
         }
         best.map(|(snap, end, _)| (snap, end))
+    }
+
+    /// The core node at the end of the rocket the cursor is past (aft of the last node, or ahead of the first), when the cursor is
+    /// within [`VOID_PX`] of the axis line on screen and the part may stack there; with the end of the part that meets it.
+    fn past_end(&self, at: Point, size: Size) -> Option<(Snap, End)> {
+        let nodes: Vec<Node> = self.nodes(size).into_iter().filter(|n| matches!(n.snap, Snap::Core(_))).collect();
+        let parts = self.rocket.parts().len();
+        let (first, last) = (self.rocket.stations().first().copied()?, self.rocket.stations().last().copied()?);
+        let project = |station: f64| self.camera.project(Vec3::new(0.0, 0.0, station as f32), size);
+        let (fore, aft) = (project(first), project(last));
+        let axis = aft - fore;
+        let len = axis.x.hypot(axis.y);
+        if parts == 0 || len < 1.0 {
+            return None;
+        }
+        let dir = Vector::new(axis.x / len, axis.y / len);
+        let rel = at - fore;
+        if (rel.x * dir.y - rel.y * dir.x).abs() > VOID_PX {
+            return None;
+        }
+        let along_of = |p: Point| {
+            let r = p - fore;
+            r.x * dir.x + r.y * dir.y
+        };
+        let along = along_of(at);
+        // The end of the part that meets the rocket's end must not hang past it by more than the open space: it may reach up into the
+        // stack (a long part held by its middle), but a part held clear of the rocket does not snap.
+        let [(_, fore_end), (_, aft_end)] = self.ends(at, size)?;
+        let (index, end) = if along > len && along_of(fore_end) <= len + VOID_PX {
+            (parts, End::Fore)
+        } else if along < 0.0 && along_of(aft_end) >= -VOID_PX {
+            (0, End::Aft)
+        } else {
+            return None;
+        };
+        nodes.iter().any(|n| n.snap == Snap::Core(index)).then_some((Snap::Core(index), end))
     }
 
     /// Where the drag is snapped now.
@@ -750,6 +791,18 @@ mod tests {
     fn decide(rocket: &Rocket, drag: &Drag, at: Point) -> Option<(Choice, Option<End>)> {
         let overlay = Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
         overlay.decide(at, SIZE)
+    }
+
+    #[test]
+    fn a_long_part_held_past_the_aft_end_snaps_aft_not_to_a_joint_its_far_end_reaches() {
+        let (mut rocket, _) = rocket();
+        // A short switch band at the end: the joint ahead of it is 25.4 mm from the rocket's end.
+        rocket.insert(2, PartKind::BodyTube { length: 0.0254, diameter: 0.1 }).unwrap();
+        let drag = drag(PartKind::BodyTube { length: 0.6, diameter: 0.1 });
+        // Held by its middle with the cursor 75 mm past the end: its fore end reaches 225 mm up into the stack, nearer the joint
+        // than the end, but the part goes on the end the cursor is past.
+        let at = side().project(Vec3::new(0.0, 0.0, 0.8), SIZE);
+        assert_eq!(decide(&rocket, &drag, at), Some((Choice::Node(Snap::Core(3)), Some(End::Fore))));
     }
 
     #[test]
