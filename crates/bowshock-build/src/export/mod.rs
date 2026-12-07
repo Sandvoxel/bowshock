@@ -7,6 +7,7 @@
 //! `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog and saves there: headless `drive` runs cannot answer one.
 
 pub mod mesh_export;
+pub mod solid;
 pub(crate) mod zip;
 
 use crate::build::BuildCtx;
@@ -15,12 +16,12 @@ use std::path::PathBuf;
 use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Task, Widget};
 
+use crate::viewport;
 use bowshock_app_core::files_name::file_name;
 use bowshock_app_core::menu::ExportKind;
 use bowshock_app_core::{Action, Ctx, Mode};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
-use crate::viewport;
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::field::{checkbox, labeled};
 use bowshock_ui::widgets::modal::modal;
@@ -294,8 +295,11 @@ impl State {
     }
 
     fn image_body(&self) -> Element<'_, Message> {
-        let presets =
-            segmented_fill(&[(Size::Hd, "1920×1080"), (Size::Qhd, "2560×1440"), (Size::Uhd, "3840×2160"), (Size::Custom, "Custom")], self.highlighted(), Message::Size);
+        let presets = segmented_fill(
+            &[(Size::Hd, "1920×1080"), (Size::Qhd, "2560×1440"), (Size::Uhd, "3840×2160"), (Size::Custom, "Custom")],
+            self.highlighted(),
+            Message::Size,
+        );
         fn field(value: &str, on_input: fn(String) -> Message) -> Element<'_, Message> {
             text_input("", value).on_input(on_input).font(MONO).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input).width(Fill).boxed()
         }
@@ -307,9 +311,7 @@ impl State {
         }
         let transparent = checkbox("Transparent background", self.transparent, Message::Transparent);
         let note: Element<'_, Message> = match self.pixels() {
-            Ok(_) => self
-                .infos
-                .view("image_note", "Framed as the viewport shows the model now. The body only: no CG / CP markers or labels.", Message::Info),
+            Ok(_) => self.infos.view("image_note", "Framed as the viewport shows the model now. The body only: no CG / CP markers or labels.", Message::Info),
             Err(e) => text(e).size(TEXT_BODY).style(theme::muted).boxed(),
         };
         body.push(row![transparent, Space::new().width(Fill), note].spacing(SPACE_2).align_y(iced::Center).boxed()).boxed()

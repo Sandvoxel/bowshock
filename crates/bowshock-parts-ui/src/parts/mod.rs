@@ -21,11 +21,12 @@ mod flat;
 mod head;
 mod list;
 mod order;
+mod preview;
 pub mod profile;
 mod settings;
 mod tree;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -34,11 +35,13 @@ use std::sync::Arc;
 use iced::widget::{column, container, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Task, Widget};
 
+use bowshock_app_core::render::scene::Nav;
 use bowshock_app_core::{dialogs, env, worker, Action, Ctx, Selection};
-use bowshock_model::{bay_group_id, bay_group_of, bay_owner_of, PartId, Rocket};
+use bowshock_model::{bay_group_id, bay_group_of, bay_owner_of, Joint, PartId, Pieces, Rocket};
 use bowshock_parts::apply::apply;
 use bowshock_parts::fit::Filter;
 use bowshock_parts::inventory::Inventory;
+use bowshock_parts::outline;
 use bowshock_parts::plan::{self, Settings, Sources};
 use bowshock_parts::require::bay_of;
 use bowshock_parts::{carried_product, Catalog, CatalogPart, Method};
@@ -53,6 +56,9 @@ use bowshock_ui::widgets::spinner::spinner;
 use catalog::{active_catalog, Active};
 use derive::{choice_for, derive, effective_choices, numbers_of, Derived, Inputs, ListMode, Numbers};
 
+/// Height of the strip at the top, taller than the rocket drawing's while a part to print or cut is previewed there, px.
+const PREVIEW_H: f32 = 310.0;
+
 /// The files the catalog loader accepts.
 const CATALOG_FILES: &[(&str, &[&str])] = &[("Parts catalog", &["bin", "json"])];
 
@@ -65,8 +71,6 @@ pub enum MethodPick {
     Print,
     /// Manufactured: cut from sheet stock.
     Cut,
-    /// Sent out as DXF.
-    Dxf,
 }
 
 impl MethodPick {
@@ -75,7 +79,6 @@ impl MethodPick {
             MethodPick::Premade => Method::Buy,
             MethodPick::Print => Method::Print,
             MethodPick::Cut => Method::Cut,
-            MethodPick::Dxf => Method::SendOut,
         }
     }
 
@@ -84,9 +87,32 @@ impl MethodPick {
             Method::Buy => MethodPick::Premade,
             Method::Print => MethodPick::Print,
             Method::Cut => MethodPick::Cut,
-            Method::SendOut => MethodPick::Dxf,
         }
     }
+}
+
+/// A length a print option sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrintField {
+    /// The printed wall.
+    Wall,
+    /// The thickness of the ring or lip.
+    Ring,
+    /// The diameter of the eye-bolt hole.
+    Eyebolt,
+    /// The height of the print bed.
+    Bed,
+}
+
+/// An edit of the print options of a nose cone or transition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PrintEdit {
+    Pieces(Pieces),
+    Joint(Joint),
+    Solid(bool),
+    OpenTip(bool),
+    /// A length in metres, or `None` for its default (off, for the eye-bolt hole and the bed).
+    Set(PrintField, Option<f64>),
 }
 
 /// Which end of a chute's target band a field edits.
@@ -169,14 +195,22 @@ pub enum Message {
     ExportCsv,
     /// The CSV file dialog answered.
     CsvPath(Option<PathBuf>),
-    /// Export the DXF files (asks for the base name).
-    ExportDxf,
-    /// The DXF dialog answered.
-    DxfPath(Option<PathBuf>),
     /// The format of a 3D printed part's export.
     PrintFormat(export::PrintFormat),
     /// The format of a cut part's outline export.
     CutFormat(export::CutFormat),
+    /// The preview's view was steered (orbit, pan, zoom, fit).
+    PreviewNav(Nav),
+    /// Show the preview of a part to print cut open.
+    Cutaway(bool),
+    /// Frame the base of the part to print in the preview (its shoulder, ring or lip) instead of the whole.
+    CloseUp(bool),
+    /// Frame the open tip of the nose cone to print in the preview.
+    TipCloseUp(bool),
+    /// Edit a print option of a part.
+    PrintOption(PartId, PrintEdit),
+    /// The paper of a cut part's PDF.
+    Paper(outline::Paper),
     /// Export the selected 3D printed part (asks for the file).
     ExportPrint,
     /// The file dialog of a part's 3D export answered.
@@ -245,8 +279,6 @@ struct Key {
 /// A card over the screen.
 #[derive(Debug, Clone, PartialEq)]
 enum Modal {
-    /// What the cutting service would object to in the files just written.
-    Violations(Vec<String>),
     /// The stores and catalog settings.
     Stores,
 }
@@ -289,6 +321,21 @@ pub struct State {
     print_format: export::PrintFormat,
     /// The format the Export button of a cut part writes.
     cut_format: export::CutFormat,
+    /// The paper of a cut part's PDF.
+    paper: outline::Paper,
+    /// The preview of a part to print is cut open, and framed on its base.
+    cutaway: bool,
+    close_up: bool,
+    tip_close_up: bool,
+    /// The preview's camera, the size of its view, whether the camera frames the box last framed (see [`State::preview_camera`]) and
+    /// which kind of part it last looked at (a solid of revolution or a flat part: each has its own starting angle).
+    preview_camera: Cell<bowshock_ui::camera::Camera>,
+    preview_size: Cell<iced::Size>,
+    preview_framed: Cell<Option<[f32; 6]>>,
+    preview_kind: Cell<Option<(bool, bool)>>,
+    preview_subject: Cell<Option<(PartId, Method)>>,
+    /// The preview of the part, by what it is of (see [`preview::Key`]): rebuilt only when that changes.
+    preview_cache: RefCell<Option<(preview::Key, Rc<preview::Preview>)>>,
     /// Bumped by every change of what [`derive`] reads besides the document and the selection.
     stamp: u64,
     cache: RefCell<Option<(Key, Rc<Derived>)>>,
@@ -323,6 +370,16 @@ impl Default for State {
             export_open: false,
             print_format: export::PrintFormat::Stl,
             cut_format: export::CutFormat::Dxf,
+            paper: outline::Paper::A4,
+            cutaway: false,
+            close_up: false,
+            tip_close_up: false,
+            preview_camera: Cell::new(preview::view_of(true, false)),
+            preview_size: Cell::new(iced::Size::new(900.0, PREVIEW_H)),
+            preview_framed: Cell::new(None),
+            preview_kind: Cell::new(None),
+            preview_subject: Cell::new(None),
+            preview_cache: RefCell::new(None),
             stamp: 0,
             cache: RefCell::new(None),
         }
@@ -353,6 +410,117 @@ impl State {
     /// The format the Export button of a cut part writes.
     fn cut_format(&self) -> export::CutFormat {
         self.cut_format
+    }
+
+    /// The paper of a cut part's PDF.
+    fn paper(&self) -> outline::Paper {
+        self.paper
+    }
+
+    /// What the top strip shows in place of the rocket: the part now selected as it will be printed or cut; `None` while it is
+    /// bought or none is selected. Cached by what it is of, so it is made again only when that changes.
+    fn manufactured_preview(&self, ctx: &Ctx, d: &Derived) -> Option<Rc<preview::Preview>> {
+        let detail = d.detail.as_ref()?;
+        let method = detail.method.filter(|m| matches!(m, Method::Print | Method::Cut))?;
+        let key = preview::Key { part: detail.part, method, print: detail.print, cut: self.cut_format, paper: self.paper, revision: ctx.doc.revision() };
+        if let Some((k, p)) = &*self.preview_cache.borrow() {
+            if *k == key {
+                return Some(p.clone());
+            }
+        }
+        let made = Rc::new(preview::build(ctx.doc.rocket(), &key, &detail.label)?);
+        *self.preview_cache.borrow_mut() = Some((key, made.clone()));
+        Some(made)
+    }
+
+    /// The camera of the 3D preview of `solid`: kept as the user turned it, framing the box round the pieces whenever that changes
+    /// (or the view's size does), and starting from the home view for the kind of part (or the close-up's, square on to the section).
+    fn preview_camera(&self, solid: &preview::Solid) -> bowshock_ui::camera::Camera {
+        let mut camera = self.preview_camera.get();
+        let tip = self.tip_close_up.then_some(solid.tip).flatten();
+        let near = tip.is_some() || (self.close_up && solid.revolved);
+        let kind = (solid.revolved, near);
+        // A new part or way of making it, or the other kind of view: framed afresh, from the home angle. Edits of its options keep
+        // the angle the user turned it to (and the zoom, unless the pieces' box changed).
+        if self.preview_kind.get() != Some(kind) || self.preview_subject.get() != Some(solid.subject) {
+            self.preview_kind.set(Some(kind));
+            self.preview_subject.set(Some(solid.subject));
+            camera = preview::view_of(kind.0, kind.1);
+            self.preview_framed.set(None);
+        }
+        let (min, max) = tip.or_else(|| (self.close_up && solid.revolved).then_some(solid.base)).unwrap_or((solid.min, solid.max));
+        let boxed = [min.x, min.y, min.z, max.x, max.y, max.z];
+        if self.preview_framed.get() != Some(boxed) {
+            camera = preview::framed(camera, min, max, self.preview_size.get(), near);
+            self.preview_framed.set(Some(boxed));
+        }
+        self.preview_camera.set(camera);
+        camera
+    }
+
+    /// The user steered the preview's 3D view.
+    fn steer(&mut self, nav: Nav) {
+        let mut camera = self.preview_camera.get();
+        match nav {
+            Nav::Resized(bounds) => {
+                self.preview_size.set(bounds.size());
+                self.preview_framed.set(None);
+            }
+            Nav::Fit(size) => {
+                self.preview_size.set(size);
+                self.preview_framed.set(None);
+            }
+            Nav::Orbit(delta) => camera.orbit(delta),
+            Nav::RollBy(delta) => camera.roll_by(delta),
+            Nav::Pan(delta) => camera.pan(delta),
+            Nav::Zoom { factor, offset } => camera.zoom(factor, offset),
+        }
+        self.preview_camera.set(camera);
+    }
+
+    /// Edits one print option of `part` as one undo step (a run of edits of one field is one step).
+    fn print_option(&mut self, ctx: &mut Ctx, part: PartId, edit: PrintEdit) {
+        let mut choice = ctx.doc.rocket().sourcing().get(&part).cloned().unwrap_or_default();
+        let print = &mut choice.print;
+        let key = match edit {
+            PrintEdit::Pieces(p) => {
+                print.pieces = p;
+                "pieces"
+            }
+            PrintEdit::Joint(j) => {
+                print.joint = j;
+                "joint"
+            }
+            PrintEdit::Solid(on) => {
+                print.solid = on;
+                "solid"
+            }
+            PrintEdit::OpenTip(on) => {
+                print.open_tip = on;
+                "tip"
+            }
+            PrintEdit::Set(field, value) => {
+                let value = value.map(|v| v.max(1e-4));
+                match field {
+                    PrintField::Wall => print.wall = value,
+                    PrintField::Ring => print.ring = value,
+                    PrintField::Eyebolt => print.eyebolt = value,
+                    PrintField::Bed => print.bed = value,
+                }
+                match field {
+                    PrintField::Wall => "wall",
+                    PrintField::Ring => "ring",
+                    PrintField::Eyebolt => "eyebolt",
+                    PrintField::Bed => "bed",
+                }
+            }
+        };
+        if ctx.doc.rocket().sourcing().get(&part) == Some(&choice) {
+            return;
+        }
+        ctx.doc.edit_merging("Edit print options", &format!("print:{part}:{key}"), |r| {
+            r.set_sourcing(part, Some(choice));
+        });
     }
 
     pub fn new() -> Self {
@@ -813,27 +981,7 @@ impl State {
                     }
                 }
             }
-            Message::CsvPath(None) | Message::DxfPath(None) => {}
-            Message::ExportDxf => {
-                self.export_open = false;
-                return dialogs::save_file(ctx.env.export_file.clone(), "Export DXF files", "parts.dxf".to_string(), ("DXF", &["dxf"]), |p| {
-                    own(Message::DxfPath(p))
-                });
-            }
-            Message::DxfPath(Some(path)) => {
-                if let Some(d) = self.derived(ctx) {
-                    match export::write_dxf(ctx.doc.rocket(), &d.order, &path) {
-                        Ok(done) if done.files.is_empty() => ctx.notify("No parts are set to send out"),
-                        Ok(done) => {
-                            ctx.notify(format!("Wrote {} DXF file(s) next to {}", done.files.len(), path.display()));
-                            if !done.violations.is_empty() {
-                                self.modal = Some(Modal::Violations(done.violations));
-                            }
-                        }
-                        Err(e) => ctx.notify(format!("Could not export the DXF files: {e}")),
-                    }
-                }
-            }
+            Message::CsvPath(None) => {}
             Message::PrintFormat(format) => self.print_format = format,
             Message::CutFormat(format) => self.cut_format = format,
             Message::ExportPrint => {
@@ -849,11 +997,27 @@ impl State {
             }
             Message::PrintPath(part, format, Some(path)) => {
                 let name = derive::name_of(ctx.doc.rocket(), part);
-                match export::write_print(ctx.doc.rocket(), part, &name, format, &path) {
-                    Ok(()) => ctx.notify(format!("Wrote {}", path.display())),
+                let options = ctx.doc.rocket().sourcing().get(&part).map(|c| c.print).unwrap_or_default();
+                match export::write_print(ctx.doc.rocket(), part, &name, &options, format, &path) {
+                    Ok(files) => ctx.notify(match files.as_slice() {
+                        [one] => format!("Wrote {}", one.display()),
+                        many => format!("Wrote {} files next to {}", many.len(), path.display()),
+                    }),
                     Err(e) => ctx.notify(format!("Could not export the part: {e}")),
                 }
             }
+            Message::PrintOption(part, edit) => self.print_option(ctx, part, edit),
+            Message::Paper(paper) => self.paper = paper,
+            Message::Cutaway(on) => self.cutaway = on,
+            Message::CloseUp(on) => {
+                self.close_up = on;
+                self.tip_close_up &= !on;
+            }
+            Message::TipCloseUp(on) => {
+                self.tip_close_up = on;
+                self.close_up &= !on;
+            }
+            Message::PreviewNav(nav) => self.steer(nav),
             Message::ExportCut => {
                 let Some(detail) = self.derived(ctx).and_then(|d| d.detail.clone()) else { return Task::none() };
                 let (part, format) = (detail.part, self.cut_format);
@@ -866,7 +1030,7 @@ impl State {
                     own(Message::CutPath(part, format, p))
                 });
             }
-            Message::CutPath(part, format, Some(path)) => match export::write_cut(ctx.doc.rocket(), part, format, &path) {
+            Message::CutPath(part, format, Some(path)) => match export::write_cut(ctx.doc.rocket(), part, format, self.paper, &path) {
                 Ok(()) => ctx.notify(format!("Wrote {}", path.display())),
                 Err(e) => ctx.notify(format!("Could not export the outline: {e}")),
             },
@@ -988,9 +1152,28 @@ impl State {
             return row![left, container(wait).center(Fill).style(theme::ground), right].height(Fill).boxed();
         };
         let left = container(tree::view(&d, self.hover_part, &self.open_bays)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed();
-        let right = container(order::view(self, ctx, &d)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed();
+        let right = container(order::view(self, &d)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed();
 
-        let mut centre: Vec<Element<'a, Message>> = vec![container(self.profile(ctx, &d)).width(Fill).height(LANES_H).style(theme::ground).boxed(), rule()];
+        let top: Element<'a, Message> = match self.manufactured_preview(ctx, &d).as_deref() {
+            Some(preview::Preview::Solid(solid)) => {
+                container(preview::solid_view(solid, self.preview_camera(solid), self.cutaway, (self.close_up, self.tip_close_up), ctx.tokens()))
+                    .width(Fill)
+                    .height(PREVIEW_H)
+                    .style(theme::ground)
+                    .boxed()
+            }
+            Some(preview::Preview::Outline(outline)) => {
+                container(preview::outline_view(outline.clone(), ctx.tokens())).width(Fill).height(PREVIEW_H).style(theme::ground).boxed()
+            }
+            Some(preview::Preview::Failed(why)) => container(text(format!("Nothing to show: {why}")).size(TEXT_BODY).style(theme::muted))
+                .center(Fill)
+                .width(Fill)
+                .height(PREVIEW_H)
+                .style(theme::ground)
+                .boxed(),
+            None => container(self.profile(ctx, &d)).width(Fill).height(LANES_H).style(theme::ground).boxed(),
+        };
+        let mut centre: Vec<Element<'a, Message>> = vec![top, rule()];
         if let Some(detail) = &d.detail {
             centre.push(head::view(self, ctx, detail));
             centre.push(rule());
@@ -1003,11 +1186,6 @@ impl State {
         let screen: Element<'a, Message> = row![left, centre, right].height(Fill).boxed();
         let close = || el(push("Close", Weight::Secondary).on_press(Message::CloseModal));
         match &self.modal {
-            Some(Modal::Violations(violations)) => {
-                let body = settings::violations(violations);
-                let buttons = row![Space::new().width(Fill).boxed(), close()].boxed();
-                stack![screen, modal("The cutting service would object", body, buttons, 460.0, Message::Nothing, Message::CloseModal)].boxed()
-            }
             Some(Modal::Stores) => {
                 let body = settings::stores_modal(self, ctx);
                 let buttons = row![Space::new().width(Fill).boxed(), close()].boxed();

@@ -13,9 +13,31 @@ const STROKE: f64 = 0.2;
 const SVG_MARGIN: f64 = 1.0;
 /// Space kept clear around the drawing on a PDF page, mm (printers cannot print to the paper's edge).
 const PAGE_MARGIN: f64 = 10.0;
-/// The page sizes tried in turn, (width, height) mm: A4 and A3, upright and on their side. A drawing too big for all of them gets a
-/// page of its own size.
-const PAGES: [(f64, f64); 4] = [(210.0, 297.0), (297.0, 210.0), (297.0, 420.0), (420.0, 297.0)];
+/// The paper a PDF is printed on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Paper {
+    /// 210 × 297 mm.
+    #[default]
+    A4,
+    /// US Letter, 8.5 × 11 in.
+    Letter,
+    /// 297 × 420 mm.
+    A3,
+}
+
+impl Paper {
+    /// Every paper, smallest first.
+    pub const ALL: [Paper; 3] = [Paper::Letter, Paper::A4, Paper::A3];
+
+    /// The upright page `(width, height)`, mm.
+    pub fn size(self) -> (f64, f64) {
+        match self {
+            Paper::A4 => (210.0, 297.0),
+            Paper::Letter => (215.9, 279.4),
+            Paper::A3 => (297.0, 420.0),
+        }
+    }
+}
 /// Points in a millimetre (a PDF's unit is 1/72 inch).
 const PT_PER_MM: f64 = 72.0 / 25.4;
 /// Control-point distance of a quarter circle as a Bézier curve, in radii.
@@ -61,21 +83,40 @@ pub fn svg(shapes: &[Shape]) -> Option<String> {
     Some(out)
 }
 
-/// The page `(width, height)` in mm a drawing of `w` × `h` mm is printed on.
-fn page_for(w: f64, h: f64) -> (f64, f64) {
+/// The page `(width, height)` in mm a drawing of `w` × `h` mm is printed on: `paper`, upright or on its side, if the drawing fits
+/// it with its margin; else the smallest other paper (either way up) that holds it; else a page of the drawing's own size.
+fn page_for(w: f64, h: f64, paper: Paper) -> (f64, f64) {
     let (need_w, need_h) = (w + 2.0 * PAGE_MARGIN, h + 2.0 * PAGE_MARGIN);
-    PAGES.into_iter().find(|&(pw, ph)| need_w <= pw && need_h <= ph).unwrap_or((need_w, need_h))
+    let both = |p: Paper| {
+        let (pw, ph) = p.size();
+        [(pw, ph), (ph, pw)]
+    };
+    let others = Paper::ALL.into_iter().filter(|p| *p != paper).flat_map(both);
+    both(paper).into_iter().chain(others).find(|&(pw, ph)| need_w <= pw && need_h <= ph).unwrap_or((need_w, need_h))
 }
 
-/// `shapes` as a one page PDF at 1:1: the page is the smallest of A4 and A3 (either way up) that holds the drawing with a
-/// [`PAGE_MARGIN`] around it (a drawing larger than that gets a page of its size), the drawing centred on it. Print it at 100 %
+/// The page a PDF of `shapes` is printed on and where they stand on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Page {
+    /// Width and height, mm.
+    pub size: (f64, f64),
+    /// What is added to a point of a shape to put it on the page (lower left origin, y up), mm: the drawing is centred.
+    pub offset: (f64, f64),
+}
+
+/// The page of [`pdf`] for `shapes` on `paper`; `None` when there is nothing to draw.
+pub fn pdf_page(shapes: &[Shape], paper: Paper) -> Option<Page> {
+    let (x0, y0, x1, y1) = bounds(shapes)?;
+    let size = page_for(x1 - x0, y1 - y0, paper);
+    Some(Page { size, offset: ((size.0 - (x1 - x0)) / 2.0 - x0, (size.1 - (y1 - y0)) / 2.0 - y0) })
+}
+
+/// `shapes` as a one page PDF at 1:1: the page is `paper` (either way up) if it holds the drawing with a [`PAGE_MARGIN`] around it,
+/// else the smallest other paper that does (a drawing larger than any gets a page of its size), the drawing centred on it. Print it at 100 %
 /// ("actual size", not "fit to page"). The page content is plain text, outlines as paths in millimetres under one scale of
 /// 72/25.4. `None` when there is nothing to draw.
-pub fn pdf(shapes: &[Shape]) -> Option<Vec<u8>> {
-    let (x0, y0, x1, y1) = bounds(shapes)?;
-    let (page_w, page_h) = page_for(x1 - x0, y1 - y0);
-    // The drawing's lower left corner, so it is centred.
-    let (ox, oy) = ((page_w - (x1 - x0)) / 2.0 - x0, (page_h - (y1 - y0)) / 2.0 - y0);
+pub fn pdf(shapes: &[Shape], paper: Paper) -> Option<Vec<u8>> {
+    let Page { size: (page_w, page_h), offset: (ox, oy) } = pdf_page(shapes, paper)?;
     let at = |(x, y): (f64, f64)| (num(x + ox), num(y + oy));
 
     let mut content = String::new();
@@ -145,7 +186,7 @@ mod tests {
 
     #[test]
     fn the_pdf_scales_millimetres_to_points_on_an_a4_page() {
-        let bytes = pdf(&[square()]).expect("something to draw");
+        let bytes = pdf(&[square()], Paper::A4).expect("something to draw");
         let text = String::from_utf8(bytes).expect("ASCII");
         assert!(text.starts_with("%PDF-1.4\n") && text.ends_with("%%EOF\n"));
         // 210 × 297 mm in points.
@@ -162,15 +203,25 @@ mod tests {
     }
 
     #[test]
-    fn a_big_drawing_moves_to_a_bigger_page() {
-        assert_eq!(page_for(100.0, 100.0), (210.0, 297.0));
-        assert_eq!(page_for(250.0, 100.0), (297.0, 210.0));
-        assert_eq!(page_for(250.0, 350.0), (297.0, 420.0));
-        assert_eq!(page_for(500.0, 100.0), (520.0, 120.0));
+    fn the_chosen_paper_is_used_and_a_big_drawing_moves_to_a_bigger_one() {
+        assert_eq!(page_for(100.0, 100.0, Paper::A4), (210.0, 297.0));
+        assert_eq!(page_for(100.0, 100.0, Paper::Letter), (215.9, 279.4));
+        assert_eq!(page_for(100.0, 100.0, Paper::A3), (297.0, 420.0));
+        // On its side when that is the way it fits.
+        assert_eq!(page_for(250.0, 100.0, Paper::A4), (297.0, 210.0));
+        assert_eq!(page_for(240.0, 100.0, Paper::Letter), (279.4, 215.9));
+        // Too big for the chosen paper: the smallest that holds it (Letter before A4 before A3).
+        assert_eq!(page_for(250.0, 350.0, Paper::A4), (297.0, 420.0));
+        assert_eq!(page_for(190.0, 260.0, Paper::A4), (210.0, 297.0));
+        assert_eq!(page_for(100.0, 270.0, Paper::Letter), (210.0, 297.0));
+        assert_eq!(page_for(500.0, 100.0, Paper::Letter), (520.0, 120.0));
+        // Letter really is a different page in the file.
+        let pdf = String::from_utf8(pdf(&[square()], Paper::Letter).unwrap()).unwrap();
+        assert!(pdf.contains("/MediaBox [0 0 612 792]"), "{pdf}");
     }
 
     #[test]
     fn nothing_to_draw_gives_nothing() {
-        assert!(svg(&[]).is_none() && pdf(&[Shape::default()]).is_none());
+        assert!(svg(&[]).is_none() && pdf(&[Shape::default()], Paper::A4).is_none());
     }
 }

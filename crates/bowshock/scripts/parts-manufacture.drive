@@ -1,33 +1,77 @@
-# The Parts screen's Manufacture source: a centering ring 3D printed (Export as STL or 3MF) and the fin set cut (Export the outline
-# as DXF, SVG or a 1:1 PDF). Needs the `parts` feature. BOWSHOCK_EXPORT_FILE answers every Export's file dialog, so each export
-# overwrites the file; the last one (the fin set's PDF) stays.
-#   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_EXPORT_FILE=/tmp/fins.pdf cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts-manufacture.drive out/parts-manufacture
-# env: BOWSHOCK_EXPORT_FILE=target/drive-all/parts-manufacture/part.out
+# The Parts screen's Manufacture source: a centering ring and a nose cone with a shoulder 3D printed (STL or 3MF, with the nose cone's
+# print options), the fin set cut (DXF, SVG or a 1:1 PDF on A4, Letter or A3) or printed flat. Needs the `parts` feature. The fixture
+# is the example with a 50 mm shoulder on the nose cone. BOWSHOCK_EXPORT_FILE answers every Export's file dialog, so each export
+# overwrites the file (a part of several files writes `<stem>-<piece>.<ext>` next to it). The `# export` lines say what each Export is.
+#   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock BOWSHOCK_EXPORT_FILE=/tmp/part.out cargo run -q -p bowshock --features parts -- drive crates/bowshock/scripts/parts-manufacture.drive out/parts-manufacture
+# env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock BOWSHOCK_EXPORT_FILE=target/drive-all/parts-manufacture/part.out
 viewport 1400x860
 click "Parts"
 
 # A centering ring: the Manufacture source, then 3D print. The list says "Manufacture · 3D print" and the order lists nothing for it.
-click profile "Centering ring"
+click "Centering ring"
 click "Manufacture"
 click "3D print"
 screenshot ring-3d-print.png
 # export ring stl
 click "Export"
 click "3MF"
-screenshot ring-3d-print-3mf.png
 # export ring 3mf
 click "Export"
 
-# The fin set: Manufacture · Cut (the way it comes), exported as an outline.
-click profile "Fin set"
+# The fin set: Manufacture · Cut (the way it comes), exported as an outline; the PDF on A4, then Letter. (A part is picked in the list: the
+# top strip shows the part being printed or cut, not the rocket.)
+click "Fin set"
 screenshot fins-cut.png
 # export fins dxf
 click "Export"
 click "SVG"
-screenshot fins-cut-svg.png
 # export fins svg
 click "Export"
 click "PDF"
-# export fins pdf
-click "Export"
 screenshot fins-cut-pdf.png
+# export fins pdf a4
+click "Export"
+click "Letter"
+screenshot fins-cut-pdf-letter.png
+# export fins pdf letter
+click "Export"
+
+# The fins 3D printed: each fin lies flat on one bed.
+click "3D print"
+click "STL"
+screenshot fins-3d-print.png
+# export fins stl
+click "Export"
+
+# The nose cone: one piece with the 45 degree ring (the defaults), then the options.
+click "Nose cone"
+click "Manufacture"
+screenshot nose-print-one-piece.png
+# export nose one piece cone
+click "Export"
+click "Flat"
+# export nose one piece flat
+click "Export"
+click "Two pieces"
+# The lip (and the one piece ring) is as thick as the wall unless set.
+click "2.00"
+type "3.5"
+type enter
+screenshot nose-print-two-pieces.png
+# export nose two pieces flat
+click "Export"
+click "45° cone"
+# export nose two pieces cone
+click "Export"
+click "One piece"
+click "Solid"
+screenshot nose-print-solid.png
+# export nose solid
+click "Export"
+click "Hollow"
+click "Open"
+click "Hole in the shoulder base"
+click "Split to the bed's height"
+screenshot nose-print-options.png
+# export nose open eyebolt bed
+click "Export"

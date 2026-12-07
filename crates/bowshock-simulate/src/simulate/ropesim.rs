@@ -1525,7 +1525,7 @@ fn ground(x: &mut [DVec3], prev: &[DVec3], low: &[f64]) {
 #[allow(clippy::too_many_arguments)]
 fn canopy_moments(x: &[DVec3], v: &mut [DVec3], w: &[f64], verts: Range<usize>, axis: DVec3, downstream: DVec3, q_area: f64, centre: DVec3, canopy: usize) {
     let n = verts.len() as f64;
-    let turn = if canopy % 2 == 0 { 1.0 } else { -1.0 };
+    let turn = if canopy.is_multiple_of(2) { 1.0 } else { -1.0 };
     if let Some(side) = (axis - downstream * axis.dot(downstream)).try_normalize() {
         let alpha = axis.angle_between(downstream);
         let trim = TRIM_ANGLE * TRIM_ANGLE;

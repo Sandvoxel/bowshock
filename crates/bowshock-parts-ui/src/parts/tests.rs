@@ -185,12 +185,14 @@ fn the_method_switch_writes_the_choice_of_a_flat_part() {
     let ring = needs(ctx.doc.rocket()).into_iter().find(|n| plan::is_flat(&n.kind)).expect("the example has a flat part").part;
     let _ = state.update(Message::Select(Some(ring)), &mut ctx);
     assert_eq!(derived(&state, &ctx).detail.as_ref().and_then(|x| x.method), Some(Method::Cut));
-    let _ = state.update(Message::SetMethod(ring, MethodPick::Dxf), &mut ctx);
-    assert_eq!(choice(&ctx, ring).map(|c| c.method), Some(Method::SendOut));
+    let _ = state.update(Message::SetMethod(ring, MethodPick::Print), &mut ctx);
+    assert_eq!(choice(&ctx, ring).map(|c| c.method), Some(Method::Print));
     let d = derived(&state, &ctx);
-    assert_eq!(d.rows.iter().find(|r| r.part == ring).map(|r| r.status.clone()), Some(derive::Status::Dxf));
-    assert_eq!(d.detail.as_ref().map(|x| x.mode), Some(ListMode::Dxf));
-    assert!(!d.order.send_out.is_empty());
+    assert_eq!(d.rows.iter().find(|r| r.part == ring).map(|r| r.status.clone()), Some(derive::Status::Printed));
+    assert_eq!(d.detail.as_ref().map(|x| x.mode), Some(ListMode::Print));
+    // Buying is still the other way.
+    let _ = state.update(Message::SetMethod(ring, MethodPick::Premade), &mut ctx);
+    assert_eq!(choice(&ctx, ring).map(|c| c.method), Some(Method::Buy));
 }
 
 #[test]
@@ -386,12 +388,30 @@ fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() 
     assert_eq!((d.selected, d.detail.as_ref().map(|x| x.part)), (Some(cap), Some(cap)));
     // A bulkhead is cut from sheet unless told otherwise, and the choice is kept for the closure alone.
     assert_eq!(d.detail.as_ref().and_then(|x| x.method), Some(Method::Cut));
-    let _ = state.update(Message::SetMethod(cap, MethodPick::Dxf), &mut ctx);
-    assert_eq!(choice(&ctx, cap).map(|c| c.method), Some(Method::SendOut));
+    let _ = state.update(Message::SetMethod(cap, MethodPick::Print), &mut ctx);
+    assert_eq!(choice(&ctx, cap).map(|c| c.method), Some(Method::Print));
     assert_eq!(choice(&ctx, coupler), None);
     assert_eq!(derived(&state, &ctx).selected, Some(cap));
     // The sheet plan has the closure's rod and bolt holes in its DXF.
     assert!(flat::shapes(ctx.doc.rocket(), cap)[0].circles.len() >= 3);
+    // The closure has a 3D model of its own, built from its dimensions: a flat disc with the same holes, one closed shell.
+    let dir = std::env::temp_dir().join(format!("bowshock-cap-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cap.stl");
+    let written = export::write_print(ctx.doc.rocket(), cap, "Cap", &Default::default(), export::PrintFormat::Stl, &path).expect("a closure exports");
+    assert_eq!(written, vec![path.clone()]);
+    let tris = stl_triangles(&std::fs::read(&path).unwrap());
+    assert_closed(&tris);
+    let shape = &flat::shapes(ctx.doc.rocket(), cap)[0];
+    let (x0, y0, x1, y1) = shape.bounds().unwrap();
+    let [x, y, z] = stl_extent(&tris);
+    assert!((x - (x1 - x0)).abs() < 0.01 && (y - (y1 - y0)).abs() < 0.01, "{x} × {y}");
+    let thickness = match needs(ctx.doc.rocket()).into_iter().find(|n| n.part == cap).unwrap().kind {
+        NeedKind::Ring { thickness, .. } | NeedKind::Bulkhead { thickness, .. } => thickness * 1000.0,
+        other => panic!("{other:?}"),
+    };
+    assert!((z - thickness).abs() < 0.01, "{z} vs {thickness}");
+    let _ = std::fs::remove_dir_all(&dir);
 
     // Choosing another part elsewhere (Build) shows that part, not the closure.
     ctx.select_one(Some(tube));
@@ -622,7 +642,10 @@ fn a_stepped_bolted_bulkhead_lists_its_cap_and_bolt_after_it_and_selecting_them_
     let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
     assert!(rows.windows(3).any(|w| w == [id, cap, bolt]), "the cap and the bolt follow their disc: {rows:?}");
     let row = |part| d.rows.iter().find(|r| r.part == part).unwrap();
-    assert_eq!((row(id).group, row(cap).group, row(bolt).group), (bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount));
+    assert_eq!(
+        (row(id).group, row(cap).group, row(bolt).group),
+        (bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount)
+    );
     assert!(row(cap).label.ends_with("Aft cap") && row(bolt).label.ends_with("Aft U-bolt") && row(id).label.starts_with("Centering ring"));
     assert!(d.bays.iter().all(|b| b.coupler != id), "a bulkhead is no bay");
 
@@ -652,7 +675,8 @@ fn a_cup_is_one_made_row_with_its_bolt_after_it_and_is_not_a_flat_part() {
     let mut id = 0;
     ctx.doc.edit("Add a cup", |r| {
         r.remove_internal(coupler);
-        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }).expect("fits");
+        r.attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .expect("fits");
         id = r.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).expect("fits");
     });
     ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
@@ -692,9 +716,7 @@ fn dxf_polygons(text: &str) -> Vec<[f64; 2]> {
 }
 
 fn extent(points: &[(f64, f64)]) -> [f64; 2] {
-    let span = |f: fn(&(f64, f64)) -> f64| {
-        points.iter().map(f).fold(f64::MIN, f64::max) - points.iter().map(f).fold(f64::MAX, f64::min)
-    };
+    let span = |f: fn(&(f64, f64)) -> f64| points.iter().map(f).fold(f64::MIN, f64::max) - points.iter().map(f).fold(f64::MAX, f64::min);
     let mut d = [span(|p| p.0), span(|p| p.1)];
     d.sort_by(f64::total_cmp);
     d
@@ -723,7 +745,7 @@ fn a_fin_sets_outline_exports_as_dxf_svg_and_pdf_at_one_to_one() {
     std::fs::create_dir_all(&dir).unwrap();
 
     let path = dir.join("fins.dxf");
-    export::write_cut(rocket, fins.part, export::CutFormat::Dxf, &path).expect("dxf");
+    export::write_cut(rocket, fins.part, export::CutFormat::Dxf, bowshock_parts::outline::Paper::A4, &path).expect("dxf");
     let dxf = std::fs::read_to_string(&path).unwrap();
     assert!(dxf.contains("$INSUNITS") && dxf.contains("POLYLINE"));
     let polygons = dxf_polygons(&dxf);
@@ -731,7 +753,7 @@ fn a_fin_sets_outline_exports_as_dxf_svg_and_pdf_at_one_to_one() {
     assert!(polygons.iter().all(|p| same(*p, expected)), "{polygons:?} vs {expected:?}");
 
     let path = dir.join("fins.svg");
-    export::write_cut(rocket, fins.part, export::CutFormat::Svg, &path).expect("svg");
+    export::write_cut(rocket, fins.part, export::CutFormat::Svg, bowshock_parts::outline::Paper::A4, &path).expect("svg");
     let svg = std::fs::read_to_string(&path).unwrap();
     assert!(svg.contains("mm\" height=\""), "{svg}");
     let polygons: Vec<[f64; 2]> = svg
@@ -743,7 +765,7 @@ fn a_fin_sets_outline_exports_as_dxf_svg_and_pdf_at_one_to_one() {
     assert!(polygons.iter().all(|p| same(*p, expected)), "{polygons:?} vs {expected:?}");
 
     let path = dir.join("fins.pdf");
-    export::write_cut(rocket, fins.part, export::CutFormat::Pdf, &path).expect("pdf");
+    export::write_cut(rocket, fins.part, export::CutFormat::Pdf, bowshock_parts::outline::Paper::A4, &path).expect("pdf");
     let pdf = String::from_utf8(std::fs::read(&path).unwrap()).expect("the content is plain text");
     assert!(pdf.starts_with("%PDF-1.4"));
     // One scale in points per millimetre, then paths in millimetres.
@@ -794,7 +816,7 @@ fn a_nose_cone_can_be_printed_but_not_cut_and_a_tube_cannot_be_manufactured() {
     let _ = state.update(Message::Select(Some(nose)), &mut ctx);
     let d = derived(&state, &ctx);
     let detail = d.detail.as_ref().expect("detail");
-    assert_eq!((detail.manufacture.0, detail.send_out, detail.method), (&[Method::Print][..], false, Some(Method::Buy)));
+    assert_eq!((detail.manufacture.0, detail.method), (&[Method::Print][..], Some(Method::Buy)));
     let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
     assert_eq!(derived(&state, &ctx).rows.iter().find(|r| r.part == nose).map(|r| r.status.clone()), Some(derive::Status::Printed));
     let _ = state.update(Message::Select(Some(tube)), &mut ctx);
@@ -809,18 +831,357 @@ fn the_export_file_is_named_after_the_part() {
     assert_eq!(export_name("  ", "stl"), "part.stl");
 }
 
-#[test]
-fn a_rings_3d_export_writes_an_stl_and_a_3mf() {
-    let (ctx, _) = example();
-    let ring = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("the example has a ring").part;
-    let dir = std::env::temp_dir().join(format!("bowshock-print-{}", std::process::id()));
+/// The triangles of a binary STL.
+fn stl_triangles(bytes: &[u8]) -> Vec<[[f32; 3]; 3]> {
+    let count = u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize;
+    assert_eq!(bytes.len(), 84 + 50 * count);
+    let f = |at: usize| f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    (0..count).map(|i| std::array::from_fn(|v| std::array::from_fn(|c| f(84 + 50 * i + 12 + 12 * v + 4 * c)))).collect()
+}
+
+/// The size of the mesh's bounding box, which must start at the origin.
+fn stl_extent(tris: &[[[f32; 3]; 3]]) -> [f64; 3] {
+    std::array::from_fn(|c| {
+        let hi = tris.iter().flatten().map(|p| f64::from(p[c])).fold(f64::MIN, f64::max);
+        let lo = tris.iter().flatten().map(|p| f64::from(p[c])).fold(f64::MAX, f64::min);
+        assert!(lo.abs() < 1e-3, "starts at the origin, axis {c}: {lo}");
+        hi
+    })
+}
+
+/// Every edge of the mesh is used once each way: a closed surface, wound consistently.
+fn assert_closed(tris: &[[[f32; 3]; 3]]) {
+    let key = |p: [f32; 3]| p.map(|v| (f64::from(v) * 1000.0).round() as i64);
+    let mut edges: std::collections::HashMap<([i64; 3], [i64; 3]), i32> = std::collections::HashMap::new();
+    for t in tris {
+        for i in 0..3 {
+            *edges.entry((key(t[i]), key(t[(i + 1) % 3]))).or_default() += 1;
+        }
+    }
+    for (&(a, b), &n) in &edges {
+        assert_eq!(n, 1, "edge {a:?}->{b:?} used {n} times");
+        assert_eq!(edges.get(&(b, a)), Some(&1), "edge {a:?}->{b:?} has no partner");
+    }
+}
+
+/// How many separate shells (triangles sharing a corner are one).
+fn stl_shells(tris: &[[[f32; 3]; 3]]) -> usize {
+    let key = |p: [f32; 3]| p.map(|v| (f64::from(v) * 1000.0).round() as i64);
+    let mut ids: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    let mut parent: Vec<usize> = Vec::new();
+    fn find(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for t in tris {
+        let idx: Vec<usize> = t
+            .iter()
+            .map(|&p| {
+                *ids.entry(key(p)).or_insert_with(|| {
+                    parent.push(parent.len());
+                    parent.len() - 1
+                })
+            })
+            .collect();
+        for w in [(idx[0], idx[1]), (idx[1], idx[2])] {
+            let (a, b) = (find(&mut parent, w.0), find(&mut parent, w.1));
+            parent[b] = a;
+        }
+    }
+    (0..parent.len()).filter(|&i| find(&mut parent, i) == i).count()
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bowshock-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_rings_3d_export_is_its_exact_size_as_an_stl_and_a_3mf() {
+    let (ctx, _) = example();
+    let ring = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("the example has a ring");
+    let NeedKind::Ring { od, thickness, .. } = ring.kind else { unreachable!() };
+    let dir = temp_dir("ring");
     let stl = dir.join("ring.stl");
-    export::write_print(ctx.doc.rocket(), ring, "Ring", export::PrintFormat::Stl, &stl).expect("stl");
-    let bytes = std::fs::read(&stl).unwrap();
-    assert_eq!(bytes.len(), 84 + 50 * u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize);
+    export::write_print(ctx.doc.rocket(), ring.part, "Ring", &Default::default(), export::PrintFormat::Stl, &stl).expect("stl");
+    let tris = stl_triangles(&std::fs::read(&stl).unwrap());
+    assert_closed(&tris);
+    assert_eq!(stl_shells(&tris), 1);
+    let [x, y, z] = stl_extent(&tris);
+    assert!((x - od * 1000.0).abs() < 0.01 && (y - od * 1000.0).abs() < 0.01 && (z - thickness * 1000.0).abs() < 0.01, "{x} × {y} × {z}");
     let mf = dir.join("ring.3mf");
-    export::write_print(ctx.doc.rocket(), ring, "Ring", export::PrintFormat::ThreeMf, &mf).expect("3mf");
+    export::write_print(ctx.doc.rocket(), ring.part, "Ring", &Default::default(), export::PrintFormat::ThreeMf, &mf).expect("3mf");
     assert!(std::fs::read(&mf).unwrap().starts_with(b"PK\x03\x04"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_fin_is_printed_flat_and_spaced_on_the_bed() {
+    let (ctx, _) = example();
+    let fins = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Fins { .. })).expect("the example has fins");
+    let NeedKind::Fins { count, thickness, .. } = fins.kind else { unreachable!() };
+    let dir = temp_dir("fins");
+    let path = dir.join("fins.stl");
+    export::write_print(ctx.doc.rocket(), fins.part, "Fins", &Default::default(), export::PrintFormat::Stl, &path).expect("stl");
+    let tris = stl_triangles(&std::fs::read(&path).unwrap());
+    assert_closed(&tris);
+    assert_eq!(stl_shells(&tris), count as usize, "one shell per fin");
+    let [x, y, z] = stl_extent(&tris);
+    // Each fin lies flat: it is as thick as the fin set along Z, whatever its chord and span.
+    assert!((z - thickness * 1000.0).abs() < 0.01, "{z} vs {}", thickness * 1000.0);
+    let outline = &flat::shapes(ctx.doc.rocket(), fins.part)[0];
+    let (x0, y0, x1, y1) = outline.bounds().unwrap();
+    let (w, h) = (x1 - x0, y1 - y0);
+    assert!((y - h).abs() < 0.01, "{y} vs {h}");
+    // Laid in a row, 5 mm apart.
+    assert!((x - (w * f64::from(count) + 5.0 * f64::from(count - 1))).abs() < 0.01, "{x}");
+    // Every fin on its own: z range of each shell is 0..thickness.
+    let mut shells: std::collections::BTreeMap<i64, (f64, f64)> = std::collections::BTreeMap::new();
+    for t in &tris {
+        let cx = t.iter().map(|p| f64::from(p[0])).sum::<f64>() / 3.0;
+        let fin = (cx / (w + 5.0)).floor() as i64;
+        let e = shells.entry(fin).or_insert((f64::MAX, f64::MIN));
+        for p in t {
+            e.0 = e.0.min(f64::from(p[2]));
+            e.1 = e.1.max(f64::from(p[2]));
+        }
+    }
+    assert_eq!(shells.len(), count as usize);
+    assert!(shells.values().all(|&(lo, hi)| lo.abs() < 1e-3 && (hi - thickness * 1000.0).abs() < 0.01));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_nose_cone_is_printed_as_the_options_say() {
+    let (mut ctx, mut state) = example();
+    let nose = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    // The defaults: one piece, 45° cone, hollow with the part's wall, closed tip, no eye-bolt hole, no split.
+    let c = choice(&ctx, nose).expect("a choice");
+    assert_eq!(c.print, bowshock_model::PrintOptions::default());
+    assert_eq!((c.print.pieces, c.print.joint, c.print.solid, c.print.open_tip), (bowshock_model::Pieces::One, bowshock_model::Joint::Cone, false, false));
+    assert!(c.print.wall.is_none() && c.print.ring.is_none() && c.print.eyebolt.is_none() && c.print.bed.is_none());
+    // Edits are kept in the choice, one undo step each.
+    let before = ctx.doc.undo_label().map(str::to_string);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Pieces(bowshock_model::Pieces::Two)), &mut ctx);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Set(PrintField::Bed, Some(0.2))), &mut ctx);
+    let c = choice(&ctx, nose).unwrap();
+    assert_eq!((c.print.pieces, c.print.bed), (bowshock_model::Pieces::Two, Some(0.2)));
+    assert_ne!(ctx.doc.undo_label().map(str::to_string), before);
+    let reloaded = Rocket::from_bytes(&ctx.doc.rocket().to_bytes()).unwrap();
+    assert_eq!(reloaded.sourcing().get(&nose).map(|c| c.print), Some(c.print), "saved with the document");
+    let d = derived(&state, &ctx);
+    assert_eq!(d.detail.as_ref().map(|x| x.print), Some(c.print));
+    assert!(d.detail.as_ref().and_then(|x| x.body).is_some());
+
+    // The example's nose has no shoulder: one closed shell, exactly its length and diameter, at the part's own wall.
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Pieces(bowshock_model::Pieces::One)), &mut ctx);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Set(PrintField::Bed, None)), &mut ctx);
+    let dir = temp_dir("nose");
+    let path = dir.join("nose.stl");
+    let r = ctx.doc.rocket();
+    let files = export::write_print(r, nose, "Nose", &choice(&ctx, nose).unwrap().print, export::PrintFormat::Stl, &path).expect("prints");
+    assert_eq!(files, vec![path.clone()]);
+    let tris = stl_triangles(&std::fs::read(&path).unwrap());
+    assert_closed(&tris);
+    assert_eq!(stl_shells(&tris), 1);
+    let NeedKind::Nose { od, length, .. } = needs(r).into_iter().find(|n| n.part == nose).unwrap().kind else { unreachable!() };
+    let [x, y, z] = stl_extent(&tris);
+    assert!((x - od * 1000.0).abs() < 0.01 && (y - od * 1000.0).abs() < 0.01 && (z - length * 1000.0).abs() < 0.01, "{x} × {y} × {z}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_tube_has_nothing_to_print() {
+    let (ctx, _) = example();
+    let tube = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Tube { .. })).expect("a tube").part;
+    let path = std::env::temp_dir().join("bowshock-never-written.stl");
+    assert!(export::write_print(ctx.doc.rocket(), tube, "Tube", &Default::default(), export::PrintFormat::Stl, &path).is_err());
+    assert!(!path.exists());
+}
+
+/// The example with a 50 mm shoulder on its nose cone, and the screen on it.
+fn shouldered() -> (Ctx, State) {
+    let mut ctx = Ctx::new();
+    ctx.doc.replace(Rocket::from_bytes(include_bytes!("../../../bowshock/scripts/fixtures/print-shoulder.bowshock")).expect("the fixture loads"), None);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    let mut state = State::new();
+    let boot = Boot { active: Active::bundled(), inventory: Ok(Inventory::default()), settings: Ok(Settings::default()) };
+    let _ = state.update(Message::Booted(Some(boot)), &mut ctx);
+    (ctx, state)
+}
+
+fn preview_of(state: &State, ctx: &Ctx) -> Option<Rc<preview::Preview>> {
+    state.manufactured_preview(ctx, &derived(state, ctx))
+}
+
+fn solid_of(p: &preview::Preview) -> &preview::Solid {
+    match p {
+        preview::Preview::Solid(s) => s,
+        other => panic!("not a solid preview: {other:?}"),
+    }
+}
+
+#[test]
+fn the_top_strip_previews_a_part_to_print_and_the_rocket_when_it_is_bought() {
+    let (mut ctx, mut state) = shouldered();
+    let nose = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    // Bought: the rocket drawing.
+    assert!(preview_of(&state, &ctx).is_none());
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    let one = preview_of(&state, &ctx).expect("a preview");
+    let s = solid_of(&one);
+    assert!(s.revolved && s.instances.len() == 1 && s.title.contains("3D print") && s.title.contains("1 piece"), "{}", s.title);
+    // The mesh is the export's: its triangles are those of the piece, and the cutaway has the section's faces at both planes.
+    let piece = &export::print_pieces(ctx.doc.rocket(), nose, &Default::default()).unwrap()[0];
+    assert_eq!(s.mesh.outer.len(), 3 * piece.mesh.triangles.len());
+    assert!(!s.mesh.caps.is_empty());
+    // Nothing changed: the same preview, not a new one.
+    assert!(Rc::ptr_eq(&one, &preview_of(&state, &ctx).unwrap()));
+    // Two pieces: two drawings of the mesh, one each, and a plain grid under them.
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Pieces(bowshock_model::Pieces::Two)), &mut ctx);
+    let two = preview_of(&state, &ctx).expect("a preview");
+    assert!(!Rc::ptr_eq(&one, &two));
+    let s = solid_of(&two);
+    assert_eq!((s.instances.len(), s.instances[0].parts, s.instances[1].parts), (2, (0, 0), (1, 1)));
+    assert!(s.title.contains("2 pieces") && !s.bed.is_empty());
+    // The pieces stand in a row across the view, 10 mm apart.
+    let (a, b) = (s.instances[0].model.w_axis, s.instances[1].model.w_axis);
+    assert!((b.y - a.y).abs() > 0.07 && (b.x - a.x).abs() < 1e-6, "{a:?} {b:?}");
+    // A bed height: the split pieces on a bed outline of that side.
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Pieces(bowshock_model::Pieces::One)), &mut ctx);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Set(PrintField::Bed, Some(0.12))), &mut ctx);
+    let split = preview_of(&state, &ctx).expect("a preview");
+    let s = solid_of(&split);
+    assert_eq!(s.instances.len(), 3);
+    assert!(s.title.contains("on a 120 mm bed"));
+    // The bed's outline reaches 120 mm along each side (the box the camera frames is the bed's at least).
+    assert!(s.max.x >= 0.1199 && -s.min.y >= 0.1199, "{:?} {:?}", s.min, s.max);
+    // An eye-bolt hole too big for the shoulder: nothing to show, and why.
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Set(PrintField::Eyebolt, Some(0.2))), &mut ctx);
+    assert!(matches!(&*preview_of(&state, &ctx).unwrap(), preview::Preview::Failed(why) if why.contains("eye-bolt")));
+    // Buying it brings the rocket back.
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Premade), &mut ctx);
+    assert!(preview_of(&state, &ctx).is_none());
+}
+
+#[test]
+fn building_the_preview_of_a_nose_cone_takes_milliseconds() {
+    let (mut ctx, mut state) = shouldered();
+    let nose = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    let key = preview::Key {
+        part: nose,
+        method: Method::Print,
+        print: Default::default(),
+        cut: export::CutFormat::Dxf,
+        paper: bowshock_parts::outline::Paper::A4,
+        revision: 0,
+    };
+    let started = std::time::Instant::now();
+    for _ in 0..5 {
+        let _ = preview::build(ctx.doc.rocket(), &key, "Nose cone").expect("a preview");
+    }
+    let each = started.elapsed() / 5;
+    eprintln!("preview of a nose cone: {each:?}");
+    assert!(each < std::time::Duration::from_millis(250), "{each:?}");
+}
+
+#[test]
+fn a_part_to_cut_previews_as_its_outline_on_the_chosen_page() {
+    let (mut ctx, mut state) = example();
+    let ring = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("a ring").part;
+    let _ = state.update(Message::Select(Some(ring)), &mut ctx);
+    // A ring is cut unless told otherwise.
+    let on_sheet = preview_of(&state, &ctx).expect("a preview");
+    let preview::Preview::Outline(o) = &*on_sheet else { panic!("{on_sheet:?}") };
+    assert!(o.page.is_none() && o.title.contains("DXF") && o.shapes.len() == 1);
+    let _ = state.update(Message::CutFormat(export::CutFormat::Pdf), &mut ctx);
+    let mut sizes = Vec::new();
+    for paper in [bowshock_parts::outline::Paper::A4, bowshock_parts::outline::Paper::Letter, bowshock_parts::outline::Paper::A3] {
+        let _ = state.update(Message::Paper(paper), &mut ctx);
+        let p = preview_of(&state, &ctx).expect("a preview");
+        let preview::Preview::Outline(o) = &*p else { panic!("{p:?}") };
+        let page = o.page.expect("the PDF's page");
+        // The ring stands in the middle of the page.
+        let (x0, y0, x1, y1) = bowshock_parts::outline::bounds(&o.shapes).unwrap();
+        assert!(((x0 + x1) / 2.0 - page.size.0 / 2.0).abs() < 1e-6 && ((y0 + y1) / 2.0 - page.size.1 / 2.0).abs() < 1e-6);
+        sizes.push(page.size);
+    }
+    assert_eq!(sizes, [(210.0, 297.0), (215.9, 279.4), (297.0, 420.0)]);
+}
+
+#[test]
+fn the_fin_set_previews_flat_on_the_bed() {
+    let (mut ctx, mut state) = example();
+    let fins = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Fins { .. })).expect("fins").part;
+    let _ = state.update(Message::Select(Some(fins)), &mut ctx);
+    let _ = state.update(Message::SetMethod(fins, MethodPick::Print), &mut ctx);
+    let p = preview_of(&state, &ctx).expect("a preview");
+    let s = solid_of(&p);
+    assert!(!s.revolved && s.instances.len() == 1 && s.mesh.caps.is_empty());
+    // Flat: a few millimetres tall over a bed 366 mm long.
+    assert!(s.min.z > -0.004 && s.max.x > 0.36, "{:?} {:?}", s.min, s.max);
+}
+
+#[test]
+fn the_view_is_framed_afresh_for_a_new_part_and_kept_through_option_edits_that_leave_its_box() {
+    let (mut ctx, mut state) = shouldered();
+    let all = needs(ctx.doc.rocket());
+    let nose = all.iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let ring = all.iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("a ring").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    let camera = |state: &State, ctx: &Ctx| state.preview_camera(solid_of(&preview_of(state, ctx).unwrap()));
+    let first = camera(&state, &ctx);
+    // The part fills the view: its box, in a view of the strip's size, comes to within the margin.
+    let p = preview_of(&state, &ctx).unwrap();
+    let s = solid_of(&p);
+    let size = state.preview_size.get();
+    let tip = first.project(s.min, size);
+    let base = first.project(s.max, size);
+    assert!((tip.y - base.y).abs() > 0.8 * size.height, "{tip:?} {base:?} in {size:?}");
+    // The user zooms; an edit that leaves the pieces' box alone keeps the zoom, and one that changes it frames it again.
+    let _ = state.update(Message::PreviewNav(Nav::Zoom { factor: 1.5, offset: iced::Vector::new(0.0, 0.0) }), &mut ctx);
+    let zoomed = camera(&state, &ctx);
+    assert!(zoomed.scale > first.scale * 1.4);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Joint(bowshock_model::Joint::Flat)), &mut ctx);
+    assert_eq!(camera(&state, &ctx).scale, zoomed.scale);
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::Pieces(bowshock_model::Pieces::Two)), &mut ctx);
+    assert_ne!(camera(&state, &ctx).scale, zoomed.scale, "two pieces make a wider box");
+    // A new part is framed afresh.
+    let _ = state.update(Message::Select(Some(ring)), &mut ctx);
+    let _ = state.update(Message::SetMethod(ring, MethodPick::Print), &mut ctx);
+    assert_ne!(camera(&state, &ctx).scale, zoomed.scale);
+}
+
+#[test]
+fn an_open_tip_is_ringed_in_the_whole_view_and_has_a_close_up_of_its_own() {
+    let (mut ctx, mut state) = shouldered();
+    let nose = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
+    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
+    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
+    let closed = preview_of(&state, &ctx).unwrap();
+    assert!(solid_of(&closed).tip.is_none() && solid_of(&closed).marked.is_none());
+    let _ = state.update(Message::PrintOption(nose, PrintEdit::OpenTip(true)), &mut ctx);
+    let open = preview_of(&state, &ctx).unwrap();
+    let s = solid_of(&open);
+    let (lo, hi) = s.tip.expect("a box round the opening");
+    assert!(hi.z - lo.z > 0.039 && hi.z - lo.z < 0.041 && (hi.y - lo.y - 0.0762).abs() < 1e-4, "{lo:?} {hi:?}");
+    assert!(s.marked.as_ref().unwrap().vertices.len() > s.bed.vertices.len());
+    // The close-up frames that box and turns the base's off.
+    let whole = state.preview_camera(s);
+    let _ = state.update(Message::CloseUp(true), &mut ctx);
+    let _ = state.update(Message::TipCloseUp(true), &mut ctx);
+    assert!(state.tip_close_up && !state.close_up);
+    let near = state.preview_camera(s);
+    assert!(near.scale > 3.0 * whole.scale, "{} vs {}", near.scale, whole.scale);
+    assert!(near.is_ortho(), "square on to the section");
 }

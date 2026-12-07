@@ -1,5 +1,5 @@
 //! The part head: one static row under the profile naming the selected part and what it needs, with, for a flat part, how it is
-//! obtained (buy, manufacture as a 3D print or a cut, send out), the export of a manufactured part, and a way to clear the choice.
+//! obtained (buy, or manufacture as a 3D print or a cut), the export of a manufactured part, and a way to clear the choice.
 
 use iced::widget::{container, row, text};
 use iced::{Element, Fill, Widget};
@@ -13,9 +13,10 @@ use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 
 use super::derive::Detail;
-use super::tree::swatch;
 use super::export::{CutFormat, PrintFormat};
+use super::tree::swatch;
 use super::{Message, MethodPick, State};
+use bowshock_parts::outline::Paper;
 use bowshock_parts::Method;
 
 /// Height of the head row.
@@ -45,9 +46,6 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, 
             // The Manufacture segment stands for whichever way the part is manufactured now, else for the default one.
             options.push((MethodPick::of(if methods.contains(&method) { method } else { default }), "Manufacture"));
         }
-        if detail.send_out {
-            options.push((MethodPick::Dxf, "Send out"));
-        }
         cells.push(segmented_dense(&options, MethodPick::of(method), move |pick| Message::SetMethod(part, pick), dense, false));
         if methods.contains(&method) {
             let ways: Vec<(MethodPick, &str)> = methods.iter().map(|m| (MethodPick::of(*m), if *m == Method::Print { "3D print" } else { "Cut" })).collect();
@@ -55,12 +53,22 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, 
             if method == Method::Print {
                 let formats = [(PrintFormat::Stl, "STL"), (PrintFormat::ThreeMf, "3MF")];
                 cells.push(segmented_dense(&formats, state.print_format(), Message::PrintFormat, dense, false));
-                cells.push(push("Export", Weight::Primary).small().tooltip("Write this part alone as a 3D model to print").on_press(Message::ExportPrint).into());
+                cells.push(
+                    push("Export", Weight::Primary).small().tooltip("Write this part alone as a 3D model to print").on_press(Message::ExportPrint).into(),
+                );
             } else {
                 let formats = [(CutFormat::Dxf, "DXF"), (CutFormat::Svg, "SVG"), (CutFormat::Pdf, "PDF")];
                 cells.push(segmented_dense(&formats, state.cut_format(), Message::CutFormat, dense, false));
+                if state.cut_format() == CutFormat::Pdf {
+                    let papers = [(Paper::A4, "A4"), (Paper::Letter, "Letter"), (Paper::A3, "A3")];
+                    cells.push(segmented_dense(&papers, state.paper(), Message::Paper, dense, false));
+                }
                 cells.push(
-                    push("Export", Weight::Primary).small().tooltip("Write this part's outline at 1:1 scale, to cut by hand or on a machine").on_press(Message::ExportCut).into(),
+                    push("Export", Weight::Primary)
+                        .small()
+                        .tooltip("Write this part's outline at 1:1 scale, to cut by hand or on a machine")
+                        .on_press(Message::ExportCut)
+                        .into(),
                 );
             }
         }

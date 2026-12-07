@@ -17,9 +17,6 @@ use crate::{Choice, Choices, Method};
 /// Shipping assumed for a vendor with no override in the settings, US dollars.
 pub const DEFAULT_SHIPPING: f64 = 12.0;
 
-/// The vendor of the DXF lines of an order (files you send out, priced by the cutting service).
-pub const DXF_VENDOR: &str = "dxf";
-
 /// The vendor of the hardware-store lines of an order (rods, bolts and the like: bought locally or taken from your own stock,
 /// unpriced).
 pub const LOCAL_VENDOR: &str = "local";
@@ -102,12 +99,10 @@ pub fn manufacture_default(kind: &NeedKind) -> Option<Method> {
     Some(default_method(kind)).filter(|m| methods.contains(m)).or_else(|| methods.first().copied())
 }
 
-/// Whether a part of this kind can be obtained by `method`: buying always; manufacturing as [`manufacture_methods`] says; sending out
-/// for the flat parts.
+/// Whether a part of this kind can be obtained by `method`: buying always; manufacturing as [`manufacture_methods`] says.
 pub fn allows(kind: &NeedKind, method: Method) -> bool {
     match method {
         Method::Buy => true,
-        Method::SendOut => is_flat(kind),
         Method::Print | Method::Cut => manufacture_methods(kind).contains(&method),
     }
 }
@@ -238,8 +233,6 @@ pub struct Order {
     pub total: f64,
     pub cut_plans: Vec<OrderCut>,
     pub sheet_layouts: Vec<SheetLayout>,
-    /// Parts sent out as DXF, by material and thickness.
-    pub send_out: Vec<FlatGroup>,
     /// Parts cut from the user's own stock (wood and other cheap sheet, see [`sheet::priced`]): nothing to buy, nothing missing.
     pub own_stock: Vec<FlatGroup>,
     /// Parts with no choice, no product or no sheet to cut from.
@@ -291,7 +284,7 @@ fn pinned_sheet<'c>(choice: &Choice, catalog: &'c Catalog, owned: &'c [CatalogPa
     (row.category == Category::SheetStock).then_some(row)
 }
 
-/// A group of flat parts being collected for sheet cutting or sending out.
+/// A group of flat parts being collected for sheet cutting.
 struct Group<'c> {
     group: FlatGroup,
     pin: Option<&'c CatalogPart>,
@@ -381,7 +374,6 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
 /// * Manufacture, cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
 ///   share sheets ([`sheet::best_of`]). Wood and other cheap sheet is the user's own stock: listed in `own_stock`, not priced.
 /// * Manufacture, 3D print: nothing to buy, nothing in the order.
-/// * Send out: one `DXF: <material> <thickness>` line per material and thickness, unpriced.
 /// * Local ([`is_local`]: a bay's rods and hardware; a cup is a [`MADE_VENDOR`] line): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
 ///   all-thread, 190 mm + 4 nuts`, `2 × U-bolt for 6 mm wire`); never `missing`, whatever the choices say.
 ///
@@ -392,7 +384,6 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
     let mut tubes: BTreeMap<String, (Vec<(PartId, f64)>, BTreeSet<&str>)> = BTreeMap::new();
     let mut buys: BTreeMap<String, (&CatalogPart, u32, Vec<PartId>)> = BTreeMap::new();
     let mut cut_groups: Vec<Group> = Vec::new();
-    let mut send_groups: Vec<Group> = Vec::new();
     let mut own_groups: Vec<Group> = Vec::new();
 
     for need in needs {
@@ -446,16 +437,15 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
             }
             // Printed at home: nothing to buy and nothing missing.
             Method::Print => {}
-            method => {
+            Method::Cut => {
                 let pin = pinned_sheet(choice, src.catalog, &owned);
                 let material = pin.and_then(|p| p.material.clone()).or(flat_material(&need.kind).map(str::to_string));
                 // Wood and other cheap sheet is the user's own stock: nothing to price unless a sheet was pinned.
-                if method == Method::Cut && pin.is_none() && !sheet::priced(material.as_deref()) {
+                if pin.is_none() && !sheet::priced(material.as_deref()) {
                     add_to_group(&mut own_groups, need, material, None, boxes_of(need, src.flats));
                     continue;
                 }
-                let groups = if method == Method::Cut { &mut cut_groups } else { &mut send_groups };
-                add_to_group(groups, need, material, pin, boxes_of(need, src.flats));
+                add_to_group(&mut cut_groups, need, material, pin, boxes_of(need, src.flats));
             }
         }
     }
@@ -509,25 +499,6 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
     }
     for g in own_groups {
         out.own_stock.push(g.group);
-    }
-
-    for g in merge_auto(send_groups) {
-        let Group { group, unboxed, .. } = g;
-        let mut parts = group.owners.clone();
-        parts.extend(unboxed);
-        let material = group.material.as_deref().unwrap_or("any material");
-        out.lines.push(OrderLine {
-            vendor: DXF_VENDOR.to_string(),
-            title: format!("DXF: {material} {:.2} mm", group.thickness * 1000.0),
-            variant: None,
-            sku: None,
-            qty: 1,
-            unit_price: None,
-            url: String::new(),
-            product: None,
-            for_parts: parts,
-        });
-        out.send_out.push(group);
     }
 
     out.lines.sort_by(|a, b| (&a.vendor, &a.title, &a.variant).cmp(&(&b.vendor, &b.title, &b.variant)));
@@ -585,7 +556,7 @@ pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter,
             let material = flat_material(&need.kind);
             // Own stock (wood): always cut from sheet; nothing to look up.
             if !sheet::priced(material) {
-                out.insert(need.part, Choice { method: Method::Cut, product: None, inventory: None, lock_vendor: lock });
+                out.insert(need.part, Choice { method: Method::Cut, lock_vendor: lock, ..Choice::default() });
                 continue;
             }
             let rows = sheet::options(material, thickness, src.catalog, &owned);
@@ -594,7 +565,7 @@ pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter,
                 .filter(|r| r.vendor == "owned" || (!src.settings.excluded.contains(&r.vendor) && lock.as_ref().is_none_or(|l| *l == r.vendor)))
                 .collect();
             if !boxes.is_empty() && sheet::best_of(&rows, &boxes).is_some() {
-                out.insert(need.part, Choice { method: Method::Cut, product: None, inventory: None, lock_vendor: lock });
+                out.insert(need.part, Choice { method: Method::Cut, lock_vendor: lock, ..Choice::default() });
                 continue;
             }
         }
@@ -618,8 +589,8 @@ struct Pool<'c> {
 
 fn choice_for(part: &CatalogPart, lock_vendor: Option<String>) -> Choice {
     match parse_owned_id(&part.id) {
-        Some(n) => Choice { method: Method::Buy, product: None, inventory: Some(n), lock_vendor },
-        None => Choice { method: Method::Buy, product: Some(part.id.clone()), inventory: None, lock_vendor },
+        Some(n) => Choice { method: Method::Buy, inventory: Some(n), lock_vendor, ..Choice::default() },
+        None => Choice { method: Method::Buy, product: Some(part.id.clone()), lock_vendor, ..Choice::default() },
     }
 }
 

@@ -105,9 +105,12 @@ pub fn apply(rocket: &Rocket, part: PartId, product: &CatalogPart) -> Rocket {
                     motor_mount: *motor_mount,
                     overhang: *overhang,
                 },
-                InternalKind::Coupler { outer_diameter, thickness, length, bay } => {
-                    InternalKind::Coupler { outer_diameter: d.od_m.or(*outer_diameter), thickness: wall_of(d).unwrap_or(*thickness), length: shorter(*length), bay: bay.clone() }
-                }
+                InternalKind::Coupler { outer_diameter, thickness, length, bay } => InternalKind::Coupler {
+                    outer_diameter: d.od_m.or(*outer_diameter),
+                    thickness: wall_of(d).unwrap_or(*thickness),
+                    length: shorter(*length),
+                    bay: bay.clone(),
+                },
                 InternalKind::Bulkhead(b) => {
                     let mut b = *b;
                     b.outer_diameter = d.od_m.or(b.outer_diameter);
@@ -227,7 +230,11 @@ mod tests {
         let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
         let disc = Bulkhead::new(0.006).with_hole(Hole::Solid).with_stepped(Stepped::On);
         let id = rocket.attach_internal(tube, 0.1, InternalKind::Bulkhead(disc)).unwrap();
-        let ring = CatalogPart { category: Category::CenteringRing, dims: Dims { od_m: Some(0.07), id_m: Some(0.03), thickness_m: Some(0.01), ..Dims::default() }, ..bulkhead(0.01, "birch_plywood") };
+        let ring = CatalogPart {
+            category: Category::CenteringRing,
+            dims: Dims { od_m: Some(0.07), id_m: Some(0.03), thickness_m: Some(0.01), ..Dims::default() },
+            ..bulkhead(0.01, "birch_plywood")
+        };
         let made = apply(&rocket, id, &ring);
         let b = made.bulkhead(id).unwrap();
         assert_eq!((b.outer_diameter, b.hole, b.disc.thickness), (Some(0.07), Hole::Custom(0.03), 0.01));

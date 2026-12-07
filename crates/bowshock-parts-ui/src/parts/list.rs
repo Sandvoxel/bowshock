@@ -9,22 +9,23 @@ use iced::widget::{button, column, container, mouse_area, row, scrollable, text,
 use iced::{mouse, Background, Element, Fill, Length, Theme, Widget};
 
 use bowshock_app_core::Ctx;
+use bowshock_model::{Joint, Pieces};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
-use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::field::{checkbox, rule};
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 use bowshock_ui::widgets::target;
 use bowshock_ui::widgets::tip;
-use bowshock_ui::widgets::unit_input::unit_input;
+use bowshock_ui::widgets::unit_input::{unit_input, State as UnitState};
 
 use super::derive::{mass_delta, CandRow, Cell, Column, Derived, Detail, ListMode, Tone as RowTone, TreeRow, MAX_ROWS};
 use super::tree::square;
-use super::{Band, Message, State};
+use super::{Band, Message, PrintEdit, PrintField, State};
 
 /// Width of the price column.
 const PRICE_W: f32 = 72.0;
@@ -66,8 +67,7 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
             column(parts).height(Fill).width(Fill).boxed()
         }
         ListMode::OwnStock => own_stock_card(detail),
-        ListMode::Dxf => dxf_card(detail),
-        ListMode::Print => print_card(detail),
+        ListMode::Print => print_card(ctx, detail),
         ListMode::Local => local_card(d, detail),
         ListMode::Bay => components(d, detail),
     }
@@ -227,7 +227,7 @@ fn card<'a>(title: String, rows: Vec<Element<'a, Message>>, note: &'a str) -> El
     let mut body: Vec<Element<'a, Message>> = vec![text(title).font(theme::SANS_SEMIBOLD).size(TEXT_BODY + 1.0).boxed()];
     body.extend(rows);
     body.push(text(note).size(TEXT_LABEL + 1.0).style(theme::faint).boxed());
-    container(container(column(body).spacing(SPACE_2)).width(CARD_W)).padding(SPACE_3 + 4.0).width(Fill).height(Fill).boxed()
+    container(container(column(body).spacing(SPACE_2)).width(CARD_W)).padding(SPACE_3 + 4.0).width(Fill).boxed()
 }
 
 /// A part cut from the user's own wood stock: what to cut, and which parts share the sheet.
@@ -242,28 +242,86 @@ fn own_stock_card<'a>(detail: &Detail) -> Element<'a, Message> {
     )
 }
 
-/// A part sent to a laser-cutting service: what goes in the file, and what the service would object to.
-fn dxf_card<'a>(detail: &Detail) -> Element<'a, Message> {
-    let mut rows = stock_rows(detail);
-    rows.extend(shares(detail, "Same file"));
-    if detail.violations.is_empty() {
-        rows.push(chip(Severity::Ok, "Within SendCutSend's instant-quote limits").into());
-    } else {
-        for v in &detail.violations {
-            rows.push(chip(Severity::Warn, v.clone()).into());
+/// A 3D printed part: nothing to buy, so nothing to list; a nose cone or transition also gets the options of how it is printed.
+fn print_card<'a>(ctx: &'a Ctx, detail: &Detail) -> Element<'a, Message> {
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    let part = detail.part;
+    let o = detail.print;
+    let dense = Dense { height: 24.0, pad: 8.0, size: 12.0 };
+    let edit = move |e: PrintEdit| Message::PrintOption(part, e);
+    let labelled = |label: &'static str, control: Element<'a, Message>| -> Element<'a, Message> {
+        row![text(label).size(TEXT_BODY).style(theme::muted).width(CARD_LABEL_W), control].height(28).align_y(iced::Center).boxed()
+    };
+    // A length with a default: the default shows as automatic and a typed value says how to go back to it.
+    let length = |label: &'static str, set: Option<f64>, default: f64, field: PrintField| -> Element<'a, Message> {
+        let input = unit_input(label, set.unwrap_or(default), Quantity::Length, &ctx.units)
+            .label_width(CARD_LABEL_W)
+            .on_commit(move |v| edit(PrintEdit::Set(field, Some(v))))
+            .on_scrub(move |v| edit(PrintEdit::Set(field, Some(v))));
+        let input: Element<'a, Message> = match set {
+            None => input.state(UnitState::Auto).into(),
+            Some(_) => input.state(UnitState::AutoOff).on_badge(edit(PrintEdit::Set(field, None))).into(),
+        };
+        container(input).width(260).boxed()
+    };
+    // A length that is off until it is switched on: the switch, and beside it the length once it is.
+    let optional = |label: &'static str, switch: &'static str, set: Option<f64>, on: f64, field: PrintField| -> Element<'a, Message> {
+        let mut cells: Vec<Element<'a, Message>> =
+            vec![container(checkbox(switch, set.is_some(), move |now| edit(PrintEdit::Set(field, now.then_some(on))))).width(220).boxed()];
+        if let Some(v) = set {
+            cells.push(
+                container(
+                    unit_input("Size", v, Quantity::Length, &ctx.units)
+                        .label_width(36.0)
+                        .on_commit(move |v| edit(PrintEdit::Set(field, Some(v))))
+                        .on_scrub(move |v| edit(PrintEdit::Set(field, Some(v)))),
+                )
+                .width(180)
+                .boxed(),
+            );
         }
+        labelled(label, row(cells).spacing(SPACE_2).align_y(iced::Center).boxed())
+    };
+    if let Some(body) = detail.body {
+        let two = o.pieces == Pieces::Two;
+        if body.shoulders {
+            rows.push(labelled(
+                "Pieces",
+                segmented_dense(&[(Pieces::One, "One piece"), (Pieces::Two, "Two pieces")], o.pieces, move |p| edit(PrintEdit::Pieces(p)), dense, false),
+            ));
+            rows.push(labelled(
+                if two { "Lip shape" } else { "Ring shape" },
+                segmented_dense(&[(Joint::Cone, "45\u{b0} cone"), (Joint::Flat, "Flat")], o.joint, move |j| edit(PrintEdit::Joint(j)), dense, false),
+            ));
+            let wall = o.wall.unwrap_or(body.wall);
+            rows.push(length(if two { "Lip thickness" } else { "Ring thickness" }, o.ring, wall, PrintField::Ring));
+        }
+        rows.push(labelled("Inside", segmented_dense(&[(false, "Hollow"), (true, "Solid")], o.solid, move |s| edit(PrintEdit::Solid(s)), dense, false)));
+        if !o.solid {
+            rows.push(length("Wall", o.wall, body.wall, PrintField::Wall));
+        }
+        if body.nose && !o.solid {
+            rows.push(labelled(
+                "Nose tip",
+                segmented_dense(&[(false, "Closed"), (true, "Open")], o.open_tip, move |t| edit(PrintEdit::OpenTip(t)), dense, false),
+            ));
+        }
+        if body.shoulders {
+            rows.push(optional("Eye-bolt hole", "Hole in the shoulder base", o.eyebolt, 0.00635, PrintField::Eyebolt));
+        }
+        rows.push(optional("Print bed", "Split to the bed's height", o.bed, 0.2, PrintField::Bed));
     }
-    card("Sent out as DXF".to_string(), rows, "The cutting service quotes the price. Export DXF\u{2026} writes one file per material and thickness.")
-}
-
-/// A 3D printed part: nothing to buy, so nothing to list.
-fn print_card<'a>(detail: &Detail) -> Element<'a, Message> {
-    let rows = vec![card_row("Part", detail.label.clone()), card_row("Needs", detail.requirement.clone())];
-    card(
-        "Manufacture \u{b7} 3D print".to_string(),
-        rows,
-        "Nothing to buy. Export writes this part alone as STL or 3MF, in millimetres, to slice and print.",
-    )
+    let note = if detail.body.is_some() {
+        "Nothing to buy. Export writes this part as STL or 3MF, in millimetres, from its own dimensions: a two piece part is a file for the body and one for each shoulder."
+    } else {
+        "Nothing to buy. Export writes this part alone as STL or 3MF, in millimetres, to slice and print: a fin set lays each fin flat on one bed."
+    };
+    scrollable(card("Manufacture \u{b7} 3D print".to_string(), rows, note))
+        .direction(theme::thin_scrollbar())
+        .style(theme::scroll)
+        .width(Fill)
+        .height(Fill)
+        .boxed()
 }
 
 /// The toolbar over the table: the count, the chute's target band, the search, the stock and store filters.
@@ -493,15 +551,13 @@ fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
             } else if detail.premade > 0 {
                 e.action("Buy premade", Message::SetMethod(detail.part, super::MethodPick::Premade)).into()
             } else {
-                e.action("Send out as DXF", Message::SetMethod(detail.part, super::MethodPick::Dxf)).into()
+                e.action("3D print instead", Message::SetMethod(detail.part, super::MethodPick::Print)).into()
             }
         }
         _ => {
             let e = empty(format!("No product matches {}.", detail.requirement)).tone(Tone::Warn).mark(Mark::Warning);
             if filtered {
                 e.action("Show out-of-stock and all stores", Message::ClearFilters).into()
-            } else if detail.send_out {
-                e.action("Send out as DXF", Message::SetMethod(detail.part, super::MethodPick::Dxf)).into()
             } else {
                 e.into()
             }
@@ -515,12 +571,6 @@ pub fn actions<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Option<Elemen
     let buttons: Vec<Element<'a, Message>>;
     let summary: Element<'a, Message>;
     match detail.mode {
-        ListMode::Dxf => {
-            let mut export = push("Export DXF\u{2026}", Weight::Primary).tooltip("Write the DXF files of every part sent out");
-            export = if d.order.send_out.is_empty() { export.disabled("No part is set to send out") } else { export.on_press(Message::ExportDxf) };
-            summary = text(format!("{} is cut by the service from the DXF.", detail.label)).size(TEXT_BODY).style(theme::muted).boxed();
-            buttons = vec![export.into()];
-        }
         ListMode::OwnStock | ListMode::Print | ListMode::Local | ListMode::Bay => return None,
         _ if detail.rows.is_empty() => return None,
         mode => {
