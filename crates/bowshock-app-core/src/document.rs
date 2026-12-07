@@ -782,12 +782,12 @@ mod tests {
         assert_eq!(doc.newer_format(), None);
         assert_eq!(doc.file_hash(), Some(fnv1a(&std::fs::read(&path).unwrap())));
 
-        // A 2.9 writer (the version is the header's minor at bytes 10..12; it still requires only what this app reads).
+        // A 1.9 writer (the version is the header's minor at bytes 10..12; it still requires only what this app reads).
         let mut bytes = std::fs::read(&path).unwrap();
         bytes[10..12].copy_from_slice(&9u16.to_le_bytes());
         std::fs::write(&path, &bytes).unwrap();
         let mut opened = Document::open(&path).unwrap();
-        assert_eq!(opened.newer_format(), Some(FormatVersion { major: 2, minor: 9 }));
+        assert_eq!(opened.newer_format(), Some(FormatVersion { major: 1, minor: 9 }));
         assert_eq!(opened.file_hash(), Some(fnv1a(&bytes)));
         // `load` keeps both; a replacement clears them.
         let mut loaded = Document::default();

@@ -709,18 +709,6 @@ mod tests {
         assert_eq!(shipped, built, "assets/examples/hpr_l1_cert.bowshock is stale: regenerate it (see this test's docs)");
     }
 
-    /// The committed version-1 golden file (`bowshock-model/tests/data/v1_example.bowshock`) is the example as first written
-    /// (nose + two tubes); it is frozen and never regenerated (see the model's `format` module docs), so it loads and
-    /// round-trips but no longer equals the current example.
-    #[test]
-    fn the_v1_golden_file_loads_and_round_trips() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bowshock-model/tests/data/v1_example.bowshock");
-        let golden = Rocket::from_bytes(&std::fs::read(&path).unwrap()).expect("the golden file loads");
-        assert_eq!(golden.name, "hpr_l1_cert");
-        assert_eq!(golden.parts().len(), 3);
-        assert_eq!(Rocket::from_bytes(&golden.to_bytes()).unwrap(), golden);
-    }
-
     #[test]
     fn the_example_is_the_kits_rocket_and_flies_stable() {
         let rocket = Rocket::from_bytes(EXAMPLE).unwrap();

@@ -1,7 +1,7 @@
 //! The `.bowshock` file: a [`Rocket`] in a small binary container. A standalone assembly (`.bowasm`, [`crate::AssemblyDef`]) uses
 //! the same container with its own magic.
 //!
-//! # Layout (format 2)
+//! # Layout
 //!
 //! All numbers little-endian.
 //!
@@ -27,9 +27,7 @@
 //!
 //! # Versions
 //!
-//! * **1**: `magic`, a `u16` 1, then the rocket (or assembly definition) as deflated CBOR, no metadata. Still read
-//!   ([`read_container`] treats it as a body with default metadata); `tests/data/v1_example.bowshock` is its golden file.
-//! * **2.0** (current): the layout above.
+//! The format is at version **1.0** ([`FORMAT`]); `tests/data/v1_0_example.bowshock` is its golden file.
 //!
 //! # Changing the format
 //!
@@ -40,7 +38,7 @@
 //!   add one golden file per major under `tests/data/`.
 //! * **Minor** = additive: a new field with `#[serde(default)]` (and `skip_serializing_if` when the default should stay out of the
 //!   file). A newer-minor file loads in an older app and the fields it does not know are dropped (serde ignores them; never add
-//!   `deny_unknown_fields` to a document type). When an older 2.x reader would *misread* a document using the addition (a new
+//!   `deny_unknown_fields` to a document type). When an older 1.x reader would *misread* a document using the addition (a new
 //!   enum variant, a field that changes a computed result), [`Rocket::requires`] raises the file's `requires` to that minor, only
 //!   for documents that use it, so other documents keep opening in older apps.
 //! * Never change a built-in material's properties once released (saved files rely on them): add a new key instead.
@@ -79,13 +77,7 @@ impl fmt::Display for FormatVersion {
 }
 
 /// The version this build writes, and the newest it reads.
-pub const FORMAT: FormatVersion = FormatVersion { major: 2, minor: 0 };
-
-/// What every document of format 2 needs at least (raised per document by features that need a newer reader).
-const FORMAT_BASE: FormatVersion = FormatVersion { major: 2, minor: 0 };
-
-/// The legacy single-version format.
-const LEGACY: FormatVersion = FormatVersion { major: 1, minor: 0 };
+pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 /// The first eight bytes of every `.bowshock` file.
 pub const MAGIC: &[u8; 8] = b"BOWSHOCK";
@@ -144,7 +136,7 @@ pub struct Container {
     pub version: FormatVersion,
     /// The least version that reads it.
     pub requires: FormatVersion,
-    /// Its metadata (default for a version-1 file).
+    /// Its metadata.
     pub meta: Meta,
     /// Its PNG thumbnail.
     pub thumbnail: Option<Vec<u8>>,
@@ -160,7 +152,7 @@ pub(crate) fn to_cbor<T: Serialize + ?Sized>(value: &T) -> Vec<u8> {
     cbor
 }
 
-/// A container of the format-2 family (see the module docs): `magic`, version [`FORMAT`], `requires`, `meta`, the optional PNG
+/// A container of this format (see the module docs): `magic`, version [`FORMAT`], `requires`, `meta`, the optional PNG
 /// `thumbnail`, then `body_cbor` deflated.
 pub fn write_container(magic: &[u8; 8], requires: FormatVersion, meta: &Meta, thumbnail: Option<&[u8]>, body_cbor: &[u8]) -> Vec<u8> {
     write_raw(magic, FORMAT, requires, &to_cbor(meta), thumbnail, body_cbor)
@@ -198,9 +190,6 @@ fn read_header<'a>(bytes: &'a [u8], magic: &[u8; 8]) -> Result<Header<'a>, Forma
     let u16_at = |i: usize| u16::from_le_bytes([bytes[i], bytes[i + 1]]);
     let u32_at = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
     let major = u16_at(8);
-    if major == 1 {
-        return Ok(Header { version: LEGACY, requires: LEGACY, meta: Meta::default(), thumbnail: None, body: &bytes[10..] });
-    }
     let corrupt = |why: &str| Err(FormatError::Corrupt(why.to_string()));
     if major == 0 {
         return corrupt("format version 0");
@@ -227,7 +216,7 @@ fn read_header<'a>(bytes: &'a [u8], magic: &[u8; 8]) -> Result<Header<'a>, Forma
     Ok(Header { version, requires, meta, thumbnail, body: &bytes[thumb_end..] })
 }
 
-/// Reads a container with `magic` (format 2, or a legacy version-1 file) and inflates its body.
+/// Reads a container with `magic` and inflates its body.
 ///
 /// # Errors
 /// [`FormatError::NotBowshock`] for another magic, [`FormatError::Corrupt`] for a damaged header, metadata or stream,
@@ -279,13 +268,10 @@ pub(crate) fn body_with_materials<T: Serialize>(key: &str, value: &T) -> Vec<u8>
     to_cbor(&Value::Map(vec![(Value::Text(key.to_string()), value), (Value::Text("materials".to_string()), materials)]))
 }
 
-/// Reads a body: a version-1 body is `T` itself; a format-2 body is the map of [`body_with_materials`], whose carried materials
+/// Reads a body: the map of [`body_with_materials`], whose carried materials
 /// are registered before `T` is read.
 pub(crate) fn read_body<T: DeserializeOwned>(c: &Container, key: &str) -> Result<T, FormatError> {
     let corrupt = |e: &dyn fmt::Display| FormatError::Corrupt(e.to_string());
-    if c.version.major == 1 {
-        return ciborium::from_reader(c.body.as_slice()).map_err(|e| corrupt(&e));
-    }
     let body: Value = ciborium::from_reader(c.body.as_slice()).map_err(|e| corrupt(&e))?;
     let Value::Map(entries) = body else {
         return Err(FormatError::Corrupt("the body is not a map".to_string()));
@@ -314,10 +300,10 @@ pub struct Opened {
 impl Rocket {
     /// The least format version that reads this document.
     ///
-    /// Each feature an older 2.x reader would misread (a new enum variant, a field that changes a computed result) raises the
+    /// Each feature an older 1.x reader would misread (a new enum variant, a field that changes a computed result) raises the
     /// result to the minor that introduced it, only when this document uses it; fields older readers can skip don't.
     pub fn requires(&self) -> FormatVersion {
-        FORMAT_BASE
+        FORMAT
     }
 
     /// The document as a `.bowshock` file (see the module docs for the layout), with what `save` adds to its metadata. A plugged
@@ -344,7 +330,7 @@ impl Rocket {
         self.to_file(&SaveInfo::anonymous())
     }
 
-    /// Loads a document written by [`to_file`](Self::to_file) (or a version-1 file) and checks it: unique ids, parents that
+    /// Loads a document written by [`to_file`](Self::to_file) and checks it: unique ids, parents that
     /// exist, one nose cone at the fore end only, symmetry counts in range. Next-id counters are repaired if behind,
     /// configuration lists are made non-empty with a valid active entry, and motors for mounts that do not exist are dropped.
     ///
@@ -467,16 +453,6 @@ pub(crate) fn from_value(value: &ciborium::Value) -> Result<Rocket, FormatError>
     Rocket::from_bytes(&write_container(MAGIC, FORMAT, &Meta::default(), None, &to_cbor(&body)))
 }
 
-/// `value` in a version-1 container (`magic`, `u16` 1, deflated CBOR), as the first release wrote it.
-#[cfg(test)]
-pub(crate) fn legacy_v1<T: Serialize>(magic: &[u8; 8], value: &T) -> Vec<u8> {
-    let mut out = magic.to_vec();
-    out.extend_from_slice(&1u16.to_le_bytes());
-    let mut deflate = DeflateEncoder::new(out, Compression::best());
-    deflate.write_all(&to_cbor(value)).unwrap();
-    deflate.finish().unwrap()
-}
-
 /// The map entry `key` of a CBOR map value, for tests that edit a document value.
 #[cfg(test)]
 pub(crate) fn entry<'a>(map: &'a mut ciborium::Value, key: &str) -> Option<&'a mut ciborium::Value> {
@@ -492,41 +468,28 @@ mod tests {
     use crate::internal::{DeployEvent, Deployment, InternalKind, MassRole};
     use crate::material::{Finish, MaterialId};
 
-    /// A version-1 file as it was first written (`tests/data/v1_example.bowshock`, the app's `hpr_l1_cert` example). It must
-    /// load for as long as this build reads version 1: if this fails, a change broke existing files. Never regenerate it to make
-    /// a failure go away; change the format with a new major and a migration (see the module docs) and add a new golden file
-    /// for the new version beside this one.
+    /// The version 1.0 golden file (the app's `hpr_l1_cert` example as 1.0 wrote it). It must load for as long as this build
+    /// reads version 1: if this fails, a change broke existing files. Never regenerate it to make a failure go away; change the
+    /// format with a new major and a migration (see the module docs) and add a new golden file for the new version beside this
+    /// one.
     #[test]
-    fn the_version_1_golden_file_still_loads() {
-        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
+    fn the_version_1_0_golden_file_loads_and_round_trips() {
+        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_0_example.bowshock");
         assert_eq!(&GOLDEN[..8], MAGIC);
-        assert_eq!(u16::from_le_bytes([GOLDEN[8], GOLDEN[9]]), 1);
-        let opened = Rocket::from_file(GOLDEN).expect("the golden version-1 file loads");
+        let opened = Rocket::from_file(GOLDEN).expect("the golden file loads");
         assert_eq!(opened.version, FormatVersion { major: 1, minor: 0 });
-        assert_eq!(opened.meta, Meta::default());
         let r = opened.rocket;
-        assert_eq!(r.parts().len(), 3);
+        assert_eq!(r.parts().len(), 2);
         assert_eq!(r.flights().len(), 4);
         assert_eq!(Rocket::from_bytes(&r.to_bytes()).unwrap(), r);
     }
 
-    /// The format 2.0 golden file (the version-1 golden written again by 2.0) loads as the same rocket. Same rules as the
-    /// version-1 golden file: never regenerate it to make a failure go away.
-    #[test]
-    fn the_version_2_0_golden_file_loads_as_the_version_1_rocket() {
-        const V1: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
-        const V2: &[u8] = include_bytes!("../tests/data/v2_0_example.bowshock");
-        let opened = Rocket::from_file(V2).expect("the golden 2.0 file loads");
-        assert_eq!(opened.version, FormatVersion { major: 2, minor: 0 });
-        assert_eq!(opened.rocket, Rocket::from_bytes(V1).unwrap());
-    }
-
-    /// Writes `tests/data/v2_0_example.bowshock` once (`cargo test -p bowshock-model -- --ignored write_v2_golden`).
+    /// Writes `tests/data/v1_0_example.bowshock` from the app's example (`cargo test -p bowshock-model -- --ignored write_v1_0_golden`).
     #[test]
     #[ignore = "writes the committed golden file"]
-    fn write_v2_golden() {
-        let r = Rocket::from_bytes(include_bytes!("../tests/data/v1_example.bowshock")).unwrap();
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v2_0_example.bowshock"), r.to_bytes()).unwrap();
+    fn write_v1_0_golden() {
+        let r = Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v1_0_example.bowshock"), r.to_bytes()).unwrap();
     }
 
     fn header(version: FormatVersion, requires: FormatVersion, meta: &[u8], thumbnail: Option<&[u8]>, body: &[u8]) -> Vec<u8> {
@@ -537,13 +500,13 @@ mod tests {
     fn a_file_that_requires_a_newer_reader_is_refused_with_who_wrote_it() {
         let meta = Meta { written_with: "2.7.1".to_string(), ..Meta::default() };
         let body = to_cbor(&Value::Map(Vec::new()));
-        let bytes = header(FormatVersion { major: 2, minor: 1 }, FormatVersion { major: 2, minor: 1 }, &to_cbor(&meta), None, &body);
+        let bytes = header(FormatVersion { major: 1, minor: 1 }, FormatVersion { major: 1, minor: 1 }, &to_cbor(&meta), None, &body);
         let e = Rocket::from_bytes(&bytes).unwrap_err();
-        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 2, minor: 1 }));
+        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 1 }));
         assert!(e.to_string().contains("2.7.1"), "{e}");
-        assert!(e.to_string().contains("2.1"), "{e}");
-        let anonymous = header(FormatVersion { major: 3, minor: 0 }, FormatVersion { major: 3, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
-        assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 3.0)");
+        assert!(e.to_string().contains("1.1"), "{e}");
+        let anonymous = header(FormatVersion { major: 2, minor: 0 }, FormatVersion { major: 2, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
+        assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 2.0)");
         // Peeking still works on it.
         assert_eq!(peek(&bytes).unwrap().meta.written_with, "2.7.1");
     }
@@ -557,9 +520,9 @@ mod tests {
         let mut rocket = to_value(&r);
         rocket.as_map_mut().unwrap().push((Value::Text("hologram".to_string()), Value::Integer(7.into())));
         let body = Value::Map(vec![(Value::Text("rocket".to_string()), rocket), (Value::Text("materials".to_string()), Value::Array(Vec::new()))]);
-        let bytes = header(FormatVersion { major: 2, minor: 9 }, FORMAT, &to_cbor(&meta), None, &to_cbor(&body));
+        let bytes = header(FormatVersion { major: 1, minor: 9 }, FORMAT, &to_cbor(&meta), None, &to_cbor(&body));
         let opened = Rocket::from_file(&bytes).unwrap();
-        assert_eq!(opened.version, FormatVersion { major: 2, minor: 9 });
+        assert_eq!(opened.version, FormatVersion { major: 1, minor: 9 });
         assert_eq!(opened.rocket.info.id, "abc");
         let mut expected = r;
         expected.info.id = "abc".to_string();
@@ -750,7 +713,7 @@ mod tests {
         let bytes = r.to_bytes();
         assert_eq!(&bytes[..8], MAGIC);
         assert_eq!((u16::from_le_bytes([bytes[8], bytes[9]]), u16::from_le_bytes([bytes[10], bytes[11]])), (FORMAT.major, FORMAT.minor));
-        assert_eq!((u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]])), (2, 0), "requires 2.0");
+        assert_eq!((u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]])), (1, 0), "requires 1.0");
         let back = Rocket::from_bytes(&bytes).unwrap();
         assert_eq!(back, r);
         assert_eq!(back.active_configuration().name, "Light");
@@ -859,7 +822,7 @@ mod tests {
     }
 
     /// A nose with a spherical tip keeps its tip radius through a save and a load, a pointed nose does not write the field at
-    /// all (so a file without a tip radius is the same as one with 0), and the version-1 golden file reads as pointed.
+    /// all (so a file without a tip radius is the same as one with 0), and the golden file reads as pointed.
     #[test]
     fn a_blunted_nose_round_trips_and_the_golden_file_loads_pointed() {
         let mut r = Rocket::default();
@@ -874,7 +837,7 @@ mod tests {
         assert_eq!(back.part(nose).unwrap().kind.tip_radius(), 0.012);
         assert_eq!(back.part(nose).unwrap().kind.length(), 0.25, "the stored length is the length as built");
 
-        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
+        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_0_example.bowshock");
         let golden = Rocket::from_bytes(GOLDEN).unwrap();
         assert!(matches!(golden.parts()[0].kind, PartKind::NoseCone { tip_radius, .. } if tip_radius == 0.0));
     }
@@ -894,10 +857,10 @@ mod tests {
         assert!(matches!(Rocket::from_bytes(&broken.to_bytes()), Err(FormatError::Invalid(_))));
     }
 
-    /// The version-1 golden file has no chosen separation joints, and an automatic rocket writes none.
+    /// The golden file has no chosen separation joints, and an automatic rocket writes none.
     #[test]
     fn the_golden_file_has_no_separation_choices() {
-        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_example.bowshock");
+        const GOLDEN: &[u8] = include_bytes!("../tests/data/v1_0_example.bowshock");
         let r = Rocket::from_bytes(GOLDEN).unwrap();
         assert!(r.separation_joints.is_empty());
         assert!(r.stages().iter().all(|s| s.separation.is_none_or(|sep| !sep.chosen)));
