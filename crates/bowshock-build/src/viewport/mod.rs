@@ -51,6 +51,7 @@ mod snap;
 pub mod surface;
 mod toolbar;
 
+use crate::build::parts_bin::items;
 use crate::build::{BuildCtx, BuildRef};
 use std::f32::consts::FRAC_PI_2;
 use std::fmt;
@@ -520,18 +521,23 @@ impl View {
         // What a part picked up from the rocket brings with it: its ghost shows that too, wherever the ghost is.
         let instance = ctx.drag.instance.is_some();
         let carried = ctx.drag.axial.as_ref().filter(|_| !instance).and_then(|d| Some(Carried { origin: d.origin.as_ref()?, base: ctx.doc.drag_base() }));
-        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| bowshock_app_core::render::held::bin_origin(&d.kind));
+        let bin_origin = ctx.drag.axial.as_ref().filter(|d| d.origin.is_none() && !instance).map(|d| {
+            if d.name == items::BAY_NAME { bay_origin(&d.kind) } else { bowshock_app_core::render::held::bin_origin(&d.kind) }
+        });
         let free = free.as_ref().and_then(|key| self.free_marks(ctx, key, bin_origin.as_ref()));
-        // An assembly instance over a target is the rocket as it would be once dropped, its members (what the drop adds) in the ghost
-        // state; the single-part ghosts below are for a single part.
-        let landed = if instance { drag::landed(ctx) } else { None };
+        // An assembly instance over a target, and an avionics bay from the bin over a node (the band and its bay coupler, or the bay
+        // coupler alone at a nose joint), are the rocket as it would be once dropped, what the drop adds in the ghost state; the
+        // single-part ghosts below are for a single part.
+        let bay = ctx.drag.axial.as_ref().is_some_and(|d| d.origin.is_none() && d.name == items::BAY_NAME && d.snap.is_some());
+        let whole = instance || bay;
+        let landed = if whole { drag::landed(ctx) } else { None };
         let members: Vec<PartId> = landed.as_ref().map_or_else(Vec::new, |l| {
             let ids = rocket.ids();
             let new = |id: &PartId| !ids.contains(id);
             let parts = l.parts().iter().map(|p| p.id);
             parts.chain(l.radials().iter().map(|r| r.id)).chain(l.internals().iter().map(|i| i.id)).filter(new).collect()
         });
-        let axial = ctx.drag.axial.as_ref().filter(|_| !instance);
+        let axial = ctx.drag.axial.as_ref().filter(|_| !whole);
         let ghost = axial.and_then(|d| d.snap.map(|node| (node, rocket.matched(node, &d.kind))));
         let ghost_pod = axial.and_then(|d| d.pod_snap.map(|(pod, node)| (pod, node, rocket.matched_in_pod(pod, node, &d.kind))));
         // A part dragged over a tube's side stands there as a pod of its own: the ghost is that pod.
@@ -1304,6 +1310,16 @@ fn dropped_from(stages: &[bowshock_model::Stage], phase: bowshock_sim::from_mode
         return None;
     }
     stages.iter().find(|s| s.index == first).map(|s| s.aft_station as f32)
+}
+
+/// What the avionics bay tile holds in the air: the switch band `kind` with its bay coupler, as the drop makes it
+/// ([`items::make_avionics_bay`]), placeholder ids.
+fn bay_origin(kind: &PartKind) -> bowshock_app_core::render::held::Origin {
+    let mut rocket = bowshock_model::Rocket::default();
+    let Ok(band) = rocket.insert(0, kind.clone()) else { return bowshock_app_core::render::held::bin_origin(kind) };
+    items::make_avionics_bay(&mut rocket, band);
+    let part = rocket.part(band).cloned().unwrap_or_else(|| bowshock_model::Part::new(band, kind.clone()));
+    bowshock_app_core::render::held::Origin { part, radials: Vec::new(), internals: rocket.internals().to_vec() }
 }
 
 #[cfg(test)]
