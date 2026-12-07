@@ -343,16 +343,19 @@ impl State {
     }
 
     /// What the screen shows as selected: a component of the selected bay, else the bay as a whole when the app's selection is a
-    /// bay coupler (or the switch band it sits in), else the app's selected part.
+    /// bay coupler (or the switch band it sits in), else the cap or hardware of the selected bulkhead the screen has chosen, else the
+    /// app's selected part.
     fn selected(&self, ctx: &Ctx) -> Option<PartId> {
         let owner = ctx.selection.part();
         let rocket = ctx.doc.rocket();
-        let Some(bay) = owner.and_then(|o| bay_of(rocket, o)) else { return owner };
+        let Some(bay) = owner.and_then(|o| bay_of(rocket, o)) else {
+            return self.component.filter(|c| owner.is_some() && bay_owner_of(*c) == owner).or(owner);
+        };
         self.component.filter(|c| bay_of(rocket, *c) == Some(bay)).or(Some(bay_group_id(bay)))
     }
 
     /// Selects `part` (a part of the design, a bay's component or a bay as a whole). A component that is no part of the design (a
-    /// closure, the rods, a bolt, the bay as a whole) makes its bay's coupler the app's selection.
+    /// closure, the rods, a bolt, the bay as a whole) makes its bay's coupler (or its bulkhead) the app's selection.
     fn select(&mut self, ctx: &mut Ctx, part: Option<PartId>) {
         let rocket = ctx.doc.rocket();
         let coupler = part.and_then(bay_owner_of);

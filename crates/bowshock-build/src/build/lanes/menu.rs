@@ -108,10 +108,8 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
         }
         Entry::Internal(name, kind) => {
             let extent = kind.extent();
-            let ebay = name == items::EBAY_NAME;
-            let landing = if ebay { items::ebay_landing(rocket, extent, station) } else { edit::internal_landing(rocket, &kind, station - extent / 2.0) };
-            let Some((mut parent, mut offset)) = landing else {
-                ctx.notify(if ebay { items::EBAY_NEEDS_COUPLER } else { "Nothing to put it in" });
+            let Some((mut parent, mut offset)) = edit::internal_landing(rocket, &kind, station - extent / 2.0) else {
+                ctx.notify("Nothing to put it in");
                 return;
             };
             // A nose cone holds nothing: go on into the part behind it.
@@ -129,9 +127,6 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
             let mut joint = items::NoseJoint::Elsewhere;
             if let Some(id) = ctx.doc.edit(&label, |r| {
                 r.attach_internal(parent, offset, kind).ok().inspect(|&id| {
-                    if ebay {
-                        items::make_ebay(r, id);
-                    }
                     drag::number_new(r, id);
                     if name == items::COUPLER_NAME {
                         joint = items::fit_coupler_to_nose(r, id);

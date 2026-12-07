@@ -8,6 +8,7 @@ use std::f64::consts::TAU;
 
 use super::fragment::{remap_formula, remap_internal, remap_radial};
 use super::{AssemblyDef, AssemblyError, AssemblyId, AssemblyInstance, Fragment, FragmentKind, Host, InstanceId};
+use crate::bulkhead::Bulkhead;
 use crate::geometry::{Part, PartKind, RadialKind, RadialPart};
 use crate::internal::{InternalKind, InternalPart};
 use crate::rocket::Rocket;
@@ -111,8 +112,8 @@ fn with_outer_diameter(kind: &InternalKind, d: f64) -> InternalKind {
     let mut out = kind.clone();
     match &mut out {
         InternalKind::InnerTube { outer_diameter, .. } => *outer_diameter = d,
-        InternalKind::CenteringRing { outer_diameter, .. } | InternalKind::Coupler { outer_diameter, .. } => *outer_diameter = Some(d),
-        InternalKind::Bulkhead { diameter, .. } | InternalKind::MassComponent { diameter, .. } => *diameter = Some(d),
+        InternalKind::Bulkhead(Bulkhead { outer_diameter, .. }) | InternalKind::Coupler { outer_diameter, .. } => *outer_diameter = Some(d),
+        InternalKind::MassComponent { diameter, .. } => *diameter = Some(d),
         InternalKind::Parachute { packed_diameter, .. } => *packed_diameter = Some(d),
         _ => {}
     }

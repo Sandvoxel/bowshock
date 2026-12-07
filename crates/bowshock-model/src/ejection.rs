@@ -70,7 +70,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bay::BaySide;
+use crate::bulkhead::Face;
 use crate::internal::{InternalKind, InternalPart};
 use crate::recovery::RecoveryJoint;
 use crate::rocket::Rocket;
@@ -835,14 +835,14 @@ impl Rocket {
             .filter_map(|p| self.part_span(p.id).map(|s| (p.id, s)))
             .find(|&(_, (a, b))| a < station - TOL && b > station + TOL);
         // A closed bay end's cap stands outside the coupler's end: the gas starts at its outer face, and the cap slides out too.
-        let cap = |id: PartId, side: BaySide| self.internal(id).map_or(0.0, |p| p.kind.bay_cap(side));
+        let cap = |id: PartId, side: Face| self.internal(id).map_or(0.0, |p| p.kind.bay_cap(side));
         let (start, stroke) = match spanning {
             Some((id, (a, _))) if fore => {
-                let a = a - cap(id, BaySide::Fore);
+                let a = a - cap(id, Face::Fore);
                 (a.max(tube_fore), station - a)
             }
             Some((id, (_, b))) => {
-                let b = b + cap(id, BaySide::Aft);
+                let b = b + cap(id, Face::Aft);
                 (b.min(tube_aft), b - station)
             }
             None => (station, self.shoulder(piston, !fore).map_or(0.0, |s| s.length)),
@@ -852,15 +852,13 @@ impl Rocket {
         let mut end = if fore { tube_fore } else { tube_aft };
         for p in self.internals.iter().filter(|p| p.parent == id && Some(p.id) != spanning.map(|s| s.0)) {
             let closed = match p.kind {
-                InternalKind::Bulkhead { .. } | InternalKind::Coupler { .. } => true,
-                InternalKind::CenteringRing { inner_diameter, .. } => {
-                    inner_diameter.is_some_and(|d| d <= 0.0)
-                        || (inner_diameter.is_none() && !self.internals.iter().any(|q| q.parent == id && matches!(q.kind, InternalKind::InnerTube { .. })))
-                }
+                InternalKind::Coupler { .. } => true,
+                // A bulkhead is closed unless it has a hole.
+                InternalKind::Bulkhead(_) => !self.is_ring(p.id),
                 _ => false,
             };
-            // A bay is closed at its outer faces, where its caps are.
-            let Some((a, b)) = self.bay_span(p.id).or_else(|| self.part_span(p.id)).filter(|_| closed) else { continue };
+            // A bay or a stepped bulkhead is closed at its outer faces, where its caps are.
+            let Some((a, b)) = self.closure_span(p.id).filter(|_| closed) else { continue };
             if fore && b <= start + TOL && b > end {
                 end = b;
             } else if !fore && a >= start - TOL && a < end {
@@ -875,6 +873,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::{NoseShape, PartKind};
     use crate::internal::{DeployEvent, Deployment};
     use crate::recovery::JointChoice;
@@ -956,7 +955,7 @@ mod tests {
         assert!(e.compartment.fore);
         assert!((e.compartment.free_length - 0.5).abs() < 1e-9, "{}", e.compartment.free_length);
         // A bulkhead ends it.
-        r.attach_internal(upper, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        r.attach_internal(upper, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.01).with_hole(Hole::Solid))).unwrap();
         assert!((r.charge(ch).unwrap().compartment.free_length - 0.39).abs() < 1e-9);
     }
 
@@ -980,15 +979,16 @@ mod tests {
         let plain = r.charge(ch).unwrap().compartment;
         // A bay with a stepped fore end: the gas starts at the cap's outer face, and the cap slides out with the coupler.
         let mut bay = crate::Bay::default_for(0.07);
-        bay.fore.closure = crate::Closure::Stepped { plug: 0.00635, cap: 0.0032 };
+        assert!(bay.fore.is_stepped() && bay.fore.cap() == 0.0032);
         assert!(r.set_bay(cp, bay.clone()));
         let comp = r.charge(ch).unwrap().compartment;
         assert!((comp.start - (plain.start - 0.0032)).abs() < 1e-9, "{} vs {}", comp.start, plain.start);
         assert!((comp.stroke - (plain.stroke + 0.0032)).abs() < 1e-9);
         assert!((comp.free_length - (plain.free_length - 0.0032)).abs() < 1e-9);
-        // An open or flat end behaves as a plain coupler's.
-        for closure in [crate::Closure::Open, crate::Closure::Flat { thickness: 0.006 }] {
-            bay.fore.closure = closure;
+        // An open or unstepped end behaves as a plain coupler's.
+        let unstepped = crate::BayEnd { disc: crate::Disc { stepped: crate::Stepped::Off, ..crate::BayEnd::new().disc }, ..crate::BayEnd::new() };
+        for end in [crate::BayEnd { closed: false, ..crate::BayEnd::new() }, unstepped] {
+            bay.fore = end;
             assert!(r.set_bay(cp, bay.clone()));
             let comp = r.charge(ch).unwrap().compartment;
             assert!((comp.start - plain.start).abs() < 1e-9 && (comp.free_length - plain.free_length).abs() < 1e-9);

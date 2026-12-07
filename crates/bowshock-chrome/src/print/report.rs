@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use bowshock_model::{BayPieceKind, InternalKind, PartId, Rocket};
+use bowshock_model::{InternalKind, PartId, PieceKind, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Balance, Level, Phase, Warning};
 use bowshock_sim::Summary;
 
 use super::pdf::{Page, PageSize, Pdf};
-use super::templates::{bay_piece_name, piece_length, MARGIN};
+use super::templates::{piece_length, piece_name, MARGIN};
 use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_app_core::Ctx;
 use bowshock_ui::ui;
@@ -270,30 +270,35 @@ pub fn parts_rows(rocket: &Rocket, u: UnitSystem) -> Vec<Vec<String>> {
             _ => format!("Ø{} × {} {unit}", ui::len(res.outer_diameter, u), ui::len(res.length, u)),
         };
         let material = if i.kind.material_kind().is_some() { i.material.name().to_string() } else { "—".to_string() };
-        rows.push(vec![i.display_name(), i.kind.name().to_string(), material, size, mass_of(i.id), "1".to_string()]);
-        rows.extend(bay_rows(rocket, i.id, u));
+        let (name, kind) = (rocket.internal_label(i.id).unwrap_or_default(), rocket.internal_kind_label(i.id).unwrap_or_else(|| i.kind.name()));
+        rows.push(vec![name, kind.to_string(), material, size, mass_of(i.id), "1".to_string()]);
+        rows.extend(piece_rows(rocket, i.id, u));
     }
     rows.push(vec!["Total (no motors)".to_string(), String::new(), String::new(), String::new(), mass(rocket.dry_mass().mass, u), String::new()]);
     rows
 }
 
-/// The rows of the solids of bay coupler `id`, indented under its own row (their mass is already in the coupler's): the closure
-/// discs as bulkheads, the rods together, each end's hardware. Empty for a coupler that is no bay.
-fn bay_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
+/// The rows of the solids of part `id`, indented under its own row (their mass is already in it): of a bay coupler the closure
+/// discs as bulkheads, the rods together, each end's hardware; of a bulkhead its cap and hardware (its disc is the part's own row).
+/// Empty for any other part.
+fn piece_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
     let unit = ui::len_unit(u);
-    let pieces = rocket.bay_pieces(id);
-    let rods = pieces.iter().filter(|p| p.kind == BayPieceKind::Rod).count();
+    let bay = rocket.bay(id).is_some();
+    let pieces = if bay { rocket.bay_pieces(id) } else { rocket.bulkhead_pieces(id) };
+    let rods = pieces.iter().filter(|p| p.kind == PieceKind::Rod).count();
     let mut rows = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
-        if p.kind == BayPieceKind::Rod && pieces[..i].iter().any(|q| q.kind == BayPieceKind::Rod) {
+        if (p.kind == PieceKind::Rod && pieces[..i].iter().any(|q| q.kind == PieceKind::Rod)) || (p.kind == PieceKind::Disc && !bay) {
             continue;
         }
+        let size = |what: &str| format!("{what}{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u));
         let (kind, size, n) = match p.kind {
-            BayPieceKind::Plug | BayPieceKind::Cap => ("Bulkhead", format!("Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
-            BayPieceKind::Rod => ("All-thread", format!("Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), rods),
-            BayPieceKind::UBolt | BayPieceKind::Eyebolt => ("Hardware", format!("{} wide × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
+            PieceKind::Disc | PieceKind::Cap if p.inner > 0.0 => ("Centering ring", size("Ø"), 1),
+            PieceKind::Disc | PieceKind::Cap => ("Bulkhead", size("Ø"), 1),
+            PieceKind::Rod => ("All-thread", size("Ø"), rods),
+            PieceKind::UBolt | PieceKind::Eyebolt => ("Hardware", format!("{} wide × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u)), 1),
         };
-        rows.push(vec![format!("  {}", bay_piece_name(p)), kind.to_string(), p.material.name().to_string(), size, mass(p.mass * n as f64, u), n.to_string()]);
+        rows.push(vec![format!("  {}", piece_name(p)), kind.to_string(), p.material.name().to_string(), size, mass(p.mass * n as f64, u), n.to_string()]);
     }
     rows
 }
@@ -523,6 +528,30 @@ mod tests {
         assert_eq!(&names[at..at + 7], ["  Fore plug", "  Fore cap", "  Fore U-bolt", "  Aft plug", "  Aft cap", "  Aft U-bolt", "  Rod"]);
         assert_eq!((rows[at][1].as_str(), rows[at + 6][1].as_str(), rows[at + 6][5].as_str()), ("Bulkhead", "All-thread", "2"));
         assert!(rows.iter().all(|r| r.len() == 6));
+    }
+
+    #[test]
+    fn the_parts_list_names_a_bulkheads_cap_and_hardware_under_it_and_a_ring_by_its_hole() {
+        use bowshock_model::{Bulkhead, Face, Hardware, Hole, Stepped};
+        let mut rocket = Rocket::default();
+        rocket
+            .insert(0, bowshock_model::PartKind::NoseCone { shape: bowshock_model::NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 })
+            .unwrap();
+        let tube = rocket.insert(1, bowshock_model::PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+        let disc = Bulkhead::new(0.006).with_hole(Hole::Custom(0.03)).with_stepped(Stepped::On).with_hardware(Hardware::Eyebolt, Face::Aft);
+        let id = rocket.attach_internal(tube, 0.1, InternalKind::Bulkhead(disc)).unwrap();
+        let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
+        let at = rows.iter().position(|r| r[1] == "Centering ring").expect("the ring, by its hole");
+        assert_eq!(rows[at][0], "Centering ring");
+        // Its cap (a ring too) and its eyebolt follow, indented; their mass is already in the part's.
+        assert_eq!((rows[at + 1][0].as_str(), rows[at + 1][1].as_str()), ("  Aft cap", "Centering ring"));
+        assert_eq!((rows[at + 2][0].as_str(), rows[at + 2][1].as_str()), ("  Aft eyebolt", "Hardware"));
+        assert!(rocket.component_mass(id).unwrap().mass > 0.0 && rows.iter().all(|r| r.len() == 6));
+        // Solid, it is a bulkhead.
+        let solid = Bulkhead { hole: Hole::Solid, ..disc };
+        assert!(rocket.set_internal_kind(id, InternalKind::Bulkhead(solid)));
+        let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
+        assert!(rows.iter().any(|r| r[0] == "Bulkhead" && r[1] == "Bulkhead") && rows.iter().any(|r| r[0] == "  Aft cap" && r[1] == "Bulkhead"));
     }
 
     #[test]

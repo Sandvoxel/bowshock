@@ -11,7 +11,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bowshock_model::{
-    hardware_wire, AssemblyDef, BayPieceKind, BaySide, InternalKind, InternalPart, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System,
+    hardware_wire, AssemblyDef, Face, InternalKind, InternalPart, MassRole, PartId, PartKind, PieceKind, RadialKind, RadialPart, Rocket, System,
     CHARGE_LENGTH,
 };
 use bowshock_motors::MotorDb;
@@ -309,53 +309,60 @@ impl Builder {
     }
 }
 
-/// Emits the solids of bay coupler `id` beside the coupler's own skin (see [`Rocket::bay_pieces`]): closure discs as bulkheads (the
-/// plug at the bore, the cap at the coupler's outer diameter), rods as thin cylinders at their circle and angle, and the hardware as
-/// thin wire in the YZ plane on the outer face of its end (a U-bolt's two legs and half-round loop, an eyebolt's shaft and ring).
-/// `z0` is the coupler's fore face, `outer` and `bore` its drawn radii. Tags are set by the caller; the cutaway caps the discs.
-fn bay_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bore): (f32, f32), system: f32, state: f32) {
-    let wire = hardware_wire(rocket.resolved(id).map_or(0.0, |s| s.inner_diameter)) as f32;
-    for piece in rocket.bay_pieces(id) {
+/// Emits the solids of bay coupler or bulkhead `id` beside the part's own body (see [`Rocket::bay_pieces`] and
+/// [`Rocket::bulkhead_pieces`]): a bay's end discs as bulkheads (the plug at the bore, the cap at the coupler's outer diameter) and a
+/// bulkhead's cap, rods as thin cylinders at their circle and angle, and the hardware as thin wire in the YZ plane on its face (a
+/// U-bolt's two legs and half-round loop, an eyebolt's shaft and ring), off the axis on a ring. `z0` is the part's fore face, `outer`
+/// the radius a cap may fill and `bore` the one a bay's plug may, as drawn. A bulkhead's own disc is drawn by the caller. Tags are
+/// set by the caller; the cutaway caps the discs.
+fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bore): (f32, f32), system: f32, state: f32) {
+    let bay = rocket.bay(id).is_some();
+    let pieces = if bay { rocket.bay_pieces(id) } else { rocket.bulkhead_pieces(id) };
+    let wire = pieces.iter().find(|p| p.kind == PieceKind::Disc).map_or(0.0, |p| hardware_wire(p.diameter) as f32);
+    for piece in pieces {
         let (fore, aft) = (z0 + piece.fore as f32, z0 + piece.aft as f32);
         match piece.kind {
-            BayPieceKind::Plug | BayPieceKind::Cap => {
-                let limit = if piece.kind == BayPieceKind::Plug { bore } else { outer };
+            PieceKind::Disc | PieceKind::Cap if piece.kind == PieceKind::Disc && !bay => {}
+            PieceKind::Disc | PieceKind::Cap => {
+                let limit = if piece.kind == PieceKind::Disc { bore } else { outer };
                 let r = (piece.diameter as f32 / 2.0).min(limit);
+                let hole = (piece.inner as f32 / 2.0).min(r);
                 // The plug's inside face is set off the cap's back face, which lies in the coupler's end plane.
                 let (fore, aft) = match (piece.kind, piece.side) {
-                    (BayPieceKind::Plug, Some(BaySide::Fore)) => (fore + END_SET, aft),
-                    (BayPieceKind::Plug, _) => (fore, aft - END_SET),
+                    (PieceKind::Disc, Some(Face::Fore)) => (fore + END_SET, aft),
+                    (PieceKind::Disc, _) => (fore, aft - END_SET),
                     _ => (fore, aft),
                 };
-                b.inner.tube(r, 0.0, fore, aft, INNER_SEGMENTS);
-                b.cap_section(Section::Cylinder(r), fore, aft, system, state);
+                b.inner.tube(r, hole, fore, aft, INNER_SEGMENTS);
+                let section = if hole > 0.0 { Section::Tube { outer: r, inner: hole } } else { Section::Cylinder(r) };
+                b.cap_section(section, fore, aft, system, state);
             }
-            BayPieceKind::Rod => {
+            PieceKind::Rod => {
                 let (s, c) = (piece.angle as f32).sin_cos();
                 let at = |z: f32| Vec3::new(c, s, 0.0) * piece.axis_offset as f32 + Vec3::Z * z;
                 b.inner.segment(at(fore), at(aft), piece.diameter as f32 / 2.0);
             }
-            BayPieceKind::UBolt | BayPieceKind::Eyebolt => {
-                // The piece spans from the closure's outer face out to the loop's tip; which end is the face tells the way out.
-                let out = if piece.side == Some(BaySide::Fore) { -1.0 } else { 1.0 };
+            PieceKind::UBolt | PieceKind::Eyebolt => {
+                // The piece spans from the disc's outer face out to the loop's tip; which end is the face tells the way out.
+                let out = if piece.side == Some(Face::Fore) { -1.0 } else { 1.0 };
                 let face = if out < 0.0 { aft } else { fore };
-                hardware(&mut b.inner, piece.kind, face, out, wire, (aft - fore).abs(), piece.diameter as f32);
+                hardware(&mut b.inner, piece.kind, (face, out), (wire, (aft - fore).abs(), piece.diameter as f32), piece.axis_offset as f32);
             }
         }
     }
 }
 
-/// A U-bolt or eyebolt of wire diameter `wire` on the face at `face`, reaching `stand` out along `out` (+1 aft, -1 fore). Both lie
-/// in the YZ plane: the loop is `width` wide outside, so its centre line stands half of `width - wire` either side of the axis, and
-/// its tip is `stand` out.
-fn hardware(s: &mut Sink, kind: BayPieceKind, face: f32, out: f32, wire: f32, stand: f32, width: f32) {
+/// A U-bolt or eyebolt on the face at `face.0`, reaching out along `face.1` (+1 aft, -1 fore), of wire diameter `dims.0`, `dims.1`
+/// out and `dims.2` wide, its axis `lift` off the part's along +X. Both lie in the plane of the axis and Y: the loop is `width` wide
+/// outside, so its centre line stands half of `width - wire` either side of its axis, and its tip is `stand` out.
+fn hardware(s: &mut Sink, kind: PieceKind, (face, out): (f32, f32), (wire, stand, width): (f32, f32, f32), lift: f32) {
     let r = wire / 2.0;
     let half = (width - wire) / 2.0;
-    let at = |y: f32, z: f32| Vec3::new(0.0, y, face + out * z);
+    let at = |y: f32, z: f32| Vec3::new(lift, y, face + out * z);
     // The shaft or legs sink a wire diameter into the closure.
     let sink = -wire;
     match kind {
-        BayPieceKind::UBolt => {
+        PieceKind::UBolt => {
             let centre = (stand - r - half).max(0.0);
             for y in [-half, half] {
                 s.segment(at(y, sink), at(y, centre), r);
@@ -459,9 +466,14 @@ fn drawn_radii(rocket: &Rocket, part: &InternalPart) -> Option<(f32, f32)> {
     let (od, id_) = (res.outer_diameter as f32, res.inner_diameter as f32);
     // Drawn a hair inside the parent's bore as it is drawn: a part as wide as the bore (a body tube that is its own motor mount,
     // a coupler) would share the shell's surface and flicker against it.
-    let bore = rocket.part(part.parent).map_or(f32::INFINITY, |p| p.kind.radius_at(part.offset) as f32 - (p.thickness as f32).max(MIN_WALL));
-    let ro = (od / 2.0).min((bore - INSET).max(0.0));
+    let ro = (od / 2.0).min(parent_bore_radius(rocket, part));
     Some((ro, (id_ / 2.0).min(ro)))
+}
+
+/// The radius internal part `part` may fill: the bore of the airframe part it sits in where it starts, held a hair inside.
+fn parent_bore_radius(rocket: &Rocket, part: &InternalPart) -> f32 {
+    let bore = rocket.part(part.parent).map_or(f32::INFINITY, |p| p.kind.radius_at(part.offset) as f32 - (p.thickness as f32).max(MIN_WALL));
+    (bore - INSET).max(0.0)
 }
 
 /// What an internal part is drawn as: `(length along the axis, outer radius of the drawn body, bore radius)`; `ro`/`ri` are its
@@ -469,8 +481,7 @@ fn drawn_radii(rocket: &Rocket, part: &InternalPart) -> Option<(f32, f32)> {
 fn drawn_extent(kind: &InternalKind, ro: f32, ri: f32) -> (f32, f32, f32) {
     match kind {
         InternalKind::InnerTube { thickness, length, .. } => (*length as f32, ro, (ro - *thickness as f32).max(0.0)),
-        InternalKind::CenteringRing { thickness, .. } => (*thickness as f32, ro, ri),
-        InternalKind::Bulkhead { thickness, .. } => (*thickness as f32, ro, 0.0),
+        InternalKind::Bulkhead(b) => (b.disc.thickness as f32, ro, ri),
         InternalKind::Coupler { length, .. } => (*length as f32, ro, ri),
         InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => (*packed_length as f32, ro, 0.0),
         InternalKind::EjectionCharge { .. } => (CHARGE_LENGTH as f32, ro, 0.0),
@@ -849,19 +860,30 @@ impl Mesh {
                         Some((Section::Tube { outer: ro, inner: ri_t }, z0, z0 + l)),
                     );
                 }
-                InternalKind::CenteringRing { thickness, .. } => {
-                    let t = *thickness as f32;
-                    put(
-                        &mut b,
-                        LAYER_INTERNAL,
-                        ro,
-                        &|s| s.tube(ro - INSET, ri + INSET, z0, z0 + t, INNER_SEGMENTS),
-                        Some((Section::Tube { outer: ro, inner: ri }, z0, z0 + t)),
-                    );
-                }
-                InternalKind::Bulkhead { thickness, .. } => {
-                    let t = *thickness as f32;
-                    put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, z0, z0 + t, INNER_SEGMENTS), Some((Section::Cylinder(ro), z0, z0 + t)));
+                InternalKind::Bulkhead(disc) => {
+                    let t = disc.disc.thickness as f32;
+                    // The face against its cap is set off the cap's back face.
+                    let step = rocket.bulkhead_step(part.id);
+                    let (f0, f1) = match step.map(|s| s.outward) {
+                        Some(Face::Fore) => (z0 + END_SET, z0 + t),
+                        Some(Face::Aft) => (z0, z0 + t - END_SET),
+                        None => (z0, z0 + t),
+                    };
+                    if ri > 0.0 {
+                        put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro - INSET, ri + INSET, f0, f1, INNER_SEGMENTS), Some((Section::Tube { outer: ro, inner: ri }, f0, f1)));
+                    } else {
+                        put(&mut b, LAYER_INTERNAL, ro, &|s| s.tube(ro, 0.0, f0, f1, INNER_SEGMENTS), Some((Section::Cylinder(ro), f0, f1)));
+                    }
+                    // Its cap and hardware stand with the internal solids, bounded with the disc.
+                    if step.is_some() || disc.disc.hardware != bowshock_model::Hardware::None {
+                        let explode = Vec3::new(0.0, y, parent_dz);
+                        b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode, owner });
+                        b.inner.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_INTERNAL, explode, owner });
+                        let start = b.marks();
+                        let bore = parent_bore_radius(rocket, part);
+                        disc_solids(&mut b, rocket, part.id, z0, (bore, ro), sys, state);
+                        b.bound(Some(part.id), start, explode);
+                    }
                 }
                 InternalKind::Coupler { length, .. } => {
                     // Part of the body: a shell like the tubes it joins (its wall, its bore, its end faces), cut away in
@@ -892,7 +914,7 @@ impl Mesh {
                         b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode, owner });
                         b.inner.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_INTERNAL, explode, owner });
                         let start = b.marks();
-                        bay_solids(&mut b, rocket, part.id, z0, (ro - INSET, ri), sys, state);
+                        disc_solids(&mut b, rocket, part.id, z0, (ro - INSET, ri), sys, state);
                         b.bound(Some(part.id), start, explode);
                     }
                 }
@@ -1019,7 +1041,7 @@ pub fn system_slot(system: System) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::{NoseShape, PartKind, RadialKind};
+    use bowshock_model::{Bulkhead, Face, Hardware, Hole, NoseShape, PartKind, RadialKind};
     use std::f32::consts::FRAC_PI_2;
 
     fn nose() -> PartKind {
@@ -1236,6 +1258,46 @@ mod tests {
     }
 
     #[test]
+    fn a_stepped_bulkhead_draws_its_cap_and_a_ring_its_hole_and_a_bolt_off_the_axis() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, tube()).unwrap();
+        let coupler = rocket.attach_internal(tube_id, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        rocket.move_internal(coupler, tube_id, 0.1).unwrap();
+        let (_, c_aft) = rocket.part_span(coupler).unwrap();
+        let disc = |hole, hardware| Bulkhead::new(0.006).with_hole(hole).with_hardware(hardware, Face::Aft);
+        let t_station = rocket.part_station(tube_id).unwrap();
+        let at = c_aft - 0.006 - t_station;
+        // A solid disc in the coupler's aft end with an eyebolt: body, cap and bolt on the axis.
+        let solid = rocket.attach_internal(tube_id, at, InternalKind::Bulkhead(disc(Hole::Solid, Hardware::Eyebolt))).unwrap();
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
+        let radius = |v: &GpuVertex| Vec3::new(v.position[0], v.position[1], 0.0).length();
+        let c_aft = c_aft as f32;
+        let cap_z = c_aft + 0.0032;
+        assert!(inner.iter().any(|v| (v.position[2] - cap_z).abs() < 1e-4 && radius(v) > 0.04), "a cap against the outside of the coupler's end");
+        let b = mesh.part_bounds(solid).unwrap();
+        assert!(b.max.z > cap_z + 0.01, "the bolt stands past the cap and is bounded with the disc: {b:?}");
+        assert!(inner.iter().filter(|v| v.position[2] > cap_z + 0.002).all(|v| v.position[0].abs() < 0.005), "on the axis");
+        // The same as a ring: a hole through the disc and the cap, the bolt off to the side in the middle of the ring's width.
+        let ring = Bulkhead::new(0.006).with_hole(Hole::Custom(0.03)).with_hardware(Hardware::Eyebolt, Face::Aft);
+        assert!(rocket.set_internal_kind(solid, InternalKind::Bulkhead(ring)));
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
+        let size = rocket.resolved(solid).unwrap();
+        let lift = ((size.outer_diameter + 0.03) / 4.0) as f32;
+        assert!(inner.iter().any(|v| (v.position[2] - cap_z).abs() < 1e-4 && (radius(v) - 0.015).abs() < 1e-4), "the hole runs through the cap");
+        let bolt: Vec<&GpuVertex> = inner.iter().filter(|v| v.position[2] > cap_z + 0.002).collect();
+        assert!(!bolt.is_empty() && bolt.iter().all(|v| (v.position[0] - lift).abs() < 0.02), "off the axis");
+        // No cap and no bolt for a plain disc away from the coupler.
+        let plain = rocket.attach_internal(tube_id, 0.4, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let b = mesh.part_bounds(plain).unwrap();
+        let z = rocket.part_station(plain).unwrap() as f32;
+        assert!((b.min.z - z).abs() < 1e-4 && (b.max.z - (z + 0.006)).abs() < 1e-4, "{b:?}");
+    }
+
+    #[test]
     fn the_loaded_motor_fills_its_mount_and_sticks_out_by_the_overhang() {
         let mut rocket = Rocket::default();
         rocket.insert(0, nose()).unwrap();
@@ -1381,7 +1443,7 @@ mod tests {
         rocket.insert(0, nose()).unwrap();
         let tube_id = rocket.insert(1, tube()).unwrap();
         rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: Some(0.09), thickness: 0.002, length: 0.2, bay: None }).unwrap();
-        rocket.attach_internal(tube_id, 0.15, InternalKind::Bulkhead { diameter: Some(0.08), thickness: 0.005 }).unwrap();
+        rocket.attach_internal(tube_id, 0.15, InternalKind::Bulkhead(Bulkhead::new(0.005).with_outer(0.08).with_hole(Hole::Solid))).unwrap();
         let deploy = Default::default();
         rocket.attach_internal(tube_id, 0.12, InternalKind::Streamer { length: 0.3, width: 0.05, cd: 0.8, deploy }).unwrap();
         assert_separate_and_clear_of_the_airframe(&rocket);
@@ -1483,7 +1545,7 @@ mod tests {
         let fore = three.vertices.iter().filter(|v| v.state == GHOST).map(|v| v.position[2]).fold(f32::MAX, f32::min);
         assert!((fore - at.z).abs() < 0.02, "{fore}");
 
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         let what = FreeKind::Internal { kind: &ring, bore: 0.06 };
         let held = Mesh::from_rocket(&rocket, Marks { free: Some(Free { what, at }), ..Marks::default() });
         let all_ghosts = held.vertices.iter().filter(|v| v.state == GHOST).count();

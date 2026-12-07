@@ -191,7 +191,7 @@ impl<'a> Form<'a> {
         if refs.dependants == Some(r) {
             let mut jumps: Vec<Element<'a, Message>> = vec![text("USED BY").font(MONO).size(10.5).style(theme::faint).boxed()];
             for dep in rocket.dependants(r.part, r.dim) {
-                let name = rocket.kind_of(dep.part).map(|p| p.name()).unwrap_or_default();
+                let name = rocket.part_label(dep.part).unwrap_or_default();
                 let label = format!("{name} · {}", refs::dim_name(rocket, dep.part, dep.dim));
                 jumps.push(iced::widget::button(text(label).size(12)).padding([3.0, SPACE_2]).style(theme::secondary).on_press(Message::Jump(dep)).boxed());
             }

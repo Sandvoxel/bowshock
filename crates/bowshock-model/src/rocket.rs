@@ -5,6 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bulkhead::Hole;
 use crate::config::{ConfigId, Configuration};
 use crate::geometry::{FinSection, Part, PartKind, RadialKind, RadialPart, MAX_COUNT};
 use crate::internal::{InternalKind, InternalPart, PartRef, AUTO_FILL};
@@ -709,7 +710,7 @@ impl Rocket {
     }
 
     /// The size of internal part `id` with its auto dimensions resolved: against the parent's inner diameter where it sits,
-    /// and for rings against the inner tube they sit on. Recovery gear, streamers and mass components with
+    /// and for bulkheads against the coupler they step against and the inner tube they sit on. Recovery gear, streamers and mass components with
     /// no diameter fill [`AUTO_FILL`] of the parent's bore. `None` if `id` is not an internal part.
     pub fn resolved(&self, id: PartId) -> Option<Resolved> {
         let part = self.internal(id)?;
@@ -723,13 +724,15 @@ impl Rocket {
         let pick = |given: Option<f64>, auto: f64| (given.unwrap_or(auto), given.is_none());
         let (outer, outer_auto, inner, inner_auto) = match part.kind {
             InternalKind::InnerTube { outer_diameter, thickness, .. } => (outer_diameter, false, (outer_diameter - 2.0 * thickness).max(0.0), false),
-            InternalKind::CenteringRing { outer_diameter, inner_diameter, .. } => {
-                let ((o, oa), (i, ia)) = (pick(outer_diameter, bore), pick(inner_diameter, tube.map_or(0.0, |t| t.0)));
+            InternalKind::Bulkhead(b) => {
+                // Stepped against a coupler, the body fills that coupler's bore.
+                let (o, oa) = pick(b.outer_diameter, self.bulkhead_step(id).map_or(bore, |s| s.bore));
+                let (i, ia) = match b.hole {
+                    Hole::Auto => (tube.map_or(0.0, |t| t.0), true),
+                    Hole::Solid => (0.0, false),
+                    Hole::Custom(d) => (d, false),
+                };
                 (o, oa, i, ia)
-            }
-            InternalKind::Bulkhead { diameter, .. } => {
-                let (o, oa) = pick(diameter, bore);
-                (o, oa, 0.0, false)
             }
             InternalKind::Coupler { outer_diameter, thickness, .. } => {
                 let (o, oa) = pick(outer_diameter, bore);
@@ -1063,6 +1066,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::{FinPlanform, NoseShape};
     use crate::internal::{Deployment, MassRole, PartClass, System};
     use crate::Dim;
@@ -1426,7 +1430,7 @@ mod tests {
     fn internal_parts_follow_their_parent() {
         let mut r = stack();
         let tube_id = r.parts()[1].id;
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         let a = r.attach_internal(tube_id, 0.5, ring.clone()).unwrap();
         // Limited to lie within the parent (length 1.0): a 6 mm ring starts at most 0.994.
         let b = r.attach_internal(tube_id, 5.0, ring.clone()).unwrap();
@@ -1454,8 +1458,8 @@ mod tests {
         assert_eq!(r.move_internal(a, 99, 0.0), Err(InternalError::NoSuchParent));
         assert_eq!(r.move_internal(77, other, 0.0), Err(InternalError::NoSuchInternal));
         // set_internal_kind keeps the kind of part.
-        assert!(r.set_internal_kind(a, InternalKind::CenteringRing { outer_diameter: Some(0.05), inner_diameter: Some(0.02), thickness: 0.003 }));
-        assert!(!r.set_internal_kind(a, InternalKind::Bulkhead { diameter: None, thickness: 0.003 }));
+        assert!(r.set_internal_kind(a, InternalKind::Bulkhead(Bulkhead::new(0.003).with_outer(0.05).with_hole(Hole::Custom(0.02)))));
+        assert!(!r.set_internal_kind(a, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.003, bay: None }));
         // Remove and restore.
         let taken = r.remove_internal(a).unwrap();
         assert!(r.internal(a).is_none() && r.remove_internal(a).is_none());
@@ -1472,7 +1476,7 @@ mod tests {
         let mut r = stack();
         let tube_id = r.parts()[1].id;
         let fin = r.attach_radial(tube_id, 0.5, 0.0, 3, fins()).unwrap();
-        let ring = r.attach_internal(tube_id, 0.2, InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(tube_id, 0.2, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
         let chute = r
             .attach_internal(
                 tube_id,
@@ -1571,7 +1575,7 @@ mod tests {
         assert!((r.internal_offset(wide, length, &short).unwrap() - (length - 0.01)).abs() < 1e-12);
         assert!((r.internal_offset(wide, -1.0, &short).unwrap() + 0.09).abs() < 1e-12);
         assert_eq!(r.internal_offset(wide, 0.05, &short), Some(0.05));
-        assert!(r.internal_fits(&InternalKind::Bulkhead { diameter: None, thickness: 0.006 }, narrow, 0.0));
+        assert!(r.internal_fits(&InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid)), narrow, 0.0));
         // The nose cone's bore narrows to nothing at the tip: a Ø0.07 tube does not fit there.
         let nose_id = r.parts()[0].id;
         assert!(!r.internal_fits(&mount, nose_id, 0.0));
@@ -1606,7 +1610,7 @@ mod tests {
         assert!(r.set_dim(id, Dim::ForeLength, 1.5).is_some());
         assert!((r.part_span(id).unwrap().1 - aft_now).abs() < 1e-12 && r.internal(id).unwrap().offset < 0.0);
         // Parts that are not tubes or couplers stay inside.
-        let ring = r.attach_internal(wide, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(wide, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         r.move_internal(ring, wide, length + 1.0).unwrap();
         assert!((r.internal(ring).unwrap().offset - (length - 0.006)).abs() < 1e-12);
     }

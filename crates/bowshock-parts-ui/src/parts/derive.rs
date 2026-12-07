@@ -416,14 +416,18 @@ pub fn requirement(kind: &NeedKind, u: UnitSystem) -> String {
 /// `Recovery · parachute`: the lane and the kind, as Station Lanes words them.
 fn kind_line(need: &Need, rocket: &Rocket) -> String {
     let group = system_of(rocket, need.part).name();
-    let kind = if let Some(p) = rocket.internal(need.part) {
-        p.kind.name()
+    let kind = if rocket.internal(need.part).is_some() {
+        rocket.internal_kind_label(need.part).unwrap_or_default()
     } else if let Some(r) = rocket.radials().iter().find(|r| r.id == need.part) {
         r.kind.name()
     } else if let Some(p) = rocket.part(need.part) {
         p.kind.name()
     } else if bowshock_model::bay_closure_of(need.part).is_some() {
-        "bulkhead"
+        if matches!(need.kind, NeedKind::Ring { .. }) {
+            "centering ring"
+        } else {
+            "bulkhead"
+        }
     } else if let Some((_, fitting)) = bay_fitting_of(need.part) {
         match (fitting, &need.kind) {
             (_, NeedKind::Hardware { kind: Hardware::Eyebolt, .. }) => "eyebolt",
@@ -648,7 +652,7 @@ pub fn derive(inputs: &Inputs) -> Derived {
         rows.push(TreeRow {
             part: need.part,
             label: need.label.clone(),
-            group: need.group(),
+            group: need.group,
             bay: need.bay,
             system: system_of(rocket, need.part),
             requirement,
@@ -941,8 +945,8 @@ fn name_of(rocket: &Rocket, id: PartId) -> String {
         require::closure_label(rocket, id)
     } else if bay_fitting_of(id).is_some() {
         require::fitting_label(rocket, id)
-    } else if let Some(p) = rocket.internal(id) {
-        p.display_name()
+    } else if let Some(label) = rocket.internal_label(id) {
+        label
     } else if let Some(r) = rocket.radials().iter().find(|r| r.id == id) {
         r.display_name()
     } else {

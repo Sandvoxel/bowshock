@@ -20,6 +20,8 @@
 //!   [`crate::AssemblyDef`]) were added the same way: a document without assemblies writes none of the three keys. A standalone
 //!   assembly file is its own container of this family: the magic `BOWSHASM`, a `u16` version
 //!   ([`ASSEMBLY_FORMAT_VERSION`](crate::ASSEMBLY_FORMAT_VERSION)), then the definition as deflated CBOR.
+//!   The centering ring and the bulkhead became one `Bulkhead` kind, and an avionics bay's ends took the shared `Disc` settings, with no new
+//!   version and no conversion: a document written before that does not load. The bundled examples and fixtures were rewritten.
 //!
 //! # Changing the format
 //!
@@ -257,6 +259,7 @@ pub(crate) fn entry<'a>(map: &'a mut ciborium::Value, key: &str) -> Option<&'a m
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::config::{Ballast, EventKind, MotorRef, StageEvent, StageTrigger};
     use crate::geometry::{FinSection, NoseShape, RadialKind};
     use crate::internal::{DeployEvent, Deployment, InternalKind, MassRole};
@@ -333,10 +336,10 @@ mod tests {
         let m_low = r
             .attach_internal(booster, 0.2, InternalKind::InnerTube { outer_diameter: 0.038, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.01 })
             .unwrap();
-        r.attach_internal(upper, 0.45, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
-        r.attach_internal(upper, 0.0, InternalKind::Bulkhead { diameter: Some(0.07), thickness: 0.006 }).unwrap();
+        r.attach_internal(upper, 0.45, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+        r.attach_internal(upper, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_outer(0.07).with_hole(Hole::Solid))).unwrap();
         r.attach_internal(upper, 0.05, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
-        r.attach_internal(booster, 0.0, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: Some(0.02), thickness: 0.006 }).unwrap();
+        r.attach_internal(booster, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Custom(0.02)))).unwrap();
         r.attach_internal(
             upper,
             0.1,

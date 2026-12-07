@@ -250,8 +250,8 @@ fn finish_instance(ctx: &mut BuildCtx<'_>, drop: bool) {
 /// read the same in the lanes, the Inspector and the tooltips. The first of a name keeps the plain name; a part with a name of its
 /// own (or none taken) is left alone.
 pub fn number_new(rocket: &mut Rocket, id: PartId) {
-    let Some(name) = rocket.kind_of(id).map(|p| p.name()) else { return };
-    let taken: Vec<String> = rocket.ids().into_iter().filter(|&other| other != id).filter_map(|other| rocket.kind_of(other).map(|p| p.name())).collect();
+    let Some(name) = rocket.part_label(id) else { return };
+    let taken: Vec<String> = rocket.ids().into_iter().filter(|&other| other != id).filter_map(|other| rocket.part_label(other)).collect();
     if !taken.contains(&name) {
         return;
     }
@@ -684,9 +684,6 @@ fn land_internal(r: &mut Rocket, drag: &InternalDrag, t: InternalTarget, base: O
                 let length = r.part(t.parent).map_or(0.0, |p| p.kind.length());
                 let aft = drag.kind.is_motor_mount() || t.offset + drag.kind.extent() / 2.0 > length / 2.0;
                 r.set_anchor(id, if aft { Anchor::Bottom } else { Anchor::Top });
-                if drag.name == crate::build::parts_bin::items::EBAY_NAME {
-                    crate::build::parts_bin::items::make_ebay(r, id);
-                }
                 number_new(r, id);
                 if drag.name == items::COUPLER_NAME {
                     items::fit_coupler_to_nose(r, id);

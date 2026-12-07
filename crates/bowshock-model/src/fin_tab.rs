@@ -174,11 +174,11 @@ impl Rocket {
                 continue;
             };
             match p.kind {
-                InternalKind::CenteringRing { .. } if bottom < size.outer_diameter / 2.0 - EPS && base > size.inner_diameter / 2.0 + EPS => {
-                    out.push(TabIssue::HitsRing(p.display_name()));
+                InternalKind::Bulkhead(_) if bottom < size.outer_diameter / 2.0 - EPS && base > size.inner_diameter / 2.0 + EPS => {
+                    out.push(TabIssue::HitsRing(self.internal_label(p.id).unwrap_or_default()));
                 }
                 InternalKind::InnerTube { outer_diameter, .. } if bottom < outer_diameter / 2.0 - EPS => {
-                    out.push(TabIssue::IntoMount(p.display_name(), outer_diameter / 2.0 - bottom));
+                    out.push(TabIssue::IntoMount(self.internal_label(p.id).unwrap_or_default(), outer_diameter / 2.0 - bottom));
                 }
                 _ => {}
             }
@@ -190,6 +190,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::{PartKind, RadialKind};
     use crate::material::MaterialId;
 
@@ -300,7 +301,7 @@ mod tests {
         // tube walls are its default thickness).
         set(&mut r, 0.023, 0.1, 0.05);
         let tube = r.parent_of(fins).unwrap();
-        r.attach_internal(tube, 0.25, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: Some(0.054), thickness: 0.003 }).unwrap();
+        r.attach_internal(tube, 0.25, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Custom(0.054)))).unwrap();
         assert!(matches!(&r.fin_tab_issues(fins)[..], [TabIssue::HitsRing(_)]));
         // Moved ahead of the ring the tab is clear.
         set(&mut r, 0.023, 0.04, 0.0);

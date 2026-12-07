@@ -1,12 +1,13 @@
 //! Placing a carried part: the free ghost, snapping by the part's ends, click to place, and the parts bin as a way to delete.
 
+use bowshock_model::{Bulkhead, Hole};
 use super::*;
 use crate::app::Mode;
 use bowshock_app_core::render::scene::GHOST;
 use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
 use bowshock_build::build::{BuildCtx, BuildRef};
 use bowshock_build::viewport::assembly::{self, End};
-use bowshock_model::{Bay, Closure, Dim, InternalKind};
+use bowshock_model::{Bay, Dim, InternalKind};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
 
@@ -25,7 +26,7 @@ fn click_mode(app: &mut App) {
 
 /// A bulkhead in `tube`, 50 mm behind its fore face.
 fn bulkhead(app: &mut App, tube: PartId) -> PartId {
-    let id = app.ctx.doc.edit("Bulkhead", |r| r.attach_internal(tube, 0.05, InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap());
+    let id = app.ctx.doc.edit("Bulkhead", |r| r.attach_internal(tube, 0.05, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap());
     app.after_update();
     id
 }
@@ -75,7 +76,7 @@ fn every_carried_part_from_the_bin_has_a_ghost_in_the_air_before_it_snaps() {
     app.update(Message::Cancel);
 
     // An internal part: itself, in the air, auto-sized.
-    let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+    let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
     drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     app.update(Message::Cursor(Point::new(450.0, 300.0)));
     assert!(!ghosted(&app, LAYER_INTERNAL).is_empty());
@@ -198,7 +199,7 @@ fn click_to_place_with_no_snap_does_nothing_and_escape_puts_a_picked_up_part_bac
     assert!(app.drag.radial.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
     app.update(Message::Cancel);
 
-    let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+    let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
     drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
     vp(&mut app, Vp::PlaceHere);
     assert!(app.drag.internal.is_some());
@@ -275,7 +276,7 @@ fn a_part_from_the_bin_dropped_back_on_the_bin_changes_nothing() {
     drag::start_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 0, RadialKind::LaunchLug { length: 0.05, diameter: 0.01 });
     app.update(Message::Released);
     assert!(app.drag.radial.is_none() && app.ctx.doc.rocket() == &before);
-    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", InternalKind::Bulkhead { diameter: None, thickness: 0.006 });
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Bulkhead", InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid)));
     app.update(Message::Released);
     assert!(app.drag.internal.is_none() && app.ctx.doc.rocket() == &before);
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo);
@@ -459,7 +460,7 @@ fn fins_and_rings_added_from_the_bin_are_numbered_too() {
     let second = parts_bin::items::attach_radial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), fins.0, fins.1).unwrap();
     let r = app.ctx.doc.rocket();
     assert_eq!((r.radial(first).unwrap().display_name().as_str(), r.radial(second).unwrap().display_name().as_str()), ("Fin set", "Fin set 2"));
-    let bulkhead = parts_bin::internal_catalogue().into_iter().find(|(n, _)| *n == "Bulkhead").unwrap();
+    let bulkhead = parts_bin::internal_catalogue().into_iter().find(|(n, _)| *n == parts_bin::items::BULKHEAD_NAME).unwrap();
     app.ctx.selection = Selection::Part(tube);
     let a = parts_bin::items::attach_internal(&mut app.ctx, bulkhead.0, bulkhead.1.clone()).unwrap();
     let b = parts_bin::items::attach_internal(&mut app.ctx, bulkhead.0, bulkhead.1).unwrap();
@@ -476,22 +477,22 @@ fn the_bin_lists_every_nose_shape() {
     assert!(parts_bin::items::airframe_row("Von Kármán nose") > 0);
 }
 
-fn ebay_row() -> parts_bin::RowId {
-    let index = parts_bin::structure_catalogue().iter().position(|(n, _)| *n == parts_bin::items::EBAY_NAME).unwrap();
+fn bulkhead_row() -> parts_bin::RowId {
+    let index = parts_bin::structure_catalogue().iter().position(|(n, _)| *n == parts_bin::items::BULKHEAD_NAME).unwrap();
     parts_bin::RowId::new(parts_bin::Category::Internal, index)
 }
 
 #[test]
-fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore() {
+fn a_bulkhead_near_a_coupler_end_lands_flush_inside_it_and_steps_there_by_itself() {
     use parts_bin::items;
     let (mut app, [_, tube, _]) = app();
     // A second tube behind the first: the joint is at station 0.7.
     assert!(drag::place(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 2, TUBE));
     let aft_tube = app.ctx.doc.rocket().parts()[2].id;
-    // No coupler: unavailable, with the reason.
-    assert_eq!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).as_deref(), Some(items::EBAY_NEEDS_COUPLER));
-    assert!(items::ebay_landing(app.ctx.doc.rocket(), 0.00635, 0.7).is_none());
-    assert!(items::attach_internal(&mut app.ctx, items::EBAY_NAME, parts_bin::structure_catalogue()[2].1.clone()).is_none());
+    let kind = parts_bin::structure_catalogue()[bulkhead_row().index].1.clone();
+    // The one tile is there without a coupler, and with none near the part lands where the cursor is.
+    assert!(app.parts_bin.row_unavailable(bulkhead_row(), &app.ctx).is_none());
+    assert!(items::coupler_end_landing(app.ctx.doc.rocket(), &kind, 0.7).is_none());
 
     // A coupler straddling the joint (stations 0.6238 to 0.7762), 2 mm wall, so a bore of 94 mm.
     let coupler = app.ctx.doc.edit("Coupler", |r| {
@@ -499,51 +500,45 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     });
     let (cf, ca) = app.ctx.doc.rocket().part_span(coupler).unwrap();
     assert!((cf - 0.6238).abs() < 1e-9 && (ca - 0.7762).abs() < 1e-9, "{cf} {ca}");
-    assert!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).is_none());
     let t = 0.00635;
-    // Far from the coupler: nowhere to go. Near its fore end and its aft end: flush inside each, in the tube that end is in.
-    assert!(items::ebay_landing(app.ctx.doc.rocket(), t, 0.4).is_none());
-    let (parent, fore) = items::ebay_landing(app.ctx.doc.rocket(), t, 0.64).unwrap();
+    // Far from the coupler's ends, mid-coupler, nowhere special. Near its fore end and its aft end: flush inside each, in the tube that
+    // end is in.
+    assert!(items::coupler_end_landing(app.ctx.doc.rocket(), &kind, 0.4).is_none());
+    assert!(items::coupler_end_landing(app.ctx.doc.rocket(), &kind, 0.7).is_none());
+    let (parent, fore) = items::coupler_end_landing(app.ctx.doc.rocket(), &kind, 0.63).unwrap();
     assert_eq!(parent, tube);
     assert!((fore - (cf - 0.2)).abs() < 1e-9, "fore end at {fore}");
-    let (aft_parent, aft) = items::ebay_landing(app.ctx.doc.rocket(), t, 0.75).unwrap();
+    let (aft_parent, aft) = items::coupler_end_landing(app.ctx.doc.rocket(), &kind, 0.77).unwrap();
     assert_eq!(aft_parent, aft_tube);
     assert!((aft - (ca - t - 0.7)).abs() < 1e-9, "aft end at {aft}");
 
-    // Carried and dropped at the aft end.
-    let kind = parts_bin::structure_catalogue()[2].1.clone();
-    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(2), items::EBAY_NAME, kind);
+    // Carried and dropped at the aft end: one part, stepped against the coupler.
+    drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(bulkhead_row().index), items::BULKHEAD_NAME, kind.clone());
     app.drag.internal.as_mut().unwrap().target = Some(drag::InternalTarget { parent: aft_parent, offset: aft });
     drag::finish_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), true);
     let r = app.ctx.doc.rocket();
-    let find = |name: &str| r.internals().iter().find(|p| p.display_name() == name).unwrap_or_else(|| panic!("no part {name}")).clone();
-    let (plug, cap) = (find("E-bay bulkhead plug"), find("E-bay bulkhead cap"));
-    // The plug is inside the coupler's end at its bore; the cap, at the coupler's outer diameter, is against the outside of that end.
-    assert!(matches!(plug.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - 0.094).abs() < 1e-9), "{:?}", plug.kind);
-    assert!(
-        matches!(cap.kind, InternalKind::Bulkhead { diameter: Some(d), thickness } if (d - 0.098).abs() < 1e-9 && (thickness - 0.0032).abs() < 1e-9),
-        "{:?}",
-        cap.kind
-    );
-    let (f, a) = r.part_span(plug.id).unwrap();
+    let id = r.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead(_))).expect("a bulkhead").id;
+    // The body fills the coupler's bore flush inside its end; the cap, at the coupler's outer diameter, is against the outside of it.
+    let (f, a) = r.part_span(id).unwrap();
     assert!((a - ca).abs() < 1e-9 && (f - (ca - t)).abs() < 1e-9, "{f} {a}");
-    let (f, a) = r.part_span(cap.id).unwrap();
-    assert!((f - ca).abs() < 1e-9 && (a - (ca + 0.0032)).abs() < 1e-9, "{f} {a}");
-    // One assembly: they select, move and delete as one "E-bay bulkhead".
-    let instance = r.instance_of(plug.id).expect("grouped");
-    assert_eq!(r.instance_of(cap.id).map(|i| i.id), Some(instance.id));
-    assert_eq!(r.assembly(&instance.assembly).unwrap().name, "E-bay bulkhead");
+    assert!((r.resolved(id).unwrap().outer_diameter - 0.094).abs() < 1e-9);
+    let pieces = r.bulkhead_pieces(id);
+    assert_eq!(pieces.len(), 2);
+    assert!((pieces[1].diameter - 0.098).abs() < 1e-9 && (pieces[1].length() - 0.0032).abs() < 1e-9);
+    assert!((r.bulkhead_span(id).unwrap().1 - (ca + 0.0032)).abs() < 1e-9);
+    assert!(r.instance_of(id).is_none(), "not grouped: a bulkhead is one part");
+    assert_eq!(r.internal_label(id).as_deref(), Some("Bulkhead"));
+    // Moved off the end it is a plain disc again.
+    let mid = app.ctx.doc.edit("Move", |r| r.move_internal(id, aft_parent, aft - 0.05).is_ok());
+    assert!(mid && app.ctx.doc.rocket().bulkhead_step(id).is_none());
 
-    // A click with the coupler selected takes the free fore end (cap just fore of it); the second is numbered.
+    // A click with the coupler selected takes the free fore end; the second is numbered.
     app.ctx.selection = Selection::Part(coupler);
-    let kind = parts_bin::structure_catalogue()[2].1.clone();
-    let id = items::attach_internal(&mut app.ctx, items::EBAY_NAME, kind).unwrap();
+    let id = items::attach_internal(&mut app.ctx, items::BULKHEAD_NAME, kind).unwrap();
     let r = app.ctx.doc.rocket();
     assert!((r.part_station(id).unwrap() - cf).abs() < 1e-9);
-    assert_eq!(r.internal(id).unwrap().display_name(), "E-bay bulkhead plug 2");
-    let cap2 = r.internals().iter().find(|p| p.display_name() == "E-bay bulkhead cap 2").unwrap();
-    assert!((r.part_station(cap2.id).unwrap() - (cf - 0.0032)).abs() < 1e-9);
-    assert_eq!(r.assembly(&r.instance_of(id).unwrap().assembly).unwrap().name, "E-bay bulkhead 2");
+    assert!(r.bulkhead_step(id).is_some_and(|s| s.outward == bowshock_model::Face::Fore));
+    assert_eq!(r.internal(id).unwrap().display_name(), "Bulkhead 2");
 }
 
 const BAND: PartKind = PartKind::BodyTube { length: parts_bin::items::BAY_BAND, diameter: 0.0762 };
@@ -699,7 +694,7 @@ fn an_avionics_bay_dropped_at_the_nose_joint_is_one_aft_only_bay_coupler_without
     let coupler = r.internals()[0].clone();
     assert_eq!(coupler.parent, tube);
     assert_eq!(BayPreset::of(r.bay(coupler.id).unwrap()), Some(BayPreset::Aft));
-    assert_eq!(r.bay(coupler.id).unwrap().fore.closure, Closure::Open);
+    assert!(!r.bay(coupler.id).unwrap().fore.closed);
     // Sized for the joint like the plain coupler: a body diameter into the tube, into the nose as its bore allows.
     let (fore, aft) = r.part_span(coupler.id).unwrap();
     let joint = r.stations()[1];
@@ -731,10 +726,10 @@ fn the_bay_presets_and_field_edits_change_the_model_and_undo_in_one_step() {
     let bay = |app: &App| app.ctx.doc.rocket().bay(coupler).cloned().unwrap();
     let both = bay(&app);
     app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Preset(BayPreset::Aft))));
-    assert_eq!(bay(&app).fore.closure, Closure::Open);
+    assert!(!bay(&app).fore.closed);
     assert_eq!(bay(&app).aft, both.aft);
     app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Preset(BayPreset::Fore))));
-    assert_eq!((bay(&app).fore, bay(&app).aft.closure), (both.fore, Closure::Open));
+    assert_eq!((bay(&app).fore, bay(&app).aft.closed), (both.fore, false));
     app.update(Message::Undo);
     assert_eq!(BayPreset::of(&bay(&app)), Some(BayPreset::Aft), "one preset, one step");
     app.update(Message::Undo);
@@ -744,7 +739,7 @@ fn the_bay_presets_and_field_edits_change_the_model_and_undo_in_one_step() {
         app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::BayAftThickness), v, true)));
     }
     app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::BayAftThickness), 0.009, false)));
-    assert!(matches!(bay(&app).aft.closure, Closure::Stepped { plug, .. } if (plug - 0.009).abs() < 1e-12));
+    assert!((bay(&app).aft.disc.thickness - 0.009).abs() < 1e-12);
     app.update(Message::Undo);
     assert_eq!(bay(&app), both);
     // A plain coupler and back.
@@ -770,4 +765,31 @@ fn the_switch_band_shows_and_edits_its_bay() {
     assert!((app.ctx.doc.rocket().bay(coupler).unwrap().rods.unwrap().diameter - 0.005).abs() < 1e-12);
     app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::BandLength, 0.03, false)));
     assert!((app.ctx.doc.rocket().part(band).unwrap().kind.length() - 0.03).abs() < 1e-12);
+}
+
+#[test]
+fn the_disc_section_edits_the_selected_bulkhead_one_undo_step_each() {
+    use bowshock_build::build::inspector::disc::{DiscEdit, HoleChoice};
+    use bowshock_model::{Face, Hardware, Hole, Stepped};
+    let (mut app, [_, tube, _]) = app();
+    let id = bulkhead(&mut app, tube);
+    app.ctx.selection = Selection::Part(id);
+    let b = |app: &App| *app.ctx.doc.rocket().bulkhead(id).unwrap();
+    let was = b(&app);
+    for edit in [DiscEdit::Hole(HoleChoice::Custom), DiscEdit::Stepped(Stepped::Off), DiscEdit::Hardware(Hardware::Eyebolt), DiscEdit::Face(Face::Fore)] {
+        app.update(Message::Inspector(inspector::Message::Disc(edit)));
+    }
+    let now = b(&app);
+    assert!(matches!(now.hole, Hole::Custom(_)) && now.disc.stepped == Stepped::Off && (now.disc.hardware, now.face) == (Hardware::Eyebolt, Face::Fore));
+    // A cap thickness is a scrubbed field like any other, one step.
+    app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::Thickness), 0.009, false)));
+    assert!((b(&app).disc.thickness - 0.009).abs() < 1e-12);
+    for _ in 0..5 {
+        app.update(Message::Undo);
+    }
+    assert_eq!(b(&app), was);
+    // The hole row's badge puts an explicit hole back to automatic.
+    app.update(Message::Inspector(inspector::Message::Disc(DiscEdit::Hole(HoleChoice::Custom))));
+    app.update(Message::Inspector(inspector::Message::ResetAuto(inspector::Field::Dim(Dim::InnerDiameter))));
+    assert_eq!(b(&app).hole, Hole::Auto);
 }

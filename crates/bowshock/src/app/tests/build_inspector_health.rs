@@ -121,7 +121,7 @@ mod tests {
         // A motor that fits is not reported.
         assert!(motor(rocket, mount, ctx.physics.warnings()).is_empty());
         // A ring is not a mount.
-        let ring = id_of(rocket, |p| matches!(p.kind, InternalKind::CenteringRing { .. }));
+        let ring = id_of(rocket, |p| matches!(p.kind, InternalKind::Bulkhead(_)));
         assert!(motor(rocket, ring, ctx.physics.warnings()).is_empty());
     }
 }

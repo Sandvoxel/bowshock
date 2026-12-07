@@ -19,7 +19,7 @@ fn head<'a>(title: &'static str) -> Element<'a, Message> {
 }
 
 fn name(rocket: &Rocket, id: PartId) -> String {
-    rocket.kind_of(id).map_or_else(|| "?".to_string(), |p| p.name())
+    rocket.part_label(id).unwrap_or_else(|| "?".to_string())
 }
 
 /// What a parachute or streamer opens, and what it hangs from.

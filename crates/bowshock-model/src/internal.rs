@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::bulkhead::{Bulkhead, Hole};
 use crate::geometry::{Part, PartKind, RadialKind, RadialPart};
 use crate::material::{MaterialId, MaterialKind};
 use crate::PartId;
@@ -9,7 +10,7 @@ use crate::PartId;
 /// The systems of a rocket: one lane per system in Station Lanes, one colour per system everywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum System {
-    /// Nose cone, body tubes, transitions, couplers, bulkheads, centering rings.
+    /// Nose cone, body tubes, transitions, couplers, bulkheads and centering rings.
     Structure,
     /// Fins, launch lugs, rail buttons.
     Aero,
@@ -128,22 +129,9 @@ pub enum InternalKind {
         /// How far the motor's aft end sticks out behind the tube's aft end (negative: recessed).
         overhang: f64,
     },
-    /// An annular disc that centres an inner tube in the body tube.
-    CenteringRing {
-        /// Outer diameter; auto is the parent's inner diameter.
-        outer_diameter: Option<f64>,
-        /// Inner diameter; auto is the outer diameter of the inner tube it sits on, else 0 (a solid disc).
-        inner_diameter: Option<f64>,
-        /// Thickness along the axis.
-        thickness: f64,
-    },
-    /// A solid disc closing the tube.
-    Bulkhead {
-        /// Diameter; auto is the parent's inner diameter.
-        diameter: Option<f64>,
-        /// Thickness along the axis.
-        thickness: f64,
-    },
+    /// A disc: a bulkhead closing the tube, or with a hole a centering ring around an inner tube; optionally stepped and bolted
+    /// (see [`Bulkhead`](crate::Bulkhead)).
+    Bulkhead(Bulkhead),
     /// A tube joining two airframe sections, sliding inside both.
     Coupler {
         /// Outer diameter; auto is the parent's inner diameter.
@@ -220,8 +208,8 @@ impl InternalKind {
         match self {
             InternalKind::InnerTube { motor_mount: true, .. } => "Motor mount",
             InternalKind::InnerTube { .. } => "Inner tube",
-            InternalKind::CenteringRing { .. } => "Centering ring",
-            InternalKind::Bulkhead { .. } => "Bulkhead",
+            InternalKind::Bulkhead(b) if matches!(b.hole, Hole::Custom(d) if d > 0.0) => "Centering ring",
+            InternalKind::Bulkhead(_) => "Bulkhead",
             InternalKind::Coupler { .. } => "Coupler",
             InternalKind::Parachute { .. } => "Parachute",
             InternalKind::Streamer { .. } => "Streamer",
@@ -238,7 +226,7 @@ impl InternalKind {
     pub fn system(&self) -> System {
         match self {
             InternalKind::InnerTube { motor_mount: true, .. } => System::Propulsion,
-            InternalKind::InnerTube { .. } | InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } | InternalKind::Coupler { .. } => {
+            InternalKind::InnerTube { .. } | InternalKind::Bulkhead(_) | InternalKind::Coupler { .. } => {
                 System::Structure
             }
             InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. } | InternalKind::EjectionCharge { .. } => {
@@ -263,7 +251,7 @@ impl InternalKind {
     pub fn extent(&self) -> f64 {
         match *self {
             InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } | InternalKind::MassComponent { length, .. } => length,
-            InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => thickness,
+            InternalKind::Bulkhead(b) => b.disc.thickness,
             InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => packed_length,
             InternalKind::Streamer { width, .. } => width,
             InternalKind::EjectionCharge { .. } => crate::ejection::CHARGE_LENGTH,
@@ -274,7 +262,7 @@ impl InternalKind {
     pub fn default_material(&self) -> MaterialId {
         match self {
             InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } => MaterialId::CARDBOARD,
-            InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } => MaterialId::BIRCH_PLYWOOD,
+            InternalKind::Bulkhead(_) => MaterialId::BIRCH_PLYWOOD,
             InternalKind::Parachute { .. } => MaterialId::RIPSTOP_NYLON,
             InternalKind::Streamer { .. } => MaterialId::MYLAR,
             InternalKind::ShockCord { .. } => MaterialId::BRAIDED_NYLON_3MM,
@@ -299,9 +287,8 @@ impl InternalKind {
     pub fn given_outer_diameter(&self) -> Option<f64> {
         match *self {
             InternalKind::InnerTube { outer_diameter: d, .. } => Some(d),
-            InternalKind::CenteringRing { outer_diameter: d, .. }
+            InternalKind::Bulkhead(Bulkhead { outer_diameter: d, .. })
             | InternalKind::Coupler { outer_diameter: d, .. }
-            | InternalKind::Bulkhead { diameter: d, .. }
             | InternalKind::MassComponent { diameter: d, .. }
             | InternalKind::Parachute { packed_diameter: d, .. } => d,
             _ => None,

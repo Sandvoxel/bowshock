@@ -2,6 +2,7 @@ use roxmltree::Document;
 
 use super::xml::fin_tab_of;
 use super::{import, import_file, OrkError, OrkImport};
+use crate::bulkhead::{Bulkhead, Hole};
 use crate::config::MotorRef;
 use crate::geometry::{FinSection, FinTab, NoseShape, PartKind, RadialKind};
 use crate::material::MaterialId;
@@ -120,10 +121,12 @@ fn internal_parts_sit_where_openrocket_puts_them() {
     close(st("Sustainer mount"), 0.9 - 0.15, 1e-12);
     // A ring inside an inner tube has no sibling tube to follow: a solid disc, flush with the tube's bore.
     let ring = r.internal(part_id(r, "Retainer")).unwrap();
-    assert!(matches!(ring.kind, InternalKind::CenteringRing { inner_diameter: Some(d), .. } if d == 0.0));
+    assert!(matches!(ring.kind, InternalKind::Bulkhead(b) if b.hole == Hole::Solid));
+    // Imported discs never step: the file's mass is the disc alone.
+    assert!(matches!(ring.kind, InternalKind::Bulkhead(b) if b.disc.stepped == crate::Stepped::Off && b.disc.hardware == crate::Hardware::None));
     // Auto outer diameters of a bulkhead in a coupler follow the coupler's bore.
     let bulkhead = r.internal(part_id(r, "Coupler bulkhead")).unwrap();
-    assert!(matches!(bulkhead.kind, InternalKind::Bulkhead { diameter: Some(d), .. } if (d - (0.054 - 0.004 - 0.004)).abs() < 1e-9));
+    assert!(matches!(bulkhead.kind, InternalKind::Bulkhead(Bulkhead { outer_diameter: Some(d), .. }) if (d - (0.054 - 0.004 - 0.004)).abs() < 1e-9));
 }
 
 #[test]

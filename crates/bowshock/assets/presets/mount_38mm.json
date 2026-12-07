@@ -12,7 +12,7 @@
     },
     {
       "host": 0,
-      "kind": { "CenteringRing": { "outer_diameter": null, "inner_diameter": null, "thickness": 0.00635 } },
+      "kind": { "Bulkhead": { "outer_diameter": null, "hole": "Auto", "disc": { "thickness": 0.00635, "stepped": "Auto", "cap": 0.0032, "hardware": "None" }, "face": "Aft" } },
       "offset": 0.0,
       "from_aft": true,
       "name": "Aft centering ring",
@@ -20,7 +20,7 @@
     },
     {
       "host": 0,
-      "kind": { "CenteringRing": { "outer_diameter": null, "inner_diameter": null, "thickness": 0.00635 } },
+      "kind": { "Bulkhead": { "outer_diameter": null, "hole": "Auto", "disc": { "thickness": 0.00635, "stepped": "Auto", "cap": 0.0032, "hardware": "None" }, "face": "Aft" } },
       "offset": 0.19365,
       "from_aft": true,
       "name": "Fore centering ring",

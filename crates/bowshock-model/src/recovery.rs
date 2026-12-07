@@ -295,7 +295,7 @@ impl RecoveryIssue {
 
     /// A one-line description, naming the parts.
     pub fn describe(&self, rocket: &Rocket) -> String {
-        let name = |id: PartId| rocket.kind_of(id).map_or_else(|| "part".to_string(), |p| p.name());
+        let name = |id: PartId| rocket.part_label(id).unwrap_or_else(|| "part".to_string());
         match *self {
             RecoveryIssue::NoJoint { device } => format!("{} has no joint to open: it cannot come out", name(device)),
             RecoveryIssue::NotAtJoint { device, joint } => {

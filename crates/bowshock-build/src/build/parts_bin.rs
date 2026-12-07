@@ -292,9 +292,6 @@ impl State {
                     .then(|| "Payload bay needs a coupler above it".into())
             }
             Item::Radial(..) => rocket.parts().is_empty().then(|| "Needs an airframe part to attach to".into()),
-            Item::Internal(name, _) if *name == items::EBAY_NAME && !rocket.internals().iter().any(|i| matches!(i.kind, InternalKind::Coupler { .. })) => {
-                Some(items::EBAY_NEEDS_COUPLER.into())
-            }
             Item::Internal(_, kind) => items::host_for(rocket, ctx.selection, items::zone_of(kind)).is_none().then(|| "Needs a body tube to go in".into()),
             Item::Preset(i) => self.presets[*i].preset.unavailable(rocket, ctx.selection).map(Into::into),
         }
@@ -558,8 +555,18 @@ impl State {
         categories
             .iter()
             .flat_map(|&c| self.items(c, ctx).into_iter().enumerate().map(move |(i, item)| (RowId::new(c, i), item)))
-            .filter(|(_, item)| needle.is_empty() || self.name_of(item).to_lowercase().contains(&needle))
+            .filter(|(_, item)| needle.is_empty() || self.found_by(item, &needle))
             .collect()
+    }
+
+    /// Whether `item` is found by the lower-case search text `needle`: by its name, or by what else it is called (the disc tile is also
+    /// a centering ring and an e-bay bulkhead).
+    fn found_by(&self, item: &Item, needle: &str) -> bool {
+        let aliases: &[&str] = match item {
+            Item::Internal(name, _) if *name == items::BULKHEAD_NAME => &items::BULKHEAD_ALIASES,
+            _ => &[],
+        };
+        self.name_of(item).to_lowercase().contains(needle) || aliases.iter().any(|a| a.contains(needle))
     }
 
     /// The noun of what category `c` lists, for the count in the header's tooltip.
@@ -821,8 +828,7 @@ fn internal_size(kind: &InternalKind, inner: Option<f64>, u: UnitSystem) -> Stri
     let dia = |v: Option<f64>| v.or(inner).map_or("Ø auto".to_string(), |d| format!("Ø{}", len(d, u)));
     match *kind {
         InternalKind::InnerTube { outer_diameter, length, .. } => format!("Ø{} × {}", len(outer_diameter, u), len(length, u)),
-        InternalKind::CenteringRing { outer_diameter, thickness, .. } => format!("{} × {}", dia(outer_diameter), len(thickness, u)),
-        InternalKind::Bulkhead { diameter, thickness } => format!("{} × {}", dia(diameter), len(thickness, u)),
+        InternalKind::Bulkhead(b) => format!("{} × {}", dia(b.outer_diameter), len(b.disc.thickness, u)),
         InternalKind::Coupler { outer_diameter, length, .. } => format!("{} × {}", dia(outer_diameter), len(length, u)),
         InternalKind::Parachute { diameter, line_count, .. } => format!("Ø{} · {line_count} lines", len(diameter, u)),
         InternalKind::Streamer { length, width, .. } => format!("{} × {}", len(width, u), len(length, u)),
@@ -893,7 +899,8 @@ mod tests {
 
     #[test]
     fn size_lines_follow_the_kit() {
-        let coupler = &structure_catalogue()[4].1;
+        let coupler = &structure_catalogue()[2].1;
+        assert_eq!(internal_size(&structure_catalogue()[1].1, None, UnitSystem::MM_G_S), "Ø auto × 6.3");
         let u = UnitSystem::MM_G_S;
         assert_eq!(internal_size(coupler, None, u), "Ø auto × 152.4");
         assert_eq!(internal_size(&mass_catalogue()[4].1, None, u), "100 g · 30.0");

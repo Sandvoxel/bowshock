@@ -30,7 +30,7 @@ impl Overlay<'_> {
     /// The tag at the cursor of an internal part being carried: where it would be (`Motor mount → Booster @ 612 mm`), or a ⊘
     /// with why it cannot go where the cursor is.
     pub(super) fn draw_carry(&self, frame: &mut Frame, t: &Tokens, carried: &Carried, cursor: Point) {
-        let name = self.rocket.kind_of(carried.carry.id).map_or_else(|| "Part".to_string(), |p| p.name());
+        let name = self.rocket.part_label(carried.carry.id).unwrap_or_else(|| "Part".to_string());
         let Some(landing) = carried.landing else {
             return;
         };
@@ -55,7 +55,7 @@ impl Overlay<'_> {
                     (true, true) => format!("{name} ×{} · {} OVR", radial.count, radial.overridden_copies().len()),
                 }
             }
-            Some(Selection::Internal) => self.rocket.kind_of(id).map(|p| p.kind_name().to_uppercase()).unwrap_or_default(),
+            Some(Selection::Internal) => self.rocket.part_kind_label(id).map(str::to_uppercase).unwrap_or_default(),
             None => String::new(),
         }
     }

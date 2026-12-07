@@ -1,5 +1,6 @@
 //! Station Lanes against a real app.
 
+use bowshock_model::{Bulkhead, Hole};
 use crate::app::Selection;
 use crate::app::{App, Message as App_};
 use bowshock_build::build::lanes::geometry::{Axis, Framing, Zoom};
@@ -114,7 +115,7 @@ fn the_add_menu_adds_that_systems_part_at_the_station_clicked_and_selects_it() {
 fn a_part_carried_from_the_bin_lands_where_the_lanes_say_and_goes_back_with_no_landing() {
     let (mut app, _) = example();
     let rings = app.ctx().doc.rocket().internals().len();
-    let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+    let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
     drag::start_internal(&mut app.build_ctx(), Some(0), "Centering ring", ring);
     lanes(&mut app, Message::CarryAt(0.45));
     let carry = carry_of(app.build_ref()).expect("a carried part");
@@ -133,7 +134,7 @@ fn a_part_carried_from_the_bin_lands_where_the_lanes_say_and_goes_back_with_no_l
 
     // Released over the lanes before it ever had a landing: nothing is added.
     let before = app.ctx().doc.rocket().clone();
-    let ring = InternalKind::Bulkhead { diameter: None, thickness: 0.006 };
+    let ring = InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid));
     drag::start_internal(&mut app.build_ctx(), Some(1), "Bulkhead", ring);
     lanes(&mut app, Message::EditEnd);
     assert_eq!(app.ctx().doc.rocket(), &before);

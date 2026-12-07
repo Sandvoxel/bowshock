@@ -1,6 +1,6 @@
 //! Writing a product's dimensions into the design.
 
-use bowshock_model::{bay_closure_of, BaySide, Closure, InternalKind, MaterialId, NoseShape, PartId, PartKind, PartRef, RadialKind, Rocket};
+use bowshock_model::{bay_closure_of, Face, Hole, InternalKind, MaterialId, NoseShape, PartId, PartKind, PartRef, RadialKind, Rocket};
 
 use crate::catalog::{CatalogPart, Dims};
 use crate::descent::cd_of;
@@ -28,22 +28,32 @@ fn wall_of(d: &Dims) -> Option<f64> {
 }
 
 /// Writes `d`'s thickness into the plug (or, with `cap`, the cap) of end `side` of bay coupler `coupler`, and `material` into the
-/// bay's closures: a bay has one closure material, and a flat end's one disc is its plug.
-fn apply_closure(r: &mut Rocket, (coupler, side, cap): (PartId, BaySide, bool), d: &Dims, material: Option<MaterialId>) {
-    let Some(mut bay) = r.bay(coupler).cloned() else { return };
+/// bay's closures: a bay has one closure material. For a bulkhead, `d`'s thickness is its cap's and `material` is its own.
+fn apply_closure(r: &mut Rocket, (owner, side, cap): (PartId, Face, bool), d: &Dims, material: Option<MaterialId>) {
+    if let Some(mut bulkhead) = r.bulkhead(owner).copied() {
+        if let Some(t) = d.thickness_m.filter(|_| cap) {
+            bulkhead.disc.cap = t;
+            r.set_internal_kind(owner, InternalKind::Bulkhead(bulkhead));
+        }
+        if let Some(m) = material {
+            r.set_material(owner, m);
+        }
+        return;
+    }
+    let Some(mut bay) = r.bay(owner).cloned() else { return };
     if let Some(t) = d.thickness_m {
         let end = bay.end_mut(side);
-        end.closure = match (end.closure, cap) {
-            (Closure::Flat { .. }, false) => Closure::Flat { thickness: t },
-            (Closure::Stepped { cap: c, .. }, false) => Closure::Stepped { plug: t, cap: c },
-            (Closure::Stepped { plug, .. }, true) => Closure::Stepped { plug, cap: t },
-            (closure, _) => closure,
-        };
+        // An end's one disc is its plug; the cap the end has not takes nothing.
+        match (cap, end.closed, end.is_stepped()) {
+            (false, true, _) => end.disc.thickness = t,
+            (true, true, true) => end.disc.cap = t,
+            _ => {}
+        }
     }
     if let Some(m) = material {
         bay.bulkhead_material = m;
     }
-    r.set_bay(coupler, bay);
+    r.set_bay(owner, bay);
 }
 
 /// A clone of `rocket` with part `part` changed to `product`'s stated dimensions. The closure of a bay (see [`bay_closure_of`]) takes
@@ -98,13 +108,12 @@ pub fn apply(rocket: &Rocket, part: PartId, product: &CatalogPart) -> Rocket {
                 InternalKind::Coupler { outer_diameter, thickness, length, bay } => {
                     InternalKind::Coupler { outer_diameter: d.od_m.or(*outer_diameter), thickness: wall_of(d).unwrap_or(*thickness), length: shorter(*length), bay: bay.clone() }
                 }
-                InternalKind::CenteringRing { outer_diameter, inner_diameter, thickness } => InternalKind::CenteringRing {
-                    outer_diameter: d.od_m.or(*outer_diameter),
-                    inner_diameter: d.id_m.or(*inner_diameter),
-                    thickness: d.thickness_m.unwrap_or(*thickness),
-                },
-                InternalKind::Bulkhead { diameter, thickness } => {
-                    InternalKind::Bulkhead { diameter: d.od_m.or(*diameter), thickness: d.thickness_m.unwrap_or(*thickness) }
+                InternalKind::Bulkhead(b) => {
+                    let mut b = *b;
+                    b.outer_diameter = d.od_m.or(b.outer_diameter);
+                    b.hole = d.id_m.map_or(b.hole, |id| if id > 0.0 { Hole::Custom(id) } else { Hole::Solid });
+                    b.disc.thickness = d.thickness_m.unwrap_or(b.disc.thickness);
+                    InternalKind::Bulkhead(b)
                 }
                 InternalKind::Parachute { diameter, cd, line_count, line_length, line_material, packed_length, packed_diameter, deploy } => {
                     InternalKind::Parachute {
@@ -164,7 +173,7 @@ pub fn apply(rocket: &Rocket, part: PartId, product: &CatalogPart) -> Rocket {
 
 #[cfg(test)]
 mod tests {
-    use bowshock_model::{bay_closure_id, Bay, BayEnd, BaySide, Closure, Hardware, NoseShape};
+    use bowshock_model::{bay_closure_id, Bay, BayEnd, Bulkhead, Disc, Face, Hardware, Hole, NoseShape, Stepped};
 
     use super::*;
     use crate::catalog::{Category, Confidence};
@@ -197,17 +206,34 @@ mod tests {
         let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
         let coupler = rocket.attach_internal(tube, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         let mut bay = Bay::default_for(0.07);
-        bay.aft = BayEnd { closure: Closure::Flat { thickness: 0.006 }, hardware: Hardware::None };
+        bay.aft = BayEnd { closed: true, disc: Disc { thickness: 0.006, stepped: Stepped::Off, hardware: Hardware::None, ..Disc::default() } };
         assert!(rocket.set_bay(coupler, bay));
 
-        let fore_cap = apply(&rocket, bay_closure_id(coupler, BaySide::Fore, true), &bulkhead(0.004, "aircraft_plywood"));
+        let fore_cap = apply(&rocket, bay_closure_id(coupler, Face::Fore, true), &bulkhead(0.004, "aircraft_plywood"));
         let bay = fore_cap.bay(coupler).unwrap();
-        assert_eq!(bay.fore.closure, Closure::Stepped { plug: 0.00635, cap: 0.004 });
-        assert_eq!(bay.aft.closure, Closure::Flat { thickness: 0.006 });
+        assert_eq!((bay.fore.disc.thickness, bay.fore.disc.cap), (0.00635, 0.004));
+        assert_eq!((bay.aft.disc.thickness, bay.aft.disc.stepped), (0.006, Stepped::Off));
         assert_eq!(bay.bulkhead_material, MaterialId::AIRCRAFT_PLYWOOD);
-        let aft = apply(&rocket, bay_closure_id(coupler, BaySide::Aft, false), &bulkhead(0.009, "birch_plywood"));
-        assert_eq!(aft.bay(coupler).unwrap().aft.closure, Closure::Flat { thickness: 0.009 });
-        // The cap the flat aft end does not have changes nothing.
-        assert_eq!(apply(&rocket, bay_closure_id(coupler, BaySide::Aft, true), &bulkhead(0.009, "birch_plywood")), rocket);
+        let aft = apply(&rocket, bay_closure_id(coupler, Face::Aft, false), &bulkhead(0.009, "birch_plywood"));
+        assert_eq!(aft.bay(coupler).unwrap().aft.disc.thickness, 0.009);
+        // The cap the unstepped aft end does not have changes nothing.
+        assert_eq!(apply(&rocket, bay_closure_id(coupler, Face::Aft, true), &bulkhead(0.009, "birch_plywood")), rocket);
+    }
+
+    #[test]
+    fn a_product_sets_the_size_of_a_bulkhead_and_its_cap_the_thickness_of_the_cap() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 }).unwrap();
+        let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+        let disc = Bulkhead::new(0.006).with_hole(Hole::Solid).with_stepped(Stepped::On);
+        let id = rocket.attach_internal(tube, 0.1, InternalKind::Bulkhead(disc)).unwrap();
+        let ring = CatalogPart { category: Category::CenteringRing, dims: Dims { od_m: Some(0.07), id_m: Some(0.03), thickness_m: Some(0.01), ..Dims::default() }, ..bulkhead(0.01, "birch_plywood") };
+        let made = apply(&rocket, id, &ring);
+        let b = made.bulkhead(id).unwrap();
+        assert_eq!((b.outer_diameter, b.hole, b.disc.thickness), (Some(0.07), Hole::Custom(0.03), 0.01));
+        let capped = apply(&rocket, bay_closure_id(id, Face::Aft, true), &bulkhead(0.004, "aircraft_plywood"));
+        let b = capped.bulkhead(id).unwrap();
+        assert_eq!((b.disc.thickness, b.disc.cap), (0.006, 0.004));
+        assert_eq!(capped.internal(id).unwrap().material, MaterialId::AIRCRAFT_PLYWOOD);
     }
 }

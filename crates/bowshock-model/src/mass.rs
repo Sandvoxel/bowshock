@@ -12,7 +12,7 @@ use std::f64::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bay::BayPiece;
+use crate::bulkhead::Piece;
 use crate::geometry::{PartKind, RadialKind, RadialPart};
 use crate::internal::{InternalKind, InternalPart};
 use crate::material::MaterialId;
@@ -78,10 +78,11 @@ fn cylinder_lump(mass: f64, len: f64, ro: f64, ri: f64) -> MassProps {
     MassProps { mass, cg: len / 2.0, i_long: mass / 12.0 * (3.0 * sq + len * len), i_rot: mass / 2.0 * sq }
 }
 
-/// One solid of a bay, CG relative to the coupler's fore end: a solid cylinder over its span. A rod off the axis adds `m a^2` about
-/// the long axis and, averaged over the directions the rods stand in, `m a^2 / 2` about a transverse one.
-fn piece_props(p: &BayPiece) -> MassProps {
-    let mut props = cylinder_lump(p.mass, p.length(), p.diameter / 2.0, 0.0);
+/// One solid of a bay or a bulkhead, CG relative to the reference its position is in (the coupler's or the disc's fore end): a
+/// cylinder over its span, hollow when it has a hole. A rod or bolt off the axis adds `m a^2` about the long axis and, averaged over
+/// the directions it stands in, `m a^2 / 2` about a transverse one.
+fn piece_props(p: &Piece) -> MassProps {
+    let mut props = cylinder_lump(p.mass, p.length(), p.diameter / 2.0, p.inner / 2.0);
     props.i_rot += p.mass * p.axis_offset * p.axis_offset;
     props.i_long += p.mass * p.axis_offset * p.axis_offset / 2.0;
     props.shifted(p.fore)
@@ -257,11 +258,12 @@ impl Rocket {
             InternalKind::Coupler { length, bay, .. } => {
                 let tube = annulus(bulk, ro, ri, *length);
                 match bay {
-                    Some(bay) => MassProps::combine(std::iter::once(tube).chain(bay.pieces(crate::bay::BayHost::of(&size)).iter().map(piece_props))),
+                    Some(bay) => MassProps::combine(std::iter::once(tube).chain(bay.pieces(crate::bulkhead::Housing::of(&size)).iter().map(piece_props))),
                     None => tube,
                 }
             }
-            InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => annulus(bulk, ro, ri, *thickness),
+            // A bulkhead is its disc and the cap and hardware its settings make ([`Rocket::bulkhead_pieces`]).
+            InternalKind::Bulkhead(_) => MassProps::combine(self.bulkhead_pieces(p.id).iter().map(piece_props)),
             InternalKind::Parachute { diameter, line_count, line_length, line_material, packed_length, .. } => {
                 let canopy = PI / 4.0 * diameter * diameter * p.material.density_as(Surface, MaterialId::RIPSTOP_NYLON);
                 let lines = f64::from(*line_count) * line_length * line_material.density_as(Line, MaterialId::BRAIDED_NYLON_2MM);
@@ -280,6 +282,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::NoseShape;
 
     fn close(a: f64, b: f64, rel: f64) -> bool {
@@ -427,7 +430,7 @@ mod tests {
         let inner = r
             .attach_internal(tube, 0.4, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 })
             .unwrap();
-        let ring = r.attach_internal(tube, 0.45, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(tube, 0.45, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         let res = r.resolved(ring).unwrap();
         // The tube wall is 1.6 mm: bore 72.8 mm. The ring sits on the inner tube, so its hole is 54 mm.
         assert!(close(res.outer_diameter, 0.0762 - 0.0032, 1e-9) && res.outer_auto);
@@ -442,7 +445,7 @@ mod tests {
         let tube_mass = 680.0 * PI / 4.0 * (0.054_f64.powi(2) - 0.0508_f64.powi(2)) * 0.2;
         assert!(close(r.component_mass(inner).unwrap().mass, tube_mass, 1e-9));
         // The bulkhead is a solid disc of the bore, and an explicit diameter is not auto.
-        let bh = r.attach_internal(tube, 0.0, InternalKind::Bulkhead { diameter: Some(0.05), thickness: 0.006 }).unwrap();
+        let bh = r.attach_internal(tube, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_outer(0.05).with_hole(Hole::Solid))).unwrap();
         assert!(!r.resolved(bh).unwrap().outer_auto);
         assert!(close(r.component_mass(bh).unwrap().mass, 630.0 * PI / 4.0 * 0.0025 * 0.006, 1e-9));
         // Auto sizes follow the parent's wall.

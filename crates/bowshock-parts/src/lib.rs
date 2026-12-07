@@ -4,9 +4,10 @@
 //!   snapshot compiled into the binary.
 //! * [`store`]: the binary catalog container (`BSPARTS`). [`update`] (feature `server`) pulls newer snapshots from a
 //!   user-run server.
-//! * [`require`]: what each design part needs ([`require::Need`]; an avionics bay reads as its components: its coupler tube, closure
-//!   discs (bulkhead needs under [`bowshock_model::bay_closure_id`]), rods and hardware (under [`bowshock_model::bay_fitting_id`]),
-//!   and the switch band it sits in); [`fit`]: which products meet it, ranked; [`descent`]:
+//! * [`require`]: what each design part needs ([`require::Need`]; a bulkhead is a ring need where it has a hole, else a bulkhead
+//!   need, followed by its cap (a second disc need) and its hardware; an avionics bay reads as its components: its coupler tube,
+//!   closure discs (bulkhead needs under [`bowshock_model::bay_closure_id`]), rods and hardware (under
+//!   [`bowshock_model::bay_fitting_id`]), and the switch band it sits in); [`fit`]: which products meet it, ranked; [`descent`]:
 //!   descent rates for recovery devices; [`apply`]: write a product's dimensions into the design.
 //! * [`cutting`]: cut plans for tube stock; [`sheet`]: sheet layouts for flat parts; [`dxf`]: DXF export for cutting services.
 //! * [`plan`]: the order (lines, totals per vendor, shipping) and the cheapest suggestion; [`inventory`]: parts the user owns.

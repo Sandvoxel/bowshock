@@ -15,6 +15,7 @@
 mod assembly;
 mod bands;
 mod bay;
+mod bulkhead;
 mod cfd;
 mod config;
 mod ejection;
@@ -49,9 +50,9 @@ pub use assembly::{
 };
 
 pub use bands::StabilityBands;
-pub use bay::{
-    default_rod_diameter, hardware_wire, Bay, BayEnd, BayHost, BayPiece, BayPieceKind, BaySide, Closure, Hardware, Rods, DEFAULT_CAP, DEFAULT_PLUG, MAX_RODS,
-    ROD_NUMBER_8, ROD_QUARTER_INCH, TWO_ROD_BORE,
+pub use bay::{default_rod_diameter, Bay, BayEnd, Rods, MAX_RODS, ROD_NUMBER_8, ROD_QUARTER_INCH, TWO_ROD_BORE};
+pub use bulkhead::{
+    hardware_wire, Bulkhead, Disc, Face, Hardware, Hole, Housing, Piece, PieceKind, Step, Stepped, DEFAULT_CAP, DEFAULT_THICKNESS, MIN_THICKNESS,
 };
 pub use cfd::{CfdGrid, CfdJet, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdStore, CfdTable, MAX_CFD_TABLES};
 pub use config::{fitted_motor_label, Ballast, ConfigError, ConfigId, Configuration, EventKind, MotorMount, MotorRef, MotorSlot, RecoveryTiming, StageEvent, StageTrigger};

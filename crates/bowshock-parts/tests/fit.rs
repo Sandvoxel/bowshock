@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bowshock_model::{DeployEvent, Deployment, InternalKind, MaterialId, NoseShape, PartKind, RadialKind, Rocket};
+use bowshock_model::{Bulkhead, DeployEvent, Deployment, Hole, InternalKind, MaterialId, NoseShape, PartKind, RadialKind, Rocket};
 use bowshock_parts::descent::{self, Descent};
 use bowshock_parts::fit::{candidates, Context, Filter};
 use bowshock_parts::require::{needs, Group, NeedKind};
@@ -27,10 +27,10 @@ fn rocket() -> Built {
     let inner = r
         .attach_internal(tube, 0.6, InternalKind::InnerTube { outer_diameter: 0.0414, thickness: 0.0016, length: 0.3, motor_mount: true, overhang: 0.0 })
         .unwrap();
-    let ring1 = r.attach_internal(tube, 0.6, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
-    let ring2 = r.attach_internal(tube, 0.85, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+    let ring1 = r.attach_internal(tube, 0.6, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+    let ring2 = r.attach_internal(tube, 0.85, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
     let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.15, bay: None }).unwrap();
-    let bulk = r.attach_internal(tube, 0.2, InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap();
+    let bulk = r.attach_internal(tube, 0.2, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
     let chute = r
         .attach_internal(
             tube,
@@ -69,10 +69,10 @@ fn needs_in_station_order() {
     let NeedKind::Chute { drogue, bore, .. } = n[4].kind else { panic!() };
     assert!(!drogue);
     assert!(bore.is_some());
-    assert_eq!(n[4].group(), Group::Recovery);
-    assert_eq!(n[7].group(), Group::MotorMount);
-    assert_eq!(n[9].group(), Group::Fins);
-    assert_eq!(n[2].group(), Group::Airframe);
+    assert_eq!(n[4].group, Group::Recovery);
+    assert_eq!(n[7].group, Group::MotorMount);
+    assert_eq!(n[9].group, Group::Fins);
+    assert_eq!(n[2].group, Group::Airframe);
 }
 
 #[test]

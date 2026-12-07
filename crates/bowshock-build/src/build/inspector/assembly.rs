@@ -117,7 +117,7 @@ pub fn instance_sections<'a>(ctx: &'a Ctx, instance: InstanceId) -> Vec<Element<
 
 /// One member row: silhouette, name and kind. A click opens the member on its own.
 fn part_row<'a>(rocket: &Rocket, id: PartId) -> Element<'a, Message> {
-    let (name, kind) = rocket.kind_of(id).map_or_else(|| (String::new(), ""), |p| (p.name(), p.kind_name()));
+    let (name, kind) = (rocket.part_label(id).unwrap_or_default(), rocket.part_kind_label(id).unwrap_or(""));
     let line = row![
         silhouette::silhouette(rocket, id),
         text(name).size(13).style(theme::ink),

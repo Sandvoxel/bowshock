@@ -3,6 +3,7 @@
 //! `update` through `ctx.doc` (so they undo like every other edit), and unit-tested here.
 
 use bowshock_model::{Dim, InternalKind, PartId, PartKind, RadialKind, Rocket};
+use crate::build::parts_bin::items::coupler_end_landing;
 
 /// Shortest length a drag may give a part, metres.
 pub const MIN_EXTENT: f64 = 0.002;
@@ -111,7 +112,7 @@ fn internal_with_extent(kind: &InternalKind, extent: f64) -> Option<InternalKind
         InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } | InternalKind::MassComponent { length, .. } => *length = extent,
         InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. } => *packed_length = extent,
         InternalKind::Streamer { width, .. } => *width = extent,
-        InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } | InternalKind::EjectionCharge { .. } => return None,
+        InternalKind::Bulkhead(_) | InternalKind::EjectionCharge { .. } => return None,
     }
     Some(out)
 }
@@ -221,8 +222,12 @@ pub fn radial_landing(rocket: &Rocket, kind: &RadialKind, start: f64) -> Option<
 }
 
 /// Where an internal part of `kind` lands with its fore edge at `start`: the tube it is over (its middle decides) and the offset in
-/// it, limited to the tube's walls (a coupler or an inner tube may hang out past either end, see `Rocket::internal_offset`).
+/// it, limited to the tube's walls (a coupler or an inner tube may hang out past either end, see `Rocket::internal_offset`); a
+/// bulkhead near the end of a coupler goes flush inside it instead (see [`coupler_end_landing`]).
 pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Option<(PartId, f64)> {
+    if let Some(flush) = coupler_end_landing(rocket, kind, start + kind.extent() / 2.0) {
+        return Some(flush);
+    }
     let parent = tube_at(rocket, start + kind.extent() / 2.0)?;
     let offset = rocket.internal_offset(parent, start - fore_of(rocket, parent)?, kind)?;
     Some((parent, offset))
@@ -231,6 +236,7 @@ pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::{Bulkhead, Hole};
     use bowshock_model::NoseShape;
 
     /// A 0.2 m nose, a 0.5 m tube and a 0.3 m tube (stations 0 / 0.2 / 0.7 / 1.0).
@@ -243,7 +249,7 @@ mod tests {
     }
 
     fn ring() -> InternalKind {
-        InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }
+        InternalKind::Bulkhead(Bulkhead::new(0.006))
     }
 
     #[test]
@@ -373,7 +379,7 @@ mod tests {
     fn a_motor_mount_snaps_flush_with_the_tube_ends_before_any_other_face() {
         let (mut r, _, a, _) = rocket();
         let mount = r.attach_internal(a, 0.1, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
-        let ring = r.attach_internal(a, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(a, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         assert_eq!(flush_ends(&r, mount), vec![0.2, 0.7]);
         assert!(flush_ends(&r, ring).is_empty());
         assert_eq!(flush_ends_at(&r, 0.3, 0.3), vec![0.2, 0.7]);
@@ -401,7 +407,7 @@ mod tests {
         let fins = RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.05, sweep: 0.03, thickness: 0.003 };
         assert_eq!(radial_landing(&r, &fins, 0.75).map(|(p, o)| (p, (o * 1000.0).round())), Some((b, 50.0)));
         // An internal part's middle decides the tube, and its offset is limited to the walls.
-        let ring = InternalKind::Bulkhead { diameter: None, thickness: 0.1 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.1).with_hole(Hole::Solid));
         let (p, offset) = internal_landing(&r, &ring, 0.66).unwrap();
         assert_eq!(p, b);
         assert!((offset - 0.0).abs() < 1e-9, "{offset}");

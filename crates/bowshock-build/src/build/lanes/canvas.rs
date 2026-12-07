@@ -1201,11 +1201,11 @@ impl Lanes<'_> {
         if let (Some(bay), false) = (self.rocket.bay(bar.part()), bar.alt) {
             // A bay's closed ends, as a bulkhead shows: a solid stripe at the end of the coupler, its plug's thickness (at least 3 px).
             let per_metre = rect.width / bar.extent().max(1e-9) as f32;
-            for (closure, at_fore) in [(bay.fore.closure, true), (bay.aft.closure, false)] {
-                if !closure.is_closed() {
+            for (end, at_fore) in [(bay.fore, true), (bay.aft, false)] {
+                if !end.closed {
                     continue;
                 }
-                let w = (closure.plug() as f32 * per_metre).clamp(3.0, rect.width / 2.0);
+                let w = (end.plug() as f32 * per_metre).clamp(3.0, rect.width / 2.0);
                 let x = if at_fore { rect.x } else { rect.x + rect.width - w };
                 f.fill_rectangle(Point::new(x, rect.y), Size::new(w, rect.height), dim(edge));
             }

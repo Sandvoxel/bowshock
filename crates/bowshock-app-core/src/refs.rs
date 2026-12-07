@@ -100,7 +100,7 @@ impl Ui {
     pub fn pick(&mut self, rocket: &Rocket, reference: FieldRef) {
         let Some(picking) = self.picking.take() else { return };
         self.counter += 1;
-        let name = rocket.kind_of(reference.part).map(|p| p.name()).unwrap_or_default();
+        let name = rocket.part_label(reference.part).unwrap_or_default();
         self.insert = Some(Insert { target: picking.target, token: self.counter, text: format!("{{{}}}", reference.token(&name)) });
     }
 }
@@ -119,6 +119,7 @@ pub fn dim_short(dim: Dim) -> String {
         Dim::TipChord => "Tip".into(),
         Dim::Sweep => "Sweep".into(),
         Dim::Thickness => "Thickness".into(),
+        Dim::Cap => "Cap".into(),
         Dim::Cant => "Cant".into(),
         Dim::Angle => "Rotation".into(),
         Dim::Gap => "Gap".into(),
@@ -186,7 +187,7 @@ pub fn chip(rocket: &Rocket, t: &bowshock_ui::tokens::Tokens, token: &str) -> Op
         (Some(part), Some(_)) => Some(Chip { label: format!("{} · {short}", part.name()), color: system_color(t, part.system()), broken: false }),
         _ => {
             let remembered = rocket.formulas().iter().find_map(|f| f.names.get(&r.part).cloned());
-            let name = remembered.or_else(|| rocket.kind_of(r.part).map(|p| p.name())).unwrap_or(slug);
+            let name = remembered.or_else(|| rocket.part_label(r.part)).unwrap_or(slug);
             Some(Chip { label: format!("{name} · {short}"), color: t.ink_muted, broken: true })
         }
     }
@@ -251,7 +252,7 @@ pub fn circular_message(rocket: &Rocket, target: FieldRef, referenced: FieldRef)
         if r.part == target.part {
             field
         } else {
-            format!("{} · {field}", rocket.kind_of(r.part).map(|p| p.name()).unwrap_or_default())
+            format!("{} · {field}", rocket.part_label(r.part).unwrap_or_default())
         }
     };
     format!("{} already uses {}.", name(referenced), name(target))
