@@ -53,6 +53,10 @@ type TextRenderer = Renderer;
 const GRIP_W: f32 = 16.0;
 /// Height of a badge.
 const BADGE_H: f32 = 16.0;
+/// The width the digits of the value keep before the label column or a badge gives way (seven mono characters at 12.5 px).
+const VALUE_MIN: f32 = 56.0;
+/// The narrowest label column worth drawing; a narrower one is dropped so its field has the room.
+const MIN_LABEL_W: f32 = 16.0;
 /// Default width of the label column.
 pub const LABEL_W: f32 = super::field::LABEL_W;
 

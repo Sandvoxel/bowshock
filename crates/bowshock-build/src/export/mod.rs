@@ -7,6 +7,7 @@
 //! `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog and saves there: headless `drive` runs cannot answer one.
 
 pub mod mesh_export;
+pub(crate) mod zip;
 
 use crate::build::BuildCtx;
 use std::path::PathBuf;

@@ -1,0 +1,33 @@
+# The Parts screen's Manufacture source: a centering ring 3D printed (Export as STL or 3MF) and the fin set cut (Export the outline
+# as DXF, SVG or a 1:1 PDF). Needs the `parts` feature. BOWSHOCK_EXPORT_FILE answers every Export's file dialog, so each export
+# overwrites the file; the last one (the fin set's PDF) stays.
+#   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_EXPORT_FILE=/tmp/fins.pdf cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts-manufacture.drive out/parts-manufacture
+# env: BOWSHOCK_EXPORT_FILE=target/drive-all/parts-manufacture/part.out
+viewport 1400x860
+click "Parts"
+
+# A centering ring: the Manufacture source, then 3D print. The list says "Manufacture · 3D print" and the order lists nothing for it.
+click profile "Centering ring"
+click "Manufacture"
+click "3D print"
+screenshot ring-3d-print.png
+# export ring stl
+click "Export"
+click "3MF"
+screenshot ring-3d-print-3mf.png
+# export ring 3mf
+click "Export"
+
+# The fin set: Manufacture · Cut (the way it comes), exported as an outline.
+click profile "Fin set"
+screenshot fins-cut.png
+# export fins dxf
+click "Export"
+click "SVG"
+screenshot fins-cut-svg.png
+# export fins svg
+click "Export"
+click "PDF"
+# export fins pdf
+click "Export"
+screenshot fins-cut-pdf.png

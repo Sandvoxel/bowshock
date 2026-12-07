@@ -345,7 +345,7 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
         let failed = matches!(self.state, State::Error(_)) || m.error.is_some();
 
         // Label column.
-        if self.label_width > 0.0 {
+        if geo.label.width > 0.0 {
             put(renderer, self.label, geo.label, 13.0, SANS, t.ink_muted, Alignment::Default, Wrapping::None, Ellipsis::End, geo.label);
         }
 

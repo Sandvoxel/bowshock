@@ -20,6 +20,9 @@ use crate::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 
 /// Width of the label column of a field row.
 pub const LABEL_W: f32 = 96.0;
+/// What the control of a field row keeps before its label column gives way: the label shrinks (ellipsis) and goes first, so a
+/// narrow inspector never squeezes the number or the choice.
+pub const CONTROL_MIN_W: f32 = 88.0;
 
 /// A 1 px `line-100` horizontal rule.
 pub fn rule<'a, M: 'a>() -> Element<'a, M> {
@@ -64,16 +67,16 @@ pub fn chevron<'a, M: 'a>(open: bool) -> Element<'a, M> {
 /// The label column: `ink-muted`, never wraps, truncates with an ellipsis (hover shows nothing yet; keep labels short).
 pub fn label<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
     container(text(label).size(TEXT_BODY).style(theme::muted).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill))
-        .width(LABEL_W)
+        .width(Length::Fill.max(LABEL_W))
         .height(CONTROL_H)
         .center_y(CONTROL_H)
         .clip(true)
         .boxed()
 }
 
-/// A field row: the 96 px label column and `control` filling the rest.
+/// A field row: the label column (up to 96 px, less when the row is narrow) and `control` filling the rest.
 pub fn labeled<'a, M: 'a>(name: &'a str, control: Element<'a, M>) -> Element<'a, M> {
-    row![label(name), container(control).width(Fill)].spacing(SPACE_2).align_y(iced::Center).boxed()
+    row![label(name), container(control).width(Length::Fill.min(CONTROL_MIN_W))].spacing(SPACE_2).align_y(iced::Center).boxed()
 }
 
 /// A select: the text-field look with the dropdown in an overlay frame. 7+ options belong here instead of a segmented control.

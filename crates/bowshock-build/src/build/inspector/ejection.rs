@@ -570,16 +570,18 @@ fn vent_inline<'a>(p: &Params<'a>, tube: PartId, aft: PartId, fit: JointFit, lea
         let less = button("−", Weight::Ghost).small().tooltip("Fewer holes").on_press(edit(VentEdit::Count(vent.count.saturating_sub(1).max(1))));
         let more = button("+", Weight::Ghost).small().tooltip("More holes").on_press(edit(VentEdit::Count((vent.count + 1).min(VENT_MAX_COUNT))));
         let count = text(format!("{} ×", vent.count)).font(MONO).size(12.5).style(theme::ink);
-        let diameter = field(
+        rows.push(row![Element::from(less), count, Element::from(more)].spacing(SPACE_2).align_y(iced::Center).boxed());
+        // The size is a row of its own (a labelled field like the tube's own "Hole Ø"), so the stepper and the number never share
+        // a width that is too small for both.
+        rows.push(field(
             p,
-            "Ø",
+            "Hole Ø",
             report.diameter,
             Quantity::Length,
             vent.diameter.is_none(),
             move |v, live| Message::Vent(tube, VentEdit::Diameter(Some(v)), live),
             Some(edit(VentEdit::Diameter(None))),
-        );
-        rows.push(row![Element::from(less), count, Element::from(more), diameter].spacing(SPACE_2).align_y(iced::Center).boxed());
+        ));
     }
     let rule = format!(
         "Altimeter rule (Knowles): {} × {} for {}",

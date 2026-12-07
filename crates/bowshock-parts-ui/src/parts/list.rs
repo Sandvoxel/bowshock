@@ -67,6 +67,7 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
         }
         ListMode::OwnStock => own_stock_card(detail),
         ListMode::Dxf => dxf_card(detail),
+        ListMode::Print => print_card(detail),
         ListMode::Local => local_card(d, detail),
         ListMode::Bay => components(d, detail),
     }
@@ -234,7 +235,7 @@ fn own_stock_card<'a>(detail: &Detail) -> Element<'a, Message> {
     let mut rows = stock_rows(detail);
     rows.extend(shares(detail, "Same stock"));
     card(
-        "Cut from your own stock".to_string(),
+        "Manufacture \u{b7} Cut, from your own stock".to_string(),
         rows,
         "Plywood and other wood sheet is not priced: it is cheap and easy to get. G10 and carbon plate are priced. Buy or Send out \
          are in the head above.",
@@ -253,6 +254,16 @@ fn dxf_card<'a>(detail: &Detail) -> Element<'a, Message> {
         }
     }
     card("Sent out as DXF".to_string(), rows, "The cutting service quotes the price. Export DXF\u{2026} writes one file per material and thickness.")
+}
+
+/// A 3D printed part: nothing to buy, so nothing to list.
+fn print_card<'a>(detail: &Detail) -> Element<'a, Message> {
+    let rows = vec![card_row("Part", detail.label.clone()), card_row("Needs", detail.requirement.clone())];
+    card(
+        "Manufacture \u{b7} 3D print".to_string(),
+        rows,
+        "Nothing to buy. Export writes this part alone as STL or 3MF, in millimetres, to slice and print.",
+    )
 }
 
 /// The toolbar over the table: the count, the chute's target band, the search, the stock and store filters.
@@ -489,7 +500,7 @@ fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
             let e = empty(format!("No product matches {}.", detail.requirement)).tone(Tone::Warn).mark(Mark::Warning);
             if filtered {
                 e.action("Show out-of-stock and all stores", Message::ClearFilters).into()
-            } else if detail.flat.is_some() {
+            } else if detail.send_out {
                 e.action("Send out as DXF", Message::SetMethod(detail.part, super::MethodPick::Dxf)).into()
             } else {
                 e.into()
@@ -510,7 +521,7 @@ pub fn actions<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Option<Elemen
             summary = text(format!("{} is cut by the service from the DXF.", detail.label)).size(TEXT_BODY).style(theme::muted).boxed();
             buttons = vec![export.into()];
         }
-        ListMode::OwnStock | ListMode::Local | ListMode::Bay => return None,
+        ListMode::OwnStock | ListMode::Print | ListMode::Local | ListMode::Bay => return None,
         _ if detail.rows.is_empty() => return None,
         mode => {
             let shown_id = state.hover.as_deref().or(state.picked.as_deref());

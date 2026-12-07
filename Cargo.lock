@@ -546,6 +546,7 @@ name = "bowshock-parts-ui"
 version = "0.1.0"
 dependencies = [
  "bowshock-app-core",
+ "bowshock-build",
  "bowshock-model",
  "bowshock-parts",
  "bowshock-sim",

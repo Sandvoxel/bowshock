@@ -80,20 +80,31 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
     }
 
     pub(super) fn geometry(&self, bounds: Rectangle, m: &Memory) -> Geo {
-        let gap = if self.label_width > 0.0 { SPACE_2 } else { 0.0 };
-        let field = Rectangle { x: bounds.x + self.label_width + gap, y: bounds.y, width: (bounds.width - self.label_width - gap).max(0.0), height: CONTROL_H };
+        let leading = self.leading_formula();
+        let formula_w = if leading { BADGE_H + 2.0 } else { 0.0 };
+        // The number comes first: the field keeps room for the grip, VALUE_MIN of digits, the unit chip and a badge, and the
+        // label column gives way (down to nothing) before the field is any narrower. A badge goes before the digits do.
+        let chrome = GRIP_W + formula_w + m.unit_w + 2.0;
+        let with_badge = chrome + VALUE_MIN + if m.badge_w > 0.0 { m.badge_w + 6.0 } else { 0.0 };
+        let label_w = if self.label_width > 0.0 {
+            let room = bounds.width - with_badge - SPACE_2;
+            if room >= MIN_LABEL_W { room.min(self.label_width) } else { 0.0 }
+        } else {
+            0.0
+        };
+        let gap = if label_w > 0.0 { SPACE_2 } else { 0.0 };
+        let field = Rectangle { x: bounds.x + label_w + gap, y: bounds.y, width: (bounds.width - label_w - gap).max(0.0), height: CONTROL_H };
         let unit = Rectangle { x: field.x + field.width - m.unit_w - 2.0, y: field.y + 2.0, width: m.unit_w, height: CONTROL_H - 4.0 };
         // The `ƒ` of a formula sits before the value (kit: UnitInput, States); every other badge sits before the unit.
-        let leading = self.leading_formula();
         let by = field.y + (CONTROL_H - BADGE_H) / 2.0;
         let formula = leading.then_some(Rectangle { x: field.x + GRIP_W, y: by, width: BADGE_H, height: BADGE_H });
-        let badge = (m.badge_w > 0.0).then_some(Rectangle { x: unit.x - 4.0 - m.badge_w, y: by, width: m.badge_w, height: BADGE_H });
+        let badge = (m.badge_w > 0.0 && field.width >= with_badge).then_some(Rectangle { x: unit.x - 4.0 - m.badge_w, y: by, width: m.badge_w, height: BADGE_H });
         let right = badge.map_or(unit.x, |b| b.x) - 2.0;
         let grip = Rectangle { x: field.x, y: field.y, width: GRIP_W, height: CONTROL_H };
         let left = field.x + GRIP_W + if leading { BADGE_H + 2.0 } else { 0.0 };
         let text = Rectangle { x: left, y: field.y + 1.0, width: (right - left).max(0.0), height: CONTROL_H - 2.0 };
         Geo {
-            label: Rectangle { x: bounds.x, y: bounds.y, width: self.label_width, height: CONTROL_H },
+            label: Rectangle { x: bounds.x, y: bounds.y, width: label_w, height: CONTROL_H },
             field,
             grip,
             text,

@@ -1,5 +1,5 @@
-//! Where each part of the design comes from (the Parts screen): a catalog product to buy, an owned item, a sheet to cut it
-//! from, or a DXF for a laser-cutting service. Stored with the document, keyed by part id (or by [`bay_closure_id`] for the end discs
+//! Where each part of the design comes from (the Parts screen): a catalog product to buy, an owned item, manufacturing it
+//! (3D printing it, or cutting it from sheet), or a DXF for a laser-cutting service. Stored with the document, keyed by part id (or by [`bay_closure_id`] for the end discs
 //! of an avionics bay and the caps of bulkheads, [`bay_fitting_id`] for their rods and hardware), so the choices save, load and undo
 //! with everything else. The catalog itself lives in
 //! `bowshock-parts`; the model only keeps the user's choices.
@@ -95,8 +95,13 @@ pub enum Method {
     /// Bought premade (or taken from the inventory).
     #[default]
     Buy,
-    /// Cut by the user from sheet stock (rings, bulkheads, fins).
-    CutFromSheet,
+    /// Manufactured by the user, 3D printed: the part's model is exported as STL or 3MF (fins, rings, bulkheads, nose cones,
+    /// transitions; see `bowshock_parts::plan::manufacture_methods`).
+    Print,
+    /// Manufactured by the user, cut from sheet stock: the outline is exported as DXF, SVG or PDF (rings, bulkheads, fins). Files
+    /// written before the Manufacture source existed call it `cut_from_sheet`.
+    #[serde(alias = "cut_from_sheet")]
+    Cut,
     /// Sent out as a DXF to a laser-cutting service.
     SendOut,
 }
@@ -191,6 +196,20 @@ mod tests {
         assert!(crate::format::cbor_text(&r).contains("sourcing"));
         r.remove(tube);
         assert!(r.sourcing().is_empty());
+    }
+
+    #[test]
+    fn the_manufacture_methods_round_trip_and_the_old_cut_name_still_reads() {
+        let (mut printed, mut cut) = (Vec::new(), Vec::new());
+        ciborium::into_writer(&Method::Print, &mut printed).unwrap();
+        ciborium::into_writer(&Method::Cut, &mut cut).unwrap();
+        assert_ne!(printed, cut);
+        assert_eq!(ciborium::from_reader::<Method, _>(&printed[..]).unwrap(), Method::Print);
+        assert_eq!(ciborium::from_reader::<Method, _>(&cut[..]).unwrap(), Method::Cut);
+        // What a document written before the Manufacture source stored for a part cut from sheet.
+        let mut old = Vec::new();
+        ciborium::into_writer("cut_from_sheet", &mut old).unwrap();
+        assert_eq!(ciborium::from_reader::<Method, _>(&old[..]).unwrap(), Method::Cut);
     }
 
     #[test]

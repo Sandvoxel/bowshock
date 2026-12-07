@@ -1,0 +1,23 @@
+# env: BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock
+# The inspector at its default width and dragged narrower (the pane grid's divider; its minimum is 120 px): the number of every
+# field stays readable and the label gives way. Ejection charge with vent holes on, then the tube it sits in, then the rocket.
+#   BOWSHOCK_ASSEMBLIES_DIR=target/drive-fixtures/rec-lib BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/inspector-narrow-light.drive target/drive-all/inspector-narrow-light
+viewport 1280x1100
+# The same inspector in the light theme: charge with vent holes at the default width and dragged to about 150 px.
+viewport 1280x1100
+scale 1
+click "Prefs"
+click "Light"
+click "Done"
+click lane "Av bay"
+click rail "Recovery"
+click tile "Ejection charge"
+click (994, 538)
+screenshot w304-charge.png
+press (976, 700)
+move (1130, 700)
+release (1130, 700)
+click lane "Ejection charge"
+screenshot w150-charge.png
+click lane "Av bay"
+screenshot w150-tube.png
