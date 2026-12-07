@@ -1286,7 +1286,7 @@ mod coupler_tests {
         r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length }).unwrap();
+        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length, bay: None }).unwrap();
         r.move_internal(id, upper, at).unwrap();
         coupler_warnings(&r, &Limits::default()).into_iter().map(|w| w.message).collect()
     }
@@ -1311,7 +1311,7 @@ mod coupler_tests {
         r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let band = r.insert(2, PartKind::BodyTube { length: 0.025, diameter: 0.1 }).unwrap();
         r.insert(3, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325 }).unwrap();
+        let id = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325, bay: None }).unwrap();
         r.move_internal(id, band, -0.15).unwrap();
         assert!(
             coupler_warnings(&r, &Limits::default()).is_empty(),
@@ -1333,7 +1333,7 @@ mod coupler_tests {
         r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
         r.move_internal(id, upper, 0.45).unwrap();
         assert_eq!(coupler_warnings(&r, &Limits::default()).len(), 2);
         let half = Limits { coupler_depth: 0.4, ..Limits::default() };

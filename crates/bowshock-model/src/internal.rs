@@ -152,6 +152,9 @@ pub enum InternalKind {
         thickness: f64,
         /// Length along the axis.
         length: f64,
+        /// Its avionics bay settings: a coupler that knows it is a bay (see [`crate::Bay`]); `None` for a plain coupler.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bay: Option<Box<crate::bay::Bay>>,
     },
     /// A parachute: canopy and shroud lines, packed.
     Parachute {

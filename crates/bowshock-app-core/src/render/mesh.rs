@@ -1093,7 +1093,7 @@ mod tests {
         let mut rocket = Rocket::default();
         rocket.insert(0, nose()).unwrap();
         let tube_id = rocket.insert(1, tube()).unwrap();
-        let coupler = rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        let coupler = rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         let mesh = Mesh::from_rocket(&rocket, Marks::default());
         let inner = &mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize];
         assert!(inner.iter().all(|v| v.layer != LAYER_SKIN), "not among the internal solids");
@@ -1255,7 +1255,7 @@ mod tests {
         let mut rocket = Rocket::default();
         rocket.insert(0, nose()).unwrap();
         let tube_id = rocket.insert(1, tube()).unwrap();
-        rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: Some(0.09), thickness: 0.002, length: 0.2 }).unwrap();
+        rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: Some(0.09), thickness: 0.002, length: 0.2, bay: None }).unwrap();
         rocket.attach_internal(tube_id, 0.15, InternalKind::Bulkhead { diameter: Some(0.08), thickness: 0.005 }).unwrap();
         let deploy = Default::default();
         rocket.attach_internal(tube_id, 0.12, InternalKind::Streamer { length: 0.3, width: 0.05, cd: 0.8, deploy }).unwrap();

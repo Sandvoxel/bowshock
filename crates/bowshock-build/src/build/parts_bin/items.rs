@@ -190,7 +190,7 @@ pub fn has_body_tube(rocket: &Rocket) -> bool {
 /// assembly, because a bulkhead stands in the tube beside the band and an assembly holds only what its airframe parts carry.
 pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
     let Some((length, diameter)) = rocket.part(band).map(|p| (p.kind.length(), p.kind.fore_diameter())) else { return };
-    let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: length + 2.0 * diameter };
+    let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: length + 2.0 * diameter, bay: None };
     let Ok(coupler) = rocket.attach_internal(band, 0.0, kind) else { return };
     // The coupler reaches one body diameter in front of the band (a new coupler starts straddling the band's nearer end).
     let _ = rocket.move_internal(coupler, band, -diameter);
@@ -241,7 +241,7 @@ pub const NOSE_SHOULDERED: &str = "The nose cone's shoulder already joins it to 
 /// diameter into the tube, and into the nose as deep as the nose's bore (the outer profile less its wall) still takes the coupler's
 /// outer diameter, less [`NOSE_CLEARANCE`]. It is held by the tube. Couplers anywhere else, and a nose with a shoulder, are left alone.
 pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
-    let Some(InternalKind::Coupler { outer_diameter, thickness, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return NoseJoint::Elsewhere };
+    let Some(InternalKind::Coupler { outer_diameter, thickness, bay, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return NoseJoint::Elsewhere };
     let parent = rocket.internal(id).map_or(id, |p| p.parent);
     let (Some(nose), Some(tube)) = (rocket.parts().first().cloned(), rocket.parts().get(1).cloned()) else { return NoseJoint::Elsewhere };
     if !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) || (parent != nose.id && parent != tube.id) {
@@ -278,13 +278,13 @@ pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
     let into_tube = tube.kind.fore_diameter();
     // Held by the tube, a coupler may hang out of it by 90 % of its own length.
     let into_nose = (reach - NOSE_CLEARANCE).clamp(0.0, 8.9 * into_tube);
-    rocket.set_internal_kind(id, InternalKind::Coupler { outer_diameter, thickness, length: into_tube + into_nose });
+    rocket.set_internal_kind(id, InternalKind::Coupler { outer_diameter, thickness, length: into_tube + into_nose, bay });
     let _ = rocket.move_internal(id, tube.id, -into_nose);
     NoseJoint::Fitted
 }
 
 fn coupler() -> InternalKind {
-    InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.1524 }
+    InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.1524, bay: None }
 }
 
 /// The structural internals ("Internal"), default sizes in metres. Diameters that are `None` follow the part they go in.

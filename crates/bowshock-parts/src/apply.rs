@@ -71,8 +71,8 @@ pub fn apply(rocket: &Rocket, part: PartId, product: &CatalogPart) -> Rocket {
                     motor_mount: *motor_mount,
                     overhang: *overhang,
                 },
-                InternalKind::Coupler { outer_diameter, thickness, length } => {
-                    InternalKind::Coupler { outer_diameter: d.od_m.or(*outer_diameter), thickness: wall_of(d).unwrap_or(*thickness), length: shorter(*length) }
+                InternalKind::Coupler { outer_diameter, thickness, length, bay } => {
+                    InternalKind::Coupler { outer_diameter: d.od_m.or(*outer_diameter), thickness: wall_of(d).unwrap_or(*thickness), length: shorter(*length), bay: bay.clone() }
                 }
                 InternalKind::CenteringRing { outer_diameter, inner_diameter, thickness } => InternalKind::CenteringRing {
                     outer_diameter: d.od_m.or(*outer_diameter),

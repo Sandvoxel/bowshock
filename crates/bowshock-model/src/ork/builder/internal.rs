@@ -133,7 +133,7 @@ impl<'w> Builder<'w> {
         let outer_d = outer.map(|r| 2.0 * r);
         let thickness = num(n, "thickness").unwrap_or(0.002);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::CARDBOARD);
-        let kind = InternalKind::Coupler { outer_diameter: outer_d, thickness, length: len };
+        let kind = InternalKind::Coupler { outer_diameter: outer_d, thickness, length: len, bay: None };
         let id = self.push_internal(n, p, top, kind, material);
         let inner = Parent { top, len, bore: outer_d.unwrap_or(p.bore) - 2.0 * thickness, internal: true, ..*p };
         let first = self.r.next_id;

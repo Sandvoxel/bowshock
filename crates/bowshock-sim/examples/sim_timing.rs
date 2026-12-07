@@ -48,7 +48,7 @@ fn dual_deploy(motor: &str, main: f64, main_at: f64) -> Rocket {
     r.set_name(d, Some("Drogue".to_string()));
     r.attach_internal(booster, 0.22, InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }).unwrap();
     r.attach_internal(av_bay, 0.10, InternalKind::MassComponent { mass: 0.06, length: 0.07, diameter: Some(0.03), role: MassRole::Altimeter }).unwrap();
-    let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+    let coupler = r.attach_internal(av_bay, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
     r.move_internal(coupler, av_bay, -0.1).unwrap();
     let id = r.active_config_id();
     r.set_motor(id, mount, Some(bowshock_model::MotorRef::new(motor, "AeroTech"))).unwrap();

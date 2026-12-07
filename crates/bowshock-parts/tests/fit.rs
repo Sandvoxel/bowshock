@@ -29,7 +29,7 @@ fn rocket() -> Built {
         .unwrap();
     let ring1 = r.attach_internal(tube, 0.6, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
     let ring2 = r.attach_internal(tube, 0.85, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
-    let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.15 }).unwrap();
+    let coupler = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.15, bay: None }).unwrap();
     let bulk = r.attach_internal(tube, 0.2, InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap();
     let chute = r
         .attach_internal(

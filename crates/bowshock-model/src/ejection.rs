@@ -70,6 +70,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::bay::BaySide;
 use crate::internal::{InternalKind, InternalPart};
 use crate::recovery::RecoveryJoint;
 use crate::rocket::Rocket;
@@ -833,9 +834,17 @@ impl Rocket {
             .filter(|p| matches!(p.kind, InternalKind::Coupler { .. }))
             .filter_map(|p| self.part_span(p.id).map(|s| (p.id, s)))
             .find(|&(_, (a, b))| a < station - TOL && b > station + TOL);
+        // A closed bay end's cap stands outside the coupler's end: the gas starts at its outer face, and the cap slides out too.
+        let cap = |id: PartId, side: BaySide| self.internal(id).map_or(0.0, |p| p.kind.bay_cap(side));
         let (start, stroke) = match spanning {
-            Some((_, (a, _))) if fore => (a.max(tube_fore), station - a),
-            Some((_, (_, b))) => (b.min(tube_aft), b - station),
+            Some((id, (a, _))) if fore => {
+                let a = a - cap(id, BaySide::Fore);
+                (a.max(tube_fore), station - a)
+            }
+            Some((id, (_, b))) => {
+                let b = b + cap(id, BaySide::Aft);
+                (b.min(tube_aft), b - station)
+            }
             None => (station, self.shoulder(piston, !fore).map_or(0.0, |s| s.length)),
         };
 
@@ -850,7 +859,8 @@ impl Rocket {
                 }
                 _ => false,
             };
-            let Some((a, b)) = self.part_span(p.id).filter(|_| closed) else { continue };
+            // A bay is closed at its outer faces, where its caps are.
+            let Some((a, b)) = self.bay_span(p.id).or_else(|| self.part_span(p.id)).filter(|_| closed) else { continue };
             if fore && b <= start + TOL && b > end {
                 end = b;
             } else if !fore && a >= start - TOL && a < end {
@@ -953,13 +963,48 @@ mod tests {
     #[test]
     fn a_coupler_through_the_joint_starts_the_gas_behind_its_end_and_is_the_stroke() {
         let (mut r, [_, upper, main, _]) = rocket();
-        r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2 }).unwrap();
+        r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
         let ch = charge(&mut r, upper, 0.05, ChargeSetup { joint: Some(main), ..Default::default() });
         let comp = r.charge(ch).unwrap().compartment;
         assert!(comp.fore);
         assert!((comp.start - 0.7).abs() < 1e-9);
         assert!((comp.stroke - 0.1).abs() < 1e-9);
         assert!((comp.free_length - 0.4).abs() < 1e-9, "from the coupler's end to the tube's fore end: {}", comp.free_length);
+    }
+
+    #[test]
+    fn a_closed_bay_end_bounds_the_chamber_at_its_cap() {
+        let (mut r, [_, upper, main, _]) = rocket();
+        let cp = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        let ch = charge(&mut r, upper, 0.05, ChargeSetup { joint: Some(main), ..Default::default() });
+        let plain = r.charge(ch).unwrap().compartment;
+        // A bay with a stepped fore end: the gas starts at the cap's outer face, and the cap slides out with the coupler.
+        let mut bay = crate::Bay::default_for(0.07);
+        bay.fore.closure = crate::Closure::Stepped { plug: 0.00635, cap: 0.0032 };
+        assert!(r.set_bay(cp, bay.clone()));
+        let comp = r.charge(ch).unwrap().compartment;
+        assert!((comp.start - (plain.start - 0.0032)).abs() < 1e-9, "{} vs {}", comp.start, plain.start);
+        assert!((comp.stroke - (plain.stroke + 0.0032)).abs() < 1e-9);
+        assert!((comp.free_length - (plain.free_length - 0.0032)).abs() < 1e-9);
+        // An open or flat end behaves as a plain coupler's.
+        for closure in [crate::Closure::Open, crate::Closure::Flat { thickness: 0.006 }] {
+            bay.fore.closure = closure;
+            assert!(r.set_bay(cp, bay.clone()));
+            let comp = r.charge(ch).unwrap().compartment;
+            assert!((comp.start - plain.start).abs() < 1e-9 && (comp.free_length - plain.free_length).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_bay_wholly_in_the_tube_ends_the_chamber_at_its_outer_face() {
+        let (mut r, [_, upper, main, _]) = rocket();
+        let cp = r.attach_internal(upper, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
+        let ch = charge(&mut r, upper, 0.4, ChargeSetup { joint: Some(main), ..Default::default() });
+        let plain = r.charge(ch).unwrap().compartment;
+        assert!(r.set_bay(cp, crate::Bay::default_for(0.07)));
+        let comp = r.charge(ch).unwrap().compartment;
+        // The aft cap's outer face is 3.2 mm behind the coupler's aft end: the chamber is that much shorter.
+        assert!((comp.free_length - (plain.free_length - 0.0032)).abs() < 1e-9, "{} vs {}", comp.free_length, plain.free_length);
     }
 
     #[test]

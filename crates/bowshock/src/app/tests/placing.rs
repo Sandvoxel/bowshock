@@ -497,7 +497,7 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     let coupler = app
         .ctx
         .doc
-        .edit("Coupler", |r| r.attach_internal(tube, 0.45, InternalKind::Coupler { outer_diameter: Some(0.098), thickness: 0.002, length: 0.1524 }).unwrap());
+        .edit("Coupler", |r| r.attach_internal(tube, 0.45, InternalKind::Coupler { outer_diameter: Some(0.098), thickness: 0.002, length: 0.1524, bay: None }).unwrap());
     let (cf, ca) = app.ctx.doc.rocket().part_span(coupler).unwrap();
     assert!((cf - 0.6238).abs() < 1e-9 && (ca - 0.7762).abs() < 1e-9, "{cf} {ca}");
     assert!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).is_none());

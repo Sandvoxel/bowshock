@@ -47,7 +47,7 @@ impl Kind {
 pub fn dim_kind(dim: Dim) -> Kind {
     match dim {
         Dim::Cant | Dim::Angle => Kind::Angle,
-        Dim::Shape => Kind::Scalar,
+        Dim::Shape | Dim::BayRods => Kind::Scalar,
         _ => Kind::Length,
     }
 }
@@ -82,6 +82,14 @@ pub fn dim_key(dim: Dim) -> String {
         Dim::ForeShoulderThickness => "fore_shoulder_thickness".into(),
         Dim::FilletRadius => "fillet".into(),
         Dim::TipRadius => "tip_radius".into(),
+        Dim::BayReachFore => "bay_reach_fore".into(),
+        Dim::BayReachAft => "bay_reach_aft".into(),
+        Dim::BayForeThickness => "bay_fore_thickness".into(),
+        Dim::BayAftThickness => "bay_aft_thickness".into(),
+        Dim::BayForeCap => "bay_fore_cap".into(),
+        Dim::BayAftCap => "bay_aft_cap".into(),
+        Dim::BayRods => "bay_rods".into(),
+        Dim::BayRodDiameter => "bay_rod_od".into(),
         Dim::Vertex(i) => format!("vertex{i}"),
     }
 }
@@ -116,6 +124,14 @@ pub fn dim_from_key(key: &str) -> Option<Dim> {
         "fore_shoulder_thickness" => Dim::ForeShoulderThickness,
         "fillet" => Dim::FilletRadius,
         "tip_radius" => Dim::TipRadius,
+        "bay_reach_fore" => Dim::BayReachFore,
+        "bay_reach_aft" => Dim::BayReachAft,
+        "bay_fore_thickness" => Dim::BayForeThickness,
+        "bay_aft_thickness" => Dim::BayAftThickness,
+        "bay_fore_cap" => Dim::BayForeCap,
+        "bay_aft_cap" => Dim::BayAftCap,
+        "bay_rods" => Dim::BayRods,
+        "bay_rod_od" => Dim::BayRodDiameter,
         other => Dim::Vertex(other.strip_prefix("vertex")?.parse().ok()?),
     })
 }

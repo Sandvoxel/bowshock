@@ -124,7 +124,7 @@ mod tests {
     fn shift_snaps_a_coupler_across_an_end_or_to_the_tubes_centre() {
         let (mut r, [_, wide, _], _) = rocket();
         // A coupler with Shift snaps to straddle an end or to the tube's centre when near one.
-        let coupler = r.attach_internal(wide, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1 }).unwrap();
+        let coupler = r.attach_internal(wide, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
         let carry = Carry::new(&r, coupler, 0.5).unwrap();
         let near_centre = Landing { parent: wide, offset: 0.21, fits: true };
         assert!((carry.snap_shift(&r, near_centre, 0.02).offset - 0.2).abs() < 1e-9);
