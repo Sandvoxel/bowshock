@@ -11,8 +11,8 @@ use std::sync::LazyLock;
 /// Motors whose outer diameter is within this of a mount's inner diameter are considered to fit, m.
 const FIT_TOLERANCE: f64 = 0.0005;
 
-/// The catalogue as compiled in: a [`MotorFile`] written by the `tc_catalog` generator.
-static CATALOGUE_BYTES: &[u8] = include_bytes!("../../../data/motors/thrustcurve.bin");
+/// The catalogue as compiled in: the [`MotorFile`] `build.rs` packs from `data/motors`.
+static CATALOGUE_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/thrustcurve.bin"));
 
 /// The catalogue, decoded on first use.
 static CATALOGUE: LazyLock<MotorFile> =

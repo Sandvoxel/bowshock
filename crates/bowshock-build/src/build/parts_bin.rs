@@ -25,6 +25,7 @@ pub mod items;
 pub mod presets;
 mod rows;
 pub mod shelf;
+pub mod tiles;
 
 use std::time::{Duration, Instant};
 
@@ -559,12 +560,12 @@ impl State {
             .collect()
     }
 
-    /// Whether `item` is found by the lower-case search text `needle`: by its name, or by what else it is called (the disc tile is also
-    /// a centering ring and an e-bay bulkhead).
+    /// Whether `item` is found by the lower-case search text `needle`: by its name, or by what else it is called (its aliases in
+    /// `builder/items.toml`: the disc tile is also a centering ring and an e-bay bulkhead).
     fn found_by(&self, item: &Item, needle: &str) -> bool {
-        let aliases: &[&str] = match item {
-            Item::Internal(name, _) if *name == items::BULKHEAD_NAME => &items::BULKHEAD_ALIASES,
-            _ => &[],
+        let aliases = match item {
+            Item::Axial(name, _) | Item::Radial(name, _) | Item::Internal(name, _) => items::aliases(name),
+            Item::Preset(_) => &[],
         };
         self.name_of(item).to_lowercase().contains(needle) || aliases.iter().any(|a| a.contains(needle))
     }

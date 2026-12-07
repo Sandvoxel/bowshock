@@ -56,7 +56,7 @@ chrome chrome/                  top bar (title = the rename path, one Run contro
 chrome chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu` is app-core's, held in `Ctx::menu`; the app's `Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
 chrome chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
 build build/mod.rs              Build screen composition (pane_grid) only; `build::Message` (a pane's message, mapped by the app's `build_message`), `BuildCtx` (update) / `BuildRef` (view): `Ctx` plus the carry state
-build build/parts_bin.rs        parts bin; `items::make_avionics_bay` (switch band + one bay coupler, `Bay::default_for`) and `make_nose_bay` (a bay coupler alone with `BayPreset::Aft` at a shoulderless nose joint) are the bay's two drops; one `Bulkhead / ring` tile makes the disc part (`BULKHEAD_NAME`, found by search as "centering ring", "bulkhead" and "e-bay"), which lands flush inside a coupler's end near it (`items::coupler_end_landing`) and steps there by itself
+build build/parts_bin.rs        parts bin (its tiles are `data/builder/items.toml`, read once by `parts_bin/tiles.rs`: the tiles the code places itself are tied to it by name, `BAY_NAME`, `BULKHEAD_NAME`, `COUPLER_NAME`, `POD_NAME`; the built-in presets are `data/presets/*.json`, listed by this crate's `build.rs` for `presets.rs`); `items::make_avionics_bay` (switch band + one bay coupler, `Bay::default_for`) and `make_nose_bay` (a bay coupler alone with `BayPreset::Aft` at a shoulderless nose joint) are the bay's two drops; one `Bulkhead / ring` tile makes the disc part (`BULKHEAD_NAME`, found by search as "centering ring", "bulkhead" and "e-bay"), which lands flush inside a coupler's end near it (`items::coupler_end_landing`) and steps there by itself
 build build/inspector.rs        inspector; `inspector/bay.rs` is a bay coupler's `Bay` section (presets, reach, each end open or closed with its thickness, step, cap and hardware, rods; `BayEdit` is one `set_bay` undo step), `inspector/disc.rs` a bulkhead's one `Disc` section (Hole: Auto / Solid / Custom, Cup: Auto / Plain / Custom with its depth, Stepped: Auto / On / Off with the cap's thickness, Hardware and its face; `DiscEdit` is one undo step) and a plain coupler's `Make avionics bay`; a new bay is not grouped, so it stays editable
 build build/lanes.rs + lanes/  Station Lanes: `scene` (bars, sub-rows, stages, mass), `geometry` (stations <-> px, ruler, hit tests), `edit`
                                   (move / resize / landing / snap on the Rocket), `canvas` (drawing + mouse), `menu` ("Add here…").
@@ -416,6 +416,23 @@ default software renderer draws no `shader` widgets, so the picture area is blan
 `BOWSHOCK_CFD_DEMO=flow3d-mid,flow3d-done` plays the committed finned-finner fixture (`tests/data/anf_m2_a4.field3`, Mach 2, 4 degrees,
 20 352 cells; its velocities are scaled to each point's Mach number and its disturbance to the angle, nothing is solved) as a solve in
 flight and as a finished table with two angles per Mach number; `scripts/flow-view.drive` keeps the 2D wedge picture.
+
+## Bundled data (`data/`, the `bowshock-data` submodule)
+
+Everything the app bundles is text you can edit and diff; no `.bin` is committed. A build packs or embeds it:
+
+* `data/motors/<maker>/<designation>.eng` + `.toml` (one RASP file and one sidecar per motor, with the ThrustCurve listing and the
+  shops' `[[offers]]`) and `SOURCE.toml`: `bowshock-motors/build.rs` packs them with the crate's own `raw.rs` / `store.rs` into
+  `$OUT_DIR/thrustcurve.bin`, which `MotorDb::bundled()` embeds.
+* `data/parts/<vendor>.jsonl` (the catalog pipeline's rows, sorted by id) and `SOURCE.toml`: `bowshock-parts/build.rs` packs them
+  into `$OUT_DIR/parts.bin` for `Catalog::bundled()`. Motor rows of the pipeline are not parts: they are the motors' offers.
+* `data/builder/items.toml`: the parts bin's tiles (`build/parts_bin/tiles.rs`), compiled in with `include_str!` and parsed once.
+* `data/presets/*.json`: the built-in presets, every file in the folder (`bowshock-build/build.rs` lists them).
+
+A build script reruns when anything in its folder changes, so editing a file rebuilds only that crate; a malformed file fails the
+build with its path and line. Commands: `tc_catalog` (refreshes `data/motors` from ThrustCurve.org, keeping the offers),
+`split_catalog <catalog.json> data` (the parts pipeline's output → `data/parts` and the motor offers), `pack_motors` /
+`pack_parts` (write the packed `.bin` to a path). See `data/README.md`.
 
 ## Tests and the drive harness
 

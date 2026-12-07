@@ -3,10 +3,9 @@
 //! Everything here is a function of the rocket and the selection, so it is unit tested without a window.
 
 use crate::build::BuildCtx;
-use bowshock_model::{
-    Bay, Bulkhead, DeployEvent, Deployment, Face, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System, DEFAULT_THICKNESS,
-};
+use bowshock_model::{Bay, Face, InternalKind, Part, PartId, PartKind, RadialKind, Rocket, System};
 
+use super::tiles::{self, Adds, Tile};
 use super::Category;
 use crate::drag;
 use bowshock_app_core::{Ctx, Selection};
@@ -40,33 +39,34 @@ pub enum Item {
     Preset(usize),
 }
 
-/// The airframe parts offered, with their default sizes (metres). The names are the bin's: the model calls any contracting
-/// transition a boattail, but the bin offers a plain Transition that happens to contract too.
+/// The airframe parts offered, with their default sizes (metres), from `builder/items.toml`. The names are the bin's: the model
+/// calls any contracting transition a boattail, but the bin offers a plain Transition that happens to contract too.
 pub fn axial_catalogue() -> Vec<(&'static str, PartKind)> {
-    let nose = |shape| PartKind::NoseCone { shape, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 };
-    vec![
-        ("Nose cone", nose(NoseShape::TangentOgive)),
-        ("Conical nose", nose(NoseShape::Conical)),
-        ("Elliptical nose", nose(NoseShape::Elliptical)),
-        ("Von Kármán nose", nose(NoseShape::VonKarman)),
-        ("Parabolic nose", nose(NoseShape::Parabolic)),
-        ("Body tube", PartKind::BodyTube { length: 0.600, diameter: 0.0762 }),
-        ("Transition", PartKind::Transition { length: 0.0762, fore_diameter: 0.0762, aft_diameter: 0.054 }),
-        ("Boattail", PartKind::Transition { length: 0.050, fore_diameter: 0.0762, aft_diameter: 0.060 }),
-        ("Payload bay", PartKind::BodyTube { length: 0.250, diameter: 0.0762 }),
-        (BAY_NAME, PartKind::BodyTube { length: BAY_BAND, diameter: 0.0762 }),
-    ]
+    tiles::bundled()
+        .airframe
+        .iter()
+        .filter_map(|t| match &t.adds {
+            Adds::Axial(kind) => Some((t.name.as_str(), kind.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
-/// The airframe list in the bin's order: the axial catalogue with the tube coupler (an internal part) after the transition, and
-/// the radial pod / strap-on last (it is a body, so it lives with the airframe; its body is sized for the rocket when it is
-/// carried, see [`Rocket::default_pod`]).
+/// A tile as a row of the bin.
+fn row_of(tile: &'static Tile) -> Item {
+    let name = tile.name.as_str();
+    match &tile.adds {
+        Adds::Axial(kind) => Item::Axial(name, kind.clone()),
+        Adds::Radial(kind) => Item::Radial(name, kind.clone()),
+        Adds::Internal(kind) => Item::Internal(name, kind.clone()),
+    }
+}
+
+/// The airframe list in the bin's order: the axial parts, the tube coupler (an internal part) after the transition, and the
+/// radial pod / strap-on last (it is a body, so it lives with the airframe; its body is sized for the rocket when it is carried,
+/// see [`Rocket::default_pod`]).
 pub fn airframe_items() -> Vec<Item> {
-    let mut items: Vec<Item> = axial_catalogue().into_iter().map(|(n, k)| Item::Axial(n, k)).collect();
-    let at = items.iter().position(|i| matches!(i, Item::Axial("Boattail", _))).unwrap_or(items.len());
-    items.insert(at, Item::Internal(COUPLER_NAME, coupler()));
-    items.push(Item::Radial(POD_NAME, RadialKind::Pod { gap: 0.0, body: PodBody::standard(0.0762, 0.6) }));
-    items
+    tiles::bundled().airframe.iter().map(row_of).collect()
 }
 
 /// The pod row's name in the bin.
@@ -74,21 +74,25 @@ pub const POD_NAME: &str = "Pod / strap-on";
 
 /// The radial parts offered ("Fins & guides"), with their default sizes (metres).
 pub fn radial_catalogue() -> Vec<(&'static str, RadialKind)> {
-    vec![
-        ("Trapezoidal fins", RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.0762, sweep: 0.06, thickness: 0.00318 }),
-        ("Elliptical fins", RadialKind::EllipticalFin { root_chord: 0.12, span: 0.0762, thickness: 0.00318 }),
-        ("Freeform fins", RadialKind::FreeformFin { points: vec![(0.0, 0.0), (0.03, 0.0762), (0.07, 0.0762), (0.09, 0.03), (0.12, 0.0)], thickness: 0.00318 }),
-        ("Launch lug", RadialKind::LaunchLug { length: 0.0508, diameter: 0.0095 }),
-        ("Rail button", RadialKind::RailButton { height: 0.008, diameter: 0.011 }),
-    ]
+    tiles::bundled()
+        .fins
+        .iter()
+        .filter_map(|t| match &t.adds {
+            Adds::Radial(kind) => Some((t.name.as_str(), kind.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The bin's name for the one disc tile: a bulkhead, which is a centering ring where a tube passes through it, and which steps at
 /// the end of a coupler (see [`Bulkhead`]).
 pub const BULKHEAD_NAME: &str = "Bulkhead / ring";
 
-/// What else the disc tile is found by in the bin's search.
-pub const BULKHEAD_ALIASES: [&str; 3] = ["centering ring", "bulkhead", "e-bay"];
+/// What else the tile named `name` is found by in the bin's search, lower case (the disc tile is also a centering ring and an e-bay
+/// bulkhead).
+pub fn aliases(name: &str) -> &'static [String] {
+    tiles::bundled().every().find(|t| t.name == name).map_or(&[], |t| t.aliases.as_slice())
+}
 
 /// How far (metres) from an end of a coupler the middle of a carried bulkhead may be and still land flush inside that end.
 const COUPLER_END_REACH: f64 = 0.02;
@@ -150,7 +154,8 @@ pub fn end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(Part
 fn mount_click(rocket: &Rocket, selection: Selection, kind: &InternalKind) -> Option<(PartId, f64)> {
     let (parent, offset) = rocket.cup_place(selection.part()?, kind)?;
     let station = rocket.part_station(parent)? + offset;
-    let taken = rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - station).abs() < 1e-6));
+    let taken =
+        rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - station).abs() < 1e-6));
     (!taken).then_some((parent, offset))
 }
 
@@ -159,10 +164,7 @@ fn mount_click(rocket: &Rocket, selection: Selection, kind: &InternalKind) -> Op
 fn coupler_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
     let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| matches!(p.kind, InternalKind::Coupler { .. })))?;
     let free = |fore: f64| {
-        !rocket
-            .internals()
-            .iter()
-            .any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
+        !rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
     };
     let fore = couplers(rocket)
         .filter(|&(id, ..)| id == selected)
@@ -342,50 +344,29 @@ pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
     NoseJoint::Fitted
 }
 
-fn coupler() -> InternalKind {
-    InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.1524, bay: None }
+/// The internal parts of one category, default sizes in metres and kilograms. Diameters that are `None` follow the part they go in.
+fn internals(list: &'static [Tile]) -> Vec<(&'static str, InternalKind)> {
+    list.iter()
+        .filter_map(|t| match &t.adds {
+            Adds::Internal(kind) => Some((t.name.as_str(), kind.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
-/// The structural internals ("Internal"), default sizes in metres. Diameters that are `None` follow the part they go in.
+/// The structural internals ("Internal").
 pub fn structure_catalogue() -> Vec<(&'static str, InternalKind)> {
-    vec![
-        ("Motor mount", InternalKind::InnerTube { outer_diameter: 0.0413, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }),
-        (BULKHEAD_NAME, InternalKind::Bulkhead(Bulkhead::new(DEFAULT_THICKNESS))),
-        ("Coupler", coupler()),
-    ]
+    internals(&tiles::bundled().internal)
 }
 
-/// The recovery devices, default sizes in metres.
+/// The recovery devices.
 pub fn recovery_catalogue() -> Vec<(&'static str, InternalKind)> {
-    let chute = |diameter: f64, cd: f64, lines: u32, packed: f64, event: DeployEvent| InternalKind::Parachute {
-        diameter,
-        cd,
-        line_count: lines,
-        line_length: diameter,
-        line_material: MaterialId::BRAIDED_NYLON_2MM,
-        packed_length: packed,
-        packed_diameter: None,
-        deploy: Deployment { event, delay: 0.0 },
-    };
-    vec![
-        ("Parachute", chute(0.4572, 0.8, 8, 0.12, DeployEvent::Altitude(244.0))),
-        ("Drogue", chute(0.3048, 0.75, 6, 0.09, DeployEvent::Apogee)),
-        ("Streamer", InternalKind::Streamer { length: 0.762, width: 0.0508, cd: 0.6, deploy: Deployment { event: DeployEvent::Ejection, delay: 0.0 } }),
-        ("Shock cord", InternalKind::ShockCord { length: 3.0, packed_length: 0.08 }),
-        ("Ejection charge", InternalKind::EjectionCharge { setup: bowshock_model::ChargeSetup::default() }),
-    ]
+    internals(&tiles::bundled().recovery)
 }
 
-/// The mass components, default sizes in metres and kilograms.
+/// The mass components.
 pub fn mass_catalogue() -> Vec<(&'static str, InternalKind)> {
-    let mass = |mass: f64, length: f64, role: MassRole| InternalKind::MassComponent { mass, length, diameter: None, role };
-    vec![
-        ("Altimeter", mass(0.030, 0.060, MassRole::Altimeter)),
-        ("Battery", mass(0.045, 0.050, MassRole::Battery)),
-        ("Tracker", mass(0.050, 0.070, MassRole::Tracker)),
-        ("Payload", mass(0.250, 0.120, MassRole::Payload)),
-        ("Ballast", mass(0.100, 0.030, MassRole::Ballast)),
-    ]
+    internals(&tiles::bundled().mass)
 }
 
 /// Every internal, recovery and mass part the bin offers, with default sizes (for menus that add a part elsewhere, such as
@@ -510,7 +491,8 @@ pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<
     // fore end, where it is a cup.
     let placed = coupler_click(rocket, ctx.selection, kind.extent()).or_else(|| mount_click(rocket, ctx.selection, &kind));
     if let Some((host, offset)) = placed.filter(|_| matches!(kind, InternalKind::Bulkhead(_))) {
-        let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
+        let id =
+            ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
         ctx.select_one(Some(id));
         return Some(id);
     }
@@ -616,6 +598,7 @@ pub fn attach_axial(ctx: &mut BuildCtx<'_>, name: &str, kind: PartKind) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::{Bulkhead, DEFAULT_THICKNESS};
 
     fn rocket() -> (Rocket, PartId, PartId) {
         let mut r = Rocket::default();
@@ -704,7 +687,9 @@ mod tests {
         let names: Vec<&str> = catalogue.iter().map(|c| c.0).collect();
         assert_eq!(names, ["Motor mount", BULKHEAD_NAME, "Coupler"], "no separate ring, bulkhead or e-bay tile");
         assert!(matches!(&catalogue[1].1, InternalKind::Bulkhead(b) if *b == Bulkhead::new(DEFAULT_THICKNESS)), "everything automatic");
-        assert!(["centering ring", "bulkhead", "e-bay"].iter().all(|a| BULKHEAD_ALIASES.contains(a) || BULKHEAD_NAME.to_lowercase().contains(a)));
+        assert!(["centering ring", "bulkhead", "e-bay"]
+            .iter()
+            .all(|a| aliases(BULKHEAD_NAME).iter().any(|x| x == a) || BULKHEAD_NAME.to_lowercase().contains(a)));
     }
 
     #[test]

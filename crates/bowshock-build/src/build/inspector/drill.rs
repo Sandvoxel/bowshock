@@ -160,6 +160,7 @@ mod tests {
             points: vec![(0.0, 100.0), (1.0, 0.0)],
             approximated: false,
             comments: vec![],
+            offers: vec![],
         }
     }
 
