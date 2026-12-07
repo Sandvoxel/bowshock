@@ -117,7 +117,8 @@ where
         if numeric {
             label = label.font(MONO);
         }
-        let label = if equal { container(label).center_x(Fill).boxed() } else { label.boxed() };
+        // A button puts its content at the top-left of its box, so the label is centred in the box here, not left to the button.
+        let label = if equal { container(label).center(Fill).boxed() } else { container(label).center_y(Fill).boxed() };
         let cell: Element<'a, M> = column![
             button(label)
                 .width(if equal { Fill } else { Length::Shrink })
