@@ -1,4 +1,5 @@
-//! The binary motor file: the bundled catalogue (`data/motors/thrustcurve.bin`) and each cached download are a [`MotorFile`].
+//! The binary motor file: the bundled catalogue (packed from `data/motors` at build time, see [`raw`](crate::raw)) and each cached
+//! download are a [`MotorFile`].
 //!
 //! # Layout
 //!
@@ -12,7 +13,8 @@
 //! designation, manufacturer and ThrustCurve metadata as text, and every number as packed little-endian `f32` in CBOR byte
 //! strings: `g` = diameter m, length m, propellant kg, total kg; `y` = delays s; `t` / `f` = the curve's times s and thrusts
 //! N (parallel arrays). No data-file text is stored, and loading parses no text: it inflates, walks the CBOR and copies the
-//! byte strings into numbers. Values come back as the `f32` nearest the original (about 7 significant digits).
+//! byte strings into numbers. Values come back as the `f32` nearest the original (about 7 significant digits). A motor's shop
+//! listings (`o`, see [`Offer`]) are CBOR maps and are left out when it has none.
 //!
 //! The same container style as the `.bowshock` document. A file with another magic or version, or a damaged stream, is
 //! refused with a [`StoreError`].
@@ -26,7 +28,7 @@ use flate2::write::DeflateEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
 
-use crate::motor::{common_name, Motor, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
+use crate::motor::{common_name, Motor, Offer, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
 
 /// The first eight bytes of every motor file.
 pub const MOTOR_FILE_MAGIC: &[u8; 8] = b"BSMOTORS";
@@ -90,6 +92,8 @@ struct Record {
     approximated: bool,
     #[serde(rename = "c", default, skip_serializing_if = "Option::is_none")]
     thrustcurve: Option<TcRecord>,
+    #[serde(rename = "o", default, skip_serializing_if = "Vec::is_empty")]
+    offers: Vec<Offer>,
 }
 
 /// [`ThrustCurveInfo`] as stored; the motorId is the record's id without its `tc:` prefix.
@@ -159,6 +163,7 @@ impl Record {
                 updated_on: i.updated_on.clone(),
                 listed: pack([i.listed_impulse, i.listed_average_thrust, i.listed_burn_time]),
             }),
+            offers: m.offers.clone(),
         }
     }
 
@@ -205,6 +210,7 @@ impl Record {
             points: time.into_iter().zip(thrust).collect(),
             approximated: self.approximated,
             comments: Vec::new(),
+            offers: self.offers,
         })
     }
 }

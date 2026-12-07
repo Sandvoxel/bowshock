@@ -1,11 +1,12 @@
 //! The parts catalog: one [`CatalogPart`] per vendor product option, as the catalog pipeline's `catalog.json` lists them
-//! (see its `SCHEMA.md`). Lengths are metres, masses kilograms, materials [`bowshock_model::MaterialId`] keys.
+//! (see its `SCHEMA.md`) minus the categories Bowshock does not use (see [`Category`]). Lengths are metres, masses kilograms,
+//! materials [`bowshock_model::MaterialId`] keys.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// One product option of one vendor (one row of `catalog.json`).
+/// One product option of one vendor (one row of `catalog.json`, one line of a vendor's `.jsonl` file).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CatalogPart {
     /// `<vendor>:<product_id>:<variant_id or 0>`, unique within the catalog.
@@ -98,7 +99,9 @@ impl CatalogPart {
     }
 }
 
-/// What kind of part a catalog row is (`SCHEMA.md`'s category list).
+/// What kind of part a catalog row is: `SCHEMA.md`'s category list without the ones the bundled catalog leaves out, which are
+/// kits, tools, fin cans, motor hardware and anything unclassified, and motors (those are the offers of the motor catalogue,
+/// see [`split`](crate::split)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
@@ -111,7 +114,6 @@ pub enum Category {
     CenteringRing,
     Bulkhead,
     FinSet,
-    FinCan,
     LaunchLug,
     RailButton,
     // Motor hardware.
@@ -131,13 +133,8 @@ pub enum Category {
     Altimeter,
     Tracker,
     ElectronicsOther,
-    // Other.
-    Kit,
-    Motor,
-    MotorHardware,
-    ToolSupply,
+    // Stock.
     SheetStock,
-    Other,
 }
 
 /// How sure the pipeline is of a row's dimensions.
@@ -208,9 +205,6 @@ pub struct Dims {
     /// Motor diameter in mm an adapter takes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_motor_mm: Option<u32>,
-    /// Motor diameter in mm a kit flies on.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fits_motor_mm: Option<u32>,
     /// Nose cone length over diameter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fineness: Option<f64>,
@@ -273,6 +267,8 @@ pub enum CatalogError {
     Decode(String),
     /// A `catalog.json` that does not parse.
     Json(String),
+    /// A file of the raw catalog (see [`raw`](crate::raw)) that cannot be read or written, with its path and the reason.
+    Source(String),
 }
 
 impl fmt::Display for CatalogError {
@@ -283,6 +279,7 @@ impl fmt::Display for CatalogError {
             CatalogError::Version(v) => write!(f, "parts catalog version {v} is not supported"),
             CatalogError::Decode(e) => write!(f, "damaged parts catalog: {e}"),
             CatalogError::Json(e) => write!(f, "invalid catalog.json: {e}"),
+            CatalogError::Source(e) => f.write_str(e),
         }
     }
 }

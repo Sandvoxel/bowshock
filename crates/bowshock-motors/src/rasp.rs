@@ -138,6 +138,7 @@ fn parse_header(line: usize, tokens: &[&str]) -> Result<Motor, ParseError> {
         points: Vec::new(),
         approximated: false,
         comments: Vec::new(),
+        offers: Vec::new(),
     })
 }
 

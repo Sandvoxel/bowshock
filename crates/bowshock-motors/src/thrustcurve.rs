@@ -373,6 +373,7 @@ impl RawFile {
             points,
             approximated: false,
             comments: vec![format!("{} {}", meta.manufacturer, meta.designation), "provided by ThrustCurve.org (www.thrustcurve.org)".into()],
+            offers: Vec::new(),
         })
     }
 }

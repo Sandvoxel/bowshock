@@ -272,6 +272,7 @@ fn open_engine(t: &Tag) -> Result<Engine, RseError> {
         points: Vec::new(),
         approximated: false,
         comments: Vec::new(),
+        offers: Vec::new(),
     };
     Ok(Engine { motor, init_wt, prop_wt, first_mass: None, last_mass: None })
 }

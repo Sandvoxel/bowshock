@@ -9,9 +9,10 @@ Guide: <https://sandvoxel.github.io/bowshock/> (source in [`guide/`](guide/src/i
 ## Build and run
 
 You need a recent stable Rust toolchain. There are no prebuilt installers; `crates/bowshock/scripts/bundle-macos.sh` builds a
-macOS `.app` bundle. The bundled data (motor and parts catalogues) is the
-[`bowshock-data`](https://github.com/Sandvoxel/bowshock-data) submodule at `data/`: clone with
-`git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout.
+macOS `.app` bundle. The bundled data (the motor and parts catalogues, the parts bin's tiles and the presets, all as editable text)
+is the [`bowshock-data`](https://github.com/Sandvoxel/bowshock-data) submodule at `data/`: clone with
+`git clone --recurse-submodules`, or run `git submodule update --init` in an existing checkout. The build packs the catalogues
+from it (see `data/README.md`), so editing a data file is a normal rebuild.
 
 ```sh
 cargo run --release -p bowshock                   # open the app

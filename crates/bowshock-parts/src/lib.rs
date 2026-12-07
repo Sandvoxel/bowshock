@@ -2,8 +2,9 @@
 //!
 //! * [`catalog`]: one product row ([`CatalogPart`]) of the parts catalog and the whole [`Catalog`]; [`Catalog::bundled`] is the
 //!   snapshot compiled into the binary.
-//! * [`store`]: the binary catalog container (`BSPARTS`). [`update`] (feature `server`) pulls newer snapshots from a
-//!   user-run server.
+//! * [`raw`]: the catalog as editable text (a `.jsonl` file per vendor) and how it is packed; [`store`]: the binary catalog
+//!   container (`BSPARTS`). [`update`] (feature `server`) pulls newer snapshots from a user-run server.
+//! * [`split`]: turns the catalog pipeline's `catalog.json` into the raw catalog and the motor catalogue's shop offers.
 //! * [`require`]: what each design part needs ([`require::Need`]; a bulkhead is a ring need where it has a hole, else a bulkhead
 //!   need, followed by its cap (a second disc need) and its hardware; an avionics bay reads as its components: its coupler tube,
 //!   closure discs (bulkhead needs under [`bowshock_model::bay_closure_id`]), rods and hardware (under
@@ -17,15 +18,19 @@
 //! # Data source
 //!
 //! The catalog is built by the catalog pipeline (vendor store dumps → per-vendor parsers → `catalog.json`, see its
-//! `SCHEMA.md`); `data/parts/parts.bin` (the `bowshock-data` submodule) is that `catalog.json` in the binary container.
+//! `SCHEMA.md`). `split_catalog` turns that file into the bundled data, `data/parts` in the `bowshock-data` submodule: a
+//! `.jsonl` file per vendor ([`raw`]). `build.rs` packs it into `$OUT_DIR/parts.bin`, which [`Catalog::bundled`] embeds, so
+//! editing a row is a normal rebuild.
 //!
 //! # Regenerating the bundled catalog
 //!
 //! ```text
-//! cargo run -p bowshock-parts --bin parts_catalog -- <catalog.json> data/parts/parts.bin
+//! cargo run -p bowshock-parts --bin split_catalog -- <catalog.json> data
+//! cargo run -p bowshock-parts --bin pack_parts -- [data/parts] <out.bin>   # the packed file the build embeds, for other uses
 //! ```
 
 pub mod apply;
+mod bundled;
 pub mod catalog;
 pub mod cutting;
 pub mod descent;
@@ -33,8 +38,10 @@ pub mod dxf;
 pub mod fit;
 pub mod inventory;
 pub mod plan;
+pub mod raw;
 pub mod require;
 pub mod sheet;
+pub mod split;
 pub mod store;
 #[cfg(feature = "server")]
 pub mod update;

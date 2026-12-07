@@ -26,10 +26,24 @@ serde_bytes = "0.11"
 # ThrustCurve.org returns data files Base64-encoded.
 base64 = "0.22"
 ureq = { version = "3", optional = true }
+# The sidecar and SOURCE files of the raw catalogue (`data/motors`).
+toml = "1"
+
+# `build.rs` packs `data/motors` into the catalogue the library embeds, with the library's own parsing and packing code (shared
+# as source modules), so it needs what those modules use.
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+ciborium = "0.2"
+flate2 = "1"
+toml = "1"
 
 [[bin]]
 name = "tc_catalog"
 required-features = ["thrustcurve"]
+
+[[bin]]
+name = "pack_motors"
 
 [[example]]
 name = "thrustcurve_search"

@@ -12,6 +12,9 @@
 //!
 //! [`Query::rank`] orders the matches: an exact designation, then one that starts with the text, then a common name, then the
 //! text inside a designation, then everything else.
+//!
+//! [`Listing`] reads a shop's product title the same way, to tell which motors it sells: how the parts pipeline's motor rows
+//! become the motors' offers (`bowshock-parts`' `split_catalog`).
 
 use crate::Motor;
 
@@ -155,7 +158,7 @@ impl Query {
         if self.words.is_empty() {
             return Some(0);
         }
-        let fields = Fields::of(motor);
+        let fields = Names::of(motor);
         let mut total = 0;
         for word in &self.words {
             total += fields.tier(word)?;
@@ -164,8 +167,10 @@ impl Query {
     }
 }
 
-/// The searchable text of a motor.
-struct Fields {
+/// The searchable text of a motor: its designation and names in compact form (see the module docs), its maker's words, its
+/// propellant and case words, and its diameter. Built once per motor to match many texts against it.
+#[derive(Debug, Clone)]
+pub struct Names {
     designation: String,
     base: String,
     commons: [String; 2],
@@ -176,8 +181,9 @@ struct Fields {
     diameter_mm: u32,
 }
 
-impl Fields {
-    fn of(motor: &Motor) -> Fields {
+impl Names {
+    /// The names of `motor`.
+    pub fn of(motor: &Motor) -> Names {
         let info = motor.thrustcurve.as_ref();
         let base = motor.designation.split('-').next().unwrap_or(&motor.designation);
         let maker_name = info.map_or("", |i| i.manufacturer_name.as_str());
@@ -186,7 +192,7 @@ impl Fields {
         maker_words.extend(words(maker_name));
         maker_words.push(compact(&motor.manufacturer));
         maker_words.push(compact(maker_name));
-        Fields {
+        Names {
             designation: compact(&motor.designation),
             base: compact(base),
             commons: [compact(&motor.common_name), info.map_or_else(String::new, |i| compact(&i.common_name))],
@@ -238,6 +244,65 @@ impl Fields {
         let as_maker = self.maker.starts_with(maker) || self.maker_words.iter().any(|w| w.starts_with(maker));
         let as_other = forms.iter().any(|f| f.len() >= 3 && f.chars().any(char::is_alphabetic) && self.other.iter().any(|w| w.starts_with(f.as_str())));
         (as_maker || as_other).then_some(tier::OTHER)
+    }
+}
+
+/// A shop's product title read for the motors it names, the way the parts pipeline lists a motor by what its shop calls it
+/// (`AeroTech G77-10R 29mm Single Use`, `K570-CTI Classic`, `538I303-16A`): the words are compared in the compact form of a
+/// search, and the delay may come in the middle of a designation (`G77-10R` is the `G77R` with a 10 s delay).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Listing {
+    /// Compact forms of the title's words and of the designations they may stand for.
+    forms: Vec<String>,
+    /// The lower-case words that may name a maker, abbreviations expanded.
+    makers: Vec<String>,
+}
+
+impl Listing {
+    /// Reads a product title.
+    pub fn parse(title: &str) -> Listing {
+        let mut listing = Listing::default();
+        for word in title.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()) {
+            listing.forms.push(compact(word));
+            if let Some((head, rest)) = word.split_once('-') {
+                let rest: Vec<&str> = rest.split('-').collect();
+                let digitless: String = rest.iter().map(|s| s.trim_start_matches(|c: char| c.is_ascii_digit())).collect();
+                let wordy: String = rest.iter().filter(|s| !s.starts_with(|c: char| c.is_ascii_digit())).copied().collect();
+                listing.forms.extend([compact(head), compact(&format!("{head}{digitless}")), compact(&format!("{head}{wordy}"))]);
+            }
+            for part in word.split(|c: char| !c.is_alphanumeric()).chain([word]) {
+                let part = compact(part);
+                if let Some((_, full)) = MAKER_ALIASES.iter().find(|(alias, _)| *alias == part) {
+                    listing.makers.push((*full).to_string());
+                }
+                listing.makers.push(part);
+            }
+        }
+        listing.forms.retain(|f| f.len() > 1);
+        listing.forms.sort_unstable();
+        listing.forms.dedup();
+        listing
+    }
+
+    /// Whether the title names the motor's designation: a word of it is the designation, the designation without its delay
+    /// suffix, or the common name.
+    pub fn names(&self, motor: &Names) -> bool {
+        self.forms.iter().any(|f| *f == motor.designation || *f == motor.base || motor.commons.contains(f))
+    }
+
+    /// Whether a word of the title is the start of the motor's designation, with only letters after it (`F52` for the `F52T`):
+    /// a shop that leaves the propellant letter out.
+    pub fn names_start(&self, motor: &Names) -> bool {
+        let names = [&motor.designation, &motor.base, &motor.commons[0], &motor.commons[1]];
+        self.forms
+            .iter()
+            .filter(|f| f.contains(|c: char| c.is_ascii_digit()))
+            .any(|f| names.iter().any(|n| n.strip_prefix(f.as_str()).is_some_and(|rest| !rest.is_empty() && rest.chars().all(char::is_alphabetic))))
+    }
+
+    /// Whether the title names the motor's maker, by short name, full name or abbreviation (`AT`, `CTI`).
+    pub fn names_maker(&self, motor: &Names) -> bool {
+        self.makers.iter().any(|m| motor.maker_words.contains(m))
     }
 }
 
@@ -457,6 +522,7 @@ mod tests {
             points: vec![(0.0, 0.0), (1.0, 100.0)],
             approximated: false,
             comments: Vec::new(),
+            offers: Vec::new(),
         }
     }
 
@@ -472,6 +538,24 @@ mod tests {
 
     fn hits(db: &MotorDb, text: &str) -> Vec<usize> {
         search(&db.motors, 0..db.motors.len(), &Query::parse(text), &Filter::default(), Sort::Impulse, |_| 0)
+    }
+
+    #[test]
+    fn a_shop_title_names_the_motors_it_sells() {
+        let db = db();
+        let names = |designation: &str| Names::of(db.find(designation).unwrap());
+        let (h128, f52t) = (names("H128W"), names("F52T"));
+        let listing = Listing::parse("AeroTech H128W-14A 29mm x 194mm Single Use DMS 1-Motor Kit - 081414");
+        assert!(listing.names(&h128) && listing.names_maker(&h128) && !listing.names(&f52t));
+        // The delay in the middle, a maker's abbreviation and Cesaroni's leading impulse number.
+        assert!(Listing::parse("G77-10R Redline").names(&names("G77R")));
+        let cti = Names::of(db.motors.iter().find(|m| m.designation.starts_with("163H133")).unwrap());
+        let listing = Listing::parse("H133-14A (CTI)");
+        assert!(listing.names(&cti) && listing.names_maker(&cti) && !Listing::parse("Estes H133").names_maker(&cti));
+        // `X123` is the start of a designation, not a designation, when ThrustCurve has no common name for it.
+        let x123t = Names::of(&bare("X123T", "X123T", "Acme"));
+        let listing = Listing::parse("Acme X123 Blue Thunder 29 mm");
+        assert!(!listing.names(&x123t) && listing.names_start(&x123t) && listing.names_maker(&x123t) && !listing.names_start(&h128));
     }
 
     #[test]
@@ -581,7 +665,11 @@ mod tests {
         assert!(!su.is_empty() && su.iter().all(|&i| db.motors[i].thrustcurve.as_ref().unwrap().motor_type == "SU"));
         let adjustable = run(Filter { adjustable: true, ..Filter::default() }, "", Sort::Impulse);
         assert!(!adjustable.is_empty() && adjustable.iter().all(|&i| db.motors[i].delay_adjustable()));
-        let combined = run(Filter { classes: vec!['I', 'J'], maker: Some("Cesaroni".into()), kind: Kind::Reload, adjustable: true, hide_discontinued: false }, "38", Sort::Thrust);
+        let combined = run(
+            Filter { classes: vec!['I', 'J'], maker: Some("Cesaroni".into()), kind: Kind::Reload, adjustable: true, hide_discontinued: false },
+            "38",
+            Sort::Thrust,
+        );
         assert!(!combined.is_empty());
         for &i in &combined {
             let m = &db.motors[i];

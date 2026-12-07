@@ -1,5 +1,7 @@
 //! The [`Motor`] type: a thrust curve plus mass and dimension data, and its identity ([`Motor::id`]).
 
+use serde::{Deserialize, Serialize};
+
 /// Impulse-class upper bounds start at 2.5 N·s (class A) and double per letter, up to class O.
 const CLASS_A_MAX_NS: f64 = 2.5;
 
@@ -9,9 +11,11 @@ pub const THRUSTCURVE_ID_PREFIX: &str = "tc:";
 pub const FILE_ID_PREFIX: &str = "eng:";
 
 /// What ThrustCurve.org says about a motor beyond its data file. Present on catalogue and downloaded motors.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ThrustCurveInfo {
-    /// ThrustCurve.org's unique motor identifier (24 hex digits), e.g. `5f4294d20002310000000083` for the AeroTech H128W.
+    /// ThrustCurve.org's unique motor identifier (24 hex digits), e.g. `5f4294d20002310000000083` for the AeroTech H128W. It is the
+    /// motor's [`id`](Motor::id) without its prefix, so the sidecar file does not repeat it.
+    #[serde(skip)]
     pub motor_id: String,
     /// Identifier of the data file the curve was taken from.
     pub simfile_id: String,
@@ -32,6 +36,7 @@ pub struct ThrustCurveInfo {
     /// ThrustCurve's `delayAdjustable` flag: the listed [`Motor::delays`] are one supplied delay element drilled shorter (an
     /// AeroTech DMS or a Cesaroni Pro-X reload) rather than separate products. Note [`Motor::delay_adjustable`] also covers
     /// the AeroTech RMS reloads, which ThrustCurve does not flag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub delay_adjustable: bool,
     /// Propellant, e.g. `White Lightning`.
     pub propellant: String,
@@ -50,6 +55,34 @@ impl ThrustCurveInfo {
     pub fn out_of_production(&self) -> bool {
         self.availability.eq_ignore_ascii_case("oop")
     }
+}
+
+/// One shop's listing of a motor: a row of the parts pipeline's catalogue that names this motor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Offer {
+    /// The shop's key in the parts catalogue, e.g. `wildman`.
+    pub vendor: String,
+    /// The product page.
+    pub url: String,
+    /// The price of one purchase (of [`pack_qty`](Self::pack_qty) motors), US dollars, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_usd: Option<f64>,
+    /// Motors per purchase.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub pack_qty: u32,
+    /// Whether the shop lists it as in stock, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available: Option<bool>,
+    /// When the listing was taken from the shop (ISO-8601).
+    pub fetched: String,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(n: &u32) -> bool {
+    *n == 1
 }
 
 /// A single rocket motor: one thrust curve with its masses and dimensions. All quantities are SI (m, kg, s, N).
@@ -86,6 +119,9 @@ pub struct Motor {
     /// Comment lines that preceded the motor in the file (source and attribution), without the leading `;`. Not kept in the
     /// binary catalogue or download cache (their [`MotorFile`](crate::MotorFile) carries the attribution).
     pub comments: Vec<String>,
+    /// Where shops sell it, as the parts pipeline lists them (see [`Offer`]); empty for a motor of a user's own file. Packed into
+    /// the catalogue and the download cache.
+    pub offers: Vec<Offer>,
 }
 
 impl Motor {
@@ -297,6 +333,7 @@ mod tests {
             points: vec![(0.0, thrust), (burn, thrust), (burn, 0.0)],
             approximated: false,
             comments: vec![],
+            offers: vec![],
         }
     }
 

@@ -1,19 +1,22 @@
 //! Builds the bundled motor catalogue from ThrustCurve.org: every listed motor with a data file, its best curve and its
-//! metadata, written as a [`MotorFile`] (default `data/motors/thrustcurve.bin`, the `bowshock-data` submodule).
+//! metadata, written as the raw catalogue directory (see [`bowshock_motors::raw`]; default `data/motors`, in the
+//! `bowshock-data` submodule). Files of motors that are no longer listed are removed, and the shops' offers already in the
+//! directory stay with their motors.
 //!
 //! ```text
-//! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- [OUT]
+//! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- [DIR]
 //! ```
 //!
 //! Requests are spaced by the client's [`MIN_REQUEST_INTERVAL`](bowshock_motors::thrustcurve::MIN_REQUEST_INTERVAL) and
 //! back off on `429`, so a full run takes a few minutes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use bowshock_motors::thrustcurve::{Client, RemoteMotor, SearchQuery, TcError};
-use bowshock_motors::{today, MotorFile, THRUSTCURVE_ATTRIBUTION};
+use bowshock_motors::{raw, today, MotorFile, THRUSTCURVE_ATTRIBUTION};
 
 /// Impulse classes to list by (the fractional classes are separate criteria).
 const CLASSES: &[&str] = &["1/8A", "1/4A", "1/2A", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"];
@@ -39,7 +42,7 @@ fn retry<T>(what: &str, mut f: impl FnMut() -> Result<T, TcError>) -> Result<T, 
     }
 }
 
-fn run(out: &str) -> Result<(), TcError> {
+fn run(dir: &Path) -> Result<(), TcError> {
     let start = Instant::now();
     let client = Client::with_timeout(Duration::from_secs(90));
     let makers = retry("metadata", || client.manufacturers().map(<[_]>::to_vec))?;
@@ -83,22 +86,23 @@ fn run(out: &str) -> Result<(), TcError> {
         motors.extend(got);
         eprintln!("batch {}/{batches}: {} motors so far ({:.0} s)", i + 1, motors.len(), start.elapsed().as_secs_f64());
     }
-    motors.sort_by(|a, b| {
-        (a.manufacturer.as_str(), a.total_impulse(), a.designation.as_str())
-            .partial_cmp(&(b.manufacturer.as_str(), b.total_impulse(), b.designation.as_str()))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    // The shops' offers come from the parts pipeline, not ThrustCurve: they stay with their motors.
+    let unreachable = |e: raw::RawError| TcError::Unreachable(e.to_string());
+    let mut offers: HashMap<String, Vec<_>> =
+        if dir.is_dir() { raw::read_dir(dir).map_err(unreachable)?.into_iter().map(|e| (e.motor.id, e.motor.offers)).collect() } else { HashMap::new() };
+    for motor in &mut motors {
+        motor.offers = offers.remove(&motor.id).unwrap_or_default();
+    }
 
     let file = MotorFile { source: "ThrustCurve.org".into(), attribution: THRUSTCURVE_ATTRIBUTION.into(), snapshot: today(), motors };
-    let bytes = file.to_bytes();
-    std::fs::write(out, &bytes).map_err(|e| TcError::Unreachable(format!("cannot write {out}: {e}")))?;
-    println!("wrote {out}: {} motors, {} bytes, snapshot {} ({:.0} s)", file.motors.len(), bytes.len(), file.snapshot, start.elapsed().as_secs_f64());
+    raw::write_dir(dir, &file).map_err(unreachable)?;
+    println!("wrote {}: {} motors, snapshot {} ({:.0} s)", dir.display(), file.motors.len(), file.snapshot, start.elapsed().as_secs_f64());
     Ok(())
 }
 
 fn main() -> ExitCode {
-    let out = std::env::args().nth(1).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/motors/thrustcurve.bin").to_string());
-    match run(&out) {
+    let dir = std::env::args().nth(1).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/motors").to_string());
+    match run(Path::new(&dir)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("tc_catalog: {e}");

@@ -1,4 +1,5 @@
-//! The binary catalog container: the bundled snapshot (`data/parts/parts.bin`), cached downloads and server files.
+//! The binary catalog container: the bundled snapshot (packed from `data/parts` at build time, see [`raw`](crate::raw)), cached
+//! downloads and server files.
 //!
 //! | bytes  | content |
 //! |--------|---------|
@@ -12,7 +13,6 @@ use flate2::write::DeflateEncoder;
 use flate2::Compression;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::LazyLock;
 
 /// The first eight bytes of every catalog file.
 pub const MAGIC: &[u8; 8] = b"BSPARTS\0";
@@ -22,21 +22,6 @@ pub const VERSION: u16 = 1;
 const HEADER_LEN: usize = MAGIC.len() + 2;
 /// The most a load will inflate (a guard against a decompression bomb).
 const MAX_INFLATED: u64 = 512 << 20;
-
-/// The snapshot as compiled in, written by the `parts_catalog` generator.
-static BUNDLED_BYTES: &[u8] = include_bytes!("../../../data/parts/parts.bin");
-
-static BUNDLED: LazyLock<Catalog> = LazyLock::new(|| from_bytes(BUNDLED_BYTES).unwrap_or_else(|e| panic!("the bundled parts catalog is invalid: {e}")));
-
-impl Catalog {
-    /// The catalog compiled into the binary, decoded once per process.
-    ///
-    /// # Panics
-    /// Never in practice: the bundled file is checked by the crate's tests.
-    pub fn bundled() -> &'static Catalog {
-        &BUNDLED
-    }
-}
 
 /// Encodes `catalog` (see the module docs for the layout).
 pub fn to_bytes(catalog: &Catalog) -> Vec<u8> {
@@ -88,16 +73,4 @@ pub fn write_atomic(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), CatalogE
         file.sync_all().map_err(io)?;
     }
     std::fs::rename(&tmp, path).map_err(io)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bundled_catalog_decodes() {
-        let catalog = Catalog::bundled();
-        assert!(catalog.parts.len() > 1000);
-        assert!(!catalog.generated.is_empty());
-    }
 }
