@@ -754,12 +754,80 @@ fn an_avionics_bay_dropped_at_the_nose_joint_is_one_aft_only_bay_coupler_without
 }
 
 #[test]
-fn an_avionics_bay_at_a_shouldered_nose_joint_stays_a_band_bay() {
-    let (mut app, [nose, _]) = nose_app(NoseShape::Conical);
-    app.ctx.doc.edit("Shoulder", |r| r.set_dim(nose, Dim::ShoulderLength, 0.03));
+fn an_avionics_bay_at_a_shouldered_nose_joint_goes_inside_the_shoulder() {
+    use parts_bin::items::{self, BayPreset};
+    let (mut app, [nose, tube]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Wall", |r| r.set_dim(nose, Dim::Wall, 0.0005));
+    app.ctx.doc.edit("Shoulder", |r| r.set_dim(nose, Dim::ShoulderLength, 0.05));
+    app.ctx.selection = Selection::None;
     let parts = app.ctx.doc.rocket().parts().len();
     assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
-    assert_eq!(app.ctx.doc.rocket().parts().len(), parts + 1);
+    let r = app.ctx.doc.rocket();
+    // No switch band: the bay coupler alone, on the tube, aft end closed, named and selected as at a shoulderless nose.
+    assert_eq!(r.parts().len(), parts);
+    assert_eq!(r.internals().len(), 1);
+    let coupler = r.internals()[0].clone();
+    assert_eq!((coupler.parent, coupler.display_name()), (tube, items::BAY_NAME.to_string()));
+    assert_eq!(BayPreset::of(r.bay(coupler.id).unwrap()), Some(BayPreset::Aft));
+    assert_eq!(app.ctx.selection, Selection::Part(coupler.id));
+    // As wide as the shoulder's bore, so it sits inside the shoulder's wall.
+    let shoulder = r.shoulder(nose, true).unwrap();
+    let bore = r.shoulder_diameter(nose, true).unwrap() - 2.0 * shoulder.thickness;
+    assert!((r.resolved(coupler.id).unwrap().outer_diameter - bore).abs() < 1e-12);
+    // Its aft closure, cap and all, is flush with the shoulder's end; its fore end reaches into the nose.
+    let (fore, aft) = r.part_span(coupler.id).unwrap();
+    let joint = r.stations()[1];
+    assert!((aft + coupler.kind.bay_cap(bowshock_model::Face::Aft) - (joint + 0.05)).abs() < 1e-9, "{aft}");
+    assert!(fore < joint - 1e-3, "{fore}");
+    assert_eq!(r.shoulder_housing(coupler.id), Some(nose));
+    // Joints and ejection work as for any bay at the nose joint: the joint is not coupled, the tube is an avionics bay, and the gas
+    // of a charge behind it starts at the shoulder's end and pushes the shoulder (with the bay in it) out of the tube.
+    assert!(!r.recovery_joints()[0].coupled, "a bay's joints are never coupled");
+    let compartment = r.ejection_compartment(tube).expect("a compartment behind the nose joint");
+    assert!(!compartment.fore && (compartment.start - (joint + 0.05)).abs() < 1e-9 && (compartment.stroke - 0.05).abs() < 1e-9, "{compartment:?}");
+    // One undo step takes it away.
+    app.update(Message::Undo);
+    assert!(app.ctx.doc.rocket().internals().is_empty());
+}
+
+#[test]
+fn an_avionics_bay_at_a_nose_joint_with_a_solid_shoulder_stays_a_band_bay() {
+    let (mut app, [nose, _]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Shoulder", |r| {
+        r.set_dim(nose, Dim::ShoulderLength, 0.03);
+        r.set_dim(nose, Dim::ShoulderThickness, 1.0)
+    });
+    let parts = app.ctx.doc.rocket().parts().len();
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
+    assert_eq!(app.ctx.doc.rocket().parts().len(), parts + 1, "no bore to put a bay in: a switch band takes it");
+}
+
+#[test]
+fn a_bay_end_left_open_to_an_ejection_charge_is_an_issue_until_closed_or_switched_off() {
+    use bowshock_app_core::checks::{Checks, Id};
+    use parts_bin::items::BayPreset;
+    let (mut app, [nose, tube]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Wall", |r| r.set_dim(nose, Dim::Wall, 0.0005));
+    app.ctx.doc.edit("Shoulder", |r| r.set_dim(nose, Dim::ShoulderLength, 0.05));
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
+    let bay = app.ctx.doc.rocket().internals()[0].id;
+    app.ctx.doc.edit("Charge", |r| r.attach_internal(tube, 0.15, InternalKind::EjectionCharge { setup: Default::default() }).unwrap());
+    let issue = |app: &mut App| {
+        app.after_update();
+        app.ctx.physics.issues().find(|w| w.message.contains("open aft end facing")).map(|w| (w.part, w.message.clone()))
+    };
+    // The nose bay's aft end is closed and its open fore end faces the nose cone: nothing to say.
+    assert_eq!(issue(&mut app), None);
+    // Open its aft end, which faces the compartment the charge fires into.
+    app.ctx.doc.edit("Bay", |r| r.set_bay(bay, BayPreset::Fore.apply(r.bay(bay).unwrap().clone())));
+    let (part, message) = issue(&mut app).expect("the aft end is open to the charge");
+    assert_eq!(part, Some(bay));
+    assert!(message.starts_with("Avionics bay has an open aft end facing"), "{message}");
+    // Switched off in Preferences > Checks, the line goes.
+    let mut checks = Checks::default();
+    checks.set_on(Id::BayOpenEnd, false);
+    app.ctx.set_checks(checks);
+    assert_eq!(issue(&mut app), None);
 }
 
 #[test]

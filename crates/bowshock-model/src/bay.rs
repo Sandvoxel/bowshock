@@ -316,6 +316,69 @@ impl Rocket {
     }
 }
 
+/// An open end of an avionics bay that faces the compartment of an ejection charge: the charge's gas goes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenBayEnd {
+    /// The bay coupler.
+    pub bay: PartId,
+    /// Which of its ends is open to the charge.
+    pub end: Face,
+    /// The charge part whose compartment the end faces (the first, in part order, if several do).
+    pub charge: PartId,
+}
+
+/// How close a bay's end must be to the edge of a compartment to be that edge, metres.
+const FACE_TOL: f64 = 1e-6;
+
+impl Rocket {
+    /// The nose cone or transition whose aft shoulder houses coupler `id`, if it does: the coupler is mounted in the tube behind the
+    /// part, starts at or ahead of the joint and ends within the shoulder's length. A coupler in a shoulder is held by the shoulder,
+    /// which already joins the part to the tube; it joins nothing itself.
+    pub fn shoulder_housing(&self, id: PartId) -> Option<PartId> {
+        let coupler = self.internal(id).filter(|p| matches!(p.kind, InternalKind::Coupler { .. }))?;
+        let i = self.index_of(coupler.parent).filter(|&i| i > 0)?;
+        let host = self.parts[i - 1].id;
+        let length = self.shoulder(host, true)?.length;
+        let (fore, aft) = self.part_span(id)?;
+        let joint = self.stations()[i];
+        (length > 0.0 && fore <= joint + FACE_TOL && aft > joint + FACE_TOL && aft <= joint + length + FACE_TOL).then_some(host)
+    }
+
+    /// The open ends of avionics bays that face an ejection charge: a bay end without a closure ([`BayEnd::closed`]) that bounds
+    /// the compartment a charge fires into ([`Compartment`](crate::Compartment)), at the gas's start or at the closed end it stops
+    /// at, with the charge between the end and the compartment's other end. The gas blows into such a bay instead of pushing on it.
+    /// One entry per end, in part order, fore end first.
+    pub fn open_bay_ends_at_charges(&self) -> Vec<OpenBayEnd> {
+        let charges: Vec<_> = self
+            .charge_parts()
+            .into_iter()
+            .filter_map(|id| {
+                let compartment = self.charge(id)?.compartment;
+                let (a, b) = self.part_span(id)?;
+                let (lo, hi) = if compartment.fore {
+                    (compartment.start - compartment.free_length, compartment.start)
+                } else {
+                    (compartment.start, compartment.start + compartment.free_length)
+                };
+                let mid = (a + b) / 2.0;
+                (mid > lo - FACE_TOL && mid < hi + FACE_TOL).then_some((id, lo, hi))
+            })
+            .collect();
+        let mut out = Vec::new();
+        for bay in self.internals.iter() {
+            let (Some(settings), Some((fore, aft))) = (bay.kind.bay(), self.part_span(bay.id)) else { continue };
+            for (end, station) in [(Face::Fore, fore), (Face::Aft, aft)].into_iter().filter(|&(end, _)| !settings.end(end).closed) {
+                // An open end faces fore or aft, so it bounds a compartment at the compartment's aft edge (`hi`) or fore edge (`lo`).
+                let at = |&&(_, lo, hi): &&(PartId, f64, f64)| (station - if end == Face::Fore { hi } else { lo }).abs() <= FACE_TOL;
+                if let Some(&(charge, ..)) = charges.iter().find(at) {
+                    out.push(OpenBayEnd { bay: bay.id, end, charge });
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Whether `dim` is one of the bay's own.
 fn bay_dim_side(dim: Dim) -> Option<Face> {
     match dim {
@@ -753,5 +816,59 @@ mod tests {
         let (with, without) = (with.expect("a compartment behind the nose joint"), without.expect("the same for a plain coupler"));
         assert!(!with.fore && close(with.start, without.start + 0.0032), "{} vs {}", with.start, without.start);
         assert!(close(with.stroke, without.stroke + 0.0032));
+    }
+
+    /// A charge in `parent` at `offset` that fires the joint just fore of `joint`.
+    fn charge_at(r: &mut Rocket, parent: PartId, offset: f64, joint: PartId) -> PartId {
+        let setup = crate::ChargeSetup { joint: Some(joint), ..Default::default() };
+        r.attach_internal(parent, offset, InternalKind::EjectionCharge { setup }).unwrap()
+    }
+
+    /// `bay` with its ends open as asked.
+    fn open_ends(r: &mut Rocket, id: PartId, fore: bool, aft: bool) {
+        let mut bay = r.bay(id).unwrap().clone();
+        (bay.fore.closed, bay.aft.closed) = (!fore, !aft);
+        assert!(r.set_bay(id, bay));
+    }
+
+    #[test]
+    fn an_open_bay_end_facing_a_charges_compartment_is_found() {
+        let (mut r, _, bay) = bay_rocket();
+        let [upper, band, lower] = [1, 2, 3].map(|i| r.parts()[i].id);
+        let (fore_charge, aft_charge) = (charge_at(&mut r, upper, 0.25, band), charge_at(&mut r, lower, 0.1, lower));
+        assert!(r.open_bay_ends_at_charges().is_empty(), "both ends closed: the gas pushes on the discs");
+        // The fore end open: the charge in the tube fore of the bay fires into it.
+        open_ends(&mut r, bay, true, false);
+        assert_eq!(r.open_bay_ends_at_charges(), vec![OpenBayEnd { bay, end: Face::Fore, charge: fore_charge }]);
+        // A solid bulkhead between the charge and the end closes the compartment before the bay.
+        let wall = r.attach_internal(upper, 0.3, InternalKind::Bulkhead(Bulkhead::new(0.01).with_hole(crate::bulkhead::Hole::Solid))).unwrap();
+        assert!(r.open_bay_ends_at_charges().is_empty());
+        r.remove_internal(wall);
+        // The aft end open: the charge behind the band is the one it faces.
+        open_ends(&mut r, bay, false, true);
+        assert_eq!(r.open_bay_ends_at_charges(), vec![OpenBayEnd { bay, end: Face::Aft, charge: aft_charge }]);
+        open_ends(&mut r, bay, true, true);
+        assert_eq!(r.open_bay_ends_at_charges().len(), 2);
+        // Without a charge there is nothing to warn of.
+        r.remove_internal(fore_charge);
+        r.remove_internal(aft_charge);
+        assert!(r.open_bay_ends_at_charges().is_empty());
+    }
+
+    #[test]
+    fn a_coupler_ending_inside_a_shoulder_is_housed_by_it() {
+        let (mut r, _, _) = bay_rocket();
+        let [nose, upper] = [0, 1].map(|i| r.parts()[i].id);
+        let c = r.attach_internal(upper, 0.0, plain(0.05)).unwrap();
+        r.move_internal(c, upper, -0.02).unwrap();
+        // Spans 0.02 into the nose and 0.03 into the tube.
+        assert_eq!(r.shoulder_housing(c), None, "no shoulder");
+        r.set_dim(nose, Dim::ShoulderLength, 0.04).unwrap();
+        assert_eq!(r.shoulder_housing(c), Some(nose));
+        r.set_dim(nose, Dim::ShoulderLength, 0.02).unwrap();
+        assert_eq!(r.shoulder_housing(c), None, "reaches past the shoulder's end");
+        // The bay through the band is in no shoulder.
+        let (r2, _, bay) = bay_rocket();
+        assert_eq!(r2.shoulder_housing(bay), None);
     }
 }

@@ -965,6 +965,8 @@ pub enum Check {
     NoRecovery,
     /// A device that deploys on ejection in a stage with no ejection charge.
     EjectionCharge,
+    /// An avionics bay with an open end facing the compartment of an ejection charge.
+    BayOpenEnd,
     /// How the airframe comes apart (loose parts, shock cord).
     RecoveryPlan,
     /// A through-the-wall fin tab that does not fit.
@@ -1075,6 +1077,10 @@ fn coupler_warnings(rocket: &Rocket, limits: &Limits) -> Vec<Warning> {
     let mut out = Vec::new();
     let parts = rocket.parts();
     for coupler in rocket.internals().iter().filter(|p| matches!(p.kind, model::InternalKind::Coupler { .. })) {
+        // A coupler inside a nose cone's shoulder is held by the shoulder: it joins nothing.
+        if rocket.shoulder_housing(coupler.id).is_some() {
+            continue;
+        }
         let Some(index) = rocket.index_of(coupler.parent) else { continue };
         let tube = &parts[index];
         let (length, extent) = (tube.kind.length(), coupler.kind.extent());
@@ -1251,6 +1257,22 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
         }
     }
 
+    // An open bay end takes the charge's gas into the electronics.
+    if limits.on(Check::BayOpenEnd) {
+        for open in rocket.open_bay_ends_at_charges() {
+            let name = |id| rocket.internal(id).map_or_else(|| "Avionics bay".to_string(), |p| p.display_name());
+            let end = if open.end == model::Face::Fore { "fore" } else { "aft" };
+            out.push(
+                Warning::new(
+                    Level::Warn,
+                    format!("{} has an open {end} end facing {}: ejection gas would go into the bay", name(open.bay), name(open.charge)),
+                    Some(open.bay),
+                )
+                .of(Check::BayOpenEnd),
+            );
+        }
+    }
+
     // How the airframe comes apart (see `Rocket::recovery_plan`).
     for issue in rocket.recovery_issues().into_iter().filter(|_| limits.on(Check::RecoveryPlan)) {
         out.push(Warning::new(Level::Warn, issue.describe(rocket), Some(issue.part())).of(Check::RecoveryPlan));
@@ -1349,5 +1371,53 @@ mod coupler_tests {
         assert!(!has(&off, "Coupler short") && !has(&off, "No recovery device"));
         assert!(has(&off, "No motor in the current configuration"), "a check without a switch is always raised");
         assert!(warnings_with(&r, &db, &balance, &off).iter().all(|w| w.check.is_none_or(|c| off.on(c))));
+    }
+
+    /// A Ø100 rocket: nose, upper tube, a 25 mm switch band with a bay coupler through it (its fore end open or closed), lower tube; a
+    /// charge in the upper tube firing the joint at the band. Returns the rocket, the bay and the charge.
+    fn bay_with_a_charge(fore_open: bool) -> (Rocket, PartId, PartId) {
+        let mut r = Rocket::default();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+        let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let band = r.insert(2, PartKind::BodyTube { length: 0.025, diameter: 0.1 }).unwrap();
+        r.insert(3, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let mut bay = model::Bay::default_for(0.096);
+        bay.fore.closed = !fore_open;
+        let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325, bay: Some(Box::new(bay)) };
+        let id = r.attach_internal(band, 0.0, kind).unwrap();
+        r.move_internal(id, band, -0.15).unwrap();
+        let setup = model::ChargeSetup { joint: Some(band), ..Default::default() };
+        let charge = r.attach_internal(upper, 0.3, InternalKind::EjectionCharge { setup }).unwrap();
+        (r, id, charge)
+    }
+
+    #[test]
+    fn an_open_bay_end_facing_an_ejection_charge_is_a_warning() {
+        let balance = Balance { mass: 1.0, length: 1.0, reference_diameter: 0.1, cg: 0.5, cp: 0.6, margin_cal: 1.0, cn_alpha: 2.0, motor_mass: 0.0 };
+        let db = MotorDb::default();
+        let open = |r: &Rocket, limits: &Limits| -> Vec<Warning> {
+            warnings_with(r, &db, &balance, limits).into_iter().filter(|w| w.check == Some(Check::BayOpenEnd)).collect()
+        };
+        let (r, bay, charge) = bay_with_a_charge(true);
+        let found = open(&r, &Limits::default());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].level, found[0].part), (Level::Warn, Some(bay)));
+        let (bay_name, charge_name) = (r.internal(bay).unwrap().display_name(), r.internal(charge).unwrap().display_name());
+        assert_eq!(found[0].message, format!("{bay_name} has an open fore end facing {charge_name}: ejection gas would go into the bay"));
+        // The check can be switched off; a closed end is fine.
+        assert!(open(&r, &Limits { off: vec![Check::BayOpenEnd], ..Limits::default() }).is_empty());
+        assert!(open(&bay_with_a_charge(false).0, &Limits::default()).is_empty());
+    }
+
+    #[test]
+    fn a_coupler_inside_a_nose_shoulder_is_not_judged_for_depth() {
+        let mut r = Rocket::default();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+        let tube = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
+        let id = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: Some(0.09), thickness: 0.0016, length: 0.08, bay: None }).unwrap();
+        r.move_internal(id, tube, -0.05).unwrap();
+        assert_eq!(coupler_warnings(&r, &Limits::default()).len(), 2, "short on both sides without a shoulder");
+        r.set_dim(nose, model::Dim::ShoulderLength, 0.04).unwrap();
+        assert!(coupler_warnings(&r, &Limits::default()).is_empty());
     }
 }
