@@ -10,7 +10,10 @@ use std::f32::consts::PI;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bowshock_model::{AssemblyDef, InternalKind, InternalPart, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System, CHARGE_LENGTH};
+use bowshock_model::{
+    hardware_wire, AssemblyDef, BayPieceKind, BaySide, InternalKind, InternalPart, MassRole, PartId, PartKind, RadialKind, RadialPart, Rocket, System,
+    CHARGE_LENGTH,
+};
 use bowshock_motors::MotorDb;
 use glam::{Vec2, Vec3};
 
@@ -37,6 +40,8 @@ const BOX_ASPECT: f32 = 0.6;
 const CORD_SWING: f32 = 0.7;
 /// Radius (metres) of the shock cord's strands.
 const CORD_RADIUS: f32 = 0.0015;
+/// Facets of the half-round of a U-bolt's loop and of an eyebolt's eye.
+const LOOP_FACETS: usize = 8;
 
 /// The part of the cutaway that is removed: a wedge about the axis, `span` wide, centred on direction `centre` in the XY plane
 /// (an angle from +X towards +Y). The default is the left half, which faces the home view and the side-on profile: the cut
@@ -301,6 +306,79 @@ impl Builder {
         let dir = |a: f32| Vec2::new(a.cos(), a.sin());
         let (e0, e1) = (dir(lo), dir(hi));
         [(e0, Vec2::new(-e0.y, e0.x)), (e1, Vec2::new(e1.y, -e1.x))]
+    }
+}
+
+/// Emits the solids of bay coupler `id` beside the coupler's own skin (see [`Rocket::bay_pieces`]): closure discs as bulkheads (the
+/// plug at the bore, the cap at the coupler's outer diameter), rods as thin cylinders at their circle and angle, and the hardware as
+/// thin wire in the YZ plane on the outer face of its end (a U-bolt's two legs and half-round loop, an eyebolt's shaft and ring).
+/// `z0` is the coupler's fore face, `outer` and `bore` its drawn radii. Tags are set by the caller; the cutaway caps the discs.
+fn bay_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bore): (f32, f32), system: f32, state: f32) {
+    let wire = hardware_wire(rocket.resolved(id).map_or(0.0, |s| s.inner_diameter)) as f32;
+    for piece in rocket.bay_pieces(id) {
+        let (fore, aft) = (z0 + piece.fore as f32, z0 + piece.aft as f32);
+        match piece.kind {
+            BayPieceKind::Plug | BayPieceKind::Cap => {
+                let limit = if piece.kind == BayPieceKind::Plug { bore } else { outer };
+                let r = (piece.diameter as f32 / 2.0).min(limit);
+                // The plug's inside face is set off the cap's back face, which lies in the coupler's end plane.
+                let (fore, aft) = match (piece.kind, piece.side) {
+                    (BayPieceKind::Plug, Some(BaySide::Fore)) => (fore + END_SET, aft),
+                    (BayPieceKind::Plug, _) => (fore, aft - END_SET),
+                    _ => (fore, aft),
+                };
+                b.inner.tube(r, 0.0, fore, aft, INNER_SEGMENTS);
+                b.cap_section(Section::Cylinder(r), fore, aft, system, state);
+            }
+            BayPieceKind::Rod => {
+                let (s, c) = (piece.angle as f32).sin_cos();
+                let at = |z: f32| Vec3::new(c, s, 0.0) * piece.axis_offset as f32 + Vec3::Z * z;
+                b.inner.segment(at(fore), at(aft), piece.diameter as f32 / 2.0);
+            }
+            BayPieceKind::UBolt | BayPieceKind::Eyebolt => {
+                // The piece spans from the closure's outer face out to the loop's tip; which end is the face tells the way out.
+                let out = if piece.side == Some(BaySide::Fore) { -1.0 } else { 1.0 };
+                let face = if out < 0.0 { aft } else { fore };
+                hardware(&mut b.inner, piece.kind, face, out, wire, (aft - fore).abs(), piece.diameter as f32);
+            }
+        }
+    }
+}
+
+/// A U-bolt or eyebolt of wire diameter `wire` on the face at `face`, reaching `stand` out along `out` (+1 aft, -1 fore). Both lie
+/// in the YZ plane: the loop is `width` wide outside, so its centre line stands half of `width - wire` either side of the axis, and
+/// its tip is `stand` out.
+fn hardware(s: &mut Sink, kind: BayPieceKind, face: f32, out: f32, wire: f32, stand: f32, width: f32) {
+    let r = wire / 2.0;
+    let half = (width - wire) / 2.0;
+    let at = |y: f32, z: f32| Vec3::new(0.0, y, face + out * z);
+    // The shaft or legs sink a wire diameter into the closure.
+    let sink = -wire;
+    match kind {
+        BayPieceKind::UBolt => {
+            let centre = (stand - r - half).max(0.0);
+            for y in [-half, half] {
+                s.segment(at(y, sink), at(y, centre), r);
+            }
+            let arc = |i: usize| {
+                let t = PI * i as f32 / LOOP_FACETS as f32;
+                at(half * t.cos(), centre + half * t.sin())
+            };
+            for i in 0..LOOP_FACETS {
+                s.segment(arc(i), arc(i + 1), r);
+            }
+        }
+        _ => {
+            let centre = stand / 2.0;
+            s.segment(at(0.0, sink), at(0.0, centre - half), r);
+            let ring = |i: usize| {
+                let t = std::f32::consts::TAU * i as f32 / (2 * LOOP_FACETS) as f32;
+                at(half * t.cos(), centre + half * t.sin())
+            };
+            for i in 0..2 * LOOP_FACETS {
+                s.segment(ring(i), ring(i + 1), r);
+            }
+        }
     }
 }
 
@@ -807,6 +885,16 @@ impl Mesh {
                         },
                         Some((Section::Tube { outer: ro, inner: ri }, z0, z0 + l)),
                     );
+                    // A bay's closures, rods and hardware stand with the internal solids, bounded with the coupler (selection and
+                    // the leaders follow the coupler).
+                    if part.kind.bay().is_some() {
+                        let explode = Vec3::new(0.0, y, parent_dz);
+                        b.caps.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_CAP, explode, owner });
+                        b.inner.tag = Some(Tag { state, material: 0.0, system: sys, layer: LAYER_INTERNAL, explode, owner });
+                        let start = b.marks();
+                        bay_solids(&mut b, rocket, part.id, z0, (ro - INSET, ri), sys, state);
+                        b.bound(Some(part.id), start, explode);
+                    }
                 }
                 InternalKind::Parachute { packed_length, .. } => {
                     let l = *packed_length as f32;
@@ -1108,6 +1196,43 @@ mod tests {
         // Its cut faces are hatched wall, like the shell's.
         let caps = &mesh.vertices[mesh.caps.start as usize..mesh.caps.end as usize];
         assert!(caps.iter().all(|v| v.layer == LAYER_CAP));
+    }
+
+    #[test]
+    fn a_bay_coupler_adds_its_closure_discs_rods_and_hardware_and_is_bounded_with_them() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, tube()).unwrap();
+        let coupler = rocket.attach_internal(tube_id, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        let plain = Mesh::from_rocket(&rocket, Marks::default());
+        let bore = rocket.resolved(coupler).unwrap().inner_diameter;
+        assert!(rocket.set_bay(coupler, bowshock_model::Bay::default_for(bore)));
+        let bay = Mesh::from_rocket(&rocket, Marks::default());
+        // The coupler's own skin is untouched; the pieces are internal solids owned by the coupler.
+        assert_eq!(shell(&bay).len(), shell(&plain).len());
+        let inner = &bay.vertices[bay.inner.start as usize..bay.inner.end as usize];
+        assert!(inner.len() > plain.inner.len(), "closures, rods and hardware are drawn");
+        assert!(inner.iter().all(|v| v.layer == LAYER_INTERNAL));
+        // Discs: the plug at the bore and the cap at the outer diameter, at both ends.
+        let radius = |v: &GpuVertex| Vec3::new(v.position[0], v.position[1], 0.0).length();
+        let (fore, aft) = rocket.part_span(coupler).unwrap();
+        let (fore, aft) = (fore as f32, aft as f32);
+        let at = |z: f32, r: f32| inner.iter().any(|v| (v.position[2] - z).abs() < 1e-4 && (radius(v) - r).abs() < 1e-4);
+        let (plug, cap) = (bore as f32 / 2.0, rocket.resolved(coupler).unwrap().outer_diameter as f32 / 2.0 - 2.0 * INSET);
+        assert!(at(fore + 0.00635, plug) && at(aft - 0.00635, plug), "plugs flush inside the ends");
+        assert!(at(fore - 0.0032, cap) && at(aft + 0.0032, cap), "caps outside the ends");
+        // Rods: two, on the circle at 0.6 of the bore radius, at angle 0 and pi, running past both caps.
+        let rod_x = 0.6 * bore as f32 / 2.0;
+        let rod: Vec<&GpuVertex> = inner.iter().filter(|v| (v.position[0].abs() - rod_x).abs() < 0.004 && v.position[1].abs() < 0.004).collect();
+        assert!(rod.iter().any(|v| v.position[0] > 0.0) && rod.iter().any(|v| v.position[0] < 0.0), "a rod each side");
+        assert!(rod.iter().any(|v| v.position[2] < fore - 0.0032) && rod.iter().any(|v| v.position[2] > aft + 0.0032), "past both caps");
+        // The U-bolts stand outside the caps and are part of the coupler's bounds, which a plain coupler's are not.
+        let b = bay.part_bounds(coupler).unwrap();
+        assert!(b.min.z < fore - 0.0032 - 0.01 && b.max.z > aft + 0.0032 + 0.01, "{b:?}");
+        let p = plain.part_bounds(coupler).unwrap();
+        assert!((p.min.z - fore).abs() < 1e-4 && (p.max.z - aft).abs() < 1e-4);
+        // The cutaway caps the discs.
+        assert!(bay.caps.len() > plain.caps.len());
     }
 
     #[test]

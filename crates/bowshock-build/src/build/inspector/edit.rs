@@ -58,6 +58,8 @@ pub enum Field {
     TiltLockout(usize),
     /// The delay after a recovery device's trigger, in the active configuration.
     DeployDelay,
+    /// The length of the short switch band a bay coupler sits in (the band's own length, edited from the coupler).
+    BandLength,
     /// The mass override.
     MassOverride,
     /// The drag coefficient override (on the rocket's reference area).
@@ -101,6 +103,7 @@ impl Field {
             Field::StreamerLength => "streamer length".into(),
             Field::StreamerWidth => "streamer width".into(),
             Field::CordLength => "cord length".into(),
+            Field::BandLength => "band length".into(),
             Field::MassValue | Field::MassOverride => "mass".into(),
             Field::CdOverride => "drag".into(),
             Field::DeployAltitude => "deploy altitude".into(),
@@ -205,6 +208,10 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
                 None => Applied::no(),
             }
         }
+        Field::BandLength => match super::bay::band_of(r, id).map(|band| r.set_dim(band, Dim::Length, value)) {
+            Some(Some(edit)) => Applied::yes(edit.limited),
+            _ => Applied::no(),
+        },
         Field::AutoDiameter => Applied::flag(set_auto_diameter(r, id, Some(value))),
         Field::MassOverride => Applied::flag(r.set_mass_override(id, Some(value))),
         Field::CdOverride => Applied::flag(r.set_cd_override(id, Some(value))),

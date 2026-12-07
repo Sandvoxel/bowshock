@@ -74,6 +74,17 @@ pub fn shapes(rocket: &Rocket, id: PartId) -> (Vec<Shape>, System) {
             }
         },
         PartRef::Internal(p) => match &p.kind {
+            InternalKind::Coupler { bay: Some(bay), .. } => {
+                // A bay's closed ends stand as bulkheads do.
+                let mut shapes = vec![rect(0.08, 0.3, 0.92, 0.7, false)];
+                if bay.fore.closure.is_closed() {
+                    shapes.push(rect(0.08, 0.15, 0.2, 0.85, true));
+                }
+                if bay.aft.closure.is_closed() {
+                    shapes.push(rect(0.8, 0.15, 0.92, 0.85, true));
+                }
+                shapes
+            }
             InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } => vec![rect(0.08, 0.3, 0.92, 0.7, false)],
             InternalKind::CenteringRing { .. } => vec![rect(0.38, 0.1, 0.62, 0.35, true), rect(0.38, 0.65, 0.62, 0.9, true)],
             InternalKind::Bulkhead { .. } => vec![rect(0.42, 0.1, 0.58, 0.9, true)],

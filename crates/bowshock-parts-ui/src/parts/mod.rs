@@ -243,6 +243,9 @@ pub struct State {
     search: String,
     ship_text: BTreeMap<String, String>,
     server_text: String,
+    /// The closure of a bay that is selected, if one is: the app's selection is then the bay's coupler (a closure is no part of
+    /// the design, so Build shows the bay), and this says which of its closures the screen shows.
+    closure: Option<PartId>,
     /// The part under the cursor in the profile, the tree or the order: all three outline it.
     hover_part: Option<PartId>,
     picked: Option<String>,
@@ -273,6 +276,7 @@ impl Default for State {
             search: String::new(),
             ship_text: BTreeMap::new(),
             server_text: String::new(),
+            closure: None,
             hover_part: None,
             picked: None,
             hover: None,
@@ -328,15 +332,27 @@ impl State {
         )
     }
 
+    /// What the screen shows as selected: a closure of the selected bay, or the app's selected part.
+    fn selected(&self, ctx: &Ctx) -> Option<PartId> {
+        let owner = ctx.selection.part();
+        self.closure.filter(|c| bowshock_model::bay_closure_of(*c).is_some_and(|(coupler, ..)| Some(coupler) == owner)).or(owner)
+    }
+
+    /// Selects `part` (a part of the design, or a bay's closure: then its bay is the app's selection).
+    fn select(&mut self, ctx: &mut Ctx, part: Option<PartId>) {
+        self.closure = part.filter(|p| bowshock_model::bay_closure_of(*p).is_some());
+        ctx.select_one(self.closure.and_then(|c| bowshock_model::bay_closure_of(c).map(|(coupler, ..)| coupler)).or(part));
+    }
+
     /// With nothing selected, the first part without a source (else the first part).
-    fn default_selection(&self, ctx: &mut Ctx) {
+    fn default_selection(&mut self, ctx: &mut Ctx) {
         if ctx.selection != Selection::None {
             return;
         }
         let Some(d) = self.derived(ctx) else { return };
         let first = d.rows.iter().find(|r| r.status.dot() != profile::Dot::Chosen).or(d.rows.first()).map(|r| r.part);
         if first.is_some() {
-            ctx.select_one(first);
+            self.select(ctx, first);
         }
     }
 
@@ -392,7 +408,7 @@ impl State {
         let key = Key {
             revision: ctx.doc.revision(),
             stamp: self.stamp,
-            selection: ctx.selection.part(),
+            selection: self.selected(ctx),
             flight: ctx.physics.flight().map_or(0, |f| Rc::as_ptr(&f) as usize),
             units: ctx.units,
             landing: ctx.checks.landing_speed().to_bits(),
@@ -410,7 +426,7 @@ impl State {
             settings: &self.settings,
             filter: &filter,
             targets: &self.targets,
-            selected: ctx.selection.part(),
+            selected: self.selected(ctx),
             search: &self.search,
         }));
         *self.cache.borrow_mut() = Some((key, d.clone()));
@@ -432,7 +448,7 @@ impl State {
 
     /// The preview on show: the hovered product's, else the picked one's, for the selected part of this revision.
     fn shown(&self, ctx: &Ctx) -> Option<&Preview> {
-        self.hover_preview.as_ref().or(self.picked_preview.as_ref()).filter(|p| p.revision == ctx.doc.revision() && Some(p.part) == ctx.selection.part())
+        self.hover_preview.as_ref().or(self.picked_preview.as_ref()).filter(|p| p.revision == ctx.doc.revision() && Some(p.part) == self.selected(ctx))
     }
 
     fn save_settings(&mut self, ctx: &mut Ctx) {
@@ -523,7 +539,7 @@ impl State {
                 None => ctx.notify("Could not load the catalog: the worker stopped"),
             },
             Message::Select(part) => {
-                ctx.select_one(part);
+                self.select(ctx, part);
                 self.clear_picks();
             }
             Message::HoverPart(part) => self.hover_part = part,
@@ -538,7 +554,7 @@ impl State {
                     choice.method = method;
                     r.set_sourcing(part, Some(choice));
                 });
-                ctx.select_one(Some(part));
+                self.select(ctx, Some(part));
                 self.clear_picks();
             }
             Message::InStock(on) => {
@@ -578,7 +594,7 @@ impl State {
                 self.clear_picks();
             }
             Message::Hover(id) => {
-                let part = ctx.selection.part();
+                let part = self.selected(ctx);
                 self.hover_preview = match (&id, part, self.derived(ctx)) {
                     (Some(id), Some(part), Some(d)) if d.detail.as_ref().is_some_and(|x| x.mode == ListMode::Products) => self.preview(ctx, part, id),
                     _ => None,
@@ -586,7 +602,7 @@ impl State {
                 self.hover = id;
             }
             Message::Pick(id) => {
-                let part = ctx.selection.part();
+                let part = self.selected(ctx);
                 self.picked_preview = match (part, self.derived(ctx)) {
                     (Some(part), Some(d)) if d.detail.as_ref().is_some_and(|x| x.mode == ListMode::Products) => self.preview(ctx, part, &id),
                     _ => None,
@@ -801,11 +817,11 @@ impl State {
             Named::Escape if self.modal.is_some() => Some(Message::CloseModal),
             Named::Escape if self.export_open => Some(Message::ExportMenu(false)),
             // Re-selecting the same part drops the picked product.
-            Named::Escape if self.picked.is_some() => Some(Message::Select(ctx.selection.part())),
-            Named::Escape if ctx.selection.part().is_some() => Some(Message::Select(None)),
+            Named::Escape if self.picked.is_some() => Some(Message::Select(self.selected(ctx))),
+            Named::Escape if self.selected(ctx).is_some() => Some(Message::Select(None)),
             Named::ArrowUp | Named::ArrowDown => {
                 let d = self.derived(ctx)?;
-                let at = ctx.selection.part().and_then(|p| d.rows.iter().position(|r| r.part == p));
+                let at = self.selected(ctx).and_then(|p| d.rows.iter().position(|r| r.part == p));
                 let next = match (named, at) {
                     (Named::ArrowUp, Some(i)) => i.checked_sub(1)?,
                     (Named::ArrowDown, Some(i)) => (i + 1 < d.rows.len()).then_some(i + 1)?,
@@ -872,7 +888,7 @@ impl State {
             rocket,
             design: shown.map(|_| design),
             info: d.info.clone(),
-            selected: ctx.selection.part(),
+            selected: self.selected(ctx),
             hover: self.hover_part,
             flash: ctx.flash_levels().map(|(id, level, _)| (id, level)),
             marks: match shown {

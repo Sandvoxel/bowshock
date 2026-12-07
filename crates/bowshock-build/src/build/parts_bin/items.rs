@@ -3,7 +3,9 @@
 //! Everything here is a function of the rocket and the selection, so it is unit tested without a window.
 
 use crate::build::BuildCtx;
-use bowshock_model::{DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System};
+use bowshock_model::{
+    Bay, BaySide, Closure, DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System,
+};
 
 use super::Category;
 use crate::drag;
@@ -169,7 +171,7 @@ pub fn make_ebay(rocket: &mut Rocket, id: PartId) {
     let _ = rocket.group(&[id, cap], &format!("{EBAY_NAME}{suffix}"));
 }
 
-/// The bin's name for the avionics bay: a switch band, the coupler through it and the stepped bulkheads at the coupler's ends, in one drop.
+/// The bin's name for the avionics bay: a switch band with one bay coupler through it, in one drop.
 pub const BAY_NAME: &str = "Avionics bay";
 
 /// Why an avionics bay cannot be placed in `rocket`, if it cannot.
@@ -184,10 +186,10 @@ pub fn has_body_tube(rocket: &Rocket) -> bool {
 }
 
 /// Makes the switch band `band` just placed (a body tube of [`BAY_BAND`] length, already matched to its neighbours) an avionics
-/// bay: a coupler centred on it, as long as the band plus a body diameter each side and as wide as the band's bore, and an E-bay
-/// bulkhead ([`make_ebay`]) at each end of the coupler that lies inside the airframe behind a nose cone. The band with its
-/// coupler is one assembly, "Avionics bay" (numbered when there is one already); each bulkhead pair is its own "E-bay bulkhead"
-/// assembly, because a bulkhead stands in the tube beside the band and an assembly holds only what its airframe parts carry.
+/// bay: a coupler centred on it, as long as the band plus a body diameter each side and as wide as the band's bore, made a bay
+/// with [`Bay::default_for`] (closures, hardware and rods are the bay's own, not parts). The coupler is named "Avionics bay"
+/// (numbered when there is one already); it is the band's internal part, so it moves and goes with the band, and its settings stay
+/// editable (no assembly locks it).
 pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
     let Some((length, diameter)) = rocket.part(band).map(|p| (p.kind.length(), p.kind.fore_diameter())) else { return };
     let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: length + 2.0 * diameter, bay: None };
@@ -195,26 +197,88 @@ pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
     // The coupler reaches one body diameter in front of the band (a new coupler starts straddling the band's nearer end).
     let _ = rocket.move_internal(coupler, band, -diameter);
     rocket.set_name(band, Some("Switch band".into()));
-    rocket.set_name(coupler, Some("Avionics bay coupler".into()));
+    rocket.set_name(coupler, Some(BAY_NAME.into()));
     drag::number_new(rocket, band);
     drag::number_new(rocket, coupler);
-    let total = rocket.stations().last().copied().unwrap_or(0.0);
-    let t = 0.00635;
-    for at_fore in [true, false] {
-        let Some((c_fore, c_aft)) = rocket.part_span(coupler) else { return };
-        let fore = if at_fore { c_fore } else { c_aft - t };
-        // An end behind the rocket's own end holds nothing.
-        if fore < -1e-9 || fore + t > total + 1e-9 {
-            continue;
-        }
-        let Some((parent, offset)) = ebay_place(rocket, fore, t) else { continue };
-        if let Ok(id) = rocket.attach_internal(parent, offset, InternalKind::Bulkhead { diameter: None, thickness: t }) {
-            make_ebay(rocket, id);
+    make_bay(rocket, coupler, BayPreset::Both);
+}
+
+/// Makes coupler `id` a bay with `preset`'s ends, closed ends as [`Bay::default_for`] its bore makes them.
+fn make_bay(rocket: &mut Rocket, id: PartId, preset: BayPreset) {
+    let Some(size) = rocket.resolved(id) else { return };
+    let bay = preset.apply(Bay::default_for(size.inner_diameter), size.inner_diameter);
+    rocket.set_bay(id, bay);
+}
+
+/// Which ends of an avionics bay are closed: the presets of the inspector and of the nose-joint landing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BayPreset {
+    /// Both ends closed (what a new bay is).
+    Both,
+    /// Only the aft end closed: the fore end is open (the bay at a nose cone's joint).
+    Aft,
+    /// Only the fore end closed: the aft end is open.
+    Fore,
+}
+
+impl BayPreset {
+    /// Every preset, in the order the inspector offers them.
+    pub const ALL: [BayPreset; 3] = [BayPreset::Both, BayPreset::Aft, BayPreset::Fore];
+
+    /// What the inspector's switch calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            BayPreset::Both => "Both",
+            BayPreset::Aft => "Aft only",
+            BayPreset::Fore => "Fore only",
         }
     }
-    let taken = rocket.assemblies().iter().filter(|d| d.name.starts_with(BAY_NAME)).count();
-    let suffix = if taken == 0 { String::new() } else { format!(" {}", taken + 1) };
-    let _ = rocket.group(&[band], &format!("{BAY_NAME}{suffix}"));
+
+    /// The preset `bay` is, or `None` when it is neither end closed.
+    pub fn of(bay: &Bay) -> Option<BayPreset> {
+        match (bay.fore.closure.is_closed(), bay.aft.closure.is_closed()) {
+            (true, true) => Some(BayPreset::Both),
+            (false, true) => Some(BayPreset::Aft),
+            (true, false) => Some(BayPreset::Fore),
+            (false, false) => None,
+        }
+    }
+
+    /// `bay` with its ends as this preset has them: an end it closes that is open comes back as a new bay's end for a bore of
+    /// `bore` metres; an end that is closed already keeps its settings; an end it opens keeps its hardware.
+    pub fn apply(self, mut bay: Bay, bore: f64) -> Bay {
+        let fresh = Bay::default_for(bore);
+        for (side, closed) in [(BaySide::Fore, self != BayPreset::Aft), (BaySide::Aft, self != BayPreset::Fore)] {
+            let end = bay.end_mut(side);
+            end.closure = match (closed, end.closure) {
+                (false, _) => Closure::Open,
+                (true, Closure::Open) => fresh.end(side).closure,
+                (true, kept) => kept,
+            };
+        }
+        bay
+    }
+}
+
+/// Puts an avionics bay in place of a switch band at node `index`, when that is the joint between a nose cone without a shoulder
+/// and the body tube behind it: a bay coupler on the tube with only its aft end closed, sized to the joint
+/// ([`fit_coupler_to_nose`]), named "Avionics bay". Returns whether it did; the rocket is left as it was otherwise.
+pub fn make_nose_bay(rocket: &mut Rocket, index: usize) -> bool {
+    let (Some(nose), Some(tube)) = (rocket.parts().first().cloned(), rocket.parts().get(1).cloned()) else { return false };
+    if index != 1 || !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) || nose.shoulder_aft.length > 0.0 {
+        return false;
+    }
+    let backup = rocket.clone();
+    let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.1524, bay: None };
+    let Ok(coupler) = rocket.attach_internal(tube.id, 0.0, kind) else { return false };
+    rocket.set_name(coupler, Some(BAY_NAME.into()));
+    drag::number_new(rocket, coupler);
+    if fit_coupler_to_nose(rocket, coupler) != NoseJoint::Fitted {
+        *rocket = backup;
+        return false;
+    }
+    make_bay(rocket, coupler, BayPreset::Aft);
+    true
 }
 
 /// The bin's name for the plain tube coupler.

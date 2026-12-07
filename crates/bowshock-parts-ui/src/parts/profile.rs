@@ -406,6 +406,26 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
             name: part.display_name(),
             kind: format!("{} \u{b7} {}", system.name(), part.kind.name().to_lowercase()),
         });
+        // A bay's closures: a bar each over the coupler, at its end and thickness, selectable as the bulkheads they are sourced as.
+        for (id, disc) in bowshock_parts::require::bay_discs(rocket, part.id) {
+            let (b0, b1) = (layout.x(z0 + disc.fore), layout.x(z0 + disc.aft));
+            let (b0, b1) = if (b1 - b0) < MIN_BAR { ((b0 + b1) / 2.0 - MIN_BAR / 2.0, (b0 + b1) / 2.0 + MIN_BAR / 2.0) } else { (b0, b1) };
+            let half = disc.diameter as f32 / 2.0 * layout.scale;
+            let bar = Rectangle { x: b0, y: layout.axis - half, width: b1 - b0, height: (2.0 * half).max(1.0) };
+            out.push(Item {
+                id,
+                look: Look::Block(system),
+                polys: vec![rect_poly(bar)],
+                bounds: bar,
+                hit: Some(at_least(bar, MIN_HIT)),
+                station: z0 + disc.fore,
+                misfit: None,
+                canopy: false,
+                top: 1,
+                name: bowshock_parts::require::closure_label(rocket, id),
+                kind: format!("{} \u{b7} bulkhead", system.name()),
+            });
+        }
     }
     out
 }
@@ -999,6 +1019,27 @@ mod tests {
         let targets = p.drive_targets(SIZE);
         assert!(targets.iter().any(|(id, _)| *id == target::id(target::PROFILE, "Centering ring")));
         assert!(targets.iter().any(|(id, _)| *id == target::id(target::PROFILE, "Body tube")));
+    }
+
+    #[test]
+    fn a_bays_closures_are_targets_of_their_own() {
+        let mut b = built();
+        let coupler = b.rocket.attach_internal(b.tube, 0.2, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
+        let plain_items = items(&b.rocket, &Layout::new(SIZE, 1.3, 0.05).unwrap(), UnitSystem::default()).len();
+        let bore = b.rocket.resolved(coupler).unwrap().inner_diameter;
+        assert!(b.rocket.set_bay(coupler, bowshock_model::Bay::default_for(bore)));
+        let layout = Layout::new(SIZE, 1.3, 0.05).unwrap();
+        let all = items(&b.rocket, &layout, UnitSystem::default());
+        assert_eq!(all.len(), plain_items + 4, "a plug and a cap at each end");
+        let ids: Vec<PartId> = bowshock_parts::require::bay_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
+        let (plug, cap) = (all.iter().find(|i| i.id == ids[0]).unwrap(), all.iter().find(|i| i.id == ids[1]).unwrap());
+        assert!(cap.bounds.height > plug.bounds.height, "the cap is the outer diameter, the plug the bore");
+        assert!(plug.name.ends_with("Fore plug") && plug.kind.ends_with("bulkhead"), "{} / {}", plug.name, plug.kind);
+        // Told of the closure, the profile lets it be picked.
+        let mut p = profile(&b);
+        p.info.insert(ids[0], info("Fore plug"));
+        let all = items(&b.rocket, &p.layout(SIZE).unwrap(), p.units);
+        assert_eq!(p.part_at(&all, centre_of(&all, ids[0])), Some(Over::Part(ids[0])));
     }
 
     #[test]

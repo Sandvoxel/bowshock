@@ -1,6 +1,8 @@
 //! The design → requirements step: what each sourced part of a rocket needs from a product.
 
-use bowshock_model::{DeployEvent, Deployment, InternalKind, NoseShape, PartId, PartKind, RadialKind, Rocket};
+use bowshock_model::{
+    bay_closure_id, bay_closure_of, BayPiece, BayPieceKind, BaySide, DeployEvent, Deployment, InternalKind, NoseShape, PartId, PartKind, RadialKind, Rocket,
+};
 
 /// What one design part needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -179,6 +181,12 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
                 _ => None,
             };
             out.extend(kind.map(|kind| Need { part: internal.id, label: internal.display_name(), parent: Some(part.id), kind }));
+            out.extend(bay_closures(rocket, internal.id).into_iter().map(|(id, _, kind)| Need {
+                part: id,
+                label: closure_label(rocket, id),
+                parent: Some(part.id),
+                kind,
+            }));
         }
     }
     for radial in rocket.radials() {
@@ -190,4 +198,89 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
         out.push(Need { part: radial.id, label: radial.display_name(), parent: Some(radial.parent), kind });
     }
     out
+}
+
+/// The closure discs of avionics bay coupler `coupler`: a plug at the bore for every closed end and a cap at the outer diameter on a
+/// stepped one, fore to aft, each with the id it is sourced under (see [`bowshock_model::bay_closure_id`]).
+pub fn bay_discs(rocket: &Rocket, coupler: PartId) -> Vec<(PartId, BayPiece)> {
+    let discs = rocket.bay_pieces(coupler).into_iter().filter(|p| matches!(p.kind, BayPieceKind::Plug | BayPieceKind::Cap));
+    discs.filter_map(|p| Some((bay_closure_id(coupler, p.side?, p.kind == BayPieceKind::Cap), p))).collect()
+}
+
+/// "Fore plug", "Aft cap": the name of a closure disc.
+fn closure_name(p: &BayPiece) -> String {
+    let side = if p.side == Some(BaySide::Fore) { "Fore" } else { "Aft" };
+    format!("{side} {}", if p.kind == BayPieceKind::Plug { "plug" } else { "cap" })
+}
+
+/// What a bay's closure discs need: bulkheads of their diameters, thicknesses and the bay's closure material, with the name of each
+/// ("Fore plug", "Aft cap"). Rods and hardware are not required: the catalog has no category that fits them, so there is nothing
+/// to match them to.
+pub fn bay_closures(rocket: &Rocket, coupler: PartId) -> Vec<(PartId, String, NeedKind)> {
+    bay_discs(rocket, coupler)
+        .into_iter()
+        .map(|(id, p)| {
+            // To the micrometre: the faces of an end's disc are stations that differ by rounding noise.
+            let kind = NeedKind::Bulkhead { od: p.diameter, thickness: (p.length() * 1e6).round() / 1e6, material: p.material.key().to_string() };
+            (id, closure_name(&p), kind)
+        })
+        .collect()
+}
+
+/// The display name of the bay closure `id`: its coupler's name and the closure's ("Coupler · Fore plug"); empty if `id` is none.
+pub fn closure_label(rocket: &Rocket, id: PartId) -> String {
+    let (Some((coupler, ..)), Some(disc)) = (bay_closure_of(id), rocket.bay_closure(id)) else { return String::new() };
+    let name = rocket.internal(coupler).map(|p| p.display_name()).unwrap_or_default();
+    format!("{name} \u{b7} {}", closure_name(&disc))
+}
+
+#[cfg(test)]
+mod tests {
+    use bowshock_model::{Bay, Closure, MaterialId, NoseShape};
+
+    use super::*;
+
+    fn rocket_with_coupler() -> (Rocket, PartId) {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.076, tip_radius: 0.0 }).unwrap();
+        let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.076 }).unwrap();
+        let coupler = rocket.attach_internal(tube, 0.1, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        (rocket, coupler)
+    }
+
+    #[test]
+    fn a_bay_needs_its_closures_as_bulkheads_after_its_coupler() {
+        let (mut rocket, coupler) = rocket_with_coupler();
+        let plain = needs(&rocket);
+        assert!(plain.iter().all(|n| !matches!(n.kind, NeedKind::Bulkhead { .. })), "a plain coupler needs only itself");
+
+        assert!(rocket.set_bay(coupler, Bay::default_for(0.07)));
+        let all = needs(&rocket);
+        let at = all.iter().position(|n| n.part == coupler).expect("the coupler");
+        let size = rocket.resolved(coupler).unwrap();
+        let closures = &all[at + 1..at + 5];
+        // Both ends stepped: plug (bore, 1/4") and cap (outer diameter, 1/8") each, fore to aft.
+        let want = [(size.inner_diameter, 0.00635), (size.outer_diameter, 0.0032), (size.inner_diameter, 0.00635), (size.outer_diameter, 0.0032)];
+        let slots = [(BaySide::Fore, false), (BaySide::Fore, true), (BaySide::Aft, false), (BaySide::Aft, true)];
+        for (need, ((od, thickness), (side, cap))) in closures.iter().zip(want.into_iter().zip(slots)) {
+            assert_eq!(need.part, bay_closure_id(coupler, side, cap));
+            assert_eq!(bay_closure_of(need.part), Some((coupler, side, cap)));
+            assert_eq!(need.parent, all[at].parent);
+            assert_eq!(need.group(), Group::Airframe);
+            let NeedKind::Bulkhead { od: got_od, thickness: got_t, material } = &need.kind else { panic!("{:?}", need.kind) };
+            assert!((got_od - od).abs() < 1e-9 && (got_t - thickness).abs() < 1e-9, "{:?}", need.kind);
+            assert_eq!(material, MaterialId::BIRCH_PLYWOOD.key());
+        }
+        assert_eq!(closures[0].label, format!("{} \u{b7} Fore plug", all[at].label));
+        assert_eq!(closures[3].label, format!("{} \u{b7} Aft cap", all[at].label));
+        assert_eq!(all.len(), plain.len() + 4, "rods and hardware are not needs");
+        assert!(all.iter().filter(|n| bay_closure_of(n.part).is_none()).all(|n| rocket.part(n.part).is_some() || rocket.internal(n.part).is_some()));
+
+        // A flat end has just a plug; an open end nothing.
+        let mut bay = rocket.bay(coupler).unwrap().clone();
+        bay.fore.closure = Closure::Flat { thickness: 0.006 };
+        bay.aft.closure = Closure::Open;
+        assert!(rocket.set_bay(coupler, bay));
+        assert_eq!(needs(&rocket).len(), plain.len() + 1);
+    }
 }

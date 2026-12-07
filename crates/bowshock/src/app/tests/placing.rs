@@ -6,7 +6,7 @@ use bowshock_app_core::render::scene::GHOST;
 use bowshock_app_core::render::solids::{LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL};
 use bowshock_build::build::{BuildCtx, BuildRef};
 use bowshock_build::viewport::assembly::{self, End};
-use bowshock_model::{Dim, InternalKind};
+use bowshock_model::{Bay, Closure, Dim, InternalKind};
 
 const TUBE: PartKind = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
 
@@ -494,10 +494,9 @@ fn an_ebay_bulkhead_needs_a_coupler_and_lands_inside_its_nearer_end_at_its_bore(
     assert!(items::attach_internal(&mut app.ctx, items::EBAY_NAME, parts_bin::structure_catalogue()[2].1.clone()).is_none());
 
     // A coupler straddling the joint (stations 0.6238 to 0.7762), 2 mm wall, so a bore of 94 mm.
-    let coupler = app
-        .ctx
-        .doc
-        .edit("Coupler", |r| r.attach_internal(tube, 0.45, InternalKind::Coupler { outer_diameter: Some(0.098), thickness: 0.002, length: 0.1524, bay: None }).unwrap());
+    let coupler = app.ctx.doc.edit("Coupler", |r| {
+        r.attach_internal(tube, 0.45, InternalKind::Coupler { outer_diameter: Some(0.098), thickness: 0.002, length: 0.1524, bay: None }).unwrap()
+    });
     let (cf, ca) = app.ctx.doc.rocket().part_span(coupler).unwrap();
     assert!((cf - 0.6238).abs() < 1e-9 && (ca - 0.7762).abs() < 1e-9, "{cf} {ca}");
     assert!(app.parts_bin.row_unavailable(ebay_row(), &app.ctx).is_none());
@@ -554,7 +553,7 @@ fn bay_row() -> parts_bin::RowId {
 }
 
 #[test]
-fn an_avionics_bay_dropped_at_a_joint_is_a_band_a_centred_coupler_and_bulkheads_at_both_ends() {
+fn an_avionics_bay_dropped_at_a_joint_is_a_band_and_one_centred_bay_coupler() {
     use parts_bin::items;
     let (mut app, [_, tube, _]) = app();
     // Two more tubes: the bay goes between them, node 3 (the joint of the second tube and the third).
@@ -569,26 +568,26 @@ fn an_avionics_bay_dropped_at_a_joint_is_a_band_a_centred_coupler_and_bulkheads_
     assert!((band.kind.length() - 0.0254).abs() < 1e-12 && (band.kind.fore_diameter() - 0.1).abs() < 1e-12);
     assert!((r.stations()[3] - joint).abs() < 1e-12);
     assert_eq!(band.display_name(), "Switch band");
-    let coupler = r.internals().iter().find(|p| p.display_name() == "Avionics bay coupler").expect("a coupler").clone();
+    let coupler = r.internals().iter().find(|p| p.display_name() == "Avionics bay").expect("a coupler").clone();
     // Centred on the band, a body diameter (0.1) of shoulder each side, as wide as the airframe's bore.
     let (cf, ca) = r.part_span(coupler.id).unwrap();
     assert!((cf - (joint - 0.1)).abs() < 1e-9 && (ca - (joint + 0.0254 + 0.1)).abs() < 1e-9, "{cf} {ca}");
     assert!(matches!(coupler.kind, InternalKind::Coupler { length, .. } if (length - 0.2254).abs() < 1e-9));
     let bore = r.parts()[2].inner_diameter_at(0.0);
     assert!((r.resolved(coupler.id).unwrap().outer_diameter - bore).abs() < 1e-9);
-    // A plug and a cap at both ends of the coupler.
-    let named = |n: &str| r.internals().iter().filter(|p| p.display_name().starts_with(n)).count();
-    assert_eq!((named("E-bay bulkhead plug"), named("E-bay bulkhead cap")), (2, 2));
-    // The band and its coupler are one assembly, selected.
-    let instance = r.instance_of(band.id).expect("grouped");
-    assert_eq!(r.instance_of(coupler.id).map(|i| i.id), Some(instance.id));
-    assert_eq!(r.assembly(&instance.assembly).unwrap().name, "Avionics bay");
+    // The closures are the bay's own, not parts: one coupler, both ends closed, and nothing else inside the airframe.
+    assert_eq!(r.bay(coupler.id), Some(&Bay::default_for(r.resolved(coupler.id).unwrap().inner_diameter)));
+    assert_eq!(parts_bin::items::BayPreset::of(r.bay(coupler.id).expect("a bay")), Some(parts_bin::items::BayPreset::Both));
+    assert!(r.internals().iter().all(|p| matches!(p.kind, InternalKind::Coupler { .. })), "no bulkhead parts");
+    assert_eq!(r.internals().len(), 1);
+    // No assembly locks it: the coupler is the band's internal part, and the band is selected.
+    assert!(r.instance_of(band.id).is_none() && r.instance_of(coupler.id).is_none());
     assert_eq!(app.ctx.selection, Selection::Part(band.id));
     // A second one is numbered.
     let _ = (tube, items::BAY_NAME);
-    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 2, BAND));
     let r = app.ctx.doc.rocket();
-    assert!(r.assemblies().iter().any(|d| d.name == "Avionics bay 2"));
+    assert!(r.internals().iter().any(|p| p.display_name() == "Avionics bay 2"));
     assert!(r.parts().iter().any(|p| p.display_name() == "Switch band 2"));
 }
 
@@ -602,11 +601,11 @@ fn an_avionics_bay_at_the_end_of_the_stack_works_and_a_click_selects_it() {
     let r = app.ctx.doc.rocket();
     assert_eq!(r.parts().len(), n + 1);
     assert_eq!(r.parts().last().unwrap().id, id);
-    assert!(r.instance_of(id).is_some());
+    assert!(r.instance_of(id).is_none());
     assert_eq!(app.ctx.selection, Selection::Part(id));
-    // The coupler's aft end is behind the rocket's end: no bulkhead there, one at the fore end.
-    let plugs = r.internals().iter().filter(|p| p.display_name().starts_with("E-bay bulkhead plug")).count();
-    assert_eq!(plugs, 1);
+    // The coupler reaches past the rocket's end, and is still the one bay coupler with both ends closed.
+    assert_eq!(r.internals().len(), 1);
+    assert!(r.bay(r.bay_in(id).unwrap()).is_some());
 }
 
 #[test]
@@ -683,4 +682,74 @@ fn a_coupler_at_a_shouldered_noses_joint_is_left_at_its_length() {
     let (name, kind) = tube_coupler();
     let id = parts_bin::items::attach_internal(&mut app.ctx, name, kind).unwrap();
     assert!(matches!(app.ctx.doc.rocket().internal(id).unwrap().kind, InternalKind::Coupler { length, .. } if (length - 0.1524).abs() < 1e-12));
+}
+
+#[test]
+fn an_avionics_bay_dropped_at_the_nose_joint_is_one_aft_only_bay_coupler_without_a_band() {
+    use parts_bin::items::{self, BayPreset};
+    let (mut app, [nose, tube]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Wall", |r| r.set_dim(nose, Dim::Wall, 0.0005));
+    app.ctx.selection = Selection::None;
+    let parts = app.ctx.doc.rocket().parts().len();
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
+    let r = app.ctx.doc.rocket();
+    // No switch band: the airframe is as it was, and the bay coupler is the only new part.
+    assert_eq!(r.parts().len(), parts);
+    assert_eq!(r.internals().len(), 1);
+    let coupler = r.internals()[0].clone();
+    assert_eq!(coupler.parent, tube);
+    assert_eq!(BayPreset::of(r.bay(coupler.id).unwrap()), Some(BayPreset::Aft));
+    assert_eq!(r.bay(coupler.id).unwrap().fore.closure, Closure::Open);
+    // Sized for the joint like the plain coupler: a body diameter into the tube, into the nose as its bore allows.
+    let (fore, aft) = r.part_span(coupler.id).unwrap();
+    let joint = r.stations()[1];
+    assert!(fore < joint - 1e-3 && (aft - (joint + 0.1)).abs() < 1e-9, "{fore} {aft}");
+    // Named "Avionics bay", not an assembly (its settings stay editable), selected.
+    assert_eq!(coupler.display_name(), items::BAY_NAME);
+    assert!(r.instance_of(coupler.id).is_none());
+    assert_eq!(app.ctx.selection, Selection::Part(coupler.id));
+}
+
+#[test]
+fn an_avionics_bay_at_a_shouldered_nose_joint_stays_a_band_bay() {
+    let (mut app, [nose, _]) = nose_app(NoseShape::Conical);
+    app.ctx.doc.edit("Shoulder", |r| r.set_dim(nose, Dim::ShoulderLength, 0.03));
+    let parts = app.ctx.doc.rocket().parts().len();
+    assert!(drag::place_bay(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 1, BAND));
+    assert_eq!(app.ctx.doc.rocket().parts().len(), parts + 1);
+}
+
+#[test]
+fn the_bay_presets_and_field_edits_change_the_model_and_undo_in_one_step() {
+    use bowshock_build::build::inspector::bay::BayEdit;
+    use parts_bin::items::BayPreset;
+    let (mut app, _) = app();
+    app.ctx.selection = Selection::None;
+    parts_bin::items::attach_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), parts_bin::items::BAY_NAME, BAND).expect("placed");
+    let coupler = app.ctx.doc.rocket().internals()[0].id;
+    app.ctx.selection = Selection::Part(coupler);
+    let bay = |app: &App| app.ctx.doc.rocket().bay(coupler).cloned().unwrap();
+    let both = bay(&app);
+    app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Preset(BayPreset::Aft))));
+    assert_eq!(bay(&app).fore.closure, Closure::Open);
+    assert_eq!(bay(&app).aft, both.aft);
+    app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Preset(BayPreset::Fore))));
+    assert_eq!((bay(&app).fore, bay(&app).aft.closure), (both.fore, Closure::Open));
+    app.update(Message::Undo);
+    assert_eq!(BayPreset::of(&bay(&app)), Some(BayPreset::Aft), "one preset, one step");
+    app.update(Message::Undo);
+    assert_eq!(bay(&app), both);
+    // A scrubbed field edit is one step too.
+    for v in [0.007, 0.008, 0.009] {
+        app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::BayAftThickness), v, true)));
+    }
+    app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::BayAftThickness), 0.009, false)));
+    assert!(matches!(bay(&app).aft.closure, Closure::Stepped { plug, .. } if (plug - 0.009).abs() < 1e-12));
+    app.update(Message::Undo);
+    assert_eq!(bay(&app), both);
+    // A plain coupler and back.
+    app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Plain)));
+    assert!(app.ctx.doc.rocket().bay(coupler).is_none());
+    app.update(Message::Inspector(inspector::Message::Bay(BayEdit::Make)));
+    assert_eq!(bay(&app).fore, both.fore);
 }
