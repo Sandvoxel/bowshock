@@ -1,0 +1,22 @@
+# The Simulate Conditions panel's Site picker: open it, search "alabama", pick SEARS and see its altitude and location filled.
+# Run with the example rocket loaded:
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/sites-search.drive out/sites-search
+viewport 1280x800
+
+click "Simulate"
+screenshot SitesSearch-before.png
+
+# The picker lists Custom first, then the sites by region.
+click "Custom"
+screenshot SitesSearch-open.png
+
+# The search reads the region name; the match keeps its group heading.
+type "alabama"
+screenshot SitesSearch-alabama.png
+
+click "SEARS, Samson (AL)"
+screenshot SitesSearch-picked.png
+
+# The site altitude, latitude and longitude it filled are under Site and atmosphere.
+click "Site and atmosphere"
+screenshot SitesSearch-filled.png
