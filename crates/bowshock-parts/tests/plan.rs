@@ -40,7 +40,7 @@ fn buy(product: &str) -> Choice {
 }
 
 fn need(part: u64, kind: NeedKind) -> Need {
-    Need { part, label: format!("part {part}"), parent: None, bay: None, kind }
+    Need { part, label: format!("part {part}"), parent: None, bay: None, group: kind.group(), kind }
 }
 
 fn tube(part: u64, length: f64) -> Need {
@@ -857,8 +857,8 @@ fn a_bays_rods_and_hardware_are_unpriced_shopping_lines_and_never_missing() {
     let mut changed = rocket.clone();
     let coupler = changed.internals().iter().find(|p| p.kind.bay().is_some()).unwrap().id;
     let mut bay = changed.bay(coupler).unwrap().clone();
-    bay.aft.closure = bowshock_model::Closure::Open;
-    bay.fore.hardware = bowshock_model::Hardware::Eyebolt;
+    bay.aft.closed = false;
+    bay.fore.disc.hardware = bowshock_model::Hardware::Eyebolt;
     assert!(changed.set_bay(coupler, bay));
     let titles: Vec<String> = local(&plan::order(&bowshock_parts::require::needs(&changed), &Choices::new(), &src)).into_iter().map(|l| l.title).collect();
     assert_eq!(titles.len(), 2, "{titles:?}");

@@ -337,6 +337,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::{FinSection, RadialKind};
     use crate::handles::Dim;
     use crate::rocket::RadialError;
@@ -412,7 +413,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), r.ids().len());
         // An internal part inside the pod's tube.
-        let ring = r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.003 }).unwrap();
+        let ring = r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Solid))).unwrap();
         assert!(r.resolved(ring).is_some_and(|s| (s.outer_diameter - (0.04 - 2.0 * r.part(tube).unwrap().thickness)).abs() < 1e-9));
         // Removing the pod's last stack parts takes the pod with it.
         r.remove(tube);
@@ -492,7 +493,7 @@ mod tests {
         let (mut r, _, pod) = with_pods(2);
         let tube = r.radial(pod).unwrap().kind.pod_body().unwrap().parts()[1].id;
         r.attach_radial(tube, 0.3, 0.5, 2, RadialKind::LaunchLug { length: 0.05, diameter: 0.01 }).unwrap();
-        r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.003 }).unwrap();
+        r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Solid))).unwrap();
         let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
         assert_eq!(back, r);
         assert_eq!(back.dry_mass(), r.dry_mass());
@@ -589,7 +590,7 @@ mod tests {
         assert!(!r.radial(pod).unwrap().kind.pod_body().unwrap().is_open_tube(), "a tail cone closes the aft end");
         let transition = r.pod_rocket(pod).unwrap().parts()[2].id;
         r.remove(transition);
-        r.attach_internal(part, 0.0, InternalKind::Bulkhead { diameter: None, thickness: 0.003 }).unwrap();
+        r.attach_internal(part, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Solid))).unwrap();
         assert!(!r.radial(pod).unwrap().kind.pod_body().unwrap().is_open_tube(), "a bulkhead in the bore closes it");
     }
 }

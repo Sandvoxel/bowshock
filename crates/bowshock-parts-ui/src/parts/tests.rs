@@ -293,7 +293,7 @@ fn the_screen_builds_before_and_after_the_catalog_loads() {
 
 #[test]
 fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() {
-    use bowshock_model::{bay_closure_id, Bay, BaySide, InternalKind};
+    use bowshock_model::{bay_closure_id, Bay, Face, InternalKind};
     let (mut ctx, mut state) = example();
     let tube = ctx.doc.rocket().parts().iter().find(|p| matches!(p.kind, bowshock_model::PartKind::BodyTube { .. })).expect("a body tube").id;
     let mut coupler = 0;
@@ -303,7 +303,7 @@ fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() 
         assert!(r.set_bay(coupler, Bay::default_for(bore)));
     });
     ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
-    let (plug, cap) = (bay_closure_id(coupler, BaySide::Fore, false), bay_closure_id(coupler, BaySide::Fore, true));
+    let (plug, cap) = (bay_closure_id(coupler, Face::Fore, false), bay_closure_id(coupler, Face::Fore, true));
     let d = derived(&state, &ctx);
     let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
     assert!(rows.windows(2).any(|w| w[0] == coupler && w[1] == plug), "the closures follow their coupler");
@@ -346,18 +346,18 @@ fn with_bay() -> (Ctx, State, PartId) {
 
 #[test]
 fn a_bay_is_one_row_with_its_components_under_it() {
-    use bowshock_model::{bay_closure_id, bay_fitting_id, bay_group_id, BayFitting, BaySide};
+    use bowshock_model::{bay_closure_id, bay_fitting_id, bay_group_id, BayFitting, Face};
     let (mut ctx, mut state, coupler) = with_bay();
     let group = bay_group_id(coupler);
     let components = [
         coupler,
-        bay_closure_id(coupler, BaySide::Fore, false),
-        bay_closure_id(coupler, BaySide::Fore, true),
-        bay_closure_id(coupler, BaySide::Aft, false),
-        bay_closure_id(coupler, BaySide::Aft, true),
+        bay_closure_id(coupler, Face::Fore, false),
+        bay_closure_id(coupler, Face::Fore, true),
+        bay_closure_id(coupler, Face::Aft, false),
+        bay_closure_id(coupler, Face::Aft, true),
         bay_fitting_id(coupler, BayFitting::Rods),
-        bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Fore)),
-        bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Aft)),
+        bay_fitting_id(coupler, BayFitting::Hardware(Face::Fore)),
+        bay_fitting_id(coupler, BayFitting::Hardware(Face::Aft)),
     ];
     // Something else selected: the bay is one row and its components are folded away.
     let tube = needs(ctx.doc.rocket()).iter().find(|n| matches!(n.kind, NeedKind::Tube { .. })).expect("a tube").part;
@@ -413,7 +413,7 @@ fn a_bay_is_one_row_with_its_components_under_it() {
 
 #[test]
 fn selecting_a_bay_lists_its_components_and_each_one_drills_into_its_own_source() {
-    use bowshock_model::{bay_closure_id, bay_fitting_id, bay_group_id, BayFitting, BaySide};
+    use bowshock_model::{bay_closure_id, bay_fitting_id, bay_group_id, BayFitting, Face};
     let (mut ctx, mut state, coupler) = with_bay();
     let group = bay_group_id(coupler);
     let name = ctx.doc.rocket().internal(coupler).unwrap().display_name();
@@ -434,7 +434,7 @@ fn selecting_a_bay_lists_its_components_and_each_one_drills_into_its_own_source(
     let _ = state.view(&ctx);
 
     // A component: its own detail (the closure as a bulkhead, the rod as hardware), the app's selection still the bay's coupler.
-    let cap = bay_closure_id(coupler, BaySide::Fore, true);
+    let cap = bay_closure_id(coupler, Face::Fore, true);
     let _ = state.update(Message::Select(Some(cap)), &mut ctx);
     let d = derived(&state, &ctx);
     assert_eq!((d.selected, d.detail.as_ref().map(|x| x.mode)), (Some(cap), Some(ListMode::OwnStock)));
@@ -533,5 +533,43 @@ fn the_switch_band_is_a_component_and_selecting_it_in_build_shows_the_bay() {
     assert!(tree::visible(&d, &state.open_bays).contains(&coupler), "a component's bay is open");
     let _ = state.update(Message::Select(Some(group)), &mut ctx);
     assert_eq!((ctx.selection.part(), derived(&state, &ctx).selected), (Some(coupler), Some(group)));
+    let _ = state.view(&ctx);
+}
+
+#[test]
+fn a_stepped_bolted_bulkhead_lists_its_cap_and_bolt_after_it_and_selecting_them_keeps_it_selected() {
+    use bowshock_model::{bay_closure_id, bay_fitting_id, BayFitting, Bulkhead, Face, Hardware, Hole, InternalKind, Stepped};
+    let (mut ctx, mut state, coupler) = with_bay();
+    let tube = ctx.doc.rocket().parent_of(coupler).unwrap();
+    let mut id = 0;
+    ctx.doc.edit("Add a ring", |r| {
+        let disc = Bulkhead::new(0.006).with_hole(Hole::Custom(0.03)).with_stepped(Stepped::On).with_hardware(Hardware::UBolt, Face::Aft);
+        id = r.attach_internal(tube, 0.4, InternalKind::Bulkhead(disc)).expect("fits");
+    });
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    let (cap, bolt) = (bay_closure_id(id, Face::Aft, true), bay_fitting_id(id, BayFitting::Hardware(Face::Aft)));
+    let d = derived(&state, &ctx);
+    let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
+    assert!(rows.windows(3).any(|w| w == [id, cap, bolt]), "the cap and the bolt follow their disc: {rows:?}");
+    let row = |part| d.rows.iter().find(|r| r.part == part).unwrap();
+    assert_eq!((row(id).group, row(cap).group, row(bolt).group), (bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount, bowshock_parts::require::Group::MotorMount));
+    assert!(row(cap).label.ends_with("Aft cap") && row(bolt).label.ends_with("Aft U-bolt") && row(id).label.starts_with("Centering ring"));
+    assert!(d.bays.iter().all(|b| b.coupler != id), "a bulkhead is no bay");
+
+    // Selecting the cap shows it and leaves the app on the bulkhead; the bolt is bought at a hardware store.
+    let _ = state.update(Message::Select(Some(cap)), &mut ctx);
+    assert_eq!(ctx.selection.part(), Some(id));
+    let d = derived(&state, &ctx);
+    assert_eq!(d.selected, Some(cap));
+    let _ = state.update(Message::Select(Some(bolt)), &mut ctx);
+    let d = derived(&state, &ctx);
+    assert_eq!((d.selected, d.detail.as_ref().map(|x| x.mode)), (Some(bolt), Some(ListMode::Local)));
+    // The ring and its cap are cut with the bolt's two holes through each, a leg either side of the ring's middle.
+    let r = ctx.doc.rocket();
+    assert_eq!(flat::shapes(r, id)[0].circles.len(), 3, "the hole and two legs");
+    assert_eq!(flat::shapes(r, cap)[0].circles.len(), 3);
+    // Choosing the part elsewhere shows it.
+    ctx.select_one(Some(tube));
+    assert_eq!(derived(&state, &ctx).selected, Some(tube));
     let _ = state.view(&ctx);
 }

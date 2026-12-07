@@ -4,7 +4,7 @@
 
 use crate::build::BuildCtx;
 use bowshock_model::{
-    Bay, BaySide, Closure, DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System,
+    Bay, Bulkhead, DeployEvent, Deployment, Face, InternalKind, MassRole, MaterialId, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket, System, DEFAULT_THICKNESS,
 };
 
 use super::Category;
@@ -83,15 +83,15 @@ pub fn radial_catalogue() -> Vec<(&'static str, RadialKind)> {
     ]
 }
 
-/// The bin's name for the stepped bulkhead that closes the end of a coupler (an avionics bay's): two bulkheads of the model, a plug
-/// in the coupler's end at its bore and a cap against the outside of that end at its outer diameter, grouped.
-pub const EBAY_NAME: &str = "E-bay bulkhead";
+/// The bin's name for the one disc tile: a bulkhead, which is a centering ring where a tube passes through it, and which steps at
+/// the end of a coupler (see [`Bulkhead`]).
+pub const BULKHEAD_NAME: &str = "Bulkhead / ring";
 
-/// Why an E-bay bulkhead cannot be placed in `rocket`, if it cannot.
-pub const EBAY_NEEDS_COUPLER: &str = "Needs a coupler: drop it on a coupler end";
+/// What else the disc tile is found by in the bin's search.
+pub const BULKHEAD_ALIASES: [&str; 3] = ["centering ring", "bulkhead", "e-bay"];
 
-/// How far past a coupler's end (metres) a carried E-bay bulkhead still goes to that coupler.
-const EBAY_REACH: f64 = 0.03;
+/// How far (metres) from an end of a coupler the middle of a carried bulkhead may be and still land flush inside that end.
+const COUPLER_END_REACH: f64 = 0.02;
 
 /// The airframe's couplers with the stations of their fore and aft ends.
 fn couplers(rocket: &Rocket) -> impl Iterator<Item = (PartId, f64, f64)> + '_ {
@@ -103,7 +103,7 @@ fn couplers(rocket: &Rocket) -> impl Iterator<Item = (PartId, f64, f64)> + '_ {
 }
 
 /// The airframe part holding a bulkhead of `extent` whose fore face is at station `fore`, and the offset in it.
-fn ebay_place(rocket: &Rocket, fore: f64, extent: f64) -> Option<(PartId, f64)> {
+fn end_place(rocket: &Rocket, fore: f64, extent: f64) -> Option<(PartId, f64)> {
     let stations = rocket.stations();
     let mid = fore + extent / 2.0;
     let index = stations.get(..stations.len().checked_sub(1)?)?.iter().rposition(|&s| s <= mid).unwrap_or(0);
@@ -111,64 +111,36 @@ fn ebay_place(rocket: &Rocket, fore: f64, extent: f64) -> Option<(PartId, f64)> 
     (!matches!(rocket.part(parent)?.kind, PartKind::NoseCone { .. })).then_some((parent, fore - stations[index]))
 }
 
-/// Where a carried E-bay bulkhead of thickness `extent` lands with the cursor at station `z`: flush inside the end of the coupler
-/// nearest to it (within [`EBAY_REACH`] of the coupler), as (airframe part, offset). `None` with no coupler near.
-pub fn ebay_landing(rocket: &Rocket, extent: f64, z: f64) -> Option<(PartId, f64)> {
-    let near = couplers(rocket).filter(|&(_, fore, aft)| z >= fore - EBAY_REACH && z <= aft + EBAY_REACH);
+/// Where a carried bulkhead `kind` lands with the cursor at station `z` (its middle) when that is within [`COUPLER_END_REACH`] of
+/// an end of a coupler: flush inside that end (the fore face on the coupler's fore end, or the aft face on its aft end), where it
+/// steps against the coupler, as (airframe part, offset). `None` with no coupler end near, and for any other kind of part.
+pub fn coupler_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(PartId, f64)> {
+    if !matches!(kind, InternalKind::Bulkhead(_)) {
+        return None;
+    }
+    let extent = kind.extent();
     // An end that is in a nose cone (it holds nothing) is no choice.
-    let ends = near.flat_map(|(_, fore, aft)| [fore, aft - extent]).filter(|&f| ebay_place(rocket, f, extent).is_some());
-    let fore = ends.min_by(|a, b| (a + extent / 2.0 - z).abs().total_cmp(&(b + extent / 2.0 - z).abs()))?;
-    ebay_place(rocket, fore, extent)
+    let ends = couplers(rocket).flat_map(|(_, fore, aft)| [fore, aft - extent]).filter(|&f| end_place(rocket, f, extent).is_some());
+    let fore = ends.map(|f| (f, (f + extent / 2.0 - z).abs())).filter(|e| e.1 <= COUPLER_END_REACH).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
+    end_place(rocket, fore, extent)
 }
 
-/// Where a click puts an E-bay bulkhead: at an end of the selected coupler (else the first coupler) that has no bulkhead yet, the
-/// fore end first; `None` when every end already has one.
-fn ebay_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
-    let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| matches!(p.kind, InternalKind::Coupler { .. })));
+/// Where a click puts a bulkhead when a coupler is selected: at an end of it that has no bulkhead yet, the fore end first. `None`
+/// with no coupler selected, or when both its ends have one already.
+fn coupler_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
+    let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| matches!(p.kind, InternalKind::Coupler { .. })))?;
     let free = |fore: f64| {
         !rocket
             .internals()
             .iter()
-            .any(|p| matches!(p.kind, InternalKind::Bulkhead { .. }) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
+            .any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
     };
-    let ends: Vec<f64> = couplers(rocket)
-        .filter(|&(id, ..)| selected.is_none_or(|s| s == id))
+    let fore = couplers(rocket)
+        .filter(|&(id, ..)| id == selected)
         .flat_map(|(_, fore, aft)| [fore, aft - extent])
-        .filter(|&f| ebay_place(rocket, f, extent).is_some())
-        .collect();
-    let fore = ends.iter().copied().find(|&f| free(f))?;
-    ebay_place(rocket, fore, extent)
-}
-
-/// Thickness of the cap of an E-bay bulkhead, metres (the plug, the bin's bulkhead tile, is the 6.35 mm one).
-const EBAY_CAP: f64 = 0.0032;
-
-/// Makes the bulkhead `id` just placed (the plug, in the end of a coupler) a stepped E-bay bulkhead: the plug as wide as the
-/// coupler's bore, and a cap of the coupler's outer diameter against the outside of that end, the two grouped as one assembly
-/// ("E-bay bulkhead", numbered when there is one already) so they move, copy and delete together.
-pub fn make_ebay(rocket: &mut Rocket, id: PartId) {
-    let Some((InternalKind::Bulkhead { thickness, .. }, parent, offset, anchor)) = rocket.internal(id).map(|p| (p.kind.clone(), p.parent, p.offset, p.anchor))
-    else {
-        return;
-    };
-    let Some((fore, aft)) = rocket.part_span(id) else { return };
-    let mid = (fore + aft) / 2.0;
-    let Some((coupler, c_fore, c_aft)) = couplers(rocket).find(|&(_, f, a)| mid >= f - 1e-6 && mid <= a + 1e-6) else { return };
-    let Some(size) = rocket.resolved(coupler) else { return };
-    let at_fore = mid < (c_fore + c_aft) / 2.0;
-    let taken = rocket.assemblies().iter().filter(|d| d.name.starts_with(EBAY_NAME)).count();
-    let suffix = if taken == 0 { String::new() } else { format!(" {}", taken + 1) };
-    rocket.set_internal_kind(id, InternalKind::Bulkhead { diameter: Some(size.inner_diameter), thickness });
-    rocket.set_name(id, Some(format!("{EBAY_NAME} plug{suffix}")));
-    let cap_offset = if at_fore { offset - EBAY_CAP } else { offset + thickness };
-    let cap_kind = InternalKind::Bulkhead { diameter: Some(size.outer_diameter), thickness: EBAY_CAP };
-    let Ok(cap) = rocket.attach_internal(parent, cap_offset, cap_kind) else { return };
-    rocket.set_name(cap, Some(format!("{EBAY_NAME} cap{suffix}")));
-    if let Some(anchor) = anchor {
-        rocket.set_anchor(cap, anchor);
-    }
-    // Grouping is a convenience: if the two cannot be grouped (a cap across a joint), they stay as the plug and the cap.
-    let _ = rocket.group(&[id, cap], &format!("{EBAY_NAME}{suffix}"));
+        .filter(|&f| end_place(rocket, f, extent).is_some())
+        .find(|&f| free(f))?;
+    end_place(rocket, fore, extent)
 }
 
 /// The bin's name for the avionics bay: a switch band with one bay coupler through it, in one drop.
@@ -206,7 +178,7 @@ pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
 /// Makes coupler `id` a bay with `preset`'s ends, closed ends as [`Bay::default_for`] its bore makes them.
 fn make_bay(rocket: &mut Rocket, id: PartId, preset: BayPreset) {
     let Some(size) = rocket.resolved(id) else { return };
-    let bay = preset.apply(Bay::default_for(size.inner_diameter), size.inner_diameter);
+    let bay = preset.apply(Bay::default_for(size.inner_diameter));
     rocket.set_bay(id, bay);
 }
 
@@ -236,7 +208,7 @@ impl BayPreset {
 
     /// The preset `bay` is, or `None` when it is neither end closed.
     pub fn of(bay: &Bay) -> Option<BayPreset> {
-        match (bay.fore.closure.is_closed(), bay.aft.closure.is_closed()) {
+        match (bay.fore.closed, bay.aft.closed) {
             (true, true) => Some(BayPreset::Both),
             (false, true) => Some(BayPreset::Aft),
             (true, false) => Some(BayPreset::Fore),
@@ -244,17 +216,11 @@ impl BayPreset {
         }
     }
 
-    /// `bay` with its ends as this preset has them: an end it closes that is open comes back as a new bay's end for a bore of
-    /// `bore` metres; an end that is closed already keeps its settings; an end it opens keeps its hardware.
-    pub fn apply(self, mut bay: Bay, bore: f64) -> Bay {
-        let fresh = Bay::default_for(bore);
-        for (side, closed) in [(BaySide::Fore, self != BayPreset::Aft), (BaySide::Aft, self != BayPreset::Fore)] {
-            let end = bay.end_mut(side);
-            end.closure = match (closed, end.closure) {
-                (false, _) => Closure::Open,
-                (true, Closure::Open) => fresh.end(side).closure,
-                (true, kept) => kept,
-            };
+    /// `bay` with its ends as this preset has them: an end it closes keeps the settings of its disc (a new bay's, until they are
+    /// changed), an end it opens keeps them too, for when it closes again.
+    pub fn apply(self, mut bay: Bay) -> Bay {
+        for (side, closed) in [(Face::Fore, self != BayPreset::Aft), (Face::Aft, self != BayPreset::Fore)] {
+            bay.end_mut(side).closed = closed;
         }
         bay
     }
@@ -355,9 +321,7 @@ fn coupler() -> InternalKind {
 pub fn structure_catalogue() -> Vec<(&'static str, InternalKind)> {
     vec![
         ("Motor mount", InternalKind::InnerTube { outer_diameter: 0.0413, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.0 }),
-        ("Centering ring", InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.00635 }),
-        ("Bulkhead", InternalKind::Bulkhead { diameter: None, thickness: 0.00635 }),
-        (EBAY_NAME, InternalKind::Bulkhead { diameter: None, thickness: 0.00635 }),
+        (BULKHEAD_NAME, InternalKind::Bulkhead(Bulkhead::new(DEFAULT_THICKNESS))),
         ("Coupler", coupler()),
     ]
 }
@@ -490,16 +454,16 @@ pub fn default_offset(rocket: &Rocket, host: PartId, kind: &InternalKind) -> f64
     let first_free = |candidates: &[f64]| candidates.iter().copied().find(|&c| !taken(c));
     match kind {
         InternalKind::InnerTube { .. } => aft,
-        InternalKind::CenteringRing { .. } => {
+        // Around the motor mount if there is one (a ring), stacking fore of the fore-most; else at a joint like a charge.
+        InternalKind::Bulkhead(_) if mount.is_some() => {
             let around = mount.map(|m| vec![m.offset + m.kind.extent() - ext, m.offset]).unwrap_or_else(|| vec![aft]);
             first_free(&around).unwrap_or_else(|| {
-                // Stack fore of the fore-most ring.
-                let fore = rocket.internals_of(host).filter(|p| matches!(p.kind, InternalKind::CenteringRing { .. })).map(|p| p.offset).fold(aft, f64::min);
+                let fore = rocket.internals_of(host).filter(|p| matches!(p.kind, InternalKind::Bulkhead(_))).map(|p| p.offset).fold(aft, f64::min);
                 (fore - ext).max(0.0)
             })
         }
         // A charge goes at a joint: the fore end, then the aft.
-        InternalKind::Bulkhead { .. } | InternalKind::Coupler { .. } | InternalKind::EjectionCharge { .. } => first_free(&[0.0, aft]).unwrap_or(0.0),
+        InternalKind::Bulkhead(_) | InternalKind::Coupler { .. } | InternalKind::EjectionCharge { .. } => first_free(&[0.0, aft]).unwrap_or(0.0),
         _ => rocket.internals_of(host).filter(|p| matches!(zone_of(&p.kind), Zone::Forward)).map(|p| p.offset + p.kind.extent()).fold(0.0, f64::max),
     }
 }
@@ -513,14 +477,9 @@ pub fn airframe_row(name: &str) -> usize {
 /// Adds internal part `kind` by a click: into the host for its zone, at its default offset, then selects it. Returns its id.
 pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<PartId> {
     let rocket = ctx.doc.rocket();
-    if name == EBAY_NAME {
-        let (host, offset) = ebay_click(rocket, ctx.selection, kind.extent())?;
-        let id = ctx.doc.edit("Add e-bay bulkhead", |r| {
-            r.attach_internal(host, offset, kind).ok().inspect(|&id| {
-                make_ebay(r, id);
-                drag::number_new(r, id);
-            })
-        })?;
+    // A bulkhead clicked with a coupler selected goes flush inside its end, where it steps.
+    if let Some((host, offset)) = coupler_click(rocket, ctx.selection, kind.extent()).filter(|_| matches!(kind, InternalKind::Bulkhead(_))) {
+        let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_internal(host, offset, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
         ctx.select_one(Some(id));
         return Some(id);
     }
@@ -706,5 +665,38 @@ mod tests {
         assert_eq!(names[names.len() - 3], "Payload bay");
         assert_eq!(names[names.len() - 2], BAY_NAME);
         assert_eq!(names.last(), Some(&POD_NAME));
+    }
+
+    #[test]
+    fn one_tile_is_the_bulkhead_and_the_ring_and_the_e_bay_bulkhead() {
+        let catalogue = structure_catalogue();
+        let names: Vec<&str> = catalogue.iter().map(|c| c.0).collect();
+        assert_eq!(names, ["Motor mount", BULKHEAD_NAME, "Coupler"], "no separate ring, bulkhead or e-bay tile");
+        assert!(matches!(&catalogue[1].1, InternalKind::Bulkhead(b) if *b == Bulkhead::new(DEFAULT_THICKNESS)), "everything automatic");
+        assert!(["centering ring", "bulkhead", "e-bay"].iter().all(|a| BULKHEAD_ALIASES.contains(a) || BULKHEAD_NAME.to_lowercase().contains(a)));
+    }
+
+    #[test]
+    fn a_bulkhead_near_a_coupler_end_lands_flush_inside_it_and_elsewhere_lands_where_it_is() {
+        let (mut r, tube, _) = rocket();
+        let c = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.2, bay: None }).unwrap();
+        r.move_internal(c, tube, 0.2).unwrap();
+        let (c_fore, c_aft) = r.part_span(c).unwrap();
+        let bulkhead = &structure_catalogue()[1].1;
+        let t = bulkhead.extent();
+        let station = r.part_station(tube).unwrap();
+        // Near the fore end, then the aft end: flush inside, in the tube.
+        let (parent, offset) = coupler_end_landing(&r, bulkhead, c_fore + 0.01).unwrap();
+        assert_eq!(parent, tube);
+        assert!((station + offset - c_fore).abs() < 1e-9);
+        let (_, offset) = coupler_end_landing(&r, bulkhead, c_aft - 0.012).unwrap();
+        assert!((station + offset + t - c_aft).abs() < 1e-9);
+        // Mid-coupler and well past an end are not near one; nor is any other kind of part.
+        assert!(coupler_end_landing(&r, bulkhead, (c_fore + c_aft) / 2.0).is_none());
+        assert!(coupler_end_landing(&r, bulkhead, c_aft + 0.1).is_none());
+        assert!(coupler_end_landing(&r, &structure_catalogue()[2].1, c_fore + 0.01).is_none());
+        // A part placed there steps against the coupler by itself.
+        let id = r.attach_internal(tube, offset, bulkhead.clone()).unwrap();
+        assert!(r.bulkhead_step(id).is_some_and(|s| s.outward == bowshock_model::Face::Aft));
     }
 }

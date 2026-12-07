@@ -1,8 +1,8 @@
 //! The `Bay` section of a bay coupler's inspector, and the plain coupler's way into one: the preset switch, the reach out of the
-//! switch band, each end's closure and hardware, and the rods. Every number is a [`Dim`] field (scrubbed, formulas, pick mode) except
+//! switch band, each end's disc (open or closed, its thickness, step and hardware), and the rods. Every number is a [`Dim`] field (scrubbed, formulas, pick mode) except
 //! the band's length, which is the parent tube's.
 
-use bowshock_model::{Bay, BaySide, Closure, Dim, Hardware, InternalKind, InternalPart, PartId, Rocket, Rods, DEFAULT_CAP, DEFAULT_PLUG};
+use bowshock_model::{Bay, Dim, Face, Hardware, InternalKind, InternalPart, PartId, Rocket, Rods, Stepped};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::SPACE_2;
 use bowshock_ui::units::Quantity;
@@ -17,27 +17,6 @@ use super::part::Params;
 use super::Message;
 use crate::build::parts_bin::items::BayPreset;
 
-/// What an end's closure is, without its thicknesses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClosureKind {
-    /// Nothing closes it.
-    Open,
-    /// One disc inside the end.
-    Flat,
-    /// A plug inside the end and a cap outside it.
-    Stepped,
-}
-
-impl ClosureKind {
-    fn of(closure: Closure) -> ClosureKind {
-        match closure {
-            Closure::Open => ClosureKind::Open,
-            Closure::Flat { .. } => ClosureKind::Flat,
-            Closure::Stepped { .. } => ClosureKind::Stepped,
-        }
-    }
-}
-
 /// One change to the bay settings of the selected coupler.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BayEdit {
@@ -47,10 +26,12 @@ pub enum BayEdit {
     Plain,
     /// The preset switch: which ends are closed.
     Preset(BayPreset),
-    /// The closure of an end, keeping the thicknesses the end already has (a new bay's where it had none).
-    Closure(BaySide, ClosureKind),
+    /// Whether an end is closed; its disc keeps its settings while it is open.
+    Closed(Face, bool),
+    /// Whether an end's disc has a cap.
+    Stepped(Face, bool),
     /// The hardware of an end.
-    Hardware(BaySide, Hardware),
+    Hardware(Face, Hardware),
 }
 
 impl BayEdit {
@@ -60,7 +41,8 @@ impl BayEdit {
             BayEdit::Make => "Make avionics bay",
             BayEdit::Plain => "Make plain coupler",
             BayEdit::Preset(_) => "Set bay ends",
-            BayEdit::Closure(..) => "Set bay closure",
+            BayEdit::Closed(..) => "Set bay end",
+            BayEdit::Stepped(..) => "Set bay cap",
             BayEdit::Hardware(..) => "Set bay hardware",
         }
     }
@@ -76,17 +58,10 @@ impl BayEdit {
         }
         let Some(mut bay) = r.bay(id).cloned() else { return false };
         match self {
-            BayEdit::Preset(preset) => bay = preset.apply(bay, bore),
-            BayEdit::Closure(side, kind) => {
-                let old = bay.end(side).closure;
-                let plug = if old.is_closed() { old.plug() } else { DEFAULT_PLUG };
-                bay.end_mut(side).closure = match kind {
-                    ClosureKind::Open => Closure::Open,
-                    ClosureKind::Flat => Closure::Flat { thickness: plug },
-                    ClosureKind::Stepped => Closure::Stepped { plug, cap: if old.cap() > 0.0 { old.cap() } else { DEFAULT_CAP } },
-                };
-            }
-            BayEdit::Hardware(side, hardware) => bay.end_mut(side).hardware = hardware,
+            BayEdit::Preset(preset) => bay = preset.apply(bay),
+            BayEdit::Closed(side, closed) => bay.end_mut(side).closed = closed,
+            BayEdit::Stepped(side, on) => bay.end_mut(side).disc.stepped = if on { Stepped::On } else { Stepped::Off },
+            BayEdit::Hardware(side, hardware) => bay.end_mut(side).disc.hardware = hardware,
             BayEdit::Make | BayEdit::Plain => unreachable!("handled above"),
         }
         r.set_bay(id, bay)
@@ -109,6 +84,12 @@ pub fn summary(rocket: &Rocket, id: PartId) -> String {
     }
 }
 
+/// The None / U-bolt / Eyebolt switch of a disc.
+pub fn hardware_choice<'a>(selected: Hardware, on: impl Fn(Hardware) -> Message + 'a) -> Element<'a, Message> {
+    let hardware = [(Hardware::None, "None"), (Hardware::UBolt, "U-bolt"), (Hardware::Eyebolt, "Eyebolt")];
+    segmented_fill(&hardware, selected, on)
+}
+
 /// A small mono head over a group of rows.
 fn head<'a>(label: &'static str) -> Element<'a, Message> {
     container(text(label).font(MONO).size(9.5).style(theme::muted)).padding([SPACE_2, 0.0]).boxed()
@@ -129,24 +110,21 @@ pub fn rows<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
         rows.push(f.num("Reach fore", reach_fore, Quantity::Length, Field::Dim(Dim::BayReachFore)));
         rows.push(f.num("Reach aft", reach_aft, Quantity::Length, Field::Dim(Dim::BayReachAft)));
     }
-    for side in [BaySide::Fore, BaySide::Aft] {
-        let fore = side == BaySide::Fore;
+    for side in Face::ALL {
+        let fore = side == Face::Fore;
         let end = bay.end(side);
         rows.push(head(if fore { "FORE END" } else { "AFT END" }));
-        let closures = [(ClosureKind::Open, "Open"), (ClosureKind::Flat, "Flat"), (ClosureKind::Stepped, "Stepped")];
-        rows.push(labeled("Closure", segmented_fill(&closures, ClosureKind::of(end.closure), move |kind| edit(BayEdit::Closure(side, kind)))));
+        let closed = [(true, "Closed"), (false, "Open")];
+        rows.push(labeled("End", segmented_fill(&closed, end.closed, move |closed| edit(BayEdit::Closed(side, closed)))));
         let (plug_dim, cap_dim) = if fore { (Dim::BayForeThickness, Dim::BayForeCap) } else { (Dim::BayAftThickness, Dim::BayAftCap) };
-        match end.closure {
-            Closure::Open => {}
-            Closure::Flat { thickness } => rows.push(f.num("Thickness", thickness, Quantity::Length, Field::Dim(plug_dim))),
-            Closure::Stepped { plug, cap } => {
-                rows.push(f.num("Plug", plug, Quantity::Length, Field::Dim(plug_dim)));
-                rows.push(f.num("Cap", cap, Quantity::Length, Field::Dim(cap_dim)));
+        if end.closed {
+            rows.push(f.num("Thickness", end.disc.thickness, Quantity::Length, Field::Dim(plug_dim)));
+            let stepped = [(true, "On"), (false, "Off")];
+            rows.push(labeled("Stepped", segmented_fill(&stepped, end.is_stepped(), move |on| edit(BayEdit::Stepped(side, on)))));
+            if end.is_stepped() {
+                rows.push(f.num("Cap", end.disc.cap, Quantity::Length, Field::Dim(cap_dim)));
             }
-        }
-        if end.closure.is_closed() {
-            let hardware = [(Hardware::None, "None"), (Hardware::UBolt, "U-bolt"), (Hardware::Eyebolt, "Eyebolt")];
-            rows.push(labeled("Hardware", segmented_fill(&hardware, end.hardware, move |h| edit(BayEdit::Hardware(side, h)))));
+            rows.push(labeled("Hardware", hardware_choice(end.disc.hardware, move |h| edit(BayEdit::Hardware(side, h)))));
         }
     }
     rows.push(head("RODS"));
@@ -159,7 +137,7 @@ pub fn rows<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
         "Coupler",
         button("Plain coupler", Weight::Ghost)
             .small()
-            .tooltip("Drop the bay settings: the closures, hardware and rods go")
+            .tooltip("Drop the bay settings: the end discs, hardware and rods go")
             .on_press(edit(BayEdit::Plain))
             .into(),
     ));
@@ -172,7 +150,7 @@ pub fn make_row<'a>() -> Element<'a, Message> {
         "Avionics bay",
         button("Make avionics bay", Weight::Ghost)
             .small()
-            .tooltip("Closures, hardware and rods at its ends, as the parts bin's bay")
+            .tooltip("End discs, hardware and rods at its ends, as the parts bin's bay")
             .on_press(Message::Bay(BayEdit::Make))
             .into(),
     )

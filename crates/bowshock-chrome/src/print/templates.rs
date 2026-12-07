@@ -12,7 +12,7 @@
 use std::f64::consts::{PI, TAU};
 
 use bowshock_model::{
-    hardware_wire, instance_letter, BayPiece, BayPieceKind, BaySide, FinTab, InternalKind, InternalPart, NoseShape, Part, PartKind, RadialKind, Rocket,
+    hardware_wire, instance_letter, Face, FinTab, InternalKind, InternalPart, NoseShape, Part, PartKind, Piece, PieceKind, RadialKind, Rocket,
 };
 
 use super::pdf::{Page, PageSize, Pdf};
@@ -196,31 +196,14 @@ fn fin_drawing(name: &str, kind: &RadialKind, count: usize, material: &str, tab:
     Some(d)
 }
 
-/// The centering rings and bulkheads, and the closures of avionics bays, largest first: the outer and inner circle, a centre cross,
-/// the holes of a bay's closure and the dimensions.
+/// The centering rings and bulkheads with their caps, and the closures of avionics bays, largest first: the outer and inner circle, a
+/// centre cross, the holes of the rods and bolts through them and the dimensions.
 pub fn ring_drawings(rocket: &Rocket, units: UnitSystem) -> Vec<Drawing> {
     let mut out = Vec::new();
     for part in rocket.internals() {
-        if part.kind.bay().is_some() {
-            out.extend(bay_disc_drawings(rocket, part, units));
-            continue;
+        if part.kind.bay().is_some() || matches!(part.kind, InternalKind::Bulkhead(_)) {
+            out.extend(disc_drawings(rocket, part, units));
         }
-        if !matches!(part.kind, InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. }) {
-            continue;
-        }
-        let Some(res) = rocket.resolved(part.id) else { continue };
-        let (od, id) = (res.outer_diameter * 1000.0, res.inner_diameter * 1000.0);
-        if od <= 0.0 {
-            continue;
-        }
-        let mut lines = vec![part.display_name()];
-        lines.push(if id > 0.0 {
-            format!("OD {} · ID {} · Thickness {}", len(res.outer_diameter, units), len(res.inner_diameter, units), len(res.length, units))
-        } else {
-            format!("Ø {} · Thickness {}", len(res.outer_diameter, units), len(res.length, units))
-        });
-        lines.push(part.material.name().to_string());
-        out.push(disc_drawing(&lines, od, id, &[]));
     }
     out.sort_by(|a, b| b.w.total_cmp(&a.w));
     out
@@ -263,43 +246,47 @@ fn disc_drawing(lines: &[String], od: f64, id: f64, holes: &[Hole]) -> Drawing {
     d
 }
 
-/// The length of a solid of a bay along the axis, to the micrometre: its two faces are stations that differ by rounding noise, which
+/// The length of a solid of a bay or a bulkhead along the axis, to the micrometre: its two faces are stations that differ by rounding noise, which
 /// would show as a different last digit between the fore and aft end.
-pub(super) fn piece_length(piece: &BayPiece) -> f64 {
+pub(super) fn piece_length(piece: &Piece) -> f64 {
     (piece.length() * 1e6).round() / 1e6
 }
 
-/// What a solid of a bay is called: "Fore plug", "Aft cap", "Rod", "U-bolt", "Eyebolt".
-pub(super) fn bay_piece_name(piece: &BayPiece) -> String {
+/// What a solid of a bay or a bulkhead is called: "Fore plug", "Aft cap", "Rod", "U-bolt", "Eyebolt", "Ring" (the disc of a bulkhead
+/// with a hole) or "Bulkhead".
+pub(super) fn piece_name(piece: &Piece) -> String {
     let side = match piece.side {
-        Some(BaySide::Fore) => "Fore ",
-        Some(BaySide::Aft) => "Aft ",
+        Some(Face::Fore) => "Fore ",
+        Some(Face::Aft) => "Aft ",
         None => "",
     };
     let what = match piece.kind {
-        BayPieceKind::Plug => "plug",
-        BayPieceKind::Cap => "cap",
-        BayPieceKind::Rod => "rod",
-        BayPieceKind::UBolt => "U-bolt",
-        BayPieceKind::Eyebolt => "eyebolt",
+        PieceKind::Disc if piece.side.is_none() => if piece.inner > 0.0 { "ring" } else { "bulkhead" },
+        PieceKind::Disc => "plug",
+        PieceKind::Cap => "cap",
+        PieceKind::Rod => "rod",
+        PieceKind::UBolt => "U-bolt",
+        PieceKind::Eyebolt => "eyebolt",
     };
     let name = format!("{side}{what}");
     let mut chars = name.chars();
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or(name)
 }
 
-/// The templates of one avionics bay: for every closed end the plug (at the bore) and, on a stepped end, the cap (at the outer
-/// diameter), each with the holes the rods and the end's hardware make through it. Rod holes stand at their circle and angle (0° at
-/// the right, counter-clockwise on the page); a U-bolt's two holes and an eyebolt's one lie on the vertical through the centre.
-fn bay_disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec<Drawing> {
-    let Some(res) = rocket.resolved(part.id) else { return Vec::new() };
-    let pieces = rocket.bay_pieces(part.id);
-    let wire = hardware_wire(res.inner_diameter);
+/// The templates of one avionics bay or bulkhead: for a bay's closed end the plug (at the bore) and, on a stepped end, the cap (at the
+/// outer diameter); for a bulkhead its disc (with the hole of a ring) and its cap. Each has the holes the rods and the hardware make
+/// through it. Rod holes stand at their circle and angle (0° at the right, counter-clockwise on the page); a U-bolt's two holes and an
+/// eyebolt's one lie on the vertical through the bolt's axis, the centre of a solid disc or the middle of a ring's width (to the right).
+fn disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec<Drawing> {
+    let bay = part.kind.bay().is_some();
+    let pieces = if bay { rocket.bay_pieces(part.id) } else { rocket.bulkhead_pieces(part.id) };
+    let Some(wire) = pieces.iter().find(|p| p.kind == PieceKind::Disc).map(|p| hardware_wire(p.diameter)) else { return Vec::new() };
+    let name = rocket.internal_label(part.id).unwrap_or_default();
     let mut out = Vec::new();
-    for disc in pieces.iter().filter(|p| matches!(p.kind, BayPieceKind::Plug | BayPieceKind::Cap)) {
+    for disc in pieces.iter().filter(|p| matches!(p.kind, PieceKind::Disc | PieceKind::Cap)) {
         let mut holes = Vec::new();
         let mut notes = Vec::new();
-        let rods: Vec<&BayPiece> = pieces.iter().filter(|p| p.kind == BayPieceKind::Rod).collect();
+        let rods: Vec<&Piece> = pieces.iter().filter(|p| p.kind == PieceKind::Rod).collect();
         for rod in &rods {
             holes.push(Hole { at: (rod.axis_offset * rod.angle.cos() * 1000.0, -rod.axis_offset * rod.angle.sin() * 1000.0), d: rod.diameter * 1000.0 });
         }
@@ -312,24 +299,30 @@ fn bay_disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) ->
                 len(2.0 * rod.axis_offset, units)
             ));
         }
-        for bolt in pieces.iter().filter(|p| p.side == disc.side && matches!(p.kind, BayPieceKind::UBolt | BayPieceKind::Eyebolt)) {
-            let half = if bolt.kind == BayPieceKind::UBolt { (bolt.diameter - wire) / 2.0 } else { 0.0 };
-            let offsets: &[f64] = if bolt.kind == BayPieceKind::UBolt { &[-1.0, 1.0] } else { &[0.0] };
-            holes.extend(offsets.iter().map(|s| Hole { at: (0.0, s * half * 1000.0), d: wire * 1000.0 }));
-            notes.push(if bolt.kind == BayPieceKind::UBolt {
+        // A bay's disc takes the bolt of its end; a bulkhead's disc every bolt through it, its cap the bolt on its face.
+        let through = |p: &&Piece| matches!(p.kind, PieceKind::UBolt | PieceKind::Eyebolt) && (disc.side.is_none() || p.side == disc.side);
+        for bolt in pieces.iter().filter(through) {
+            let half = if bolt.kind == PieceKind::UBolt { (bolt.diameter - wire) / 2.0 } else { 0.0 };
+            let offsets: &[f64] = if bolt.kind == PieceKind::UBolt { &[-1.0, 1.0] } else { &[0.0] };
+            holes.extend(offsets.iter().map(|s| Hole { at: (bolt.axis_offset * 1000.0, s * half * 1000.0), d: wire * 1000.0 }));
+            notes.push(if bolt.kind == PieceKind::UBolt {
                 format!("U-bolt: 2 holes Ø {} {} apart", len(wire, units), len(2.0 * half, units))
             } else {
                 format!("Eyebolt: hole Ø {}", len(wire, units))
             });
+            if bolt.axis_offset > 0.0 {
+                notes.push(format!("Bolt {} off the centre, in the middle of the ring", len(bolt.axis_offset, units)));
+            }
         }
-        let od = disc.diameter * 1000.0;
-        let mut lines = vec![
-            format!("{} · {}", part.display_name(), bay_piece_name(disc)),
-            format!("Ø {} · Thickness {}", len(disc.diameter, units), len(piece_length(disc), units)),
-            disc.material.name().to_string(),
-        ];
+        let title = if disc.kind == PieceKind::Disc && !bay { name.clone() } else { format!("{name} · {}", piece_name(disc)) };
+        let size = if disc.inner > 0.0 {
+            format!("OD {} · ID {} · Thickness {}", len(disc.diameter, units), len(disc.inner, units), len(piece_length(disc), units))
+        } else {
+            format!("Ø {} · Thickness {}", len(disc.diameter, units), len(piece_length(disc), units))
+        };
+        let mut lines = vec![title, size, disc.material.name().to_string()];
         lines.extend(notes);
-        out.push(disc_drawing(&lines, od, 0.0, &holes));
+        out.push(disc_drawing(&lines, disc.diameter * 1000.0, disc.inner * 1000.0, &holes));
     }
     out
 }
@@ -723,9 +716,49 @@ mod tests {
 
         // An open end has no closure to cut: only the other end's plug and cap remain, still pierced by the rods.
         let mut bay = rocket.bay(coupler).unwrap().clone();
-        bay.aft.closure = bowshock_model::Closure::Open;
+        bay.aft.closed = false;
         assert!(rocket.set_bay(coupler, bay));
         assert_eq!(ring_drawings(&rocket, UnitSystem::MM_G_S).len(), 2);
+    }
+
+    #[test]
+    fn a_ring_template_has_its_hole_a_stepped_ring_a_cap_and_a_bolt_hole_stands_off_the_centre() {
+        use bowshock_model::{Bulkhead, Face, Hardware, Hole, Stepped};
+        let (mut rocket, coupler) = rocket_with_bay();
+        let tube = rocket.parent_of(coupler).unwrap();
+        rocket.move_internal(coupler, tube, 0.1).unwrap();
+        let (fore, _) = rocket.part_span(coupler).unwrap();
+        let at = fore - rocket.part_station(tube).unwrap();
+        let disc = Bulkhead::new(0.006).with_hole(Hole::Custom(0.03)).with_hardware(Hardware::Eyebolt, Face::Fore);
+        let id = rocket.attach_internal(tube, at, InternalKind::Bulkhead(disc)).unwrap();
+        let size = rocket.resolved(coupler).unwrap();
+        let drawings = ring_drawings(&rocket, UnitSystem::MM_G_S);
+        // The ring stepped against the coupler's fore end: the ring at the bore and its cap at the outer diameter, both with the hole.
+        assert_eq!(drawings.len(), 2);
+        assert!(rocket.bulkhead_step(id).is_some());
+        let widths: Vec<f64> = drawings.iter().map(|d| circles(d)[0].0 * 2.0).collect();
+        assert!((widths[0] - size.outer_diameter * 1000.0).abs() < 1e-6 && (widths[1] - size.inner_diameter * 1000.0).abs() < 1e-6, "{widths:?}");
+        let lift = (size.inner_diameter + 0.03) / 4.0 * 1000.0;
+        let wire = bowshock_model::hardware_wire(size.inner_diameter);
+        for d in &drawings {
+            let c = circles(d);
+            // The outer circle, the hole, the eyebolt's one hole to the right of the centre in the middle of the ring's width.
+            assert_eq!(c.len(), 3, "{c:?}");
+            let centre = c[0].1;
+            assert!(c.iter().any(|&(r, at)| (r - 15.0).abs() < 1e-6 && (at.0 - centre.0).abs() < 1e-6), "the ring's hole");
+            assert!(c.iter().any(|&(r, at)| (r - wire * 500.0).abs() < 1e-6 && (at.0 - centre.0 - lift).abs() < 1e-6 && (at.1 - centre.1).abs() < 1e-6), "the bolt hole");
+        }
+        let texts: Vec<&str> = drawings[0].items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.as_str()) } else { None }).collect();
+        assert!(texts.iter().any(|t| t.contains("Centering ring \u{b7} Fore cap")) && texts.iter().any(|t| t.contains("OD") && t.contains("ID")), "{texts:?}");
+
+        // Unstepped and solid, a bolt is on the axis and the disc is one bulkhead template with no cap.
+        let plain = Bulkhead::new(0.006).with_hole(Hole::Solid).with_stepped(Stepped::Off).with_hardware(Hardware::Eyebolt, Face::Aft);
+        assert!(rocket.set_internal_kind(id, InternalKind::Bulkhead(plain)));
+        let drawings = ring_drawings(&rocket, UnitSystem::MM_G_S);
+        assert_eq!(drawings.len(), 1);
+        let c = circles(&drawings[0]);
+        assert_eq!(c.len(), 2);
+        assert!((c[1].1 .0 - c[0].1 .0).abs() < 1e-6, "on the centre");
     }
 
     #[test]

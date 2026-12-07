@@ -83,8 +83,7 @@ pub fn accordion_key(rocket: &Rocket, id: PartId) -> &'static str {
         },
         Some(PartRef::Internal(i)) => match i.kind {
             InternalKind::InnerTube { .. } => "inner_tube",
-            InternalKind::CenteringRing { .. } => "centering_ring",
-            InternalKind::Bulkhead { .. } => "bulkhead",
+            InternalKind::Bulkhead(_) => "bulkhead",
             InternalKind::Coupler { .. } => "coupler",
             InternalKind::Parachute { .. } => "parachute",
             InternalKind::Streamer { .. } => "streamer",
@@ -123,6 +122,11 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     if let Some(bay) = p.rocket.internal(super::bay::target(p.rocket, p.id)).filter(|i| super::bay::is_bay(&i.kind)) {
         let body = rows("bay", &|| super::bay::rows(p, bay));
         sections.insert(1, Section::new("bay", "Bay", super::bay::summary(p.rocket, bay.id), move || body));
+    }
+    // A bulkhead's own section: its hole, step and hardware.
+    if let Some(disc) = p.rocket.internal(p.id).filter(|i| super::disc::is_disc(&i.kind)) {
+        let body = rows("disc", &|| super::disc::rows(p, disc));
+        sections.insert(1, Section::new("disc", "Disc", super::disc::summary(p.rocket, disc.id), move || body));
     }
     if let Some(summary) = material_summary(p) {
         let body = rows("material", &|| material_rows(p).unwrap_or_default());
@@ -172,7 +176,7 @@ fn geometry_summary(p: &Params<'_>) -> String {
         },
         Some(PartRef::Internal(i)) => match &i.kind {
             InternalKind::InnerTube { outer_diameter, length, .. } => format!("{dia}{} \u{00B7} {}", l(*outer_diameter), l(*length)),
-            InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. } => format!("Thickness {}", l(*thickness)),
+            InternalKind::Bulkhead(b) => format!("{dia}{} \u{00B7} {}", l(p.rocket.resolved(p.id).map_or(0.0, |s| s.outer_diameter)), l(b.disc.thickness)),
             InternalKind::Coupler { length, .. } | InternalKind::ShockCord { length, .. } => l(*length),
             InternalKind::Parachute { diameter, .. } => format!("Canopy {dia}{}", l(*diameter)),
             InternalKind::Streamer { length, width, .. } => format!("{} \u{00D7} {}", l(*length), l(*width)),
@@ -424,7 +428,7 @@ fn note<'a>(words: &'a str) -> Element<'a, Message> {
 fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let res = p.rocket.resolved(part.id);
-    let (outer, outer_auto, inner, inner_auto) = res.map_or((0.0, false, 0.0, false), |r| (r.outer_diameter, r.outer_auto, r.inner_diameter, r.inner_auto));
+    let (outer, outer_auto, inner) = res.map_or((0.0, false, 0.0), |r| (r.outer_diameter, r.outer_auto, r.inner_diameter));
     let auto_outer = |label: &'static str| f.auto_or(label, outer, Quantity::Length, Field::AutoDiameter, outer_auto, Message::ResetAuto(Field::AutoDiameter));
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     match &part.kind {
@@ -439,14 +443,10 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
                 rows.extend(motor_section(p));
             }
         }
-        InternalKind::CenteringRing { thickness, .. } => {
+        // The hole, the step and the hardware are in the Disc section.
+        InternalKind::Bulkhead(b) => {
             rows.push(auto_outer("Outer Ø"));
-            rows.push(f.auto_or("Inner Ø", inner, Quantity::Length, dim(Dim::InnerDiameter), inner_auto, Message::ResetAuto(dim(Dim::InnerDiameter))));
-            rows.push(f.num("Thickness", *thickness, Quantity::Length, dim(Dim::Thickness)));
-        }
-        InternalKind::Bulkhead { thickness, .. } => {
-            rows.push(auto_outer("Diameter"));
-            rows.push(f.num("Thickness", *thickness, Quantity::Length, dim(Dim::Thickness)));
+            rows.push(f.num("Thickness", b.disc.thickness, Quantity::Length, dim(Dim::Thickness)));
         }
         InternalKind::Coupler { thickness, length, .. } => {
             rows.push(f.num("Length", *length, Quantity::Length, dim(Dim::Length)));
@@ -949,7 +949,7 @@ pub fn first_field(rocket: &Rocket, id: u64) -> Option<Field> {
         },
         PartRef::Internal(i) => match &i.kind {
             InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } => dim(Dim::Length),
-            InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } => Field::AutoDiameter,
+            InternalKind::Bulkhead(_) => Field::AutoDiameter,
             InternalKind::Parachute { .. } => Field::CanopyDiameter,
             InternalKind::Streamer { .. } => Field::StreamerLength,
             InternalKind::ShockCord { .. } => Field::CordLength,

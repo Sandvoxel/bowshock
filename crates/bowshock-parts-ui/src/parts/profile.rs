@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::PI;
 use std::rc::Rc;
 
-use bowshock_model::{bay_fitting_id, bay_group_id, bay_group_of, BayFitting, BayPieceKind, BaySide, InternalKind, PartId, Rocket, System};
+use bowshock_model::{bay_fitting_id, bay_group_id, bay_group_of, BayFitting, Face, InternalKind, PartId, PieceKind, Rocket, System};
 use bowshock_parts::require::{bay_of, fitting_label};
 use bowshock_ui::theme::{tokens, MONO};
 use bowshock_ui::tokens::{Tokens, TEXT_LABEL};
@@ -390,9 +390,7 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
         let system = part.kind.system();
         let look = match part.kind {
             InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } => Look::Walls(system),
-            InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. } | InternalKind::Parachute { .. } | InternalKind::Streamer { .. } => {
-                Look::Block(system)
-            }
+            InternalKind::Bulkhead(_) | InternalKind::Parachute { .. } | InternalKind::Streamer { .. } => Look::Block(system),
             InternalKind::ShockCord { .. } => Look::Cord,
             _ => Look::Inert,
         };
@@ -423,11 +421,12 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
             misfit: misfit(rocket, part.id, resolved.outer_diameter, units),
             canopy: matches!(part.kind, InternalKind::Parachute { .. }),
             top: 1,
-            name: part.display_name(),
-            kind: format!("{} \u{b7} {}", system.name(), part.kind.name().to_lowercase()),
+            name: rocket.internal_label(part.id).unwrap_or_default(),
+            kind: format!("{} \u{b7} {}", system.name(), rocket.internal_kind_label(part.id).unwrap_or_else(|| part.kind.name()).to_lowercase()),
         });
-        // A bay's closures: a bar each over the coupler, at its end and thickness, selectable as the bulkheads they are sourced as.
-        for (id, disc) in bowshock_parts::require::bay_discs(rocket, part.id) {
+        // A bay's closures (or a bulkhead's cap): a bar each over the part, at its end and thickness, selectable as the discs they are
+        // sourced as.
+        for (id, disc) in bowshock_parts::require::closure_discs(rocket, part.id) {
             let (b0, b1) = (layout.x(z0 + disc.fore), layout.x(z0 + disc.aft));
             let (b0, b1) = if (b1 - b0) < MIN_BAR { ((b0 + b1) / 2.0 - MIN_BAR / 2.0, (b0 + b1) / 2.0 + MIN_BAR / 2.0) } else { (b0, b1) };
             let half = disc.diameter as f32 / 2.0 * layout.scale;
@@ -446,11 +445,12 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
                 kind: format!("{} \u{b7} bulkhead", system.name()),
             });
         }
-        // The rods (one item for all of them, each a thin bar at its height in this view) and each end's bolt, outside its closure.
-        let pieces = rocket.bay_pieces(part.id);
+        // The rods of a bay (one item for all of them, each a thin bar at its height in this view) and each end's or face's bolt, outside
+        // its disc.
+        let pieces = if part.kind.bay().is_some() { rocket.bay_pieces(part.id) } else { rocket.bulkhead_pieces(part.id) };
         let rods: Vec<Vec<Point>> = pieces
             .iter()
-            .filter(|p| p.kind == BayPieceKind::Rod)
+            .filter(|p| p.kind == PieceKind::Rod)
             .map(|rod| {
                 let thick = (rod.diameter as f32 * layout.scale).max(2.0);
                 let y = layout.axis - (rod.axis_offset * rod.angle.cos()) as f32 * layout.scale;
@@ -458,7 +458,7 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
                 rect_poly(Rectangle { x: b0, y: y - thick / 2.0, width: (b1 - b0).max(1.0), height: thick })
             })
             .collect();
-        if let Some(rod) = pieces.iter().find(|p| p.kind == BayPieceKind::Rod) {
+        if let Some(rod) = pieces.iter().find(|p| p.kind == PieceKind::Rod) {
             let id = bay_fitting_id(part.id, BayFitting::Rods);
             out.push(Item {
                 id,
@@ -474,12 +474,14 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
                 kind: format!("{} \u{b7} threaded rod", system.name()),
             });
         }
-        for side in [BaySide::Fore, BaySide::Aft] {
+        for side in Face::ALL {
             let id = bay_fitting_id(part.id, BayFitting::Hardware(side));
-            let Some(bolt) = pieces.iter().find(|p| p.side == Some(side) && matches!(p.kind, BayPieceKind::UBolt | BayPieceKind::Eyebolt)) else { continue };
+            let Some(bolt) = pieces.iter().find(|p| p.side == Some(side) && matches!(p.kind, PieceKind::UBolt | PieceKind::Eyebolt)) else { continue };
             let half = bolt.diameter as f32 / 2.0 * layout.scale;
+            // Off the axis on a ring, in the middle of its width.
+            let centre = layout.axis - bolt.axis_offset as f32 * layout.scale;
             let (b0, b1) = (layout.x(z0 + bolt.fore), layout.x(z0 + bolt.aft));
-            let bar = Rectangle { x: b0, y: layout.axis - half, width: (b1 - b0).max(1.0), height: (2.0 * half).max(1.0) };
+            let bar = Rectangle { x: b0, y: centre - half, width: (b1 - b0).max(1.0), height: (2.0 * half).max(1.0) };
             out.push(Item {
                 id,
                 look: Look::Block(system),
@@ -491,7 +493,7 @@ fn items(rocket: &Rocket, layout: &Layout, units: UnitSystem) -> Vec<Item> {
                 canopy: false,
                 top: 1,
                 name: fitting_label(rocket, id),
-                kind: format!("{} \u{b7} {}", system.name(), if bolt.kind == BayPieceKind::Eyebolt { "eyebolt" } else { "u-bolt" }),
+                kind: format!("{} \u{b7} {}", system.name(), if bolt.kind == PieceKind::Eyebolt { "eyebolt" } else { "u-bolt" }),
             });
         }
     }
@@ -1026,7 +1028,7 @@ fn differs(a: &Rectangle, b: &Rectangle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::{NoseShape, PartKind};
+    use bowshock_model::{Bulkhead, NoseShape, PartKind};
 
     struct Built {
         rocket: Rocket,
@@ -1044,7 +1046,7 @@ mod tests {
         let mount = r
             .attach_internal(tube, 0.6, InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.0015, length: 0.4, motor_mount: true, overhang: 0.0 })
             .unwrap();
-        let ring = r.attach_internal(tube, 0.7, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(tube, 0.7, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         let mass = r
             .attach_internal(tube, 0.1, InternalKind::MassComponent { mass: 0.1, length: 0.05, diameter: Some(0.03), role: bowshock_model::MassRole::Generic })
             .unwrap_or(tube);
@@ -1134,7 +1136,7 @@ mod tests {
         let layout = Layout::new(SIZE, 1.3, 0.05).unwrap();
         let all = items(&b.rocket, &layout, UnitSystem::default());
         assert_eq!(all.len(), plain_items + 4 + 3, "a plug and a cap at each end, the rods and a bolt at each end");
-        let ids: Vec<PartId> = bowshock_parts::require::bay_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
+        let ids: Vec<PartId> = bowshock_parts::require::closure_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
         let (plug, cap) = (all.iter().find(|i| i.id == ids[0]).unwrap(), all.iter().find(|i| i.id == ids[1]).unwrap());
         assert!(cap.bounds.height > plug.bounds.height, "the cap is the outer diameter, the plug the bore");
         assert!(plug.name.ends_with("Fore plug") && plug.kind.ends_with("bulkhead"), "{} / {}", plug.name, plug.kind);
@@ -1152,8 +1154,8 @@ mod tests {
         let bore = b.rocket.resolved(coupler).unwrap().inner_diameter;
         assert!(b.rocket.set_bay(coupler, bowshock_model::Bay::default_for(bore)));
         let rods = bay_fitting_id(coupler, BayFitting::Rods);
-        let (fore, aft) = (bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Fore)), bay_fitting_id(coupler, BayFitting::Hardware(BaySide::Aft)));
-        let discs: Vec<PartId> = bowshock_parts::require::bay_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
+        let (fore, aft) = (bay_fitting_id(coupler, BayFitting::Hardware(Face::Fore)), bay_fitting_id(coupler, BayFitting::Hardware(Face::Aft)));
+        let discs: Vec<PartId> = bowshock_parts::require::closure_discs(&b.rocket, coupler).iter().map(|d| d.0).collect();
         let mut p = profile(&b);
         for id in [coupler, rods, fore, aft].into_iter().chain(discs.iter().copied()) {
             p.info.insert(id, info(&bowshock_parts::require::fitting_label(&b.rocket, id)));

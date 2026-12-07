@@ -572,6 +572,7 @@ pub fn screen_bounds(camera: &Camera, size: Size, z0: f64, kind: &PartKind) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::{Bulkhead, Hole};
     use bowshock_model::NoseShape;
     use std::f32::consts::FRAC_PI_2;
 
@@ -761,7 +762,7 @@ mod tests {
         let tube = r.parts()[1].id;
         let kind = bowshock_model::InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.002, length: 0.2, motor_mount: true, overhang: 0.0 };
         let mount = r.attach_internal(tube, 0.1, kind).unwrap();
-        let other = r.attach_internal(tube, 0.35, bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        let other = r.attach_internal(tube, 0.35, bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.01).with_hole(Hole::Solid))).unwrap();
         // The mount stands at stations 0.3 to 0.5, 0.02 either side of the axis.
         let on = cam.project(Vec3::new(0.0, 0.01, 0.4), SIZE);
         // Solid: the shell hides it, so the press is on the tube (what the old picking did everywhere).
@@ -845,8 +846,8 @@ mod tests {
         // Looking up the tube from aft, as a focused ring or bulkhead is shown: a ring with a Ø 40 mm hole at station 0.6, and a
         // bulkhead fore of it at 0.3.
         (cam.yaw, cam.pitch) = (0.0, -FRAC_PI_2);
-        let ring = r.attach_internal(tube, 0.4, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: Some(0.04), thickness: 0.006 }).unwrap();
-        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        let ring = r.attach_internal(tube, 0.4, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Custom(0.04)))).unwrap();
+        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.01).with_hole(Hole::Solid))).unwrap();
         let at = |x: f32| cam.project(Vec3::new(x, 0.0, 0.5), SIZE);
         assert_eq!(pick_inside(&r, &cam, at(0.03), SIZE, Inside::All), Some(Pick::Internal(ring)));
         // Through the ring's hole: the bulkhead beyond it.
@@ -859,7 +860,7 @@ mod tests {
         let (mut r, cam) = (rocket(), side());
         let tube = r.parts()[1].id;
         // The tube starts at station 0.2: a bulkhead at 0.3 to 0.31 with a 30 mm charge on its aft face (0.31 to 0.34).
-        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead { diameter: None, thickness: 0.01 }).unwrap();
+        let bulkhead = r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.01).with_hole(Hole::Solid))).unwrap();
         let charge = r.attach_internal(tube, 0.11, InternalKind::EjectionCharge { setup: ChargeSetup::default() }).unwrap();
         let at = |z: f32, y: f32| cam.project(Vec3::new(0.0, y, z), SIZE);
         assert_eq!(pick_inside(&r, &cam, at(0.325, 0.0), SIZE, Inside::All), Some(Pick::Internal(charge)));

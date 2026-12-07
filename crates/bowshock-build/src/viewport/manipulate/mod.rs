@@ -155,7 +155,7 @@ pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>>
     }
     match edit {
         Edit::Begin(id, _) => {
-            let name = ctx.doc.rocket().kind_of(id).map(|p| p.name()).unwrap_or_default();
+            let name = ctx.doc.rocket().part_label(id).unwrap_or_default();
             ctx.doc.begin_drag(&format!("Resize {}", name.to_lowercase()));
         }
         Edit::Dim(id, dim, value) => {
@@ -189,7 +189,7 @@ pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>>
             ctx.doc.edit("Remove vertex", |r| r.remove_vertex(id, i));
         }
         Edit::Carry(id) => {
-            let name = ctx.doc.rocket().kind_of(id).map(|p| p.name()).unwrap_or_default();
+            let name = ctx.doc.rocket().part_label(id).unwrap_or_default();
             ctx.doc.begin_drag(&format!("Move {}", name.to_lowercase()));
             ctx.selection = app::Selection::Part(id);
             ctx.drag.lifted = Some(id);

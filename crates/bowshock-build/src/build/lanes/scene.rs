@@ -1,7 +1,7 @@
 //! The lanes' data: the rocket turned into bars in stations (metres from the tip), sub-rows, stage marks and the mass profile.
 //! Pure: no widgets and no pixels (those are `geometry` and `canvas`), so the packing and the numbers are unit-tested.
 
-use bowshock_model::{ConfigId, FragmentKind, InstanceId, InternalKind, PartClass, PartId, PartKind, PartRef, RadialKind, RadialPart, Rocket, Stage, System};
+use bowshock_model::{ConfigId, FragmentKind, InstanceId, InternalKind, PartClass, PartId, PartKind, RadialKind, RadialPart, Rocket, Stage, System};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{find_motor, Phase};
 
@@ -307,7 +307,7 @@ fn container_word(kind: &PartKind) -> &'static str {
 
 /// Whether an internal kind is a flat disc (rings, bulkheads, blocks): two of them at one station are a mistake.
 fn is_disc(kind: &InternalKind) -> bool {
-    matches!(kind, InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. })
+    matches!(kind, InternalKind::Bulkhead(_))
 }
 
 /// Whether an internal kind has a length to drag.
@@ -497,7 +497,7 @@ impl Scene {
                 (Some(n), _) => n.clone(),
                 (None, InternalKind::Parachute { .. }) => "Chute".to_string(),
                 (None, InternalKind::ShockCord { .. }) => "Cord".to_string(),
-                (None, k) => k.name().to_string(),
+                (None, k) => rocket.internal_kind_label(part.id).unwrap_or_else(|| k.name()).to_string(),
             };
             let dim = match part.kind {
                 InternalKind::InnerTube { outer_diameter, .. } => format!("Ø{}", len(outer_diameter)),
@@ -784,7 +784,7 @@ fn system_name(system: System) -> &'static str {
 /// What `bar` is, for the hover tip.
 pub fn describe(bar: &Bar, rocket: &Rocket) -> Description {
     let kind = match bar.key {
-        BarKey::Part(id) => rocket.kind_of(id).map_or("", |p: PartRef<'_>| p.kind_name()),
+        BarKey::Part(id) => rocket.part_kind_label(id).unwrap_or(""),
         BarKey::Motor { .. } => "Motor",
     };
     let mut what = vec![system_name(bar.system).to_string()];
@@ -810,6 +810,7 @@ pub(crate) fn remaining_copies(radial: &bowshock_model::RadialPart) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::Bulkhead;
     use bowshock_model::{NoseShape, PartKind};
 
     fn example() -> Rocket {
@@ -882,7 +883,7 @@ mod tests {
         let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
         let _ = nose;
         let ring = |r: &mut Rocket, at: f64| {
-            r.attach_internal(tube, at, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap()
+            r.attach_internal(tube, at, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap()
         };
         let a = ring(&mut rocket, 0.1);
         let b = ring(&mut rocket, 0.3);
@@ -898,7 +899,7 @@ mod tests {
         let mut rocket = Rocket::default();
         rocket.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
         let tube = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let kind = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let kind = InternalKind::Bulkhead(Bulkhead::new(0.006));
         let a = rocket.attach_internal(tube, 0.1, kind.clone()).unwrap();
         let b = rocket.attach_internal(tube, 0.102, kind.clone()).unwrap();
         let c = rocket.attach_internal(tube, 0.3, kind).unwrap();

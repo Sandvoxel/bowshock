@@ -1,25 +1,47 @@
-# E-bay bulkhead: the stepped bulkhead that closes the end of a coupler (an avionics bay's): a plug inside the coupler's end at its
-# bore and a cap against the outside of that end at the coupler's outer diameter, grouped as one assembly.
-#   --example: the example rocket, to which the script adds a Tube coupler first; the bin's E-bay bulkhead tile is then available.
-#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/ebay-bulkhead.drive /tmp/ebay
+# Bulkhead / ring: the one disc tile (a bulkhead, a centering ring where a tube passes through it, and the stepped closure of a coupler's
+# end) and the Disc section of its inspector: Hole, Stepped (with the cap's thickness), Hardware and its face.
+#   --example: the example rocket, which has centering rings at the ends of its motor mount; the script adds a Tube coupler later.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/ebay-bulkhead.drive /tmp/bulkhead
 viewport 1280x800
 click "2D"
-# No coupler yet: the tile is dimmed (hover tip: "Needs a coupler: drop it on a coupler end").
+# One tile for all of it; the bin's search finds it as "centering ring", "bulkhead" or "e-bay" too.
 click rail "Internal"
-move tile "E-bay bulkhead"
-screenshot 0-no-coupler.png
-# Add a coupler (it is selected), then click the tile: the plug and cap go on its free end (in the example the coupler's fore end is
-# in the nose cone, which holds nothing, so only its aft end takes one; a second click finds no free end).
+move tile "Bulkhead / ring"
+screenshot 0-tile.png
+# A click with the body tube selected puts a disc at its fore end: nothing passes through it, so it is a solid disc, called Bulkhead.
+click lane "Body tube"
+click tile "Bulkhead / ring"
+screenshot 1-solid-disc.png
+click section "Disc"
+screenshot 2-solid-disc-section.png
+# The same part with an eyebolt on its aft face: on the axis of a solid disc.
+click "Eyebolt"
+screenshot 3-solid-disc-eyebolt.png
+# A centering ring of the example (a tube passes through it): the Disc section says Ring, the hole follows the mount tube; with an
+# eyebolt the bolt stands off the axis, in the middle of the ring's width.
+# (The accordion remembers the open Disc section for the kind of part.)
+click lane "Centering ring"
+screenshot 4-ring-section.png
+click "Eyebolt"
+screenshot 5-ring-eyebolt.png
+click #shell-view
+click "X-ray"
+screenshot 6-ring-eyebolt-xray.png
+click #shell-view
+click "Solid"
+# A coupler, then the tile with it selected: the disc goes flush inside the coupler's free end and steps against it (the example's
+# coupler starts in the nose cone, which holds nothing, so the aft end takes it): a cap at the coupler's outer diameter, set by Stepped.
 click rail "Airframe"
 click tile "Tube coupler"
 click rail "Internal"
-screenshot 1-coupler.png
-click tile "E-bay bulkhead"
-screenshot 2-aft-end.png
-click tile "E-bay bulkhead"
-screenshot 3-no-free-end.png
-# The assembly in the lanes, and the inside view.
-click lane "E-bay bulkhead plug"
+click tile "Bulkhead / ring"
+screenshot 7-coupler-end.png
+screenshot 8-stepped-at-coupler-end-section.png
+# Stepped Off drops the cap; On forces it (Auto, the default, steps at a coupler end).
+click "Off"
+screenshot 9-stepped-off.png
+click "On"
+screenshot 10-stepped-on.png
 click #shell-view
 click "X-ray"
-screenshot 4-xray.png
+screenshot 11-stepped-xray.png

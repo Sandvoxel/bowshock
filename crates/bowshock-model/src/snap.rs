@@ -70,7 +70,7 @@ impl Rocket {
         let Some(part) = self.kind_of(id) else {
             return Vec::new();
         };
-        let name_of = |p: PartId| self.kind_of(p).map(|p| p.name()).unwrap_or_default().to_lowercase();
+        let name_of = |p: PartId| self.part_label(p).unwrap_or_default().to_lowercase();
         let reference = self.reference_diameter().unwrap_or(0.0);
         match (dim, part) {
             (Dim::Length | Dim::ForeLength, PartRef::Axial(p)) => {
@@ -165,7 +165,7 @@ impl Rocket {
                 }
                 for o in self.internals_of(p.parent).filter(|o| o.id != id) {
                     if let Some(r) = self.resolved(o.id) {
-                        if matches!(o.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead { .. }) {
+                        if matches!(o.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead(_)) {
                             out.add(r.outer_diameter, format!("Ø{} · {}", mm(r.outer_diameter), name_of(o.id)), Some(o.id), 2);
                         }
                     }
@@ -321,7 +321,7 @@ impl Rocket {
             let Some((a, b)) = self.part_span(other) else {
                 continue;
             };
-            let name = self.kind_of(other).map(|p| p.name()).unwrap_or_default().to_lowercase();
+            let name = self.part_label(other).unwrap_or_default().to_lowercase();
             f(a, format!("flush with {name} fore"), Some(other));
             f(b, format!("flush with {name} aft"), Some(other));
         }
@@ -331,6 +331,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::Bulkhead;
     use crate::geometry::NoseShape;
 
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
@@ -355,7 +356,7 @@ mod tests {
     #[test]
     fn length_targets_include_stock_and_flush_faces() {
         let (mut r, booster, _, _) = rocket();
-        r.attach_internal(booster, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        r.attach_internal(booster, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         let t = r.snap_targets(booster, Dim::Length);
         // The ring's aft face is 0.106 into the tube.
         assert!(t.iter().any(|t| (t.value - 0.106).abs() < 1e-9 && t.priority == 1));
@@ -381,7 +382,7 @@ mod tests {
         assert!(flush(Dim::Length).iter().any(|(v, _)| (v - 0.35).abs() < 1e-9));
         assert!(flush(Dim::ForeLength).iter().any(|(v, _)| (v - 0.25).abs() < 1e-9));
         // A ring is not a mount: no priority-0 targets.
-        let ring = r.attach_internal(booster, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(booster, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         assert!(r.snap_targets(ring, Dim::Position).iter().all(|t| t.priority > 0));
     }
 

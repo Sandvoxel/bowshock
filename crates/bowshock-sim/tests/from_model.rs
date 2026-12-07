@@ -1,10 +1,7 @@
 //! The model -> simulation bridge: a realistic single-stage rocket (H128W on a 3" airframe) and a two-stage one, built through
 //! the `bowshock-model` API.
 
-use bowshock_model::{
-    Ballast, DeployEvent, Deployment, EventKind as ModelEvent, InternalKind, MassRole, MotorRef, NoseShape, PartId, PartKind, RadialKind, Rocket, StageEvent,
-    StageTrigger,
-};
+use bowshock_model::{Ballast, Bulkhead, DeployEvent, Deployment, EventKind as ModelEvent, InternalKind, MassRole, MotorRef, NoseShape, PartId, PartKind, RadialKind, Rocket, StageEvent, StageTrigger};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{balance, recovery, sim_input, vehicle, warnings, BridgeError, Level, Phase};
 use bowshock_sim::{simulate, BodyKind, Deploy, EventKind, Launch, NoseShape as SimNose, Protuberance, Timing, Trigger};
@@ -37,7 +34,7 @@ fn single_stage() -> (Rocket, PartId) {
     let upper = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: BODY }).unwrap();
     let lower = r.insert(2, PartKind::BodyTube { length: 0.3, diameter: BODY }).unwrap();
     let motor_mount = r.attach_internal(lower, 0.05, mount(0.041, 0.25)).unwrap();
-    let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+    let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
     r.attach_internal(lower, 0.05, ring.clone()).unwrap();
     r.attach_internal(lower, 0.294, ring).unwrap();
     r.attach_internal(upper, 0.12, parachute(0.9144, DeployEvent::Apogee, 1.0)).unwrap();

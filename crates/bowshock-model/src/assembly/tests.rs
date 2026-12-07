@@ -1,3 +1,4 @@
+use crate::bulkhead::{Bulkhead, Hole};
 use std::collections::BTreeSet;
 
 use super::*;
@@ -35,7 +36,7 @@ fn altimeter(diameter: Option<f64>) -> InternalKind {
 }
 
 fn ring(outer: Option<f64>) -> InternalKind {
-    InternalKind::CenteringRing { outer_diameter: outer, inner_diameter: None, thickness: 0.006 }
+    InternalKind::Bulkhead(Bulkhead { outer_diameter: outer, ..Bulkhead::new(0.006) })
 }
 
 /// Everything a test needs to find again.
@@ -62,7 +63,7 @@ fn rig() -> Rig {
     let bay = r.insert(2, tube(0.3, D)).unwrap();
     let booster = r.insert(3, tube(0.6, D)).unwrap();
     let bore = r.inner_diameter_at(bay, 0.1).unwrap();
-    let bulkhead = r.attach_internal(bay, 0.0, InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap();
+    let bulkhead = r.attach_internal(bay, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
     let avionics = r.attach_internal(bay, 0.05, altimeter(None)).unwrap();
     let wall_ring = r.attach_internal(bay, 0.2, ring(Some(bore))).unwrap();
     let chute = r
@@ -252,7 +253,7 @@ fn updating_an_assembly_changes_every_instance_and_nothing_else() {
     let mut editor = def.to_rocket();
     let tube_id = editor.parts()[0].id;
     assert!(editor.set_dim(tube_id, Dim::Length, 0.4).is_some());
-    let removed_local = editor.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead { .. })).unwrap().id;
+    let removed_local = editor.internals().iter().find(|p| matches!(p.kind, InternalKind::Bulkhead(b) if b.hole == Hole::Solid)).unwrap().id;
     editor.remove_internal(removed_local).unwrap();
     let added_local = editor.attach_internal(tube_id, 0.3, altimeter(None)).unwrap();
     assert!(added_local >= def.fragment.next_id(), "the editor never reuses a local id");
@@ -271,7 +272,7 @@ fn updating_an_assembly_changes_every_instance_and_nothing_else() {
         let tube = members.iter().copied().find(|&m| r.part(m).is_some()).unwrap();
         assert_eq!(r.part(tube).unwrap().kind.length(), 0.4);
         assert_eq!(r.internals_of(tube).count(), 4, "one bulkhead gone, one altimeter new");
-        assert!(!r.internals_of(tube).any(|p| matches!(p.kind, InternalKind::Bulkhead { .. })));
+        assert!(!r.internals_of(tube).any(|p| matches!(p.kind, InternalKind::Bulkhead(b) if b.hole == Hole::Solid)));
         // Surviving members keep their ids; the removed one is gone; the new one has a new id.
         let update = report.iter().find(|u| u.instance == i).unwrap();
         assert_eq!(update.removed.len(), 1);
@@ -345,13 +346,13 @@ fn an_internal_assembly_follows_the_walls_of_a_wider_tube_and_reports_what_does_
     let members = rig.r.members(placed.instance);
     assert_eq!(members.len(), 4);
     let by_kind = |f: &dyn Fn(&InternalKind) -> bool| members.iter().copied().find(|&m| rig.r.internal(m).is_some_and(|p| f(&p.kind))).unwrap();
-    let ring_id = by_kind(&|k| matches!(k, InternalKind::CenteringRing { .. }));
+    let ring_id = by_kind(&|k| matches!(k, InternalKind::Bulkhead(b) if b.hole == Hole::Auto));
     let chute_id = by_kind(&|k| matches!(k, InternalKind::Parachute { .. }));
-    let bulkhead_id = by_kind(&|k| matches!(k, InternalKind::Bulkhead { .. }));
+    let bulkhead_id = by_kind(&|k| matches!(k, InternalKind::Bulkhead(b) if b.hole == Hole::Solid));
     let avionics_id = by_kind(&|k| matches!(k, InternalKind::MassComponent { .. }));
     // The ring touched the old wall: it was resized to the new bore. The auto bulkhead resolves to it by itself.
     assert_eq!(placed.fit, Fit { resized: vec![ring_id], unfit: vec![] });
-    let InternalKind::CenteringRing { outer_diameter: Some(d), .. } = rig.r.internal(ring_id).unwrap().kind else {
+    let InternalKind::Bulkhead(Bulkhead { outer_diameter: Some(d), .. }) = rig.r.internal(ring_id).unwrap().kind else {
         panic!("ring lost its diameter");
     };
     assert!((d - bore).abs() < 1e-12, "{d} vs {bore}");

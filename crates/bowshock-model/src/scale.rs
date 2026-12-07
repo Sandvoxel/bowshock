@@ -4,7 +4,8 @@
 
 use std::collections::HashSet;
 
-use crate::bay::{Bay, BayEnd, Closure, Rods};
+use crate::bay::{Bay, BayEnd, Rods};
+use crate::bulkhead::{Bulkhead, Hole};
 use crate::config::Ballast;
 use crate::expr::{dim_kind, Kind};
 use crate::geometry::{FinTab, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder};
@@ -137,12 +138,15 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
             motor_mount: *motor_mount,
             overhang: overhang * f,
         },
-        InternalKind::CenteringRing { outer_diameter, inner_diameter, thickness } => InternalKind::CenteringRing {
-            outer_diameter: scale_opt(*outer_diameter, f),
-            inner_diameter: scale_opt(*inner_diameter, f),
-            thickness: thickness * f,
-        },
-        InternalKind::Bulkhead { diameter, thickness } => InternalKind::Bulkhead { diameter: scale_opt(*diameter, f), thickness: thickness * f },
+        InternalKind::Bulkhead(b) => InternalKind::Bulkhead(Bulkhead {
+            outer_diameter: scale_opt(b.outer_diameter, f),
+            hole: match b.hole {
+                Hole::Custom(d) => Hole::Custom(d * f),
+                other => other,
+            },
+            disc: b.disc.scaled(f),
+            face: b.face,
+        }),
         InternalKind::Coupler { outer_diameter, thickness, length, bay } => InternalKind::Coupler {
             outer_diameter: scale_opt(*outer_diameter, f),
             thickness: thickness * f,
@@ -173,14 +177,7 @@ fn internal_kind(k: &InternalKind, pass: Pass) -> InternalKind {
 
 /// A bay with its closure thicknesses and rod diameter scaled by `f`.
 fn scale_bay(bay: &Bay, f: f64) -> Bay {
-    let end = |e: BayEnd| BayEnd {
-        closure: match e.closure {
-            Closure::Open => Closure::Open,
-            Closure::Flat { thickness } => Closure::Flat { thickness: thickness * f },
-            Closure::Stepped { plug, cap } => Closure::Stepped { plug: plug * f, cap: cap * f },
-        },
-        hardware: e.hardware,
-    };
+    let end = |e: BayEnd| BayEnd { closed: e.closed, disc: e.disc.scaled(f) };
     Bay { fore: end(bay.fore), aft: end(bay.aft), rods: bay.rods.map(|r| Rods { diameter: r.diameter * f, ..r }), bulkhead_material: bay.bulkhead_material }
 }
 

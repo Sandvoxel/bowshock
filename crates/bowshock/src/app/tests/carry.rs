@@ -1,3 +1,4 @@
+use bowshock_model::{Bulkhead, Hole};
 use super::*;
 use bowshock_build::build::BuildCtx;
 
@@ -94,7 +95,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
     use bowshock_app_core::render::scene::InsideView;
     let (mut app, [_, tube, _]) = app();
     let (before, was) = (app.ctx.doc.rocket().clone(), committed(&app));
-    let ring = bowshock_model::InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+    let ring = bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006));
     let mount = bowshock_model::InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.002, length: 0.15, motor_mount: true, overhang: 0.0 };
     let target = |offset| bowshock_build::drag::InternalTarget { parent: tube, offset };
     assert_eq!(app.viewport.inside(), InsideView::Solid);
@@ -124,7 +125,7 @@ fn an_internal_part_dragged_from_the_bin_over_the_viewport_opens_the_airframe_an
         &mut BuildCtx::new(&mut app.ctx, &mut app.drag),
         Some(0),
         "Bulkhead",
-        bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 },
+        bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid)),
     );
     app.after_update();
     vp(&mut app, Vp::InternalTarget(Some(target(0.1))));
@@ -324,7 +325,7 @@ fn a_picked_up_tube_is_ghosted_with_its_fins_and_internals_where_a_drop_would_pu
     let (mut app, [_, tube, _]) = app();
     let fins = finned(&mut app, tube, 0.1);
     let bulkhead =
-        app.ctx.doc.edit("Bulkhead", |r| r.attach_internal(tube, 0.05, bowshock_model::InternalKind::Bulkhead { diameter: None, thickness: 0.006 }).unwrap());
+        app.ctx.doc.edit("Bulkhead", |r| r.attach_internal(tube, 0.05, bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap());
     app.after_update();
     let before = app.ctx.doc.rocket().clone();
     let fin_vertices = app.viewport.mesh().vertices.iter().filter(|v| v.layer == LAYER_RADIAL).count();

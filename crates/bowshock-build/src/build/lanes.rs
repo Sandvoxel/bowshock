@@ -37,7 +37,6 @@ use iced::widget::{canvas as canvas_widget, container, stack};
 use iced::{keyboard, Element, Fill, Point, Size, Task, Widget};
 
 use super::rail;
-use crate::build::parts_bin::items;
 use crate::drag;
 use crate::viewport;
 use crate::viewport::pick::{Pick, SurfaceTarget};
@@ -409,11 +408,7 @@ fn carry_at(ctx: &mut BuildCtx<'_>, start: f64) {
             d.target = target;
         }
     } else if let Some(d) = &ctx.drag.internal {
-        let landing = if d.name == items::EBAY_NAME {
-            items::ebay_landing(rocket, d.kind.extent(), start + d.kind.extent() / 2.0)
-        } else {
-            edit::internal_landing(rocket, &d.kind, start)
-        };
+        let landing = edit::internal_landing(rocket, &d.kind, start);
         let target = landing.map(|(parent, offset)| drag::InternalTarget { parent, offset });
         if let Some(d) = ctx.drag.internal.as_mut() {
             d.target = target;

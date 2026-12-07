@@ -247,7 +247,7 @@ fn muted<'a>(words: impl Into<String>) -> Element<'a, Message> {
 
 /// The name of part `id`.
 pub(super) fn name(rocket: &Rocket, id: PartId) -> String {
-    rocket.kind_of(id).map_or_else(|| "?".to_string(), |p| p.name())
+    rocket.part_label(id).unwrap_or_else(|| "?".to_string())
 }
 
 /// A joint as the parts either side of it name it: `Nose cone | Body tube`.

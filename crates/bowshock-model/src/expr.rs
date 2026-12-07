@@ -67,6 +67,7 @@ pub fn dim_key(dim: Dim) -> String {
         Dim::TipChord => "tip_chord".into(),
         Dim::Sweep => "sweep".into(),
         Dim::Thickness => "thickness".into(),
+        Dim::Cap => "cap".into(),
         Dim::Cant => "cant".into(),
         Dim::Angle => "angle".into(),
         Dim::Gap => "gap".into(),
@@ -109,6 +110,7 @@ pub fn dim_from_key(key: &str) -> Option<Dim> {
         "tip_chord" => Dim::TipChord,
         "sweep" => Dim::Sweep,
         "thickness" => Dim::Thickness,
+        "cap" => Dim::Cap,
         "cant" => Dim::Cant,
         "angle" => Dim::Angle,
         "gap" => Dim::Gap,
@@ -715,7 +717,7 @@ impl Rocket {
 
     /// The name a formula remembers for `part`, else its name in the document, else `None`.
     pub fn formula_name(&self, formula: &Formula, part: PartId) -> Option<String> {
-        self.kind_of(part).map(|p| p.name()).or_else(|| formula.names.get(&part).cloned())
+        self.part_label(part).or_else(|| formula.names.get(&part).cloned())
     }
 
     /// Whether `from` depends on `to`, directly or through other formulas (a field depends on itself).
@@ -834,7 +836,7 @@ impl Rocket {
         }
         for i in 0..self.formulas.len() {
             for r in self.formulas[i].expr.refs() {
-                if let Some(name) = self.kind_of(r.part).map(|p| p.name()) {
+                if let Some(name) = self.part_label(r.part) {
                     if self.formulas[i].names.get(&r.part) != Some(&name) {
                         self.formulas[i].names.insert(r.part, name);
                     }

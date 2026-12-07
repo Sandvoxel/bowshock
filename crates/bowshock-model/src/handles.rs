@@ -2,6 +2,7 @@
 //! with [`Rocket::set_dim`] (limited, with the reason when it stops), and listed per part as [`HandleSpec`]s for the
 //! viewport's handles (design kit, DirectEdit). All values SI: metres and radians.
 
+use crate::bulkhead::{Hole, Stepped};
 use crate::geometry::{Anchor, NoseShape, PartKind, RadialKind, Shoulder};
 use crate::internal::{InternalKind, PartRef};
 use crate::{PartId, Rocket};
@@ -36,6 +37,8 @@ pub enum Dim {
     Sweep,
     /// Plate, ring, bulkhead or engine-block thickness.
     Thickness,
+    /// Thickness of the cap of a stepped bulkhead.
+    Cap,
     /// Fin cant angle.
     Cant,
     /// Angle of the first copy around the axis.
@@ -68,9 +71,9 @@ pub enum Dim {
     BayReachFore,
     /// How far a bay coupler reaches out of the back of its band (the length follows; the fore end stays).
     BayReachAft,
-    /// Thickness of a bay's fore closure: the plug of a stepped end, the disc of a flat one.
+    /// Thickness of the disc of a bay's fore end (the plug, where the end is stepped).
     BayForeThickness,
-    /// Thickness of a bay's aft closure: the plug of a stepped end, the disc of a flat one.
+    /// Thickness of the disc of a bay's aft end (the plug, where the end is stepped).
     BayAftThickness,
     /// Thickness of the cap of a bay's stepped fore end.
     BayForeCap,
@@ -101,6 +104,7 @@ impl Dim {
             Dim::TipChord => "TIP CHORD".into(),
             Dim::Sweep => "SWEEP".into(),
             Dim::Thickness => "THICKNESS".into(),
+            Dim::Cap => "CAP THICKNESS".into(),
             Dim::Cant => "CANT".into(),
             Dim::Angle => "ANGLE".into(),
             Dim::Gap => "GAP".into(),
@@ -312,10 +316,14 @@ impl Rocket {
                     spec(Dim::Position, true, Inside),
                     spec(Dim::Wall, false, Inside),
                 ],
-                InternalKind::CenteringRing { .. } => {
-                    vec![spec(Dim::Position, true, Inside), spec(Dim::Thickness, true, Inside), spec(Dim::InnerDiameter, false, Inside)]
+                InternalKind::Bulkhead(_) => {
+                    let mut v = vec![spec(Dim::Position, true, Inside), spec(Dim::Thickness, true, Inside)];
+                    // The hole of a ring is dragged, never a solid disc's.
+                    if self.is_ring(id) {
+                        v.push(spec(Dim::InnerDiameter, false, Inside));
+                    }
+                    v
                 }
-                InternalKind::Bulkhead { .. } => vec![spec(Dim::Position, true, Inside), spec(Dim::Thickness, true, Inside)],
                 InternalKind::Parachute { .. } | InternalKind::ShockCord { .. } => {
                     vec![spec(Dim::Position, true, Inside), spec(Dim::PackedLength, false, Inside)]
                 }
@@ -388,10 +396,11 @@ impl Rocket {
                         Dim::Length | Dim::ForeLength,
                         InternalKind::InnerTube { length, .. } | InternalKind::Coupler { length, .. } | InternalKind::MassComponent { length, .. },
                     ) => Some(*length),
-                    (Dim::Diameter, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead { .. }) => Some(res.outer_diameter),
+                    (Dim::Diameter, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead(_)) => Some(res.outer_diameter),
                     (Dim::Wall, InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. }) => Some(*thickness),
-                    (Dim::Thickness, InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. }) => Some(*thickness),
-                    (Dim::InnerDiameter, InternalKind::CenteringRing { .. }) => Some(res.inner_diameter),
+                    (Dim::Thickness, InternalKind::Bulkhead(b)) => Some(b.disc.thickness),
+                    (Dim::Cap, InternalKind::Bulkhead(b)) if b.disc.stepped != Stepped::Off => Some(b.disc.cap),
+                    (Dim::InnerDiameter, InternalKind::Bulkhead(_)) => Some(res.inner_diameter),
                     (Dim::Overhang, InternalKind::InnerTube { overhang, .. }) => Some(*overhang),
                     (Dim::PackedLength, InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. }) => Some(*packed_length),
                     (Dim::InnerDiameter, InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. }) => {
@@ -463,6 +472,7 @@ impl Rocket {
                     Dim::ForeLength => (0.0005, p.offset + p.kind.extent(), "MINIMUM", "TUBE FORE"),
                     Dim::Length if spans => (0.0005, room, "MINIMUM", "MAXIMUM LENGTH"),
                     Dim::Length | Dim::PackedLength | Dim::Thickness => (0.0005, room, "MINIMUM", "TUBE END"),
+                    Dim::Cap => (0.0, 0.05, "NO CAP", "MAXIMUM THICKNESS"),
                     Dim::Diameter => {
                         let wall = match p.kind {
                             InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. } => thickness,
@@ -600,10 +610,11 @@ impl Rocket {
                         ) => *length = v,
                         (InternalKind::InnerTube { outer_diameter, .. }, Dim::Diameter) => *outer_diameter = v,
                         (InternalKind::Coupler { outer_diameter, .. }, Dim::Diameter) => *outer_diameter = Some(v),
-                        (InternalKind::Bulkhead { diameter, .. }, Dim::Diameter) => *diameter = Some(v),
+                        (InternalKind::Bulkhead(b), Dim::Diameter) => b.outer_diameter = Some(v),
                         (InternalKind::InnerTube { thickness, .. } | InternalKind::Coupler { thickness, .. }, Dim::Wall) => *thickness = v,
-                        (InternalKind::CenteringRing { thickness, .. } | InternalKind::Bulkhead { thickness, .. }, Dim::Thickness) => *thickness = v,
-                        (InternalKind::CenteringRing { inner_diameter, .. }, Dim::InnerDiameter) => *inner_diameter = Some(v),
+                        (InternalKind::Bulkhead(b), Dim::Thickness) => b.disc.thickness = v,
+                        (InternalKind::Bulkhead(b), Dim::Cap) => b.disc.cap = v,
+                        (InternalKind::Bulkhead(b), Dim::InnerDiameter) => b.hole = if v > 0.0 { Hole::Custom(v) } else { Hole::Solid },
                         (InternalKind::InnerTube { overhang, .. }, Dim::Overhang) => *overhang = v,
                         (InternalKind::Parachute { packed_length, .. } | InternalKind::ShockCord { packed_length, .. }, Dim::PackedLength) => {
                             *packed_length = v
@@ -940,6 +951,7 @@ impl Rocket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bulkhead::Bulkhead;
     use crate::geometry::NoseShape;
 
     fn rocket() -> (Rocket, PartId, PartId, PartId) {
@@ -983,7 +995,7 @@ mod tests {
         let (mut r, nose, _, tail) = rocket();
         let fin = RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.07, sweep: 0.06, thickness: 0.003 };
         let fins = r.attach_radial(tail, 0.3 - 0.12, 0.0, 3, fin).unwrap();
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         let ring = r.attach_internal(tail, 0.02, ring).unwrap();
         (r, tail, fins, ring, nose)
     }
@@ -1062,7 +1074,7 @@ mod tests {
         assert!((r.dim(fin, Dim::Cant).unwrap() + 15.0_f64.to_radians()).abs() < 1e-12);
         // A few degrees of cant is a plain edit, in either direction.
         assert_eq!(r.set_dim(fin, Dim::Cant, 3.0_f64.to_radians()).unwrap().limited, None);
-        let ring = r.attach_internal(tube, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         r.set_dim(ring, Dim::InnerDiameter, 0.03).unwrap();
         assert!((r.dim(ring, Dim::InnerDiameter).unwrap() - 0.03).abs() < 1e-12);
         let e = r.set_dim(ring, Dim::Position, 9.0).unwrap();

@@ -1,7 +1,7 @@
 //! Open pods flown as tube fins (Ribner 1947; Niskanen 2009 section 3.1.1): the model
 //! -> simulation classification and the numbers against a hand calculation of the tube fin formulas.
 
-use bowshock_model::{InternalKind, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket};
+use bowshock_model::{Bulkhead, Hole, InternalKind, NoseShape, Part, PartId, PartKind, PodBody, RadialKind, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{balance, vehicle, warnings, Phase};
 use bowshock_sim::{Aero, Vehicle};
@@ -78,7 +78,7 @@ fn a_pod_with_a_nose_a_bulkhead_or_a_transition_is_a_body() {
     let (mut r, pod) = with_tubes(2);
     assert_eq!(fly(&r).tube_fins.len(), 1);
     let part = r.radial(pod).unwrap().kind.pod_body().unwrap().parts()[0].id;
-    r.attach_internal(part, 0.0, InternalKind::Bulkhead { diameter: None, thickness: 0.003 }).unwrap();
+    r.attach_internal(part, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Solid))).unwrap();
     let v = fly(&r);
     assert!(v.tube_fins.is_empty() && v.body.len() > fly(&core().0).body.len());
     nosed = PodBody::default();

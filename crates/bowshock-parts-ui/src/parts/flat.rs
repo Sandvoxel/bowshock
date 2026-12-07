@@ -1,18 +1,18 @@
-//! The flat parts of a design (centering rings, bulkheads, the closures of avionics bays, fins): their bounding boxes for sheet
+//! The flat parts of a design (centering rings, bulkheads and their caps, the closures of avionics bays, fins): their bounding boxes for sheet
 //! layouts and their outlines for DXF export. Both come in the order the parts appear in the rocket, one entry per piece to cut.
 
 use std::f64::consts::TAU;
 
-use bowshock_model::{hardware_wire, BayPiece, BayPieceKind, InternalKind, PartId, Rocket};
+use bowshock_model::{hardware_wire, InternalKind, PartId, PieceKind, Rocket};
 use bowshock_parts::dxf::Shape;
 use bowshock_parts::plan::Flats;
-use bowshock_parts::require::bay_discs;
+use bowshock_parts::require::closure_discs;
 
 /// Segments of a circle drawn as a polygon.
 const SEGMENTS: usize = 96;
 
 /// One flat piece: its bounding box (m) and its outline (mm).
-struct Piece {
+struct Flat {
     part: PartId,
     size: (f64, f64),
     shape: Shape,
@@ -30,51 +30,46 @@ fn ring(od: f64, id: f64) -> Shape {
     Shape { outline: vec![outline], circles: if id > 0.0 { vec![((r, r), id / 2.0)] } else { Vec::new() } }
 }
 
-/// The closure discs of bay coupler `id` (see [`bay_discs`]): each a disc with the holes the bay's rods and its end's hardware make
-/// through it. Rod holes stand at their circle and angle (0° to the right, counter-clockwise, y up as in the DXF); a U-bolt's two
-/// holes and an eyebolt's one lie on the vertical through the centre, as the Print templates draw them.
-fn bay_pieces(rocket: &Rocket, id: PartId) -> Vec<Piece> {
-    let Some(size) = rocket.resolved(id) else { return Vec::new() };
-    let pieces = rocket.bay_pieces(id);
-    let wire = hardware_wire(size.inner_diameter);
-    bay_discs(rocket, id)
-        .into_iter()
+/// The flat discs of bay coupler or bulkhead `id`: for a bay its closure discs (see [`closure_discs`]); for a bulkhead the disc itself
+/// and its cap. Each a disc with the holes the bay's rods and the hardware through it make. Rod holes stand at their circle and angle
+/// (0° to the right, counter-clockwise, y up as in the DXF); a U-bolt's two holes and an eyebolt's one lie on the vertical through
+/// the bolt's axis (the centre of a solid disc, the middle of a ring's width), as the Print templates draw them.
+fn disc_pieces(rocket: &Rocket, id: PartId) -> Vec<Flat> {
+    let bay = rocket.bay(id).is_some();
+    let solids = if bay { rocket.bay_pieces(id) } else { rocket.bulkhead_pieces(id) };
+    let Some(base) = solids.iter().find(|p| p.kind == PieceKind::Disc).filter(|p| p.diameter > 0.0) else { return Vec::new() };
+    let wire = hardware_wire(base.diameter);
+    // A bulkhead is its own disc; its cap and a bay's discs are sourced under their closure ids.
+    let own = (!bay).then_some((id, *base));
+    own.into_iter()
+        .chain(closure_discs(rocket, id))
         .map(|(part, disc)| {
             let (od, r) = (disc.diameter * 1000.0, disc.diameter * 500.0);
-            let mut shape = ring(od, 0.0);
+            let mut shape = ring(od, disc.inner * 1000.0);
             let mut hole = |dx: f64, dy: f64, d: f64| shape.circles.push(((r + dx * 1000.0, r + dy * 1000.0), d * 500.0));
-            for rod in pieces.iter().filter(|p| p.kind == BayPieceKind::Rod) {
+            for rod in solids.iter().filter(|p| p.kind == PieceKind::Rod) {
                 hole(rod.axis_offset * rod.angle.cos(), rod.axis_offset * rod.angle.sin(), rod.diameter);
             }
-            let bolts = |p: &&BayPiece| p.side == disc.side && matches!(p.kind, BayPieceKind::UBolt | BayPieceKind::Eyebolt);
-            for bolt in pieces.iter().filter(bolts) {
+            // A bay's disc takes the bolt of its end; a bulkhead's disc takes every bolt through it, its cap the bolt on its face.
+            let through = |p: &&bowshock_model::Piece| matches!(p.kind, PieceKind::UBolt | PieceKind::Eyebolt) && (disc.side.is_none() || p.side == disc.side);
+            for bolt in solids.iter().filter(through) {
                 let half = (bolt.diameter - wire) / 2.0;
-                let ys = if bolt.kind == BayPieceKind::UBolt { [-half, half] } else { [0.0, 0.0] };
-                for &y in &ys[..if bolt.kind == BayPieceKind::UBolt { 2 } else { 1 }] {
-                    hole(0.0, y, wire);
+                let ys = if bolt.kind == PieceKind::UBolt { [-half, half] } else { [0.0, 0.0] };
+                for &y in &ys[..if bolt.kind == PieceKind::UBolt { 2 } else { 1 }] {
+                    hole(bolt.axis_offset, y, wire);
                 }
             }
-            Piece { part, size: (disc.diameter, disc.diameter), shape }
+            Flat { part, size: (disc.diameter, disc.diameter), shape }
         })
         .collect()
 }
 
-fn pieces(rocket: &Rocket) -> Vec<Piece> {
+fn pieces(rocket: &Rocket) -> Vec<Flat> {
     let mut out = Vec::new();
     for part in rocket.internals() {
-        if part.kind.bay().is_some() {
-            out.extend(bay_pieces(rocket, part.id));
-            continue;
+        if part.kind.bay().is_some() || matches!(part.kind, InternalKind::Bulkhead(_)) {
+            out.extend(disc_pieces(rocket, part.id));
         }
-        if !matches!(part.kind, InternalKind::CenteringRing { .. } | InternalKind::Bulkhead { .. }) {
-            continue;
-        }
-        let Some(res) = rocket.resolved(part.id) else { continue };
-        if res.outer_diameter <= 0.0 {
-            continue;
-        }
-        let (od, id) = (res.outer_diameter * 1000.0, res.inner_diameter.max(0.0) * 1000.0);
-        out.push(Piece { part: part.id, size: (res.outer_diameter, res.outer_diameter), shape: ring(od, id) });
     }
     for radial in rocket.radials().iter().filter(|r| r.kind.is_fin()) {
         for i in 0..usize::from(radial.count.max(1)) {
@@ -85,7 +80,7 @@ fn pieces(rocket: &Rocket) -> Vec<Piece> {
                 continue;
             }
             let pts = outline.iter().map(|p| ((p.0 - min.0) * 1000.0, (p.1 - min.1) * 1000.0)).collect();
-            out.push(Piece { part: radial.id, size: (max.0 - min.0, max.1 - min.1), shape: Shape { outline: vec![pts], circles: Vec::new() } });
+            out.push(Flat { part: radial.id, size: (max.0 - min.0, max.1 - min.1), shape: Shape { outline: vec![pts], circles: Vec::new() } });
         }
     }
     out
@@ -136,7 +131,7 @@ mod tests {
         assert!(rocket.set_bay(coupler, Bay::default_for(size.inner_diameter)));
 
         let all = flats(&rocket);
-        let ids: Vec<PartId> = bay_discs(&rocket, coupler).into_iter().map(|d| d.0).collect();
+        let ids: Vec<PartId> = closure_discs(&rocket, coupler).into_iter().map(|d| d.0).collect();
         assert_eq!(ids.len(), 4);
         assert_eq!(all.keys().copied().collect::<std::collections::BTreeSet<_>>(), ids.iter().copied().collect());
         // Plug at the bore, cap at the outer diameter, each pierced by two rods and two U-bolt legs.

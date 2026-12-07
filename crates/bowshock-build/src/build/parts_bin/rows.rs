@@ -155,8 +155,8 @@ pub fn bay_outline() -> Sil {
 pub fn internal_outline(kind: &InternalKind) -> Sil {
     match kind {
         InternalKind::InnerTube { .. } => Sil { fills: vec![unit(&rect(0.0, 0.2, 1.0, 0.8))], lines: vec![unit(&[(0.0, 0.5), (1.0, 0.5)])], dashed: vec![] },
-        InternalKind::CenteringRing { .. } => Sil { fills: vec![unit(&rect(0.4, 0.0, 0.6, 0.3)), unit(&rect(0.4, 0.7, 0.6, 1.0))], ..Sil::default() },
-        InternalKind::Bulkhead { .. } => Sil::fill(unit(&rect(0.42, 0.0, 0.58, 1.0))),
+        // A disc, with the hole a tube makes in it dashed.
+        InternalKind::Bulkhead(_) => Sil { fills: vec![unit(&rect(0.42, 0.0, 0.58, 1.0))], dashed: vec![unit(&rect(0.42, 0.3, 0.58, 0.7))], ..Sil::default() },
         InternalKind::Coupler { .. } => Sil {
             fills: vec![unit(&rect(0.15, 0.3, 0.85, 0.7))],
             lines: vec![],

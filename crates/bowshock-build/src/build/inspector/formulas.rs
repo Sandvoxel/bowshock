@@ -80,7 +80,7 @@ fn commit(ctx: &mut Ctx, target: FieldRef, text: &str, unit: &'static Unit) {
         let message = match error {
             FormulaError::Circular { target, referenced } => format!("Circular: {}{kept}", refs::circular_message(rocket, target, referenced)),
             FormulaError::NoSuchField(r) => {
-                let name = rocket.kind_of(r.part).map(|p| p.name()).unwrap_or_else(|| "That part".to_string());
+                let name = rocket.part_label(r.part).unwrap_or_else(|| "That part".to_string());
                 format!("Broken reference: {name} has no {}.{kept}", refs::dim_name(rocket, r.part, r.dim).to_lowercase())
             }
             other => format!("{other}.{kept}"),

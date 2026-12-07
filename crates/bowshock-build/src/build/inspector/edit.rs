@@ -5,7 +5,7 @@
 //! the handle in the viewport can never disagree. The fields that are not a plain dimension (sweep angle, an auto diameter, the
 //! parachute's numbers, mass overrides) are the [`Field`] variants beside [`Field::Dim`].
 
-use bowshock_model::{DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger};
+use bowshock_model::{Bulkhead, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger};
 
 /// Most a shroud-line count may be.
 const MAX_LINES: f64 = 64.0;
@@ -336,8 +336,7 @@ pub fn set_auto_diameter(r: &mut Rocket, id: PartId, value: Option<f64>) -> bool
     };
     let value = value.map(|v| v.max(MIN_SIZE));
     match &mut kind {
-        InternalKind::CenteringRing { outer_diameter: d, .. }
-        | InternalKind::Bulkhead { diameter: d, .. }
+        InternalKind::Bulkhead(Bulkhead { outer_diameter: d, .. })
         | InternalKind::Coupler { outer_diameter: d, .. }
         | InternalKind::Parachute { packed_diameter: d, .. }
         | InternalKind::MassComponent { diameter: d, .. } => *d = value,
@@ -352,7 +351,7 @@ pub fn reset_inner_diameter(r: &mut Rocket, id: PartId) -> bool {
         return false;
     };
     match &mut kind {
-        InternalKind::CenteringRing { inner_diameter, .. } => *inner_diameter = None,
+        InternalKind::Bulkhead(b) => b.hole = Hole::Auto,
         _ => return false,
     }
     r.set_internal_kind(id, kind)
@@ -624,6 +623,7 @@ pub fn duplicate(r: &mut Rocket, id: PartId) -> Option<PartId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::Bulkhead;
     use bowshock_model::Anchor;
     use bowshock_model::{Deployment, FinPlanform, MaterialId, NoseShape, PartKind, RadialKind};
 
@@ -638,7 +638,7 @@ mod tests {
         let mount = r
             .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.3, motor_mount: true, overhang: 0.0 })
             .unwrap();
-        let ring = r.attach_internal(tube, 0.3, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 }).unwrap();
+        let ring = r.attach_internal(tube, 0.3, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
         let chute = r
             .attach_internal(
                 tube,

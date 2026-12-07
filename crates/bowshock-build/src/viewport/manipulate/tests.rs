@@ -1,3 +1,4 @@
+use bowshock_model::Bulkhead;
 use super::super::handles::{self, Context};
 use super::super::markers::{self, BalanceMarks};
 use super::super::pick::{self, Pick};
@@ -62,7 +63,7 @@ mod edit_tests {
     #[test]
     fn internal_dimensions_show_in_cutaway() {
         let (mut r, tube, _, _) = rocket();
-        let ring = r.attach_internal(tube, 0.1, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.02 }).unwrap();
+        let ring = r.attach_internal(tube, 0.1, InternalKind::Bulkhead(Bulkhead::new(0.02))).unwrap();
         assert!(!dims(&vis(&r, tube, true, InsideView::Solid)).contains(&Dim::Wall));
         assert!(dims(&vis(&r, tube, true, InsideView::Cutaway)).contains(&Dim::Wall));
         // A selected internal part always has its primary handles.
@@ -169,7 +170,7 @@ mod edit_tests {
         // The 0.5 m tube (stations 0.2 to 0.7) with a 0.3 m mount at 0.1 and a ring whose face is 1 mm from the aft-flush place.
         let kind = InternalKind::InnerTube { outer_diameter: 0.06, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 };
         let mount = r.attach_internal(tube, 0.1, kind).unwrap();
-        r.attach_internal(tube, 0.201, InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.002 }).unwrap();
+        r.attach_internal(tube, 0.201, InternalKind::Bulkhead(Bulkhead::new(0.002))).unwrap();
         let o = Overlay {
             rocket: &r,
             camera: side(),

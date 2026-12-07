@@ -2,27 +2,25 @@
 //!
 //! A bay is one part with typed settings. The switch band it sits in stays an ordinary body tube, and every coupler rule
 //! (overhang, joints, recovery, ejection start, vents, snap, scale) keeps working on the coupler. [`Bay::pieces`] is the single
-//! list of the solids the settings make (closure discs, rods, hardware): mass, ejection, rendering, templates and sourcing all read it.
+//! list of the solids the settings make (end discs, rods, hardware): mass, ejection, rendering, templates and sourcing all read it.
 //!
-//! Geometry matches the bay the parts bin has always built: a [`Closure::Stepped`] end is a plug at the coupler's bore inside the
-//! coupler end, flush with it, and a cap at the coupler's outer diameter against the outside of that end; a [`Closure::Flat`] end is
-//! one disc at the coupler's bore, flush inside. The caps stand outside the coupler's span: [`InternalKind::extent`](crate::InternalKind::extent)
-//! stays the coupler's length, and [`Rocket::bay_span`] gives the outer faces.
+//! An end is closed or open, and a closed end carries the [`Disc`] settings a [`Bulkhead`](crate::Bulkhead) has, so both make their
+//! solids by one rule. The disc is flush inside the coupler's end at the coupler's bore; stepped (on by default for a bay), it also
+//! has a cap at the coupler's outer diameter against the outside of that end. The caps stand outside the coupler's span:
+//! [`InternalKind::extent`](crate::InternalKind::extent) stays the coupler's length, and [`Rocket::bay_span`] gives the outer faces.
+//! The hardware stands on the outside of the end; a bay ignores a disc's hole and face.
 
 use std::f64::consts::PI;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bulkhead::{nut_mass, wire_mass, Disc, DiscBuild, Face, Hardware, Housing, Piece, PieceKind, Stepped, NUT_THICKNESS};
 use crate::handles::Dim;
 use crate::internal::InternalKind;
 use crate::material::{MaterialId, MaterialKind};
-use crate::rocket::{Resolved, Rocket};
+use crate::rocket::Rocket;
 use crate::PartId;
 
-/// Thickness of the plug of a new stepped end, metres (a quarter inch).
-pub const DEFAULT_PLUG: f64 = 0.00635;
-/// Thickness of the cap of a new stepped end, metres (an eighth of an inch).
-pub const DEFAULT_CAP: f64 = 0.0032;
 /// The smallest bore, metres, whose default bay carries two 1/4-20 rods; a narrower bore gets one #8 rod.
 pub const TWO_ROD_BORE: f64 = 0.054;
 /// Diameter of a default rod in a bore of [`TWO_ROD_BORE`] or more: 1/4-20 all-thread, metres.
@@ -33,83 +31,8 @@ pub const ROD_NUMBER_8: f64 = 0.0042;
 pub const MAX_RODS: u8 = 8;
 /// Rods stand on a circle of this fraction of the bore radius.
 const ROD_CIRCLE: f64 = 0.6;
-/// A nut is as thick as this many rod diameters; its flats are [`NUT_FLATS`] diameters across.
-const NUT_THICKNESS: f64 = 0.8;
-const NUT_FLATS: f64 = 1.8;
-/// Hardware wire is this fraction of the bore, limited to [`WIRE_MIN`]..[`WIRE_MAX`] metres.
-const WIRE_FRACTION: f64 = 0.08;
-const WIRE_MIN: f64 = 0.003;
-const WIRE_MAX: f64 = 0.012;
-/// Threads stand this many wire diameters past the nut.
-const THREAD_PAST: f64 = 2.0;
-/// A loop stands this many wire diameters out of the closure, and is this many wide (outside).
-const LOOP_HEIGHT: f64 = 6.0;
-const LOOP_WIDTH: f64 = 6.0;
 
-/// One end of the bay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum BaySide {
-    /// The end toward the nose.
-    Fore,
-    /// The end toward the tail.
-    Aft,
-}
-
-/// What closes an end of the bay.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Closure {
-    /// Nothing: the end behaves like a plain coupler's.
-    Open,
-    /// One disc at the coupler's bore, flush inside the end.
-    Flat {
-        /// Thickness along the axis.
-        thickness: f64,
-    },
-    /// A plug at the coupler's bore, flush inside the end, and a cap at the coupler's outer diameter against the outside of the end.
-    Stepped {
-        /// Thickness of the plug.
-        plug: f64,
-        /// Thickness of the cap.
-        cap: f64,
-    },
-}
-
-impl Closure {
-    /// Whether the end is closed.
-    pub fn is_closed(self) -> bool {
-        !matches!(self, Closure::Open)
-    }
-
-    /// Thickness of the disc inside the coupler (the plug), 0 when open.
-    pub fn plug(self) -> f64 {
-        match self {
-            Closure::Open => 0.0,
-            Closure::Flat { thickness } => thickness.max(0.0),
-            Closure::Stepped { plug, .. } => plug.max(0.0),
-        }
-    }
-
-    /// Thickness of the cap outside the coupler end, 0 unless stepped.
-    pub fn cap(self) -> f64 {
-        match self {
-            Closure::Stepped { cap, .. } => cap.max(0.0),
-            _ => 0.0,
-        }
-    }
-}
-
-/// What the harness hangs from at an end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Hardware {
-    /// Nothing.
-    None,
-    /// A U-bolt through the closure, its loop outside.
-    UBolt,
-    /// An eyebolt through the closure, its eye outside.
-    Eyebolt,
-}
-
-/// Steel all-thread between the closures (or from the one closure to the open end), a nut on each closed end included in the mass.
+/// Steel all-thread between the end discs (or from the one disc to the open end), a nut on each closed end included in the mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rods {
     /// How many, evenly spaced around the axis.
@@ -121,10 +44,47 @@ pub struct Rods {
 /// One end of a bay.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BayEnd {
-    /// What closes it.
-    pub closure: Closure,
-    /// What is bolted to the closure; an open end has nothing to bolt to and makes no piece.
-    pub hardware: Hardware,
+    /// Whether the end is closed; an open end behaves like a plain coupler's and makes no piece.
+    pub closed: bool,
+    /// The disc that closes it, kept while the end is open: thickness, cap and the hardware bolted through it.
+    pub disc: Disc,
+}
+
+impl BayEnd {
+    /// An end of a new bay: closed with a stepped disc and a U-bolt.
+    pub fn new() -> BayEnd {
+        BayEnd { closed: true, disc: Disc { stepped: Stepped::On, hardware: Hardware::UBolt, ..Disc::default() } }
+    }
+
+    /// Thickness of the disc inside the coupler, 0 when the end is open.
+    pub fn plug(&self) -> f64 {
+        if self.closed {
+            self.disc.thickness.max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Whether the end has a cap, which stands outside the coupler's end. A bay's end is always at a coupler's end, so an auto
+    /// step is on.
+    pub fn is_stepped(&self) -> bool {
+        self.closed && self.disc.stepped != Stepped::Off
+    }
+
+    /// Thickness of the cap outside the coupler end, 0 unless the end is stepped.
+    pub fn cap(&self) -> f64 {
+        if self.is_stepped() {
+            self.disc.cap.max(0.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+impl Default for BayEnd {
+    fn default() -> Self {
+        BayEnd::new()
+    }
 }
 
 /// The settings of an avionics bay.
@@ -134,76 +94,10 @@ pub struct Bay {
     pub fore: BayEnd,
     /// The end toward the tail.
     pub aft: BayEnd,
-    /// Rods off the closures; they make pieces only while at least one end is closed.
+    /// Rods off the end discs; they make pieces only while at least one end is closed.
     pub rods: Option<Rods>,
-    /// What the closure discs are made of (the coupler keeps its own material).
+    /// What the end discs are made of (the coupler keeps its own material).
     pub bulkhead_material: MaterialId,
-}
-
-/// What a [`BayPiece`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BayPieceKind {
-    /// A disc at the coupler's bore, inside the end.
-    Plug,
-    /// A disc at the coupler's outer diameter, outside the end.
-    Cap,
-    /// One rod, nuts included.
-    Rod,
-    /// A U-bolt.
-    UBolt,
-    /// An eyebolt.
-    Eyebolt,
-}
-
-/// One solid of a bay. Axial positions are measured from the coupler's fore end, so a cap lies at a negative `fore`, or past the
-/// coupler's length.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BayPiece {
-    /// What it is.
-    pub kind: BayPieceKind,
-    /// The end it belongs to; `None` for a rod, which spans both.
-    pub side: Option<BaySide>,
-    /// Fore face, metres from the coupler's fore end (negative: in front of it).
-    pub fore: f64,
-    /// Aft face, same measure.
-    pub aft: f64,
-    /// Outer diameter of a disc; thread diameter of a rod; width of a hardware loop.
-    pub diameter: f64,
-    /// Distance of its axis from the coupler's axis (a rod's circle; 0 for the rest).
-    pub axis_offset: f64,
-    /// Angle around the axis of a rod's centre, radians (0 for the rest).
-    pub angle: f64,
-    /// Mass, kg.
-    pub mass: f64,
-    /// What it is made of.
-    pub material: MaterialId,
-}
-
-impl BayPiece {
-    /// Length along the axis.
-    pub fn length(&self) -> f64 {
-        self.aft - self.fore
-    }
-}
-
-fn steel() -> f64 {
-    MaterialId::STEEL.density_as(MaterialKind::Bulk, MaterialId::STEEL)
-}
-
-/// Mass of one hex nut for thread diameter `d`.
-fn nut_mass(d: f64) -> f64 {
-    let flats = NUT_FLATS * d;
-    steel() * ((3.0_f64.sqrt() / 2.0) * flats * flats - PI / 4.0 * d * d) * NUT_THICKNESS * d
-}
-
-/// Mass of steel wire of diameter `d` and length `len`.
-fn wire_mass(d: f64, len: f64) -> f64 {
-    steel() * PI / 4.0 * d * d * len
-}
-
-/// The wire diameter of the hardware in a bore of `bore` metres: [`WIRE_FRACTION`] of it, limited to 3 to 12 mm.
-pub fn hardware_wire(bore: f64) -> f64 {
-    (WIRE_FRACTION * bore).clamp(WIRE_MIN, WIRE_MAX)
 }
 
 /// The diameter of the default rod in a bore of `bore` metres.
@@ -215,166 +109,100 @@ pub fn default_rod_diameter(bore: f64) -> f64 {
     }
 }
 
-/// The tube a bay's closures sit in: a coupler's own size, or the shoulder of a nose cone. All metres.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BayHost {
-    /// Length along the axis, from its fore end to its aft end.
-    pub length: f64,
-    /// Inner diameter: what a closure's plug fills.
-    pub bore: f64,
-    /// Outer diameter: what a closure's cap fills.
-    pub outer_diameter: f64,
-}
-
-impl BayHost {
-    /// The host of a coupler of resolved size `size`.
-    pub fn of(size: &Resolved) -> BayHost {
-        BayHost { length: size.length, bore: size.inner_diameter, outer_diameter: size.outer_diameter }
-    }
-}
-
 impl Bay {
-    /// The bay a new coupler of bore `bore` (metres) gets: both ends closed with a stepped closure ([`DEFAULT_PLUG`] plug,
-    /// [`DEFAULT_CAP`] cap), a U-bolt on each, birch plywood closures, and rods of all-thread: two 1/4-20 ([`ROD_QUARTER_INCH`]) in a
-    /// bore of [`TWO_ROD_BORE`] or more, else one #8 ([`ROD_NUMBER_8`]). This is the bay the parts bin has always built.
+    /// The bay a new coupler of bore `bore` (metres) gets: both ends closed with a stepped disc ([`DEFAULT_THICKNESS`](crate::DEFAULT_THICKNESS)
+    /// thick, a [`DEFAULT_CAP`](crate::DEFAULT_CAP) cap), a U-bolt on each, birch plywood discs, and rods of all-thread: two 1/4-20
+    /// ([`ROD_QUARTER_INCH`]) in a bore of [`TWO_ROD_BORE`] or more, else one #8 ([`ROD_NUMBER_8`]).
     pub fn default_for(bore: f64) -> Bay {
-        let end = BayEnd { closure: Closure::Stepped { plug: DEFAULT_PLUG, cap: DEFAULT_CAP }, hardware: Hardware::UBolt };
         Bay {
-            fore: end,
-            aft: end,
+            fore: BayEnd::new(),
+            aft: BayEnd::new(),
             rods: Some(Rods { count: if bore >= TWO_ROD_BORE { 2 } else { 1 }, diameter: default_rod_diameter(bore) }),
             bulkhead_material: MaterialId::BIRCH_PLYWOOD,
         }
     }
 
-    /// The settings made valid: no negative or non-finite thickness (a closed end keeps at least a plug of 0.5 mm), and rods only
-    /// with a count above zero (at most [`MAX_RODS`]) and a diameter above zero. Hardware and rods of an end that is open are kept
-    /// but make no [`BayPiece`] until the end closes.
+    /// The settings made valid: the discs as [`Disc::sanitized`] makes them, and rods only with a count above zero (at most
+    /// [`MAX_RODS`]) and a diameter above zero. Hardware and rods of an end that is open are kept but make no [`Piece`] until the
+    /// end closes.
     pub fn sanitized(mut self) -> Bay {
         for end in [&mut self.fore, &mut self.aft] {
-            let t = |v: f64| if v.is_finite() { v.max(0.0) } else { 0.0 };
-            end.closure = match end.closure {
-                Closure::Open => Closure::Open,
-                Closure::Flat { thickness } => Closure::Flat { thickness: t(thickness).max(0.0005) },
-                Closure::Stepped { plug, cap } => Closure::Stepped { plug: t(plug).max(0.0005), cap: t(cap) },
-            };
+            end.disc = end.disc.sanitized();
         }
         self.rods = self.rods.filter(|r| r.count > 0 && r.diameter.is_finite() && r.diameter > 0.0).map(|r| Rods { count: r.count.min(MAX_RODS), ..r });
         self
     }
 
     /// The end `side`.
-    pub fn end(&self, side: BaySide) -> &BayEnd {
+    pub fn end(&self, side: Face) -> &BayEnd {
         match side {
-            BaySide::Fore => &self.fore,
-            BaySide::Aft => &self.aft,
+            Face::Fore => &self.fore,
+            Face::Aft => &self.aft,
         }
     }
 
     /// The end `side`, mutably.
-    pub fn end_mut(&mut self, side: BaySide) -> &mut BayEnd {
+    pub fn end_mut(&mut self, side: Face) -> &mut BayEnd {
         match side {
-            BaySide::Fore => &mut self.fore,
-            BaySide::Aft => &mut self.aft,
+            Face::Fore => &mut self.fore,
+            Face::Aft => &mut self.aft,
         }
     }
 
     /// The outer faces of the bay, metres from the coupler's fore end for a coupler `length` long: the fore cap's outer face
-    /// (negative) and the aft cap's. An end without a cap (open or flat) is at the coupler's end.
+    /// (negative) and the aft cap's. An end without a cap (open or unstepped) is at the coupler's end.
     pub fn outer_span(&self, length: f64) -> (f64, f64) {
-        (-self.fore.closure.cap(), length + self.aft.closure.cap())
+        (-self.fore.cap(), length + self.aft.cap())
     }
 
-    /// Every solid of the bay in `host`, fore to aft: per closed end the plug, cap and hardware, then the rods. Positions are
+    /// Every solid of the bay in `host`, fore to aft: per closed end the disc, cap and hardware, then the rods. Positions are
     /// measured from the host's fore end. The one list mass, rendering, templates and sourcing read. An open end makes no piece;
     /// rods need at least one closed end and run from it (or between the two) to the host's end where the other end is open,
     /// with a nut on each closed end only.
-    pub fn pieces(&self, host: BayHost) -> Vec<BayPiece> {
+    pub fn pieces(&self, host: Housing) -> Vec<Piece> {
         let bay = self.clone().sanitized();
-        let (length, od, bore) = (host.length, host.outer_diameter, host.bore);
-        let rho = self.bulkhead_material.density_as(MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
-        let disc = |d: f64, t: f64| rho * PI / 4.0 * d * d * t;
+        let (length, bore) = (host.length, host.bore);
+        let density = self.bulkhead_material.density_as(MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         let mut out = Vec::new();
         let (face_fore, face_aft) = bay.outer_span(length);
-        for side in [BaySide::Fore, BaySide::Aft] {
+        for side in Face::ALL {
             let end = bay.end(side);
-            let (plug, cap) = (end.closure.plug(), end.closure.cap());
-            if !end.closure.is_closed() {
+            if !end.closed {
                 continue;
             }
-            let fore_side = side == BaySide::Fore;
-            // The plug's span: flush inside the end.
-            let (pf, pa) = if fore_side { (0.0, plug) } else { (length - plug, length) };
-            out.push(BayPiece {
-                kind: BayPieceKind::Plug,
-                side: Some(side),
-                fore: pf,
-                aft: pa,
-                diameter: bore,
-                axis_offset: 0.0,
-                angle: 0.0,
-                mass: disc(bore, plug),
-                material: bay.bulkhead_material,
-            });
-            if cap > 0.0 {
-                let (cf, ca) = if fore_side { (-cap, 0.0) } else { (length, length + cap) };
-                out.push(BayPiece {
-                    kind: BayPieceKind::Cap,
-                    side: Some(side),
-                    fore: cf,
-                    aft: ca,
-                    diameter: od,
-                    axis_offset: 0.0,
-                    angle: 0.0,
-                    mass: disc(od, cap),
+            let plug = end.plug();
+            // The disc's span: flush inside the end.
+            let body = if side == Face::Fore { (0.0, plug) } else { (length - plug, length) };
+            out.extend(
+                DiscBuild {
+                    disc: end.disc,
+                    body,
+                    outer: bore,
+                    inner: 0.0,
+                    cap: end.is_stepped().then_some((side, host.outer_diameter)),
+                    face: side,
+                    name_body: true,
+                    density,
                     material: bay.bulkhead_material,
-                });
-            }
-            if end.hardware != Hardware::None {
-                let wire = hardware_wire(bore);
-                let through = plug + cap + THREAD_PAST * wire;
-                let stand = LOOP_HEIGHT * wire;
-                let (mass, kind) = match end.hardware {
-                    Hardware::UBolt => {
-                        // Two legs through the closure and a half-round loop between them, a nut on each leg.
-                        let arc = PI * (LOOP_WIDTH - 1.0) * wire / 2.0;
-                        let straight = 2.0 * (stand - (LOOP_WIDTH - 1.0) * wire / 2.0).max(0.0);
-                        (wire_mass(wire, arc + straight + 2.0 * through) + 2.0 * nut_mass(wire), BayPieceKind::UBolt)
-                    }
-                    _ => {
-                        // A shaft through the closure and a round eye, a nut on the shaft.
-                        let eye = PI * (LOOP_WIDTH - 1.0) * wire;
-                        (wire_mass(wire, eye + through) + nut_mass(wire), BayPieceKind::Eyebolt)
-                    }
-                };
-                let (hf, ha) = if fore_side { (face_fore - stand, face_fore) } else { (face_aft, face_aft + stand) };
-                out.push(BayPiece {
-                    kind,
-                    side: Some(side),
-                    fore: hf,
-                    aft: ha,
-                    diameter: LOOP_WIDTH * wire,
-                    axis_offset: 0.0,
-                    angle: 0.0,
-                    mass,
-                    material: MaterialId::STEEL,
-                });
-            }
+                }
+                .pieces(),
+            );
         }
-        if let Some(rods) = bay.rods.filter(|_| bay.fore.closure.is_closed() || bay.aft.closure.is_closed()) {
+        if let Some(rods) = bay.rods.filter(|_| bay.fore.closed || bay.aft.closed) {
             // Each rod runs between the outer faces (the host's end where an end is open) and stands a nut's thickness out of every closed one.
             let nut = NUT_THICKNESS * rods.diameter;
-            let nuts = u8::from(bay.fore.closure.is_closed()) + u8::from(bay.aft.closure.is_closed());
-            let rf = face_fore - if bay.fore.closure.is_closed() { nut } else { 0.0 };
-            let ra = face_aft + if bay.aft.closure.is_closed() { nut } else { 0.0 };
+            let nuts = u8::from(bay.fore.closed) + u8::from(bay.aft.closed);
+            let rf = face_fore - if bay.fore.closed { nut } else { 0.0 };
+            let ra = face_aft + if bay.aft.closed { nut } else { 0.0 };
             let mass = wire_mass(rods.diameter, ra - rf) + f64::from(nuts) * nut_mass(rods.diameter);
             for i in 0..rods.count {
-                out.push(BayPiece {
-                    kind: BayPieceKind::Rod,
+                out.push(Piece {
+                    kind: PieceKind::Rod,
                     side: None,
                     fore: rf,
                     aft: ra,
                     diameter: rods.diameter,
+                    inner: 0.0,
                     axis_offset: ROD_CIRCLE * bore / 2.0,
                     angle: 2.0 * PI * f64::from(i) / f64::from(rods.count),
                     mass,
@@ -386,10 +214,10 @@ impl Bay {
     }
 }
 
-/// How far the closure at an end sticks out of the coupler's end (the cap), for a coupler of kind `kind`.
-fn cap_out(kind: &InternalKind, side: BaySide) -> f64 {
+/// How far the disc at an end sticks out of the coupler's end (the cap), for a coupler of kind `kind`.
+fn cap_out(kind: &InternalKind, side: Face) -> f64 {
     match kind {
-        InternalKind::Coupler { bay: Some(bay), .. } => bay.end(side).closure.cap(),
+        InternalKind::Coupler { bay: Some(bay), .. } => bay.end(side).cap(),
         _ => 0.0,
     }
 }
@@ -403,8 +231,8 @@ impl InternalKind {
         }
     }
 
-    /// How far the bay's closure at `side` stands outside the coupler's end (0 for a plain coupler, an open or flat end).
-    pub fn bay_cap(&self, side: BaySide) -> f64 {
+    /// How far the bay's disc at `side` stands outside the coupler's end (0 for a plain coupler, an open or unstepped end).
+    pub fn bay_cap(&self, side: Face) -> f64 {
         cap_out(self, side)
     }
 }
@@ -421,9 +249,9 @@ impl Rocket {
     }
 
     /// Every solid of the bay coupler `id` (see [`Bay::pieces`]); empty if `id` is not a bay.
-    pub fn bay_pieces(&self, id: PartId) -> Vec<BayPiece> {
+    pub fn bay_pieces(&self, id: PartId) -> Vec<Piece> {
         match (self.bay(id), self.resolved(id)) {
-            (Some(bay), Some(size)) => bay.pieces(BayHost::of(&size)),
+            (Some(bay), Some(size)) => bay.pieces(Housing::of(&size)),
             _ => Vec::new(),
         }
     }
@@ -466,13 +294,13 @@ impl Rocket {
 
     /// Sets how far bay coupler `id` reaches out of the front (`fore`) or back of its band, moving its offset and length so the
     /// other end stays put. Limited as a coupler's offset and length are. Returns whether it was applied.
-    pub(crate) fn set_bay_reach(&mut self, id: PartId, side: BaySide, reach: f64) -> bool {
+    pub(crate) fn set_bay_reach(&mut self, id: PartId, side: Face, reach: f64) -> bool {
         let Some((fore, aft)) = self.bay_reach(id) else { return false };
         let Some(p) = self.internal(id) else { return false };
         let (parent, offset, length) = (p.parent, p.offset, p.kind.extent());
         let (offset, length) = match side {
-            BaySide::Fore => (-reach, length + (reach - fore)),
-            BaySide::Aft => (offset, length + (reach - aft)),
+            Face::Fore => (-reach, length + (reach - fore)),
+            Face::Aft => (offset, length + (reach - aft)),
         };
         let mut kind = p.kind.clone();
         if let InternalKind::Coupler { length: l, .. } = &mut kind {
@@ -488,10 +316,10 @@ impl Rocket {
 }
 
 /// Whether `dim` is one of the bay's own.
-fn bay_dim_side(dim: Dim) -> Option<BaySide> {
+fn bay_dim_side(dim: Dim) -> Option<Face> {
     match dim {
-        Dim::BayReachFore | Dim::BayForeThickness | Dim::BayForeCap => Some(BaySide::Fore),
-        Dim::BayReachAft | Dim::BayAftThickness | Dim::BayAftCap => Some(BaySide::Aft),
+        Dim::BayReachFore | Dim::BayForeThickness | Dim::BayForeCap => Some(Face::Fore),
+        Dim::BayReachAft | Dim::BayAftThickness | Dim::BayAftCap => Some(Face::Aft),
         _ => None,
     }
 }
@@ -502,18 +330,12 @@ impl Rocket {
     pub(crate) fn bay_dim(&self, id: PartId, dim: Dim) -> Option<f64> {
         let bay = self.bay(id)?;
         let (fore, aft) = self.bay_reach(id)?;
-        let end = |side| bay.end(side).closure;
+        let end = |side| bay.end(side);
         match dim {
             Dim::BayReachFore => Some(fore),
             Dim::BayReachAft => Some(aft),
-            Dim::BayForeThickness | Dim::BayAftThickness => {
-                let closure = end(bay_dim_side(dim)?);
-                closure.is_closed().then(|| closure.plug())
-            }
-            Dim::BayForeCap | Dim::BayAftCap => match end(bay_dim_side(dim)?) {
-                Closure::Stepped { cap, .. } => Some(cap),
-                _ => None,
-            },
+            Dim::BayForeThickness | Dim::BayAftThickness => Some(end(bay_dim_side(dim)?)).filter(|e| e.closed).map(BayEnd::plug),
+            Dim::BayForeCap | Dim::BayAftCap => Some(end(bay_dim_side(dim)?)).filter(|e| e.is_stepped()).map(BayEnd::cap),
             Dim::BayRods => Some(bay.rods.map_or(0.0, |r| f64::from(r.count))),
             Dim::BayRodDiameter => Some(bay.rods.map_or_else(|| default_rod_diameter(self.resolved(id).map_or(0.0, |s| s.inner_diameter)), |r| r.diameter)),
             _ => None,
@@ -544,18 +366,17 @@ impl Rocket {
     pub(crate) fn set_bay_dim(&mut self, id: PartId, dim: Dim, value: f64) -> bool {
         let Some(mut bay) = self.bay(id).cloned() else { return false };
         match dim {
-            Dim::BayReachFore => return self.set_bay_reach(id, BaySide::Fore, value),
-            Dim::BayReachAft => return self.set_bay_reach(id, BaySide::Aft, value),
+            Dim::BayReachFore => return self.set_bay_reach(id, Face::Fore, value),
+            Dim::BayReachAft => return self.set_bay_reach(id, Face::Aft, value),
             Dim::BayForeThickness | Dim::BayAftThickness | Dim::BayForeCap | Dim::BayAftCap => {
                 let Some(side) = bay_dim_side(dim) else { return false };
                 let cap = matches!(dim, Dim::BayForeCap | Dim::BayAftCap);
                 let end = bay.end_mut(side);
-                end.closure = match (end.closure, cap) {
-                    (Closure::Flat { .. }, false) => Closure::Flat { thickness: value },
-                    (Closure::Stepped { cap, .. }, false) => Closure::Stepped { plug: value, cap },
-                    (Closure::Stepped { plug, .. }, true) => Closure::Stepped { plug, cap: value },
+                match (cap, end.closed, end.is_stepped()) {
+                    (false, true, _) => end.disc.thickness = value,
+                    (true, true, true) => end.disc.cap = value,
                     _ => return false,
-                };
+                }
             }
             Dim::BayRods => {
                 let count = value.round().clamp(0.0, f64::from(MAX_RODS)) as u8;
@@ -572,11 +393,13 @@ impl Rocket {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::expr::{Expr, FieldRef};
     use crate::geometry::{NoseShape, PartKind};
+    use crate::bulkhead::Bulkhead;
     use crate::mass::MassProps;
     use crate::scale::ScaleScope;
 
@@ -612,7 +435,7 @@ mod tests {
     #[test]
     fn defaults_follow_the_bin_bay() {
         let bay = Bay::default_for(0.0746);
-        let end = BayEnd { closure: Closure::Stepped { plug: 0.00635, cap: 0.0032 }, hardware: Hardware::UBolt };
+        let end = BayEnd { closed: true, disc: Disc { thickness: 0.00635, stepped: Stepped::On, cap: 0.0032, hardware: Hardware::UBolt } };
         assert_eq!((bay.fore, bay.aft), (end, end));
         assert_eq!(bay.rods, Some(Rods { count: 2, diameter: 0.00635 }));
         assert_eq!(bay.bulkhead_material, MaterialId::BIRCH_PLYWOOD);
@@ -626,8 +449,8 @@ mod tests {
         let (r, _, bay) = bay_rocket();
         let len = BAND + 2.0 * D;
         let pieces = r.bay_pieces(bay);
-        let kinds: Vec<BayPieceKind> = pieces.iter().map(|p| p.kind).collect();
-        use BayPieceKind::{Cap, Plug, Rod, UBolt};
+        let kinds: Vec<PieceKind> = pieces.iter().map(|p| p.kind).collect();
+        use PieceKind::{Cap, Disc as Plug, Rod, UBolt};
         assert_eq!(kinds, [Plug, Cap, UBolt, Plug, Cap, UBolt, Rod, Rod]);
         let size = r.resolved(bay).unwrap();
         // Fore: the plug inside the end at the bore, the cap outside it at the outer diameter.
@@ -654,27 +477,27 @@ mod tests {
     fn an_open_end_makes_no_pieces_and_the_rods_run_to_the_coupler_end() {
         let (mut r, _, bay) = bay_rocket();
         let mut b = r.bay(bay).unwrap().clone();
-        b.aft.closure = Closure::Open;
+        b.aft.closed = false;
         assert!(r.set_bay(bay, b.clone()));
-        let kinds: Vec<BayPieceKind> = r.bay_pieces(bay).iter().map(|p| p.kind).collect();
-        assert_eq!(kinds, [BayPieceKind::Plug, BayPieceKind::Cap, BayPieceKind::UBolt, BayPieceKind::Rod, BayPieceKind::Rod], "nothing aft but the rods");
+        let kinds: Vec<PieceKind> = r.bay_pieces(bay).iter().map(|p| p.kind).collect();
+        assert_eq!(kinds, [PieceKind::Disc, PieceKind::Cap, PieceKind::UBolt, PieceKind::Rod, PieceKind::Rod], "nothing aft but the rods");
         let len = BAND + 2.0 * D;
         let rod = r.bay_pieces(bay)[3];
         assert!(close(rod.aft, len) && rod.fore < -0.0032, "off the fore closure to the open end's coupler face");
         // The choices survive: close the end again and they are back.
-        b.aft.closure = Closure::Flat { thickness: 0.006 };
+        b.aft = BayEnd { closed: true, disc: Disc { thickness: 0.006, stepped: Stepped::Off, ..b.aft.disc } };
         assert!(r.set_bay(bay, b));
         assert_eq!(r.bay_pieces(bay).len(), 7);
         let (_, aft) = r.bay_span(bay).unwrap();
-        assert!(close(aft, r.part_span(bay).unwrap().1), "a flat end sits inside the coupler");
+        assert!(close(aft, r.part_span(bay).unwrap().1), "an unstepped end sits inside the coupler");
     }
 
     #[test]
     fn a_bay_round_trips_through_the_file_and_a_plain_coupler_writes_nothing_new() {
         let (mut r, _, bay) = bay_rocket();
         let mut b = r.bay(bay).unwrap().clone();
-        b.fore.hardware = Hardware::Eyebolt;
-        b.aft.closure = Closure::Flat { thickness: 0.009 };
+        b.fore.disc.hardware = Hardware::Eyebolt;
+        b.aft = BayEnd { closed: true, disc: Disc { thickness: 0.009, stepped: Stepped::Off, ..b.aft.disc } };
         b.rods = Some(Rods { count: 3, diameter: 0.005 });
         b.bulkhead_material = MaterialId::AIRCRAFT_PLYWOOD;
         assert!(r.set_bay(bay, b.clone()));
@@ -711,14 +534,14 @@ mod tests {
         let (plug, cap, c_fore, c_aft) = (0.00635, 0.0032, 0.1, 0.3);
         let mut parts = vec![without.component_mass(coupler).unwrap()];
         for (offset, thickness, diameter) in [(c_fore, plug, size.inner_diameter), (c_fore - cap, cap, size.outer_diameter), (c_aft - plug, plug, size.inner_diameter), (c_aft, cap, size.outer_diameter)] {
-            let id = without.attach_internal(tube, offset, InternalKind::Bulkhead { diameter: Some(diameter), thickness }).unwrap();
+            let id = without.attach_internal(tube, offset, Bulkhead::new(thickness).with_outer(diameter).with_stepped(Stepped::Off).into()).unwrap();
             parts.push(without.component_mass(id).unwrap());
         }
         // Rods and hardware by hand: steel all-thread between the outer faces plus a nut thickness each side, two nuts each; U-bolts.
         let rho = 7850.0;
         let station = with.part_station(bay).unwrap();
         let pieces = with.bay_pieces(bay);
-        let rods: Vec<&BayPiece> = pieces.iter().filter(|p| p.kind == BayPieceKind::Rod).collect();
+        let rods: Vec<&Piece> = pieces.iter().filter(|p| p.kind == PieceKind::Rod).collect();
         assert_eq!(rods.len(), 2);
         let d: f64 = 0.00635;
         let length = (0.2 + 2.0 * cap) + 2.0 * 0.8 * d;
@@ -726,7 +549,7 @@ mod tests {
         for rod in &rods {
             assert!(close(rod.mass, rho * PI / 4.0 * d * d * length + 2.0 * nut), "{}", rod.mass);
         }
-        for p in pieces.iter().filter(|p| matches!(p.kind, BayPieceKind::Rod | BayPieceKind::UBolt)) {
+        for p in pieces.iter().filter(|p| matches!(p.kind, PieceKind::Rod | PieceKind::UBolt)) {
             parts.push(MassProps::point(p.mass, station + (p.fore + p.aft) / 2.0));
         }
         let want = MassProps::combine(parts.iter().copied().map(|m| m.shifted(0.0)));
@@ -735,7 +558,7 @@ mod tests {
         assert!((got.cg - want.cg).abs() < 1e-9, "{} vs {}", got.cg, want.cg);
         // The pieces are heavier than the bare coupler and every one is counted.
         assert!(got.mass > parts[0].mass + pieces.iter().map(|p| p.mass).sum::<f64>() * 0.99);
-        let hardware = pieces.iter().filter(|p| p.kind == BayPieceKind::UBolt).count();
+        let hardware = pieces.iter().filter(|p| p.kind == PieceKind::UBolt).count();
         assert_eq!(hardware, 2);
     }
 
@@ -773,8 +596,8 @@ mod tests {
         r.set_dim(bay, Dim::BayRods, 3.4).unwrap();
         r.set_dim(bay, Dim::BayRodDiameter, 0.005).unwrap();
         let b = r.bay(bay).unwrap();
-        assert_eq!(b.fore.closure, Closure::Stepped { plug: 0.01, cap: 0.0032 });
-        assert_eq!(b.aft.closure, Closure::Stepped { plug: 0.00635, cap: 0.005 });
+        assert_eq!((b.fore.disc.thickness, b.fore.disc.cap, b.fore.disc.stepped), (0.01, 0.0032, Stepped::On));
+        assert_eq!((b.aft.disc.thickness, b.aft.disc.cap, b.aft.disc.stepped), (0.00635, 0.005, Stepped::On));
         assert_eq!(b.rods, Some(Rods { count: 3, diameter: 0.005 }));
         assert_eq!(r.set_dim(bay, Dim::BayRods, 99.0).unwrap().applied, f64::from(MAX_RODS));
         r.set_dim(bay, Dim::BayRods, 0.0).unwrap();
@@ -787,8 +610,8 @@ mod tests {
         assert!(close(r.dim(bay, Dim::BayAftThickness).unwrap(), 0.012));
         // A cap or thickness that the end has not is absent; so is everything on a plain coupler.
         let mut b = r.bay(bay).unwrap().clone();
-        b.fore.closure = Closure::Flat { thickness: 0.006 };
-        b.aft.closure = Closure::Open;
+        b.fore = BayEnd { closed: true, disc: Disc { thickness: 0.006, stepped: Stepped::Off, ..b.fore.disc } };
+        b.aft.closed = false;
         r.set_bay(bay, b);
         assert_eq!((r.dim(bay, Dim::BayForeCap), r.dim(bay, Dim::BayAftThickness)), (None, None));
         assert!(r.set_dim(bay, Dim::BayAftCap, 0.003).is_none());
@@ -817,9 +640,9 @@ mod tests {
         let before = r.component_mass(bay).unwrap().mass;
         r.scale(1.5, &ScaleScope::Whole, false);
         let b = r.bay(bay).unwrap();
-        assert!(matches!(b.fore.closure, Closure::Stepped { plug, cap } if close(plug, 0.00635 * 1.5) && close(cap, 0.0032 * 1.5)));
+        assert!(close(b.fore.disc.thickness, 0.00635 * 1.5) && close(b.fore.disc.cap, 0.0032 * 1.5) && b.fore.disc.stepped == Stepped::On);
         assert!(close(b.rods.unwrap().diameter, 0.00635 * 1.5) && b.rods.unwrap().count == 2);
-        assert_eq!((b.fore.hardware, b.aft.hardware), (Hardware::UBolt, Hardware::UBolt));
+        assert_eq!((b.fore.disc.hardware, b.aft.disc.hardware), (Hardware::UBolt, Hardware::UBolt));
         // Everything scales as a length, so the mass goes as the cube.
         assert!(close(r.component_mass(bay).unwrap().mass, before * 1.5_f64.powi(3)));
     }
@@ -834,11 +657,11 @@ mod tests {
         assert!(r.set_bay(bay, Bay::default_for(0.07)) && r.bay(bay).is_some());
         // Bad numbers are made valid.
         let mut b = Bay::default_for(0.07);
-        b.fore.closure = Closure::Flat { thickness: f64::NAN };
+        b.fore.disc.thickness = f64::NAN;
         b.rods = Some(Rods { count: 200, diameter: 0.005 });
         assert!(r.set_bay(bay, b));
         let b = r.bay(bay).unwrap();
-        assert!(matches!(b.fore.closure, Closure::Flat { thickness } if thickness >= 0.0005));
+        assert!(b.fore.disc.thickness >= 0.0005);
         assert_eq!(b.rods.unwrap().count, MAX_RODS);
     }
 
@@ -852,7 +675,7 @@ mod tests {
             r2.clear_bay(bay);
             r2.component_mass(bay).unwrap().mass
         };
-        let open = BayEnd { closure: Closure::Open, hardware: Hardware::UBolt };
+        let open = BayEnd { closed: false, ..BayEnd::new() };
         for (fore_open, aft_open) in [(true, false), (false, true), (true, true)] {
             let mut b = full.clone();
             if fore_open {
@@ -867,8 +690,8 @@ mod tests {
             // Plug, cap and hardware per closed end; the rods only with a closed end to hang off.
             let rods = if closed == 0 { 0 } else { 2 };
             assert_eq!(pieces.len(), 3 * closed + rods, "{fore_open} {aft_open}");
-            assert!(pieces.iter().all(|p| p.side.is_none() || p.side == Some(if fore_open { BaySide::Aft } else { BaySide::Fore }) || closed == 2));
-            for rod in pieces.iter().filter(|p| p.kind == BayPieceKind::Rod) {
+            assert!(pieces.iter().all(|p| p.side.is_none() || p.side == Some(if fore_open { Face::Aft } else { Face::Fore }) || closed == 2));
+            for rod in pieces.iter().filter(|p| p.kind == PieceKind::Rod) {
                 // From the closed face (plus its nut) to the open end's coupler face.
                 if fore_open {
                     assert!(close(rod.fore, 0.0) && rod.aft > len + 0.0032);
@@ -886,9 +709,9 @@ mod tests {
         let mut b = full.clone();
         b.aft = open;
         r.set_bay(bay, b);
-        let one = r.bay_pieces(bay).iter().find(|p| p.kind == BayPieceKind::Rod).unwrap().mass;
+        let one = r.bay_pieces(bay).iter().find(|p| p.kind == PieceKind::Rod).unwrap().mass;
         r.set_bay(bay, full);
-        let two = r.bay_pieces(bay).iter().find(|p| p.kind == BayPieceKind::Rod).unwrap().mass;
+        let two = r.bay_pieces(bay).iter().find(|p| p.kind == PieceKind::Rod).unwrap().mass;
         assert!(two > one);
     }
 
@@ -900,7 +723,7 @@ mod tests {
         r.insert(2, PartKind::BodyTube { length: 0.5, diameter: D }).unwrap();
         let bore = r.inner_diameter_at(tube, 0.1).unwrap() - 2.0 * 0.0016;
         let mut bay = Bay::default_for(bore);
-        bay.fore = BayEnd { closure: Closure::Open, hardware: Hardware::None };
+        bay.fore = BayEnd { closed: false, disc: Disc { hardware: Hardware::None, ..Disc::default() } };
         let plain_id = r.attach_internal(tube, 0.0, plain(0.2)).unwrap();
         let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: 0.2, bay: Some(Box::new(bay)) };
         let id = r.attach_internal(tube, 0.0, kind).unwrap();
@@ -911,7 +734,7 @@ mod tests {
         let _ = nose;
         // Reach and pieces: the coupler is the bay's host, with no band under it.
         assert!(close(r.bay_reach(id).unwrap().0, 0.05));
-        assert!(r.bay_pieces(id).iter().all(|p| p.side != Some(BaySide::Fore)));
+        assert!(r.bay_pieces(id).iter().all(|p| p.side != Some(Face::Fore)));
         // Mass: heavier than the plain coupler by the aft closure, rod and hardware.
         let extra: f64 = r.bay_pieces(id).iter().map(|p| p.mass).sum();
         assert!(close(r.component_mass(id).unwrap().mass, r.component_mass(plain_id).unwrap().mass + extra));

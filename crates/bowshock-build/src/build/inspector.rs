@@ -13,6 +13,7 @@
 
 mod assembly;
 pub mod bay;
+pub mod disc;
 pub mod drill;
 pub mod edit;
 pub mod ejection;
@@ -136,6 +137,8 @@ pub enum Message {
     MotorMount(bool),
     /// A change to the bay settings of the selected coupler.
     Bay(bay::BayEdit),
+    /// A change to the disc settings of the selected bulkhead.
+    Disc(disc::DiscEdit),
     /// Plug the motor of this mount (no ejection charge) in the active configuration.
     Plug(bool),
     /// Set the ejection delay (s) of this mount's motor in the active configuration: the tip's one-click nearest delay.
@@ -358,7 +361,7 @@ impl State {
                 let instance_name = ctx.selected_instance().and_then(|i| instance_name(ctx, i));
                 let name = match ctx.selection {
                     Selection::Part(_) if instance_name.is_some() => instance_name,
-                    Selection::Part(id) => ctx.doc.rocket().kind_of(id).map(|p| p.name()),
+                    Selection::Part(id) => ctx.doc.rocket().part_label(id),
                     Selection::None | Selection::Separation(_) => None,
                 };
                 if let Some(name) = name {
@@ -389,7 +392,7 @@ impl State {
                             crate::assembly::refuse_member(ctx, id);
                         }
                         Selection::Part(id) if editing => {
-                            let kind_name = ctx.doc.rocket().kind_of(id).map(|p| p.kind_name().to_string());
+                            let kind_name = ctx.doc.rocket().part_kind_label(id).map(str::to_string);
                             let name = (!name.is_empty() && Some(&name) != kind_name.as_ref()).then_some(name);
                             ctx.doc.edit("Rename part", |r| r.set_name(id, name));
                         }
@@ -662,6 +665,9 @@ impl State {
             Message::Bay(change) => {
                 let target = bay::target(ctx.doc.rocket(), id);
                 ctx.doc.edit(change.undo_label(), |r| change.apply(r, target));
+            }
+            Message::Disc(change) => {
+                ctx.doc.edit(change.undo_label(), |r| change.apply(r, id));
             }
             Message::MotorMount(mount) => {
                 ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));
@@ -965,14 +971,14 @@ impl State {
 
     fn part_header<'a>(&'a self, ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
-        let Some(part) = rocket.kind_of(id) else {
+        if rocket.kind_of(id).is_none() {
             return self.simple_header("Rocket".into(), None);
-        };
+        }
         let name: Element<'a, Message> = match &self.renaming {
             Some((Selection::Part(p), buffer)) if *p == id => self.rename_field(buffer),
             _ => {
                 let mut cells: Vec<Element<'a, Message>> =
-                    vec![rename_title(text(part.name()).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed())];
+                    vec![rename_title(text(rocket.part_label(id).unwrap_or_default()).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).boxed())];
                 if let Some(r) = rocket.radial(id).filter(|r| r.count > 1 && !r.kind.is_pod()) {
                     // A group that lost a copy names the letters it has left (`Fin set ×2 · A, C`); else the copy on show.
                     let left = crate::build::lanes::remaining_copies(r);

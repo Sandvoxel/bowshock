@@ -8,6 +8,7 @@
 //! fit refuses it ([`Landing::fits`] is false) and the part stays where it last was.
 
 use bowshock_model::{InternalKind, PartId, Rocket};
+use crate::build::parts_bin::items::coupler_end_landing;
 
 /// An internal part being carried by a press on it.
 #[derive(Debug, Clone)]
@@ -70,8 +71,13 @@ impl Carry {
 }
 
 /// Where a new internal part of `kind` (dragged in from the parts bin) lands with the cursor at station `z` of the axis: in the
-/// body part under the cursor, centred on the cursor, its fore edge snapped to a multiple of `step` metres (any if `None`).
+/// body part under the cursor, centred on the cursor, its fore edge snapped to a multiple of `step` metres (any if `None`); a bulkhead
+/// near the end of a coupler goes flush inside it instead (see [`coupler_end_landing`]).
 pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Option<f64>) -> Option<Landing> {
+    // A bulkhead near the end of a coupler lands flush inside it.
+    if let Some((parent, offset)) = coupler_end_landing(rocket, kind, z) {
+        return Some(Landing { parent, offset, fits: rocket.internal_fits(kind, parent, offset) });
+    }
     let stations = rocket.stations();
     let index = stations.get(..stations.len().checked_sub(1)?)?.iter().rposition(|&s| s <= z).unwrap_or(0);
     let parent = rocket.parts().get(index)?.id;
@@ -86,6 +92,7 @@ pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::Bulkhead;
     use bowshock_model::{NoseShape, Part, PartKind};
 
     /// Nose (0 to 0.3), a Ø0.1 tube (to 0.8) and a Ø0.05 tube (to 1.1), with a Ø0.07 motor mount at the fore end of the first
@@ -169,7 +176,7 @@ mod tests {
     #[test]
     fn a_part_from_the_bin_lands_centred_on_the_cursor_in_the_body_part_under_it() {
         let (r, [_, wide, narrow], mount) = rocket();
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         let l = centred_landing(&r, &ring, 0.5, None).unwrap();
         assert_eq!((l.parent, l.fits), (wide, true));
         assert!((l.offset - 0.197).abs() < 1e-9, "{}", l.offset);

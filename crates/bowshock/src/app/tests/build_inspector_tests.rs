@@ -183,7 +183,7 @@ fn deploy_conditions_and_tilt_lockout_edit_in_single_steps() {
 #[test]
 fn auto_diameters_follow_until_typed_and_reset_from_the_inactive_auto_badge() {
     let mut fx = Fx::new();
-    let ring = fx.internal(|p| matches!(p.kind, InternalKind::CenteringRing { .. }));
+    let ring = fx.internal(|p| matches!(p.kind, InternalKind::Bulkhead(_)));
     fx.select(ring);
     assert!(fx.rocket().resolved(ring).unwrap().outer_auto);
     fx.send(Message::Edit(Field::AutoDiameter, 0.05, false));

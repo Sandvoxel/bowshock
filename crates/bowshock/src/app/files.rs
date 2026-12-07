@@ -377,6 +377,7 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bowshock_model::Bulkhead;
     use bowshock_build::drag::Drags;
 
     /// Opening an `.ork` imports it as a new untitled document and says so in the status strip.
@@ -424,7 +425,7 @@ mod tests {
         let mount = r
             .attach_internal(tube, 0.5734, InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 })
             .unwrap();
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         r.attach_internal(tube, 0.5734, ring.clone()).unwrap();
         r.attach_internal(tube, 0.9134 - 0.006, ring).unwrap();
 
@@ -638,7 +639,7 @@ mod tests {
         let mount_kind = InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 };
         let upper = r.attach_internal(sustainer, 0.302, mount_kind.clone()).unwrap();
         let lower = r.attach_internal(booster, 0.190, mount_kind).unwrap();
-        let ring = InternalKind::CenteringRing { outer_diameter: None, inner_diameter: None, thickness: 0.006 };
+        let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
         for (tube, offsets) in [(sustainer, [0.302, 0.636]), (booster, [0.190, 0.524])] {
             for offset in offsets {
                 r.attach_internal(tube, offset, ring.clone()).unwrap();
