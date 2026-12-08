@@ -17,6 +17,7 @@ mod bands;
 mod bay;
 mod bulkhead;
 mod carried;
+pub mod cdx1;
 mod cfd;
 mod config;
 mod ejection;

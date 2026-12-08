@@ -29,7 +29,6 @@ and an Experimental setting ([the guide's CFD chapter](guide/src/cfd.md)).
 ## Known gaps
 
 - No prebuilt installers (only a macOS bundle script).
-- RASAero `.CDX1` export is not implemented (the button is disabled in Analyze).
 - The CFD solver's fin drag is empirical and under-predicted against wind-tunnel data, and the motor-on base pressure is not
   validated (see the [library validation chapter](guide/src/library/validation.md)).
 

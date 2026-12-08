@@ -33,7 +33,9 @@ Regular paint, Smooth paint, Polished, each with its roughness in micrometres).
 *Compare* overlays another method, or a CSV exported from another tool: OpenRocket (its simulation export, or its drag and
 stability lookup tables) and RASAero II (its Aero Plots CSV export). Columns are found by header name and unit suffixes are
 honoured; a delimiter of comma, semicolon or tab is detected. The measured differences against OpenRocket are in
-[docs/openrocket-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md).
+[docs/openrocket-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md), and against RASAero II in
+[docs/rasaero-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-comparison.md). *Export > RASAero .CDX1* writes the
+rocket as a RASAero II file, so the same rocket can be run in both.
 
 ## Dispersion
 
