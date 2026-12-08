@@ -46,7 +46,6 @@ static FINISHES: [FinishChoice; 6] = FinishChoice::ALL;
 #[cfg(feature = "cfd")]
 mod cfd;
 
-const RASAERO_REASON: &str = "RASAero's .CDX1 is a proprietary project format; exporting it is not implemented";
 #[cfg(feature = "cfd")]
 const NO_CFD_TABLE: &str = "Solve the CFD table first: choose CFD table";
 const NO_PARTS: &str = "the rocket has no parts";
@@ -312,8 +311,7 @@ fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message
 /// `Export ▾`: the numbers as a CSV, and the other tools' formats.
 fn export_menu<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx) -> Element<'a, Message> {
     #[cfg_attr(not(feature = "cfd"), allow(unused_mut))]
-    let mut items: Vec<Element<'a, Message>> =
-        vec![menu_item("CSV", Message::ExportCsv, None), menu_item("RASAero .CDX1", Message::Ignore, Some(RASAERO_REASON))];
+    let mut items: Vec<Element<'a, Message>> = vec![menu_item("CSV", Message::ExportCsv, None), menu_item("RASAero .CDX1", Message::ExportCdx1, None)];
     #[cfg(feature = "cfd")]
     if ctx.cfd_enabled() {
         let reason = state.cfd.table.is_none().then_some("Solve a CFD table first");

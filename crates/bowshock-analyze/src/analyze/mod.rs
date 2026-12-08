@@ -120,6 +120,10 @@ pub enum Message {
     Table(bool),
     /// Export the numbers as CSV (opens the save dialog).
     ExportCsv,
+    /// Export the rocket as a RASAero II `.CDX1` file (opens the save dialog).
+    ExportCdx1,
+    /// The `.CDX1` was written (or not): the path and what RASAero II could not hold.
+    ExportedCdx1(Result<Option<(PathBuf, Vec<String>)>, String>),
     /// Export the CFD table as OpenRocket lookup tables (opens the save dialog).
     #[cfg(feature = "cfd")]
     ExportOpenRocket,
@@ -389,6 +393,15 @@ impl State {
                 self.export_open = false;
                 return self.export(ctx);
             }
+            Message::ExportCdx1 => {
+                self.export_open = false;
+                return self.export_cdx1(ctx);
+            }
+            Message::ExportedCdx1(result) => match result {
+                Ok(Some((path, warnings))) => ctx.notify(cdx1_notice(&path, &warnings)),
+                Ok(None) => {}
+                Err(e) => ctx.notify(format!("Export failed: {e}")),
+            },
             #[cfg(feature = "cfd")]
             Message::ExportOpenRocket => {
                 self.export_open = false;
@@ -509,6 +522,29 @@ impl State {
                 None => Ok(None),
             };
             Action::Own(Message::Exported(res))
+        })
+    }
+
+    /// Export > *RASAero .CDX1*: the airframe as a RASAero II file ([`bowshock_model::cdx1`]). The nozzle exit diameters are the motors' (the
+    /// estimate the drag uses), top stage first. What RASAero II cannot hold is in the notice and in the file's Comments.
+    fn export_cdx1(&self, ctx: &Ctx) -> Task<Action<Message>> {
+        let rocket = ctx.doc.rocket();
+        let nozzle_exit = bowshock_sim::from_model::vehicle(rocket, ctx.physics.motors(), Phase::Full)
+            .map(|v| v.stages.iter().rev().map(|s| s.motor.as_ref().map_or(0.0, |m| m.curve.nozzle_exit_diameter())).collect())
+            .unwrap_or_default();
+        let export = match bowshock_model::cdx1::export(rocket, &bowshock_model::cdx1::Options { nozzle_exit }) {
+            Ok(e) => e,
+            Err(e) => {
+                return Task::done(Action::Own(Message::ExportedCdx1(Err(e))));
+            }
+        };
+        let name = format!("{}.CDX1", ctx.doc.title());
+        bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Export RASAero II file", name, ("RASAero II", &["CDX1", "cdx1"]), move |path| {
+            let res = match path {
+                Some(p) => std::fs::write(&p, &export.xml).map(|()| Some((p, export.warnings))).map_err(|e| e.to_string()),
+                None => Ok(None),
+            };
+            Action::Own(Message::ExportedCdx1(res))
         })
     }
 
@@ -766,4 +802,14 @@ fn spawn(request: aero::Request, key: Key, compare: bool) -> Task<Action<Message
             Action::Own(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })
         },
     )
+}
+
+/// The status line after a `.CDX1` export (the strip is narrow: the file's name, then how many things RASAero II could not hold and the first of them; all
+/// are in the file's Comments, *Options > Comments* in RASAero II).
+fn cdx1_notice(path: &std::path::Path, warnings: &[String]) -> String {
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    match warnings.first() {
+        None => format!("Wrote {name}"),
+        Some(first) => format!("Wrote {name}; {} not carried over (listed in its Comments): {first}", warnings.len()),
+    }
 }

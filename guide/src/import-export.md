@@ -35,6 +35,7 @@ The measured differences between Bowshock and OpenRocket on the same designs are
 | **Export image...** | a PNG render of the viewport at 1920x1080, 2560x1440, 3840x2160 or a custom size, optionally with a transparent background |
 | **Print / export PDF...** (**Ctrl/Cmd+P**) | a PDF: the parts list and design report (side view with CG and CP, the summary and configuration tables, the flights, the health warnings) and the full-size templates |
 | Analyze: **CSV** | the computed curves of the current analysis |
+| Analyze: **RASAero .CDX1** | the airframe as a RASAero II project file (inches): nose cone, tubes, transitions, boattail, fins, rail guides and launch lugs, the finish, and each stage below the top one as a booster (up to two). Geometry RASAero II cannot hold (pods, tube fins, a third booster...) or that is approximated (elliptical and freeform fins, the finish's roughness) is counted in the status line and listed in the file's *Options > Comments* |
 | Analyze: **OpenRocket CFD** | with CFD on and a table solved: aerodynamic lookup tables (drag `Mach,AoA,Cd`, stability `Mach,AoA,Cn,Cm,Cp`) for OpenRocket's *Aerodynamic data* option |
 
 The templates are fin outlines, centering rings and bulkheads, flat patterns of cones and transitions, and a strip that marks where
@@ -42,8 +43,10 @@ the fins go around a tube. They are drawn at 1:1; a drawing larger than a page i
 a 25 mm and a 1 in square so the print can be checked with a ruler (print at 100 %, no scaling). The PDF is built on a worker
 thread because the report flies every flight of the document fresh.
 
-The Analyze **RASAero .CDX1** button is present but disabled (the app says why on hover). RASAero II and OpenRocket CSV files can
-be loaded the other way, as comparison overlays ([Analysis](analyzing.md#comparing)).
+The **RASAero .CDX1** file holds the airframe only: choose the motors, the weights and the launch site in RASAero II (a booster needs fins
+there, so a finless booster is written with a vanishingly small set, and the file says so). RASAero II and OpenRocket CSV files can
+be loaded the other way, as comparison overlays ([Analysis](analyzing.md#comparing)); how the numbers compare is in
+[docs/rasaero-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-comparison.md).
 
 ## Where your data lives
 
