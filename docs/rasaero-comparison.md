@@ -2,9 +2,9 @@
 
 How do Bowshock's aerodynamics compare to RASAero II's on the same rockets? Measured with RASAero II 1.0.2.0 (Rogers Aeroscience, run under CrossOver), the
 exporter `bowshock_model::cdx1` (the Analyze **Export > RASAero .CDX1** button writes the same file) and the `compare_rasaero` example of `bowshock-sim`.
-This revision follows the rework of the supersonic aerodynamics (finite-span fin lift and CP, exact cone and shock-expansion nose drag, fin drag on the fin's own
-chord, Jorgensen crossflow body lift; `docs/aero-references.md` lists each method with its published source) and the correction of the exporter's launch-guide
-dimensions (below): the tables are re-measured, the sweep now goes to Mach 4, and the section *What this revision changed* gives before and after.
+This revision follows further reworks of Bowshock's own aerodynamics, after the earlier one of the supersonic aerodynamics (finite-span fin lift and CP, exact cone and shock-expansion nose drag, fin drag on the fin's own
+chord, Jorgensen crossflow body lift; `docs/aero-references.md` lists each method with its published source): the **drag revision** (Hoerner base drag, Moore and Hymer's power-on base drag, published finish roughness, a transonic fin wave-drag ramp), the **lift revisions** (Rep. 1307 body-fin carry-over, subsonic and supersonic, lift of the cylinder behind the nose, wing-tail interference of fin sets in tandem, Hoerner's boundary-layer displacement lift of long bodies) and, last, the **bound on the power-on jet model** and the **Stoney boat-tail pressure drag** (`docs/aero-changelog.md`). Bowshock's own model-form uncertainty per Mach band now exists (`docs/aero-calibration.md`; end of item 3 below).
+RASAero II was **not run again**: its CSVs and `.CDX1` files are the stored outputs of the previous revision (the exporter and RASAero II's numbers are unchanged; the importer maps the finish to the same Rough Camouflage Paint), and only Bowshock's side was recomputed (`SKIP_RASAERO=1`). The tables are re-measured, the sweep goes to Mach 4, and the section *What this revision changed* gives before and after.
 The rockets are those of [docs/openrocket-comparison.md](openrocket-comparison.md), so OpenRocket's numbers join as a third opinion below. Everything here is
 reproduced by
 
@@ -39,7 +39,7 @@ tools/compare-rasaero/run.sh [workdir]     # full tables land in <workdir>/compa
   and height for one rail guide ... the program models drag for two", and the same for the launch lug), so a rocket with another number is written as *the pair whose total frontal area equals the
   rocket's*: lug diameter `sqrt(sum n d^2 / 2)`, rail guide diameter and height both scaled by `sqrt(sum n d h / (2 d1 h1))` (earlier revisions wrote the dimensions of one guide, which RASAero II charged twice:
   the 7 mm lug of the simple rocket cost 0.451 of Cd instead of 0.225). The six rockets compared carry
-  only two such notes: *Regular paint, 60 µm, is written as Rough Camouflage Paint, 30.5 µm* (all six), and one rail guide per stage on the Spaceport final and one launch lug on the
+  only two such notes: *Regular paint, 20 µm, is written as Rough Camouflage Paint, 30.5 µm* (all six; the importer gives OpenRocket's 60 µm "regular paint" Bowshock's "Regular paint", the published 20 µm row since the finish revision, and RASAero II's nearest roughness is still 30.5 µm, so the stored RASAero II runs stay valid), and one rail guide per stage on the Spaceport final and one launch lug on the
   simple rockets, written as the equal-area pair. RASAero II was re-run on the four files this changes (the two simple rockets, the half-lug variant and the Spaceport final).
 * **Same conditions.** ISA sea level, alpha 0, Mach 0.1-4.0 in steps of 0.01 (RASAero II's own grid; its CSV runs to Mach 25). **Reynolds number:** RASAero II's CSV carries its Reynolds number
   per Mach number; it is ISA sea level and the length of the rocket (the whole vehicle for the *Sustainer+Booster* table of a staged rocket), and equals `Mach a L / ν` of Bowshock's
@@ -59,116 +59,126 @@ Worst case over the sweep (Mach 0.1-4.0; the transonic band, 0.8-1.2, is in "all
 
 | rocket | worst Cd power-off Δ (all) | Mach ≤ 0.8 | Mach ≥ 1.2 | mean \|Cd Δ\| | worst Cd power-on Δ | worst CNα Δ, Mach ≤ 0.8 / ≥ 1.2 | worst CP Δ (cal), Mach ≤ 0.8 / ≥ 1.2 |
 |---|---|---|---|---|---|---|---|
-| A simple model rocket | -42.3% | -34.9% | -42.3% | 35.8 % | -42.5% | +6.4% / -10.2% | +0.202 / -0.586 |
-| simple rocket, conical nose | -42.7% | -34.2% | -42.7% | 35.8 % | -42.9% | +6.4% / -9.1% | +0.194 / -0.649 |
-| Dual parachute deployment | -36.9% | -28.8% | -36.9% | 27.8 % | -37.2% | +4.8% / -7.0% | +0.219 / -0.837 |
-| Two-stage rocket | -38.8% | -33.2% | -38.8% | 30.9 % | -38.8% | +17.2% / -13.6% | +0.233 / -0.780 |
-| **Spaceport final** (user) | -24.6% | -20.0% | -24.6% | 20.9 % | -25.7% | +5.0% / +25.6% | +0.212 / +0.677 |
-| **Spaceport subscale Rev 4** (user) | +19.9% | -8.2% | -13.9% | 9.9 % | +18.7% | +8.9% / +24.9% | +0.260 / +0.818 |
+| A simple model rocket | -42.1% | -42.1% | -42.1% | 37.4 % | -44.4% | +32.3% / -14.7% | +0.269 / -0.880 |
+| simple rocket, conical nose | -42.4% | -41.3% | -42.4% | 37.4 % | -43.7% | +32.3% / -13.4% | +0.242 / -0.943 |
+| Dual parachute deployment | -41.9% | -35.1% | -41.9% | 32.7 % | -42.3% | +32.6% / -9.8% | +0.414 / -1.253 |
+| Two-stage rocket | -40.7% | -38.0% | -40.7% | 33.6 % | -40.8% | +45.3% / -11.0% | +0.241 / -0.712 |
+| **Spaceport final** (user) | -35.1% | -32.2% | -28.5% | 25.3 % | -39.2% | +40.1% / +28.5% | +0.355 / +0.677 |
+| **Spaceport subscale Rev 4** (user) | -18.8% | -18.8% | -14.0% | 10.8 % | -21.1% | +46.0% / +28.9% | +0.496 / -0.658 |
 
 Static aerodynamics, alpha 0 (the rockets above; Cd on the reference area; CP in inches from the nose tip; the full tables, with Bowshock's drag by source, are in
 `docs/rasaero-comparison-tables.md`):
 
 | rocket | Mach | Cd off RAS | Cd off BS | Δ | Cd on RAS | Cd on BS | Δ | CNα RAS | CNα BS | Δ | CNα BS at 4° | CP RAS (in) | CP BS (in) | ΔCP (cal) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A simple model rocket | 0.3 | 0.9614 | 0.6358 | -33.9% | 0.9543 | 0.6188 | -35.2% | 11.876 | 11.970 | +0.8% | 13.061 | 12.57 | 12.59 | +0.016 |
-| A simple model rocket | 0.8 | 0.9642 | 0.7285 | -24.4% | 0.9540 | 0.7022 | -26.4% | 11.876 | 12.636 | +6.4% | 13.781 | 12.57 | 12.77 | +0.202 |
-| A simple model rocket | 1.2 | 1.3773 | 0.9490 | -31.1% | 1.3581 | 0.9220 | -32.1% | 19.215 | 18.922 | -1.5% | 20.269 | 13.27 | 13.25 | -0.019 |
-| A simple model rocket | 2 | 1.1531 | 0.7399 | -35.8% | 1.1338 | 0.7237 | -36.2% | 16.769 | 15.064 | -10.2% | 16.673 | 13.07 | 13.14 | +0.068 |
-| A simple model rocket | 3 | 0.9960 | 0.6085 | -38.9% | 0.9799 | 0.5977 | -39.0% | 13.052 | 12.104 | -7.3% | 13.730 | 12.36 | 11.89 | -0.481 |
-| A simple model rocket | 4 | 0.9196 | 0.5302 | -42.3% | 0.9085 | 0.5221 | -42.5% | 11.027 | 9.943 | -9.8% | 11.611 | 11.71 | 11.13 | -0.586 |
-| simple rocket, conical nose | 0.3 | 0.9495 | 0.6352 | -33.1% | 0.9424 | 0.6181 | -34.4% | 11.876 | 11.970 | +0.8% | 13.011 | 12.71 | 12.72 | +0.016 |
-| simple rocket, conical nose | 0.8 | 0.9525 | 0.7286 | -23.5% | 0.9423 | 0.7023 | -25.5% | 11.876 | 12.636 | +6.4% | 13.728 | 12.71 | 12.90 | +0.194 |
-| simple rocket, conical nose | 1.2 | 1.3797 | 0.9540 | -30.8% | 1.3605 | 0.9270 | -31.9% | 18.951 | 18.922 | -0.2% | 20.207 | 13.48 | 13.34 | -0.146 |
-| simple rocket, conical nose | 2 | 1.1459 | 0.7320 | -36.1% | 1.1266 | 0.7158 | -36.5% | 16.547 | 15.064 | -9.0% | 16.601 | 13.28 | 13.24 | -0.033 |
-| simple rocket, conical nose | 3 | 0.9850 | 0.5984 | -39.2% | 0.9690 | 0.5876 | -39.4% | 12.786 | 12.104 | -5.3% | 13.658 | 12.59 | 12.02 | -0.583 |
-| simple rocket, conical nose | 4 | 0.9068 | 0.5197 | -42.7% | 0.8956 | 0.5116 | -42.9% | 10.659 | 9.943 | -6.7% | 11.539 | 11.93 | 11.29 | -0.649 |
-| Dual parachute deployment | 0.3 | 1.1434 | 0.8573 | -25.0% | 1.1277 | 0.8193 | -27.3% | 14.621 | 14.711 | +0.6% | 16.767 | 47.39 | 47.43 | +0.018 |
-| Dual parachute deployment | 0.8 | 1.0194 | 0.9437 | -7.4% | 0.9966 | 0.8852 | -11.2% | 14.621 | 15.327 | +4.8% | 17.407 | 47.39 | 47.88 | +0.219 |
-| Dual parachute deployment | 1.2 | 1.3841 | 1.0494 | -24.2% | 1.3415 | 0.9894 | -26.2% | 23.026 | 23.815 | +3.4% | 26.158 | 49.41 | 49.86 | +0.200 |
-| Dual parachute deployment | 2 | 1.1678 | 0.8378 | -28.3% | 1.1249 | 0.8018 | -28.7% | 19.582 | 18.234 | -6.9% | 20.827 | 48.36 | 49.13 | +0.347 |
-| Dual parachute deployment | 3 | 1.0319 | 0.6854 | -33.6% | 0.9963 | 0.6614 | -33.6% | 14.435 | 13.801 | -4.4% | 16.021 | 45.65 | 44.36 | -0.579 |
-| Dual parachute deployment | 4 | 0.9496 | 0.5987 | -36.9% | 0.9248 | 0.5807 | -37.2% | 11.779 | 11.170 | -5.2% | 12.791 | 43.17 | 41.31 | -0.837 |
-| Two-stage rocket | 0.3 | 1.3557 | 0.9608 | -29.1% | 1.3537 | 0.9562 | -29.4% | 28.536 | 29.064 | +1.9% | 30.628 | 60.64 | 60.72 | +0.020 |
-| Two-stage rocket | 0.8 | 1.1300 | 1.0664 | -5.6% | 1.1272 | 1.0593 | -6.0% | 28.536 | 33.435 | +17.2% | 35.015 | 60.64 | 61.57 | +0.233 |
-| Two-stage rocket | 1.2 | 1.7934 | 1.2945 | -27.8% | 1.7882 | 1.2872 | -28.0% | 48.725 | 48.145 | -1.2% | 49.833 | 62.57 | 63.02 | +0.113 |
-| Two-stage rocket | 2 | 1.6475 | 1.1008 | -33.2% | 1.6423 | 1.0964 | -33.2% | 25.632 | 22.284 | -13.1% | 23.760 | 59.20 | 59.59 | +0.097 |
-| Two-stage rocket | 3 | 1.5127 | 0.9529 | -37.0% | 1.5084 | 0.9500 | -37.0% | 17.738 | 15.471 | -12.8% | 16.010 | 55.58 | 53.35 | -0.557 |
-| Two-stage rocket | 4 | 1.4207 | 0.8700 | -38.8% | 1.4177 | 0.8678 | -38.8% | 13.986 | 12.214 | -12.7% | 12.787 | 53.07 | 49.95 | -0.780 |
-| **Spaceport final** (user) | 0.3 | 0.8252 | 0.6686 | -19.0% | 0.8115 | 0.6357 | -21.7% | 18.506 | 18.626 | +0.6% | 21.256 | 138.41 | 138.54 | +0.020 |
-| **Spaceport final** (user) | 0.8 | 0.8980 | 0.7479 | -16.7% | 0.8782 | 0.6970 | -20.6% | 18.506 | 19.441 | +5.0% | 21.875 | 138.41 | 139.72 | +0.212 |
-| **Spaceport final** (user) | 1.2 | 1.0545 | 0.8695 | -17.5% | 1.0175 | 0.8173 | -19.7% | 25.761 | 31.541 | +22.4% | 33.701 | 141.38 | 144.91 | +0.573 |
-| **Spaceport final** (user) | 2 | 0.8586 | 0.6827 | -20.5% | 0.8213 | 0.6514 | -20.7% | 22.342 | 25.565 | +14.4% | 26.363 | 137.83 | 141.76 | +0.638 |
-| **Spaceport final** (user) | 3 | 0.7097 | 0.5460 | -23.1% | 0.6788 | 0.5251 | -22.6% | 16.606 | 18.783 | +13.1% | 19.655 | 131.25 | 131.75 | +0.081 |
-| **Spaceport final** (user) | 4 | 0.6279 | 0.4733 | -24.6% | 0.6063 | 0.4577 | -24.5% | 13.402 | 14.721 | +9.8% | 15.767 | 125.11 | 124.55 | -0.089 |
-| **Spaceport subscale Rev 4** (user) | 0.3 | 0.7226 | 0.6790 | -6.0% | 0.7157 | 0.6625 | -7.4% | 16.750 | 16.928 | +1.1% | 19.547 | 67.14 | 67.22 | +0.027 |
-| **Spaceport subscale Rev 4** (user) | 0.8 | 0.7559 | 0.8049 | +6.5% | 0.7459 | 0.7794 | +4.5% | 16.750 | 18.236 | +8.9% | 20.888 | 67.14 | 67.92 | +0.260 |
-| **Spaceport subscale Rev 4** (user) | 1.2 | 1.1373 | 1.0690 | -6.0% | 1.1187 | 1.0428 | -6.8% | 24.587 | 30.718 | +24.9% | 33.660 | 68.97 | 71.02 | +0.685 |
-| **Spaceport subscale Rev 4** (user) | 2 | 0.9429 | 0.8443 | -10.5% | 0.9242 | 0.8286 | -10.3% | 17.585 | 18.090 | +2.9% | 20.965 | 65.37 | 67.56 | +0.731 |
-| **Spaceport subscale Rev 4** (user) | 3 | 0.7897 | 0.6930 | -12.2% | 0.7742 | 0.6825 | -11.8% | 12.717 | 13.006 | +2.3% | 14.915 | 60.14 | 59.15 | -0.333 |
-| **Spaceport subscale Rev 4** (user) | 4 | 0.7052 | 0.6079 | -13.8% | 0.6943 | 0.6001 | -13.6% | 10.429 | 10.402 | -0.3% | 11.219 | 55.71 | 54.13 | -0.528 |
+| A simple model rocket | 0.3 | 0.9614 | 0.5588 | -41.9% | 0.9543 | 0.5315 | -44.3% | 11.876 | 14.988 | +26.2% | 16.079 | 12.57 | 12.83 | +0.264 |
+| A simple model rocket | 0.8 | 0.9642 | 0.6100 | -36.7% | 0.9540 | 0.5677 | -40.5% | 11.876 | 15.706 | +32.3% | 16.851 | 12.57 | 12.79 | +0.222 |
+| A simple model rocket | 1.2 | 1.3773 | 0.9665 | -29.8% | 1.3581 | 1.0353 | -23.8% | 19.215 | 19.476 | +1.4% | 20.823 | 13.27 | 13.20 | -0.074 |
+| A simple model rocket | 2 | 1.1531 | 0.7599 | -34.1% | 1.1338 | 0.7663 | -32.4% | 16.769 | 14.454 | -13.8% | 16.055 | 13.07 | 12.44 | -0.641 |
+| A simple model rocket | 3 | 0.9960 | 0.6152 | -38.2% | 0.9799 | 0.6072 | -38.0% | 13.052 | 11.182 | -14.3% | 12.800 | 12.36 | 11.55 | -0.822 |
+| A simple model rocket | 4 | 0.9196 | 0.5327 | -42.1% | 0.9085 | 0.5248 | -42.2% | 11.027 | 9.454 | -14.3% | 11.113 | 11.71 | 10.84 | -0.880 |
+| simple rocket, conical nose | 0.3 | 0.9495 | 0.5594 | -41.1% | 0.9424 | 0.5314 | -43.6% | 11.876 | 14.988 | +26.2% | 16.029 | 12.71 | 12.94 | +0.237 |
+| simple rocket, conical nose | 0.8 | 0.9525 | 0.6118 | -35.8% | 0.9423 | 0.5686 | -39.7% | 11.876 | 15.706 | +32.3% | 16.798 | 12.71 | 12.89 | +0.190 |
+| simple rocket, conical nose | 1.2 | 1.3797 | 0.9707 | -29.6% | 1.3605 | 1.0395 | -23.6% | 18.951 | 19.476 | +2.8% | 20.761 | 13.48 | 13.28 | -0.204 |
+| simple rocket, conical nose | 2 | 1.1459 | 0.7520 | -34.4% | 1.1266 | 0.7583 | -32.7% | 16.547 | 14.454 | -12.6% | 15.984 | 13.28 | 12.55 | -0.738 |
+| simple rocket, conical nose | 3 | 0.9850 | 0.6051 | -38.6% | 0.9690 | 0.5971 | -38.4% | 12.786 | 11.182 | -12.5% | 12.728 | 12.59 | 11.69 | -0.913 |
+| simple rocket, conical nose | 4 | 0.9068 | 0.5222 | -42.4% | 0.8956 | 0.5143 | -42.6% | 10.659 | 9.454 | -11.3% | 11.040 | 11.93 | 11.01 | -0.935 |
+| Dual parachute deployment | 0.3 | 1.1434 | 0.7734 | -32.4% | 1.1277 | 0.7489 | -33.6% | 14.621 | 18.377 | +25.7% | 20.433 | 47.39 | 48.29 | +0.404 |
+| Dual parachute deployment | 0.8 | 1.0194 | 0.8057 | -21.0% | 0.9966 | 0.7674 | -23.0% | 14.621 | 19.387 | +32.6% | 21.467 | 47.39 | 48.15 | +0.340 |
+| Dual parachute deployment | 1.2 | 1.3841 | 1.0301 | -25.6% | 1.3415 | 1.0453 | -22.1% | 23.026 | 24.350 | +5.8% | 26.693 | 49.41 | 49.81 | +0.178 |
+| Dual parachute deployment | 2 | 1.1678 | 0.8131 | -30.4% | 1.1249 | 0.8015 | -28.7% | 19.582 | 17.941 | -8.4% | 20.529 | 48.36 | 47.25 | -0.495 |
+| Dual parachute deployment | 3 | 1.0319 | 0.6440 | -37.6% | 0.9963 | 0.6232 | -37.5% | 14.435 | 13.047 | -9.6% | 15.259 | 45.65 | 43.47 | -0.978 |
+| Dual parachute deployment | 4 | 0.9496 | 0.5514 | -41.9% | 0.9248 | 0.5332 | -42.3% | 11.779 | 10.739 | -8.8% | 12.350 | 43.17 | 40.38 | -1.253 |
+| Two-stage rocket | 0.3 | 1.3557 | 0.8848 | -34.7% | 1.3537 | 0.8566 | -36.7% | 28.536 | 35.793 | +25.4% | 37.357 | 60.64 | 61.19 | +0.138 |
+| Two-stage rocket | 0.8 | 1.1300 | 0.9433 | -16.5% | 1.1272 | 0.8997 | -20.2% | 28.536 | 41.467 | +45.3% | 43.048 | 60.64 | 61.61 | +0.241 |
+| Two-stage rocket | 1.2 | 1.7934 | 1.2888 | -28.1% | 1.7882 | 1.3895 | -22.3% | 48.725 | 48.918 | +0.4% | 50.606 | 62.57 | 62.66 | +0.024 |
+| Two-stage rocket | 2 | 1.6475 | 1.0934 | -33.6% | 1.6423 | 1.1021 | -32.9% | 25.632 | 23.082 | -9.9% | 24.555 | 59.20 | 57.54 | -0.415 |
+| Two-stage rocket | 3 | 1.5127 | 0.9300 | -38.5% | 1.5084 | 0.9287 | -38.4% | 17.738 | 15.806 | -10.9% | 16.347 | 55.58 | 53.30 | -0.569 |
+| Two-stage rocket | 4 | 1.4207 | 0.8419 | -40.7% | 1.4177 | 0.8399 | -40.8% | 13.986 | 12.678 | -9.3% | 13.256 | 53.07 | 50.22 | -0.712 |
+| **Spaceport final** (user) | 0.3 | 0.8252 | 0.5861 | -29.0% | 0.8115 | 0.5612 | -30.8% | 18.506 | 24.749 | +33.7% | 27.379 | 138.41 | 140.54 | +0.345 |
+| **Spaceport final** (user) | 0.8 | 0.8980 | 0.6166 | -31.3% | 0.8782 | 0.5777 | -34.2% | 18.506 | 25.929 | +40.1% | 28.363 | 138.41 | 140.27 | +0.300 |
+| **Spaceport final** (user) | 1.2 | 1.0545 | 0.8680 | -17.7% | 1.0175 | 0.8960 | -11.9% | 25.761 | 32.173 | +24.9% | 34.333 | 141.38 | 145.07 | +0.599 |
+| **Spaceport final** (user) | 2 | 0.8586 | 0.6789 | -20.9% | 0.8213 | 0.6871 | -16.3% | 22.342 | 25.346 | +13.4% | 26.138 | 137.83 | 137.74 | -0.014 |
+| **Spaceport final** (user) | 3 | 0.7097 | 0.5271 | -25.7% | 0.6788 | 0.5114 | -24.7% | 16.606 | 18.174 | +9.4% | 19.039 | 131.25 | 129.73 | -0.247 |
+| **Spaceport final** (user) | 4 | 0.6279 | 0.4496 | -28.4% | 0.6063 | 0.4342 | -28.4% | 13.402 | 14.576 | +8.8% | 15.615 | 125.11 | 122.85 | -0.366 |
+| **Spaceport subscale Rev 4** (user) | 0.3 | 0.7226 | 0.5937 | -17.8% | 0.7157 | 0.5705 | -20.3% | 16.750 | 22.524 | +34.5% | 25.142 | 67.14 | 68.57 | +0.476 |
+| **Spaceport subscale Rev 4** (user) | 0.8 | 0.7559 | 0.6746 | -10.8% | 0.7459 | 0.6382 | -14.4% | 16.750 | 24.457 | +46.0% | 27.109 | 67.14 | 68.47 | +0.444 |
+| **Spaceport subscale Rev 4** (user) | 1.2 | 1.1373 | 1.0865 | -4.5% | 1.1187 | 1.1566 | +3.4% | 24.587 | 31.688 | +28.9% | 34.629 | 68.97 | 70.76 | +0.598 |
+| **Spaceport subscale Rev 4** (user) | 2 | 0.9429 | 0.8643 | -8.3% | 0.9242 | 0.8819 | -4.6% | 17.585 | 18.507 | +5.2% | 21.379 | 65.37 | 64.26 | -0.368 |
+| **Spaceport subscale Rev 4** (user) | 3 | 0.7897 | 0.6997 | -11.4% | 0.7742 | 0.6934 | -10.4% | 12.717 | 13.105 | +3.1% | 15.012 | 60.14 | 58.29 | -0.618 |
+| **Spaceport subscale Rev 4** (user) | 4 | 0.7052 | 0.6104 | -13.4% | 0.6943 | 0.6030 | -13.2% | 10.429 | 10.747 | +3.1% | 11.566 | 55.71 | 53.74 | -0.658 |
 
 Three-way, alpha 0, power-off (OpenRocket 23.09's numbers from `docs/openrocket-comparison.md`'s harness, first flown configuration, now run to Mach 4; CP in metres from the nose tip):
 
 | rocket | Mach | Cd (OR \| BS \| RAS) | CNα (OR \| BS \| RAS) | CP m (OR \| BS \| RAS) | BS vs OR (Cd) | BS vs RAS (Cd) | RAS vs OR (Cd) |
 |---|---|---|---|---|---|---|---|
-| Dual parachute deployment | 0.3 | 0.8148 \| 0.8573 \| 1.1434 | 14.71 \| 14.71 \| 14.62 | 1.2047 \| 1.2047 \| 1.2037 | +5.2% | -25.0% | +40.3% |
-| Dual parachute deployment | 0.8 | 0.8969 \| 0.9437 \| 1.0194 | 15.33 \| 15.33 \| 14.62 | 1.2161 \| 1.2161 \| 1.2037 | +5.2% | -7.4% | +13.7% |
-| Dual parachute deployment | 1.2 | 0.9030 \| 1.0494 \| 1.3841 | 16.23 \| 23.82 \| 23.03 | 1.2347 \| 1.2665 \| 1.2551 | +16.2% | -24.2% | +53.3% |
-| Dual parachute deployment | 2 | 0.7008 \| 0.8378 \| 1.1678 | 10.03 \| 18.23 \| 19.58 | 1.1457 \| 1.2479 \| 1.2283 | +19.6% | -28.3% | +66.6% |
-| Dual parachute deployment | 3 | 0.5684 \| 0.6854 \| 1.0319 | 6.92 \| 13.80 \| 14.44 | 1.0340 \| 1.1268 \| 1.1596 | +20.6% | -33.6% | +81.5% |
-| Dual parachute deployment | 4 | 0.4822 \| 0.5987 \| 0.9496 | 5.59 \| 11.17 \| 11.78 | 0.9477 \| 1.0491 \| 1.0966 | +24.2% | -36.9% | +96.9% |
-| simple rocket, conical nose | 0.3 | 0.6302 \| 0.6352 \| 0.9495 | 11.97 \| 11.97 \| 11.88 | 0.3231 \| 0.3232 \| 0.3227 | +0.8% | -33.1% | +50.7% |
-| simple rocket, conical nose | 0.8 | 0.8091 \| 0.7286 \| 0.9525 | 12.64 \| 12.64 \| 11.88 | 0.3276 \| 0.3276 \| 0.3227 | -9.9% | -23.5% | +17.7% |
-| simple rocket, conical nose | 1.2 | 0.9823 \| 0.9540 \| 1.3797 | 13.87 \| 18.92 \| 18.95 | 0.3357 \| 0.3387 \| 0.3424 | -2.9% | -30.8% | +40.4% |
-| simple rocket, conical nose | 2 | 0.7412 \| 0.7320 \| 1.1459 | 8.96 \| 15.06 \| 16.55 | 0.3136 \| 0.3364 \| 0.3372 | -1.2% | -36.1% | +54.6% |
-| simple rocket, conical nose | 3 | 0.6067 \| 0.5984 \| 0.9850 | 6.26 \| 12.10 \| 12.79 | 0.2839 \| 0.3053 \| 0.3198 | -1.4% | -39.2% | +62.4% |
-| simple rocket, conical nose | 4 | 0.5285 \| 0.5197 \| 0.9068 | 5.11 \| 9.94 \| 10.66 | 0.2612 \| 0.2868 \| 0.3030 | -1.7% | -42.7% | +71.6% |
-| A simple model rocket | 0.3 | 0.6339 \| 0.6358 \| 0.9614 | 11.97 \| 11.97 \| 11.88 | 0.3198 \| 0.3198 \| 0.3194 | +0.3% | -33.9% | +51.7% |
-| A simple model rocket | 0.8 | 0.8046 \| 0.7285 \| 0.9642 | 12.64 \| 12.64 \| 11.88 | 0.3244 \| 0.3244 \| 0.3194 | -9.5% | -24.4% | +19.8% |
-| A simple model rocket | 1.2 | 0.8798 \| 0.9490 \| 1.3773 | 13.87 \| 18.92 \| 19.22 | 0.3327 \| 0.3366 \| 0.3371 | +7.9% | -31.1% | +56.6% |
-| A simple model rocket | 2 | 0.6821 \| 0.7399 \| 1.1531 | 8.96 \| 15.06 \| 16.77 | 0.3090 \| 0.3337 \| 0.3320 | +8.5% | -35.8% | +69.1% |
-| A simple model rocket | 3 | 0.5583 \| 0.6085 \| 0.9960 | 6.26 \| 12.10 \| 13.05 | 0.2774 \| 0.3019 \| 0.3139 | +9.0% | -38.9% | +78.4% |
-| A simple model rocket | 4 | 0.4841 \| 0.5302 \| 0.9196 | 5.11 \| 9.94 \| 11.03 | 0.2533 \| 0.2827 \| 0.2973 | +9.5% | -42.3% | +90.0% |
-| **Spaceport final** (user) | 0.3 | 0.6377 \| 0.6686 \| 0.8252 | 18.63 \| 18.63 \| 18.51 | 3.5186 \| 3.5188 \| 3.5157 | +4.8% | -19.0% | +29.4% |
-| **Spaceport final** (user) | 0.8 | 0.7549 \| 0.7479 \| 0.8980 | 19.44 \| 19.44 \| 18.51 | 3.5487 \| 3.5489 \| 3.5157 | -0.9% | -16.7% | +19.0% |
-| **Spaceport final** (user) | 1.2 | 0.7838 \| 0.8695 \| 1.0545 | 21.00 \| 31.54 \| 25.76 | 3.5822 \| 3.6807 \| 3.5910 | +10.9% | -17.5% | +34.5% |
-| **Spaceport final** (user) | 2 | 0.5849 \| 0.6827 \| 0.8586 | 13.18 \| 25.57 \| 22.34 | 3.3577 \| 3.6008 \| 3.5008 | +16.7% | -20.5% | +46.8% |
-| **Spaceport final** (user) | 3 | 0.4558 \| 0.5460 \| 0.7097 | 8.84 \| 18.78 \| 16.61 | 3.1025 \| 3.3465 \| 3.3339 | +19.8% | -23.1% | +55.7% |
-| **Spaceport final** (user) | 4 | 0.3767 \| 0.4733 \| 0.6279 | 7.00 \| 14.72 \| 13.40 | 2.8950 \| 3.1637 \| 3.1777 | +25.7% | -24.6% | +66.7% |
-| **Spaceport subscale Rev 4** (user) | 0.3 | 0.6842 \| 0.6790 \| 0.7226 | 16.93 \| 16.93 \| 16.75 | 1.7074 \| 1.7075 \| 1.7054 | -0.8% | -6.0% | +5.6% |
-| **Spaceport subscale Rev 4** (user) | 0.8 | 0.8625 \| 0.8049 \| 0.7559 | 18.24 \| 18.24 \| 16.75 | 1.7252 \| 1.7252 \| 1.7054 | -6.7% | +6.5% | -12.4% |
-| **Spaceport subscale Rev 4** (user) | 1.2 | 0.9348 \| 1.0690 \| 1.1373 | 18.59 \| 30.72 \| 24.59 | 1.7372 \| 1.8040 \| 1.7518 | +14.4% | -6.0% | +21.7% |
-| **Spaceport subscale Rev 4** (user) | 2 | 0.7472 \| 0.8443 \| 0.9429 | 9.12 \| 18.09 \| 17.59 | 1.5491 \| 1.7160 \| 1.6604 | +13.0% | -10.5% | +26.2% |
-| **Spaceport subscale Rev 4** (user) | 3 | 0.6144 \| 0.6930 \| 0.7897 | 6.36 \| 13.01 \| 12.72 | 1.3782 \| 1.5023 \| 1.5277 | +12.8% | -12.2% | +28.5% |
-| **Spaceport subscale Rev 4** (user) | 4 | 0.5325 \| 0.6079 \| 0.7052 | 5.18 \| 10.40 \| 10.43 | 1.2498 \| 1.3748 \| 1.4151 | +14.2% | -13.8% | +32.4% |
-| Two-stage rocket | 0.3 | 0.8946 \| 0.9608 \| 1.3557 | 29.06 \| 29.06 \| 28.54 | 1.5423 \| 1.5423 \| 1.5403 | +7.4% | -29.1% | +51.5% |
-| Two-stage rocket | 0.8 | 1.0142 \| 1.0664 \| 1.1300 | 33.43 \| 33.43 \| 28.54 | 1.5640 \| 1.5640 \| 1.5403 | +5.1% | -5.6% | +11.4% |
-| Two-stage rocket | 1.2 | 1.0695 \| 1.2945 \| 1.7934 | 35.00 \| 48.14 \| 48.72 | 1.5824 \| 1.6006 \| 1.5892 | +21.0% | -27.8% | +67.7% |
-| Two-stage rocket | 2 | 0.9115 \| 1.1008 \| 1.6475 | 11.36 \| 22.28 \| 25.63 | 1.3977 \| 1.5136 \| 1.5038 | +20.8% | -33.2% | +80.7% |
-| Two-stage rocket | 3 | 0.8024 \| 0.9529 \| 1.5127 | 7.73 \| 15.47 \| 17.74 | 1.2733 \| 1.3550 \| 1.4116 | +18.8% | -37.0% | +88.5% |
-| Two-stage rocket | 4 | 0.7325 \| 0.8700 \| 1.4207 | 6.19 \| 12.21 \| 13.99 | 1.1756 \| 1.2687 \| 1.3479 | +18.8% | -38.8% | +94.0% |
+| Dual parachute deployment | 0.3 | 0.8148 \| 0.7734 \| 1.1434 | 14.71 \| 18.38 \| 14.62 | 1.2047 \| 1.2265 \| 1.2037 | -5.1% | -32.4% | +40.3% |
+| Dual parachute deployment | 0.8 | 0.8969 \| 0.8057 \| 1.0194 | 15.33 \| 19.39 \| 14.62 | 1.2161 \| 1.2229 \| 1.2037 | -10.2% | -21.0% | +13.7% |
+| Dual parachute deployment | 1.2 | 0.9030 \| 1.0301 \| 1.3841 | 16.23 \| 24.35 \| 23.03 | 1.2347 \| 1.2652 \| 1.2551 | +14.1% | -25.6% | +53.3% |
+| Dual parachute deployment | 2 | 0.7008 \| 0.8131 \| 1.1678 | 10.03 \| 17.94 \| 19.58 | 1.1457 \| 1.2002 \| 1.2283 | +16.0% | -30.4% | +66.6% |
+| Dual parachute deployment | 3 | 0.5684 \| 0.6440 \| 1.0319 | 6.92 \| 13.05 \| 14.44 | 1.0340 \| 1.1042 \| 1.1596 | +13.3% | -37.6% | +81.5% |
+| Dual parachute deployment | 4 | 0.4822 \| 0.5514 \| 0.9496 | 5.59 \| 10.74 \| 11.78 | 0.9477 \| 1.0256 \| 1.0966 | +14.4% | -41.9% | +96.9% |
+| simple rocket, conical nose | 0.3 | 0.6302 \| 0.5594 \| 0.9495 | 11.97 \| 14.99 \| 11.88 | 0.3231 \| 0.3287 \| 0.3227 | -11.2% | -41.1% | +50.7% |
+| simple rocket, conical nose | 0.8 | 0.8091 \| 0.6118 \| 0.9525 | 12.64 \| 15.71 \| 11.88 | 0.3276 \| 0.3275 \| 0.3227 | -24.4% | -35.8% | +17.7% |
+| simple rocket, conical nose | 1.2 | 0.9823 \| 0.9707 \| 1.3797 | 13.87 \| 19.48 \| 18.95 | 0.3357 \| 0.3373 \| 0.3424 | -1.2% | -29.6% | +40.4% |
+| simple rocket, conical nose | 2 | 0.7412 \| 0.7520 \| 1.1459 | 8.96 \| 14.45 \| 16.55 | 0.3136 \| 0.3188 \| 0.3372 | +1.5% | -34.4% | +54.6% |
+| simple rocket, conical nose | 3 | 0.6067 \| 0.6051 \| 0.9850 | 6.26 \| 11.18 \| 12.79 | 0.2839 \| 0.2970 \| 0.3198 | -0.3% | -38.6% | +62.4% |
+| simple rocket, conical nose | 4 | 0.5285 \| 0.5222 \| 0.9068 | 5.11 \| 9.45 \| 10.66 | 0.2612 \| 0.2796 \| 0.3030 | -1.2% | -42.4% | +71.6% |
+| A simple model rocket | 0.3 | 0.6339 \| 0.5588 \| 0.9614 | 11.97 \| 14.99 \| 11.88 | 0.3198 \| 0.3260 \| 0.3194 | -11.9% | -41.9% | +51.7% |
+| A simple model rocket | 0.8 | 0.8046 \| 0.6100 \| 0.9642 | 12.64 \| 15.71 \| 11.88 | 0.3244 \| 0.3249 \| 0.3194 | -24.2% | -36.7% | +19.8% |
+| A simple model rocket | 1.2 | 0.8798 \| 0.9665 \| 1.3773 | 13.87 \| 19.48 \| 19.22 | 0.3327 \| 0.3352 \| 0.3371 | +9.9% | -29.8% | +56.6% |
+| A simple model rocket | 2 | 0.6821 \| 0.7599 \| 1.1531 | 8.96 \| 14.45 \| 16.77 | 0.3090 \| 0.3160 \| 0.3320 | +11.4% | -34.1% | +69.1% |
+| A simple model rocket | 3 | 0.5583 \| 0.6152 \| 0.9960 | 6.26 \| 11.18 \| 13.05 | 0.2774 \| 0.2934 \| 0.3139 | +10.2% | -38.2% | +78.4% |
+| A simple model rocket | 4 | 0.4841 \| 0.5327 \| 0.9196 | 5.11 \| 9.45 \| 11.03 | 0.2533 \| 0.2753 \| 0.2973 | +10.0% | -42.1% | +90.0% |
+| **Spaceport final** (user) | 0.3 | 0.6377 \| 0.5861 \| 0.8252 | 18.63 \| 24.75 \| 18.51 | 3.5186 \| 3.5698 \| 3.5157 | -8.1% | -29.0% | +29.4% |
+| **Spaceport final** (user) | 0.8 | 0.7549 \| 0.6166 \| 0.8980 | 19.44 \| 25.93 \| 18.51 | 3.5487 \| 3.5628 \| 3.5157 | -18.3% | -31.3% | +19.0% |
+| **Spaceport final** (user) | 1.2 | 0.7838 \| 0.8680 \| 1.0545 | 21.00 \| 32.17 \| 25.76 | 3.5822 \| 3.6848 \| 3.5910 | +10.7% | -17.7% | +34.5% |
+| **Spaceport final** (user) | 2 | 0.5849 \| 0.6789 \| 0.8586 | 13.18 \| 25.35 \| 22.34 | 3.3577 \| 3.4987 \| 3.5008 | +16.1% | -20.9% | +46.8% |
+| **Spaceport final** (user) | 3 | 0.4558 \| 0.5271 \| 0.7097 | 8.84 \| 18.17 \| 16.61 | 3.1025 \| 3.2951 \| 3.3339 | +15.6% | -25.7% | +55.7% |
+| **Spaceport final** (user) | 4 | 0.3767 \| 0.4496 \| 0.6279 | 7.00 \| 14.58 \| 13.40 | 2.8950 \| 3.1204 \| 3.1777 | +19.4% | -28.4% | +66.7% |
+| **Spaceport subscale Rev 4** (user) | 0.3 | 0.6842 \| 0.5937 \| 0.7226 | 16.93 \| 22.52 \| 16.75 | 1.7074 \| 1.7417 \| 1.7054 | -13.2% | -17.8% | +5.6% |
+| **Spaceport subscale Rev 4** (user) | 0.8 | 0.8625 \| 0.6746 \| 0.7559 | 18.24 \| 24.46 \| 16.75 | 1.7252 \| 1.7393 \| 1.7054 | -21.8% | -10.8% | -12.4% |
+| **Spaceport subscale Rev 4** (user) | 1.2 | 0.9348 \| 1.0865 \| 1.1373 | 18.59 \| 31.69 \| 24.59 | 1.7372 \| 1.7974 \| 1.7518 | +16.2% | -4.5% | +21.7% |
+| **Spaceport subscale Rev 4** (user) | 2 | 0.7472 \| 0.8643 \| 0.9429 | 9.12 \| 18.51 \| 17.59 | 1.5491 \| 1.6323 \| 1.6604 | +15.7% | -8.3% | +26.2% |
+| **Spaceport subscale Rev 4** (user) | 3 | 0.6144 \| 0.6997 \| 0.7897 | 6.36 \| 13.11 \| 12.72 | 1.3782 \| 1.4806 \| 1.5277 | +13.9% | -11.4% | +28.5% |
+| **Spaceport subscale Rev 4** (user) | 4 | 0.5325 \| 0.6104 \| 0.7052 | 5.18 \| 10.75 \| 10.43 | 1.2498 \| 1.3649 \| 1.4151 | +14.6% | -13.4% | +32.4% |
+| Two-stage rocket | 0.3 | 0.8946 \| 0.8848 \| 1.3557 | 29.06 \| 35.79 \| 28.54 | 1.5423 \| 1.5543 \| 1.5403 | -1.1% | -34.7% | +51.5% |
+| Two-stage rocket | 0.8 | 1.0142 \| 0.9433 \| 1.1300 | 33.43 \| 41.47 \| 28.54 | 1.5640 \| 1.5648 \| 1.5403 | -7.0% | -16.5% | +11.4% |
+| Two-stage rocket | 1.2 | 1.0695 \| 1.2888 \| 1.7934 | 35.00 \| 48.92 \| 48.72 | 1.5824 \| 1.5916 \| 1.5892 | +20.5% | -28.1% | +67.7% |
+| Two-stage rocket | 2 | 0.9115 \| 1.0934 \| 1.6475 | 11.36 \| 23.08 \| 25.63 | 1.3977 \| 1.4616 \| 1.5038 | +19.9% | -33.6% | +80.7% |
+| Two-stage rocket | 3 | 0.8024 \| 0.9300 \| 1.5127 | 7.73 \| 15.81 \| 17.74 | 1.2733 \| 1.3538 \| 1.4116 | +15.9% | -38.5% | +88.5% |
+| Two-stage rocket | 4 | 0.7325 \| 0.8419 \| 1.4207 | 6.19 \| 12.68 \| 13.99 | 1.1756 \| 1.2756 \| 1.3479 | +14.9% | -40.7% | +94.0% |
 
 ## What this revision changed
 
-Mean over the six rockets of Bowshock relative to RASAero II (and to OpenRocket, whose harness now runs to Mach 4), **before → after**, RASAero II re-run with the equal-area guides on both sides (signed mean, with the mean of the absolute values in brackets; CP in calibers, Bowshock minus the other program):
+Mean over the six rockets of Bowshock relative to RASAero II (and to OpenRocket, whose harness runs to Mach 4), **before → after**, where *before* is the previous revision of this document (the supersonic rework, but Fleeman's base drag and the Barrowman subsonic lift) and *after* the drag and lift revisions; RASAero II's and OpenRocket's numbers are the same stored runs on both sides (signed mean, with the mean of the absolute values in brackets; CP in calibers, Bowshock minus the other program):
 
 | quantity | Mach 0.3 | Mach 0.8 | Mach 1.2 | Mach 2.0 | Mach 3.0 | Mach 4.0 |
 |---|---|---|---|---|---|---|
-| Cd off vs RASAero (%) | -31.0 → -24.4 (mean abs 31.0 → 24.4) | -11.8 → -11.9 (mean abs 14.2 → 14.0) | -24.4 → -22.9 (mean abs 24.4 → 22.9) | -31.1 → -27.4 (mean abs 31.1 → 27.4) | -33.7 → -30.7 (mean abs 33.7 → 30.7) | -35.4 → -33.2 (mean abs 35.4 → 33.2) |
-| Cd off vs OpenRocket (%) | -6.0 → +3.0 (mean abs 6.0 → 3.2) | -2.6 → -2.8 (mean abs 3.8 → 6.2) | +9.2 → +11.3 (mean abs 10.9 → 12.2) | +7.3 → +12.9 (mean abs 8.7 → 13.3) | +8.5 → +13.3 (mean abs 9.6 → 13.7) | +11.5 → +15.1 (mean abs 12.3 → 15.7) |
-| CNa(a=0) vs RASAero CNa(0-4) (%) | +1.0 → +1.0 (mean abs 1.0 → 1.0) | +8.1 → +8.1 (mean abs 8.1 → 8.1) | -8.5 → +8.0 (mean abs 10.1 → 8.9) | -5.7 → -3.6 (mean abs 8.7 → 9.4) | -16.7 → -2.4 (mean abs 16.7 → 7.5) | -21.1 → -4.1 (mean abs 21.1 → 7.4) |
-| CNa(a=4deg) vs RASAero CNa(0-4) (%) | +14.3 → +12.2 (mean abs 14.3 → 12.2) | +21.4 → +19.4 (mean abs 21.4 → 19.4) | +0.7 → +16.0 (mean abs 6.2 → 16.0) | +5.6 → +6.0 (mean abs 9.5 → 8.6) | -1.3 → +8.2 (mean abs 8.2 → 11.4) | -1.9 → +6.5 (mean abs 9.2 → 9.3) |
-| CNa(a=0) vs OpenRocket (%) | -0.0 → -0.0 (mean abs 0.0 → 0.0) | +0.0 → +0.0 (mean abs 0.0 → 0.0) | +23.3 → +45.4 (mean abs 23.3 → 45.4) | +80.1 → +84.4 (mean abs 80.1 → 84.4) | +71.2 → +100.5 (mean abs 71.2 → 100.5) | +64.4 → +99.5 (mean abs 64.4 → 99.5) |
-| CP vs RASAero (cal) | +0.02 → +0.02 (mean abs 0.02 → 0.02) | +0.22 → +0.22 (mean abs 0.22 → 0.22) | +0.19 → +0.23 (mean abs 0.19 → 0.29) | +0.47 → +0.31 (mean abs 0.47 → 0.32) | +0.51 → -0.41 (mean abs 0.51 → 0.44) | +0.57 → -0.58 (mean abs 0.57 → 0.58) |
-| CP vs OpenRocket (cal) | +0.00 → +0.00 (mean abs 0.00 → 0.00) | +0.00 → +0.00 (mean abs 0.00 → 0.00) | +0.38 → +0.42 (mean abs 0.38 → 0.42) | +1.59 → +1.43 (mean abs 1.59 → 1.43) | +2.16 → +1.24 (mean abs 2.16 → 1.24) | +2.52 → +1.38 (mean abs 2.52 → 1.38) |
+| Cd off vs RASAero (%) | -24.3 → -32.8 (mean abs 24.3 → 32.8) | -11.8 → -25.3 (mean abs 14.0 → 25.3) | -22.9 → -22.6 (mean abs 22.9 → 22.6) | -27.4 → -26.9 (mean abs 27.4 → 26.9) | -30.7 → -31.7 (mean abs 30.7 → 31.7) | -33.2 → -34.8 (mean abs 33.2 → 34.8) |
+| Cd off vs OpenRocket (%) | +3.0 → -8.4 (mean abs 3.2 → 8.4) | -2.8 → -17.6 (mean abs 6.2 → 17.6) | +11.3 → +11.7 (mean abs 12.2 → 12.1) | +12.9 → +13.4 (mean abs 13.3 → 13.4) | +13.3 → +11.4 (mean abs 13.7 → 11.5) | +15.1 → +12.0 (mean abs 15.7 → 12.4) |
+| CNa(a=0) vs RASAero CNa(0-4) (%) | +1.0 → +28.6 (mean abs 1.0 → 28.6) | +8.1 → +38.1 (mean abs 8.1 → 38.1) | +8.0 → +10.7 (mean abs 8.9 → 10.7) | -3.6 → -4.4 (mean abs 9.4 → 10.6) | -2.4 → -5.8 (mean abs 7.5 → 10.0) | -4.1 → -5.3 (mean abs 7.4 → 9.3) |
+| CNa(a=4deg) vs RASAero CNa(0-4) (%) | +12.2 → +39.8 (mean abs 12.2 → 39.8) | +19.4 → +49.4 (mean abs 19.4 → 49.4) | +16.0 → +18.6 (mean abs 16.0 → 18.6) | +6.0 → +5.3 (mean abs 8.6 → 9.2) | +8.2 → +4.7 (mean abs 11.4 → 8.1) | +6.5 → +5.2 (mean abs 9.3 → 7.0) |
+| CNa(a=0) vs OpenRocket (%) | +0.0 → +27.4 (mean abs 0.0 → 27.4) | +0.0 → +27.8 (mean abs 0.0 → 27.8) | +45.4 → +49.1 (mean abs 45.4 → 49.1) | +84.4 → +83.3 (mean abs 84.4 → 83.3) | +100.5 → +93.7 (mean abs 100.5 → 93.7) | +99.5 → +97.1 (mean abs 99.5 → 97.1) |
+| CP vs RASAero (cal) | +0.02 → +0.31 (mean abs 0.02 → 0.31) | +0.22 → +0.29 (mean abs 0.22 → 0.29) | +0.23 → +0.19 (mean abs 0.29 → 0.28) | +0.31 → -0.45 (mean abs 0.32 → 0.45) | -0.41 → -0.69 (mean abs 0.44 → 0.69) | -0.58 → -0.80 (mean abs 0.58 → 0.80) |
+| CP vs OpenRocket (cal) | +0.00 → +0.29 (mean abs 0.00 → 0.29) | +0.00 → +0.07 (mean abs 0.00 → 0.07) | +0.42 → +0.37 (mean abs 0.42 → 0.37) | +1.43 → +0.68 (mean abs 1.43 → 0.68) | +1.24 → +0.96 (mean abs 1.24 → 0.96) | +1.38 → +1.15 (mean abs 1.38 → 1.15) |
 
 (CNα at 4° is Bowshock's `stability(M, Re, 4°)`, the one that includes the crossflow body lift, against RASAero II's `CNalpha (0 to 4 deg)`; at α = 0 Bowshock has no body lift, and RASAero II's value includes its viscous term above Mach 1.)
-What the methods did, in the order of the work:
+What moved, and why:
 
-1. **Supersonic fin lift and CP: finite-span linear theory instead of the 2-D plate.** CNα at α = 0 against RASAero II's moves from -17 % / -21 % (Mach 3 / 4) to -4 % / -7 %, and at Mach 1.5 from +25 % to 0 on the simple rocket (the 2-D plate had no tip loss).
+* **Drag: Hoerner's base drag takes Bowshock's subsonic Cd away from RASAero II's on the whole rocket and onto it on the bare body.** The base term of the simple body is 0.055 at Mach 0.3 and 0.085 at 0.8 (Fleeman's `0.12 + 0.13 M²` gave 0.132 and 0.203), against RASAero II's 0.05 at Mach 0.3. The bare simple and dual-parachute bodies are now +0.5 % / +6.0 % and -2.5 % / +0.6 % from RASAero II at Mach 0.3 / 0.8 (before +23 % / +41 % and +17 % / +31 %),
+   so what is left of the whole-rocket gap (-24 % → -33 % at Mach 0.3 and -12 % → -25 % at Mach 0.8 on average: the base term Bowshock lost was a part of the difference that favoured it) is the launch guides and the fin edges of item 1 below, not the body. From Mach 1.2 the means moved by 1.5 points or less (-22.9 → -22.6 % at 1.2, -33.2 → -34.8 % at 4): the base curve above Mach 1 was already the published one, and the fin wave-drag ramp acts around Mach 1. Against OpenRocket the sign of the subsonic difference flipped (+3.0 → -8.4 % at Mach 0.3, -2.8 → -17.6 % at 0.8).
+* **Lift: subsonic CNα goes away from RASAero II (and OpenRocket), supersonic CNα at α = 0 a few points further below it, the 4° slope closer.** The subsonic fin lift carries the body carry-over `K_B(W)` of Rep. 1307, `(1 + τ)²` where RASAero II and OpenRocket have Barrowman's `1 + τ`, and the long bodies carry the boundary-layer displacement lift of Hoerner and Borst (ch. XIX): CNα against RASAero II is **+1 % → +29 % at Mach 0.3** (+25 .. +35 % per rocket) and +8 % → +38 % at Mach 0.8 (+32 .. +46 %), and the CP is 0.31 cal aft of RASAero II's at Mach 0.3 (+0.02 before). Of the 28.6 %, the displacement lift is about one point and moved the CP 0.04 cal *forward* on average (the first two lift entries alone gave +27.4 % and +0.35 cal).
+   The data of `docs/validation.md` side with Bowshock's value (Basic Finner subsonic, holdout CNα rms z 3.99 → 2.58 and Xcp 7.26 → 6.09 over the three lift entries; `docs/openrocket-comparison.md`, difference 2). At Mach 2 / 3 / 4 CNα at α = 0 is -4.4 / -5.8 / -5.3 % from RASAero II's (-3.6 / -2.4 / -4.1 % before) and at 4°, where RASAero II's slope is itself a secant, +5.3 / +4.7 / +5.2 % (+6.0 / +8.2 / +6.5 % before).
+   The CP is now **forward** of RASAero II's from Mach 2 on: -0.45 / -0.69 / -0.80 cal on average at Mach 2 / 3 / 4 (+0.31 / -0.41 / -0.58 before), per rocket -0.4 .. -1.3 cal on the four small rockets and -0.01 .. -0.66 cal on the Spaceport final and subscale rocket at Mach 2-4. Against the data this is the direction the Arcas CP also points (table below: Bowshock's `x_cp` is now 6-8 % forward of the Arcas data), so RASAero II's further-aft CP is the better of the two there. Against OpenRocket the supersonic CP difference fell from +1.43 / +1.24 / +1.38 to +0.68 / +0.96 / +1.15 cal.
+* **Power-on: the jet model is bounded below its data, which takes most of the power-on excess out.** Bowshock's power-on Cd was above its power-off Cd from Mach 1.2 (+0.51 on the two-stage rocket at Mach 1.2, +0.28 subscale, +0.18 Spaceport final, +0.16 simple, +0.08 dual-parachute: the earlier revision of item 4 below) because the Moore and Hymer correlation was extrapolated to a momentum-flux ratio below the lowest of its data; a98d087 (`docs/aero-changelog.md`, "Power-on base drag: bounds outside the data") ends that: the excess at Mach 1.2 is now +0.10 / +0.07 / +0.03 / +0.07 / +0.02 on the same five rockets and at Mach 2 -0.01 .. +0.02 (power-on below power-off on the dual-parachute rocket only). The worst power-on Cd difference against RASAero II per rocket is -21 % .. -44 % (it was +24 % on the subscale rocket).
+* **Boat-tail drag (8bf5361, Stoney's pressure drag of boat-tails from Mach 1.2):** none of the six rockets has a boat-tail in the configuration compared, so their Cd columns do not move; it shows in the Arcas axial force below (`C_A,corr` without fins 23 % → 15 % low).
+
+The earlier supersonic rework, in the order of the work (its numbers are as of that revision; the table above and the data table below are current):
+
+1. **Supersonic fin lift and CP: finite-span linear theory instead of the 2-D plate.** CNα at α = 0 against RASAero II's moved from -17 % / -21 % (Mach 3 / 4) to -4 % / -7 % (-6 % / -5 % after the lift revisions, whose Rep. 1307 carry-over replaced the own fit mentioned below), and at Mach 1.5 from +25 % to 0 on the simple rocket (the 2-D plate had no tip loss).
    The theory was also compared directly with RASAero II's chart-based wing values on RASAero II's own (boundary-layer cut back) fin geometry: CLα within ±5 % on the simple, two-stage and subscale fins and ±9 % on the dual-parachute and Spaceport fins at Mach 1.2-4, fin centre of pressure within 0.03 root chords
-   (`aero/wing_theory.rs`: Mach-box solution of the NACA TN 1860 / TN 2114 problem, checked against the Ackeret, Lagerstrom and slender-wing closed forms). With the fin lift alone the CP got **worse** at Mach 3-4 (+0.5 → +0.9 and +0.6 → +1.1 cal on average): the fin lift was larger and further aft, while the nose normal force stayed at the Mach-independent slender-body 2; step 2b below adds the nose's lift on the cylinder behind it (Syvertson and Dennis) and fades the fin's body carry-over with Mach number, which brings the CP back to the data
+   (`aero/wing_theory.rs`: Mach-box solution of the NACA TN 1860 / TN 2114 problem, checked against the Ackeret, Lagerstrom and slender-wing closed forms). With the fin lift alone the CP got **worse** at Mach 3-4 (+0.5 → +0.9 and +0.6 → +1.1 cal on average): the fin lift was larger and further aft, while the nose normal force stayed at the Mach-independent slender-body 2; the nose's lift on the cylinder behind it (Syvertson and Dennis) and the fin's body carry-over, then faded with Mach number as an own fit and since the lift revision taken from Rep. 1307's charts, brought the CP back to the data of that time
    (The same pattern is in the Arcas data, below.)
 2. **Nose pressure drag: exact Taylor-Maccoll cone and second-order shock-expansion ogive.** The simple rocket's nose term at Mach 1.2 / 1.5 / 2 / 3 / 4 is 0.152 / 0.088 / 0.068 / 0.054 / 0.048 before and 0.070 / 0.065 / 0.061 / 0.055 / 0.052 after, RASAero II's 0.070 / 0.064 / 0.059 / 0.056 / 0.054;
    the conical nose 0.152 / 0.088 / 0.068 / 0.054 / 0.048 → 0.086 / 0.071 / 0.060 / 0.050 / 0.045 against 0.084 / 0.071 / 0.060 / 0.050 / 0.046. (Before, an ogive had the drag of the cone of the same length and base, 2.2 times RASAero II's at Mach 1.2.) The other four rockets agree with RASAero II's nose to ±0.008 at every Mach number.
@@ -178,76 +188,81 @@ What the methods did, in the order of the work:
    the 25 mm model rockets have a subcritical crossflow Reynolds number and keep about 1.6 per radian where RASAero II has 0.2-0.5 (it assumes a supercritical coefficient).
 5. **The exporter** writes the equal-area pair (see Method). RASAero II's Cd of the simple rocket at Mach 0.3 goes from 1.187 to 0.961, its Spaceport final from 0.863 to 0.825, and Bowshock's gap to it, together with the fin-friction change of 3, from -51 % to -34 % and from -30 % to -19 % on those rockets (the guides are still the biggest term, below).
 
-Against published data (the Arcas sounding rocket, NASA TN D-4014, and the Basic Finner, DREV-TM-9703; `crates/bowshock-sim/tests/validation_arcas_anf.rs` runs them, and `nose_validation.rs` the nose data; mean |error| before → after):
+Against published data (the Arcas sounding rocket, NASA TN D-4014, and the Basic Finner, DREV-TM-9703; `crates/bowshock-sim/tests/validation_arcas_anf.rs` runs them, and `nose_validation.rs` the nose data; mean |error| before the lift revision → now):
 
-| data | before | after |
+| data | before | now |
 |---|---|---|
-| Arcas `CN_alpha`, fins on (6 Mach numbers, 4° secant) | 11.0 % | 11.7 % (bias -3 % → +12 %) |
-| Arcas `CN_alpha`, fins off | 22.7 % | 11.1 % |
-| Arcas `x_cp` short / long model | 1.2 % / 1.1 % | 2.8 % / 3.6 % |
-| Arcas fin axial force on - off | 48 % | 31 % |
-| Basic Finner `CN_alpha`, wind tunnel / free flight, Mach ≥ 1.05 | 13.7 % / 20.1 % | 2.3 % / 4.8 % |
-| Basic Finner `x_cp`, wind tunnel / free flight | 2.2 % / 2.5 % | 1.7 % / 2.3 % |
-| Basic Finner `C_D0` (double-wedge fins, no trailing-edge base; with the base drag of the real 0.08-caliber trailing edge added by hand, the test prints -9.6 .. +11.7 %) | 17.2 % | 17.9 % |
-| NASA SP-3004 exact cone `Cp` (138 cells) | mean 15 %, worst +90 % | within 3e-5 + 2e-4 Cp |
-| Stoney TR R-100 nose drag, cone / K = 1 parabola, Mach ≥ 1.2 (mean abs `Cd`) | 0.021 / 0.030 | 0.0024 / 0.0037 |
+| Arcas `CN_alpha`, fins on (6 Mach numbers, 4° secant) | 11.7 % (bias +12 %) | 5.2 % (bias +5.2 %) |
+| Arcas `CN_alpha`, fins off | 11.1 % | 21.3 % (bias +20.4 %: the lift behind the nose is too large here) |
+| Arcas `x_cp` short / long model | 2.8 % / 3.6 % | 6.1 % / 8.2 % (both forward of the data) |
+| Arcas fin axial force on - off | 31 % | 31 % (`C_A,corr` itself 19.6 % low with the fins, 15.0 % without; 25.5 % / 23.3 % before the boat-tail term) |
+| Basic Finner `CN_alpha`, wind tunnel / free flight, Mach ≥ 1.05 | 2.3 % / 4.8 % | 5.2 % / 5.1 % |
+| Basic Finner `x_cp`, wind tunnel / free flight | 1.7 % / 2.3 % | 2.0 % / 3.9 % |
+| Basic Finner `C_D0` (double-wedge fins, no trailing-edge base; with the base drag of the real 0.08-caliber trailing edge added by hand, the test prints a mean error of 6.5 %, worst 12.2 %) | 17.9 % | 16.0 % |
+| NASA SP-3004 exact cone `Cp` (138 cells) | within 3e-5 + 2e-4 Cp | unchanged (the test passes; worst deviation 0.68 of its tolerance) |
+| Stoney TR R-100 nose drag, cone / K = 1 parabola, Mach ≥ 1.2 (mean abs `Cd`) | 0.0024 / 0.0037 | unchanged (nose drag was not touched by any of the revisions) |
+
+So on the Arcas and Basic Finner data the lift revisions improved the fins-on CNα (Arcas 11.7 → 5.2 %) and made the CP, the fins-off CNα (the Arcas body alone, 11.1 → 21.3 %) and the Basic Finner CNα slightly worse (the third entry's displacement lift moved the Arcas fins-on CNα from 2.9 % to 5.2 % and the fins-off from 17.5 % to 21.3 %; its tolerances in `tests/validation_arcas_anf.rs` were widened accordingly). The improvement of the whole-model CNα and CP scorecard, which includes the subsonic and transonic points no table here covers, is in `docs/validation.md` (holdout CNα rms z 3.99 → 2.58, Xcp 7.26 → 6.09).
 
 ## Differences, and why
 
-1. **Cd: RASAero II is 8-43 % above Bowshock on five of the six rockets and 30-120 % above OpenRocket. The launch guides, the fin edges and the bare body account for it.** The same rocket with the guides
+1. **Cd: RASAero II is above Bowshock on all six rockets at nearly every Mach number (mean |Δ| 11-37 %, worst case 19-42 % per rocket) and 11-97 % above OpenRocket on five of the six. The launch guides and the fin edges account for it; the bare body now agrees.** The same rocket with the guides
    removed, then the fins made 0.1 mm thick, then the fins removed (`compare_rasaero`, Cd power-off at Mach 0.3 / 0.8 / 1.2 / 2.0 / 3.0 / 4.0, RASAero II | Bowshock):
 
    *Simple rocket* (3 rounded fins 2 mm, 1 lug 7 × 35 mm on a 25 mm body; the lug is written as the equal-area pair):
 
    | variant | Mach 0.3 | Mach 0.8 | Mach 1.2 | Mach 2.0 | Mach 3.0 | Mach 4.0 |
    |---|---|---|---|---|---|---|
-   | the rocket | 0.9614 \| 0.6358 (-33.9%) | 0.9642 \| 0.7285 (-24.4%) | 1.3773 \| 0.9490 (-31.1%) | 1.1531 \| 0.7399 (-35.8%) | 0.9960 \| 0.6085 (-38.9%) | 0.9196 \| 0.5302 (-42.3%) |
-   | halflug | 0.9614 \| 0.6295 (-34.5%) | 0.9642 \| 0.7223 (-25.1%) | 1.3773 \| 0.9429 (-31.5%) | 1.1531 \| 0.7338 (-36.4%) | 0.9960 \| 0.6024 (-39.5%) | 0.9196 \| 0.5241 (-43.0%) |
-   | nolugs | 0.7360 \| 0.6033 (-18.0%) | 0.7388 \| 0.6924 (-6.3%) | 1.0456 \| 0.9090 (-13.1%) | 0.8133 \| 0.6973 (-14.3%) | 0.6562 \| 0.5651 (-13.9%) | 0.5810 \| 0.4866 (-16.2%) |
-   | thinfins | 0.3612 \| 0.5560 (+53.9%) | 0.3570 \| 0.6060 (+69.8%) | 0.5430 \| 0.6317 (+16.3%) | 0.3957 \| 0.4466 (+12.9%) | 0.2881 \| 0.3143 (+9.1%) | 0.2324 \| 0.2374 (+2.2%) |
-   | bare | 0.3414 \| 0.4202 (+23.1%) | 0.3369 \| 0.4757 (+41.2%) | 0.5185 \| 0.5097 (-1.7%) | 0.3760 \| 0.3548 (-5.6%) | 0.2700 \| 0.2495 (-7.6%) | 0.2150 \| 0.1895 (-11.9%) |
-   | bare, smooth surface, laminar to turbulent | 0.2586 \| 0.3116 (+20.5%) | 0.2492 \| 0.3627 (+45.5%) | 0.4317 \| 0.4393 (+1.8%) | 0.3188 \| 0.3330 (+4.5%) | 0.2361 \| 0.2725 (+15.4%) | 0.1857 \| 0.2373 (+27.8%) |
+   | the rocket | 0.9614 \| 0.5588 (-41.9%) | 0.9642 \| 0.6100 (-36.7%) | 1.3773 \| 0.9665 (-29.8%) | 1.1531 \| 0.7599 (-34.1%) | 0.9960 \| 0.6152 (-38.2%) | 0.9196 \| 0.5327 (-42.1%) |
+   | halflug | 0.9614 \| 0.5524 (-42.5%) | 0.9642 \| 0.6038 (-37.4%) | 1.3773 \| 0.9603 (-30.3%) | 1.1531 \| 0.7538 (-34.6%) | 0.9960 \| 0.6090 (-38.8%) | 0.9196 \| 0.5266 (-42.7%) |
+   | nolugs | 0.7360 \| 0.5263 (-28.5%) | 0.7388 \| 0.5740 (-22.3%) | 1.0456 \| 0.9265 (-11.4%) | 0.8133 \| 0.7173 (-11.8%) | 0.6562 \| 0.5717 (-12.9%) | 0.5810 \| 0.4891 (-15.8%) |
+   | thinfins | 0.3612 \| 0.4789 (+32.6%) | 0.3570 \| 0.4876 (+36.6%) | 0.5430 \| 0.6492 (+19.6%) | 0.3957 \| 0.4666 (+17.9%) | 0.2881 \| 0.3210 (+11.4%) | 0.2324 \| 0.2399 (+3.3%) |
+   | bare | 0.3414 \| 0.3431 (+0.5%) | 0.3369 \| 0.3572 (+6.0%) | 0.5185 \| 0.5272 (+1.7%) | 0.3760 \| 0.3748 (-0.3%) | 0.2700 \| 0.2562 (-5.1%) | 0.2150 \| 0.1920 (-10.7%) |
+   | bare, smooth surface, laminar to turbulent | 0.2586 \| 0.2477 (-4.2%) | 0.2492 \| 0.2644 (+6.1%) | 0.4317 \| 0.4418 (+2.3%) | 0.3188 \| 0.3226 (+1.2%) | 0.2361 \| 0.2341 (-0.9%) | 0.1857 \| 0.1861 (+0.2%) |
 
    *Dual parachute* (3 square fins 2.4 mm, 2 rail guides on a 57 mm body):
 
    | variant | Mach 0.3 | Mach 0.8 | Mach 1.2 | Mach 2.0 | Mach 3.0 | Mach 4.0 |
    |---|---|---|---|---|---|---|
-   | the rocket | 1.1434 \| 0.8573 (-25.0%) | 1.0194 \| 0.9437 (-7.4%) | 1.3841 \| 1.0494 (-24.2%) | 1.1678 \| 0.8378 (-28.3%) | 1.0319 \| 0.6854 (-33.6%) | 0.9496 \| 0.5987 (-36.9%) |
-   | halflug | 1.1434 \| 0.8573 (-25.0%) | 1.0194 \| 0.9437 (-7.4%) | 1.3841 \| 1.0494 (-24.2%) | 1.1678 \| 0.8378 (-28.3%) | 1.0319 \| 0.6854 (-33.6%) | 0.9496 \| 0.5987 (-36.9%) |
-   | nolugs | 0.9462 \| 0.8059 (-14.8%) | 0.7673 \| 0.8651 (+12.7%) | 1.0993 \| 0.9208 (-16.2%) | 0.9577 \| 0.7256 (-24.2%) | 0.8219 \| 0.5739 (-30.2%) | 0.7396 \| 0.4861 (-34.3%) |
-   | thinfins | 0.4376 \| 0.6357 (+45.3%) | 0.4281 \| 0.6803 (+58.9%) | 0.5902 \| 0.6610 (+12.0%) | 0.4311 \| 0.4676 (+8.5%) | 0.3105 \| 0.3230 (+4.0%) | 0.2470 \| 0.2393 (-3.1%) |
-   | bare | 0.4246 \| 0.4968 (+17.0%) | 0.4190 \| 0.5480 (+30.8%) | 0.5728 \| 0.5439 (-5.0%) | 0.4112 \| 0.3789 (-7.9%) | 0.2904 \| 0.2611 (-10.1%) | 0.2272 \| 0.1941 (-14.6%) |
-   | bare, smooth surface, laminar to turbulent | 0.3483 \| 0.4000 (+14.8%) | 0.3183 \| 0.4283 (+34.6%) | 0.4763 \| 0.4760 (-0.1%) | 0.3459 \| 0.3696 (+6.9%) | 0.2513 \| 0.3066 (+22.0%) | 0.1928 \| 0.2680 (+39.0%) |
+   | the rocket | 1.1434 \| 0.7734 (-32.4%) | 1.0194 \| 0.8057 (-21.0%) | 1.3841 \| 1.0301 (-25.6%) | 1.1678 \| 0.8131 (-30.4%) | 1.0319 \| 0.6440 (-37.6%) | 0.9496 \| 0.5514 (-41.9%) |
+   | halflug | 1.1434 \| 0.7734 (-32.4%) | 1.0194 \| 0.8057 (-21.0%) | 1.3841 \| 1.0301 (-25.6%) | 1.1678 \| 0.8131 (-30.4%) | 1.0319 \| 0.6440 (-37.6%) | 0.9496 \| 0.5514 (-41.9%) |
+   | nolugs | 0.9462 \| 0.7231 (-23.6%) | 0.7673 \| 0.7385 (-3.8%) | 1.0993 \| 0.9384 (-14.6%) | 0.9577 \| 0.7455 (-22.2%) | 0.8219 \| 0.5806 (-29.4%) | 0.7396 \| 0.4886 (-33.9%) |
+   | thinfins | 0.4376 \| 0.5530 (+26.4%) | 0.4281 \| 0.5537 (+29.3%) | 0.5902 \| 0.6787 (+15.0%) | 0.4311 \| 0.4875 (+13.1%) | 0.3105 \| 0.3296 (+6.2%) | 0.2470 \| 0.2418 (-2.1%) |
+   | bare | 0.4246 \| 0.4140 (-2.5%) | 0.4190 \| 0.4214 (+0.6%) | 0.5728 \| 0.5616 (-2.0%) | 0.4112 \| 0.3988 (-3.0%) | 0.2904 \| 0.2678 (-7.8%) | 0.2272 \| 0.1966 (-13.5%) |
+   | bare, smooth surface, laminar to turbulent | 0.3483 \| 0.3248 (-6.7%) | 0.3183 \| 0.3167 (-0.5%) | 0.4763 \| 0.4728 (-0.8%) | 0.3459 \| 0.3472 (+0.4%) | 0.2513 \| 0.2506 (-0.3%) | 0.1928 \| 0.1960 (+1.7%) |
 
    * *Launch guides.* RASAero II models two lugs and two rail guides whatever the file holds (manual p. 19 and 21), and charges a lug by its frontal area and a guide by its diameter times height, independent of the lug's length and bore (the same rocket with the lug half as long gives the same Cd to four digits at every Mach number). With the equal-area pair
-     the single 7 mm lug of the simple rocket costs 0.225 of Cd in RASAero II at Mach 0.3 and 0.8 (0.451 before the exporter fix) and 0.340 at Mach 2, against 0.033 and 0.043 in Bowshock; the dual-parachute rocket's two rail guides cost 0.197 (Mach 0.3) and 0.210 (Mach 2) against 0.051 and 0.112
-     (OpenRocket's whole-rocket Cd of the simple rocket is 0.634). What is left is a model difference, an order of magnitude in the lug and a factor of 2-4 in the rail guides; neither program resolves the guide in the boundary layer, and no published drag of a rocket guide exists to decide
+     the single 7 mm lug of the simple rocket costs 0.225 of Cd in RASAero II at Mach 0.3 and 0.8 (0.451 before the exporter fix) and 0.340 at Mach 2, against 0.033 and 0.043 in Bowshock; the dual-parachute rocket's two rail guides cost 0.197 (Mach 0.3) and 0.210 (Mach 2) against 0.050 and 0.068
+     (OpenRocket's whole-rocket Cd of the simple rocket is 0.634). What is left is a model difference, an order of magnitude in the lug and a factor of 3-4 in the rail guides; neither program resolves the guide in the boundary layer, and no published drag of a rocket guide exists to decide
      (`ROADMAP.md`, *Open questions: aerodynamics*).
    * *Fin edges, thickness and friction.* The thin-fin and thick-fin rows differ by 0.375 (simple, 3 × 1.18 in × 0.079 in fins) and 0.509 (dual parachute) in RASAero II at Mach 0.3, against 0.047 and 0.170 in Bowshock; at Mach 2 by 0.418 and 0.527 against 0.251 and 0.258.
      RASAero II's thickness drag is about the frontal area of the fin edges at every Mach number (a blunt edge's stagnation or round-nose drag plus a trailing-edge base), Bowshock's is a fraction of it subsonically and 60 % of it at Mach 2; the trailing-edge base is now Hoerner's (ch. III, `C_DB = 0.135 / C_fB^(1/3)` on the base area)
-     subsonically and Love's two-dimensional turbulent base pressure (NACA TN 3819) supersonically, and the leading edge is evaluated at the Mach number normal to it. In the other direction, Bowshock's drag of the 0.1 mm fins (flat-plate friction of each fin on its own chord with the roughness limit, Hoerner and Schlichting) is now 0.556 against
-     RASAero II's 0.361 at Mach 0.3: RASAero II's value is only 0.020 above the bare body, far below the friction of three 1.2 in fins, so for a thin round or square fin it is not a flat-plate friction. (Bowshock's friction was the rocket's, at 2-3 times the chord's Reynolds number and 8-50 times its length, before this revision.)
-     The subscale rocket has no guides and NACA fins 3 mm thick and is where the three programs agree best: Bowshock is -6 % (Mach 0.3) and +7 % (Mach 0.8) from RASAero II, whose Cd is +6 % and -12 % from OpenRocket's.
-     (The Spaceport final's remaining -19 % to -25 % is its rail guides, one per 6.17 in stage, which RASAero II models as two: the exporter now writes the equal-area pair, 0.439 × 0.484 in instead of 0.621 × 0.685 in.)
-   * *Bare body.* With neither, Bowshock is 17-23 % above RASAero II at Mach 0.3 and 31-41 % at Mach 0.8, about equal at Mach 1.2 (-5 % .. -2 %), and **below** by 6-8 % at Mach 2, 8-10 % at Mach 3 and 12-15 % at Mach 4 (simple | dual). Not roughness or
-     transition at low speed: on RASAero II's default smooth surface with laminar-to-turbulent flow (`Aero::perfect_finish`, zero roughness) the same bare bodies read +14.8 % .. +20.5 % at Mach 0.3 and +4.5 % .. +6.9 % at Mach 2. Bowshock's subsonic body drag is friction (0.289 on the simple body) plus a base term of 0.132 that grows to
-     0.203 at Mach 0.8, the base law of Fleeman and Niskanen (OpenRocket's is the same); RASAero II's total is flat to Mach 0.8 and its base term, 0.05 on both bodies at Mach 0.3 (the base drag of a body with a thicker boundary layer is smaller, Hoerner ch. III), is 2.4 times lower.
-     Above Mach 1 the base terms agree within -3 .. +15 % (Bowshock's `0.25/M` against the turbulent base-pressure curves of Love, NACA TN 3819), and the friction gap at Mach 3-4 comes from the roughness model: Bowshock's `1/(1 + 0.18 M^2)` factor on the roughness limit removes the roughness effect as the Mach number rises
-     (rough/smooth 1.50 at Mach 1.2, 1.07 at Mach 4), RASAero II keeps about +40 % of it; which is closer to flight is an open question (`ROADMAP.md`).
-2. **The nose, with RASAero II as the third opinion: all three differ only through OpenRocket.** OpenRocket's code gives a tangent ogive almost no wave drag (0.0004 of Cd at Mach 2 against Bowshock's 0.061), so changing the simple rocket's nose to a cone changes OpenRocket's Cd by **+11.6 % at Mach 1.2 and +8.7 % at Mach 2**, Bowshock's by +0.5 % and -1.1 %
+     subsonically and Love's two-dimensional turbulent base pressure (NACA TN 3819) supersonically, and the leading edge is evaluated at the Mach number normal to it. In the other direction, Bowshock's drag of the 0.1 mm fins (flat-plate friction of each fin on its own chord with the roughness limit, Hoerner and Schlichting) is now 0.479 against
+     RASAero II's 0.361 at Mach 0.3 (0.343 for Bowshock's bare body): RASAero II's value is only 0.020 above the bare body, far below the friction of three 1.2 in fins, so for a thin round or square fin it is not a flat-plate friction. (Bowshock's friction was the rocket's, at 2-3 times the chord's Reynolds number and 8-50 times its length, before the earlier supersonic rework.)
+     The subscale rocket has no guides and NACA fins 3 mm thick and is where the programs agree best: Bowshock is -18 % (Mach 0.3) and -11 % (Mach 0.8) from RASAero II, whose Cd is +6 % and -12 % from OpenRocket's (Bowshock is -13 % and -22 % from OpenRocket's; it was -6 % and +7 % from RASAero II before the drag revision).
+     (The Spaceport final's remaining -18 % to -31 % is its rail guides, one per 6.17 in stage, which RASAero II models as two: the exporter writes the equal-area pair, 0.439 × 0.484 in instead of 0.621 × 0.685 in.)
+   * *Bare body.* With neither, Bowshock is within -2.5 % .. +0.5 % of RASAero II at Mach 0.3 and +0.6 % .. +6.0 % at Mach 0.8 (was +17 .. +23 % and +31 .. +41 %), -2.0 % .. +1.7 % at Mach 1.2, -3.0 % .. -0.3 % at Mach 2, **below** it by 5-8 % at Mach 3 and 11-14 % at Mach 4 (simple | dual). On RASAero II's default smooth surface with laminar-to-turbulent flow (`Aero::perfect_finish`, zero roughness)
+     the same bare bodies read -4.2 % / -6.7 % at Mach 0.3, +6.1 % / -0.5 % at 0.8 and within ±2.3 % from Mach 1.2 to 4. Bowshock's subsonic body drag is friction (0.289 on the simple body at Mach 0.3) plus a base term of 0.055, growing to 0.085 at Mach 0.8: Hoerner's base law (ch. III: the base drag of a body falls as the friction drag arriving at the base rises, `docs/aero-changelog.md` step 1), where it used to be the Fleeman and Niskanen law
+     `0.12 + 0.13 M²` (0.132 and 0.203; OpenRocket's is still that one). RASAero II's total is flat to Mach 0.8 and its base term is 0.05 on both bodies at Mach 0.3, which is Bowshock's. The data side with Hoerner's law: the Fleeman form was the largest error of Bowshock's coast drag in the scorecard flights (it is 65-77 % above Hoerner's for a fineness-37 body; the holdout apogee bias went from -9.3 % to -4.0 % with Hoerner's base drag alone and to +4.0 % over the whole drag revision, `docs/aero-changelog.md`).
+     Above Mach 1 the base term is the Aeroprediction mean curve (0.225 / 0.145 / 0.090 / 0.065 at Mach 1.2 / 2 / 3 / 4 on the simple rocket; 4-16 % above Fleeman's `0.25/M`) against the turbulent base-pressure curves of Love, NACA TN 3819 that RASAero II follows, and the friction gap at Mach 3-4 comes from the roughness model: Bowshock's `1/(1 + 0.18 M^2)` factor on the roughness limit removes the roughness effect as the Mach number rises
+     (rough/smooth 1.50 at Mach 1.2, 1.07 at Mach 4), RASAero II keeps about +40 % of it; which is closer to flight is an open question (`ROADMAP.md`; `docs/aero-changelog.md` step 8, not changed).
+2. **The nose, with RASAero II as the third opinion: all three differ only through OpenRocket.** OpenRocket's code gives a tangent ogive almost no wave drag (0.0004 of Cd at Mach 2 against Bowshock's 0.061), so changing the simple rocket's nose to a cone changes OpenRocket's Cd by **+11.6 % at Mach 1.2 and +8.7 % at Mach 2**, Bowshock's by +0.4 % and -1.0 %
    and RASAero II's by +0.2 % and -0.6 %. Bowshock's ogive used to carry the drag of the cone of the same length; it is now computed from the exact Taylor-Maccoll cone (Taylor and Maccoll 1933; NACA Rep. 1135; Sims, NASA SP-3004) and the second-order shock-expansion method for the ogive (Syvertson and Dennis, NACA Rep. 1328),
-   with Stoney's free-flight data (NASA TR R-100) in the transonic range, and agrees with RASAero II's nose term to ±0.008 of Cd at Mach 1.2-4 on all six rockets (this revision, section above).
-3. **CNα and CP.** At Mach 0.3 Bowshock's CNα is within +0.6 .. +1.9 % of RASAero II's and the CP within 0.02 cal on all six rockets (OpenRocket the same). Subsonically both keep the Barrowman value to Mach 0.9 (Bowshock's Prandtl-Glauert growth of the fin lift
-   gives +5 .. +9 % and +0.19 .. +0.26 cal at Mach 0.8, +17 % on the two-stage; this is Niskanen's transonic CP drift, kept below Mach 0.9). Above Mach 1 the fin lift is the finite-span linear theory of the planform (Malvestuto, Margolis and Ribner NACA TN 1860; Harmon and Jeffreys TN 2114; DATCOM 4.1.3.2), with the slender-body
-   wing-body interference `(1 + r/(r + s))^2` (Pitts, Nielsen and Kaattari, NACA Rep. 1307) and the fin CP from its chordwise loading. Bowshock's CNα (α = 0) against RASAero II's `CNalpha (0 to 4 deg)`, mean over the six rockets: +9 % at Mach 1.2 (-1 % .. +27 %), -0.2 % at Mach 2 (-8 % .. +17 %), -4 % and -7 % at Mach 3 and 4
-   (it was -17 % and -21 %), and against OpenRocket's 1.5-2 times: OpenRocket's supersonic fin slope is the one Bowshock used to have, OpenRocket and RASAero II differ by up to a factor 2.3 (Mach 2: 8.96 | 15.42 | 16.77 for OpenRocket | Bowshock | RASAero II, simple rocket; 11.36 | 23.85 | 25.63, two-stage).
-   The transonic band is bridged by a quartic in the lift slope between Mach 0.9 and 1.05 (the first node of the lifting-surface table; linear and slender-body theory meet at Mach 1) and by a smootherstep in the CP: against RASAero II's Mach 0.95 / 1.0 / 1.05 values of the simple rocket (13.9 / 15.9 / 18.0 potential) Bowshock reads 13.4 / 15.2 / 17.0.
-   **Where Bowshock is still off.** After the body-lift work (below) the average CP is aft of RASAero II's by 0.2-0.3 cal at Mach 1.2-2 and **forward** of it by 0.4 / 0.6 cal at Mach 3 / 4 (the conservative direction; per rocket, worst case at Mach ≥ 1.2: -0.6 .. -0.8 cal on the four small rockets, +0.7 / +0.8 cal on the Spaceport final and subscale rocket).
-   Against the Arcas data the CP is within 2.8 % (short model) and 3.6 % (long), so the residual against RASAero II is not Bowshock being too far aft: RASAero II's body lift grows with Mach number and fineness and its fins are cut back by the boundary layer (its effective fin is smaller than the drawn one, about 20 % in span on the subscale rocket, reconstructed from its output), which moves its CP in a direction the Arcas and Basic Finner data (which carry no such correction; Bowshock's fin lift is within +17 % and -9 % of them) do not call for. No published source defines the cut-back, so it is not modelled.
-   **Body lift.** The nose's lift on the cylinder behind it is Syvertson and Dennis's (NACA Rep. 1328, eqs. C1-C5; Mach ≥ 1.5, faded in to 3 where the report's data begin), and the fin's body carry-over is faded with `β (r + s)/c_r` (an own fit to the Basic Finner and Arcas, marked as such in `docs/aero-references.md`; Rep. 1307 and Nielsen show the same trend but their charts could not be digitised here). The nose's own potential slope stays 2 per radian at every Mach number: no published method gives it a Mach dependence (Syvertson and Dennis 1.6-2.0, Jorgensen's potential term is the slender-body value); the rise in the Arcas fins-off data is the viscous crossflow term and the carry-over.
-4. **Power-on drag.** RASAero II's nozzle credit (power-on minus power-off Cd, nozzle exit as Bowshock estimates it) is 0.0071 on the simple rocket at Mach 0.3, 0.0157 on the dual-parachute rocket and
-   0.0020 on the two-stage; Bowshock's is 0.0171, 0.0380 and 0.0046, 2.3-2.4 times larger subsonically, and equal to within 20 % at Mach 2. RASAero II credits a tabulated base pressure coefficient (about 0.055 subsonically, 0.15 at Mach 1.2-2, from its output) times the exit area, Bowshock its own base coefficient (0.12 + 0.13 M^2); the ratio of the two
-   coefficients is the factor, as for the bare body in item 1. It is a base-drag model difference, not an input error.
+   with Stoney's free-flight data (NASA TR R-100) in the transonic range, and agrees with RASAero II's nose term to ±0.008 of Cd at Mach 1.2-4 on all six rockets (the earlier supersonic rework, above; neither the drag nor the lift revision changed the nose drag, and the lift revision's nose lift on the cylinder is lift, not drag).
+3. **CNα and CP.** At Mach 0.3 Bowshock's CNα is **+25 .. +35 % above** RASAero II's and the CP 0.14-0.48 cal aft of it on all six rockets (OpenRocket the same as RASAero II); before the lift revisions it was within +0.6 .. +1.9 % and 0.02 cal. Subsonically RASAero II and OpenRocket keep Barrowman's value to Mach 0.9 (their fin lift with the body's influence on the fin, `1 + τ`); Bowshock adds the lift the fin carries onto the body, Rep. 1307's `K_B(W)`: `(1 + τ)²` in the slender limit,
+   with the fin's Prandtl-Glauert growth to Mach 0.9 (+32 .. +46 % and +0.19 .. +0.44 cal at Mach 0.8), the displacement lift of the long cylinders (about a point of CNα) and, for fin sets in tandem, the wing-tail vortex reduction of the aft set. Which is closer to measurement: the Basic Finner (Mach 0.7-0.97) has 16.5-18.8 per radian where Barrowman's factor gave 11.6-13.5, and the scorecard's holdout CNα rms z fell from 3.99 to 2.58 (Xcp 7.26 → 6.09) over the three lift entries, of which the carry-over is the largest subsonic part [INFERENCE: not scored alone in the changelog beyond the step-C numbers] (`docs/openrocket-comparison.md`, difference 2, has the evidence and its limit: no hobby-rocket CNα or CP is in the data).
+   Above Mach 1 the fin lift is the finite-span linear theory of the planform (Malvestuto, Margolis and Ribner NACA TN 1860; Harmon and Jeffreys TN 2114; DATCOM 4.1.3.2), with the carry-over `K_B(W)` of Rep. 1307's Charts 4(a)/4(b) and 14 (slender-body `(1 + r/(r + s))²` where the report's criterion allows; this replaced the earlier own fit) and the fin CP from its chordwise loading. Bowshock's CNα (α = 0) against RASAero II's `CNalpha (0 to 4 deg)`, mean over the six rockets: +10.7 % at Mach 1.2 (0 % .. +29 %), -4.4 % at Mach 2 (-14 % .. +13 %), -5.8 % and -5.3 % at Mach 3 and 4
+   (-3.6 / -2.4 / -4.1 % before the lift revisions, -17 % and -21 % at Mach 3 and 4 before the supersonic rework), and against OpenRocket's 1.8-2 times: OpenRocket's supersonic fin slope is the one Bowshock used to have, OpenRocket and RASAero II differ by up to a factor 2.3 (Mach 2: 8.96 | 14.45 | 16.77 for OpenRocket | Bowshock | RASAero II, simple rocket; 11.36 | 23.08 | 25.63, two-stage).
+   The transonic band is bridged by a quartic in the lift slope between Mach 0.9 and 1.05 (the first node of the lifting-surface table; linear and slender-body theory meet at Mach 1) and by a smootherstep in the CP (its values at Mach 0.95 / 1.0 / 1.05 against RASAero II's 13.9 / 15.9 / 18.0 for the simple rocket were not re-measured after the lift revision).
+   **Where Bowshock is still off.** The average CP is aft of RASAero II's by 0.2-0.3 cal from Mach 0.3 to 1.2 and **forward** of it by 0.45 / 0.69 / 0.80 cal at Mach 2 / 3 / 4 (per rocket at Mach 2-4: -0.4 .. -1.3 cal on the four small rockets, -0.01 .. -0.66 cal on the Spaceport final and subscale rocket; it was +0.7 / +0.8 cal on those two at Mach ≥ 1.2 before the lift revisions).
+   Against the Arcas data the CP is now 6.1 % (short model) and 8.2 % (long) **forward** of the measurement (2.8 % and 3.6 % before the lift revisions; the Basic Finner's mean error is 2.0 % and 3.9 %), so the residual against RASAero II is Bowshock being too far forward, and RASAero II's more aft CP is the nearer to the data here. This reverses the earlier reading of this section (that the Arcas CP showed Bowshock was not too far aft): the changelog's reading is that the CP the own fit had been tuned to "was right for the wrong reason" and that the body-lift centroid, not the fin, is too far forward (`docs/aero-changelog.md`, Lift entry Steps 2 and 3; the displacement lift of the third entry moved the Arcas `x_cp` only 6.6 → 6.1 % and 8.7 → 8.2 %).
+   RASAero II's fins are in addition cut back by the boundary layer (its effective fin is smaller than the drawn one, about 20 % in span on the subscale rocket, reconstructed from its output), which no published source defines and which is not modelled.
+   **Body lift.** The nose's lift on the cylinder behind it is Syvertson and Dennis's (NACA Rep. 1328, eqs. C1-C5; faded in over Mach 1.0-1.4, from 1.5-3 before the lift revisions), with Moore's empirical afterbody increment below it (AP09, Fig. 3: 0 up to Mach 0.4, 0.25 at Mach 0.8), and the long cylinders carry Hoerner and Borst's displacement lift (`0.00015 (l/d)` per degree, ch. XIX eq. 8, Mach independent); the fin's body carry-over is Rep. 1307's (the own fit `β (r + s)/c_r` is gone, and with it the Mach-dependent fade it had). The nose's own potential slope stays 2 per radian at every Mach number: no published method gives it a Mach dependence (Syvertson and Dennis 1.6-2.0, Jorgensen's potential term is the slender-body value); the Arcas fins-off CNα is now +20 % high on average (21 % mean error, 11 % before), the price of the larger lift behind the nose, while the fins-on CNα improved (5.2 %).
+   **Inside or outside Bowshock's own uncertainty?** The model-form uncertainty of `docs/aero-calibration.md` (per Mach band `tau`, fitted on the training registry, 90 % coverage 91-93 % on training LOCO and 95-98 % on the holdout) is, for Mach < 0.6 / 0.6-0.9 / 0.9-1.3 / 1.3-2.5 / 2.5-4: CNα 0.08 / 0.13 / 0.10 / 0.045 / 0.05 (log), CP 0.60 / 0.57 / 0.84 / 0.45 / 0.68 cal, zero-lift Cd 0.18 / 0.16 / 0.27 / 0.17 / 0.12. Against RASAero II, the subsonic CNα difference (+25 .. +35 %: 0.22-0.30 in log) is **1.7-3.8 `tau` out**, so RASAero II's Barrowman value lies outside Bowshock's 90 % interval; the CP differences (0.14-0.48 cal subsonically, 0.2-0.3 cal on average to Mach 1.2) are inside one `tau`, and at Mach 2-4 they are 0.45-0.8 cal on average against 0.45-0.68, **about one `tau`, so this uncertainty alone cannot tell Bowshock's CP from RASAero II's there** (the Arcas data above do, and put Bowshock forward);
+   the supersonic CNα differences at Mach 2 (-14 .. +13 %: 0.0-0.15 in log against 0.045) are 2-3 `tau` out on the four small rockets (-8 .. -14 %) and inside it or near it on the other two; and the Cd differences (-11 .. -44 %: 0.11-0.58 in log against 0.12-0.27) are **1-3 `tau` out on five of the six rockets** and inside it on the subscale rocket at Mach 0.8, the launch-guide and fin-edge terms being the ones no published drag data decide (item 1). The interval is not in the app's results by default (`Dispersion::aero_model_form` is 0).
+4. **Power-on drag.** RASAero II's nozzle credit (power-off minus power-on Cd, nozzle exit as Bowshock estimates it) is 0.0071 on the simple rocket at Mach 0.3, 0.0157 on the dual-parachute rocket and
+   0.0020 on the two-stage, 0.005-0.043 at Mach 2 (RASAero II credits a tabulated base pressure coefficient, about 0.055 subsonically and 0.15 at Mach 1.2-2, from its output, times the exit area). Bowshock uses Moore and Hymer's modified Brazzel jet model (`docs/aero-changelog.md` step 2), **bounded below the data it was fitted to** (a98d087, "Power-on base drag: bounds outside the data"): its subsonic credit is 0.0273, 0.0245 and 0.0282 (3.8, 1.6 and 14 times RASAero II's), and at Mach 1.2 its power-on Cd is still above its power-off Cd, but by 0.10 (two-stage), 0.07 (simple and subscale), 0.03 (Spaceport final) and 0.015 (dual-parachute) where it was +0.51 / +0.16 / +0.28 / +0.18 / +0.08 before the bound;
+   at Mach 2 the difference is within ±0.02 (power-on above power-off by 0.006-0.018 on the simple, two-stage, Spaceport final and subscale rockets, below it by 0.012 on the dual-parachute rocket), at Mach 3-4 a credit of 0.001-0.02 against RASAero II's 0.003-0.036. The residual excess at Mach 1.2 is the 1.5 times power-off aspiration the bound allows (Hoerner measured 1.4 at Mach 2, the Hermes flights +50 % at Mach 1.1), and the sea-level matched-nozzle condition of this table is a harness artefact at Mach 1.2 (a rocket flies there at altitude). It is a model difference, not an input error, and **neither program's side is measured**: the correlation's data (NASA TP-2005, cold jets) do not reach the moderate-thrust regime of these motors, no measurement contradicts the bound, and the only measured quantity touching it is the apogee of the scorecard flights, which moves by 2.7 points at most with the bound and not at all in the holdout mean error (`docs/aero-changelog.md`).
 5. **Reynolds number** is not a source of any difference: it agrees to 0.00 % (Method).
 
 Not compared: the rockets with pods and the tube-fin rocket (RASAero II has neither); angles of attack other than zero and four degrees; Mach numbers above 4 (RASAero II goes to 25; Bowshock's table
@@ -263,11 +278,11 @@ Its output over Mach 1.05-25 is reproduced to 7 digits by an out-of-tree re-impl
 |---|---|---|---|
 | nose wave drag, cone | exact Taylor-Maccoll cone (Taylor and Maccoll 1933; Kopal 1947; NACA Rep. 1135) | the same, solved exactly (Sims, SP-3004 as test) | none (0.2-2.6 % in the exact cone) |
 | nose wave drag, ogive | second-order shock-expansion (Syvertson and Dennis, NACA TN 3527 / Rep. 1328); Stoney TR R-100 | the same method and data | ±0.008 of Cd |
-| body base drag | turbulent base pressure of bodies of revolution (Love, NACA TN 3819; Stoney R-100) | Fleeman `0.25/M` | -3 .. +15 % |
+| body base drag | turbulent base pressure of bodies of revolution (Love, NACA TN 3819; Stoney R-100) | Hoerner's friction-dependent base drag subsonically, the Aeroprediction mean curve (0.225 at Mach 1.2 falling to 0.065 at Mach 4 on the simple body) supersonically | bare body -3 .. +6 % up to Mach 2 and -5 .. -14 % at Mach 3-4, friction included |
 | skin friction | Prandtl-Schlichting turbulent flat plate with compressibility; roughness limit of the rough plate (Schlichting; Hoerner ch. 2) | Schlichting/Hoerner with the `1/(1 + 0.18 M^2)` roughness factor | 5-8 % at Mach 1.2-2 rising to 20-28 % at Mach 4-5 (open question) |
 | fin lift | 3-D linear supersonic wing theory (Malvestuto, Margolis and Ribner NACA TN 1860 / Rep. 1041; Harmon and Jeffreys TN 2114; DATCOM) | the same problem solved by the Mach-box method for the planform | ±4 % in CLα, 0.03 chord in CP on the same geometry |
-| body-fin interference | slender-body wing-body theory (Spreiter NACA Rep. 962; Pitts, Nielsen and Kaattari NACA Rep. 1307) | `(1 + tau)^2`, `K_W(B)` on the fin | none in the total; RASAero II's cut-back fin is smaller |
-| nose and body normal force | slender-body theory with the nose-body charts of NACA Rep. 1307 / DATCOM Sec. 4.2 | slender-body 2, Mach independent | 0.2-1.3 in CNα, 0.5-1 cal in CP at Mach 3-4 |
+| body-fin interference | slender-body wing-body theory (Spreiter NACA Rep. 962; Pitts, Nielsen and Kaattari NACA Rep. 1307) | `K_W(B) + K_B(W)` of Rep. 1307: `(1 + tau)^2` subsonically, the carry-over of Charts 4(a)/4(b) and 14 supersonically, wing-tail interference for fin sets in tandem | RASAero II's subsonic `1 + tau` is Bowshock's `K_W(B)` alone: Bowshock +25 .. +35 % in CNα at Mach 0.3 (the data side with Bowshock); none in the total at Mach 1.2; RASAero II's cut-back fin is smaller |
+| nose and body normal force | slender-body theory with the nose-body charts of NACA Rep. 1307 / DATCOM Sec. 4.2 | slender-body 2, Mach independent, plus the lift of the cylinder behind the nose (Syvertson and Dennis from Mach 1.0-1.4, Moore's afterbody increment below) and the boundary-layer displacement lift of long cylinders (Hoerner and Borst, all Mach) | CNα -14 .. +13 % at Mach 2-4, CP 0.4-1.3 cal forward on the four small rockets (the Arcas data put Bowshock's CP forward too) |
 | viscous crossflow lift | Allen and Perkins crossflow analogy with Jorgensen's `Cd_n(M_n, Re_n)` (NASA TN D-7228, TR R-474) | the same, digitised from R-474 | the supercritical band of RASAero II against Bowshock's subcritical 25 mm bodies |
 | fin wave drag | Ackeret linear theory (Ackeret 1925; Liepmann and Roshko; Hilton 1951) | Ackeret for sharp and NACA-type sections, none for plates | blunt-edge sections (Hoerner) |
 | fin leading edge and trailing edge | cylinder in crossflow at the normal Mach number (Hoerner ch. III and XVI); blunt-trailing-edge base pressure (Hoerner III, Love TN 3819) | the same; Square keeps its stagnation edge | RASAero II doubles a square edge (no published source found) |

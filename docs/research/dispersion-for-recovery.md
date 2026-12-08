@@ -5,7 +5,9 @@ uses to *find the rocket and its separated parts*: wind inputs, recovery events,
 updating from a GPS tracker, validation and sampling. It builds on `docs/research/descent-and-drift.md` (read that first: its P1
 and P2 are implemented, P3-P6 are not) and does not repeat it; where a source is also listed there its number is given as
 (dd n). No source file was changed. Numbers tagged [M] were measured for this report with a throw-away harness outside the repo
-(section 1.3), which was deleted afterwards.
+(section 1.3), deleted afterwards. **Revision 2026-12-08 (after the aero rebuild):** the [M] numbers of sections 1.3, 2.3, 3.1, 5.1,
+5.7 and 7 were re-measured on the rebuilt model (default finish 20 um, Hoerner base drag; the bundled example now reaches 686 m, not
+591 m); section 4.1 was rewritten on `docs/aero-calibration.md` and `docs/validation.md`. Figures not re-run are marked "pre-rebuild".
 
 ## TL;DR
 
@@ -13,41 +15,45 @@ and P2 are implemented, P3-P6 are not) and does not repeat it; where a source is
   `crates/bowshock-app-core/src/aero.rs` flies `Launch::default()` (no site, no forecast profile, no terrain, gusts off) at a
   *constant* wind from one Analyze field (default 3 m/s), 100 runs, and draws one Gaussian ellipse per body. A flier needs "where
   will *this* rocket land *today* at *this* field, with what probability, and where is the part that has no tracker".
-* **The wind is the whole study.** With the shipped sigmas, wind speed and direction make up 87-96 % of the landing variance
-  (three fixtures, [M], section 1.3); every vehicle term (thrust, drag, mass, rail, deploy altitude) is 10-40 m against 130-190 m
-  for wind. So the wind-error model *is* the dispersion model. Today's is one scalar scale and one scalar turn applied to the
-  whole profile. That is about right in column-mean size at 4 m/s but has the wrong shape: the cloud is 3:1 elongated in a
-  1.5 m/s wind, where the real forecast error is isotropic and independent of the wind speed (cross-wind spread 57 m against
-  191 m, [M], section 2.3).
+* **The wind is the whole study.** With the shipped sigmas, wind speed and direction make up 85-96 % of the landing variance
+  (three fixtures, [M], section 1.3); every other vehicle term (thrust, drag, mass, rail) is 4-44 m against 67-212 m for the wind
+  speed alone. So the wind-error model *is* the dispersion model. Today's is one scalar scale and one scalar turn applied to the whole
+  profile. That is about right in column-mean size at 4 m/s but has the wrong shape: the cloud is 3:1 elongated in a 1.5 m/s wind,
+  where the real forecast error is isotropic and independent of the wind speed (cross-wind spread 68 m against 213 m, [M],
+  section 2.3). **One exception since the rebuild:** the new aerodynamic model-form draw (`aero_model_form = 1`, off in the app)
+  is the second-largest term, 41-126 m, because it moves the apogee by 13 % (section 4.1).
 * **What forecast error actually looks like**: 2-4 m/s mean vector error in the boundary layer against Doppler lidar (IFS, day
   ahead; flat continental worst at night and above the boundary layer, marine best) [12]; about 2 m/s per component against
   radiosondes [13]; no growth of the bias with lead time, only of the scatter [12]. A height-correlated Gaussian-process error
-  of 2 m/s per component with a 500 m correlation depth reproduces the column-mean error of 1.5-1.9 m/s that two independent
-  studies give (dd 16), [S][17] and gives a 399 m 90 % radius for the bundled example where the shipped sigmas give 346 m [M].
-  Correlation depth is second order (R90 moves by -14 % / +12 % from 200 m to 1,500 m); sigma is first order (R90 is
+  of 2 m/s per component with a 500 m correlation depth is consistent with the column-mean error of 1.4-1.9 m/s that two
+  independent studies give (dd 16), [S][17] and gives a 453 m 90 % radius for the bundled example where the shipped sigmas give
+  404 m [M]. Correlation depth is second order (R90 moves by -17 % / +12 % from 200 m to 1,500 m); sigma is first order (R90 is
   proportional to it).
 * **The biggest recovery gain is in the descent, not the forecast**: a tracker's packets are a free wind measurement. Observing
-  the winds down to half the altitude (300 m of 590 m) cuts the *remaining* landing sigma to a third, and to 8 % at 100 m above the ground
+  the winds down to 300 m of a 686 m apogee cuts the *remaining* landing sigma to 29 %, and to 7 % at 100 m above the ground
   ([M], linear-response calculation, section 5.7). Published balloon work saw the same: landing error 36 % of the range before
   launch, 3.5 % at burst, 2 % a quarter of the way down [14]. Nobody publishes this for hobby rockets; it is Bowshock's
   largest open opportunity.
 * **Recovery failures are discrete branches, not tails.** In the one large public tally 8.5 % of flights failed, 73 % of them
   after burnout, and "separation", "lawn dart" and "no chute" are 67 % of the failures [16]. They land *short* of the nominal
-  point (ballistic: 41-45 % of nominal distance, 64-80 m/s at impact, [M]), so they do not widen the 90 % contour; they are
+  point (ballistic: 39-43 % of nominal distance, 72-91 m/s at impact, [M]), so they do not widen the 90 % contour; they are
   separate clouds with their own weights and must be reported per branch (section 3.1).
-* **Sampling is not a problem.** 100 runs of the bundled example take 70 ms on a 10-core machine, 20,000 take 14 s [M]. The
-  100-run study has a 1-sigma error of 7.5 % on its 90 % radius and 11 % on the 99 % radius; 2,000 runs give 1.7 % and 3.1 %.
-  Latin hypercube sampling cuts the variance of those estimates by a further 2-6x for free. No surrogate is needed; a *linear
-  wind-weighting* surrogate (landing offset = time spent in each height band times the wind error there) is nevertheless
-  worth having, because it reproduced the Monte Carlo to 6 % and makes the live update instantaneous and explainable.
-* **The model's own error is mostly a bias, and it points the unsafe way.** The validation scorecard (`docs/validation.md`) has the
-  flight apogee 13 % *low* on average (14 of 15 flights, holdout 13.5 % mean error). That shortens the predicted descent and drift by
-  about the same share (about half a wind sigma in the bundled example) and makes a P(apogee above the waiver) too small; a zero-mean
-  drag sigma neither fixes nor represents it (section 4.1).
+* **Sampling is not a problem.** 100 runs of the bundled example take 66 ms on a 10-core machine, 20,000 take 12 s [M]. The
+  100-run study has a 1-sigma error of 7.6 % on its 90 % radius and 11 % on the 99 % radius; 2,000 runs give 1.7 % and 3.1 %.
+  Latin hypercube sampling cuts the variance of those estimates by a further 2-6x for free (pre-rebuild measurement; a property
+  of the sampler, not of the aerodynamics). No surrogate is needed; a *linear wind-weighting* surrogate (landing offset = time
+  spent in each height band times the wind error there) is nevertheless worth having, because it reproduced the Monte Carlo to
+  8 % and makes the live update instantaneous and explainable.
+* **The model's own error is now a scatter, not a bias, and the app's 5 % drag sigma is far too small for it.** After the aero
+  rebuild the flight apogee is +4 % high on average on the holdout (mean |e| 8.5 %, 22 flights; training 5 %), with single
+  flights from -17 % to +26 % (`docs/validation.md`). The calibrated model-form draw (`docs/aero-calibration.md`) puts the
+  measured apogee inside its 90 % interval in 95 % of 22 flights; the app's scalar 5 % drag sigma does so in 59 % (section 4.1).
+  Turning the draw on is a one-line change in the app and widens the landing R90 by 9-13 % (section 4.1).
 * **Top recommendations** (ranked roadmap in section 8): (1) run the study on the flight's own site, profile and terrain;
   (2) replace scale-and-turn with a height-correlated isotropic wind-error model; (3) per-body probability contours, a
   labelled failure-branch mixture and a run count chosen by a confidence target; (4) KML/GPX export and a field polygon;
-  (5) freeze the prediction at launch and score it against the tracker log; (6) predict from the last packet.
+  (5) freeze the prediction at launch and score it against the tracker log; (6) predict from the last packet. Done since the
+  first version: model-form uncertainty per Mach band with leave-one-configuration-out calibration; its app switch is a quick win.
 
 Evidence tags as in `descent-and-drift.md`: **[V]** read at the source; **[S]** seen only as a snippet or through a secondary
 source; **[R]** standard-reference recollection not re-read; **[A]** anecdotal; **[own]** arithmetic or judgement of this
@@ -89,35 +95,43 @@ a uniform choice of ensemble member [5]; neither has a map, terrain, or a tracke
 6. **Nothing comes in from the field**: no tracker packets, no flight log, hence no prediction from a partial descent and no
    record of how wrong the prediction was.
 7. **Run count of 100** is fixed and has a 7-11 % one-sigma error on the 90 and 99 % radii (section 7).
+8. **The aerodynamic model-form draw exists but is off in the app** (`aero_model_form` 0; `dispersion()` in `aero.rs`): the app's
+   drag uncertainty is a scalar 5 %.
 
-### 1.3 What drives the cloud today [M]
+### 1.3 What drives the cloud today [M, re-measured on the rebuilt model]
 
 Harness: a scratch crate outside the repo calling the public `monte_carlo` / `simulate` of `bowshock-sim` on three cases: the
-bundled `hpr_l1_cert.bowshock` (one canopy, apogee 591 m, 122 s descent) and the two dual-deploy fixtures of
-`examples/sim_timing.rs` (H128W, 36 in main at 152 m; J350W, 2 m main at 600 m). Wind 4 m/s at 10 m from 250 deg, a 1/7 power
-law to 2 km with +15 deg per km of veer, 5 deg rail, low turbulence, 2,000 runs per row, a 10-core machine. One sigma at a time,
-then all together (primary body):
+bundled `hpr_l1_cert.bowshock` (one canopy, apogee 686 m, 141 s descent) and the two dual-deploy fixtures of
+`examples/sim_timing.rs` (H128W, 36 in main at 152 m, apogee 662 m; J350W, 2 m main at 600 m, apogee 1,529 m). Wind 4 m/s at
+10 m from 250 deg, a 1/7 power law to 2 km with +15 deg per km of veer, 5 deg rail, low turbulence, 2,000 runs per row, a 10-core
+machine. One sigma at a time, then all together (primary body; the model-form draw off unless stated):
 
 | Source (1 sigma) | cert sE / sN (m) | H128W sE / sN | J350W sE / sN |
 |---|---|---|---|
-| Gusts only (every sigma zero) | 7 / 6 | 4 / 4 | 6 / 6 |
-| Wind speed 1 m/s | 182 / 48 | 60 / 16 | 140 / 22 |
-| Wind direction 10 deg | 36 / 123 | 12 / 40 | 19 / 94 |
-| Rail 1 deg | 19 / 18 | 18 / 18 | 36 / 36 |
-| Thrust 3 % | 22 / 8 | 8 / 5 | 11 / 6 |
-| Drag 5 % | 26 / 9 | 7 / 5 | 17 / 8 |
-| Mass 2 % | 11 / 7 | 6 / 4 | 7 / 6 |
-| Canopy CdA 10 % (20 %) | 37 (74) / 12 (21) | 12 (23) / 5 (7) | 26 (51) / 7 (10) |
-| Altitude trigger 10 m | 0 | 0 | 0 |
-| **All shipped sigmas** | **189 / 137** (R90 354 m) | **64 / 46** (R90 119 m) | **145 / 102** (R90 268 m) |
+| Gusts only (every sigma zero) | 8 / 7 | 4 / 4 | 7 / 7 |
+| Wind speed 1 m/s | 212 / 53 | 67 / 16 | 162 / 19 |
+| Wind direction 10 deg | 39 / 145 | 12 / 45 | 18 / 109 |
+| Rail 1 deg | 23 / 20 | 21 / 21 | 44 / 43 |
+| Thrust 3 % | 27 / 9 | 10 / 6 | 11 / 7 |
+| Drag 5 % (`cd_scale`) | 27 / 9 | 8 / 6 | 19 / 8 |
+| Mass 2 % | 15 / 8 | 7 / 4 | 7 / 7 |
+| Canopy CdA 10 % (20 %) | 44 (88) / 13 (23) | 14 (28) / 5 (7) | 31 (61) / 7 (10) |
+| Altitude trigger 10 m | 0 (pre-rebuild; structure unchanged) | 0 | 0 |
+| **Aero model-form draw** (`aero_model_form = 1`, replaces `cd_scale`) | **126 / 30** | **41 / 21** | **88 / 22** |
+| **All shipped sigmas** | **220 / 159** (R90 409 m) | **72 / 52** (R90 134 m) | **167 / 118** (R90 308 m) |
+| All shipped, model-form draw instead of `cd_scale` | 254 / 163 (R90 462 m) | 83 / 57 (R90 150 m) | 189 / 122 (R90 335 m) |
 
-* Wind speed plus direction account for 94-96 % (cert), 87-91 % (H128W) and 90-95 % (J350W) of the variance of each axis.
-* A column-mean wind error of 1 m/s is about 120 m of landing for a 122 s descent (`drift = time x wind`): the rule to show
-  users.
+* Wind speed plus direction account for 94-96 % (cert), 85-90 % (H128W) and 89-95 % (J350W) of the variance of each axis with the
+  shipped sigmas. With the model-form draw in place of `cd_scale` it is about 70 % of the along-wind variance of the bundled
+  example, the draw about a quarter.
+* A column-mean wind error of 1 m/s is about 140 m of landing for a 141 s descent (`drift = time x wind`): the rule to show users.
 * The altitude trigger does nothing to the *primary* because, in these fixtures, the main hangs from the other body; it moves
   that body (section 3.2).
-* The cloud is elongated along the wind (186 x 132 m at 4 m/s) because speed error is along-wind and direction error across,
+* The cloud is elongated along the wind (216 x 154 m at 4 m/s) because speed error is along-wind and direction error across,
   and the direction error scales with the wind.
+* **What the rebuild moved.** The bundled example now flies 686 m (591 m before), a 152 s flight and about 900 m of nominal drift
+  (760 m before): the drift per metre of wind error grew with the descent time, so the wind rows are 15-25 % larger than in the
+  first version and R90 of the shipped study is 409 m (354 m). The ranking did not change.
 
 ---
 
@@ -183,27 +197,27 @@ site, 1.25-1.5 at night, in a jet regime or in complex terrain; 2.5 m/s plus 25 
 uniform draw within +-1 h, at most +-2 h for a front) because the large errors are timing errors [12].
 Cholesky of an `n x n` matrix, `n` about 20, once per study: free.
 
-What this does to the cloud [M] (bundled example, 4 m/s at 10 m, everything else nominal, 1,500 runs):
+What this does to the cloud [M, rebuilt model] (bundled example, 4 m/s at 10 m, everything else nominal, 1,500 runs):
 
 | Wind-error model | 1-sigma axes (m) | R50 / R90 / R99 (m) |
 |---|---|---|
-| Shipped: scale 1 m/s, turn 10 deg | 186 x 132 | 188 / 346 / 505 |
-| GP, 1.0 m/s per component, L 500 m | 97 x 96 | 117 / 202 / 291 |
-| GP, 1.5 m/s | 145 x 144 | 175 / 300 / 431 |
-| **GP, 2.0 m/s** | **194 x 192** | **233 / 399 / 574** |
-| GP, 2.4 m/s | 232 x 230 | 279 / 479 / 688 |
-| GP, 2.0 m/s, L 200 m | 165 x 159 | 196 / 344 / 473 |
-| GP, 2.0 m/s, L 1,500 m | 215 x 212 | 260 / 447 / 641 |
-| GP, 2.0 m/s, independent per node | 116 x 109 | 135 / 235 / 339 |
+| Shipped: scale 1 m/s, turn 10 deg | 216 x 154 | 218 / 404 / 597 |
+| GP, 1.5 m/s per component, L 500 m | 164 x 158 | 195 / 340 / 472 |
+| **GP, 2.0 m/s** | **218 x 211** | **259 / 453 / 627** |
+| GP, 2.0 m/s, L 200 m | 183 x 172 | 213 / 377 / 521 |
+| GP, 2.0 m/s, L 1,500 m | 242 x 238 | 292 / 507 / 726 |
+| GP, 2.0 m/s, independent per node | 133 x 124 | 155 / 273 / 377 |
 
-* R90 is proportional to sigma; the correlation depth moves it by only -14 % / +12 % over 200-1,500 m; **independent
-  per-level errors underestimate it by 41 %**, so "add noise to each level" is not an acceptable shortcut.
-* Wind-speed dependence of the shipped model, light to strong wind (cross-wind sigma, R90): 1.5 m/s: 57 m, 277 m (GP 2 m/s: 191 m, 414 m);
-  4 m/s: 132 m, 346 m (191 m, 415 m; the 399 m of the table above is another random seed); 8 m/s: 184 m, 477 m (187 m, 406 m) [M, table "EXP6" of the harness]. The scale-and-turn cloud has a cross-wind width
-  proportional to the wind, so it is **3.3x too narrow across the wind in a light breeze**, which is when most hobby flights happen, and
-  too elongated at every speed. A forecast's error does not shrink with the wind: direction error grows as the speed falls
+* R90 is proportional to sigma (340 -> 453 m from 1.5 to 2.0 m/s); the correlation depth moves it by only -17 % / +12 % over
+  200-1,500 m; **independent per-level errors underestimate it by 40 %**, so "add noise to each level" is not an acceptable
+  shortcut.
+* Wind-speed dependence of the shipped model, light to strong wind (cross-wind sigma, R90): 1.5 m/s: 68 m, 326 m (GP 2 m/s: 213 m, 455 m);
+  4 m/s: 154 m, 404 m (211 m, 453 m); 8 m/s: 210 m, 551 m (203 m, 441 m) [M]. The scale-and-turn cloud has a cross-wind width
+  proportional to the wind, so it is **3.1x too narrow across the wind in a light breeze**, which is when most hobby flights happen, and
+  too elongated at every speed (in a strong wind it is 25 % too wide in R90, because the 10 deg turn grows with the wind). A forecast's error does not shrink with the wind: direction error grows as the speed falls
   [12], and the model errors are dominated by timing and displacement.
-* The same cloud holds for the other two fixtures (H128W: shipped 61 x 43, GP 2 m/s 64 x 63; J350W: 140 x 99 against 118 x 109).
+* The same cloud holds for the other two fixtures (H128W: shipped 68 x 48, R90 126 m; GP 2 m/s 69 x 66, R90 143 m; J350W: 161 x 114,
+  R90 300 m against 128 x 119, 262 m).
 
 **Recommendation W2 - isotropic, height-correlated wind error with a site/hour/source-dependent sigma.** *Source:* [12][13]
 (sigma), (dd 22) (method), (dd 16) (column-mean cross-check). *Benefit:* the cloud has the right size and shape in light wind,
@@ -212,7 +226,7 @@ the one place today's model is worst by a large factor; the same covariance powe
 sampler in `monte_carlo` replacing `analysis.rs:183-186`, a "Wind confidence" control with the presets above in
 `aero::Conditions`, tests that the along-wind sigma equals `sqrt(tau' K tau)` (see 7.3). *Priority:* P0.
 **Quick win inside it:** before the full GP, replace the direction sigma by an independent east/north sigma applied to every
-level (the 100 % correlated limit): a day's work, fixes the 3.3x light-wind error, keeps the code path.
+level (the 100 % correlated limit): a day's work, fixes the 3.1x light-wind error, keeps the code path.
 
 ### 2.4 Ensembles as Monte Carlo inputs
 
@@ -248,11 +262,11 @@ a per-hour driver in app-core, a chart in Simulate; ensemble API call 1 per hour
   downscaling note (a mass-conserving diagnostic solver for surface winds in complex terrain, [36]) as a future option, not a
   dependency.
 * **Gusts at descent scales.** Bowshock's gust is a first-order Gauss-Markov process with `tau = 1.5 s`, sigma a fraction of the
-  mean wind (`flight/run.rs:124-127`). Measured effect [M]: all-sigmas-zero with turbulence "Low" (5 %) gives a landing sigma of
-  4-7 m. Under a canopy the body follows the wind with a lag `w/g` (0.6-0.8 s for a main, 2-3 s for a drogue: the dropsonde result
+  mean wind (`flight/run.rs:124-127`). Measured effect [M, rebuilt model]: all-sigmas-zero with turbulence "Low" (5 %) gives a landing sigma of
+  4-8 m. Under a canopy the body follows the wind with a lag `w/g` (0.6-0.8 s for a main, 2-3 s for a drogue: the dropsonde result
   of Hock and Franklin 1999 as summarised in [17]) so gusts shorter than a few seconds are filtered; what moves the landing is
   turbulence at scales `L/U` = tens of seconds (Dryden/von Karman, hundreds of metres; dd 3.4). With `T_L` about 60 s the same 5 %
-  intensity gives `sigma_x ~ sigma_u sqrt(2 T_L T) = 0.2 x sqrt(2 x 60 x 122) = 25 m` against the 7 m now, about 100 m at "High"
+  intensity gives `sigma_x ~ sigma_u sqrt(2 T_L T) = 0.2 x sqrt(2 x 60 x 141) = 26 m` against the 8 m now, about 105 m at "High"
   (20 %) [own]. The forecast supplies the intensity: 10 m `wind_gusts_10m` against the mean wind gives `sigma_u ~ (gust - U) / 3`
   for a 3 s gust [R] (U 5, gust 9 m/s: 27 %), better than a three-step preset.
 * **After touchdown** a canopy that stays inflated drags the airframe downwind. It is not modelled by any tool in this survey, nor
@@ -297,29 +311,29 @@ sample 1.1 %, no chute 0.5 % (a floor; the miss audit adds up to 39 %); and, amo
 opened chutes 1.3 %, late ejection 0.7 %, early ejection 0.3 %** of all flights. Complex (staged or clustered) flights fail 2.1x as
 often. **Dual-deploy electronics faults are too rare in those logs for a rate** (12 comments) [17].
 
-**What the branches do to the landing** [M], deterministic flights in the dual-deploy fixtures at the same 4 m/s profile
+**What the branches do to the landing** [M, rebuilt model], deterministic flights in the dual-deploy fixtures at the same 4 m/s profile
 (primary body distance from the pad, impact speed):
 
 | Branch | H128W: distance, impact | J350W: distance, impact | Note |
 |---|---|---|---|
-| Nominal | 274 m, 13 m/s | 603 m, 15 m/s | |
-| Main opens at twice its altitude (early) | 284 m | 654 m | separated body +284 m / +1,670 m |
-| Main at half its altitude (late) | 270 m | 579 m | separated body -121 m / -1,160 m |
-| Main never opens (drogue only) | 267 m, 15 m/s | 560 m, 18 m/s | joint stays closed: one body |
-| Drogue never opens (main only) | 156 m (57 %) | 424 m (70 %) | falls to the main's altitude first |
-| Nothing opens (ballistic) | **124 m (45 %), 64 m/s** | **247 m (41 %), 80 m/s** | tumbling airframe |
-| Main CdA x 0.5 (partial inflation) | primary unchanged | primary unchanged | separated body 446 -> 371 m / 2,528 -> 1,869 m |
+| Nominal | 308 m, 13 m/s | 688 m, 15 m/s | |
+| Main opens at twice its altitude (early) | 318 m | 741 m | separated body +287 m / +1,543 m east |
+| Main at half its altitude (late) | 303 m | 663 m | separated body -122 m / -1,119 m east |
+| Main never opens (drogue only) | 300 m (97 %), 15 m/s | 643 m (93 %), 18 m/s | joint stays closed: one body |
+| Drogue never opens (main only) | 158 m (51 %) | 431 m (63 %) | falls to the main's altitude first |
+| Nothing opens (ballistic) | **133 m (43 %), 72 m/s** | **271 m (39 %), 91 m/s** | tumbling airframe |
+| Main CdA x 0.5 (partial inflation) | primary unchanged | primary unchanged | separated body 473 -> 393 m / 2,614 -> 1,943 m east |
 
-In these fixtures the nose is deliberately not tethered, so the nose-and-main-bay body is a separate body: it lands 230 m from the primary (H128W)
-and **about 2.1 km from** it (J350W), a body that flies 424 s against the primary's 94 s. [M] A real,
+In these fixtures the nose is deliberately not tethered, so the nose-and-main-bay body is a separate body: it lands 225 m from the primary (H128W)
+and **about 2.1 km from** it (J350W), a body that flies 439 s against the primary's 109 s. [M] A real,
 tethered rocket would be one body; the lesson stands for a lost nose, a broken tether, a zippered airframe: the separated body is
 where search effort is wasted. All numbers are for the nominal wind; the sensitivity of the *separated* body to the main's
-altitude is 1.9 m of landing per metre of altitude (H128W) and 2.8 (J350W), so a 10 m altimeter sigma is 19-28 m of landing there
+altitude is 1.9 m of landing per metre of altitude (H128W) and 2.6 (J350W), so a 10 m altimeter sigma is 19-26 m of landing there
 and nothing at the primary.
 
 **Observations that matter for the search** [own, from the table]: (a) drogue-only, main-only and ballistic branches land **at or short of the
-nominal point** (97-98 %, 57-70 % and 41-45 % of its distance) and so do not enlarge a 90 % contour (a
-mixture's weight is small: 1-3 %); (b) a ballistic landing is 60-80 m/s: it is a safety event and a recovery of
+nominal point** (93-97 %, 51-63 % and 39-43 % of its distance) and so do not enlarge a 90 % contour (a
+mixture's weight is small: 1-3 %); (b) a ballistic landing is 70-90 m/s: it is a safety event and a recovery of
 parts, not of an intact rocket; (c) a *late* main moves the separated body toward the pad, an *early* one downwind and far.
 
 **Model proposal** [own]. Per run and per device sample a branch with user-set probabilities (defaults from the table above, shown to the user as
@@ -342,7 +356,8 @@ scaling, `Descent` closed joints). *Priority:* P1.
 * Motor-ejection delay: NFPA 1125 tolerances as paraphrased by ThrustCurve: delay within 1.5 s or 20 % (whichever greater, up to 3 s) of
   the average [S][22]. A delay 1.5 s short deploys the canopy 1.5 s before apogee while the rocket still rises at about 15 m/s (g t); 1.5 s long deploys at 15 m/s downward; for the *landing*
   both are small (1.5 s at apogee is about 11 m of altitude), for the *loads* they are not (dd P7).
-* Measured here [M]: the altitude sigma moves the *separated* body 19-28 m per 10 m and the primary not at all in the fixtures.
+* Measured here [M]: the altitude sigma moves the *separated* body 19-26 m per 10 m and the primary not at all in the fixtures (the
+  slope is from the 2x and 0.5x rows above; the primary row is pre-rebuild).
 
 Nothing further to model; keep `deploy_altitude` and add a delay sigma for `Deploy::Ejection` and time triggers (S, in the same
 struct as E1).
@@ -351,7 +366,7 @@ struct as E1).
 
 Distributions: NASA's CPAS project fits drag area, fill constant, over-inflation and timing to normal, log-normal or uniform
 distributions chosen from test evidence rather than one generic shape [18][37 (abstract not read)]; (dd 3.1) gives +-20 % (1 sigma) for a canopy with
-data and +-30-45 % for an unvalidated rating, and Box et al. use 10 %. Effect [M]: 10 % CdA gives 12-37 m of landing sigma, 20 % gives 23-74 m,
+data and +-30-45 % for an unvalidated rating, and Box et al. use 10 %. Effect [M]: 10 % CdA gives 14-44 m of landing sigma, 20 % gives 28-88 m,
 i.e. second to the wind but, unlike every other vehicle term, *symmetric around a shifted mean* (a lognormal draw lengthens the
 along-wind tail). Keep the log-normal; give the user the presets of dd P5 (0.10 fitted, 0.20 default, 0.35 unknown); correlate drogue
 and main weakly (same family, same air density), a +0.3 correlation widens the sum by about 14 % [own]. Opening time
@@ -367,7 +382,7 @@ and main weakly (same family, same air density), a +0.3 correlation widens the s
 * A tether that fails, a zipper, a nose that separates untethered, a drogue-less main-bay: all are *branches* (3.1), each with a
   landing 1-2 km from the primary in the fixtures. Where to put the probability: the tether break is a structural event the
   loads work (dd P7) can predict; until then it is a user prior.
-* Ballistic fallback: already flown as the tumble state of dd P2 ([M]: 41-45 % of the nominal distance; 64-80 m/s). Show it as
+* Ballistic fallback: already flown as the tumble state of dd P2 ([M]: 39-43 % of the nominal distance; 72-91 m/s). Show it as
   its own point with its impact speed and kinetic energy (the NAR study's metric: "a one-pound rocket with 140 ft/s terminal velocity
   impacts with 410 J" [16]; the Student Launch limit is 75 ft-lbf, dd 46).
 
@@ -377,50 +392,97 @@ and main weakly (same family, same air density), a +0.3 correlation widens the s
 
 ### 4.1 Aerodynamic model-form error by Mach band
 
-What Bowshock can say about its own accuracy lives in the validation scorecard (`docs/validation.md`, generated by `cargo run --release
--p bowshock-sim --example scorecard`; read as generated on 2026-12-08, while the aero workstream was still changing the model, so this is a
-snapshot). It scores the model against *measured* wind-tunnel and free-flight data and against real barometric-altimeter apogees, by Mach band
-(subsonic below 0.8, transonic 0.8-1.2, supersonic 1.2-2.5, high 2.5-5), and splits every dataset into training and holdout.
+*Rewritten 2026-12-08 after the aero rebuild.* The first version of this report found the flight apogee 13 % low (14 of 15 flights) and
+recommended a Mach-banded drag sigma plus a bias warning. The rebuild (`docs/aero-changelog.md`, term by term) removed that bias and the
+workstream added exactly the layer asked for: a calibration of named published terms against the measured registry, and a model-form
+uncertainty per quantity and Mach band (`docs/aero-calibration.md`), scored against the registry and against real altimeter apogees
+(`docs/validation.md`). What they say:
 
-| Band | Axial force, no base (Arcas tunnel): n, mean error, bias | CD0 (Basic Finner, free flight): n, mean error | Flight apogee (barometric, % of measured): n, mean error, bias |
-|---|---|---|---|
-| subsonic | 6, 6.2 %, about 0 | 1, 24.7 % | **holdout 6, 13.5 %, -13.5 %**; training 3, 14.6 %, -14.6 % |
-| transonic | 18, 22.2 %, -22 % | 1, 9.4 % | **holdout 3, 13.5 %, -12.7 %**; training 1, 15.4 % |
-| supersonic | 10, 29.6 %, -30 % | 3, 19.5 % | training 1 (Torrent, Mach 1.25): -2.7 % |
-| high | 2, 15.2 %, -15 % | 2, 19.8 % | training 1 (Mach 3.06): -8.4 % |
-| **all flights** | | | **holdout 9: 13.5 %, -13.2 %, worst 21 %**; training 6: 11.7 %, -11.7 % |
+**Flight apogee against measured apogee** (`docs/validation.md`, % of the measured barometric or tracked apogee, model read as the altimeter would):
 
-* The drag rows are *training* sets (the interference weight and the nose tables were tuned on them), and the scorecard itself warns that "no
-  holdout finned configuration with subsonic or transonic data" and none with supersonic data exist yet. Real predictive errors are not smaller.
-* **The flight apogee is under-predicted in 14 of 15 flights** (errors +1.1 % to -21.5 %; mean -12.6 %, standard deviation about 7 % [own]).
-  The sign is opposite to the supersonic drag bias (model drag *low* would give a *high* apogee), so the cause is not the drag build-up alone;
-  it is the aero workstream's to find. For dispersion it has two consequences:
-  1. **Time aloft and drift.** A 13 % low apogee means 13 % too little descent time and drift under a single canopy: about 90 m of the 700 m
-     drift of the bundled example in the 4 m/s profile, half a sigma of its wind term [own, from section 1.3].
-  2. **Airspace.** A P(apogee above the site's waiver) computed from the model is biased low, the unsafe direction, by the same 13 %.
-* Normal force and centre of pressure (training sets): C_Nalpha mean error 23 % subsonic (n 5), 18 % transonic (n 20), 6 % supersonic (n 23);
-  x_cp 2.4-4.4 % of its station in every band. The older `validation_arcas_anf.rs` harness agrees: supersonic axial force 18-26 % low.
+| Peak-Mach band | holdout n | mean abs error | bias | worst | training n | mean abs error | bias |
+|---|---|---|---|---|---|---|---|
+| subsonic | 9 | 8.0 % | +7.2 % | 26.2 % | 3 | 5.2 % | -3.4 % |
+| transonic | 7 | 7.7 % | +5.4 % | 17.8 % | 1 | 2.2 % | -2.2 % |
+| supersonic | 4 | 9.1 % | -8.8 % | 16.6 % | 1 | 10.2 % | +10.2 % |
+| high (2.5-5) | 2 | 12.0 % | +12.0 % | 13.2 % | 1 | 3.0 % | +3.0 % |
+| **all** | **22** | **8.5 %** | **+4.1 %** | **26.2 %** | **6** | **5.2 %** | **+0.1 %** |
 
-For the dispersion study the lesson is: model-form error is mostly **bias**, and sampling a zero-mean `cd_scale` of 5 % neither fixes nor
-represents it. Do three things: (a) show the measured apogee error band next to the apogee and the waiver probability (a quick win);
-(b) fix or calibrate the bias in the model (the aero workstream); (c) replace the scalar `cd_scale` by a Mach-banded multiplier whose sigma
-is the scatter *about the bias-corrected model*:
+The holdout is not sealed (the scorecard says so), the fixtures are single-stage rockets with one altimeter each, and fixture confidence
+is "low" for several of the largest errors (the UND full-scale flights, +11 % and +26 %, the Hyperion-II +16 %). The sign has flipped
+from the first version: the model now over-predicts the holdout apogee by 4 % on average (7 % for the subsonic flights, the ones most
+fliers fly), with single flights from -17 % to +26 %.
 
-| Band | Evidence (above) | Proposed 1-sigma on the drag coefficient |
+**Model-form sigma per Mach band** (`docs/aero-calibration.md`; `tau` is the one-sigma error for a new configuration of the same kind:
+`exp(delta)` multiplies drag and normal-force slope, `delta` calibres are added to the centre of pressure; leave-one-configuration-out
+estimates, shrunk to the literature value where fewer than four configurations inform a band):
+
+| Quantity | M < 0.6 | 0.6-0.9 | 0.9-1.3 | 1.3-2.5 | 2.5-4 | > 4 |
+|---|---|---|---|---|---|---|
+| zero-lift drag CD0 (log) | 0.180 | 0.155 | 0.266 | 0.167 | 0.120 (prior) | 0.200 (prior) |
+| normal-force slope CNa (log) | 0.080 (prior) | 0.117 | 0.083 | 0.045 | 0.050 | 0.150 (prior) |
+| centre of pressure Xcp (calibres) | 0.586 | 0.554 | 0.827 | 0.463 | 0.679 | 0.600 (prior) |
+
+Held-out coverage of the 68 % / 90 % interval: CD0 92 / 98 % (6 configurations, 377 points), CNa 73 / 93 % (7, 255), Xcp 88 / 98 % (7, 270);
+training leave-one-out 68 / 90, 82 / 92, 88 / 92 %. Every quantity's 90 % interval holds on the holdout. The drag sigma is **15-27 %**, not the
+8-15 % this report first proposed: the first guess was too small, and it is 3-5 times the app's 5 % `cd_scale`. **No calibration factor survived
+the acceptance rules**: the shipped model is the physics-only build-up plus this uncertainty layer, and the residuals are recorded as physics
+gaps (the log drag error grows with body fineness, r = +0.79).
+
+**Apogee interval against the measured flights** (`scorecard --level3`, 400 Monte Carlo runs per variant, thrust 3 % and mass 2 % in every row;
+22 flights that can be flown here, 6 training and 16 holdout; evaluation only, nothing tuned on it):
+
+| Dispersion | measured apogee inside the 68 % / 90 % interval, all 22 | holdout 16 |
 |---|---|---|
-| below 0.8 | axial force 6 %, CD0 one point at 25 %, apogee scatter about 7 % | 8 % |
-| 0.8-1.2 | axial force 22 %, CD0 9 %; the drag rise is where the three reference codes differ most | 15 % |
-| 1.2-2.5 | axial force 30 %, CD0 20 % | 15 % |
-| above 2.5 | axial force 15 %, CD0 20 % (two points each) | 15 % |
+| thrust + mass only | 0.36 / 0.59 | 0.25 / 0.56 |
+| + the app's scalar drag `cd_scale` 5 % | 0.45 / 0.59 | 0.38 / 0.56 |
+| + aerodynamic model form (`aero_model_form = 1`, replaces the scalar) | **0.82 / 0.95** | **0.75 / 0.94** |
 
-Effect on landing [M]: a flat 5 % sigma on drag is 26 m (cert) and 17 m (J350W) of landing sigma against 180 and 140 m from the wind. A larger aero
-sigma matters for **apogee**, not for the landing position: the same study yields the apogee spread and P(apogee above the site's waiver)
-(`SiteCopy.waiver_ft`), which matter for airspace and for the time under drogue.
+With 22 flights the coverage has a standard error of 0.08-0.10, so 0.82 / 0.95 is consistent with nominal 68 / 90 %, and the app's
+present interval (0.45 / 0.59) is clearly too narrow. The one flight outside the model-form 90 % interval is a full-scale UND flight 26 % high.
 
-**Recommendation V1 - Mach-banded drag sigma, the scorecard's apogee band and P(apogee > waiver).** *Source:* the validation scorecard
-(`docs/validation.md`); the effect size [M]. *Benefit:* an honest apogee spread and a waiver readout that carries the model's measured bias.
-*Cost:* S-M: `Tweaks.cd` (`flight/mod.rs:81`, applied at `dynamics.rs:170-249`) becomes three multipliers interpolated in Mach; a readout row in
-`bowshock-analyze`; a constant read from the scorecard's `baseline.json`. *Priority:* P2 (the waiver readout with the bias note: P1).
+**What the Monte Carlo hook does now** (`Dispersion::aero_model_form`; 0 off, 1 the estimated uncertainty, other values scale it; default 0):
+each flight draws once, from a stream of its own, a smooth-in-Mach multiplier on the build-up drag (also for dropped stages and descent bodies)
+and a perturbation of the rigid body's normal-force slope and centre of pressure, with the damping and pitch stiffness that follow. `tau` is
+inflated by the distance of the vehicle from the training configurations (1.3 median, up to 2.5) and by 1.5 for components with no validation
+data (tube fins, pods, a boattail behind fins). It **replaces** the `cd_scale` draw (that stays at 1; a non-zero `cd_scale` then has no effect).
+
+**What it does to the study [M, rebuilt model]** (4 m/s profile, 2,000 runs, fixtures of section 1.3):
+
+| | apogee sd, bundled / H128W / J350W | landing sigma E, model-form draw alone | landing R90, all shipped sigmas with `cd_scale` -> with the draw |
+|---|---|---|---|
+| `cd_scale` 5 % | 2.7 / 2.8 / 3.1 % | 27 / 8 / 19 m | 409 / 134 / 308 m |
+| `aero_model_form = 1` | **12.5 / 13.4 / 13.7 %** | **126 / 41 / 88 m** | **462 / 150 / 335 m (+13 / +12 / +9 %)** |
+
+The bundled example's apogee interval goes from 656-717 m (5-95 %) to 549-821 m; no draw produced an unstable or tumbling flight in 2,000 runs
+(impact speeds unchanged: 99th percentile 6.6 m/s for the bundled example), although `tau` of the CP is 0.46-0.83 calibre. The model-form
+draw is now the second-largest term of the landing cloud after the wind, through the time aloft (apogee x descent time), not through the drag
+under the canopy.
+
+**Is turning it on in the app a quick win? Yes: P0.** `dispersion()` in `bowshock-app-core/src/aero.rs` (line 195) has `aero_model_form: 0.0`; setting it to 1.0
+is a one-line change that moves the app's apogee coverage from 59 % to 95 % at the 90 % level for the price of a 9-13 % wider landing R90. It
+needs a label and three cautions: (1) the app's "drag 5 %" field stops acting (hide it or say so; do not let the two be summed); (2) the apogee
+spread displayed jumps from about 3 % to about 13 %, so call it "model-form uncertainty (calibrated on 30 configurations)", not "drag"; (3) the draw
+is for a *new* configuration of the kind: a rocket the user has already flown and measured deserves a narrower one (see below). The runs stay
+reproducible and the draw has its own stream, so no other result moves.
+
+**What is still missing for recovery:**
+1. **App exposure**: no switch or label in Analyze, no readout of the apogee interval or of P(apogee above `SiteCopy.waiver_ft`) (a second quick win, since
+   the runs already hold the apogee), and no statement of which flights the 95 % was measured on.
+2. **CNa and CP draws reach weathercocking in the rigid-body model, but nothing reports it.** The study does not record the apogee position or the
+   stability margin, there is no separate switch for drag versus normal force and centre of pressure, so the weathercocking contribution to the
+   landing cannot be separated from the time-aloft contribution, and the vertical-flight Level 3 test (wind, rail, canopy at 0) does not exercise it. A
+   `Dispersion` switch per field (drag, CNa, CP) plus apogee position and minimum margin in `MonteCarloRun` is a small change and makes the CP sigma checkable.
+3. **Interaction with `cd_scale`**: replaced, as above; for flights on a CFD drag table the draw multiplies the build-up drag only, so its effect on a
+   CFD-table flight is untested (the documentation says to use `cd_scale` for a CFD table's own scatter).
+4. **The descent is outside the model-form layer**: the airframe drag under a canopy and the tumble drag (`HANGING_CD`, 0.56 / 1.42) have no validation data
+   and no sigma beyond the canopy's 10 %; only the apogee interval was validated, **not the landing**. Item 5 of the roadmap (freeze, import, score) is
+   what turns the landing cloud into a calibrated statement.
+5. **Conditioning on the user's own flight**: a draw for "a new configuration" is wide (apogee sd 13 %) for a rocket whose altimeter log the user holds. Conditioning the
+   configuration part of the draw (the `rho` share) on one measured apogee would cut the apogee spread and the along-wind width of the landing cloud; M effort, and it
+   is the "fit from flight" of dd P5 done with the new uncertainty model.
+6. **The subsonic bias**: +7.2 % on the nine subsonic holdout flights means a symmetric interval sits low for the most common flights; a bias is the aero
+   workstream's to remove, not the study's to sample.
 
 ### 4.2 Thrust variability per motor
 
@@ -428,7 +490,7 @@ Certification: NFPA 1125 as paraphrased by ThrustCurve (2001 edition): at least 
 total impulse standard deviation must not exceed **6.7 %**; delay within 1.5 s or 20 %; average thrust within 20 % (or 10 N for high
 power); "most modern manufacturers hold tighter tolerances" [S][22]. ThrustCurve's download API returns the simulator data files uploaded for a
 motor, so several curves per motor exist for some motors (not counted here) [22]. Bowshock's default of 3 % impulse is therefore a
-reasonable commercial default; a 6.7 % study is the certification ceiling. Effect [M]: 3 % impulse is 22 m (cert) and 11 m (J350W) of
+reasonable commercial default; a 6.7 % study is the certification ceiling. Effect [M, rebuilt model]: 3 % impulse is 27 m (cert) and 11 m (J350W) of
 landing sigma; 6.7 % about 2.2x that. Weight of evidence is thin; **recommendation V2:** keep one impulse sigma, add burn-time sigma
 (RocketPy's example uses 19 %!) only when the motor DB has several curves for the motor to compute it from. *Cost:* S-M in
 `bowshock-motors`. *Priority:* P3.
@@ -437,12 +499,13 @@ landing sigma; 6.7 % about 2.2x that. Weight of evidence is thin; **recommendati
 
 The rigid-body model (default) flies the attitude: a stable rocket weathercocks into the relative wind after the rail, a ballistic
 trajectory moves *upwind* (the NAR study shows low-power trajectories at 0 and 10 mph, with thrust-to-weight 6-20, "the effects of
-weathercocking are substantial" [16]; NASA Glenn's beginner pages describe the mechanism [S]). What is not sampled: CP and CG (stability margin) and the off-rail disturbance. Rail
-tilt 1 deg gives 18-36 m of landing sigma [M]. The NAR study's rule that a rocket should be guided "until they have attained a forward velocity of at least 4 times
+weathercocking are substantial" [16]; NASA Glenn's beginner pages describe the mechanism [S]). Sampled since the rebuild, when `aero_model_form` is on:
+the CNa and CP draws (CP sigma 0.46-0.83 calibre, section 4.1), which perturb the rigid body's stability margin; not sampled: CG and the off-rail
+disturbance. Rail tilt 1 deg gives 21-44 m of landing sigma [M]. The NAR study's rule that a rocket should be guided "until they have attained a forward velocity of at least 4 times
 the velocity at which the wind is blowing or gusting" [16] is a usable trigger: when `rail_exit_speed / wind < 4`, the angle-of-attack kick at the rail
-end is large; widen the launch-angle sigma by `atan(wind / rail_exit_speed)` [own]. x_cp error against data is 2-4 % (about 0.1-0.3 caliber
-at 3-6 caliber of lever arm, the same figure the validation file uses), so sample CP by +-0.25 caliber and CG by +-0.1 caliber.
-**Recommendation V3:** off-rail kick and CP/CG sigma. *Cost:* S-M (`Tweaks` gains `cp_shift`, `cg_shift`; `Launch` gets the kick). *Priority:* P3.
+end is large; widen the launch-angle sigma by `atan(wind / rail_exit_speed)` [own]. Sample CG by +-0.1 caliber (a measured CG is good to a few millimetres,
+[own]); the CP part is the model-form draw, which should report the minimum stability margin it produced (section 4.1, missing item 2).
+**Recommendation V3:** off-rail kick and CG sigma; report margin and apogee position per run. *Cost:* S-M (`Tweaks` gains `cg_shift`; `Launch` gets the kick; two fields in `MonteCarloRun`). *Priority:* P3.
 
 ---
 
@@ -454,7 +517,7 @@ at 3-6 caliber of lever arm, the same figure the validation file uses), so sampl
   just a 95 % ellipse. Honest labelling matters: the 1, 2, 3-sigma ellipses of a bivariate normal contain **39, 86, 99 %**, not
   68, 95, 99.7 % [18].
 * **Ellipse or density?** For a unimodal single-body cloud the ellipse is good: for the bundled example's 20,000-run population
-  (axes 188 x 134 m) a Gaussian predicts radii of 189 / 352 / 511 m for 50 / 90 / 99 % against 186 / 352 / 535 measured
+  (axes 219 x 156 m) a Gaussian predicts radii of 220 / 410 / 596 m for 50 / 90 / 99 % against 217 / 409 / 623 measured
   (-2 %, 0 %, +4.6 %) [M]. It fails where recovery needs it most: **mixtures** (nominal plus failure branches), truncated tails
   (wind speed clipped at zero, a lognormal CdA) and the terrain- and boundary-masked cloud. There use a **highest-density-region**
   contour of a Gaussian kernel estimate (Hyndman 1996 [28]): grid the samples, smooth with bandwidth `h = n^(-1/6) sigma` per axis
@@ -464,15 +527,15 @@ at 3-6 caliber of lever arm, the same figure the validation file uses), so sampl
   `sqrt(p(1-p)) / (f(R_p) R_p) / sqrt(n)` with `f(r) = (r/s^2) exp(-r^2/2s^2)`: **0.72/sqrt(n) for R50, 0.65/sqrt(n) for R90, 1.08/sqrt(n) for R99** [own].
   Measured on a 20,000-run population by bootstrap [M]:
 
-  | n | R50 | R90 | R99 | 1-sigma ellipse area |
-  |---|---|---|---|---|
-  | 100 (today) | 7.4 % | 7.5 % | 11.2 % | 10.9 % |
-  | 400 | 3.8 % | 3.8 % | 6.0 % | 5.5 % |
-  | 1,000 | 2.5 % | 2.4 % | 4.0 % | 3.7 % |
-  | 2,000 | 1.5 % | 1.7 % | 3.1 % | 2.3 % |
-  | 4,000 | 1.1 % | 1.2 % | 2.3 % | 1.6 % |
+  | n | R50 | R90 | R99 |
+  |---|---|---|---|
+  | 100 (today) | 7.5 % | 7.6 % | 11.1 % |
+  | 400 | 3.8 % | 3.7 % | 6.2 % |
+  | 1,000 | 2.5 % | 2.4 % | 4.1 % |
+  | 2,000 | 1.5 % | 1.7 % | 3.1 % |
+  | 4,000 | 1.1 % | 1.1 % | 2.2 % |
 
-  The theory (6.5 / 10.8 % at n = 100) is slightly optimistic. Show "R90 = 354 m +-2 %" (a bootstrap interval) next to the number and let
+  The theory (6.5 / 10.8 % at n = 100) is slightly optimistic. Show "R90 = 409 m +-2 %" (a bootstrap interval) next to the number and let
   the run count grow until the interval reaches a target (OpenRocket's own documentation says the same: repeat "until the
   decision-relevant quantiles stabilize" [18]).
 * **One panel per body**, ordered by what the flier must find: the tracked body, then each untracked body. Never one ellipse for
@@ -574,17 +637,16 @@ the descent rate to the GPS altitude track (`Cd_est = 2 m g / (rho A v^2)`) and 
 through the descent** [V][14]. SondeHub's tracker uses Cambridge's Tawhiri with GFS winds for its predictions [V][27], re-run from the latest telemetry [S]; the amateur sonde trackers go further and fit
 the descent rate and measured drift [S].
 
-**What it buys a rocket** [M, linear-response calculation, 2 m/s GP with 500 m depth, observation noise 0.7 m/s, wind weighting
-of the bundled example; seconds in each height band under the canopy: 2, 5, 8, 16, 20, 31, 36, 3 s for the nodes at 0, 20, 50, 100, 200, 300, 500, 750 m]:
+**What it buys a rocket** [M, rebuilt model, linear-response calculation, 2 m/s GP with 500 m depth, observation noise 0.7 m/s, wind weighting
+of the bundled example; seconds in each height band under the canopy: 2, 5, 8, 16, 21, 31, 44, 15 s for the nodes at 0, 20, 50, 100, 200, 300, 500, 750 m]:
 
-| Winds observed down to (apogee 590 m) | Remaining landing sigma (per axis) | Share of the unobserved sigma (204 m) | Approx. R90 |
+| Winds observed down to (apogee 686 m) | Remaining landing sigma (per axis) | Share of the unobserved sigma (230 m) | Approx. R90 |
 |---|---|---|---|
-| nothing (pre-launch) | 204 m | 100 % | 437 m |
-| 550 m | 177 m | 87 % | 381 m |
-| 400 m | 121 m | 60 % | 260 m |
-| 300 m | 67 m | 33 % | 143 m |
-| 200 m | 39 m | 19 % | 84 m |
-| 100 m | 16 m | 8 % | 35 m |
+| nothing (pre-launch) | 230 m | 100 % | 494 m |
+| 500 m | 121 m | 53 % | 260 m |
+| 300 m | 67 m | 29 % | 144 m |
+| 200 m | 39 m | 17 % | 84 m |
+| 100 m | 16 m | 7 % | 35 m |
 | 50 m | 6 m | 3 % | 14 m |
 
 The wind from the *descent* is what is measured, so the conditioning is Gaussian-process regression (optimal interpolation): the
@@ -598,7 +660,7 @@ observed layers above carry information about the unobserved layers below throug
 3. *Measured wind*: ground velocity of the body is the wind with a lag correction `u = s + (w/g) ds/dt` (`w` the descent rate; under a 25 m/s drogue the correction is 0.2-1.8 m/s,
    under a main under 0.2 m/s above 50 m) [17] (dropsonde method of Hock and Franklin 1999, not re-read), smoothed over about 10 s to remove the swing on the shock cord (period `2 pi sqrt(L/g)`: 3.5 s for 3 m of line).
 4. *Condition the GP* on the observed band; draw posterior wind profiles for the layers below; keep the unobserved part of the model (gusts, CdA of the unopened main, branch probabilities).
-5. *Re-fly the remainder* from the current position, velocity, time and altitude: only the descent, a few hundred time steps; **2,000 runs in well under a second** [M, 0.7 ms a run on the whole flight]. Update at 1 Hz or every few seconds.
+5. *Re-fly the remainder* from the current position, velocity, time and altitude: only the descent, a few hundred time steps; **2,000 runs in well under a second** [M, 0.6 ms a run on the whole flight]. Update at 1 Hz or every few seconds.
 6. *Final approach*: a position-velocity filter over the last 30-60 s (GPS noise 3-5 m, the canopy swing) takes over the nearest layers.
 7. *When packets stop*: persist the last packet, keep the conditional prediction, offer the last fix as the first waypoint, and use the terrain shadow (5.3) to say whether the gap
    was expected. The Featherweight lost-rocket relay (the tracker transmits again after five minutes on a shared channel) means a late packet may still come [V][23].
@@ -608,7 +670,7 @@ Evidence boundary: no published check of a hobby rocket's *descent-derived* wind
 the two errors combined [V][13]. The canopy glide is the unbounded bias term (dd 3.3; [17]).
 
 **Recommendation L1 - predict from the last packet (batch first, live second).** *Source:* [14][13][17], [M]. *Benefit:* the largest accuracy gain available anywhere in this report
-(3x smaller cloud halfway down, 10x at 100 m), exactly when the flier needs it. *Cost:* M for the batch version (CSV/KML import, phase
+(3x smaller cloud with 300 m of a 686 m apogee to go, 14x at 100 m), exactly when the flier needs it. *Cost:* M for the batch version (CSV/KML import, phase
 detection, descent fit, GP conditioning, the remainder re-flight: `bowshock-sim` gets a "start from state" entry beside `air_start`; `app-core` gets a `tracker` module; a window in
 Simulate); L for live serial/APRS input. *Priority:* P1 (after W2 and R5).
 
@@ -638,7 +700,7 @@ Simulate); L for live serial/APRS input. *Priority:* P1 (after W2 and R5).
    [31]; the multivariate rank histograms of Gneiting et al. 2008 for 2-D wind ensembles [31]); and the wind residual by height band (forecast minus descent wind), which is a direct measurement of `sigma(z)` and `L` for W2.
 4. **Replay public radiosonde descents** (Wyoming, IEM, SondeHub's open telemetry API [9][10][27]): thousands of parachute descents with GPS tracks, known landings and known soundings, the method of
    the RIT study (dd 16) and Sirks et al. It calibrates the wind-error model and the descent integrator before a single rocket log exists. The Open-Meteo historical-forecast archive provides the forecasts as issued [4].
-5. **A small public benchmark set.** The scorecard already keeps 17 public flights with a measured apogee (`crates/bowshock/assets/validation/flights/*.json`, flown by `bowshock-sim/tests/scorecard/flights.rs` [39]); extend that record, not a new one, with what a landing check needs: the tracker's landing point and descent log, the forecast used (model, run, profile) and the prediction, with the flier's permission and licence (the apogee-only fixtures are public facts; a GPS log is the flier's data). And, optionally, **opt-in sharing of anonymised residuals** (height-band wind residual, miss in units of the predicted R50; no location or time).
+5. **A small public benchmark set.** The scorecard already keeps 28 public flights with a measured apogee (22 holdout and 6 training; `crates/bowshock/assets/validation/flights/*.json`, flown by `bowshock-sim/tests/scorecard/flights.rs` [39][40]); extend that record, not a new one, with what a landing check needs: the tracker's landing point and descent log, the forecast used (model, run, profile) and the prediction, with the flier's permission and licence (the apogee-only fixtures are public facts; a GPS log is the flier's data). And, optionally, **opt-in sharing of anonymised residuals** (height-band wind residual, miss in units of the predicted R50; no location or time).
    Sample size is the problem: a coverage check with 20 flights cannot tell 90 % from 70 % (the Clopper-Pearson interval for 18 of 20 is about 68-99 % [R]); that is why the sonde replay (item 4) comes first.
 
 **Recommendation R5 - freeze, import, score.** *Source:* [14][15][31]. *Benefit:* the first published hobby predicted-versus-measured record, and the calibration data for W2's sigma and L.
@@ -650,15 +712,16 @@ Simulate); L for live serial/APRS input. *Priority:* P1 (after W2 and R5).
 
 ### 7.1 Cost today [M]
 
-`cargo run --release -p bowshock-sim --example sim_timing 100` on this 10-core machine (the machine was shared with other jobs): one flight 9-43 ms single-threaded; 100 runs of the Monte Carlo 70 ms (bundled
-example), 71 ms (H128W fixture), 135 ms (J350W with a 424 s separated body), 195 ms (the two-stage example with a booster branch); 20,000 runs of the bundled example in 14.4 s, i.e. **0.7 ms per run, 1.4 s for 2,000**.
+Rebuilt model, release build, 10-core machine: 100 runs of the Monte Carlo of the bundled example take 66 ms; 20,000 runs 11.8 s, i.e. **0.6 ms per run, about 1.2 s for 2,000**
+(0.6-1.4 s per 1,000-run study over the three fixtures). Pre-rebuild `sim_timing` figures for the other fixtures: 71 ms per 100 runs (H128W), 135 ms (J350W, with a 424 s
+separated body), 195 ms (the two-stage example with a booster branch); the rebuild did not change the flight loop's cost class. The model-form draw adds one draw per run and no measurable time.
 A launch-window chart (24 hours x 2,000 runs) is about half a minute. Compute is not the constraint.
 
 ### 7.2 How many runs; Latin hypercube; quasi-Monte Carlo
 
 * **Counts**: section 5.1's table. Choose `n` by a confidence target rather than a constant: the bootstrap interval of R90 below 2-3 % (about 1,000-2,000 runs for one body), R99 below 4 % (about 4,000-10,000), a single failure branch of weight `w` needs `n w` of at least
   100 samples to draw its own contour (3 % weight: 3,000 runs). FAA AC 450.117-1 quoted in [18] gives 500-1,000 trajectories as typical for a normal-trajectory case, not as a convergence guarantee; Wallops asks for a "statistically significant number of runs" [19] without a figure.
-* **Latin hypercube (LHS)** [V theory: Dong and Nakayama 2017 show the LHS quantile estimator is asymptotically unbiased with smaller variance than i.i.d. sampling and give confidence intervals for it [29]; Operations Research 65(6)]. Measured [M]: five Gaussian dimensions (rail x and y, wind speed, wind direction,
+* **Latin hypercube (LHS)** [V theory: Dong and Nakayama 2017 show the LHS quantile estimator is asymptotically unbiased with smaller variance than i.i.d. sampling and give confidence intervals for it [29]; Operations Research 65(6)]. Measured [M, pre-rebuild; a property of the sampler, not of the aero, so not repeated]: five Gaussian dimensions (rail x and y, wind speed, wind direction,
   canopy CdA), 200 runs, 100 replicate studies of each kind on the bundled example: standard deviation of the study's sigma_E 9.6 -> 3.8 m (5.2 % -> 2.1 %), sigma_N 7.9 -> 4.8 m, **R90 17.4 -> 11.8 m (5.1 % -> 3.4 %; a variance ratio of 2.2, so LHS at n = 200 matches plain sampling at about n = 440)**, R50 5.7 % -> 3.5 %. The gain is largest for moments, smaller for tails, free, and keeps the seed reproducible.
 * **Scrambled Sobol'** (Owen-scrambled, Burley 2020 [30]; a small Rust crate `sobol_burley` exists) gives faster-than-1/sqrt(n) convergence for smooth integrands [R] but breaks the "one more run just adds a point" property unless `n` is a power of two; use it for the leading dimensions only.
 * **Effective dimension is low.** The landing offset from the descent wind is a *linear* functional of the wind error: `dx = sum_j T_j e_j`, with `T_j` the time spent in the tent of node `j`. With a 20-dimensional GP the landing depends on only **two** Gaussian combinations (east and north) to first order. So: draw those two with a 2-D stratified/Sobol' design (a rotated, stratified radial sampler gives the tails of the 99 % contour cheaply), the orthogonal 18 dimensions i.i.d.
@@ -667,9 +730,9 @@ A launch-window chart (24 hours x 2,000 runs) is about half a minute. Compute is
 ### 7.3 A cheap, exact-enough surrogate for the wind part: wind-weighting
 
 Sounding-rocket ranges have computed this for decades: NASA's SENS-5D program computes "the wind-weighting functions needed to evaluate ballistic wind and unit-wind effects" on the impact point [V][34], and James and Harris
-(dd 43) use them to aim the launcher. For a descent where the body moves with the wind, **the landing offset caused by a wind error `e(z)` is `T . e`**, with `T_j` the time spent in band `j`. [M] For the bundled example (apogee 590 m, 122 s of descent, GP 2 m/s with 500 m depth) the formula
-`sqrt(T' K T)` gives **204 m per axis** against the **192 m** of the full 1,500-run simulation (the full flight also includes the ascent and the model's lag): within 6 %.
-Uses: (1) the whole covariance in microseconds, so sliders and the live update are instant and the ellipse needs no sampling; (2) a **wind budget by altitude**: which height band's wind error costs the most metres (for the example, 200-500 m); (3) a regression test for the Monte Carlo ("the along-wind sigma equals
+(dd 43) use them to aim the launcher. For a descent where the body moves with the wind, **the landing offset caused by a wind error `e(z)` is `T . e`**, with `T_j` the time spent in band `j`. [M] For the bundled example (apogee 686 m, 141 s of descent, GP 2 m/s with 500 m depth) the formula
+`sqrt(T' K T)` gives **230 m per axis** against the **212 / 216 m** (east / north) of the full 2,000-run simulation (the full flight also includes the ascent and the model's lag): within 8 %.
+Uses: (1) the whole covariance in microseconds, so sliders and the live update are instant and the ellipse needs no sampling; (2) a **wind budget by altitude**: which height band's wind error costs the most metres (for the example, 300-750 m, where 44-45 s of the 141 s is spent in the 500 m tent); (3) a regression test for the Monte Carlo ("the along-wind sigma equals
 `sqrt(T' K T)` to 10 %", as dd P1 asked for the CdA); (4) the engine of the conditional update of 5.7. It is not a substitute for the nonlinear branches, terrain and gusts, which the Monte Carlo keeps.
 
 **Recommendation S1 - LHS/Sobol' on the leading modes, adaptive run count with confidence intervals, and the wind-weighting surrogate.** *Source:* [29][30][34]; [M]. *Benefit:* 2x fewer runs for the same contour accuracy, a stated confidence, an explanation of *where* the uncertainty comes from, and an instant live update. *Cost:* M: a `sampler` module in
@@ -677,7 +740,7 @@ Uses: (1) the whole covariance in microseconds, so sliders and the live update a
 
 ### 7.4 Other surrogates
 
-A Gaussian-process or polynomial-chaos emulator over (CdA, deployment altitude, wind parameters) is possible, but at 0.7 ms a run it buys nothing; reserve it for a future design-optimisation loop (find the main altitude and canopy that keep P(inside field) above 95 %), where 10^5 evaluations are wanted.
+A Gaussian-process or polynomial-chaos emulator over (CdA, deployment altitude, wind parameters) is possible, but at 0.6 ms a run it buys nothing; reserve it for a future design-optimisation loop (find the main altitude and canopy that keep P(inside field) above 95 %), where 10^5 evaluations are wanted.
 
 ---
 
@@ -688,42 +751,51 @@ Effort: S is days, M is one to two weeks, L is longer (as in `descent-and-drift.
 | # | Item | Why | Source | Cost in Bowshock | Effort | Priority |
 |---|---|---|---|---|---|---|
 | 1 | **Run the study on the flight's own conditions**: site, wind profile (forecast or manual), turbulence, latitude, deployment events, field; stop using `Launch::default()` plus `cond.wind` | The study currently answers a different question (section 1); every other item depends on it | [M] section 1; code | `scatter()` and `jobs()` in `bowshock-app-core/src/aero.rs` take `launch_of(&Spec)` (`app-core/src/flight.rs:192`) of the flight chosen on the Map/Analyze screen; the "Dispersion in Analyze" link passes the flight id; `Conditions.wind` becomes an override | S-M | P0 |
-| 2 | **Wind-error model v2** (isotropic, height-correlated GP, site/hour/source sigma, time offset) | Wind is 87-96 % of the variance; today's shape is 3.3x too narrow across the wind in a light breeze | [12][13] (dd 22) | `Dispersion` + `WindError`; sampler in `analysis.rs`; presets in `aero::Conditions`; test against `sqrt(T'KT)` | M | P0 |
+| 2 | **Wind-error model v2** (isotropic, height-correlated GP, site/hour/source sigma, time offset) | Wind is 85-96 % of the variance; today's shape is 3.1x too narrow across the wind in a light breeze | [12][13] (dd 22) | `Dispersion` + `WindError`; sampler in `analysis.rs`; presets in `aero::Conditions`; test against `sqrt(T'KT)` | M | P0 |
 | 3 | **Per-body probability map**: R50/R90/R99 and HDR contours, bootstrap confidence, run count chosen by a target, failure branches as labelled clouds with their weights, tracker/no-tracker label per body, P(inside field polygon) | What a flier reads; branches are where recovery fails | [16][17][18][28]; [M] tables 3.1, 5.1 | `landing_map.rs`; `RecoveryFailures`; `MonteCarloRun.branch`; `ground_track.rs`; `readout.rs`; polygon in `Conditions` | M | P0-P1 |
 | 4 | **KML and GPX export**, search list and field import | The cloud and a waypoint list on the phone, offline | [32][23][24][25] | `app-core/src/export/{kml,gpx}.rs`, Map-view button | S | P0 |
 | 5 | **Freeze the prediction at launch; import tracker logs; score the miss; replay radiosonde descents** | The validation record nobody has, and the calibration data for item 2 | [14][15][31][9][10][27] | prediction snapshot in `FlightDef`; `tracker` parsers; scoring; replay example in `bowshock-validate` | M | P1 |
-| 6 | **Predict from the last packet**: phase detection, descent-rate fit, GP-conditioned winds, re-fly the remainder; batch first, live serial/APRS later | 3x smaller cloud halfway down, 10x at 100 m | [14][13][17]; [M] table 5.7 | "start from state" in `bowshock-sim` (beside `air_start`); tracker module in app-core; Simulate window | M (batch), L (live) | P1 |
+| 6 | **Predict from the last packet**: phase detection, descent-rate fit, GP-conditioned winds, re-fly the remainder; batch first, live serial/APRS later | 3x smaller cloud at 300 m, 14x at 100 m | [14][13][17]; [M] table 5.7 | "start from state" in `bowshock-sim` (beside `air_start`); tracker module in app-core; Simulate window | M (batch), L (live) | P1 |
 | 7 | **Forecast ingestion upgrade**: 80/100/120 m winds and gusts, hours either side with interpolation, model picker, run/lead/age badge, run-to-run stability, sounding import | Fills the near-ground gap; says how much to trust the forecast | [1][2][5][15] | `simulate/forecast.rs`, `left.rs` | S-M | P1 |
 | 8 | **Terrain in the study**: shared `Arc<Terrain>` in Analyze, landing altitude and slope, P(radio shadow) from the pad by radial horizon scan | Correct time under canopy on hills; "will I lose the signal" | [33][23] | route the terrain cache into the Analyze job; ~80 lines | M | P2 |
 | 9 | **"Where to walk first"**: greedy probability-per-walking-time order with Tobler speeds and a sweep width; GPX route | Turns the map into a plan | [R] Koopman, Stone, Tobler | cell grid over 5.1 and 5.3; ~300 lines | M | P2 |
 | 10 | **Sampler upgrade**: LHS/Owen-Sobol' on the leading modes, common random numbers for sensitivities, wind-weighting surrogate and wind-budget-by-altitude plot | 2x fewer runs; explains the cloud; instant sliders | [29][30][34]; [M] section 7 | `sampler.rs`; `T_j` from the nominal trajectory | M | P2 |
-| 11 | **Vehicle sigmas that follow the evidence**: Mach-banded drag about a bias-corrected model, CP/CG and off-rail kick, per-motor impulse and ejection-delay sigma, P(apogee > waiver) shown with the scorecard's measured apogee bias (-13 %, 14 of 15 flights low) | Honest apogee spread; the waiver number is otherwise biased in the unsafe direction | [39]; [22][16] | `Tweaks` gains three drag multipliers and `cp_shift`/`cg_shift`; readout; constant from the scorecard baseline | S-M | P1 (waiver readout), P2 (rest) |
+| 11 | **Vehicle uncertainty, what is left after the rebuild**: (a) switch the app's Analyze study to the model-form draw (`aero_model_form = 1`), hide `cd_scale`, label it, show the apogee interval and P(apogee > waiver); (b) separate drag / CNa / CP switches and apogee position and minimum stability margin per run; (c) condition the draw on the user's own flight; (d) off-rail kick, CG, per-motor impulse and ejection-delay sigma | The model's error is now a scatter of 8-13 % in apogee, not a bias; the app's 5 % drag interval covers 59 % of measured apogees at the 90 % level, the draw 95 % ([39][40]); the draw widens landing R90 by 9-13 % [M] | [39][40]; [22][16] | one line in `dispersion()` for (a) (`bowshock-app-core/src/aero.rs:195`); `Dispersion` fields and two `MonteCarloRun` fields for (b); a conditioning step on the draw for (c) | S for (a), S-M for (b), M for (c), S-M for (d) | **P0 (a)**, P1 (b), P2 (c, d) |
 | 12 | **Ensemble members + GP residual; launch-window chart** (P(inside field) by hour) | Go/no-go; honest bimodality around fronts | [3][5][12][17] | ensemble fetch; per-hour driver in app-core; chart in Simulate | M-L | P2 |
-| 13 | **Descent-scale turbulence and forecast gust factor; post-touchdown drag distance from logs** | Turbulence term from 7 m to a realistic tens of metres; a missing landing physics term measured | [12][17] | `run.rs` tau; `forecast.rs` | S | P3 |
+| 13 | **Descent-scale turbulence and forecast gust factor; post-touchdown drag distance from logs** | Turbulence term from 8 m to a realistic tens of metres; a missing landing physics term measured | [12][17] | `run.rs` tau; `forecast.rs` | S | P3 |
 | 14 | **Hazard layers** (water, trees, roads, power lines) from OSM or land cover | Safety and "can I retrieve it" | [16] | data fetch and licensing dominate | L | P3 |
+
+**Done since the first version of this report** (aero rebuild, `docs/aero-changelog.md`, `docs/aero-calibration.md`): *model-form uncertainty per Mach band*
+(the Mach-banded drag sigma of old item 11, now calibrated with leave-one-configuration-out error: 15-27 % in drag, with normal-force slope and
+centre of pressure too), the *calibrated sigma table* (coverage 92 / 98 % on held-out drag, 73 / 93 and 88 / 98 % for CNa and Xcp), the
+*hook* (`Dispersion::aero_model_form`, off by default) and the *apogee-coverage check* against 22 flown flights (0.82 / 0.95 at 68 / 90 %). The old "bias-corrected model" and the "-13 % waiver warning" are
+obsolete (bias +4 %, holdout mean error 8.5 %). Level 3 changes the ranking in one place: the vehicle term is no longer last, because with
+the draw the model's own uncertainty is the largest vehicle term of the landing cloud (126 m east against 212 m for the shipped wind-speed term, bundled example), and it is one line to enable. It does
+not change the order of items 1-6: the wind and the use of the flight's own conditions still dominate.
 
 Not recommended: a 6-9 DOF canopy model for the landing point (dd section 4); CFD for dispersion; presenting an ensemble's spread as the error bar
 (it is a third to a fifth of the measured error near the ground, [S][17]); one ellipse for a mixture; independent noise per wind level.
 
 ### Quick wins (each a day or two)
 
-1. In the Analyze default `dispersion()`: add independent east/north wind sigma (2 m/s) applied to every level, and drop the direction sigma. Fixes the 3.3x light-wind cross-wind error with ~20 lines in `analysis.rs`.
-2. Default the run count to 1,000-2,000 (`Conditions.runs`): 0.7-1.4 s for the bundled example, R90 error 7.5 % -> 1.7-2.4 %.
+1. In the Analyze default `dispersion()`: add independent east/north wind sigma (2 m/s) applied to every level, and drop the direction sigma. Fixes the 3.1x light-wind cross-wind error with ~20 lines in `analysis.rs`.
+2. Default the run count to 1,000-2,000 (`Conditions.runs`): 0.6-1.4 s for the bundled example, R90 error 7.6 % -> 1.7-2.4 %.
 3. Show R50/R90/R99 (empirical radii) beside the ellipse, and label the ellipse "39/86/99 % for 1/2/3 sigma", not 68/95/99.7.
 4. Use the flight's wind profile and site in `scatter()` (item 1) even before the new wind model: one `launch_of(&spec)` call.
 5. KML export of the pad, the nominal landings and the ellipses of each body (no KDE needed): 150 lines of text formatting.
-6. Report P(apogee > `SiteCopy.waiver_ft`) from the runs that already exist, with the scorecard's measured apogee error (mean -13 %, 14 of 15 flights low) printed beside it.
+6. Report P(apogee > `SiteCopy.waiver_ft`) from the runs that already exist, with the apogee interval from the model-form draw (item 11a) and the scorecard's measured error (holdout mean 8.5 %, bias +4 %, worst 26 %) printed beside it.
 7. Mark each body "tracker" / "no tracker" from `MassRole::Tracker` in the label.
 8. Request `wind_speed_80m`, `wind_speed_100m` and `wind_gusts_10m` in `forecast.rs` and show the fitted exponent next to the 1/7 default.
 9. Store the forecast snapshot and the study's settings with the flight when it is launched (item 5, step 1).
-10. Show "R90 = 354 m +-2 %" using a bootstrap of the samples already in memory.
+10. Show "R90 = 409 m +-2 %" using a bootstrap of the samples already in memory.
+11. **Switch the model-form draw on** (`aero_model_form: 1.0` in `dispersion()`, `bowshock-app-core/src/aero.rs:195`), hide the `cd_scale` field while it is on, and label it "model-form uncertainty". **Yes, this is a quick win:** one line plus a label, apogee coverage 59 % -> 95 % (90 % level, 22 flights), landing R90 +9-13 %, no unstable flights in 2,000 runs [M]. Do it together with quick win 6, so that the wider apogee interval is not shown without the waiver number it matters for.
 
 ---
 
 ## 9. Caveats on this report
 
-* [M] numbers are from one harness, three fixtures, one wind profile (4 m/s at 10 m, 1/7 power law, +15 deg per km veer), the default rigid-body model and the bundled motors. The *ranking* (wind over everything else, GP versus scale-and-turn shape, LHS gain, the bootstrap table) is robust to those choices; the metres are not general. The dual-deploy fixtures leave the nose untethered on purpose, so their two-body results show what a separated body does, not what a tethered rocket does.
-* The aero model-form numbers are a snapshot of `docs/validation.md` as generated on 2026-12-08 (15 single-stage flights, 9 of them holdout, all with barometric altimeters; the drag datasets are training sets) while the aero workstream was still editing the model; re-read the file before using them.
+* [M] numbers are from one harness, three fixtures, one wind profile (4 m/s at 10 m, 1/7 power law, +15 deg per km veer), the default rigid-body model and the bundled motors, **re-measured on the rebuilt aero (default finish 20 microns, Hoerner base drag) in 2026-12-08** unless marked "pre-rebuild": the LHS gain, the 10 m altitude-trigger row and the other-fixture `sim_timing` figures were not repeated. The *ranking* (wind over everything else, GP versus scale-and-turn shape, LHS gain, the bootstrap table) is robust to those choices; the metres are not general. The dual-deploy fixtures leave the nose untethered on purpose, so their two-body results show what a separated body does, not what a tethered rocket does.
+* The aero model-form numbers are those of `docs/validation.md` (22 holdout and 6 training flights, all with barometric altimeters or tracked apogees) and `docs/aero-calibration.md` as read on 2026-12-08. The holdout is not sealed, the fixtures' confidence is "low" for several of the large errors, and the Level 3 coverage rests on 22 flights (standard error 0.08-0.10). Only the *apogee* interval was scored against measurements; the landing cloud under the model-form draw is a model result, [M], not validated. The model-form sigma is for "a new configuration of the same kind" and is deliberately wide for a rocket whose own flights are known.
 * The live-update table is a linear-response calculation (landing offset = time in band x wind error, plus Gaussian conditioning); it ignores canopy glide, CdA uncertainty of the unopened canopy and gusts. It is an upper bound on the gain, not a forecast of one.
 * The wind sigmas (2 m/s, 500 m, the site/hour multipliers) are **priors from forecast-error statistics** of other models and sites (IFS against lidar and sondes; ERA5 against sondes). No HRRR/GFS error profile for a launch field was found, no hobby-field data exist, and the numbers must be calibrated by item 5 before they are presented as a probability.
 * [17] is an unreviewed analysis in a public repository (the tallies and the Taszarek and Hock-Franklin figures quoted through it); the primary NAR study [16] and the lidar and sonde papers [12][13] were read. Taszarek et al. 2021, Hock and Franklin 1999, Hollingsworth and Lonnberg 1986, CPAS (NTRS 20130011421), the FAA AC 450.117-1, Koopman, Stone and Tobler were not read.
@@ -775,3 +847,4 @@ Numbers continue `descent-and-drift.md`'s style but restart; its references are 
 37. L. M. Romero, E. S. Ray, "Application of Statistically Derived CPAS Parachute Parameters", NASA NTRS 20130011421, 2013 (cited through [18]; not read). https://ntrs.nasa.gov/citations/20130011421
 38. D. Hollingsworth, P. Lonnberg, "The statistical structure of short-range forecast errors as determined from radiosonde data. Part I: the wind field" and "Part II: the covariance of height and wind errors", Tellus A 38, 1986 (not extracted). https://www.ecmwf.int/sites/default/files/elibrary/1984/9981-statistical-structure-short-range-forecast-errors-determined-radiosonde-data-part-i-wind-field.pdf , https://tellusjournal.org/articles/10.3402/tellusa.v38i2.11708
 39. Bowshock validation scorecard, `docs/validation.md` (generated by `cargo run --release -p bowshock-sim --example scorecard`; data registry `crates/bowshock-sim/tests/data/validation/`; flight fixtures `crates/bowshock/assets/validation/flights/`, whose measured apogees come from Rogers, *RASAero II Comparisons with Altitude Data*, https://www.rasaero.com/comparisons-alt.htm, and the Rocket Flight Database, https://doi.org/10.5281/zenodo.19976138, per that folder's README).
+40. Bowshock aerodynamic calibration and model-form uncertainty, `docs/aero-calibration.md` (leave-one-configuration-out sigma per Mach band for CD0, CNa and Xcp; Level 3 apogee coverage; hook `Dispersion::aero_model_form`), and the term-by-term rebuild record `docs/aero-changelog.md`.
