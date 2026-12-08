@@ -9,17 +9,21 @@
 //!   ([`super::wing_theory`]: tip, root and sonic-edge effects; Malvestuto, Margolis and Ribner NACA TN 1860 / Rep. 1041, Harmon
 //!   and Jeffreys NACA TN 2114, DATCOM Sec. 4.1.3.2 and 4.1.4.2 solve and chart the same problem) for the wing formed by the
 //!   exposed panels, its centre of pressure from the chordwise loading of the same solution, and the body-fin interference of
-//!   slender-body theory, `K_W(B) + K_B(W) = (1 + tau)^2` (Pitts, Nielsen and Kaattari, NACA Rep. 1307, from Spreiter NACA
-//!   Rep. 962; see [`wing_in_body`]), `K_W(B)` acting on the fin and the carry-over `K_B(W)` on the body at the fin's CP.
+//!   Pitts, Nielsen and Kaattari (NACA Rep. 1307): `K_W(B)` of slender-body theory acting on the fin and the carry-over `K_B(W)` on the
+//!   body at its own centre, `K_W(B) + K_B(W) = (1 + tau)^2` where slender-body theory holds and the planar-model charts of the report
+//!   (4(a), 4(b), 14(a), 14(b); [`super::interference`]) where the tip Mach cone falls on the body, mixed by the length of afterbody
+//!   behind the fin (see [`FinCalc::carry_over_supersonic`]); see [`wing_in_body`].
 //! * **Transonic band, Mach 0.9 to 1.05:** the lift slope is the quartic through the value and slope of both ends with zero
 //!   curvature at 0.9 (the value and slope at its upper end are the table's), the CP and the load share of the fin a smoothstep between theirs. Linear theory and slender-body
 //!   theory agree at sonic speed (the slope tends to `pi A/2` and the interference to `(1 + tau)^2`), which is why the
 //!   supersonic form is carried down to Mach 1.05 (the first node of the lifting-surface table; Mach 1.0 is `beta = 0`), and the
 //!   subsonic one up to 0.9, without further correction.
+//! * **Roll forcing and damping:** [`FinCalc::roll_moments`].
 //! * **Angle of attack:** the fin slope grows with the third-order Busemann term of Barrowman 1967 App. A,
 //!   `CN = CN_alpha alpha (1 + (K3/K1) alpha^2)`, blended in over Mach 1.2 to 1.7 (the series is valid from about Mach 1.5),
 //!   and the fin stalls at 20 degrees.
 
+use super::interference::{afterbody_weight, carry_centre_supersonic, carry_over_ordinate};
 use super::FinCalc;
 use crate::tube_fins::fin_cp_fraction;
 use std::f64::consts::PI;
@@ -32,8 +36,6 @@ const M_SUP: f64 = 1.05;
 /// Mach numbers between which the third-order Busemann angle-of-attack term grows from nothing to its full size: its series
 /// is valid from about Mach 1.5 and the term is blended in from 1.2 so that the lift slope has no corner there.
 const M_NONLINEAR: (f64, f64) = (1.2, 1.7);
-/// `X` of the fade of the body carry-over `K_B(W)` with `x = beta (r + s)/c_r` (body radius plus exposed span over the root chord).
-const CARRY_FADE: f64 = 3.2;
 /// Fin stall angle (20 deg): the angle-of-attack terms of the fin lift saturate there.
 pub(crate) const FIN_STALL: f64 = 20.0 * PI / 180.0;
 /// Fin CP of the subsonic theory as a fraction of the mean aerodynamic chord from its leading edge.
@@ -114,14 +116,94 @@ impl FinCalc {
         lin * nonlinear
     }
 
-    /// The supersonic body-fin interference factor `K_W(B) + w K_B(W)` of one fin and its Mach derivative: the carry-over `K_B(W)`
-    /// of the slender-body theory (`w = 1`, Mach 1) fades with `beta (r + s)/c_r` as `w = 1/(1 + (x/X)^2)` ([`CARRY_FADE`]).
+    /// The supersonic body-fin interference factor `K_W(B) + K_B(W)` of one fin and its Mach derivative ([`FinCalc::carry_over_supersonic`]).
     pub(super) fn k_supersonic(&self, mach: f64) -> (f64, f64) {
-        let (k_wb, k_bw) = wing_in_body(self.tau);
-        let x = |m: f64| (m * m - 1.0).max(0.0).sqrt() * self.span / (1.0 - self.tau).max(0.05) / self.root_chord.max(1e-9);
-        let w = |m: f64| 1.0 / (1.0 + (x(m) / CARRY_FADE).powi(2));
+        let total = |m: f64| wing_in_body(self.tau).0 + self.carry_over_supersonic(m).0;
         let h = 1e-4;
-        (k_wb + k_bw * w(mach), k_bw * (w(mach + h) - w(mach - h)) / (2.0 * h))
+        (total(mach), (total(mach + h) - total(mach - h)) / (2.0 * h))
+    }
+
+    /// The carry-over `K_B(W)` of slender-body theory ([`wing_in_body`]), weighted by the share of the root chord that stands on a body of
+    /// constant radius: NACA Rep. 1307 treats "uniform-diameter sections", and over a boattail or flare the lift carried onto the body is not
+    /// predicted by the method (the fin keeps `K_W(B)` alone).
+    fn k_slender(&self) -> f64 {
+        wing_in_body(self.tau).1 * self.cylinder
+    }
+
+    /// The carry-over `K_B(W)` at supersonic speeds and the station (m) it acts at: NACA Rep. 1307's planar model. With `A` the aspect ratio of
+    /// the exposed wing alone, `lambda` its taper, `m = cot(Lambda_LE)`, `beta = sqrt(M^2 - 1)`, the slender-body value is used where
+    /// `beta A (1 + lambda)(1/(m beta) + 1)` is 4 or less and the planar-model value of Chart 4 above it (the tip Mach cone then falls on the
+    /// body); the report switches abruptly there, here the two are joined by a smootherstep from 3.5 to 4.5. Chart 4 gives
+    /// `K_B(W) = Y / (beta C_L,alpha (1 + lambda)(s/r - 1))` for no afterbody (4(b)) and a long one (4(a)); the finite afterbody behind this fin
+    /// ([`FinCalc::afterbody`]) is the mixture of [`afterbody_weight`] (own estimate). The centre is that of Chart 14 for the same mixture (the
+    /// increment of 4(a) over 4(b) acts where the moments of the two charts say), from the root leading edge. Weighted by the share of the root
+    /// chord on a cylinder like the subsonic factor.
+    fn carry_over_supersonic(&self, mach: f64) -> (f64, f64) {
+        let k_slender = self.k_slender();
+        let beta = (mach * mach - 1.0).max(1e-6).sqrt();
+        let r = self.tau * self.span / (1.0 - self.tau).max(0.05);
+        let cr = self.root_chord.max(1e-12);
+        let taper = self.taper();
+        let m_cot = self.cot_lead_sweep();
+        let beta_m = beta * m_cot;
+        let criterion = beta * self.ar * (1.0 + taper) * (if m_cot.is_finite() { 1.0 / beta_m } else { 0.0 } + 1.0);
+        let x = 2.0 * beta * r / cr;
+        let cla = self.wing.table().cl_alpha(mach).0.max(1e-9);
+        let planar = |afterbody: bool| carry_over_ordinate(afterbody, x, beta_m) / (beta * cla * (1.0 + taper) * (self.span / r.max(1e-12)));
+        let (k_no, k_long) = (planar(false), planar(true));
+        let g = afterbody_weight(self.afterbody, beta, r);
+        let k_planar = (k_no + g * (k_long - k_no)) * self.cylinder;
+        let (x_no, x_long) = (carry_centre_supersonic(false, x), carry_centre_supersonic(true, x));
+        let centre = {
+            // moment of the mixture over its lift; the increment's own centre is where the two charts' moments differ
+            let (d_k, d_m) = (k_long - k_no, k_long * x_long - k_no * x_no);
+            let m = k_no * x_no + g * d_m;
+            let k = k_no + g * d_k;
+            if k.abs() < 1e-9 {
+                x_no
+            } else {
+                (m / k).min((cr + self.afterbody) / cr)
+            }
+        };
+        let w = smooth(3.5, 4.5, criterion);
+        ((1.0 - w) * k_slender + w * k_planar, self.root_le + cr * centre)
+    }
+
+    /// Taper ratio `c_t/c_r` of the planform, from its area.
+    fn taper(&self) -> f64 {
+        ((2.0 * self.area / self.span - self.root_chord).max(0.0) / self.root_chord.max(1e-12)).min(1.0)
+    }
+
+    /// `m = cot(Lambda_LE)`, the cotangent of the leading-edge sweep (infinite for an unswept edge).
+    fn cot_lead_sweep(&self) -> f64 {
+        let sin = (1.0 - self.cos_lead * self.cos_lead).max(0.0).sqrt();
+        if sin < 1e-6 {
+            f64::INFINITY
+        } else {
+            self.cos_lead / sin
+        }
+    }
+
+    /// `K_B(W)` at `mach`: none up to Mach 0.9 (the subsonic interference is Barrowman's `K_fb = 1 + tau` on the fin, with no carry-over), the
+    /// supersonic value ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep between (the value of Mach 1.05 is held below it).
+    pub(super) fn k_carry(&self, mach: f64) -> f64 {
+        if mach <= M_SUB {
+            return 0.0;
+        }
+        smooth(M_SUB, M_SUP, mach) * self.carry_over_supersonic(mach.max(M_SUP)).0
+    }
+
+    /// Fraction of the fin set's normal force carried by the fins themselves, `K_W(B)` over `K_W(B) + K_B(W)` (1 up to Mach 0.9); the rest is the
+    /// lift the fins induce on the body, acting at [`FinCalc::carry_station`].
+    pub(super) fn fin_share(&self, mach: f64) -> f64 {
+        let k_wb = wing_in_body(self.tau).0;
+        k_wb / (k_wb + self.k_carry(mach))
+    }
+
+    /// Station (m) of the lift the fins induce on the body: the centre of Rep. 1307 Chart 14 ([`FinCalc::carry_over_supersonic`]), that of Mach
+    /// 1.05 below it.
+    pub(super) fn carry_station(&self, mach: f64) -> f64 {
+        self.carry_over_supersonic(mach.max(M_SUP)).1
     }
 
     /// [`FinCalc::cna1`] at zero angle of attack.
@@ -159,12 +241,47 @@ impl FinCalc {
         self.cna1(mach, alpha, a_ref) * self.lift
     }
 
-    /// The part of one fin's slope that acts on the fin itself, the rest being the lift the fin induces on the body
-    /// (`K_W(B)` against `K_W(B) + K_B(W)`); the fin's roll moment comes from this part only, the body's lift has no arm.
-    pub(super) fn cna1_on_fin(&self, mach: f64, alpha: f64, a_ref: f64) -> f64 {
-        let (k_wb, _) = wing_in_body(self.tau);
-        let share = 1.0 + smooth(M_SUB, M_SUP, mach) * (k_wb / self.k_supersonic(mach.max(M_SUP)).0 - 1.0);
-        self.cna1(mach, alpha, a_ref) * share
+    /// Roll forcing per radian of cant `(m^3)` and roll damping `-L_p/(q p/V)` `(m^4)` of one fin: the moments about the rocket's axis of the
+    /// lift that a cant angle and the helix angle `p r/V` of its sections produce. Both are antisymmetric loads of the fin pair (opposite fins
+    /// meet opposite angles), so one lift model serves both, and the equilibrium helix angle `p d/2V` of a canted fin set stays the ratio of the
+    /// arms, as in strip theory.
+    ///
+    /// * Subsonic (up to Mach 0.9): chord-weighted strip theory (Barrowman 1967, eqs. 3-44 to 3-51) with the lift slope of the antisymmetric mode.
+    ///   The flow induced by an antisymmetric loading of the pair is that of the symmetric mode of a wing of half the aspect ratio (Prandtl's
+    ///   lifting-line theory: mode `n` has the slope `a_0/(1 + n a_0/(pi A))`, so the roll mode `n = 2` of aspect ratio `A` has the slope of
+    ///   the symmetric mode of `A/2`, one panel): Diederich's form ([`FinCalc::cna1_linear`]) with the aspect ratio of one panel, times `K_W(B)`
+    ///   (the interference factor of the roll damping is above 1 as well, Barrowman 1967 eq. 3-122). Barrowman applies the symmetric slope of the
+    ///   pair, about twice as large.
+    /// * Supersonic (from Mach 1.05): the Mach-box solution of one panel standing alone with a uniform incidence and with an incidence `y`
+    ///   ([`super::wing_theory`], the panel alone being the mean of the symmetric and the antisymmetric loading of the pair), times `K_W(B)`:
+    ///   tip, root and Mach-cone losses included, where the strip theory has none.
+    /// * Between: a smootherstep.
+    pub(super) fn roll_moments(&self, mach: f64, a_ref: f64) -> (f64, f64) {
+        if self.area < 1e-12 || self.span < 1e-9 || self.cos_mid < 1e-9 {
+            return (0.0, 0.0);
+        }
+        let k_wb = wing_in_body(self.tau).0;
+        let p = self.span * self.span / self.area;
+        let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
+        let sub = |m: f64| {
+            let lift = k_wb * PI * self.span * self.span / (1.0 + (1.0 + 0.25 * p * p * (1.0 - m * m + t2)).sqrt());
+            (lift * self.roll_arm, lift * self.roll_arm2)
+        };
+        let _ = a_ref;
+        if mach <= M_SUB {
+            return sub(mach);
+        }
+        let cr = self.root_chord;
+        let r_cr = self.tau * self.span / (1.0 - self.tau).max(0.05) / cr;
+        let sup = |m: f64| {
+            let [l0, l1, l2] = self.wing.table().roll_integrals(m);
+            (k_wb * cr.powi(3) * (r_cr * l0 + l1), k_wb * cr.powi(4) * (r_cr * r_cr * l0 + 2.0 * r_cr * l1 + l2))
+        };
+        if mach >= M_SUP {
+            return sup(mach);
+        }
+        let (s, lo, hi) = (smooth(M_SUB, M_SUP, mach), sub(M_SUB), sup(M_SUP));
+        (lo.0 + s * (hi.0 - lo.0), lo.1 + s * (hi.1 - lo.1))
     }
 
     /// CP station of the fin set at `mach`: Niskanen's subsonic CP ([`fin_cp_fraction`]: the quarter chord of the mean aerodynamic
@@ -177,6 +294,13 @@ impl FinCalc {
         }
         let sup = self.root_le + self.wing.table().x_cp(mach) * self.root_chord;
         sub + smooth(M_SUB, M_SUP, mach) * (sup - sub)
+    }
+
+    /// CP station of the whole fin set including the lift it induces on the body: the fins' [`FinCalc::cp`] and the carry-over at
+    /// [`FinCalc::carry_station`], weighted by [`FinCalc::fin_share`].
+    pub(super) fn set_cp(&self, mach: f64) -> f64 {
+        let share = self.fin_share(mach);
+        share * self.cp(mach) + (1.0 - share) * self.carry_station(mach)
     }
 }
 
@@ -194,6 +318,105 @@ mod tests {
             sum += f(tau + h * f64::from(i)) * if i % 2 == 1 { 4.0 } else { 2.0 };
         }
         4.0 * (sum * h / 3.0) / (PI * (1.0 - tau) * (1.0 - tau))
+    }
+
+    /// The fins of the Basic Finner of the registry (four rectangular fins, root chord and exposed span one caliber, flush with the base of a
+    /// one-caliber tube behind the nose; `typical()` with its fin set replaced).
+    fn finner() -> crate::aero::Aero {
+        let mut v = crate::aero::tests::typical();
+        let d = v.reference_diameter;
+        let f = &mut v.fin_sets[0];
+        (f.root_chord, f.tip_chord, f.span, f.sweep, f.station) = (d, d, d, 0.0, 0.65 - d);
+        crate::aero::Aero::new(&v)
+    }
+
+    #[test]
+    fn the_supersonic_carry_over_is_chart_4_between_its_afterbody_limits() {
+        let mut aero = finner();
+        let fin = &mut aero.fins[0];
+        assert_eq!(fin.afterbody, 0.0);
+        assert!((fin.cylinder - 1.0).abs() < 1e-12);
+        // Mach 2, beta A (1 + lambda)(1/(m beta) + 1) = 6.9 > 4: the planar model. Basic Finner, tau = 1/3, X = 2 beta r/c_r = 1.73
+        let (none, x_none) = fin.carry_over_supersonic(2.0);
+        let slender = wing_in_body(fin.tau).1;
+        assert!(none > 0.10 && none < 0.25 && none < 0.6 * slender, "no afterbody {none} (slender {slender})");
+        // the centre of Chart 14(b) from X = 1: two thirds of the root chord behind the root leading edge
+        assert!(((x_none - fin.root_le) / fin.root_chord - 0.667).abs() < 0.01, "{}", (x_none - fin.root_le) / fin.root_chord);
+        // a long afterbody (more than beta r behind the trailing edge) gives Chart 4(a): about twice as much, acting behind the trailing edge
+        fin.afterbody = 10.0 * fin.root_chord;
+        let (long, x_long) = fin.carry_over_supersonic(2.0);
+        assert!(long > 0.28 && long < 0.45 && long > 1.6 * none, "long afterbody {long}");
+        assert!(x_long > x_none && (x_long - fin.root_le) / fin.root_chord > 1.0, "{}", (x_long - fin.root_le) / fin.root_chord);
+        // in between it grows with the afterbody length, most in the first stretch, and is not beyond the limits
+        let at = |fin: &mut FinCalc, l: f64| {
+            fin.afterbody = l;
+            fin.carry_over_supersonic(2.0).0
+        };
+        let beta_r = (4.0f64 - 1.0).sqrt() * fin.tau * fin.span / (1.0 - fin.tau);
+        let (a, b, c) = (at(fin, 0.25 * beta_r), at(fin, 0.5 * beta_r), at(fin, beta_r));
+        assert!(none < a && a < b && b < c && c <= long + 1e-12, "{none} {a} {b} {c} {long}");
+        assert!(a - none > 0.4 * (long - none), "the first quarter of the reach should give more than 40 % of the increment");
+    }
+
+    #[test]
+    fn a_fin_standing_on_a_boattail_keeps_no_carry_over() {
+        use crate::vehicle::{BodyKind, BodySegment};
+        let seg = |station: f64, length: f64, fore: f64, aft: f64, kind| BodySegment {
+            station,
+            length,
+            fore_radius: fore,
+            aft_radius: aft,
+            kind,
+            tip_radius: 0.0,
+            roughness: 0.0,
+        };
+        let body = [
+            seg(0.0, 0.3, 0.0, 0.025, BodyKind::Nose(crate::vehicle::NoseShape::TangentOgive)),
+            seg(0.3, 0.2, 0.025, 0.025, BodyKind::Tube),
+            seg(0.5, 0.1, 0.025, 0.015, BodyKind::Transition),
+        ];
+        // the root chord from 0.45 to 0.55: half on the tube, none on the nose, half on the boattail
+        assert!((crate::aero::model::cylinder_share(&body, (0.45, 0.55)) - 0.5).abs() < 1e-12);
+        assert_eq!(crate::aero::model::cylinder_share(&body, (0.52, 0.58)), 0.0);
+        // behind a root trailing edge on the tube the constant-radius afterbody ends where the boattail begins; none behind one on the boattail
+        assert!((crate::aero::model::afterbody_length(&body, 0.45) - 0.05).abs() < 1e-12);
+        assert_eq!(crate::aero::model::afterbody_length(&body, 0.55), 0.0);
+    }
+
+    #[test]
+    fn the_carried_lift_comes_in_between_mach_0_9_and_1_05_and_the_fin_keeps_its_share() {
+        let aero = finner();
+        let fin = &aero.fins[0];
+        // Barrowman's subsonic interference is all on the fin
+        assert_eq!((fin.k_carry(0.5), fin.fin_share(0.5)), (0.0, 1.0));
+        let shares: Vec<f64> = (90..=120).map(|i| fin.fin_share(f64::from(i) / 100.0)).collect();
+        assert!(shares.windows(2).all(|w| (w[1] - w[0]).abs() < 0.05), "{shares:?}");
+        assert!(shares[shares.len() - 1] < 0.95 && shares[shares.len() - 1] > 0.5);
+        // the whole set's CP is between the fin's and the carried lift's
+        let (a, b) = (fin.cp(2.0), fin.carry_station(2.0));
+        let cp = fin.set_cp(2.0);
+        assert!(cp >= a.min(b) - 1e-12 && cp <= a.max(b) + 1e-12);
+    }
+
+    #[test]
+    fn the_roll_moments_are_the_panel_alone_not_the_pair() {
+        let aero = finner();
+        let fin = &aero.fins[0];
+        let a_ref = aero.a_ref;
+        // subsonic: Diederich's slope at the aspect ratio of one panel, about half that of the pair, times K_W(B)
+        let (arm, arm2) = fin.roll_moments(0.3, a_ref);
+        let pair = fin.cna1(0.3, 0.0, a_ref) * a_ref * fin.fin_share(0.3) * fin.roll_arm2;
+        assert!(arm2 / pair > 0.45 && arm2 / pair < 0.6, "damping against the pair's strip theory: {}", arm2 / pair);
+        assert!((arm / arm2 - fin.roll_arm / fin.roll_arm2).abs() < 1e-12);
+        // supersonic: the Mach-box panel is a little below the strip theory of the pair's slope (tip and root losses), never above it
+        for m in [1.5, 2.0, 3.0] {
+            let (_, damping) = fin.roll_moments(m, a_ref);
+            let strip = fin.cna1(m, 0.0, a_ref) * a_ref * fin.fin_share(m) * fin.roll_arm2;
+            assert!(damping > 0.5 * strip && damping < 1.02 * strip, "Mach {m}: {damping} against {strip}");
+        }
+        // continuous through the transonic band
+        let d: Vec<f64> = (80..=125).map(|i| fin.roll_moments(f64::from(i) / 100.0, a_ref).1).collect();
+        assert!(d.windows(2).all(|w| (w[1] - w[0]).abs() < 0.2 * w[0]), "{d:?}");
     }
 
     #[test]

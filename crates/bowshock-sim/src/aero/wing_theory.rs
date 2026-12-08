@@ -107,6 +107,15 @@ const MAX_PER_CHORD: usize = 60;
 /// Mach-box solution of the lifting problem for `plan` at `beta`, one box size. Returns `(L, M)`: the lift and the moment
 /// about the root leading edge of `Delta Cp` over the pair, per unit angle of attack, in units of `cr^2`, `cr^3`.
 fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
+    let (lift, moment, h, _) = mach_box_general(plan, beta, per_chord, 1.0, false);
+    (lift, moment, h)
+}
+
+/// [`mach_box`] with the upwash mirrored with the sign `sigma` (`1` the symmetric loading of the pair, `-1` the antisymmetric one, whose loading
+/// vanishes on the root line) and, when `arm`, an upwash `-y` growing linearly from the root (the local angle of attack of a rolling fin)
+/// instead of the uniform `-1`. The last result is `(L0, L1)`, the lift of one panel and its first moment about the root line, `4 sum phi_TE len`
+/// and `4 sum phi_TE y len` in units of `cr^2`, `cr^3` (per unit upwash).
+fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, arm: bool) -> (f64, f64, f64, (f64, f64)) {
     let s = plan.span / plan.cr;
     let sp = beta * s;
     // box size at most `1/per_chord`, such that the tips fall exactly on a row of the lattice (rows are `h/2` apart in the
@@ -193,7 +202,7 @@ fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
                 for (t, &wv) in col.iter().enumerate() {
                     inner += wv * wk[(j - (lo + t as i64)) as usize];
                 }
-                sum += wk[(i - jp) as usize] * inner;
+                sum += sigma * wk[(i - jp) as usize] * inner;
             }
             let xc = f64::from((i + j - 1) as i32) * h / 2.0;
             let yc = f64::from((j - i) as i32) * h / 2.0;
@@ -204,8 +213,16 @@ fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
             // the fraction of the box (a square of the `u, v` lattice) the planform covers: the box carries that fraction of the
             // upwash, so that an edge crossing boxes at any angle is represented in area and not as a staircase
             let cover = if centre_in { 1.0 } else { coverage(i, j) };
+            // upwash of a wing box: uniform, growing with `y` (rolling fin), and nothing on the root line when the loading is antisymmetric
+            let incidence = if arm {
+                y
+            } else if sigma < 0.0 && d == 0 {
+                0.0
+            } else {
+                1.0
+            };
             let (wv, phi, wing) = if cover > 0.0 {
-                (-cover, -c * (-cover + sum), true)
+                (-cover * incidence, -c * (-cover * incidence + sum), true)
             } else if on_span && xc > te {
                 // wake: the trailing-edge potential continues along the stream line, the upwash follows
                 let phi = last[d];
@@ -224,6 +241,7 @@ fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
     // Integrate the loading over the half plane (twice for the pair).
     let dy = h / (2.0 * beta);
     let (mut lift, mut moment) = (0.0, 0.0);
+    let (mut l0, mut l1) = (0.0, 0.0);
     for (d, row) in rows.iter().enumerate() {
         if row.is_empty() {
             continue;
@@ -250,17 +268,18 @@ fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
         let len = if d == 0 { dy } else { 2.0 * ((y + 0.5 * dy).min(s) - (y - 0.5 * dy)).max(0.0) };
         lift += 4.0 * phi_te * len;
         moment += 4.0 * (te * phi_te - area) * len;
+        l0 += 2.0 * phi_te * len;
+        l1 += 2.0 * phi_te * y * len;
     }
-    (lift, moment - shift * lift, h)
+    (lift, moment - shift * lift, h, (l0, l1))
 }
 
 /// Boxes (of the half plane) the finer lattice may have: tall planforms at high Mach number get a coarser one, their
 /// loading being nearly two-dimensional away from the tips.
 const BOX_BUDGET: f64 = 20_000.0;
 
-/// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
-pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
-    let beta = (mach * mach - 1.0).sqrt();
+/// Box counts per root chord `(coarse, fine)` of the two solutions that are extrapolated.
+fn lattice(plan: &Planform, beta: f64) -> (usize, usize) {
     let s = plan.span / plan.cr;
     let sp = beta * s;
     let (mut xmin, mut xmax): (f64, f64) = (0.0, 1.0);
@@ -273,13 +292,45 @@ pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
     // finer lattice for slender planforms (few rows across the scaled span), coarser for tall ones (cost)
     let slender = (MIN_ROWS * 0.5 / (sp * COARSE as f64)).max(1.0).min(MAX_PER_CHORD as f64 / FINE as f64);
     let fine = ((FINE as f64 * slender).round() as usize).min((BOX_BUDGET / (4.0 * xlen * (sp + xlen))).sqrt().floor() as usize).max(12);
-    let coarse = fine / 2;
+    (fine / 2, fine)
+}
+
+/// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
+pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
+    let beta = (mach * mach - 1.0).sqrt();
+    let (coarse, fine) = lattice(plan, beta);
     let (l1, m1, h1) = mach_box(plan, beta, coarse);
     let (l2, m2, h2) = mach_box(plan, beta, fine);
     // first order in the box size: `f(h) = f0 + c h`
     let extrapolate = |f1: f64, f2: f64| (h1 * f2 - h2 * f1) / (h1 - h2);
     let (l, m) = (extrapolate(l1, l2), extrapolate(m1, m2));
     WingLoad { cl_alpha: l / plan.pair_area(), x_cp: m / l }
+}
+
+/// The roll integrals of one panel standing alone (free root edge) at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`:
+/// `[L0, L1, L2]` with `L0` the lift per unit uniform incidence, `L1` its first moment about the root line (equal to the lift per unit incidence
+/// growing like `y`), `L2` the second moment, the moment about the root line of the load at an incidence growing like `y`. A panel alone is the
+/// mean of the symmetric and the antisymmetric loading of the pair solved by [`mach_box_general`]: an incidence `a` on the right panel only is half
+/// `a` on both panels plus half `a` and `-a` (so the root line carries the load of one panel against the other: the lift of the panel falls
+/// where the Mach cone of the free root edge reaches it).
+fn solve_roll(plan: &Planform, mach: f64) -> [f64; 3] {
+    let beta = (mach * mach - 1.0).sqrt();
+    let (coarse, fine) = lattice(plan, beta);
+    let run = |per_chord: usize| {
+        let mut r = [[0.0; 2]; 4];
+        let mut h = 0.0;
+        for (k, (sigma, arm)) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)].into_iter().enumerate() {
+            let (_, _, hh, (l0, l1)) = mach_box_general(plan, beta, per_chord, sigma, arm);
+            r[k] = [l0, l1];
+            h = hh;
+        }
+        let half = |a: [f64; 2], b: [f64; 2]| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
+        let (uniform, linear) = (half(r[0], r[1]), half(r[2], r[3]));
+        ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
+    };
+    let (a, h1) = run(coarse);
+    let (b, h2) = run(fine);
+    [0, 1, 2].map(|k| (h1 * b[k] - h2 * a[k]) / (h1 - h2))
 }
 
 /// Lift slope and centre of pressure of a planform against Mach number: the Mach-box solution at the nodes of
@@ -290,6 +341,9 @@ pub(super) struct WingTable {
     g: Vec<f64>,
     /// `x_cp` at the nodes.
     xcp: Vec<f64>,
+    /// The planform, for the roll integrals ([`WingTable::roll_integrals`]), solved on first use.
+    plan: Planform,
+    roll: OnceLock<Vec<[f64; 3]>>,
 }
 
 /// Mach numbers of the nodes.
@@ -299,7 +353,18 @@ impl WingTable {
     fn build(plan: &Planform) -> Self {
         let sol: Vec<WingLoad> = NODE_MACH.iter().map(|&m| solve(plan, m)).collect();
         let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
-        Self { g, xcp: sol.iter().map(|l| l.x_cp).collect() }
+        Self { g, xcp: sol.iter().map(|l| l.x_cp).collect(), plan: *plan, roll: OnceLock::new() }
+    }
+
+    /// The roll integrals `[L0, L1, L2]` of one panel standing alone ([`solve_roll`]; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord) at `mach`
+    /// from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
+    pub(super) fn roll_integrals(&self, mach: f64) -> [f64; 3] {
+        let nodes = self.roll.get_or_init(|| NODE_MACH.iter().map(|&m| solve_roll(&self.plan, m)).collect());
+        let last = NODE_MACH[NODE_MACH.len() - 1];
+        let m = mach.clamp(NODE_MACH[0], last);
+        let col = |k: usize| Self::interp(&nodes.iter().map(|n| n[k]).collect::<Vec<_>>(), m).0;
+        let scale = if mach > last { (last * last - 1.0).sqrt() / (mach * mach - 1.0).sqrt() } else { 1.0 };
+        [col(0) * scale, col(1) * scale, col(2) * scale]
     }
 
     /// Monotone piecewise-cubic (Fritsch-Carlson) interpolation of `y(M)`; `(value, slope)`.
@@ -489,6 +554,26 @@ mod tests {
             assert!((l.cl_alpha / slender - 1.0).abs() < 0.04, "{} vs {slender}", l.cl_alpha);
             assert!(l.x_cp < 0.05, "centre of pressure {}", l.x_cp);
         }
+    }
+
+    #[test]
+    fn the_roll_integrals_of_a_panel_alone_are_reciprocal_and_tend_to_the_strip_values_of_a_tall_panel() {
+        // a tall rectangle (A beta = 16) at beta = 1: the panel alone carries the two-dimensional load 4/beta per unit incidence apart from the
+        // tip and root cones, so L0 -> 4 s/beta, L1 -> 4 (s^2/2)/beta, L2 -> 4 (s^3/3)/beta
+        let (s, beta) = (8.0, 1.0);
+        let plan = Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: s, elliptical: false };
+        let [l0, l1, l2] = solve_roll(&plan, mach_of(beta));
+        assert!((l0 / (4.0 * s) - 1.0).abs() < 0.06, "L0 {l0}");
+        assert!((l1 / (2.0 * s * s) - 1.0).abs() < 0.08, "L1 {l1}");
+        assert!((l2 / (4.0 * s * s * s / 3.0) - 1.0).abs() < 0.10, "L2 {l2}");
+        // the cones of the tips and of the free root edge only take lift away
+        assert!(l0 < 4.0 * s && l2 < 4.0 * s * s * s / 3.0);
+        // reciprocity of the incidence/loading pairing: the first moment of the uniform-incidence loading is the lift of the linear incidence
+        // (the two runs inside `solve_roll` agree on it to the accuracy of the Mach boxes)
+        let (_, _, _, (a_l0, a_l1)) = mach_box_general(&plan, beta, 24, 1.0, false);
+        let (_, _, _, (b_l0, b_l1)) = mach_box_general(&plan, beta, 24, 1.0, true);
+        let _ = (a_l0, b_l1);
+        assert!((a_l1 / b_l0 - 1.0).abs() < 0.03, "{a_l1} vs {b_l0}");
     }
 
     #[test]

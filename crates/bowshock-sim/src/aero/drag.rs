@@ -220,6 +220,8 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         roll_arm,
         roll_arm2,
         on_core: f.bodies <= 1,
+        cylinder: 1.0,
+        afterbody: 0.0,
         root: f.root_extent.unwrap_or((f.station, f.station + f.root_chord)),
         parent: f.parent,
         per_body: f64::from(f.count) / f64::from(f.bodies.max(1)),

@@ -13,6 +13,29 @@ use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{BodyKind, Protuberance, Vehicle};
 use std::f64::consts::PI;
 use std::sync::Arc;
+/// Share of the span `root` (root chord, stations in m) that lies over body segments of constant radius.
+pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f64)) -> f64 {
+    let length = (root.1 - root.0).max(1e-12);
+    let over: f64 = body
+        .iter()
+        .filter(|s| s.fore_radius > 0.0 && (s.fore_radius - s.aft_radius).abs() <= 1e-6 * s.fore_radius)
+        .map(|s| (s.aft_station().min(root.1) - s.station.max(root.0)).max(0.0))
+        .sum();
+    (over / length).clamp(0.0, 1.0)
+}
+
+/// Length of the constant-radius body behind the station `end` (the root trailing edge), up to the first segment that is not one.
+pub(super) fn afterbody_length(body: &[crate::vehicle::BodySegment], end: f64) -> f64 {
+    let mut reach = end;
+    for s in body.iter().filter(|s| s.aft_station() > end) {
+        if s.fore_radius <= 0.0 || (s.fore_radius - s.aft_radius).abs() > 1e-6 * s.fore_radius || s.station > reach + 1e-9 {
+            break;
+        }
+        reach = s.aft_station();
+    }
+    (reach - end).max(0.0)
+}
+
 impl Aero {
     /// Precomputes geometry-dependent quantities for `v`. Surface roughness uses the
     /// rough-surface model (fully turbulent, roughness-limited; the default); see [`Aero::perfect_finish`].
@@ -30,7 +53,7 @@ impl Aero {
             let BodyKind::Nose(_) = s.kind else { continue };
             let (r, end) = (s.aft_radius, s.station + s.length);
             let table = super::nose::carry_over_table(s.sharp_length() / (2.0 * r).max(1e-12));
-            if r <= 0.0 || s.fore_radius != 0.0 || table.is_empty() {
+            if r <= 0.0 || s.fore_radius != 0.0 {
                 continue;
             }
             let mut j = i + 1;
@@ -71,6 +94,10 @@ impl Aero {
             let ff = fin_fin_factor(n.round() as u32);
             f.lift *= ff;
             f.unit_lift *= ff;
+        }
+        for f in fins.iter_mut().filter(|f| f.on_core) {
+            f.cylinder = cylinder_share(&v.body, f.root);
+            f.afterbody = afterbody_length(&v.body, f.root.1);
         }
         let prots = v
             .protuberances
@@ -178,7 +205,7 @@ impl Aero {
             }
         }
         for (i, fin) in self.fins.iter().enumerate() {
-            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref), fin.cp(mach));
+            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref), fin.set_cp(mach));
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
@@ -246,7 +273,7 @@ impl Aero {
             s1 += cna * cp;
             s2 += cna * cp * cp;
         });
-        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2 }
+        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2, end: self.length, mach }
     }
 
     /// Static margin in calibers (positive = stable) for centre of gravity station `cg`, at Reynolds number per metre `re_per_m`.
@@ -274,9 +301,9 @@ impl Aero {
     pub fn roll(&self, mach: f64) -> RollAero {
         let (mut forcing, mut damping) = (0.0, 0.0);
         for f in self.fins.iter().filter(|f| f.on_core) {
-            let lift = f.n * f.unit_lift * f.cna1_on_fin(mach, 0.0, self.a_ref) * self.a_ref;
-            forcing += lift * f.cant * f.roll_arm;
-            damping -= lift * f.roll_arm2;
+            let (arm, arm2) = f.roll_moments(mach, self.a_ref);
+            forcing += f.n * f.unit_lift * f.cant * arm;
+            damping -= f.n * f.unit_lift * arm2;
         }
         RollAero { forcing, damping }
     }
