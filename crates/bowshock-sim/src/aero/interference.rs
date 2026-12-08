@@ -146,6 +146,20 @@ pub(super) fn carry_centre_supersonic(afterbody: bool, x: f64) -> f64 {
     }
 }
 
+/// Centre `(x/c_r)_B(W)` of the lift the wing carries onto the body at subsonic speeds, from the leading-edge root juncture in root chords
+/// (Chart 16, lifting-line image vortices; read from the chart, +-0.005), against `beta A` of the exposed wing alone, the taper ratio `lambda` and
+/// `tau = r/s`. A rectangular wing (`lambda = 1`) has one curve for every `tau`; for a taper of 0 and 1/2 only the plateau for `beta A >= 4` is read, 0.25 at
+/// `tau = 0` and 0.195/0.173/0.163 (`lambda = 0`) and 0.222/0.211/0.204 (`lambda = 1/2`) at `tau = 0.2/0.4/0.6`; below `beta A = 4` those curves are taken
+/// to fall like the rectangular one (own assumption, the chart is not read there).
+pub(super) fn carry_centre_subsonic(beta_a: f64, taper: f64, tau: f64) -> f64 {
+    const RECT: [(f64, f64); 8] = [(0.0, 0.04), (0.5, 0.100), (1.0, 0.158), (1.5, 0.192), (2.0, 0.212), (3.0, 0.232), (4.0, 0.244), (5.0, 0.249)];
+    let rect = table(&RECT, beta_a.max(0.0));
+    let zero = table(&[(0.0, 0.25), (0.2, 0.195), (0.4, 0.173), (0.6, 0.163)], tau);
+    let half = table(&[(0.0, 0.25), (0.2, 0.222), (0.4, 0.211), (0.6, 0.204)], tau);
+    let at_plateau = if taper >= 0.5 { half + (0.249 - half) * (taper - 0.5) / 0.5 } else { zero + (half - zero) * taper / 0.5 };
+    rect * at_plateau / 0.249
+}
+
 /// Share of the extra lift of a long afterbody (Chart 4(a) over 4(b)) that an afterbody of `length` behind the wing trailing edge gives, for a body of
 /// radius `r` at `beta`: the planar model's afterbody reaches the Mach line from the trailing-edge root juncture, `beta r` behind the trailing edge at the
 /// body-wing junction, so a longer afterbody changes nothing more. Behind the trailing edge the first stretch is the most effective (Lagerstrom and Graham,

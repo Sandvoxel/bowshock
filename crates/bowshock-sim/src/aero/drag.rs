@@ -222,6 +222,11 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         on_core: f.bodies <= 1,
         cylinder: 1.0,
         afterbody: 0.0,
+        phase: match f.angles.first() {
+            Some(a) if f.count > 0 => a.rem_euclid(2.0 * PI / f64::from(f.count)),
+            _ => 0.0,
+        },
+        ahead: Vec::new(),
         root: f.root_extent.unwrap_or((f.station, f.station + f.root_chord)),
         parent: f.parent,
         per_body: f64::from(f.count) / f64::from(f.bodies.max(1)),

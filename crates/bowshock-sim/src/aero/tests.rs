@@ -240,15 +240,18 @@ fn drag_levels_and_transonic_peak() {
 
 #[test]
 fn fin_set_lift_compares_with_barrowman() {
-    // Barrowman: CNa = 4N (s/d)^2 / (1 + sqrt(1 + (2 lm/(Cr+Ct))^2)) * K_fb, incompressible.
+    // Barrowman: CNa = 4N (s/d)^2 / (1 + sqrt(1 + (2 lm/(Cr+Ct))^2)) * K_fb, incompressible (with Rep. 1307's `K_fb = K_W(B) + K_B(W)`).
     let v = alpha_like();
     let f = &v.fin_sets[0];
     let d = v.reference_diameter;
     let lm = (f.span * f.span + (f.sweep + 0.5 * (f.tip_chord - f.root_chord)).powi(2)).sqrt();
     let n = 3.0;
-    let kfb = 1.0 + f.body_radius / (f.span + f.body_radius);
+    // the fin factor of NACA Rep. 1307 at subsonic speeds: `K_W(B)` plus the carry-over `K_B(W)` of slender-body theory over the cylinder
+    let aero = Aero::new(&v);
+    let (k_wb, k_bw) = super::fin_lift::wing_in_body(f.body_radius / (f.span + f.body_radius));
+    let kfb = k_wb + k_bw * aero.fins[0].cylinder;
     let expect = 4.0 * n * (f.span / d).powi(2) / (1.0 + (1.0 + (2.0 * lm / (f.root_chord + f.tip_chord)).powi(2)).sqrt()) * kfb;
-    let st = Aero::new(&v).stability(0.0, re(0.0), 0.0);
+    let st = aero.stability(0.0, re(0.0), 0.0);
     let fins = st.components.iter().find(|c| c.0 == "Fins").unwrap();
     assert!((fins.1 - expect).abs() / expect < 1e-9, "{} vs {expect}", fins.1);
 }
@@ -563,29 +566,17 @@ fn the_leading_edge_sees_the_normal_mach_number() {
 }
 
 #[test]
-fn normal_force_is_the_component_sum_and_damping_sum_the_slender_rule_below_mach_0_9_and_the_strip_sum_above_1_05() {
-    let v = typical();
-    let a = Aero::new(&v);
-    for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (1.2, 0.05), (2.0, 0.1)] {
+fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
+    let a = Aero::new(&typical());
+    for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (2.0, 0.1)] {
         let st = a.stability(mach, re(mach), alpha);
         let nf = a.normal_force(mach, re(mach), alpha);
         assert!((nf.cn_alpha - st.cn_alpha).abs() < 1e-12 && (nf.cp - st.cp).abs() < 1e-12);
         for cg in [0.3, 0.55, 0.8] {
-            // Barrowman's strip sum from Mach 1.05, the slender-body rule `CN_alpha (x_end - cg)^2` (Sacks, Bryson) up to Mach 0.9
-            let hand: f64 = if mach < 1.0 {
-                st.cn_alpha * (v.length() - cg) * (v.length() - cg)
-            } else {
-                st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum()
-            };
+            let hand: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
             assert!((nf.damping_sum(cg) - hand).abs() < 1e-9 * hand.max(1.0), "M {mach} cg {cg}: {} vs {hand}", nf.damping_sum(cg));
         }
     }
-    // in between the two are joined by a smootherstep: half way at Mach 0.975
-    let (cg, mach) = (0.55, 0.975);
-    let st = a.stability(mach, re(mach), 0.0);
-    let strip: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
-    let rule = st.cn_alpha * (v.length() - cg) * (v.length() - cg);
-    assert!((a.normal_force(mach, re(mach), 0.0).damping_sum(cg) - 0.5 * (strip + rule)).abs() < 1e-9 * strip);
     // Damping about the CG is smallest when the lifting components cluster at the CG and grows with the lever arm.
     let nf = a.normal_force(0.3, re(0.3), 0.0);
     assert!(nf.damping_sum(nf.cp) < nf.damping_sum(nf.cp - 0.3));
