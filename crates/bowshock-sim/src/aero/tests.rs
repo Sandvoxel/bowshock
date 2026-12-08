@@ -563,17 +563,29 @@ fn the_leading_edge_sees_the_normal_mach_number() {
 }
 
 #[test]
-fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
-    let a = Aero::new(&typical());
-    for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (2.0, 0.1)] {
+fn normal_force_is_the_component_sum_and_damping_sum_the_slender_rule_below_mach_0_9_and_the_strip_sum_above_1_05() {
+    let v = typical();
+    let a = Aero::new(&v);
+    for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (1.2, 0.05), (2.0, 0.1)] {
         let st = a.stability(mach, re(mach), alpha);
         let nf = a.normal_force(mach, re(mach), alpha);
         assert!((nf.cn_alpha - st.cn_alpha).abs() < 1e-12 && (nf.cp - st.cp).abs() < 1e-12);
         for cg in [0.3, 0.55, 0.8] {
-            let hand: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
+            // Barrowman's strip sum from Mach 1.05, the slender-body rule `CN_alpha (x_end - cg)^2` (Sacks, Bryson) up to Mach 0.9
+            let hand: f64 = if mach < 1.0 {
+                st.cn_alpha * (v.length() - cg) * (v.length() - cg)
+            } else {
+                st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum()
+            };
             assert!((nf.damping_sum(cg) - hand).abs() < 1e-9 * hand.max(1.0), "M {mach} cg {cg}: {} vs {hand}", nf.damping_sum(cg));
         }
     }
+    // in between the two are joined by a smootherstep: half way at Mach 0.975
+    let (cg, mach) = (0.55, 0.975);
+    let st = a.stability(mach, re(mach), 0.0);
+    let strip: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
+    let rule = st.cn_alpha * (v.length() - cg) * (v.length() - cg);
+    assert!((a.normal_force(mach, re(mach), 0.0).damping_sum(cg) - 0.5 * (strip + rule)).abs() < 1e-9 * strip);
     // Damping about the CG is smallest when the lifting components cluster at the CG and grows with the lever arm.
     let nf = a.normal_force(0.3, re(0.3), 0.0);
     assert!(nf.damping_sum(nf.cp) < nf.damping_sum(nf.cp - 0.3));

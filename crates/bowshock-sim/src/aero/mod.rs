@@ -27,6 +27,7 @@ mod crossflow;
 mod drag;
 mod fin;
 mod fin_lift;
+mod interference;
 mod jet;
 mod model;
 mod nose;
@@ -70,15 +71,29 @@ pub struct NormalForce {
     s1: f64,
     /// `sum CN_alpha_i x_i^2` over the components (m^2).
     s2: f64,
+    /// Station of the aft end of the vehicle (m).
+    end: f64,
+    /// Mach number of the evaluation.
+    mach: f64,
 }
 
 impl NormalForce {
-    /// `sum CN_alpha_i (x_i - cg)^2` (m^2): each lifting component, at its own CP station `x_i`, sees the angle of attack
-    /// `w (x_i - cg)/V` from a pitch or yaw rate `w` about the centre of gravity at station `cg`, so the damping moment
-    /// is `-1/2 rho V A_ref (sum CN_alpha_i (x_i - cg)^2) w` (strip theory: Barrowman 1967; Mandell, Caporaso & Bengen,
-    /// *Topics in Advanced Model Rocketry*, 1973, the fin pitch damping term).
+    /// The pitch damping sum `D` (m^2) of the moment `-1/2 rho V A_ref D w` that a pitch or yaw rate `w` about the centre of gravity at station
+    /// `cg` produces. Strip theory: `D = sum CN_alpha_i (x_i - cg)^2`, each lifting component at its own CP station `x_i` seeing the angle of
+    /// attack `w (x_i - cg)/V` (Barrowman 1967; Mandell, Caporaso & Bengen, *Topics in Advanced Model Rocketry*, 1973, the fin pitch damping
+    /// term). Slender-body theory has `D = CN_alpha (x_end - cg)^2` for the damping `Cmq + Cm_alphadot` of the whole vehicle, with `x_end` the
+    /// aft end of the lifting configuration (Sacks, NACA TN 3283, 1954; Bryson, J. Aeronautical Sciences 20(5), 1953: the unsteady loading of a
+    /// slender body is the derivative of its cross-section area times the local angle of attack, so only the end of the vehicle contributes;
+    /// the apparent-mass terms of `Cmq` and `Cm_alphadot` cancel in their sum). Subsonic speeds take the slender-body rule, where it matches
+    /// the CFD pitch damping of the Basic Finner, supersonic speeds the strip sum, which the free-flight pitch damping of the Basic Finner
+    /// (DREV-TM-9703) follows within 10 to 20 % where the rule over-predicts it by 20 to 40 %; a smootherstep over Mach 0.9 to 1.05 joins them
+    /// (**own estimate of the blend**).
     pub fn damping_sum(&self, cg: f64) -> f64 {
-        (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0)
+        let strip = (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0);
+        let rule = (self.cn_alpha * (self.end - cg) * (self.end - cg)).max(0.0);
+        let t = ((self.mach - 0.9) / 0.15).clamp(0.0, 1.0);
+        let slender = 1.0 - t * t * t * (10.0 + t * (6.0 * t - 15.0));
+        strip + slender * (rule - strip)
     }
 }
 
@@ -229,38 +244,77 @@ struct CarryOver {
 }
 
 impl CarryOver {
-    /// `(CN_alpha on the reference area, CP station)` of the induced lift at `mach`, zero below Mach 0.9 and blended in over Mach 0.9 to
-    /// `CARRY_BLEND_TOP` (Barrowman's body has none); the table is held at its first value below its lowest Mach number.
+    /// Weight of the supersonic closed form against Moore's subsonic increment at `mach`: a smootherstep over Mach 1.0 to 1.4, moved up for
+    /// slender noses so that it is fully on from `M/f_n = 0.4` (`f_n` the fineness ratio, nose length over base diameter): the closed form is
+    /// derived and compared with measurements for `M/f_n` of 0.4 to 2 (Syvertson and Dennis, NACA Rep. 1328, whose theory only reduces to the
+    /// slender-body result as `M/f_n` tends to 0), so it comes in from `M/f_n = 0.2` and not before Mach 1.0 (**own ramp**).
+    fn closed_form_weight(&self, mach: f64) -> f64 {
+        nose::smootherstep((CARRY_BLEND_LO).max(0.2 * self.fineness), (CARRY_BLEND_TOP).max(0.4 * self.fineness), mach)
+    }
+
+    /// `(CN_alpha on the reference area, CP station)` of the lift the cylinder behind the nose carries at `mach`. Supersonic: the closed form
+    /// of NACA Rep. 1328 Appendix C (`table`, held at its first value below its lowest Mach number). Below Mach 1.2: Moore's empirical
+    /// afterbody increment ([`afterbody_increment`], AP09 Fig. 3) loaded like the closed form with one caliber of decay length (Moore's
+    /// Fig. 4: the load acts 0.35 caliber behind the shoulder for a one-caliber afterbody and 0.245 of the afterbody length behind it for a
+    /// long one; own fit of that figure). The two are blended by a smootherstep over Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     fn lift(&self, mach: f64) -> (f64, f64) {
-        let w = nose::smootherstep(CARRY_BLEND_LO, CARRY_BLEND_TOP, mach);
-        if w <= 0.0 || self.table.is_empty() {
-            return (0.0, 0.0);
+        let w = self.closed_form_weight(mach);
+        let (e0, e1) = ((-self.s0).exp(), (-self.s1).exp());
+        let (mut lift, mut moment) = (0.0, 0.0);
+        if w < 1.0 {
+            // the subsonic increment: loading `delta exp(-s)` per caliber behind the shoulder
+            let delta = (1.0 - w) * afterbody_increment(mach);
+            lift += delta * (e0 - e1);
+            moment += delta * ((self.fineness + self.s0 + 1.0) * e0 - (self.fineness + self.s1 + 1.0) * e1);
         }
-        let t = &self.table;
-        let i = t.partition_point(|p| p.0 <= mach).clamp(1, t.len().max(2) - 1);
-        let (a, g) = if t.len() == 1 || mach <= t[0].0 {
-            (t[0].1, t[0].2)
-        } else if mach >= t[t.len() - 1].0 {
-            (t[t.len() - 1].1, t[t.len() - 1].2)
-        } else {
-            let (p, q) = (t[i - 1], t[i]);
-            let f = (mach - p.0) / (q.0 - p.0);
-            (p.1 + (q.1 - p.1) * f, p.2 + (q.2 - p.2) * f)
-        };
-        let (e0, e1) = ((-g * self.s0).exp(), (-g * self.s1).exp());
-        let lift = a * (e0 - e1);
+        if w > 0.0 && !self.table.is_empty() {
+            let t = &self.table;
+            let i = t.partition_point(|p| p.0 <= mach).clamp(1, t.len().max(2) - 1);
+            let (a, g) = if t.len() == 1 || mach <= t[0].0 {
+                (t[0].1, t[0].2)
+            } else if mach >= t[t.len() - 1].0 {
+                (t[t.len() - 1].1, t[t.len() - 1].2)
+            } else {
+                let (p, q) = (t[i - 1], t[i]);
+                let f = (mach - p.0) / (q.0 - p.0);
+                (p.1 + (q.1 - p.1) * f, p.2 + (q.2 - p.2) * f)
+            };
+            let (e0, e1) = ((-g * self.s0).exp(), (-g * self.s1).exp());
+            let closed = a * (e0 - e1);
+            if closed > 0.0 {
+                // first moment about the nose vertex, in calibers (Report 1328 eq. C2)
+                lift += w * closed;
+                moment += w * a * ((self.fineness + self.s0 + 1.0 / g) * e0 - (self.fineness + self.s1 + 1.0 / g) * e1);
+            }
+        }
         if lift <= 0.0 {
             return (0.0, 0.0);
         }
-        // first moment about the nose vertex, in calibers (Report 1328 eq. C2)
-        let moment = a * ((self.fineness + self.s0 + 1.0 / g) * e0 - (self.fineness + self.s1 + 1.0 / g) * e1);
-        (w * lift * self.area_ratio, self.vertex + self.diameter * moment / lift)
+        (lift * self.area_ratio, self.vertex + self.diameter * moment / lift)
     }
 }
 
-/// Mach number at which the nose-induced lift is fully on (smootherstep from 0.9).
-const CARRY_BLEND_TOP: f64 = 3.0;
-const CARRY_BLEND_LO: f64 = 1.5;
+/// Moore's empirical increment of the normal-force slope of a long cylinder behind a nose at subsonic and transonic speeds (per radian on the
+/// nose base area; F. G. Moore, *Approximate Methods for Weapon Aerodynamics*, AIAA 2000, and Moore and Moore, AP09, API Report 3, 2008,
+/// Fig. 3, read off the figure to +-0.02): none up to Mach 0.4, 0.055 at 0.6, 0.145 at 0.7, 0.25 at 0.8, 0.335 at 1.0 and 0.19 at 1.2 (AP09
+/// revised value), the saturation value for an afterbody of three calibers or more.
+fn afterbody_increment(mach: f64) -> f64 {
+    const NODES: [(f64, f64); 6] = [(0.4, 0.0), (0.6, 0.055), (0.7, 0.145), (0.8, 0.25), (1.0, 0.335), (1.2, 0.19)];
+    if mach <= NODES[0].0 {
+        return 0.0;
+    }
+    let i = NODES.partition_point(|n| n.0 <= mach);
+    if i >= NODES.len() {
+        return NODES[NODES.len() - 1].1;
+    }
+    let (p, q) = (NODES[i - 1], NODES[i]);
+    p.1 + (q.1 - p.1) * (mach - p.0) / (q.0 - p.0)
+}
+
+/// Mach numbers between which the supersonic nose-induced lift (Rep. 1328 Appendix C) takes over from the subsonic increment of Moore, as a
+/// smootherstep: fully on from `CARRY_BLEND_TOP`.
+const CARRY_BLEND_TOP: f64 = 1.4;
+const CARRY_BLEND_LO: f64 = 1.0;
 
 #[derive(Clone, Debug)]
 struct FinCalc {
@@ -302,6 +356,11 @@ struct FinCalc {
     roll_arm2: f64,
     /// Whether the set stands on the core body (pod fins are not on the rocket's axis).
     on_core: bool,
+    /// Share of the root chord that stands on a body of constant radius: the wing-body interference of NACA Rep. 1307 is derived for
+    /// "uniform-diameter sections", so the lift carried over onto the body is weighted by it (see [`FinCalc::k_subsonic`]).
+    cylinder: f64,
+    /// Length (m) of the constant-radius body behind the root trailing edge: the afterbody of the supersonic planar model of the carry-over.
+    afterbody: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -338,4 +397,38 @@ pub struct Aero {
     labels: Labels,
     /// CFD drag table flown instead of the build-up, which then supplies the corrections.
     table: Option<Arc<DragTable>>,
+}
+
+#[cfg(test)]
+mod carry_over_tests {
+    use super::*;
+
+    #[test]
+    fn moores_afterbody_increment_is_the_figure_it_was_read_from() {
+        for (m, v) in [(0.3, 0.0), (0.4, 0.0), (0.6, 0.055), (0.7, 0.145), (0.8, 0.25), (1.0, 0.335), (1.2, 0.19), (2.0, 0.19)] {
+            assert!((afterbody_increment(m) - v).abs() < 1e-12, "Mach {m}");
+        }
+        assert!((afterbody_increment(0.75) - 0.1975).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_lift_behind_the_nose_grows_through_the_transonic_range_and_has_no_jump_where_the_two_methods_meet() {
+        let aero = Aero::new(&tests::typical());
+        let carry = aero.bodies[1].carry.as_ref().expect("the tube behind the nose carries the nose's lift");
+        let lift = |m: f64| carry.lift(m).0;
+        // none below Mach 0.4, then Moore's rise
+        assert_eq!(lift(0.3), 0.0);
+        assert!(lift(0.6) > 0.0 && lift(0.6) < lift(0.8) && lift(0.8) < lift(1.0));
+        // a 0.5 m tube of 0.025 m radius is 10 calibers: the increment is saturated (1 - e^-10 of it), per radian on the nose base area
+        let saturated = |m: f64| afterbody_increment(m) * carry.area_ratio;
+        assert!(lift(1.0) <= saturated(1.0) && lift(1.0) > 0.999 * saturated(1.0));
+        // continuous across the blend (Mach 1.0 to 1.4) and beyond: the steps of 0.01 in Mach stay small
+        let l: Vec<f64> = (90..=200).map(|i| lift(f64::from(i) / 100.0)).collect();
+        assert!(l.windows(2).all(|w| (w[1] - w[0]).abs() < 0.06), "{l:?}");
+        // the load acts behind the shoulder, within the tube
+        for m in [0.7, 1.0, 1.2, 2.0] {
+            let cp = carry.lift(m).1;
+            assert!(cp > carry.vertex + carry.diameter * carry.fineness && cp < carry.vertex + carry.diameter * (carry.fineness + carry.s1), "Mach {m}: {cp}");
+        }
+    }
 }
