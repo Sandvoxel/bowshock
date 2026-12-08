@@ -1,0 +1,17 @@
+# Allen 2001 (NASA/TM-2001-210652) body: 3-caliber tangent ogive, cylinder, L/D = 12, 3.0 in diameter. Lengths in inches. See geometry.md.
+name = "allen2001-body-alone"
+split = "holdout"
+units = "in"
+reference_diameter = 3.0
+description = "Allen 2001 fin-off body (Table 4(kk)), sting-mounted, Mach 0.6 to 3.95"
+
+[[body]]
+kind = "nose"
+shape = "tangent_ogive"
+length = 9.0
+diameter = 3.0
+
+[[body]]
+kind = "tube"
+length = 27.0
+diameter = 3.0

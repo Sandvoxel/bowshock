@@ -1,0 +1,75 @@
+# sounding-stage-d3182: derived rows of the registry from the digitised data in raw.csv (see source.md for the mapping, the uncertainty floors and the reading procedure).
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CNa,2,0,11.27,0.3381,8.17e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.09,0,11.45,0.3435,8.14e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.38,0,10.52,0.3156,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.78,0,9.495,0.28485,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.17,0,8.928,0.26784,7.91e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.07
+CNa,3.47,0,8.669,0.26007,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.1
+CNa,2,0,11.58,0.3474,8.17e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; slope of CN over alpha -3..4 deg, per rad; u_stated=0.15
+CNa,2.38,0,11.31,0.3393,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.78,0,10.24,0.3072,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.17,0,9.164,0.27492,7.91e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; slope of CN over alpha -3..4 deg, per rad; u_stated=0.1
+CNa,3.47,0,8.427,0.25281,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; slope of CN over alpha -3..4 deg, per rad; u_stated=0.1
+CNa,1.79,0,12.86,0.3858,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,1.88,0,12.69,0.3807,1.64e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,1.98,0,11.77,0.3531,1.61e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.08,0,10.84,0.3252,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2,0,11.52,0.3456,8.17e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.38,0,9.988,0.29964,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.78,0,9.403,0.28209,7.68e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.17,0,8.838,0.26514,7.91e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.47,0,9.111,0.27333,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2,0,10.3,0.309,8.17e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.38,0,9.218,0.27654,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,2.78,0,8.995,0.26985,7.68e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.17,0,8.033,0.24099,7.91e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+CNa,3.47,0,8.156,0.24468,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; slope of CN over alpha -3..4 deg, per rad; u_stated=0.05
+Xcp_cal,2,0,8.777,0.1,8.17e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.03
+Xcp_cal,2.09,0,8.672,0.1,8.14e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.02
+Xcp_cal,2.38,0,8.543,0.1,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,2.78,0,8.361,0.1,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,3.47,0,8.255,0.1,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,2.38,0,8.514,0.1,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,2.78,0,8.36,0.1,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,3.17,0,8.198,0.1,7.91e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,3.47,0,8.239,0.1,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 45; use=reference; Xcp/d at zero normal force from the nose tip; u_stated=0.015
+Xcp_cal,1.79,0,8.833,0.1,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,1.88,0,8.74,0.1,1.64e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,1.98,0,8.73,0.1,1.61e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.03
+Xcp_cal,2.08,0,8.707,0.1,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 4; Model A roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.03
+Xcp_cal,2,0,8.195,0.1,8.17e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,2.38,0,8.013,0.1,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,2.78,0,7.865,0.1,7.68e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,3.17,0,7.749,0.1,7.91e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,3.47,0,7.676,0.1,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 4; Model B roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,2,0,8.573,0.1,8.17e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,2.38,0,8.356,0.1,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,2.78,0,8.126,0.1,7.68e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,3.17,0,8.002,0.1,7.91e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+Xcp_cal,3.47,0,7.994,0.1,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 4; Model C roll 0; Xcp/d at zero normal force from the nose tip; u_stated=0.008
+CA_nobase,2,0,0.4503,0.005,8.17e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.005
+CA_nobase,2.09,0,0.4369,0.005,8.14e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.005
+CA_nobase,2.38,0,0.403,0.005,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2.78,0,0.3469,0.005,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.17,0,0.3013,0.005,7.91e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.47,0,0.2662,0.006,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.006
+CA_nobase,2,0,0.465,0.005,8.17e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 45; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.005
+CA_nobase,2.38,0,0.403,0.008,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 45; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.008
+CA_nobase,2.78,0,0.3351,0.005,7.68e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 45; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.17,0,0.2874,0.005,7.91e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 45; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.47,0,0.2624,0.006,8.1e+06,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 45; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.006
+CA_nobase,1.79,0,0.5204,0.005,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,1.88,0,0.4914,0.005,1.64e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,1.98,0,0.4654,0.005,1.61e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.005
+CA_nobase,2.08,0,0.4443,0.005,1.65e+07,vehicle=model_a; kind=wind_tunnel; TN D-3182 Fig. 5; Model A roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.005
+CA_nobase,2,0,0.4559,0.005,8.17e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 5; Model B roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2.38,0,0.4018,0.005,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 5; Model B roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2.78,0,0.35,0.005,7.68e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 5; Model B roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.17,0,0.287,0.005,7.91e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 5; Model B roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.47,0,0.2704,0.005,8.1e+06,vehicle=model_b; kind=wind_tunnel; TN D-3182 Fig. 5; Model B roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2,0,0.4158,0.005,8.17e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 5; Model C roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2.38,0,0.3655,0.005,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 5; Model C roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,2.78,0,0.3249,0.005,7.68e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 5; Model C roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.17,0,0.2861,0.005,7.91e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 5; Model C roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003
+CA_nobase,3.47,0,0.2666,0.005,8.1e+06,vehicle=model_c; kind=wind_tunnel; TN D-3182 Fig. 5; Model C roll 0; use=reference; the 10 degree single wedge fin with a 1.6 in blunt trailing edge has no FinCrossSection; base pressure adjusted to freestream; u_stated=0.003

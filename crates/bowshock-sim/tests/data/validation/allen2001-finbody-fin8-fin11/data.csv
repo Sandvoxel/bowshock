@@ -1,0 +1,50 @@
+# allen2001-finbody-fin8-fin11: derived rows of the registry from the digitised data in raw.csv (see source.md for the mapping, the uncertainty floors and the reading procedure).
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CNa,0.6,0,12.8722,0.386166,8.86e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.2047
+Xcp_cal,0.6,0,7.704,0.1,8.86e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.017
+CNa,0.9,0,13.806,0.41418,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.3121
+Xcp_cal,0.9,0,7.796,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.026
+CNa,1.2,0,14.2828,0.428484,5.58e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.1556
+Xcp_cal,1.2,0,7.869,0.1,5.58e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.011
+CNa,1.6,0,12.5121,0.375363,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.106
+Xcp_cal,1.6,0,7.64,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.017
+CNa,2,0,11.5157,0.345471,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.1148
+Xcp_cal,2,0,7.44,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.013
+CNa,2.3,0,10.6495,0.319485,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0774
+Xcp_cal,2.3,0,7.274,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.008
+CNa,2.96,0,9.6171,0.288513,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0634
+Xcp_cal,2.96,0,6.917,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.006
+CNa,3.95,0,8.2391,0.247173,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.063
+Xcp_cal,3.95,0,6.619,0.1,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4(v); 7.0 - dCm/dCN, same fit; u_stated=0.007
+CNa,0.6,0,16.0483,0.481449,8.86e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.4008
+Xcp_cal,0.6,0,7.618,0.1,8.86e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.028
+CNa,0.9,0,16.9254,0.5159,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.5159
+Xcp_cal,0.9,0,7.631,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.034
+CNa,1.2,0,19.6998,0.590994,5.58e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.2086
+Xcp_cal,1.2,0,7.899,0.1,5.58e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.012
+CNa,1.6,0,17.0189,0.510567,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0796
+Xcp_cal,1.6,0,7.841,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.007
+CNa,2,0,15.1564,0.454692,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0682
+Xcp_cal,2,0,7.726,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.006
+CNa,2.3,0,14.3815,0.431445,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.1002
+Xcp_cal,2.3,0,7.702,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.004
+CNa,2.96,0,12.4538,0.373614,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0437
+Xcp_cal,2.96,0,7.377,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.003
+CNa,3.95,0,10.092,0.30276,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0903
+Xcp_cal,3.95,0,7.042,0.1,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4(ee); 7.0 - dCm/dCN, same fit; u_stated=0.007
+CA_nobase,0.6,0,0.159808,0.005,8.86e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0024); u_stated=0.002446498185571018
+CA_nobase,0.9,0,0.169404,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0023); u_stated=0.002268392426975192
+CA_nobase,1.2,0,0.297812,0.005,5.58e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0026); u_stated=0.002575131321682229
+CA_nobase,1.6,0,0.268456,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0011); u_stated=0.0010721433584774764
+CA_nobase,2,0,0.244133,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0008); u_stated=0.000839405034440603
+CA_nobase,2.3,0,0.235761,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0005); u_stated=0.0004885281123505762
+CA_nobase,2.96,0,0.216934,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0006); u_stated=0.0006150645613922709
+CA_nobase,3.95,0,0.181129,0.005,6.56e+06,vehicle=fin8; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0011); u_stated=0.0010756869690910365
+CA_nobase,0.6,0,0.17024,0.00534546,8.86e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=6, rms residual 0.0053); u_stated=0.00534546243281718
+CA_nobase,0.9,0,0.175926,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=6, rms residual 0.0014); u_stated=0.0013566292049687141
+CA_nobase,1.2,0,0.327041,0.005,5.58e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=6, rms residual 0.0028); u_stated=0.002813995558073726
+CA_nobase,1.6,0,0.285286,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0004); u_stated=0.00038874785045066887
+CA_nobase,2,0,0.256796,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0003); u_stated=0.000345910283633215
+CA_nobase,2.3,0,0.255972,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0003); u_stated=0.0003358447875223251
+CA_nobase,2.96,0,0.22804,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0006); u_stated=0.0006444328968640837
+CA_nobase,3.95,0,0.188961,0.005,6.56e+06,vehicle=fin11; kind=wind_tunnel; Allen 2001 Table 4, forebody axial force, fin deflection 0; CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0011); u_stated=0.0010684406174220826

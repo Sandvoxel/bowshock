@@ -1,0 +1,22 @@
+# Half-scale Arcas sounding rocket wind-tunnel model, long, without its four fins (NASA TN D-4013 / D-4014). Lengths in inches.
+name = "arcas-long-nofins"
+split = "training"
+units = "in"
+reference_diameter = 2.25
+description = "Arcas half-scale model, long (53.5 in), fins off"
+
+[[body]]
+kind = "nose"
+shape = "tangent_ogive"
+length = 10.6
+diameter = 2.25
+
+[[body]]
+kind = "tube"
+length = 41.09
+diameter = 2.25
+
+[[body]]
+kind = "transition"
+length = 1.81
+diameter = 1.47

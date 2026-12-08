@@ -1,0 +1,43 @@
+# NACA RM L53I01 (Stoney 1953): parabolic-arc nose + cylinder + three fins, flat base, three fineness ratios 8.91, 10.63, 12.13. Lengths in inches.
+# Nose (printed): parabolic arc r/R = 1 - (x'/l)^2 with x' the distance forward of the max-diameter station, l = 7.13 d = 10.695 in, sharp tip. Seen from the tip this is
+# r/R = 2u - u^2 (the K = 1 parabola, tangent to the cylinder), which Bowshock's parabolic nose (K = 0.5 only) is not: the tangent ogive of the same length matches it
+# (radius 0.754 R at half length against 0.75 R for the K = 1 parabola; 0.432 against 0.4375 R at u = 0.25) and is used. Cylinder length = printed total length - nose
+# (13.36, 15.96, 18.20 in), flat base of full diameter 1.5 in (no sting, free flight): the base is included in the data (CD0).
+# Fins (printed): 3, 120 deg, root chord 1.8, exposed span ~1.80 in (derived from the printed exposed area 5.505 x frontal area 1.767 = 9.73 in^2 and the parallelogram
+# planform), LE sweep 45 deg (printed) so tip chord = root chord 1.8 and sweep (LE offset of the tip) = 1.80. Section: six-sided, 0.6 in wedge + 0.6 flat + 0.6 in wedge,
+# thickness 0.05 in -> hexagonal with wedge fraction 1/3. Root trailing edge: "trailing edges of all fins intersected the body centre line at about the 87-percent body
+# station" -> root TE at 0.87 L + 0.75 in (45 deg TE sweep, body radius 0.75 in), root LE 1.8 in ahead: root LE to base = 0.13 L + 1.05 in (2.787, 3.125, 3.416 in).
+# Not represented: nothing significant (the fin LE/TE radii, fillets and gap are not stated).
+name = "stoney-l53i01-fineness"
+split = "training"
+units = "in"
+reference_diameter = 1.5
+description = "NACA RM L53I01 free-flight bodies: parabolic-arc nose (l/d 7.13) + cylinder + 3 fins, flat base, fineness 8.91, 10.63 and 12.13, M 0.8-1.3"
+
+[variant.fineness_8_91]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 10.695, diameter = 1.5 },
+  { kind = "tube", length = 2.665, diameter = 1.5 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.8, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.787 },
+]
+
+[variant.fineness_10_63]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 10.695, diameter = 1.5 },
+  { kind = "tube", length = 5.265, diameter = 1.5 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.8, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 3.125 },
+]
+
+[variant.fineness_12_13]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 10.695, diameter = 1.5 },
+  { kind = "tube", length = 7.505, diameter = 1.5 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.8, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 3.416 },
+]
+

@@ -1,0 +1,6 @@
+# The split of the flight fixtures (crates/bowshock/assets/validation/flights/*.json). A flight listed here is TRAINING: the build-up was developed against it
+# (DESIGN3D items 56-75, the gap decomposition of these six apogees). Every other fixture is HOLDOUT. Decide a new fixture's split before flying it; a fixture moves
+# to this list only in the change that tunes the model on it.
+training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabia-short-fin-can", "torrent",
+  # another flight of an airframe above (same rocket, other motor): a rocket is not split across the two sides
+  "rabia"]

@@ -1,0 +1,29 @@
+# AGARD-B standard model (Dawes-Lynch & Lee, AFMC 2018): two sizes, D = 75 mm and D = 100 mm, DST Group Transonic Wind Tunnel. All printed on Fig. 2 in units of D (geometry.md).
+# Body: total length 8.5 D, AGARD ogive nose 3 D long (the printed AGARD-B contour; nearest Bowshock nose = tangent ogive of the same length, as in agardb-t38-transonic),
+# cylinder 5.5 D to a flat base at 8.5 D. Tail sting (diameter/length not printed) NOT modelled; the base-annulus is therefore not represented (scored drag rows: forebody and the paper's total).
+# Wing: one planar equilateral-triangle delta wing (pair of panels, angles_deg = [90, 270]); span 4 D, LE junction with the body at 4.5 D from the nose, exposed root chord 2.598 D,
+# TE 1.402 D ahead of the base: le_to_base = 8.5 - 4.5 = 4 D. Exposed panel: semispan 1.5 D, tip chord 0 (tip on the TE), tip LE offset 1.5 D tan60 = 2.598 D. Section: symmetric
+# circular-arc biconvex, t/c = 4 % (AGARD-B standard, not printed in the paper) of the exposed root chord: 0.04 x 2.598 D. The wing inside the body is not modelled.
+# reference_diameter is omitted: each variant uses its own body diameter D (75 or 100 mm); coefficients of the data are on pi D^2/4 of that diameter.
+name = "agardb-dstg-twt"
+split = "training"
+units = "mm"
+description = "AGARD-B calibration model (60 degree delta wing-body, fineness 8.5), D = 75 and 100 mm, DST Group transonic tunnel, Mach 0.5 to 1.2"
+
+[variant.d75]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 225, diameter = 75 },
+  { kind = "tube", length = 412.5, diameter = 75 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 194.85, tip_chord = 0.0, span = 112.5, sweep = 194.85, thickness = 7.794, section = "biconvex", le_to_base = 300 },
+]
+
+[variant.d100]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 300, diameter = 100 },
+  { kind = "tube", length = 550, diameter = 100 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 259.8, tip_chord = 0.0, span = 150, sweep = 259.8, thickness = 10.392, section = "biconvex", le_to_base = 400 },
+]

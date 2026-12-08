@@ -1,0 +1,77 @@
+{
+ "id": "kinsel-a601",
+ "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 35,
+  "diameter": 6.125,
+  "blunt_radius": 0.03
+ },
+ "body": [
+  {
+   "length": 113.5,
+   "fore_diameter": 6.125,
+   "aft_diameter": 6.125
+  },
+  {
+   "length": 0.5,
+   "fore_diameter": 6.125,
+   "aft_diameter": 6.5
+  },
+  {
+   "length": 20,
+   "fore_diameter": 6.5,
+   "aft_diameter": 6.5
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 17,
+  "span": 7,
+  "sweep": 9.5,
+  "tip_chord": 6,
+  "thickness": 0.25,
+  "section": "hexagonal",
+  "wedge_fraction": 0.007352941176470588,
+  "te_to_base": 3
+ },
+ "roughness_in": 0.000787402,
+ "nozzle_diameter_in": 3.09,
+ "rail_guide": {
+  "diameter": 0.75,
+  "height": 0.75
+ },
+ "launch_weight_lb": 154.46,
+ "cg_in": 113.2,
+ "motor": {
+  "designation": "P4935",
+  "manufacturer": "Loki",
+  "file": "motors/loki-p4935.eng"
+ },
+ "site": {
+  "altitude_ft": 3933,
+  "temperature_f": 80,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 14,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 42771,
+  "data": "GPS",
+  "other_instruments_ft": {
+   "Adept barometric": 42231,
+   "ARTS II barometric": 40113,
+   "ARTS II integrated accelerometer": 44924
+  }
+ },
+ "rasaero": {
+  "table_ft": 41086,
+  "file_ft": 41097.7,
+  "max_velocity_ft_s": 2088.7,
+  "peak_mach_approx": 1.83
+ },
+ "confidence": "high",
+ "notes": "the fin root starts 20 in ahead of the base but the file's 20 in fin can has only 19.5 in of straight wall behind its 0.5 in shoulder cone, so the cone is moved 0.5 in forward (the can's straight wall is 20 in, the tube 113.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed 2 miles from the launch site (a very vertical flight)",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 8; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Kinsel_P4935_A-601_Rocket.CDX1)",
+ "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+}

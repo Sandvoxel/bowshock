@@ -1,0 +1,26 @@
+# allen2001-body-alone: derived rows of the registry from the digitised data in raw.csv (see source.md for the mapping, the uncertainty floors and the reading procedure).
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CNa,0.6,0,2.4562,0.073686,8.86e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.032
+Xcp_cal,0.6,0,2.887,0.1,8.86e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.068
+CNa,0.9,0,2.5893,0.077679,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0142
+Xcp_cal,0.9,0,3.049,0.1,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.03
+CNa,1.2,0,2.7215,0.081645,5.58e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0772
+Xcp_cal,1.2,0,2.946,0.265,5.58e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.265
+CNa,1.6,0,2.8818,0.086454,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0549
+Xcp_cal,1.6,0,2.459,0.1,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.077
+CNa,2,0,3.0239,0.090717,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.062
+Xcp_cal,2,0,2.347,0.101,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.101
+CNa,2.3,0,3.0767,0.092301,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0366
+Xcp_cal,2.3,0,2.232,0.1,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.056
+CNa,2.96,0,3.3033,0.099099,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.0301
+Xcp_cal,2.96,0,2.326,0.1,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.049
+CNa,3.95,0,3.6329,0.108987,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); LSQ slope of CN over alpha about -2..4 deg, per rad; u_stated=0.084
+Xcp_cal,3.95,0,3.15,0.1,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk); 7.0 - dCm/dCN, same fit; u_stated=0.098
+CA_nobase,0.6,0,0.144603,0.005,8.86e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0016); u_stated=0.0015904598425516882
+CA_nobase,0.9,0,0.151455,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0005); u_stated=0.00046780770784900043
+CA_nobase,1.2,0,0.238711,0.005,5.58e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=6, rms residual 0.0025); u_stated=0.0025366440603572737
+CA_nobase,1.6,0,0.239323,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0003); u_stated=0.00034372711040081105
+CA_nobase,2,0,0.219268,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0004); u_stated=0.00037516729370353137
+CA_nobase,2.3,0,0.210349,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0005); u_stated=0.0005417083147029804
+CA_nobase,2.96,0,0.190502,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=6, rms residual 0.0006); u_stated=0.0006102678739979863
+CA_nobase,3.95,0,0.159809,0.005,6.56e+06,kind=wind_tunnel; Allen 2001 Table 4(kk), forebody axial force (base cavity force removed); CA(alpha=0) = intercept of a quadratic fit over |alpha|<=4.2 deg (n=7, rms residual 0.0008); u_stated=0.0007581317528668293

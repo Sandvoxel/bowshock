@@ -1,0 +1,69 @@
+{
+ "id": "fmj-black-rock-6",
+ "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
+ "nose": {
+  "shape": "conical",
+  "length": 5.75,
+  "diameter": 4,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 103.3125,
+   "fore_diameter": 4,
+   "aft_diameter": 4
+  },
+  {
+   "length": 0.2415,
+   "fore_diameter": 4,
+   "aft_diameter": 4.25
+  },
+  {
+   "length": 14.2585,
+   "fore_diameter": 4.25,
+   "aft_diameter": 4.25
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 12.5,
+  "span": 4.4,
+  "sweep": 8.5,
+  "tip_chord": 4,
+  "thickness": 0.125,
+  "section": "hexagonal",
+  "wedge_fraction": 0.015,
+  "te_to_base": 1
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 2.5,
+ "rail_guide": null,
+ "launch_weight_lb": 65,
+ "cg_in": 85,
+ "motor": {
+  "designation": "O10000",
+  "manufacturer": "Kosdon",
+  "file": "motors/kosdon-o10000.eng"
+ },
+ "site": {
+  "altitude_ft": 3933,
+  "temperature_f": 80,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 12,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 30038,
+  "data": "optical track"
+ },
+ "rasaero": {
+  "table_ft": 32646,
+  "file_ft": 32547.9,
+  "max_velocity_ft_s": 2743.9,
+  "peak_mach_approx": 2.41
+ },
+ "confidence": "high",
+ "notes": "",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Full Metal Jacket2.CDX1)",
+ "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+}

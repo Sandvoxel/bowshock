@@ -1,0 +1,80 @@
+{
+ "kind": "ork",
+ "id": "wert-prometheus-2022",
+ "name": "WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24",
+ "date": "2022-06-24 15:17:16 UTC (TeleMetrum GPS clock) = 09:17 local (MDT)",
+ "ork": "wert_prometheus_2022_rocketserializer.ork",
+ "ork_sha256": "196fdb015f4448194dce318b8ff3bb5e6d0d7b867912c354dfa1d33fad995c4a",
+ "configuration": 0,
+ "configuration_id": "4c9301c2-025d-4b0f-81f2-a9555aa10eaa",
+ "motors": [
+  {
+   "designation": "7579M1520-P",
+   "manufacturer": "Cesaroni Technology",
+   "file": null,
+   "thrustcurve_id": "5f4294d200023100000002fa"
+  }
+ ],
+ "site": {
+  "altitude_ft": 4596,
+  "temperature_f": 93.2,
+  "pressure_pa": 86444,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 17.0,
+  "wind_mph": 4.5,
+  "baro_pad_altitude_asl_ft": 4330,
+  "gps_latitude": 32.9395,
+  "gps_longitude": -106.91145
+ },
+ "site_source": {
+  "altitude_ft": "ork simulation / RocketSerializer parameters.json environment (1401 m); the TeleMetrum GPS pad altitude is 1390 m (4560 ft) and the baro pressure-altitude 1319.7 m (4330 ft)",
+  "temperature_f": "log: TeleMetrum pad temperature 33.98 C = 93.2 F (TeleMega 33.4 C); parameters.json environment 306.48 K = 92.0 F; in-bay sensors",
+  "pressure_pa": "log: TeleMetrum mean pad pressure 86,444 Pa (TeleMega 86,338 Pa; parameters.json 86,522 Pa)",
+  "rod_angle_deg": "ork simulation and parameters.json (inclination 84 deg); not logged",
+  "rod_length_ft": "ork simulation 'Blue Streak' (5.1816 m)",
+  "wind_mph": "ork simulation and parameters.json (2 m/s average); not a measurement"
+ },
+ "measured": {
+  "apogee_ft": 12780,
+  "instrument": "barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583)",
+  "data": "Max of the 5-sample median-filtered 'height' column (pad-referenced pressure altitude, 100 Hz): TeleMetrum 3893.84 m = 12775 ft (a 7-sample rolling mean gives 12775.5 ft), TeleMega 3897.66 m = 12787.6 ft (rolling mean 12784 ft); apogee_ft is the mean of the two (12781, rounded to 12780). The pad height is -0.16 m and -0.10 m, so no further pad correction. The TeleMetrum raw maximum 3903.77 m at 29.61 s is a one-sample spike beside a 3287.66 m dropout at 29.60 s (ejection charge). AGL.",
+  "datum": "AGL (above the pad)",
+  "barometric_note": "Barometric altitudes are pressure-altitude differences from the pad (standard atmosphere, pad pressure as the zero); on a hot day they read below the geometric height, so the harness must convert the simulated geometric apogee to what the altimeter would indicate (the existing `indicated_above_pad` conversion) using site.temperature_f, or compare against the GPS cross-check. This flight is the largest case: the pad was 93 F at 4,600 ft and the GPS apogee is 6% above the barometric one.",
+  "peak_velocity_fps": 1043,
+  "peak_velocity_instrument": "TeleMetrum 'speed' column (the Altus filtered vertical velocity): 317.88 m/s at 4.76 s, 477 m AGL (the TeleMega log has no speed during boost)",
+  "peak_mach": 0.91,
+  "peak_mach_method": "317.88 m/s over the speed of sound at 477 m AGL (pad 33.98 C, -6.5 K/km) = 349.5 m/s; vertical velocity only (tilt unknown), no wind correction",
+  "burnout_s": 4.9,
+  "burnout_source": "TeleMetrum state 'coast' from 4.96 s, TeleMega from 4.85 s; matches the M1520's 4.97 s burn (the M2505 burns 3.0 s)",
+  "log": "RocketPy-Team/RocketPy:data/rockets/prometheus/2022-06-24-serial-5115-flight-0001-TeleMetrum.csv and 2022-06-24-serial-6583-flight-0003-TeleMega.csv, columns height (apogee), speed (TeleMetrum only), altitude (second occurrence = GPS), state_name",
+  "source_stated_ft": null,
+  "discrepancy": "No source states the apogee (RocketPy CHANGELOG: 'Adds prometheus data, Spaceport America 2022', PR #601). Raw column maxima are 3903.77 m (12,807.6 ft, TeleMetrum) and 3898.37 m (12,789.9 ft, TeleMega); they include post-ejection samples. The two altimeters agree within 11 ft (0.09%). GPS reads 13,560 ft (TeleMetrum, max 5523 m ASL at 30.45 s, 10 satellites, pad 1390 m) and 13,550 ft (TeleMega, 5524 m, pad 1394 m) AGL, 6.1% above the barometer.",
+  "other_instruments": [
+   {
+    "instrument": "barometric (TeleMetrum serial 5115)",
+    "apogee_ft": 12775,
+    "log": "2022-06-24-serial-5115-flight-0001-TeleMetrum.csv, column height (median-filtered)"
+   },
+   {
+    "instrument": "barometric (TeleMega serial 6583)",
+    "apogee_ft": 12786,
+    "log": "2022-06-24-serial-6583-flight-0003-TeleMega.csv, column height (median-filtered 12,787.6 ft; rolling mean 12,784 ft)"
+   },
+   {
+    "instrument": "GPS (TeleMetrum and TeleMega, mean)",
+    "apogee_ft": 13555,
+    "log": "both files, GPS 'altitude' column less the first pad value (4133 m and 4130 m)"
+   }
+  ]
+ },
+ "design_sim": {
+  "apogee_ft": 12453,
+  "peak_mach": 1.007,
+  "note": "'Blue Streak' in the .ork: maxaltitude 3795.7 m, maxvelocity 348.7 m/s, 5.18 m rod at 6 deg, 2 m/s wind, launch altitude 1401 m, base temperature 306.48 K. Design is -2.6% against the barometric apogee and -8.1% against GPS; its peak speed is 10% above the logged 317.9 m/s."
+ },
+ "confidence": "low",
+ "confidence_reason": "The .ork is a RocketSerializer example conversion ('Blue Streak Mk.2' with a stage still named 'Blue Streak Mk.1', five alternative motor configurations, overridden part masses, comment 'The best goddamn rocket this side of Saugeen'), not documented as the as-flown vehicle: the survey of public designs (TestRockets, citing a third-party audit in nrdptel/fusionspace-eridanus) says the RocketSerializer .ork files are not the rockets as flown, a statement I could not verify; the flown mass and CG are not recorded in the sources; the design predicts Mach 1.007 against the logged 0.91 and apogee that differs from the barometer by 2.6% and from GPS by 8.1%; the barometric and GPS apogees differ by 6.1% on a 93 F day at 4,600 ft.",
+ "mach_source": "measured",
+ "notes": "Single stage, 5.5 in (0.1397 m), Von Karman nose, Cesaroni 98 mm M1520 (7,579 N-s, 4.97 s; the RocketSerializer example's thrust_source.csv integrates to 7,609 N-s over 4.90 s); the default configuration 0 is the M1520 ('Blue Streak'); the other configurations (White Thunder M2505, White M1290, Classic M1060, Vmax M4770) are other motors. The motor is identified by the 4.9 s burnout; the sources do not name the flown motor except through the RocketPy fixtures, which use an M1520. The RocketPy test fixture for this rocket uses 13.93 kg dry mass and a drag curve (Cd 0.422 at Mach 0.15 falling to 0.30 at Mach 0.82-0.88), neither read here. Both altimeters report the same main-deploy (157.97 s) and landing (237.94 s) times, so the two logs are the same flight. Date: the TeleMetrum GPS clock (2022-06-24 15:17:16 UTC at the pad).",
+ "source": "https://github.com/RocketPy-Team/RocketPy @ d703905 (data/rockets/prometheus/*.csv; MIT, Copyright (c) 2018 Giovani Hidalgo Ceotto); https://github.com/RocketPy-Team/RocketSerializer @ 66d8ca8 (examples/WERT--Prometheus--2022/rocket.ork and parameters.json; MIT, Copyright (c) RocketPy Team); rocket and data by the Western Engineering Rocket Team"
+}

@@ -1,0 +1,84 @@
+# NACA RM L52D15a (Ulmann & Dunning): ogive-cylinder bodies of fineness 9 and 12 (body diameter 1.000 in, model scale) alone and with a PAIR of planar fins of
+# three planforms, Mach 4.06. Lengths in inches. d = 1.000 in.
+# Nose (printed): ogive of "one-half of an arc of radius 9.431 in, chord 6.06 in": a tangent ogive of length 3.03 in (3.03 cal; 9.431 - sqrt(9.431^2 - 3.03^2) = 0.500).
+# Cylinder (printed): 5.970 in (F9) / 8.970 in (F12): total 9.0 / 12.0 in. Flat base, full diameter. 3/8 in sting (5.25 in aft of the base) NOT represented.
+# Fins (printed on Fig. 1 and in the text; two per model, in the plane perpendicular to the pitch plane = a lifting pair, hence angles_deg = [90, 270]); trailing
+# edge normal to the axis and flush with the body base, so le_to_base = root chord. All dimensions EXPOSED (from the body surface), thickness 0.1 in (printed):
+#   half-delta: root 4.204, tip 0 (pointed), span 1.126, LE sweep 75 deg -> LE offset of the tip = 1.126 tan 75 = 4.202 ~ root chord 4.204 (the tip is at the TE).
+#   rectangular: root = tip 2.102, span 1.126, sweep 0.
+#   X-2 trapezoid: root 2.126, tip 0.693, span 1.680, LE sweep 40.5 deg -> offset 1.433 (= 2.126 - 0.693).
+# Section: flat plate with a 9/16 in LE wedge and a blunt 0.1 in trailing edge. Bowshock has no wedge+blunt-TE section: "hexagonal" with the wedge fraction of
+# the root chord (0.5625/4.204 = 0.13, 0.5625/2.102 = 0.27, 0.5625/2.126 = 0.26) gives the right LE wedge but also a TE wedge (the real TE is blunt): only drag
+# depends on this, and no drag is staged.
+name = "ogive-cyl-f9-f12-naca-l52d15a"
+split = "holdout"
+units = "in"
+reference_diameter = 1.0
+description = "NACA RM L52D15a: tangent-ogive cylinders of fineness 9 and 12 alone and with two planar fins (half-delta, rectangular, X-2), Mach 4.06 wind tunnel"
+
+[variant.f9_body]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 5.97, diameter = 1.0 },
+]
+
+[variant.f9_delta]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 5.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 4.204, tip_chord = 0.0, span = 1.126, sweep = 4.204, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.13, le_to_base = 4.204 },
+]
+
+[variant.f9_rect]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 5.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 2.102, tip_chord = 2.102, span = 1.126, sweep = 0.0, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.27, le_to_base = 2.102 },
+]
+
+[variant.f9_x2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 5.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 2.126, tip_chord = 0.693, span = 1.68, sweep = 1.433, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.26, le_to_base = 2.126 },
+]
+
+[variant.f12_body]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 8.97, diameter = 1.0 },
+]
+
+[variant.f12_delta]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 8.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 4.204, tip_chord = 0.0, span = 1.126, sweep = 4.204, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.13, le_to_base = 4.204 },
+]
+
+[variant.f12_rect]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 8.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 2.102, tip_chord = 2.102, span = 1.126, sweep = 0.0, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.27, le_to_base = 2.102 },
+]
+
+[variant.f12_x2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.03, diameter = 1.0 },
+  { kind = "tube", length = 8.97, diameter = 1.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 2.126, tip_chord = 0.693, span = 1.68, sweep = 1.433, thickness = 0.1, section = "hexagonal", hexagonal_fraction = 0.26, le_to_base = 2.126 },
+]
+

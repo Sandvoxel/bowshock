@@ -1,0 +1,79 @@
+# Army-Navy Basic Finner (ANF). Digitised/copied from crates/bowshock-reference/src/anf.rs (see source.md). Reynolds blank: sea-level standard air at the Mach number.
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CNa,0.69,0,15.699,0.470971,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,0.69,0,8.20803,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.79,0,16.272,0.48816,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,0.79,0,8.24296,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.914,0,17.9336,1.43469,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,0.914,0,8.36901,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.064,0,19.6525,1.5722,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.064,0,8.47668,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.175,0,18.2201,1.4576,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.175,0,8.45597,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.245,0,17.3606,1.38885,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.245,0,8.43069,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.28,0,17.1314,1.37052,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.28,0,8.44314,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.36,0,15.9855,1.27884,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.36,0,8.3172,0.2,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.484,0,14.1521,0.424562,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.484,0,8.20445,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.728,0,11.9175,0.357526,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.728,0,7.9375,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.99,0,10.5997,0.317992,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,1.99,0,7.67838,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.48,0,9.33921,0.280176,,kind=wind_tunnel; DRDC wind tunnel; Yayla Fig. 3.10
+Xcp_cal,2.48,0,7.26687,0.1,,kind=wind_tunnel; DRDC wind tunnel; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.727,0,16.5012,0.495036,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,0.727,0,7.96528,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.803,0,16.7304,0.501911,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,0.803,0,7.99658,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.904,0,18.8503,1.50802,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,0.904,0,7.96201,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.929,0,18.3346,1.46677,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,0.929,0,8.11562,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,0.966,0,18.3346,1.46677,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,0.966,0,8.08125,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.055,0,18.6784,1.49427,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.055,0,8.20245,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.058,0,17.9909,1.43927,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.058,0,8.36943,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.077,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.077,0,7.87297,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.115,0,18.5065,1.48052,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.115,0,8.44737,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.134,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.134,0,7.98649,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.255,0,18.8503,1.50802,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.255,0,8.28723,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.332,0,16.3293,1.30634,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.332,0,8.55965,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.376,0,16.3866,1.31093,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.376,0,8.2972,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.8,0,11.2873,0.338618,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.8,0,8.06345,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.85,0,11.8029,0.354088,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,1.85,0,7.82524,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.351,0,10.3705,0.311116,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,2.351,0,7.39503,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.366,0,10.1414,0.304241,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,2.366,0,7.36441,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.414,0,9.85487,0.295646,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,2.414,0,7.32558,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.665,0,8.88085,0.266425,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,2.665,0,7.29355,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,2.746,0,8.88085,0.266425,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
+Xcp_cal,2.746,0,7.19032,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CD0,0.766,0,0.508,0.00508,,kind=free_flight; DRDC TM 2002-136 Table 7 pooled, fin cant 2 deg, replotted in ARL-TR-6725 Fig. 5
+CD0,1.056,0,0.868,0.01736,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,1.332,0,0.701,0.01402,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,1.85,0,0.567,0.01134,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,2.364,0,0.478,0.00956,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,2.741,0,0.4,0.008,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,2.97,0,0.3805,0.00761,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
+CD0,0.5,0,0.467,0.015,,kind=sting_tunnel; use=reference; sting interference with the base flow
+CD0,0.7,0,0.479,0.015,,kind=sting_tunnel; use=reference; sting interference with the base flow
+CD0,1.832,0,0.585,0.0117,,kind=pooled; use=reference; DREV-TM-9703 Table IX, fin cants 0/2/4 pooled
+CD0,2.375,0,0.484,0.00968,,kind=pooled; use=reference; DREV-TM-9703 Table IX, fin cants 0/2/4 pooled
+CD0,2.718,0,0.435,0.0087,,kind=pooled; use=reference; DREV-TM-9703 Table IX, fin cants 0/2/4 pooled
+CD0,3.147,0,0.373,0.00746,,kind=pooled; use=reference; DREV-TM-9703 Table IX, fin cants 0/2/4 pooled

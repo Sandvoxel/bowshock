@@ -1,0 +1,59 @@
+{
+ "id": "kline-rogers-l500",
+ "name": "Kline-Rogers L500 rocket, USXRL-89",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 10,
+  "diameter": 2.26,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 52,
+   "fore_diameter": 2.26,
+   "aft_diameter": 2.26
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 11,
+  "span": 5,
+  "sweep": 9.798,
+  "tip_chord": 0,
+  "thickness": 0.125,
+  "section": "hexagonal",
+  "wedge_fraction": 0.04363636363636363,
+  "te_to_base": 1
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 1,
+ "rail_guide": null,
+ "launch_weight_lb": 8.5,
+ "cg_in": 42.6,
+ "motor": {
+  "designation": "L500",
+  "manufacturer": "Ace Aeronautics",
+  "file": "motors/ace-l500.eng"
+ },
+ "site": {
+  "altitude_ft": 2848,
+  "temperature_f": 80,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 8,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 24771,
+  "data": "optical track"
+ },
+ "rasaero": {
+  "table_ft": 26485,
+  "file_ft": 26509.0,
+  "max_velocity_ft_s": 2229.4,
+  "peak_mach_approx": 1.96
+ },
+ "confidence": "high",
+ "notes": "",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/L500Roc.CDX1)",
+ "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+}

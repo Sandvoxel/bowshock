@@ -1,0 +1,70 @@
+# NACA RM SL56A30 (Fischetti 1956): 0.15-scale NAA 255-inch fin-stabilised external store, Langley 8-ft transonic tunnels. Lengths in inches (model scale), d = 4.948.
+# Body: Table I ordinates (printed). Nose 0 -> 14.25 (max radius 2.474 at 14.25): the tangent ogive of length 14.25 matches the table ordinates (r = 1.87 at 7.125 against 1.87
+# interpolated), with the printed tip radius 0.227 (blunt nose). Afterbody 14.25 -> 36.55 (the model is cut off at 36.55 for the sting; full lofted length 38.25): a smooth
+# long taper replaced by five linear transitions through Table I nodes: (14.25, r 2.474) (20.25, 2.370) (24.75, 2.127) (29.25, 1.673) (33.75, 1.026) (36.55, 0.528
+# interpolated); diameters 4.948 4.740 4.254 3.346 2.052 1.055. Piecewise-linear error against the table <= 0.03 in in radius. The base is the 1.055 in diameter cut-off
+# (the real base is an annulus around the sting, printed base area 0.0058 ft^2 = radius 0.516 in): the data are base-pressure adjusted (CA_nobase) so the base annulus is not scored.
+# The two finned variants continue the body to the full lofted length 38.25 (Table I last ordinate r = 0.225, diameter 0.45, one more transition) because Bowshock needs the fin on
+# the body: the real fin trailing edge is 1.70 in behind the cut-off base (at the 38.25 station). The body-alone variant is cut at 36.55 as tested.
+# Fins (4, cruciform, printed on fig. 1): root chord 5.70 (to the centreline), tip chord 1.88, span 3.45 from the centreline, LE sweep 48 deg, TE normal to the axis at station
+# 38.25 (scaled), i.e. 1.70 in behind the cut base. The extrapolated LE reaches the axis at station 32.55; the body radius under the fin LE (station ~33.7) is ~1.03: exposed
+# span = 3.45 - 1.03 = 2.42, root chord on the body 4.56, tip LE offset 2.42 tan 48 deg = 2.69. Section: symmetric double wedge, 6 % thickness between the 30 % and 70 %
+# chord lines (printed): hexagonal, wedge fraction 0.3, thickness = mean of root (0.274 on the 4.56 in chord) and tip (0.113) = 0.194. le_to_base = 38.25 - 33.69 = 4.56 (= the root chord: the TE is flush with the extended base). The basic store was flown with the fins at phi = 45 deg (an X); irrelevant to the model for four fins.
+# Larger fins (a 0.675 in tip extension, printed): span from the centreline 4.125 -> exposed 3.095, tip LE offset 3.095 tan 48 = 3.437, tip chord 1.12 (from the printed taper ratio
+# 0.196; the drawing scales to 1.04), same TE station, same thickness ratio (assumed).
+# Mounting lugs (printed): forward lug at station 18.01, 0.23 wide x 0.32 high; rear lug at 22.51, 0.23 wide x 0.34 high (wedge section 0.09-0.19 thick), represented as rail buttons
+# of that height and width as the nearest protuberance; whether the lugs were on for the larger-fin runs is not stated (assumed on, as for the basic store). Body alone: no fins, no lugs.
+# NOT REPRESENTED: the sting (~0.6 in diameter, enters the base; fins pass within tenths of an inch of it, 2 % of the fin area cut away for it), the original-nose-fairing
+# discrepancy (the basic store and body-alone curves are the original fairing, the larger-fin curves the corrected one), the lug wedge section, fin-to-sting clearance.
+name = "store-rm-sl56a30"
+split = "training"
+units = "in"
+reference_diameter = 4.948
+description = "NACA RM SL56A30 0.15-scale 255-inch external store: basic fins, larger fins and body alone, M 0.6-1.2 (transonic wind tunnel)"
+
+[variant.basic_store]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 14.25, diameter = 4.948, tip_radius = 0.227 },
+  { kind = "transition", length = 6.0, diameter = 4.740, fore_diameter = 4.948 },
+  { kind = "transition", length = 4.5, diameter = 4.254 },
+  { kind = "transition", length = 4.5, diameter = 3.346 },
+  { kind = "transition", length = 4.5, diameter = 2.052 },
+  { kind = "transition", length = 2.8, diameter = 1.055 },
+  { kind = "transition", length = 1.7, diameter = 0.45 },
+]
+fins = [
+  { count = 4, root_chord = 4.56, tip_chord = 1.88, span = 2.42, sweep = 2.69, thickness = 0.194, section = "hexagonal", hexagonal_fraction = 0.3, le_to_base = 4.56 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.01, height = 0.32, diameter = 0.23 },
+  { kind = "rail_button", station = 22.51, height = 0.34, diameter = 0.23 },
+]
+
+[variant.larger_fins]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 14.25, diameter = 4.948, tip_radius = 0.227 },
+  { kind = "transition", length = 6.0, diameter = 4.740, fore_diameter = 4.948 },
+  { kind = "transition", length = 4.5, diameter = 4.254 },
+  { kind = "transition", length = 4.5, diameter = 3.346 },
+  { kind = "transition", length = 4.5, diameter = 2.052 },
+  { kind = "transition", length = 2.8, diameter = 1.055 },
+  { kind = "transition", length = 1.7, diameter = 0.45 },
+]
+fins = [
+  { count = 4, root_chord = 4.56, tip_chord = 1.12, span = 3.095, sweep = 3.437, thickness = 0.194, section = "hexagonal", hexagonal_fraction = 0.3, le_to_base = 4.56 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.01, height = 0.32, diameter = 0.23 },
+  { kind = "rail_button", station = 22.51, height = 0.34, diameter = 0.23 },
+]
+
+[variant.body_alone]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 14.25, diameter = 4.948, tip_radius = 0.227 },
+  { kind = "transition", length = 6.0, diameter = 4.740, fore_diameter = 4.948 },
+  { kind = "transition", length = 4.5, diameter = 4.254 },
+  { kind = "transition", length = 4.5, diameter = 3.346 },
+  { kind = "transition", length = 4.5, diameter = 2.052 },
+  { kind = "transition", length = 2.8, diameter = 1.055 },
+]
+

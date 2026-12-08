@@ -1,0 +1,96 @@
+{
+  "flights": [
+    {
+      "confidence": "high",
+      "extras": [],
+      "geometric_ft": 31526.8718594701,
+      "id": "fmj-balls-005",
+      "instrument": "optical track",
+      "measured_ft": 37981.0,
+      "motor": "Kosdon O10000",
+      "name": "Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock",
+      "peak_mach": 2.2357712816253965,
+      "predicted_ft": 31526.8718594701,
+      "rasaero_ft": 38820.0
+    },
+    {
+      "confidence": "high",
+      "extras": [],
+      "geometric_ft": 27110.296483342117,
+      "id": "fmj-black-rock-6",
+      "instrument": "optical track",
+      "measured_ft": 30038.0,
+      "motor": "Kosdon O10000",
+      "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
+      "peak_mach": 2.3925547867831045,
+      "predicted_ft": 27110.296483342117,
+      "rasaero_ft": 32646.0
+    },
+    {
+      "confidence": "high",
+      "extras": [],
+      "geometric_ft": 32070.72268166813,
+      "id": "kinsel-a601",
+      "instrument": "GPS",
+      "measured_ft": 42771.0,
+      "motor": "Loki P4935",
+      "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
+      "peak_mach": 1.7174263567906949,
+      "predicted_ft": 32070.72268166813,
+      "rasaero_ft": 41086.0
+    },
+    {
+      "confidence": "high",
+      "extras": [],
+      "geometric_ft": 18342.886878640926,
+      "id": "kline-rogers-l500",
+      "instrument": "optical track",
+      "measured_ft": 24771.0,
+      "motor": "Ace Aeronautics L500",
+      "name": "Kline-Rogers L500 rocket, USXRL-89",
+      "peak_mach": 1.7319341284796859,
+      "predicted_ft": 18342.886878640926,
+      "rasaero_ft": 26485.0
+    },
+    {
+      "confidence": "high",
+      "extras": [
+        {
+          "measured": 3201.0,
+          "name": "max velocity",
+          "predicted": 3002.3672635521666,
+          "unit": "ft/s"
+        },
+        {
+          "measured": 2.94,
+          "name": "max Mach",
+          "predicted": 2.7483969042203227,
+          "unit": ""
+        }
+      ],
+      "geometric_ft": 82676.56540068804,
+      "id": "proteus-6",
+      "instrument": "integrated accelerometer, average of the two ARTS packages",
+      "measured_ft": 85067.0,
+      "motor": "Loki P9381",
+      "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
+      "peak_mach": 2.7483969042203227,
+      "predicted_ft": 82676.56540068804,
+      "rasaero_ft": 86799.0
+    },
+    {
+      "confidence": "high",
+      "extras": [],
+      "geometric_ft": 118124.2369276163,
+      "id": "qu8k",
+      "instrument": "integrated accelerometer, average of the two onboard accelerometers",
+      "measured_ft": 121478.0,
+      "motor": "Deville Q18000",
+      "name": "Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock",
+      "peak_mach": 3.3583477562696897,
+      "predicted_ft": 118124.2369276163,
+      "rasaero_ft": 116254.0
+    }
+  ],
+  "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install."
+}

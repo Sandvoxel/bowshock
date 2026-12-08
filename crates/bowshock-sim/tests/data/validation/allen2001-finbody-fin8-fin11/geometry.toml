@@ -1,0 +1,28 @@
+# Allen 2001 (NASA/TM-2001-210652) fin-body: the body of allen2001-body-alone with a matched PAIR of fins on opposite sides (Fin 8, delta, or Fin 11,
+# trapezoid), in the plane perpendicular to the pitch plane (wings: full lift). Lengths in inches. Fin hinge line at MS 27.0 = 60 % of the root chord, so
+# the root leading edge is at MS 23.4 and the root trailing edge at MS 29.4 (6.6 in ahead of the base). Both fins: delta = 0, modified double wedge
+# (leading and trailing edge wedges, flat in between; included angle about 6.2 degrees; the leading-edge wedge takes 0.31 (Fin 8) and 0.34 (Fin 11) of the
+# root chord for the printed thickness ratios 0.033 and 0.036 of a 6 in root chord).
+name = "allen2001-finbody-fin8-fin11"
+split = "holdout"
+units = "in"
+reference_diameter = 3.0
+description = "Allen 2001 body with two opposed fins, Fin 8 (delta) and Fin 11 (trapezoid), deflection 0, Mach 0.6 to 3.95"
+
+[variant.fin8]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.0, diameter = 3.0 },
+  { kind = "tube", length = 27.0, diameter = 3.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 6.0, tip_chord = 0.0, span = 3.0, sweep = 6.0, thickness = 0.198, section = "hexagonal", hexagonal_fraction = 0.31, le_to_base = 12.6 },
+]
+
+[variant.fin11]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.0, diameter = 3.0 },
+  { kind = "tube", length = 27.0, diameter = 3.0 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 6.0, tip_chord = 3.0, span = 3.0, sweep = 3.0, thickness = 0.216, section = "hexagonal", hexagonal_fraction = 0.34, le_to_base = 12.6 },
+]

@@ -1,0 +1,29 @@
+# NACA TN 3320 (Jackson, Rumsey, Chauvin 1954): RM-10 research body, FULL scale (12.2 ft long, 12.00 in maximum diameter) with four 60-degree swept fins, free flight,
+# Mach 0.85-3.3. The half-scale models (6.1 ft, 6.00 in) are geometrically similar (same shape, 0.5 x every dimension), so the same vehicle in calibres serves both:
+# half-scale rows are tagged scale=half. Lengths in inches, full scale.
+# Body (printed): ONE parabolic arc Y = 6.000 - 0.0007407 (Sta - 90)^2 (Y = radius): sharp tip at Sta 0, maximum radius 6.000 at Sta 90, cut off at Sta 146.5 (fineness
+# 12.2; the full parabola has fineness 15) leaving a flat base of 7.272 in diameter (printed; base area/frontal area 0.367). Nose (Sta 0 to 90): the tangent ogive of
+# length 90 and diameter 12 (generating radius 678 in) reproduces the printed parabola to better than 0.01 in at every station (r = 4.5000 vs 4.5000 at Sta 45).
+# Aft of the maximum the body closes along the same parabola: four conical frusta through the printed profile at Sta 105 (r 5.833), 120 (5.333), 129 (the fin root leading
+# edge: 4.873) and 146.5 (3.636, the printed base). The open nozzle cavity of the burnt-out sustainer and its bleed holes are not modelled (base drag is in CDT).
+# Fins (printed, Fig. 1): 4 cruciform, parallelogram planform (constant chord), leading edge swept 60 degrees, tip-to-tip span 35.88 in (semispan 17.94 from the
+# axis), root leading edge at Sta 129. Root trailing edge on the base plane (drawing; the 9.07 in chord normal to the LE would give 18.1 in streamwise, 3.5 % more than
+# the 17.5 in scaled from the drawing/printed station: the station arithmetic is used): axial chord 17.5 = le_to_base. Exposed semispan 17.94 - 4.873 (body radius at
+# the root LE) = 13.07; tip leading-edge offset 13.07 tan 60 = 22.64, tip chord = root chord (the tip trailing corner is well aft of the base, as in the drawing).
+# Section: circular-arc, 10 % thick normal to the LE (printed), 5 % streamwise: thickness 0.05 x 17.5 = 0.875 in, `biconvex`, sharp edges.
+name = "rm10-naca-tn3320"
+split = "holdout"
+units = "in"
+reference_diameter = 12.0
+description = "NACA RM-10 parabolic research body with 4 swept fins, free-flight total drag (base included), Mach 0.85-3.3, full and half scale (NACA TN 3320)"
+
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 90.0, diameter = 12.0 },
+  { kind = "transition", length = 15.0, fore_diameter = 12.0, diameter = 11.666 },
+  { kind = "transition", length = 15.0, diameter = 10.666 },
+  { kind = "transition", length = 9.0, diameter = 9.746 },
+  { kind = "transition", length = 17.5, diameter = 7.272 },
+]
+fins = [
+  { count = 4, root_chord = 17.5, tip_chord = 17.5, span = 13.07, sweep = 22.64, thickness = 0.875, section = "biconvex", le_to_base = 17.5 },
+]
