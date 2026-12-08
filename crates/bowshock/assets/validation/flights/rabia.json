@@ -1,0 +1,67 @@
+{
+ "id": "rabia",
+ "name": "Rabia (Ray Kinsel), 3 May 2008",
+ "nose": {
+  "shape": "conical",
+  "length": 14.75,
+  "diameter": 3,
+  "blunt_radius": 0.031
+ },
+ "body": [
+  {
+   "length": 82.5,
+   "fore_diameter": 3,
+   "aft_diameter": 3
+  },
+  {
+   "length": 0.75,
+   "fore_diameter": 3,
+   "aft_diameter": 3.125
+  },
+  {
+   "length": 13.75,
+   "fore_diameter": 3.125,
+   "aft_diameter": 3.125
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 12.375,
+  "span": 4.25,
+  "sweep": 11.25,
+  "tip_chord": 0,
+  "thickness": 0.188,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.375
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 1.188,
+ "rail_guide": null,
+ "launch_weight_lb": 18.44,
+ "cg_in": 61.5,
+ "motor": {
+  "designation": "L1080",
+  "manufacturer": "Animal Motor Works"
+ },
+ "site": {
+  "altitude_ft": 2400,
+  "temperature_f": 80,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 8
+ },
+ "measured": {
+  "apogee_ft": 12745,
+  "data": "barometric altimeter"
+ },
+ "rasaero": {
+  "table_ft": 12777,
+  "file_ft": 12197.1,
+  "max_velocity_ft_s": 1321.3,
+  "peak_mach_approx": 1.16
+ },
+ "confidence": "high",
+ "notes": "the fin root starts 13.75 in ahead of the base but the file's 14 in fin can has only 13.25 in of straight wall behind its 0.75 in shoulder cone, so the cone is moved 0.5 in forward (the can's straight wall is 13.75 in, the tube 82.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; the file's launch shoe area 0.15 in^2 is not in the fixture; the can is the last 14 in of the 111.75 in airframe (RASAero manual Fig. 38); motor: AMW L1080BB (BB-75-3500), the same curve as RASAero II's L1080BB (3681 Ns, 3.39 s)",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Rabia.CDX1)"
+}

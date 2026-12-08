@@ -1,0 +1,57 @@
+{
+ "id": "gibb",
+ "name": "Gibb, LDRS 26, Jean Dry Lake",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 13,
+  "diameter": 3,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 57.75,
+   "fore_diameter": 3,
+   "aft_diameter": 3
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 5.5625,
+  "span": 3.75,
+  "sweep": 3,
+  "tip_chord": 2.375,
+  "thickness": 0.093,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 3.1875
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0,
+ "rail_guide": null,
+ "launch_weight_lb": 6.16,
+ "cg_in": 50.5,
+ "motor": {
+  "designation": "I284",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2750,
+  "temperature_f": 100,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 3913,
+  "data": "barometric altimeter"
+ },
+ "rasaero": {
+  "table_ft": 4310,
+  "file_ft": 4205.1,
+  "max_velocity_ft_s": 638.2,
+  "peak_mach_approx": 0.55
+ },
+ "confidence": "high",
+ "notes": "the file's launch shoe area 0.075 in^2 is not in the fixture; the catalogue's I284W (591 Ns, 2.16 s, 0.310 kg propellant) differs from RASAero II's I284W file (585 Ns, 1.80 s, 0.314 kg): 1.1 % more impulse with a longer tail",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Gibb.CDX1)"
+}

@@ -1,6 +1,6 @@
 # Flight-data validation rockets (DESIGN3D item 56)
 
-Six public rockets with a measured apogee, full geometry and a catalogue motor, flown by `flight_validation` (`crates/bowshock/src/analyze/cfd/tests/flights.rs`).
+Public rockets with a measured apogee, full geometry and a motor curve, flown by `flight_validation` (`crates/bowshock-analyze/src/analyze/cfd/tests/flights.rs`) and by the flight scorecard (`crates/bowshock-sim/tests/scorecard/flights.rs`). The first six (`byrum`, `cancer-descending`, `dont-debate-this`, `ion-drive`, `rabia-short-fin-can`, `torrent`) were the first set; the 11 added later are described under "Added fixtures" below. Subfolders: `ork/` (flights given as an OpenRocket file plus logged data; own schema, own README, not read by the two harnesses) and `pending/` (fixtures waiting for a motor curve).
 
 ## What is in here
 
@@ -43,3 +43,113 @@ Six public rockets with a measured apogee, full geometry and a catalogue motor, 
 * `tables/<id>.3d.json`, `tables/<id>.legacy.json`: solved at 60 um (headline). `tables/<id>.3d-file.json`, `tables/<id>.legacy-file.json`: solved at the files' finish; fly them with `FLIGHTVAL_ROUGH_UM=file` (the sensitivity row).
 * `FLIGHTVAL_ROUGH_UM=<um>` gives every rocket that roughness; `FLIGHTVAL_SOLVE=1` then writes `<id>.<engine>.json` (`-file` for `file`, `-<tag>` with `FLIGHTVAL_TAG=<tag>`). The legacy engine is `BOWSHOCK_ENGINE=legacy` (an unset one is the 3D engine).
 * The printed table has the geometric apogee against the measured; its second table reads every column, RASAero II's included, as a barometric altimeter would (all six measured altitudes are barometric). DESIGN3D items 56 and 75 have both bases and the sensitivity rows.
+
+## Added fixtures (RASAero II examples, second batch)
+
+Eleven more single-stage rockets from the same RASAero II download and comparison page, same format and same licence terms as the first six (above). Altitudes are feet AGL, every
+instrument is barometric, so the harnesses convert the model's geometric apogee to what the altimeter reads (the fixture's `site.temperature_f` is the site temperature that
+conversion needs). "Peak Mach" is **not measured**: it is RASAero II's own simulated maximum velocity (`rasaero.max_velocity_ft_s`, from the example file) divided by the speed of sound
+at the site temperature (the rocket's Mach aloft, where it is colder, is a few percent higher). No flight of this batch has a measured velocity.
+
+| id | peak Mach (RASAero sim) | instrument | measured apogee (ft) | RASAero table (ft) | motor | motor source |
+|---|---|---|---|---|---|---|
+| `blister` | 0.83 | barometric altimeter | 9,026 | 8,347 | Animal Motor Works K1075GG | `motors/amw-k1075gg.eng` (ThrustCurve.org GG-54-2550) |
+| `rabia` | 1.16 | barometric altimeter | 12,745 | 12,777 | Animal Motor Works L1080BB | catalogue (BB-75-3500) |
+| `raven` | 1.07 | barometric altimeter | 8,815 | 9,288 | AeroTech J570W | catalogue |
+| `ezi-65-j450st` | 0.60 | barometric altimeter | 3,965 | 4,214 | Animal Motor Works J450ST | catalogue (ST-54-1050) |
+| `gibb` | 0.55 | barometric altimeter | 3,913 | 4,310 | AeroTech I284W | catalogue |
+| `thunder-and-lightning` | 0.55 | barometric altimeter (MissileWorks) | 3,577 | 3,989 | AeroTech I284W | catalogue |
+| `caliber-isp-04-team-1` | 0.66 | barometric altimeter (AltAcc) | 3,837 | 3,943 | Cesaroni I205 | catalogue |
+| `caliber-isp-04-team-2` | 0.64 | barometric altimeter (AltAcc) | 3,710 | 3,871 | Cesaroni I205 | catalogue |
+| `caliber-isp-04-team-3` | 0.64 | barometric altimeter (AltAcc) | 3,964 | 3,871 | Cesaroni I205 | catalogue |
+| `caliber-isp-05-columbia` | 0.85 | barometric altimeter (AltAcc) | 5,085 | 4,842 | Cesaroni I285 | catalogue (512I285-15A) |
+| `caliber-isp-05-discovery` | 0.81 | barometric altimeter (AltAcc) | 4,930 | 4,831 | Cesaroni I285 | catalogue (512I285-15A) |
+
+The five Caliber Isp flights are one 3.1 in airframe (4 fins, 3 degree rod angle) flown by different student teams: only weight, motor, site and temperature differ, so they test the
+flight model's scatter more than its drag. `rabia` is the long-fin-can build of the same rocket as `rabia-short-fin-can` (3 May 2008 against that fixture's 14 June 2008: a different fin can, weight and CG).
+Transcription was checked twice: the fixtures are written by a script that reads the `.CDX1` XML, and a second, independent pass compared every number against the raw text of the
+`.CDX1` and (for all but the `.CDX1`-only rockets) the `.alx1` file, which stores the same geometry separately: nose length, nose tip radius, diameter, nozzle, fin
+root/tip/span/sweep/thickness, fin station, launch weight, site altitude, and the measured apogee in the comments. No mismatch is left.
+
+### Conventions the transcription follows (and the ones that differ from the first six)
+
+* **Fin station.** `te_to_base` = (the file's fin `Location` + the length of any boattail behind the body tube) - the root chord. This is checked on every file with an `.alx1`:
+  its `OffsetfromNose` is the root leading edge's distance from the nose tip and equals nose + body + boattail - `te_to_base` - chord exactly. For rockets with a boattail it differs
+  from `ion-drive`, whose `te_to_base` is measured from the base of the boattail (documented above): `ion-drive`'s fin should stand 1.5 in further forward. No new fixture of this batch has
+  a boattail.
+* **Fin can.** The can is the last part of the airframe (RASAero manual Fig. 38), as in `rabia-short-fin-can`: tube, shoulder cone of the file's `ShoulderLength`, straight can wall. When the
+  fin root starts further from the base than the can's straight wall is long (Blister by 0.125 in; Kinsel A-601 by 0.5 in) the shoulder cone is moved forward by that much so the fin keeps
+  the file's station and the mesher never sees a root across the cone. The airframe length is unchanged.
+* **Hexagonal fins** carry `wedge_fraction` = (`FX1` + `FX3`) / 2 / root chord, the convention of `ion-drive` and `dont-debate-this`.
+* **Rail guide**: the file's guide (a rail button of that diameter and height; the harnesses fly it as two buttons at 55 % and 85 % of the length). A rocket with only a `LaunchShoeArea`
+  has no guide in the fixture (noted in its `notes` where it applies).
+* **Motors.** `motor.designation` and `manufacturer` find the catalogue motor by common name prefix and maker. The catalogue holds the same thrust curves as RASAero II's own `rasp.eng` for J570W,
+  I205, I285, K1075GG, J450ST and L1080BB (same masses and total impulse to 6 digits); only I284W differs (catalogue 591 Ns, 2.16 s, 0.310 kg propellant; RASAero II 585 Ns, 1.80 s,
+  0.314 kg). `blister` names its motor `K1075` and carries `motors/amw-k1075gg.eng` (a copy of the catalogue's GG-54-2550, ThrustCurve.org motor `5f4294d20002310000000165`, user data) because the
+  catalogue also holds the CTI-style `2245K1075-P` under `K1075`, and the lookup takes the first match.
+* **`confidence`** (new optional key): `high` when the example file has the full geometry, launch weight, CG, site and the motor curve is RASAero II's own; none of the 11 is `low`.
+* **New optional keys**: `confidence`, `rasaero.max_velocity_ft_s`, `rasaero.peak_mach_approx`; `measured.max_velocity_ft_s`, `measured.max_mach` (the scorecard reads these) and
+  `measured.other_instruments_ft` only appear in `pending/`. The older harness ignores unknown keys.
+* **Nose shape `von-karman`** is used by `raven` (Von Karman Ogive in the file) and the scorecard knows it. **The CFD harness (`bowshock-analyze/.../flights.rs`, `nose` match in `vehicle()`) does not,
+  so `flight_fixtures_build_and_fly` fails on `raven` until a `"von-karman" => SimNose::VonKarman` arm is added there** (not done here: that file is not part of this change).
+
+### `pending/`: measured flights with geometry, waiting for a motor curve
+
+These six are transcribed and checked the same way (the 6 `.CDX1`, and for four of them the `.alx1`), but their motors are not on ThrustCurve.org (searched by name and manufacturer through
+the public API on 2026-12-08; the API's impulse classes stop at O, and none of O10000, L500 (Ace), P4935, P9381 or Q18000 exists there), so the `motor.file` each names does not exist yet and
+they sit outside the folder the harnesses read. They are the high-Mach part of the set:
+
+| id | peak Mach | instrument | measured apogee (ft) | motor needed |
+|---|---|---|---|---|
+| `fmj-balls-005` | 2.25 (RASAero sim) | optical track | 37,981 | Kosdon O10000 |
+| `fmj-black-rock-6` | 2.41 (RASAero sim) | optical track | 30,038 | Kosdon O10000 |
+| `kline-rogers-l500` | 1.96 (RASAero sim) | optical track | 24,771 | Ace Aeronautics L500 |
+| `kinsel-a601` | 1.83 (RASAero sim) | GPS (barometric 42,231 / 40,113, accelerometer 44,924 in `other_instruments_ft`) | 42,771 | Loki P4935 |
+| `proteus-6` | 2.94 (measured from the integrated accelerometers; 3201 ft/s) | integrated accelerometer, two ARTS packages averaged | 85,067 | Loki P9381 |
+| `qu8k` | 3.30 (RASAero sim; 3753 ft/s) | integrated accelerometer, two accelerometers averaged | 121,478 | DEAP Q18000 |
+
+RASAero II's `rasp.eng` (in the free download, `~/Documents/RASAero II/rasp.eng`) does hold curves for all of them (headers `O10000 98 1651 0 11.34 16.840 Hist`, `L500 54 1016 0 1.53638 2.61184 Hist`,
+`P4935 152 1829 0 30.0105 51.9196 LR-EX`, `P9381 152 2362 0 34.641 57.368 LR-EX`, `Q18000 203 2438 0 72.515 115.696 DEAP-EX`). They are Rogers' own entries, some derived by him ("EX" and "Hist"), with no
+stated licence or source, so they were **not** copied. To enable the flights: decide whether those curves may be used, copy each block to the `motors/<name>.eng` named in the fixture's `motor.file`, and move the
+fixture up a folder. `proteus-6` and `qu8k` have nozzle exit diameters (4.8 and 6 in) the app's motor files do not carry (see the note on `nozzle_diameter_in` above); the Qu8k boattail (1.1 in, 8.375 to 6.7 in)
+is taken to sit behind the fin can, as the file gives it the can's `Location`, an assumption no `.alx1` backs (there is none). The apogees of the two accelerometer flights are integrated quantities, not tracked
+positions: weigh them accordingly.
+
+### Skipped, with the reason
+
+* **AeroPac 104K two-stage** (`AeroPac104KStageOne&Two-2.CDX1`; GPS 104,659 ft, Mach about 3): two stages, and the schema has no stage. Extending it cleanly needs the harness to fly a booster and a sustainer
+  (separation, a stage ignition delay, a per-stage launch weight and CG, two nozzles): adding it to the single-stage format would make the old harness fly the sustainer alone against a 104k ft measurement without an error.
+  The data to write it from, so the next person does not have to re-read the file: sustainer nose 15 in von Karman, 3.08 in; tube 48 in + 5.5 in boattail to 3.07 in; 3 hexagonal fins 7 x 2.5 in
+  (tip 1.75, sweep 3.75, 0.125 thick, location 7); booster 62 in long, 4.05 in (inside 3.08, 1.75 in shoulder), 3 hexagonal fins 11.375 x 3.5 (tip 3, sweep 9.875, 0.1875 thick, location 15.375); sustainer nozzle 1.23 in, booster nozzle
+  1.75 in; sustainer launch weight 22.79 lb, CG 37.9 in, ignition delay 6 s; booster launch weight 61 lb, CG 77.5 in (it is not stated whether the 61 lb includes the sustainer); site 3750 ft, 80 F,
+  rod 12 ft at 7.64 degrees (tuned to the 17.1 mile downrange, Note 3, so the rod angle is a fit, not a measurement); surface "Rough Camouflage Paint", turbulence on; motors N1048 (AT) and M685W-Proto (AT): the catalogue has an
+  AeroTech M685W, not the prototype.
+* **MESOS 293K** (O4374 + M787, GPS 293,488 ft, Mach 4.18 measured, two-stage) and **ThreeCarbYen 2018** (three stages, GPS 175,000 ft extrapolated): no `.CDX1`; MESOS's geometry is only in the PDF's screenshots, and the
+  motors (KIP-EX, DEAP) are not on ThrustCurve.org. Above the 3.5 Mach target of this set besides.
+* **McGarvey** (`McGarvey.alx1`, J350W-L, 4,246 ft) and **Hubbub** (`Hubbub.alx1`, L1080BB, 10,750 ft): only an `.alx1` exists. McGarvey's J350W-L is not on ThrustCurve.org (the catalogue's J350W is a 700 Ns curve; RASAero II's
+  J350W-L is 652 Ns); Hubbub's `.alx1` puts the fin leading edge 88 in from the nose tip in a 114 in airframe with an 8.25 in fin can, which does not fit, so the fin station is uncertain.
+* **LOC/Laser 2.1 (J125, 15,818 and 13,219 ft) and EZI-65 Hist (J100 5,671 ft, J125 8,068 ft)**: 1988-89 optical-track flights on single-use "Historical" motors (J100, J125 `Hist` in `rasp.eng`, no CG in the files (`CGLoc` 0)
+  and no usable thrust curve on ThrustCurve.org). Skipped.
+* **`Violent Agreement`, `ThreeCarbYen`, `Our Project R`, `Proteus 6.5`**: in the comparison table only, no example file.
+* **`CalIsp`**: all five were added.
+
+## Candidates needing the owner's input (not added)
+
+These are the owner's own flights; which design flew is not recorded, so no fixture was written. For each, what is needed:
+
+* **Blue Raven pair, 2024-10-05** (`~/Downloads/old/BlRv_SN1312*` and `BlRv_SN1313*`, high- and low-rate CSVs and a summary each): SN1312 reads 2767 ft, 493 ft/s (Mach 0.44), burnout 2.8 s, tilt 13 degrees, 93.7 F;
+  SN1313 reads 3543 ft, 495 ft/s, tilt 13.8 degrees. They are the booster and main computers of one flight (`~/Desktop/Backup/*Blue Raven*.png` suggest two-stage), but the two altitudes
+  differ by 776 ft and neither is known to be the sustainer's. Needed: which `.ork` / `.bowshock` revision flew (Rev 2 or Rev 4 of the Spaceport subscale, or another), the motor(s) and stage timing as flown, the launch
+  mass, the pad altitude and temperature, and which computer rode in which stage. It is also a two-stage flight, which the schema cannot express yet.
+* **`~/Desktop/Matt flight.csv`** (20 Hz, Altitude/Pressure/Temperature, 2024-04-06; pad 33.9 C, 1013 mbar, burn 2.8 s): the barometer reads 1259 m at 2.4 s then settles to a 690 m apogee (a transonic pressure artifact),
+  so it is a transonic baro-recovery case. Probably the HYPERLOC-L2 rocket (`~/Downloads/HYPERLOC-L2.ork`), unconfirmed. Needed: the design that flew, the motor, the launch mass, the site altitude.
+* **`~/Desktop/Cool Data(1).csv`** (same format; burn 1.5 s, apogee about 455 m, pad 24.4 C): rocket not stated. Needed: the design, motor and launch mass.
+* Not usable: `~/Desktop/Projects/Astrologix-tools/2023-11-25-serial-9934-flight-0002.csv` (Altus Metrum TeleMetrum, max height 5740 m and 2311 m/s are impossible, so the log is suspect), `FLIGHT01.csv`/`output2.csv`
+  (bench logger data, altitude max 7472 m, not a flight), the 2023-03-05 camera/gyro folder (no altitude, no design).
+
+## Licences of the added fixtures
+
+* The numbers (dimensions, weights, positions, site conditions, the measured and predicted apogees) are facts transcribed from the free RASAero II download's example files and C. E. Rogers' comparison page, cited in every
+  fixture's `source`, as for the first six; the files themselves, the page and RASAero II's code, constants and `rasp.eng` are not redistributed (`pending/` does not copy `rasp.eng`; `motors/amw-k1075gg.eng` comes from ThrustCurve.org's
+  public data, through the bundled catalogue, with the credit and terms of `bowshock-motors`). The designs and flights belong to their builders (Ray Kinsel, Dave Rose, David Cooper, Brad McGarvey, the USAF TPS and Cal Poly Pomona student teams, ...).
+* `ork/`: see `ork/README.md` (MIT-licensed public repositories, each file's licence recorded there).
