@@ -190,19 +190,20 @@ impl Default for Conditions {
     }
 }
 
-/// The one-sigma dispersions of the Monte Carlo: wind speed 1 m/s, wind direction 10°, rail tilt 1°, thrust 3 %, drag
-/// coefficient 5 %, dry mass 2 %, each canopy's drag area 10 % and the altitude of an altitude deployment 10 m.
+/// The one-sigma dispersions of the Monte Carlo: wind speed 1 m/s, wind direction 10°, rail tilt 1°, thrust 3 %, dry mass 2 %,
+/// each canopy's drag area 10 % and the altitude of an altitude deployment 10 m, plus the aerodynamic model-form uncertainty
+/// (drag, normal force and centre of pressure per Mach band, `docs/aero-calibration.md`), which replaces a scalar drag spread.
 pub fn dispersion() -> Dispersion {
     Dispersion {
         wind_speed: 1.0,
         wind_dir: 10f64.to_radians(),
         launch_angle: 1f64.to_radians(),
         thrust_scale: 0.03,
-        cd_scale: 0.05,
+        cd_scale: 0.0,
         mass: 0.02,
         canopy_cda: 0.10,
         deploy_altitude: 10.0,
-        aero_model_form: 0.0,
+        aero_model_form: 1.0,
     }
 }
 
@@ -1165,7 +1166,8 @@ mod tests {
         let Data::Dispersion(Some(d)) = &out.runs[0].data else { panic!("the example flies") };
         assert_eq!(d.landings.len(), 20);
         assert!(d.stats.apogee_mean > 500.0, "{}", d.stats.apogee_mean);
-        assert!(d.apogees.iter().all(|a| (*a - d.stats.apogee_mean).abs() < 0.3 * d.stats.apogee_mean));
+        // The aerodynamic model-form draw spreads the apogee by about 13 % (one sigma): every run within 4 sigma of the mean.
+        assert!(d.apogees.iter().all(|a| (*a - d.stats.apogee_mean).abs() < 0.55 * d.stats.apogee_mean));
         assert!(!d.nominal.is_empty());
         assert!(d.bodies.is_empty(), "the single-stage example releases no body: {:?}", d.bodies.iter().map(|b| &b.name).collect::<Vec<_>>());
         // The spread of the main landings computed here is the simulator's.

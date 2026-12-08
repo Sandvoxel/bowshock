@@ -54,7 +54,7 @@ const NO_PARTS: &str = "the rocket has no parts";
 const FLUTTER_ABOUT: &str = "Martin (NACA TN 4197) bending–torsion estimate, preliminary-design accuracy. The flutter speed of each fin set comes from its planform, thickness and the shear modulus of its stock, in the air at every moment of the flight up to apogee, and is set against the rocket's speed; the lowest ratio decides. The fin root is taken as clamped, as for a glued or through-the-wall fin; a tab earns no credit.";
 /// What the Monte Carlo varies, said once behind its `i`.
 const DISPERSION_ABOUT: &str =
-    "Each run flies the rocket with its inputs varied at random by one-sigma spreads: wind 1 m/s and 10°, rail tilt 1°, thrust 3 %, drag 5 %, dry mass 2 %.";
+    "Each run flies the rocket with its inputs varied at random by one-sigma spreads: wind 1 m/s and 10°, rail tilt 1°, thrust 3 %, dry mass 2 %, plus the aerodynamic model-form uncertainty (drag, normal force and centre of pressure, measured against wind-tunnel and flight data).";
 
 /// Whether there is nothing to analyse (the rocket cannot be built): the screen says so once and shows nothing else of the analysis.
 fn nothing(state: &State) -> bool {
