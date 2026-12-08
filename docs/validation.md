@@ -19,14 +19,14 @@ number on the configurations the model was developed against, for comparison; th
 
 | headline | holdout n | **holdout rms z** | holdout mean \|e\| | holdout bias | training n | training rms z |
 |---|---|---|---|---|---|---|
-| CNa (/rad) | 255 | **2.581** | 0.662 | +0.075 | 195 | 4.162 |
-| Xcp_cal (cal) | 270 | **6.089** | 0.677 | -0.542 | 210 | 11.6 |
-| CD | 377 | **7.230** | 0.039 | +0.016 | 360 | 8.672 |
+| CNa (/rad) | 255 | **2.581** | 0.662 | +0.075 | 253 | 4.065 |
+| Xcp_cal (cal) | 270 | **6.089** | 0.677 | -0.542 | 269 | 10.4 |
+| CD | 377 | **7.230** | 0.039 | +0.016 | 627 | 7.151 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.623 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.5 %, bias +4.1 %; training 6 flights, mean |e| 5.2 %, bias +0.1 %.
+Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.5 %, bias +4.1 %; training 8 flights, mean |e| 6.1 %, bias +2.4 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -60,7 +60,7 @@ Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up
   value stays in the `notes` of the row as `u_stated=`. Systematic differences between a source and the model (a cold wall, a sting, a fin section the report does
   not give, tunnel-to-tunnel spread) are NOT in the uncertainty: they show up as bias, which is the point.
 
-## The split: training and holdout
+## The split: training, holdout and sealed
 
 **Rule (fixed before any model tuning on these data).**
 
@@ -84,14 +84,61 @@ Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up
    restores it is held out.
 6. Flights are their own category (see "Flight validation"): the fixtures the build-up was developed against are training, every other fixture is holdout.
 
-**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
-free-flight body family, the Aerobee 150A drag summary and 30 % of the configurations of NACA Report 1307 as a *sealed* hold-out, evaluated once per model version. None
-of those three has been digitised into the registry yet, so none is in it; when they are, they follow this rule (RM A53D02 and the Report 1307 configurations are category A or B by
-their data, Aerobee 150A is category A) and, in addition, get the flag `sealed = true` in `geometry.toml`, which the plan needs and this scorecard does not: **the holdout of this
-scorecard is not sealed** (it is evaluated on every run, so a model developed against it for long will overfit it, Dwork et al. 2015); it is the quick, repeatable check that must
-not get worse, while the sealed set is for one look per released model version. The plan's "training" and "development" sets are both *training* here (the registry has no
-separate development tier; leave-one-configuration-out over the training configurations is the plan's development protocol and needs only the per-configuration rows of this file).
-Where the plan names a dataset this split also sets, the choices agree: Arcas, Basic Finner and Stoney are training. Not in the registry on purpose: the Estes TR-11 Alpha flights
+### The sealed split
+
+The holdout of this scorecard is evaluated on every run, so a model developed against it for long overfits it (Dwork et al. 2015). The **sealed** split (the
+"sealed hold-out" of `docs/research/aero/lit-codes-and-algo.md`, section 6.3) is the set of configurations and flights that are looked at once.
+
+* **Declared** by `split = "sealed"` in `geometry.toml` (and `**Split:** sealed` in `source.md`) for a configuration, by the id in the `sealed = [...]` list of `flights.toml`
+  for a flight. A flight listed as both `training` and `sealed` is sealed.
+* **Excluded from every normal output:** the headline, the groups, the per-configuration and flight tables, this file, `baseline.json`, `target/scorecard.json`, `--compare`,
+  `--calibrate` and its data hashes (`data/aero-calibration.json` never contains a sealed file), `--level3`, and the regression test's configuration list. A sealed
+  configuration is not even loaded by `registry::load_all`; only `registry::load_sealed` and `--check-geometry` read it. (`tests/scorecard_regression.rs`, module
+  `sealed_split`, holds the exclusion.)
+* **`--check-geometry DIR` still works on a sealed folder**: it builds the vehicles and prints their sanity checks (length, fins, centre of pressure of the bare geometry,
+  plausibility problems), never an error against the data. It is how the geometry of a sealed configuration is checked against its source drawings.
+* **The only way to see sealed results is `cargo run --release -p bowshock-sim --example scorecard -- --sealed`.** It evaluates the sealed set once, prints the headline, the groups,
+  the configurations and the sealed flights, writes `target/sealed.json`, and appends the evaluation (date, git sha of `HEAD` with `+dirty` when `crates/` is modified, the
+  members, the number of scored points, a hash of the members and of their data and geometry files) to `tests/data/validation/sealed-log.json`. A second run for the same set
+  (same members, same files) is refused unless `BOWSHOCK_SEALED_RERUN=1`; a rerun is logged with `rerun: true`. A changed or enlarged set is a new set. The sealed set is meant for one look
+  per released model version: after the look it is burned for that version, and the next version needs new sealed data.
+
+**Rule of the sealed assignment** (fixed before any of the data below was compared with the model; no sealed or new-training error has been looked at). It applies to
+the datasets added together with this split (the registry folders listed below); a later dataset follows the same rule, continuing each stratum's sequence.
+
+1. *Exclusions (training, outside the alternation).* A dataset from a report or of a vehicle the model was built from or tuned on is training (rule 2 above): NASA TR R-100 (the model's
+   nose-drag table) and the Basic Finner (the fin interference weight `w` was tuned on it).
+2. *Strata.* Every other dataset is placed in one of four strata by two facts of the data alone: the **kind** (`stability` when most of its scored rows are `CNa` or `Xcp_cal`,
+   else `drag`) and the **regime** (`transonic` when it has scored data below Mach 1.2, else `supersonic`). The strata therefore spread the sealed set over quantities and
+   Mach regimes.
+3. *Units and order.* The unit is a whole configuration folder; the folders of reports whose models share one body and tail (RM L50E19a and RM L50F01) are one unit, so a body is never on both sides. Within a stratum the units are
+   sorted by the NTRS id of the report (DTIC accession after the numeric ids) and alternate **sealed, training, sealed, ...**, starting with sealed (an odd count gives sealed the extra unit).
+4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the second batch"): `sealed = [...]` in `flights.toml`.
+5. A sealed configuration is moved to training or holdout only after its one look, in a change that records it in its `source.md` ("Split history").
+
+The assignment of the registry folders added with the sealed split:
+
+| stratum (kind / regime) | unit, in report-id order | folder | scored rows | split |
+|---|---|---|---|---|
+| exclusion (rule 1) | NASA TR R-100 (19630004995), configurations 74-77 and 106-109 | `stoney-r100-cfg74-77-106-109` | 192 CD0, Mach 0.8-2.1 | training |
+| exclusion (rule 1) | DREV-TM-9703 Table IX, Mach 3.734 and 4.300 (ADA636861) | `basic-finner-drev9703-table-ix-high-mach` | 2 CD0 | training |
+| exclusion (rule 1) | NAVORD 4516, Basic Finner statics (AD0245560) | `navord-4516-basic-finner-static` | 13 (CNa, Xcp_cal), Mach 1.58-3.86 | training |
+| drag / transonic | 1. NACA RM L50E19a (19930086166) and RM L50F01 (19930086188), one body | `wing-body-rm-l50e19a`, `delta-wing-body-rm-l50f01` | 87 + 102 CD0, Mach 0.64-1.75 | sealed |
+| drag / transonic | 2. NACA RM A53D02 (19930087740) | `a53d02-ames-f10-finned-bodies` | 45 CD0, Mach 0.60-10 | training |
+| drag / transonic | 3. NACA RM L55H09 (20050019382) | `finned-parabolic-rm-l55h09` | 38 CA_nobase + 19 CD0, Mach 0.8-1.4 | sealed |
+| stability / supersonic | 1. Aerobee 150A, Alpha Research 65-9566-7 and Thomas/Aerojet (19660023265) | `aerobee-150a-vought-ast-e1r-13319` | 12 (CNa, Xcp_cal) + 5 CD0, Mach 2.2-7 | sealed |
+| stability / supersonic | 2. NACA RM E50D28 (19930086134) | `rm10-naca-e50d28` | 48 (CNa, Xcp_cal), Mach 1.49-1.98 | training |
+| stability / supersonic | 3. NACA RM L9L28a, a source of Report 1307 (19930086350) | `rep1307-ellis-grigsby-rml9l28a` | 15 (CNa, Xcp_cal), Mach 1.92 | sealed |
+| stability / supersonic | 4. AEDC-TR-75-125, tests 3 and 4 (DTIC ADB010053) | `aedc-tr-75-125-grm-tests-3-4` | 56 (CNa, Xcp_cal) + 28 CA_nobase, Mach 2.36-4.63 | training |
+| stability / transonic | 1. NASA/TM-2001-210652, Tri-Service fins 1-7, 9, 10, 12 (20010020654) | `trisvc-allen2001-tm210652-other-fins` | 160 (CNa, Xcp_cal) + 79 CA_nobase, Mach 0.6-3.95 | sealed |
+
+Of the 12 folders added, 6 are sealed (517 scored rows) and 6 are training (384 scored rows); the sealed flights are listed in `flights.toml`. The sealed configurations are not in the registry tables of this file by design; the list above is the only place they are named.
+
+**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). The plan's training and development tiers
+are both *training* here (leave-one-configuration-out over the training configurations is the plan's development protocol). Its sealed candidates were the NACA RM A53D02 body family, the
+Aerobee 150A drag summary and 30 % of the NACA Report 1307 configurations: by the rule above A53D02 is *training* (its stratum's second unit), Aerobee 150A and the Report 1307 source RM L9L28a are sealed,
+and RM L50E19a / L50F01, RM L55H09 and the Tri-Service fins are sealed in their stead. The Report 1307 theory curves are not data and are not registered; its measured wing-body-tail comparison
+configurations that could be obtained are in the registry (`rep1307-ellis-grigsby-rml9l28a`); the others are listed as not obtained in that folder's `source.md`. Where the plan names a dataset this split also sets, the choices agree: Arcas, Basic Finner and Stoney are training. Not in the registry on purpose: the Estes TR-11 Alpha flights
 (drag back-computed from apogee, not a measurement; the apogees belong to the flight fixtures), Nike-Apache and the other handbook curves (calculated, not measured).
 
 The split of every configuration is in the registry table below and in the `**Split:**` line of its `source.md` (the loader refuses a folder where `geometry.toml` and
@@ -101,6 +148,8 @@ Registry (the split of every configuration):
 
 | configuration | split | finned | scored points | reference-only | Mach | quantities |
 |---|---|---|---|---|---|---|
+| `a53d02-ames-f10-finned-bodies` | training | yes | 45 | 1 | 0.60-10.00 | CD0 |
+| `aedc-tr-75-125-grm-tests-3-4` | training | yes | 84 | 12 | 2.36-4.63 | CA_nobase, CNa, Xcp_cal |
 | `agardb-dstg-twt` | training | yes | 33 | 0 | 0.50-1.19 | CA_nobase, CD0, CNa, Xcp_cal |
 | `agardb-naca-tn3300` | training | yes | 18 | 6 | 1.62-2.41 | CA_nobase, CD0, CNa, Xcp_cal |
 | `agardb-t38-transonic` | holdout | yes | 59 | 30 | 0.20-1.60 | CA_nobase, CNa, Xcp_cal |
@@ -112,6 +161,7 @@ Registry (the split of every configuration):
 | `arcas-short-fins` | training | yes | 36 | 0 | 0.60-4.63 | CA_nobase, CNa, Xcp_cal |
 | `arcas-short-nofins` | training | no | 22 | 0 | 0.60-4.63 | CA_nobase, CNa |
 | `basic-finner` | training | yes | 71 | 6 | 0.69-2.97 | CD0, CNa, Xcp_cal |
+| `basic-finner-drev9703-table-ix-high-mach` | training | yes | 2 | 2 | 3.73-4.30 | CD0 |
 | `basic-finner-drev9703-tables` | training | yes | 62 | 43 | 1.06-4.13 | CNa, Clp, Cmq, Xcp_cal |
 | `bluescout-tn-d1958` | training | yes | 150 | 72 | 0.60-1.03 | CA_nobase, CNa, Xcp_cal |
 | `cone-finned-body-rm-l54a27` | holdout | yes | 83 | 58 | 0.70-1.26 | CD0 |
@@ -120,15 +170,18 @@ Registry (the split of every configuration):
 | `hart-rm-l52e06-finned-body` | training | yes | 124 | 62 | 0.68-1.41 | CA_nobase, CD0 |
 | `jenke1976-basic-finner` | training | yes | 5 | 2 | 0.22-2.49 | CNa, Clp, Xcp_cal |
 | `jenke1976-modified-finner` | training | yes | 38 | 1 | 0.60-2.50 | CNa, Clp, Xcp_cal |
+| `navord-4516-basic-finner-static` | training | yes | 13 | 0 | 1.58-3.86 | CNa, Xcp_cal |
 | `nose-cones-sims` | training | no | 138 | 0 | 1.50-10.00 | CD_nose |
 | `nose-ogive-syvertson-dennis` | holdout | no | 6 | 0 | 3.00-5.05 | CD_nose |
 | `nose-stoney-r100` | training | no | 72 | 6 | 0.80-3.60 | CD_nose |
 | `ogive-cyl-f9-f12-naca-l52d15a` | holdout | yes | 79 | 68 | 4.06-4.06 | CNa, Xcp_cal |
+| `rm10-naca-e50d28` | training | yes | 48 | 0 | 1.49-1.98 | CNa, Xcp_cal |
 | `rm10-naca-l52j23a` | training | yes | 13 | 12 | 1.62-1.62 | CA_nobase, CD0, CNa, Xcp_cal |
 | `rm10-naca-tn3320` | holdout | yes | 95 | 0 | 0.87-3.30 | CD0 |
 | `sounding-stage-d3182` | holdout | yes | 39 | 34 | 1.79-3.47 | CNa, Xcp_cal |
 | `stoney-l53i01-fineness` | training | yes | 28 | 0 | 0.80-1.25 | CD0 |
 | `stoney-l53k17-nose-shapes` | training | yes | 70 | 0 | 0.80-1.25 | CD0 |
+| `stoney-r100-cfg74-77-106-109` | training | yes | 192 | 12 | 0.80-2.10 | CD0 |
 | `store-rm-sl56a30` | training | yes | 68 | 26 | 0.60-1.20 | CA_nobase, CNa, Xcp_cal |
 | `trailblazer2-tn-d1786` | holdout | yes | 19 | 8 | 0.16-0.20 | CNa, Xcp_cal |
 
@@ -136,6 +189,16 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 
 | configuration | vehicle | length (cal) | fins (count, root, span in cal) | CP body alone (cal) | CP with fins (cal) | problems |
 |---|---|---|---|---|---|---|
+| `a53d02-ames-f10-finned-bodies` | basic | 10.00 | 4, 3.00, 0.50 | 3.22 | 6.58 | none |
+| `a53d02-ames-f10-finned-bodies` | bevel | 10.00 | 4, 3.00, 0.50 | 3.22 | 6.58 | none |
+| `a53d02-ames-f10-finned-bodies` | blunt | 10.00 | 4, 3.00, 0.50 | 3.22 | 6.58 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b1_alone | 10.00 | - | 2.72 | 2.72 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b1_f33 | 10.00 | 4, 1.17, 1.17 | 2.72 | 7.63 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b1_f34 | 10.00 | 4, 1.49, 1.17 | 2.72 | 7.68 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b1_f35 | 10.00 | 4, 2.34, 1.17 | 2.72 | 7.70 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b2_f33 | 10.00 | 4, 1.17, 1.17 | 2.45 | 7.51 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b2_f34 | 10.00 | 4, 1.49, 1.17 | 2.45 | 7.56 | none |
+| `aedc-tr-75-125-grm-tests-3-4` | b2_f35 | 10.00 | 4, 2.34, 1.17 | 2.45 | 7.59 | none |
 | `agardb-dstg-twt` | d100 | 8.50 | 2, 2.60, 1.50 | 2.64 | 5.72 | none |
 | `agardb-dstg-twt` | d75 | 8.50 | 2, 2.60, 1.50 | 2.64 | 5.72 | none |
 | `agardb-naca-tn3300` | (default) | 8.50 | 2, 2.60, 1.50 | 2.64 | 5.72 | none |
@@ -155,6 +218,7 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `arcas-short-fins` | (default) | 18.20 | 4, 1.50, 0.93 | -4.06 | 13.22 | none |
 | `arcas-short-nofins` | (default) | 18.20 | - | -4.06 | -4.06 | none |
 | `basic-finner` | (default) | 10.00 | 4, 1.00, 1.00 | 2.97 | 7.35 | none |
+| `basic-finner-drev9703-table-ix-high-mach` | (default) | 10.00 | 4, 1.00, 1.00 | 2.97 | 7.35 | none |
 | `basic-finner-drev9703-tables` | (default) | 10.00 | 4, 1.00, 1.00 | 2.97 | 7.35 | none |
 | `bluescout-tn-d1958` | a | 21.43 | - | 4.58 | 4.58 | none |
 | `bluescout-tn-d1958` | b | 21.43 | - | 11.16 | 11.16 | none |
@@ -176,6 +240,7 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `hart-rm-l52e06-finned-body` | finned | 11.01 | 4, 1.68, 1.40 | 3.02 | 8.69 | none |
 | `jenke1976-basic-finner` | (default) | 10.00 | 4, 0.94, 1.00 | 2.97 | 7.29 | none |
 | `jenke1976-modified-finner` | (default) | 10.00 | 4, 1.33, 0.50 | 2.45 | 6.03 | none |
+| `navord-4516-basic-finner-static` | (default) | 10.00 | 4, 1.00, 1.00 | 2.97 | 7.35 | none |
 | `nose-cones-sims` | cone_10 | 2.84 | - | 1.89 | 1.89 | none |
 | `nose-cones-sims` | cone_12p5 | 2.26 | - | 1.50 | 1.50 | none |
 | `nose-cones-sims` | cone_15 | 1.87 | - | 1.24 | 1.24 | none |
@@ -203,6 +268,8 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_delta | 9.00 | 2, 4.20, 1.13 | 2.68 | 6.52 | none |
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_rect | 9.00 | 2, 2.10, 1.13 | 2.68 | 7.09 | none |
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_x2 | 9.00 | 2, 2.13, 1.68 | 2.68 | 7.33 | none |
+| `rm10-naca-e50d28` | body_alone | 12.21 | - | -8.44 | -8.44 | none |
+| `rm10-naca-e50d28` | four_fins | 12.21 | 4, 1.46, 1.09 | -8.44 | 10.54 | none |
 | `rm10-naca-l52j23a` | (default) | 12.21 | 4, 1.46, 1.08 | -7.93 | 10.66 | none |
 | `rm10-naca-tn3320` | (default) | 12.21 | 4, 1.46, 1.09 | -8.44 | 10.67 | none |
 | `sounding-stage-d3182` | model_a | 10.98 | 4, 1.53, 0.83 | 3.82 | 8.47 | none |
@@ -219,6 +286,14 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `stoney-l53k17-nose-shapes` | pow_1_2 | 12.00 | 3, 1.20, 1.20 | -3.67 | 7.77 | none |
 | `stoney-l53k17-nose-shapes` | pow_3_4 | 12.00 | 3, 1.20, 1.20 | -3.29 | 7.85 | none |
 | `stoney-l53k17-nose-shapes` | von_karman | 12.00 | 3, 1.20, 1.20 | -3.67 | 7.77 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg106 | 12.50 | 3, 1.20, 1.24 | -30.43 | 9.08 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg107 | 12.50 | 3, 1.20, 1.08 | -24.36 | 9.00 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg108 | 12.50 | 3, 1.20, 1.21 | -28.39 | 9.13 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg109 | 12.50 | 3, 1.20, 1.16 | -26.37 | 9.21 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg74 | 8.91 | 3, 1.20, 1.19 | -21.75 | 6.36 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg75 | 8.91 | 3, 1.20, 1.05 | -17.38 | 6.63 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg76 | 8.91 | 3, 1.20, 1.16 | -20.26 | 6.43 | none |
+| `stoney-r100-cfg74-77-106-109` | cfg77 | 8.91 | 3, 1.20, 1.10 | -18.81 | 6.38 | none |
 | `store-rm-sl56a30` | basic_store | 7.73 | 4, 0.92, 0.49 | -523.72 | 3.03 | none |
 | `store-rm-sl56a30` | body_alone | 7.39 | - | -89.12 | -89.12 | none |
 | `store-rm-sl56a30` | larger_fins | 7.73 | 4, 0.92, 0.63 | -523.72 | 3.84 | none |
@@ -266,24 +341,25 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 |---|---|---|---|---|---|---|---|---|---|
 | CNa (/rad) | subsonic (< 0.8) | 43 | 0.993 | 3.030 | -0.831 | 16.2 | 12 % | 40 % | 5.633 |
 | CNa (/rad) | transonic (0.8-1.2) | 80 | 0.916 | 3.768 | -0.478 | 13.5 | 34 % | 64 % | 4.775 |
-| CNa (/rad) | supersonic (1.2-2.5) | 48 | 0.719 | 1.652 | +0.380 | 8.5 | 58 % | 83 % | 1.532 |
-| CNa (/rad) | high (2.5-5) | 24 | 0.511 | 1.240 | -0.139 | 7.8 | 67 % | 79 % | 1.780 |
-| **CNa** | all | 195 | 0.835 | 3.768 | -0.303 | 12.2 | 39 % | 65 % | 4.162 |
+| CNa (/rad) | supersonic (1.2-2.5) | 83 | 0.575 | 1.652 | +0.227 | 7.8 | 48 % | 72 % | 3.071 |
+| CNa (/rad) | high (2.5-5) | 47 | 0.387 | 1.424 | -0.111 | 5.6 | 55 % | 72 % | 2.108 |
+| **CNa** | all | 253 | 0.719 | 3.768 | -0.238 | 10.6 | 39 % | 64 % | 4.065 |
 | Xcp_cal (cal) | subsonic (< 0.8) | 48 | 0.800 | 2.749 | -0.677 | 8.2 | 15 % | 42 % | 12.0 |
 | Xcp_cal (cal) | transonic (0.8-1.2) | 86 | 0.973 | 4.289 | -0.702 | 9.3 | 28 % | 41 % | 15.3 |
-| Xcp_cal (cal) | supersonic (1.2-2.5) | 57 | 0.313 | 1.544 | -0.201 | 3.4 | 32 % | 60 % | 3.446 |
-| Xcp_cal (cal) | high (2.5-5) | 19 | 0.581 | 1.571 | -0.534 | 6.1 | 0 % | 11 % | 5.635 |
-| **Xcp_cal** | all | 210 | 0.719 | 4.289 | -0.545 | 7.2 | 23 % | 43 % | 11.6 |
-| CD0 | subsonic (< 0.8) | 16 | 0.025 | 0.207 | -0.012 | 7.4 | 38 % | 69 % | 10.3 |
-| CD0 | transonic (0.8-1.2) | 154 | 0.035 | 0.235 | +0.022 | 12.9 | 19 % | 38 % | 7.928 |
-| CD0 | supersonic (1.2-2.5) | 37 | 0.052 | 0.111 | +0.023 | 13.3 | 11 % | 22 % | 4.855 |
-| CD0 | high (2.5-5) | 2 | 0.069 | 0.070 | -0.069 | 17.6 | 0 % | 0 % | 8.828 |
-| **CD0** | all | 209 | 0.038 | 0.235 | +0.019 | 12.6 | 19 % | 37 % | 7.708 |
+| Xcp_cal (cal) | supersonic (1.2-2.5) | 92 | 0.433 | 2.655 | -0.337 | 11.0 | 24 % | 49 % | 3.931 |
+| Xcp_cal (cal) | high (2.5-5) | 43 | 0.339 | 1.571 | -0.188 | 4.5 | 14 % | 26 % | 4.220 |
+| **Xcp_cal** | all | 269 | 0.656 | 4.289 | -0.491 | 8.9 | 22 % | 41 % | 10.4 |
+| CD0 | subsonic (< 0.8) | 17 | 0.027 | 0.207 | -0.014 | 7.7 | 35 % | 65 % | 10.1 |
+| CD0 | transonic (0.8-1.2) | 274 | 0.036 | 0.235 | +0.021 | 16.6 | 22 % | 42 % | 6.288 |
+| CD0 | supersonic (1.2-2.5) | 123 | 0.030 | 0.111 | -0.001 | 8.8 | 35 % | 50 % | 3.414 |
+| CD0 | high (2.5-5) | 25 | 0.030 | 0.080 | -0.029 | 10.2 | 24 % | 36 % | 10.1 |
+| CD0 | hypersonic (>= 5) | 9 | 0.015 | 0.032 | -0.012 | 10.1 | 56 % | 100 % | 1.169 |
+| **CD0** | all | 448 | 0.033 | 0.235 | +0.010 | 13.6 | 27 % | 46 % | 6.077 |
 | CA_nobase | subsonic (< 0.8) | 39 | 0.033 | 0.116 | -0.001 | 25.4 | 3 % | 18 % | 6.635 |
 | CA_nobase | transonic (0.8-1.2) | 91 | 0.061 | 0.320 | -0.019 | 29.0 | 5 % | 18 % | 10.1 |
-| CA_nobase | supersonic (1.2-2.5) | 19 | 0.073 | 0.174 | -0.032 | 22.3 | 0 % | 21 % | 13.7 |
-| CA_nobase | high (2.5-5) | 2 | 0.021 | 0.026 | -0.021 | 8.5 | 0 % | 50 % | 1.782 |
-| **CA_nobase** | all | 151 | 0.055 | 0.320 | -0.016 | 27.0 | 4 % | 19 % | 9.853 |
+| CA_nobase | supersonic (1.2-2.5) | 26 | 0.058 | 0.174 | -0.026 | 18.0 | 4 % | 27 % | 12.0 |
+| CA_nobase | high (2.5-5) | 23 | 0.022 | 0.058 | -0.020 | 8.4 | 26 % | 43 % | 5.449 |
+| **CA_nobase** | all | 179 | 0.049 | 0.320 | -0.016 | 24.0 | 7 % | 22 % | 9.312 |
 | CD_nose | transonic (0.8-1.2) | 27 | 0.002 | 0.005 | +0.001 | 2.9 | 100 % | 100 % | 0.113 |
 | CD_nose | supersonic (1.2-2.5) | 63 | 0.002 | 0.008 | -0.000 | 1.9 | 79 % | 98 % | 0.767 |
 | CD_nose | high (2.5-5) | 62 | 0.000 | 0.009 | -0.000 | 0.5 | 95 % | 98 % | 0.451 |
@@ -306,6 +382,10 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 
 | configuration | split | quantity | n | mean \|e\| | worst \|e\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |
 |---|---|---|---|---|---|---|---|---|---|---|
+| `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.031 | 0.080 | -0.029 | 9.7 | 27 % | 44 % | 3.537 |
+| `aedc-tr-75-125-grm-tests-3-4` | training | CNa | 28 | 0.252 | 1.235 | +0.116 | 3.2 | 43 % | 64 % | 3.689 |
+| `aedc-tr-75-125-grm-tests-3-4` | training | Xcp_cal | 28 | 0.140 | 0.634 | +0.140 | 3.6 | 21 % | 32 % | 2.839 |
+| `aedc-tr-75-125-grm-tests-3-4` | training | CA_nobase | 28 | 0.021 | 0.058 | -0.017 | 7.9 | 25 % | 43 % | 5.550 |
 | `agardb-dstg-twt` | training | CNa | 3 | 0.522 | 0.689 | +0.522 | 2.2 | 100 % | 100 % | 0.737 |
 | `agardb-dstg-twt` | training | Xcp_cal | 3 | 0.166 | 0.241 | -0.166 | 3.0 | 33 % | 33 % | 1.955 |
 | `agardb-dstg-twt` | training | CD0 | 12 | 0.107 | 0.235 | +0.107 | 53.5 | 17 % | 17 % | 26.5 |
@@ -339,6 +419,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `basic-finner` | training | CNa | 32 | 0.982 | 2.845 | -0.282 | 6.1 | 41 % | 81 % | 1.494 |
 | `basic-finner` | training | Xcp_cal | 32 | 0.224 | 0.621 | -0.040 | 2.9 | 50 % | 53 % | 2.318 |
 | `basic-finner` | training | CD0 | 7 | 0.103 | 0.207 | -0.103 | 19.6 | 0 % | 0 % | 17.2 |
+| `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.048 | 0.054 | -0.048 | 16.4 | 0 % | 0 % | 32.9 |
 | `basic-finner-drev9703-tables` | training | CNa | 17 | 0.663 | 1.460 | -0.374 | 6.8 | 47 % | 71 % | 2.117 |
 | `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.311 | 0.516 | -0.264 | 4.3 | 24 % | 41 % | 2.752 |
 | `basic-finner-drev9703-tables` | training | Cmq | 15 | 83.7 | 189 | +8.107 | 26.5 | 13 % | 20 % | 3.690 |
@@ -359,11 +440,15 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `jenke1976-modified-finner` | training | CNa | 9 | 0.895 | 1.564 | +0.683 | 11.5 | 56 % | 100 % | 1.258 |
 | `jenke1976-modified-finner` | training | Xcp_cal | 18 | 0.233 | 0.510 | -0.060 | 3.7 | 39 % | 78 % | 1.591 |
 | `jenke1976-modified-finner` | training | Clp | 11 | 1.101 | 1.683 | -1.027 | 32.1 | 0 % | 18 % | 4.448 |
+| `navord-4516-basic-finner-static` | training | CNa | 6 | 0.694 | 1.424 | -0.694 | 6.7 | 0 % | 17 % | 3.938 |
+| `navord-4516-basic-finner-static` | training | Xcp_cal | 7 | 0.275 | 0.439 | -0.275 | 3.7 | 14 % | 71 % | 1.926 |
 | `nose-cones-sims` | training | CD_nose | 138 | 0.000 | 0.000 | +0.000 | 0.0 | 100 % | 100 % | 0.146 |
 | `nose-ogive-syvertson-dennis` | holdout | CD_nose | 6 | 0.002 | 0.007 | -0.001 | 4.4 | 67 % | 83 % | 1.084 |
 | `nose-stoney-r100` | training | CD_nose | 72 | 0.002 | 0.009 | -0.000 | 3.1 | 78 % | 97 % | 0.811 |
 | `ogive-cyl-f9-f12-naca-l52d15a` | holdout | CNa | 37 | 1.100 | 2.772 | +0.742 | 16.8 | 27 % | 38 % | 3.438 |
 | `ogive-cyl-f9-f12-naca-l52d15a` | holdout | Xcp_cal | 42 | 0.396 | 0.902 | +0.035 | 9.2 | 19 % | 26 % | 4.091 |
+| `rm10-naca-e50d28` | training | CNa | 24 | 0.328 | 0.838 | -0.014 | 7.6 | 42 % | 67 % | 3.701 |
+| `rm10-naca-e50d28` | training | Xcp_cal | 24 | 0.822 | 2.655 | -0.814 | 32.1 | 12 % | 25 % | 5.224 |
 | `rm10-naca-l52j23a` | training | CNa | 1 | 0.001 | 0.001 | -0.001 | 0.0 | 100 % | 100 % | 0.004 |
 | `rm10-naca-l52j23a` | training | Xcp_cal | 8 | 0.179 | 0.415 | -0.047 | 1.7 | 38 % | 75 % | 1.948 |
 | `rm10-naca-l52j23a` | training | CD0 | 2 | 0.038 | 0.039 | +0.038 | 16.4 | 0 % | 0 % | 6.268 |
@@ -373,6 +458,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `sounding-stage-d3182` | holdout | Xcp_cal | 19 | 0.314 | 0.563 | -0.314 | 3.8 | 0 % | 5 % | 3.251 |
 | `stoney-l53i01-fineness` | training | CD0 | 28 | 0.020 | 0.047 | +0.020 | 6.6 | 25 % | 43 % | 2.646 |
 | `stoney-l53k17-nose-shapes` | training | CD0 | 70 | 0.023 | 0.074 | -0.010 | 9.6 | 23 % | 37 % | 3.108 |
+| `stoney-r100-cfg74-77-106-109` | training | CD0 | 192 | 0.028 | 0.117 | +0.010 | 15.6 | 35 % | 55 % | 2.702 |
 | `store-rm-sl56a30` | training | CNa | 24 | 0.363 | 1.260 | +0.073 | 12.7 | 8 % | 50 % | 4.153 |
 | `store-rm-sl56a30` | training | Xcp_cal | 24 | 0.447 | 1.247 | +0.036 | 11.6 | 29 % | 50 % | 2.856 |
 | `store-rm-sl56a30` | training | CA_nobase | 20 | 0.038 | 0.090 | +0.034 | 49.8 | 0 % | 10 % | 5.880 |
@@ -412,6 +498,8 @@ Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` 
 | Cancer Descending (Corky Borgman), LDRS 26, Jean Dry Lake | training | AeroTech M1297 | 6188 | barometric altimeters: Transolve 6400 ft and Olsen 5975 ft, averaged | 6090 | 6695 | -1.6 % | 0.57 | subsonic | 6328 | - |
 | Don't Debate This, N5800 minimum-diameter rocket (Mike Pasaretti), Black Rock | training | Cesaroni N5800 | 56573 | barometric altimeters: Featherweight 56504 ft and PerfectFlite 56641 ft, averaged | 58271 | 62583 | +3.0 % | 3.11 | high | 62308 | - |
 | Gibb, LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3913 | barometric altimeter | 4133 | 4543 | +5.6 % | 0.55 | subsonic | 4310 | high |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10896 | 10896 | +2.1 % | 1.06 | transonic | - | medium |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | Cesaroni J530 | 9059 | GPS (Featherweight GPS tracker, altitude above the pad) | 10492 | 10492 | +15.8 % | 1.04 | transonic | - | medium |
 | Ion Drive (Steve Sawyer), LDRS 26, Jean Dry Lake | training | AeroTech K550 | 8027 | barometric altimeters: AltAcc2 8302 ft and Perfect Flight 7752 ft, averaged | 7121 | 7827 | -11.3 % | 0.79 | subsonic | 8642 | - |
 | Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10355 | 11125 | -2.2 % | 0.89 | transonic | 10376 | - |
 | Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10387 | 11415 | +17.8 % | 1.13 | transonic | 9288 | high |
@@ -443,15 +531,19 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | holdout | high | 2 | 12.0 | +12.0 | 13.2 |
 | holdout | **all** | 22 | 8.5 | +4.1 | 26.2 |
 | training | subsonic | 3 | 5.2 | -3.4 | 11.3 |
-| training | transonic | 1 | 2.2 | -2.2 | 2.2 |
+| training | transonic | 3 | 6.7 | +5.3 | 15.8 |
 | training | supersonic | 1 | 10.2 | +10.2 | 10.2 |
 | training | high | 1 | 3.0 | +3.0 | 3.0 |
-| training | **all** | 6 | 5.2 | +0.1 | 11.3 |
+| training | **all** | 8 | 6.1 | +2.4 | 15.8 |
 
 Other logged values:
 
 | rocket | quantity | measured | Bowshock | error |
 |---|---|---|---|---|
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max velocity ft/s | 1187.00 | 1185.70 | -0.1 % |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max Mach  | 1.06 | 1.06 | -0.2 % |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max velocity ft/s | 1136.00 | 1170.33 | +3.0 % |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max Mach  | 1.01 | 1.04 | +3.1 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1045.12 | +16.5 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.91 | +16.9 % |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1039.09 | -5.1 % |
@@ -483,24 +575,24 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
-| CD0 | M < 0.6 | 0.180 | loco | 82 / 88 (n 16) | 93 / 100 (n 33) |
-| CD0 | 0.6-0.9 | 0.155 | loco | 63 / 86 (n 125) | 86 / 92 (n 50) |
-| CD0 | 0.9-1.3 | 0.266 | loco | 66 / 81 (n 197) | 96 / 99 (n 126) |
-| CD0 | 1.3-2.5 | 0.167 | loco | 53 / 100 (n 18) | 99 / 100 (n 110) |
-| CD0 | 2.5-4 | 0.120 | prior | - | 99 / 100 (n 56) |
-| CD0 | > 4 | 0.200 | prior | - | - |
-| CNa | M < 0.6 | 0.080 | prior | 79 / 88 (n 14) | 95 / 99 (n 36) |
-| CNa | 0.6-0.9 | 0.117 | loco | 84 / 90 (n 66) | 94 / 98 (n 28) |
-| CNa | 0.9-1.3 | 0.083 | loco | 73 / 85 (n 57) | 94 / 99 (n 36) |
-| CNa | 1.3-2.5 | 0.045 | loco | 82 / 99 (n 35) | 56 / 85 (n 62) |
-| CNa | 2.5-4 | 0.050 | loco | 94 / 100 (n 18) | 62 / 96 (n 91) |
-| CNa | > 4 | 0.150 | prior | 100 / 100 (n 5) | - |
-| Xcp (cal) | M < 0.6 | 0.586 | loco | 93 / 93 (n 18) | 68 / 90 (n 47) |
-| Xcp (cal) | 0.6-0.9 | 0.554 | loco | 90 / 94 (n 70) | 63 / 99 (n 28) |
-| Xcp (cal) | 0.9-1.3 | 0.827 | loco | 85 / 88 (n 61) | 90 / 96 (n 36) |
-| Xcp (cal) | 1.3-2.5 | 0.463 | loco | 83 / 92 (n 44) | 82 / 98 (n 62) |
-| Xcp (cal) | 2.5-4 | 0.679 | loco | 50 / 75 (n 14) | 89 / 98 (n 95) |
-| Xcp (cal) | > 4 | 0.600 | prior | - | - |
+| CD0 | M < 0.6 | 0.183 | loco | 84 / 89 (n 17) | - |
+| CD0 | 0.6-0.9 | 0.161 | loco | 65 / 89 (n 142) | - |
+| CD0 | 0.9-1.3 | 0.252 | loco | 71 / 83 (n 351) | - |
+| CD0 | 1.3-2.5 | 0.150 | loco | 61 / 100 (n 61) | - |
+| CD0 | 2.5-4 | 0.120 | prior | 61 / 100 (n 30) | - |
+| CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
+| CNa | M < 0.6 | 0.082 | prior | 81 / 88 (n 14) | - |
+| CNa | 0.6-0.9 | 0.123 | loco | 84 / 90 (n 66) | - |
+| CNa | 0.9-1.3 | 0.082 | loco | 76 / 87 (n 63) | - |
+| CNa | 1.3-2.5 | 0.040 | loco | 77 / 95 (n 64) | - |
+| CNa | 2.5-4 | 0.046 | loco | 80 / 92 (n 34) | - |
+| CNa | > 4 | 0.154 | prior | 100 / 100 (n 12) | - |
+| Xcp (cal) | M < 0.6 | 0.593 | loco | 93 / 93 (n 18) | - |
+| Xcp (cal) | 0.6-0.9 | 0.556 | loco | 90 / 94 (n 70) | - |
+| Xcp (cal) | 0.9-1.3 | 0.801 | loco | 85 / 89 (n 67) | - |
+| Xcp (cal) | 1.3-2.5 | 0.476 | loco | 84 / 91 (n 73) | - |
+| Xcp (cal) | 2.5-4 | 0.596 | loco | 67 / 83 (n 31) | - |
+| Xcp (cal) | > 4 | 0.600 | prior | 75 / 100 (n 10) | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee.
 
@@ -520,8 +612,8 @@ crates/bowshock-sim/tests/data/validation/
   <configuration>/
     geometry.toml   the vehicle(s) and the split
     data.csv        quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
-    source.md       source, reading procedure, uncertainty, gaps, "**Split:** training|holdout"
-  flights.toml      the training flights (the fixtures themselves live in crates/bowshock/assets/validation/flights/)
+    source.md       source, reading procedure, uncertainty, gaps, "**Split:** training|holdout|sealed"
+  flights.toml      the training and sealed flights (the fixtures themselves live in crates/bowshock/assets/validation/flights/)
   baseline.json     the numbers the regression test holds the model to (written by `--write-baseline`)
 ```
 
@@ -536,7 +628,7 @@ configuration needs it so far):
 
 ```toml
 name = "..."                    # the folder name
-split = "training"              # or "holdout"; must agree with source.md
+split = "training"              # or "holdout" or "sealed" (see "The sealed split"); must agree with source.md
 units = "in"                    # m | cm | mm | in | cal (cal needs caliber_m = <metres per calibre>)
 reference_diameter = 2.25       # in `units`; default: the largest body diameter
 cg_cal = 6.0                    # moment point for Cmq rows, calibres from the nose tip (also settable per variant)
@@ -548,6 +640,7 @@ shape = "tangent_ogive"         # nose: conical | tangent_ogive | von_karman | e
 length = 10.6                   # or fineness = 3 (x the aft diameter) or half_angle_deg = 10 (a cone)
 diameter = 2.25                 # aft diameter; fore_diameter defaults to 0 for a nose, else the previous aft diameter
 tip_radius = 0.0                # optional spherical nose tip
+bore_diameter = 3.73            # optional, tube or transition ending the body: an open (hollow) aft end whose rim is this inner diameter (base drag only)
 
 [[fins]]                        # trapezoidal or elliptical fin set
 count = 4

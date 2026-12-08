@@ -1,0 +1,59 @@
+{
+ "id": "hmc-e190-j510w",
+ "name": "HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake",
+ "nose": {
+  "shape": "von-karman",
+  "length": 9.5,
+  "diameter": 1.6024,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 57.81,
+   "fore_diameter": 1.6024,
+   "aft_diameter": 1.6024
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 7.938,
+  "span": 1.858,
+  "sweep": 5.0775,
+  "tip_chord": 1.95,
+  "thickness": 0.062,
+  "section": "square",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.562
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 4.7653,
+ "cg_in": 45.4,
+ "motor": {
+  "designation": "J510",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2826,
+  "temperature_f": 97,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 5
+ },
+ "measured": {
+  "apogee_ft": 13092,
+  "data": "barometric altimeter (Featherweight Raven, baro altitude above the pad)",
+  "max_velocity_ft_s": 1306,
+  "max_mach": 1.14,
+  "peak_mach_method": "Raven accelerometer-integrated velocity, Mach from the HMC table's ground temperature with a 6.5 K/km lapse at the height of the maximum (integrated velocity); measured speed, computed Mach"
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "notes": "airframe from the course's OpenRocket file (1.602 in fibreglass, 9.5 in Haack/Von Karman nose, three 0.062 in square-section fins; the file's two small 'thermistor mount' fins (3 mm thick, 1.5 x 0.8 in) and the motor retainer are not modelled; no rail button in the file, so none here); dry mass 1081.5 g and CG 35 in from the nose tip are the course table's measured values 'mass (no motor)', the launch weight is that plus the catalogue motor's total mass (the table does not say whether a reloadable motor's case is inside the 1081.5 g: up to about 0.2 kg, 5 % of the launch mass, of uncertainty); site: Lucerne Dry Lake, pad 2826 ft MSL (first GPS sample of the 9 Sep 2017 AIM XTRA log, 861.5 m; the other days' GPS logs give 2836-2867 ft), temperature and wind are the HMC table's, rail length is not recorded (10 ft assumed); all six flights of this airframe are one rocket and sit on the same side of the split; cross-check: the on-board GPS maximum is 14528 ft AGL, +11 % from the Raven baro (the XTRA/BASE GPS time axes of these logs are offset from the Raven's and the GPS maxima fall 10-30 s after the baro apogee, so the GPS value is a weak check only); peak Mach 1.14 from the Raven accelerometer integral (1306 ft/s); the Raven's baro altitude is not usable through the transonic boost (it dips below zero) and only its apogee value is taken; motor: catalogue AeroTech J510 (J510W, 1164 N s, 2.50 s, total mass 1.080 kg)",
+ "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html (mirrored by DOFPro, https://dofprobucket2.s3.us-east-2.amazonaws.com/); OpenRocket file ClassGoDevil38WAvionics.ork of that course (OpenRocket 22.02) read for the dimensions, not redistributed (no licence stated: facts only); Raven .csv logs E190_<date>_<motor>_Raven.csv of the same page"
+}

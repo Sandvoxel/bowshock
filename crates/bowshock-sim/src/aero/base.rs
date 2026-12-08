@@ -22,6 +22,14 @@
 //! Own choices: the base drag at Mach 1 that closes Barrowman's bridge is the table's 0.210 (Love's own Mach 1 value is 0.186; the table
 //! keeps the curve continuous across Mach 1), and a base drag above the table's value is capped at it (a body so short that it has no boundary layer
 //! to speak of has the 'mean' base pressure, Moore & Hymer's table is for lengths over 6 calibres).
+//!
+//! Open aft end (a hollow skirt or tube, [`crate::vehicle::BodySegment::aft_bore_radius`]): the base is the rim, an annulus, around a hollow whose floor
+//! lies inside the body. The suction on the rim is the body's base suction (the boundary layer that arrives sets it, so `C_fB` is still on the whole
+//! section); the floor of the hollow sees [`HOLLOW_SUCTION`] of it, the ratio of the centre-base to the rim-base pressure coefficient that Hart measured
+//! in flight on a body with a 3 in hollow in a 5 in base (NACA RM L52E06, Figs. 6 and 7, power off, Mach 0.7 to 1.3: 0.70 to 0.85, mean 0.78 for the finless
+//! body A and 0.84 for the tail-nut body C; 0.8 taken). With `K = 0.8` the base drag of a body whose hollow fills 36 % of the base (Hart's) is 0.93 of
+//! the closed base's. The inside of the skirt is not wetted (the air in the hollow is dead air: **own simplification**) and the Euler/CFD solution
+//! sees a closed base.
 
 /// Moore & Hymer (2001) Table 3: `-Cp_B` of a cylindrical base, zero incidence, as `(Mach, -Cp_B)`.
 const MEAN_BASE_PRESSURE: [(f64, f64); 18] = [
@@ -67,15 +75,21 @@ pub(super) fn base_drag_on_base_area(mach: f64, c_fb: f64) -> f64 {
     (0.029 / (c_fb * (k - mach * mach)).sqrt()).min(table)
 }
 
+/// Suction on the floor of the hollow of an open aft end as a fraction of the rim's (Hart, NACA RM L52E06; see the module documentation).
+pub(super) const HOLLOW_SUCTION: f64 = 0.8;
+
 /// Base drag on `A_ref` of a body base of area `base_area` whose body ahead has the friction drag `friction_cd` (on `A_ref`),
-/// behind a section of area `ahead_area` (the base's own area for a cylindrical base; larger for a boat-tail).
-pub(super) fn body_base_drag(mach: f64, friction_cd: f64, base_area: f64, ahead_area: f64, a_ref: f64) -> f64 {
+/// behind a section of area `ahead_area` (the base's own area for a cylindrical base; larger for a boat-tail). `bore_area` (0 for a
+/// closed base, else the part of `base_area` that is the floor of a hollow) sees [`HOLLOW_SUCTION`] of the rim's suction; the base
+/// pressure itself is that of the whole base (`C_fB` on `base_area`).
+pub(super) fn body_base_drag(mach: f64, friction_cd: f64, base_area: f64, bore_area: f64, ahead_area: f64, a_ref: f64) -> f64 {
     if base_area <= 0.0 {
         return 0.0;
     }
     let c_fb = friction_cd * a_ref / base_area;
     let boat_tail = if mach >= 1.0 { (base_area / ahead_area.max(base_area)).sqrt() } else { 1.0 };
-    base_drag_on_base_area(mach, c_fb) * boat_tail * base_area / a_ref
+    let pulled = base_area - (1.0 - HOLLOW_SUCTION) * bore_area.clamp(0.0, base_area);
+    base_drag_on_base_area(mach, c_fb) * boat_tail * pulled / a_ref
 }
 
 #[cfg(test)]
@@ -111,12 +125,24 @@ mod tests {
     fn boat_tailed_base_follows_the_cube_of_the_diameter_ratio() {
         // Hoerner eq. 35: D/(q A_r) = 0.029 (d_B/d)^3 / sqrt(C_Df) with C_Df the friction drag on A_r, here at Mach 0.
         let (a_ref, cdf, ratio): (f64, f64, f64) = (1.0, 0.4, 0.8);
-        let got = body_base_drag(0.0, cdf, ratio * ratio * a_ref, a_ref, a_ref);
+        let got = body_base_drag(0.0, cdf, ratio * ratio * a_ref, 0.0, a_ref, a_ref);
         let want = 0.029 * ratio.powi(3) / cdf.sqrt();
         assert!((got / want - 1.0).abs() < 0.03, "{got} vs {want}");
         // supersonic: the mean curve on the base area times one more power of the diameter ratio (Moore & Hymer)
-        let sup = body_base_drag(2.0, cdf, ratio * ratio * a_ref, a_ref, a_ref);
+        let sup = body_base_drag(2.0, cdf, ratio * ratio * a_ref, 0.0, a_ref, a_ref);
         assert!((sup - 0.145 * ratio.powi(3)).abs() < 1e-12);
-        assert_eq!(body_base_drag(2.0, cdf, 0.0, a_ref, a_ref), 0.0);
+        assert_eq!(body_base_drag(2.0, cdf, 0.0, 0.0, a_ref, a_ref), 0.0);
+    }
+
+    #[test]
+    fn a_hollow_takes_hollow_suction_of_the_rim_suction_and_leaves_the_rest() {
+        let (a_ref, cdf) = (1.0, 0.4);
+        let closed = body_base_drag(0.5, cdf, a_ref, 0.0, a_ref, a_ref);
+        // Hart's hollow: 3 in in 5 in is 36 % of the base area
+        let hart = body_base_drag(0.5, cdf, a_ref, 0.36 * a_ref, a_ref, a_ref);
+        assert!((hart / closed - (0.64 + 0.36 * HOLLOW_SUCTION)).abs() < 1e-12);
+        // a hollow filling the whole base: the whole base at the hollow's fraction; a bore larger than the base is the base
+        assert!((body_base_drag(0.5, cdf, a_ref, a_ref, a_ref, a_ref) / closed - HOLLOW_SUCTION).abs() < 1e-12);
+        assert_eq!(body_base_drag(0.5, cdf, a_ref, 7.0 * a_ref, a_ref, a_ref), body_base_drag(0.5, cdf, a_ref, a_ref, a_ref, a_ref));
     }
 }

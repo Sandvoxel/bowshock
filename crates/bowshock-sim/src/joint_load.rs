@@ -473,6 +473,7 @@ mod tests {
             kind,
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         };
         let vehicle = Vehicle {
             reference_diameter: 0.1,

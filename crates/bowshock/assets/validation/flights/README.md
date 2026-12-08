@@ -153,3 +153,57 @@ These are the owner's own flights; which design flew is not recorded, so no fixt
   fixture's `source`, as for the first six; the files themselves, the page and RASAero II's code, constants and `rasp.eng` are not redistributed (`pending/` does not copy `rasp.eng`; `motors/amw-k1075gg.eng` comes from ThrustCurve.org's
   public data, through the bundled catalogue, with the credit and terms of `bowshock-motors`). The designs and flights belong to their builders (Ray Kinsel, Dave Rose, David Cooper, Brad McGarvey, the USAF TPS and Cal Poly Pomona student teams, ...).
 * `ork/`: see `ork/README.md` (MIT-licensed public repositories, each file's licence recorded there).
+* Third batch: the EPFL data repository (<https://github.com/M0WW0M/European-FlightData>) is GPL-3.0 and the Harvey Mudd College course pages and the DOFPro mirror state no licence. Nothing of either is copied: no `.ork`, `.CDX1`, log or image is in this repository, only the numbers (dimensions, masses, site conditions, apogees and speeds, which are facts) transcribed into our own JSON, each with its source URL. The designs and flights belong to the EPFL Rocket Team and to the Harvey Mudd students and Prof. Spjut. If either owner objects, delete the `wildhorn-euroc22` or `hmc-*` fixtures and their ids in `flights.toml`.
+
+## Third batch: flights with logs from outside the RASAero examples (Mach 0.8-1.6)
+
+Nine more single-stage flights whose design is public and whose apogee comes from a logged flight computer; sources, licences and every deviation are in each fixture's `source` and `notes`. Altitudes
+are feet above the pad. Peak Mach here **is measured** (the flight computer's own speed channel; the Mach number is computed from it with the ground temperature and a 6.5 K/km lapse), so `measured.max_velocity_ft_s` and
+`measured.max_mach` are filled for all nine (the scorecard compares them). Both airframes below are scored on a barometric apogee where the instrument is barometric (the harness converts the model's geometric apogee to what the
+altimeter reads; the data string says so), on GPS where a good GPS log exists (`hmc-adventurer-*`).
+
+| id | motor (catalogue) | peak Mach (measured) | instrument | apogee (ft AGL) | confidence | split |
+|---|---|---|---|---|---|---|
+| `wildhorn-euroc22` | Cesaroni N1560 | 1.61 (AltiMAX speed channel; team states 1.6, its own sim 1.47) | barometric (AltiMAX) | 31,323 | medium | sealed |
+| `hmc-e190-j510w` | AeroTech J510W | 1.14 | barometric (Raven) | 13,092 | medium | sealed |
+| `hmc-e190-j825r` | AeroTech J825R | 1.08 | barometric (Raven) | 10,740 | medium | sealed |
+| `hmc-e190-j570w` | AeroTech J570W | 1.00 | barometric (Raven) | 10,418 | medium | sealed |
+| `hmc-e190-j354` | Cesaroni J354 | 0.90 | barometric (Raven) | 9,838 | medium | sealed |
+| `hmc-e190-j500g` | AeroTech J500G | 0.88 | barometric (Raven) | 8,810 | medium | sealed |
+| `hmc-e190-j150` | Cesaroni J150 | 0.79 | barometric (Raven) | 10,626 | medium | sealed |
+| `hmc-adventurer-j510w` | AeroTech J510W | 1.06 | GPS | 10,668 | medium | training |
+| `hmc-adventurer-j530` | Cesaroni J530 | 1.01 | GPS | 9,059 | medium | training |
+
+Sources: EPFL Rocket Team Wildhorn, EuRoC 2022 (<https://github.com/M0WW0M/European-FlightData>, GPL-3.0: only numbers are used); Harvey Mudd College E178 course (R. E. Spjut), <https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html>
+(no licence stated: facts only; the course's OpenRocket files are read for the dimensions and not redistributed). Boattails: Wildhorn (2.72 in, 4.15 to 3.62 in) and the Adventurer (1.5 in tail cone). No flare was found with a log.
+All motors are in the bundled catalogue (no `motors/` file, no `BOWSHOCK_RASP_ENG`).
+
+**What the new fixtures add to the schema** (the older keys are as above; the harnesses ignore what they do not read): `rail_guide: null` (HMC: no button in the design file); `measured.max_velocity_ft_s`, `max_mach`, `peak_mach_method` (read by the scorecard);
+`measured.other_instruments_ft` (the cross-checks); `confidence` (`high`/`medium`/`low`); `rasaero: {table_ft: 0, file_ft: 0, none: ...}` for flights without a RASAero II run (the older CFD harness's struct requires the two numbers; they are placeholders, and
+`table_ft` 0 prints as 0 in the scorecard's RASAero column); Wildhorn's `rasaero.file_ft` is the team's own post-flight RASAero II run. **Two harness needs, not edited here:** the CFD harness `vehicle()` has no `elliptical` nose arm (`wildhorn-euroc22` uses it: see below) and
+`rasaero` should become optional in its `Fixture`.
+
+**Approximations, by fixture** (each is in the `notes` too):
+* `wildhorn-euroc22`: the 20.9 in nose is a power-law 0.5 shape, which the five nose shapes of the harness cannot express; `elliptical` is the one the app's own model-to-sim bridge picks for it (parabolic is as near within 0.01 % of the profile error), so its nose drag is approximate. The file's tiny steps are merged
+  (a 0.0787 in cone, a 55.87 in tube). The `.CDX1` fin is 0.315 in thick with 0.98 in wedges and the `.ork` a 3 mm airfoil; the `.CDX1` is used. The launch conditions (a 1 m rod at 5 degrees, 10 mph wind) are the `.CDX1`'s assumptions; the mass (26.8 kg) is the file's and agrees with the logged boost
+  acceleration to a few percent, the team's pre-event 24 kg does not. The file is "the one closest to the actual apogee" (the repository's note), so it may have been revised after the flight. The telemetry GPS apogee is 3.9 % higher than the AltiMAX.
+* `hmc-e190-*`: all six are one airframe (1.602 in, 67.3 in, Von Karman nose, three 0.062 in square fins). The launch weight is the table's measured 1081.5 g (no motor) plus the catalogue motor's total mass; whether a reloadable motor's case is inside the 1081.5 g is not stated (up to 5 % of the mass). Rail length and wind are the table's or assumed. The on-board GPS maxima (where
+  parseable) disagree with the Raven baro by -4 % to +21 % and fall 10-30 s after the baro apogee (offset time axes), so the baro is the reference and the GPS only a weak check; the table's 65 F for the J150 flight is 13 F above the 52 F of the flight seven minutes earlier.
+* `hmc-adventurer-*`: the file's freeform fin is flown as the trapezoid of the same root, tip chord, area and leading-edge angle; the 1.5 in ogive tail cone is a cone; the HMC page says both flights "weathercocked a fair amount", which a vertical-flight model cannot reproduce.
+
+### Split of the third batch (decided before any of these flights was flown, and without looking at any prediction)
+
+Rule: a rocket is never split across the two sides. Airframes are taken in order of decreasing peak Mach (the logged one) and each goes whole to the side with fewer flights (the six first fixtures and `rabia` count as seven training flights), a tie going to training; `confidence: low` would have forced training (none is low).
+Wildhorn (1.61): sealed 0 against training 7, so sealed. The HMC E190 airframe (1.14, six flights): sealed 1 against 7, so sealed (7). The HMC Adventurer (1.06, two flights): 7 against 7, so training. The ids are in `crates/bowshock-sim/tests/data/validation/flights.toml` (`training`, `sealed`).
+The 11 RASAero-example fixtures and the 7 `ork/` flights of the earlier batches were already flown in normal runs: they stay holdout (they cannot be sealed any more). The sealed set therefore has a supersonic flight with a boattail (Wildhorn) and a transonic airframe with six motors; training gets the transonic boattail airframe.
+
+### Rejected in this round, with the reason
+
+* **Violent Agreement (Adamson, CTI I216; Mach 1.49 from the accelerometer, a 0.4 in boattail, 18,495 ft; RASAero page `comp-flight-ViolentAgreement.htm`)**: the geometry and CG are readable from the page's input screen (Von Karman 9.5 in, 1.6 in x 17 in, boattail 0.4 in to 1.4 in, three biconvex fins 3.7 x 0.8 x 1.53 in, sweep 2.7, 0.07 thick, leading edge at 22.8 in, CG 16.4 in, 2.83 lb) but the launch site altitude and temperature are not stated anywhere. It also carries a measured power-off CD curve to Mach 1.5 (`fc-ViolentAgreement_4.jpg`), a better aerodynamic test than the apogee. Add it when the site is known. Its sustainer sibling (J530, "Mach 2.44") has an impossible published mass.
+* **Adamson's 38 mm J record rocket (Loki J1026CT, Mach 2.66 measured, > 24,700 ft)**: the OpenRocket file and the Blue Raven logs are attachments of a Rocketry Forum thread that need a login; the post text gives only length, nose and masses. Needs someone with a forum login to fetch the `.ork` and CSVs. Earlier flights of the same family had broken or fluttering fins.
+* **thrustMIT Vayuvega (IREC 2025, O5500X-PS, boattail, 29,432 ft barometric, predicted Mach 1.64-1.71)**: the fin station, a 210 mm length gap and the part masses are not in the report; the Mach number is the team's simulation, with no log public.
+* **UND IREC 2025 "FKYWKY" (O5500X-PS, a 28 in boattail, 21,377 ft)**: a RASAero II file exists (Apache-2.0 repository) but the published apogee is 13 % below the file's, no log is public, the instrument is not stated and the file's site altitude is not the competition's; no information on what happened in flight.
+* **Illinois Space Society Intrepid III (IREC 2023, 27,309 ft, Mach about 1.7)**: the file's N2540 does not fit the log's liftoff acceleration (an N2900 does) and the team's air-brake controller may have flown on it. **Stanford Heart of Steel (IREC 2017, 30,411 ft, Mach 1.8 claimed)**: seven runs in one `.CDX1` committed before the flight, none identified as the flown one. **PSAS LV2c (N2000W, 15,699 ft, Mach 1.10) and Launch 14**: roll-control canards with a reported flutter/reversal near Mach 1, and a corrupt speed log with an undecided motor configuration.
+* **EPFL Wildhorn's siblings, USYD Bluewren (N3301, 29,933 ft, Mach about 1.7), RIT OTIS (M6000ST, 8,587 ft), MSU/UTEP/Chula IREC 30k flights**: apogee and motor are public but the fin/nose geometry is only in reports that were not found or not downloadable (Bluewren) or all-rights-reserved ESRA reports that were not fetched.
+* **Texas A&M 2025, kjhambrick LPV2 (H250G, Mach 1.15), Chuck Mund F67**: second-hand or login-gated data, no checked geometry.
+* **EuRoC 2023 CATS data (GPL-3.0), AerospaceNU, Swamp Launch, osu-bsli, NJIT, Duke**: logs only, no design. **CUSF Avior, MIT Zephyrus/Aurora**: scratch-built motors not in the catalogue or the local RASP file. **The RASAero `McGarvey`, `Hubbub`, `LOC2P1-*`, `EZI65Hist-*` `.alx1` files** (local RASP file has their motors): no CG in the file (`CGLoc` 0) or a fin station that does not fit the airframe (Hubbub's fin offset puts the trailing edge 17.75 in ahead of the base).

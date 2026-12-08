@@ -1,0 +1,43 @@
+# NACA RM L50E19a (Morrow & Katz 1950): free-flight zero-lift drag of a 5 in diameter, fineness-11 ogive-cylinder with four tail fins, without wings and with a 6 % thick rectangular wing (aspect ratio 2.7) of diamond or circular-arc section. Inches.
+# Body: the body of NACA RM L52E06 (Hart) configuration E: ogival nose 17.50 in, whose Fig 4 ordinates (printed: r = 0.480 at station 2.0, 1.130 at 5.0, 1.570 at 7.5, 1.955 at 10.0, 2.252 at 12.5, 2.429 at 15.0, 2.500 at 17.5) are the Hart Table I
+#   ordinates (slimmer than a tangent ogive; the tangent ogive is the nearest NoseShape, rms 0.07 in), then the 5.00 in cylinder to station 55.063 (printed; overall fineness 11.01). Wooden cylinder with a motor of 3.25 in diameter inside.
+# Tail fins (Fig 4): four fins at 45 deg to the wing plane, 45 deg swept leading edge, tip chord 1.380, root leading edge at station 46.44, base plane at 55.063, tip radius 9.500, thickness 0.091 (all printed). The root chord (8.38) and the exposed span
+#   (7.00 = 9.50 - 2.50) are those of the same fins of NACA RM L52E06 configuration E (Hart), which this report's drag-research body copies (the drawing, station 46.44, tip chord 1.38, tip radius 9.5 and thickness 0.091 agree); section as in the Hart folder:
+#   flat-sided plate, rounded leading edge, blunt trailing edge (`square`), trailing edge 0.24 in ahead of the base plane.
+# Wing (Fig 4): rectangular, root chord = tip chord = 9.582 (printed), leading edge at station 32.104 (printed), trailing edge at 41.686; two panels, horizontal, exposed span 10.436 each (tip radius 12.936 printed; exposed wing area 200 in^2 = 1.389 ft^2 printed);
+#   6 % thick sections (printed): 0.575 in; `double_wedge` = diamond (maximum thickness at 50 %), `biconvex` = circular arc. The 4 tail fins stand at 45 deg to the wing plane.
+# Not represented: the blunt-trailing-edge (slab) wing flown on a different nose/motor arrangement (not registered), the hollow base of the motor (as in the Hart folder), the wing-body fillets.
+name = "wing-body-rm-l50e19a"
+split = "sealed"
+units = "in"
+reference_diameter = 5.0
+description = "NACA RM L50E19a: 5 in fineness-11 ogive-cylinder with four tail fins, without wing and with 6 % thick rectangular diamond / circular-arc wings, free flight, M 0.7-1.7"
+
+[variant.wingless]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+]
+
+[variant.wing_diamond]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 9.582, tip_chord = 9.582, span = 10.436, sweep = 0.0, thickness = 0.575, section = "double_wedge", station = 32.104, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wing_arc]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 9.582, tip_chord = 9.582, span = 10.436, sweep = 0.0, thickness = 0.575, section = "biconvex", station = 32.104, angles_deg = [90.0, 270.0] },
+]

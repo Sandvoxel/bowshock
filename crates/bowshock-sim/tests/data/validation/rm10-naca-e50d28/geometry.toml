@@ -1,0 +1,36 @@
+# NACA RM E50D28 (Esenwein, Obery & Schueller 1950): half-scale NACA RM-10 research missile, 6 in maximum diameter, 8- by 6-foot supersonic wind tunnel, Mach 1.49-1.98. Lengths in inches (model scale).
+# Body (Fig. 2, printed): parabolic profile b = x (2 - x/45)/15 (b = radius, x from the virtual sharp tip, maximum radius 3.000 at x = 45) cut off at x = 73.25 (base radius 1.818 printed; body
+# fineness 12.2); 1/4 in of the tip is removed in the model (radius 0.033 at the cut: neglected, the sharp virtual tip is the origin, so `Xcp_cal` values are from the virtual tip).
+# The tangent ogive of length 45 and diameter 6 (generating radius 339 in) reproduces the printed parabola to 0.01 in (r = 2.25 at x = 22.5 against 2.25). Aft of the maximum the body closes along the
+# same parabola: four conical frusta through the printed profile at x = 52.5 (radius 2.917), 60 (2.667), 64.5 (2.437: the fin root leading edge) and 73.25 (1.818), the same construction as the
+# full-scale `rm10-naca-tn3320` body at half size. The open base is the sting hole (2.4 in diameter sting, sting/base diameter 0.66): not modelled (the base is a flat disc in Bowshock).
+# Fins (Fig. 2, printed): 4 cruciform, sweepback 60 degrees of the leading edge, taper ratio 1.0, circular-arc section t/c = 0.10 (normal to the leading edge), 1/8 in tip radius, 1/2 in radius at the
+# root. Root leading edge at station 64.5, root trailing edge at the base (73.25): root chord 8.75; tip radius 8.95 from the axis (printed): exposed span 8.95 - 2.437 = 6.514; tip leading edge
+# offset 6.514 tan 60 = 11.28 behind the root leading edge; tip chord 9.07 (printed dimension on the drawing, from the tip leading edge to the tip trailing edge). Thickness: 10 percent
+# normal to the leading edge = 5 percent of the streamwise chord (c_n = c_s cos 60) = 0.4375 at the root (the same as the full-scale TN 3320 fin at half size); biconvex.
+name = "rm10-naca-e50d28"
+split = "training"
+units = "in"
+reference_diameter = 6.0
+description = "NACA RM E50D28 half-scale RM-10 body alone and body plus four 60-degree swept fins, Mach 1.49-1.98, 8x6 ft supersonic tunnel"
+
+[variant.body_alone]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 45.0, diameter = 6.0 },
+  { kind = "transition", length = 7.5, fore_diameter = 6.0, diameter = 5.833 },
+  { kind = "transition", length = 7.5, diameter = 5.333 },
+  { kind = "transition", length = 4.5, diameter = 4.873 },
+  { kind = "transition", length = 8.75, diameter = 3.636 },
+]
+
+[variant.four_fins]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 45.0, diameter = 6.0 },
+  { kind = "transition", length = 7.5, fore_diameter = 6.0, diameter = 5.833 },
+  { kind = "transition", length = 7.5, diameter = 5.333 },
+  { kind = "transition", length = 4.5, diameter = 4.873 },
+  { kind = "transition", length = 8.75, diameter = 3.636 },
+]
+fins = [
+  { count = 4, root_chord = 8.75, tip_chord = 9.07, span = 6.514, sweep = 11.28, thickness = 0.4375, section = "biconvex", le_to_base = 8.75 },
+]

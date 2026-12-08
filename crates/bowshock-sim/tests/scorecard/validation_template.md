@@ -50,7 +50,7 @@ number on the configurations the model was developed against, for comparison; th
   value stays in the `notes` of the row as `u_stated=`. Systematic differences between a source and the model (a cold wall, a sting, a fin section the report does
   not give, tunnel-to-tunnel spread) are NOT in the uncertainty: they show up as bias, which is the point.
 
-## The split: training and holdout
+## The split: training, holdout and sealed
 
 **Rule (fixed before any model tuning on these data).**
 
@@ -74,14 +74,61 @@ number on the configurations the model was developed against, for comparison; th
    restores it is held out.
 6. Flights are their own category (see "Flight validation"): the fixtures the build-up was developed against are training, every other fixture is holdout.
 
-**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
-free-flight body family, the Aerobee 150A drag summary and 30 % of the configurations of NACA Report 1307 as a *sealed* hold-out, evaluated once per model version. None
-of those three has been digitised into the registry yet, so none is in it; when they are, they follow this rule (RM A53D02 and the Report 1307 configurations are category A or B by
-their data, Aerobee 150A is category A) and, in addition, get the flag `sealed = true` in `geometry.toml`, which the plan needs and this scorecard does not: **the holdout of this
-scorecard is not sealed** (it is evaluated on every run, so a model developed against it for long will overfit it, Dwork et al. 2015); it is the quick, repeatable check that must
-not get worse, while the sealed set is for one look per released model version. The plan's "training" and "development" sets are both *training* here (the registry has no
-separate development tier; leave-one-configuration-out over the training configurations is the plan's development protocol and needs only the per-configuration rows of this file).
-Where the plan names a dataset this split also sets, the choices agree: Arcas, Basic Finner and Stoney are training. Not in the registry on purpose: the Estes TR-11 Alpha flights
+### The sealed split
+
+The holdout of this scorecard is evaluated on every run, so a model developed against it for long overfits it (Dwork et al. 2015). The **sealed** split (the
+"sealed hold-out" of `docs/research/aero/lit-codes-and-algo.md`, section 6.3) is the set of configurations and flights that are looked at once.
+
+* **Declared** by `split = "sealed"` in `geometry.toml` (and `**Split:** sealed` in `source.md`) for a configuration, by the id in the `sealed = [...]` list of `flights.toml`
+  for a flight. A flight listed as both `training` and `sealed` is sealed.
+* **Excluded from every normal output:** the headline, the groups, the per-configuration and flight tables, this file, `baseline.json`, `target/scorecard.json`, `--compare`,
+  `--calibrate` and its data hashes (`data/aero-calibration.json` never contains a sealed file), `--level3`, and the regression test's configuration list. A sealed
+  configuration is not even loaded by `registry::load_all`; only `registry::load_sealed` and `--check-geometry` read it. (`tests/scorecard_regression.rs`, module
+  `sealed_split`, holds the exclusion.)
+* **`--check-geometry DIR` still works on a sealed folder**: it builds the vehicles and prints their sanity checks (length, fins, centre of pressure of the bare geometry,
+  plausibility problems), never an error against the data. It is how the geometry of a sealed configuration is checked against its source drawings.
+* **The only way to see sealed results is `cargo run --release -p bowshock-sim --example scorecard -- --sealed`.** It evaluates the sealed set once, prints the headline, the groups,
+  the configurations and the sealed flights, writes `target/sealed.json`, and appends the evaluation (date, git sha of `HEAD` with `+dirty` when `crates/` is modified, the
+  members, the number of scored points, a hash of the members and of their data and geometry files) to `tests/data/validation/sealed-log.json`. A second run for the same set
+  (same members, same files) is refused unless `BOWSHOCK_SEALED_RERUN=1`; a rerun is logged with `rerun: true`. A changed or enlarged set is a new set. The sealed set is meant for one look
+  per released model version: after the look it is burned for that version, and the next version needs new sealed data.
+
+**Rule of the sealed assignment** (fixed before any of the data below was compared with the model; no sealed or new-training error has been looked at). It applies to
+the datasets added together with this split (the registry folders listed below); a later dataset follows the same rule, continuing each stratum's sequence.
+
+1. *Exclusions (training, outside the alternation).* A dataset from a report or of a vehicle the model was built from or tuned on is training (rule 2 above): NASA TR R-100 (the model's
+   nose-drag table) and the Basic Finner (the fin interference weight `w` was tuned on it).
+2. *Strata.* Every other dataset is placed in one of four strata by two facts of the data alone: the **kind** (`stability` when most of its scored rows are `CNa` or `Xcp_cal`,
+   else `drag`) and the **regime** (`transonic` when it has scored data below Mach 1.2, else `supersonic`). The strata therefore spread the sealed set over quantities and
+   Mach regimes.
+3. *Units and order.* The unit is a whole configuration folder; the folders of reports whose models share one body and tail (RM L50E19a and RM L50F01) are one unit, so a body is never on both sides. Within a stratum the units are
+   sorted by the NTRS id of the report (DTIC accession after the numeric ids) and alternate **sealed, training, sealed, ...**, starting with sealed (an odd count gives sealed the extra unit).
+4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the second batch"): `sealed = [...]` in `flights.toml`.
+5. A sealed configuration is moved to training or holdout only after its one look, in a change that records it in its `source.md` ("Split history").
+
+The assignment of the registry folders added with the sealed split:
+
+| stratum (kind / regime) | unit, in report-id order | folder | scored rows | split |
+|---|---|---|---|---|
+| exclusion (rule 1) | NASA TR R-100 (19630004995), configurations 74-77 and 106-109 | `stoney-r100-cfg74-77-106-109` | 192 CD0, Mach 0.8-2.1 | training |
+| exclusion (rule 1) | DREV-TM-9703 Table IX, Mach 3.734 and 4.300 (ADA636861) | `basic-finner-drev9703-table-ix-high-mach` | 2 CD0 | training |
+| exclusion (rule 1) | NAVORD 4516, Basic Finner statics (AD0245560) | `navord-4516-basic-finner-static` | 13 (CNa, Xcp_cal), Mach 1.58-3.86 | training |
+| drag / transonic | 1. NACA RM L50E19a (19930086166) and RM L50F01 (19930086188), one body | `wing-body-rm-l50e19a`, `delta-wing-body-rm-l50f01` | 87 + 102 CD0, Mach 0.64-1.75 | sealed |
+| drag / transonic | 2. NACA RM A53D02 (19930087740) | `a53d02-ames-f10-finned-bodies` | 45 CD0, Mach 0.60-10 | training |
+| drag / transonic | 3. NACA RM L55H09 (20050019382) | `finned-parabolic-rm-l55h09` | 38 CA_nobase + 19 CD0, Mach 0.8-1.4 | sealed |
+| stability / supersonic | 1. Aerobee 150A, Alpha Research 65-9566-7 and Thomas/Aerojet (19660023265) | `aerobee-150a-vought-ast-e1r-13319` | 12 (CNa, Xcp_cal) + 5 CD0, Mach 2.2-7 | sealed |
+| stability / supersonic | 2. NACA RM E50D28 (19930086134) | `rm10-naca-e50d28` | 48 (CNa, Xcp_cal), Mach 1.49-1.98 | training |
+| stability / supersonic | 3. NACA RM L9L28a, a source of Report 1307 (19930086350) | `rep1307-ellis-grigsby-rml9l28a` | 15 (CNa, Xcp_cal), Mach 1.92 | sealed |
+| stability / supersonic | 4. AEDC-TR-75-125, tests 3 and 4 (DTIC ADB010053) | `aedc-tr-75-125-grm-tests-3-4` | 56 (CNa, Xcp_cal) + 28 CA_nobase, Mach 2.36-4.63 | training |
+| stability / transonic | 1. NASA/TM-2001-210652, Tri-Service fins 1-7, 9, 10, 12 (20010020654) | `trisvc-allen2001-tm210652-other-fins` | 160 (CNa, Xcp_cal) + 79 CA_nobase, Mach 0.6-3.95 | sealed |
+
+Of the 12 folders added, 6 are sealed (517 scored rows) and 6 are training (384 scored rows); the sealed flights are listed in `flights.toml`. The sealed configurations are not in the registry tables of this file by design; the list above is the only place they are named.
+
+**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). The plan's training and development tiers
+are both *training* here (leave-one-configuration-out over the training configurations is the plan's development protocol). Its sealed candidates were the NACA RM A53D02 body family, the
+Aerobee 150A drag summary and 30 % of the NACA Report 1307 configurations: by the rule above A53D02 is *training* (its stratum's second unit), Aerobee 150A and the Report 1307 source RM L9L28a are sealed,
+and RM L50E19a / L50F01, RM L55H09 and the Tri-Service fins are sealed in their stead. The Report 1307 theory curves are not data and are not registered; its measured wing-body-tail comparison
+configurations that could be obtained are in the registry (`rep1307-ellis-grigsby-rml9l28a`); the others are listed as not obtained in that folder's `source.md`. Where the plan names a dataset this split also sets, the choices agree: Arcas, Basic Finner and Stoney are training. Not in the registry on purpose: the Estes TR-11 Alpha flights
 (drag back-computed from apogee, not a measurement; the apogees belong to the flight fixtures), Nike-Apache and the other handbook curves (calculated, not measured).
 
 The split of every configuration is in the registry table below and in the `**Split:**` line of its `source.md` (the loader refuses a folder where `geometry.toml` and
@@ -135,8 +182,8 @@ crates/bowshock-sim/tests/data/validation/
   <configuration>/
     geometry.toml   the vehicle(s) and the split
     data.csv        quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
-    source.md       source, reading procedure, uncertainty, gaps, "**Split:** training|holdout"
-  flights.toml      the training flights (the fixtures themselves live in crates/bowshock/assets/validation/flights/)
+    source.md       source, reading procedure, uncertainty, gaps, "**Split:** training|holdout|sealed"
+  flights.toml      the training and sealed flights (the fixtures themselves live in crates/bowshock/assets/validation/flights/)
   baseline.json     the numbers the regression test holds the model to (written by `--write-baseline`)
 ```
 
@@ -151,7 +198,7 @@ configuration needs it so far):
 
 ```toml
 name = "..."                    # the folder name
-split = "training"              # or "holdout"; must agree with source.md
+split = "training"              # or "holdout" or "sealed" (see "The sealed split"); must agree with source.md
 units = "in"                    # m | cm | mm | in | cal (cal needs caliber_m = <metres per calibre>)
 reference_diameter = 2.25       # in `units`; default: the largest body diameter
 cg_cal = 6.0                    # moment point for Cmq rows, calibres from the nose tip (also settable per variant)
@@ -163,6 +210,7 @@ shape = "tangent_ogive"         # nose: conical | tangent_ogive | von_karman | e
 length = 10.6                   # or fineness = 3 (x the aft diameter) or half_angle_deg = 10 (a cone)
 diameter = 2.25                 # aft diameter; fore_diameter defaults to 0 for a nose, else the previous aft diameter
 tip_radius = 0.0                # optional spherical nose tip
+bore_diameter = 3.73            # optional, tube or transition ending the body: an open (hollow) aft end whose rim is this inner diameter (base drag only)
 
 [[fins]]                        # trapezoidal or elliptical fin set
 count = 4

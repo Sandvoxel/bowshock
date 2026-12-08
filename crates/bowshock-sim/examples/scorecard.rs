@@ -8,6 +8,7 @@
 //! cargo run --release -p bowshock-sim --example scorecard -- --check-geometry DIR  # builds the vehicles of one configuration folder and prints their sanity checks (no data is evaluated)
 //! cargo run --release -p bowshock-sim --example scorecard -- --calibrate           # fits the aerodynamic calibration on the TRAINING configurations only, writes data/aero-calibration.json
 //! cargo run --release -p bowshock-sim --example scorecard -- --calibrate-holdout   # evaluates that calibration on the holdout, ONCE, and finalises the file
+//! cargo run --release -p bowshock-sim --example scorecard -- --sealed               # the SEALED configurations and flights, ONCE: prints, writes target/sealed.json, logs sealed-log.json (a rerun needs BOWSHOCK_SEALED_RERUN=1)
 //! cargo run --release -p bowshock-sim --example scorecard -- --level3              # the apogee intervals of the dispersion Monte Carlo against the measured apogees (tests/data/validation/level3.json)
 //! ```
 //!
@@ -62,6 +63,16 @@ fn main() {
                 std::fs::write(&path, serde_json::to_string_pretty(&scorecard::flights::level3_json(&rows, runs)).expect("json") + "\n")
                     .expect("write level3.json");
                 println!("wrote {}", path.display());
+                return;
+            }
+            "--sealed" => {
+                match scorecard::sealed::evaluate() {
+                    Ok(text) => print!("{text}"),
+                    Err(e) => {
+                        eprintln!("scorecard: {e}");
+                        std::process::exit(3);
+                    }
+                }
                 return;
             }
             "--calibrate" | "--calibrate-holdout" => {
@@ -160,6 +171,6 @@ fn headline(run: &scorecard::Run) -> String {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: scorecard [--compare old.json] [--write-baseline] [--no-docs] [--check-geometry DIR]");
+    eprintln!("usage: scorecard [--compare old.json] [--write-baseline] [--no-docs] [--check-geometry DIR] [--sealed]");
     std::process::exit(2);
 }

@@ -969,6 +969,20 @@ impl Rocket {
         true
     }
 
+    /// Opens or closes the aft end of an axial part (see [`Part::open_aft`]). Returns whether it was applied: a nose cone has no open end.
+    pub fn set_open_aft(&mut self, id: PartId, open: bool) -> bool {
+        if self.pod_index(id).is_some() {
+            return self.in_pod(id, |s| s.set_open_aft(id, open)).unwrap_or(false);
+        }
+        match self.parts.iter_mut().find(|p| p.id == id) {
+            Some(p) if !matches!(p.kind, PartKind::NoseCone { .. }) => {
+                p.open_aft = open;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Sets the shell wall thickness of an axial part, limited to `0..=` its largest radius (a thickness of the radius makes
     /// it solid). Returns whether it was applied.
     pub fn set_thickness(&mut self, id: PartId, thickness: f64) -> bool {
@@ -1664,5 +1678,45 @@ mod tests {
         let swept = RadialKind::FreeformFin { points: vec![(-0.5, 0.05), (0.0, 0.0), (0.1, 0.0)], thickness: 0.003 };
         let RadialKind::FreeformFin { points, .. } = swept.limited_at(0.2) else { unreachable!() };
         assert_eq!(points[0].0, -0.2);
+    }
+
+    #[test]
+    fn an_open_aft_end_belongs_to_tubes_and_transitions_and_gives_the_rim_radius() {
+        let mut r = Rocket::default();
+        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.1, diameter: 0.06, tip_radius: 0.0 }).unwrap();
+        let skirt = r.insert(1, PartKind::Transition { length: 0.05, fore_diameter: 0.06, aft_diameter: 0.09 }).unwrap();
+        assert!(!r.set_open_aft(nose, true), "a nose cone has no open end");
+        assert!(!r.set_open_aft(9999, true));
+        assert!(r.set_open_aft(skirt, true));
+        r.set_thickness(skirt, 0.002);
+        let part = r.part(skirt).unwrap();
+        assert!((part.aft_bore_radius().unwrap() - 0.043).abs() < 1e-12, "the outer radius less the wall");
+        r.set_thickness(skirt, 0.05);
+        assert_eq!(r.part(skirt).unwrap().aft_bore_radius(), None, "a wall that fills the part leaves no hollow");
+        assert!(r.set_open_aft(skirt, false));
+        r.set_thickness(skirt, 0.002);
+        assert_eq!(r.part(skirt).unwrap().aft_bore_radius(), None, "closed again");
+    }
+
+    #[test]
+    fn an_open_aft_end_survives_the_file_and_older_files_load_closed() {
+        let mut r = Rocket::default();
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.3, diameter: 0.05 }).unwrap();
+        let closed = r.to_bytes();
+        assert!(r.set_open_aft(tube, true));
+        let open = r.to_bytes();
+        assert_ne!(open, closed);
+        assert!(Rocket::from_bytes(&open).unwrap().part(tube).unwrap().open_aft);
+        assert!(!Rocket::from_bytes(&closed).unwrap().part(tube).unwrap().open_aft, "the field is skipped when closed and defaults to closed");
+    }
+
+    #[test]
+    fn splitting_a_tube_leaves_the_open_end_with_the_aft_piece() {
+        let mut r = Rocket::default();
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.4, diameter: 0.05 }).unwrap();
+        assert!(r.set_open_aft(tube, true));
+        let (fore, aft) = r.split_tube(tube, 0.2).unwrap();
+        assert!(!r.part(fore).unwrap().open_aft);
+        assert!(r.part(aft).unwrap().open_aft);
     }
 }

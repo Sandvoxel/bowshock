@@ -117,3 +117,146 @@ fn the_calibration_was_fitted_to_this_registry() {
     assert_eq!(a.factors().is_some(), cal.enabled_by_default && !cal.factors_in_use().is_zero());
     let _ = b;
 }
+
+/// The sealed split: a sealed configuration or flight is in no normal output, and only `registry::load_sealed`, `--sealed` and `--check-geometry` reach it.
+mod sealed_split {
+    use super::*;
+    use scorecard::flights::SplitLists;
+    use scorecard::sealed;
+
+    fn probe_registry(name: &str) -> std::path::PathBuf {
+        let tmp = std::env::temp_dir().join(format!("bowshock-sealed-probe-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let source = registry::root().join("nose-ogive-syvertson-dennis");
+        for (dst, split) in [("normal", "training"), ("hidden", "sealed")] {
+            let dir = tmp.join(dst);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::copy(source.join("data.csv"), dir.join("data.csv")).unwrap();
+            let geometry = std::fs::read_to_string(source.join("geometry.toml")).unwrap();
+            let sources = std::fs::read_to_string(source.join("source.md")).unwrap();
+            let (old_g, old_s) = (
+                geometry.lines().find(|l| l.trim_start().starts_with("split")).unwrap().to_string(),
+                sources.lines().find(|l| l.contains("**Split:**")).unwrap().to_string(),
+            );
+            std::fs::write(dir.join("geometry.toml"), geometry.replace(&old_g, &format!("split = \"{split}\""))).unwrap();
+            std::fs::write(dir.join("source.md"), sources.replace(&old_s, &format!("**Split:** {split}"))).unwrap();
+        }
+        tmp
+    }
+
+    #[test]
+    fn the_loaders_keep_sealed_configurations_apart() {
+        let tmp = probe_registry("loaders");
+        let normal: Vec<String> = registry::load_all_in(&tmp).unwrap().into_iter().map(|c| c.name).collect();
+        let sealed_only: Vec<String> = registry::load_sealed_in(&tmp).unwrap().into_iter().map(|c| c.name).collect();
+        assert_eq!(normal, ["normal"]);
+        assert_eq!(sealed_only, ["hidden"]);
+        assert!(registry::is_sealed(&tmp.join("hidden")) && !registry::is_sealed(&tmp.join("normal")));
+        // `--check-geometry` loads a sealed folder directly and gets its geometry
+        let config = registry::load_config(&tmp.join("hidden")).unwrap();
+        assert_eq!(config.split, Split::Sealed);
+        assert!(!scorecard::stats::check_geometry(&config).is_empty());
+        // a folder whose two split declarations disagree is refused
+        std::fs::write(
+            tmp.join("hidden/source.md"),
+            std::fs::read_to_string(tmp.join("hidden/source.md")).unwrap().replace("**Split:** sealed", "**Split:** training"),
+        )
+        .unwrap();
+        assert!(registry::load_config(&tmp.join("hidden")).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn no_normal_output_shows_a_sealed_configuration_or_flight() {
+        let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
+        assert!(run.configs.iter().all(|c| c.split != Split::Sealed));
+        assert!(run.card.points.iter().all(|p| p.split != Split::Sealed));
+        assert!(run.flights.iter().all(|f| f.split != Split::Sealed));
+        let sealed_names: Vec<String> = registry::load_sealed().unwrap().into_iter().map(|c| c.name).collect();
+        let lists = SplitLists::load();
+        let outputs = [
+            ("target/scorecard.json", report::to_json(&run).to_string()),
+            ("baseline", report::baseline_json(&run).to_string()),
+            // the generated parts of docs/validation.md: the template's own text (it names the sealed folders in the split assignment) is not generated
+            ("docs/validation.md (generated)", {
+                let template =
+                    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/scorecard/validation_template.md")).unwrap();
+                let fixed: std::collections::HashSet<&str> = template.lines().collect();
+                report::markdown(&run).lines().filter(|l| !fixed.contains(l)).collect::<Vec<_>>().join("\n")
+            }),
+        ];
+        for (what, text) in &outputs {
+            for name in sealed_names.iter().chain(&lists.sealed) {
+                assert!(!text.contains(name.as_str()), "{what} mentions the sealed `{name}`");
+            }
+            assert!(!text.contains("\"split\":\"sealed\"") && !text.contains("| sealed |"), "{what} has a sealed row");
+        }
+        // the checked-in baseline and the calibration do not have them either
+        let baseline = std::fs::read_to_string(report::baseline_path()).unwrap();
+        let hashes = scorecard::calibrate::registry_hashes();
+        for name in &sealed_names {
+            assert!(!baseline.contains(name.as_str()));
+            assert!(hashes.keys().all(|k| !k.starts_with(&format!("{name}/"))), "the calibration hashes include the sealed `{name}`");
+        }
+        assert!(registry::load_all().unwrap().iter().all(|c| !sealed_names.contains(&c.name)));
+        // level 3 flies every non-sealed fixture only
+        assert!(scorecard::flights::level3(1).iter().all(|r| r.split != Split::Sealed));
+    }
+
+    #[test]
+    fn a_sealed_flight_is_sealed_even_when_it_is_also_listed_as_training() {
+        let lists = SplitLists::parse("training = [\"a\", \"b\"]\nsealed = [\"b\", \"c\"]\n").unwrap();
+        assert_eq!(
+            (lists.split_of("a"), lists.split_of("b"), lists.split_of("c"), lists.split_of("d")),
+            (Split::Training, Split::Sealed, Split::Sealed, Split::Holdout)
+        );
+        assert_eq!(SplitLists::parse("training = [\"a\"]\n").unwrap().split_of("c"), Split::Holdout);
+    }
+
+    #[test]
+    fn a_second_look_at_the_same_set_is_refused() {
+        let (log, file) =
+            (serde_json::json!({ "evaluations": [{ "set": "abc", "date": "2026-12-08", "git_sha": "deadbeef" }] }), std::path::Path::new("sealed-log.json"));
+        assert_eq!(sealed::gate(&log, file, "other", false), Ok(false));
+        assert_eq!(sealed::gate(&serde_json::json!({ "evaluations": [] }), file, "abc", false), Ok(false));
+        assert!(sealed::gate(&log, file, "abc", false).unwrap_err().contains("BOWSHOCK_SEALED_RERUN=1"));
+        assert_eq!(sealed::gate(&log, file, "abc", true), Ok(true));
+        assert_eq!(sealed::utc_date(0), "1970-01-01");
+        assert_eq!(sealed::utc_date(1_700_000_000), "2023-11-14");
+    }
+
+    /// The whole `--sealed` flow on a temporary registry (a copy of a training nose configuration marked sealed, no flights): evaluated once, logged, refused the
+    /// second time, allowed with the rerun switch and logged as a rerun.
+    #[test]
+    fn the_flow_evaluates_once_and_logs() {
+        let tmp = probe_registry("flow");
+        let paths = sealed::Paths { root: tmp.clone(), log: tmp.join("sealed-log.json"), json: tmp.join("out/sealed.json"), flights: false };
+        let first = sealed::evaluate_in(&paths, false).unwrap();
+        assert!(first.contains("SEALED SET") && first.contains("`hidden`") && !first.contains("`normal`"), "{first}");
+        let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&paths.json).unwrap()).unwrap();
+        assert!(json["points"].as_array().unwrap().iter().all(|p| p["split"] == "sealed" && p["config"] == "hidden"));
+        let log: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&paths.log).unwrap()).unwrap();
+        assert_eq!(log["evaluations"].as_array().unwrap().len(), 1);
+        assert_eq!(log["evaluations"][0]["configs"], serde_json::json!(["hidden"]));
+        assert_eq!(log["evaluations"][0]["rerun"], false);
+        assert!(log["evaluations"][0]["date"].as_str().unwrap().len() == 10);
+        assert!(sealed::evaluate_in(&paths, false).unwrap_err().contains("BOWSHOCK_SEALED_RERUN=1"));
+        sealed::evaluate_in(&paths, true).unwrap();
+        let log: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&paths.log).unwrap()).unwrap();
+        assert_eq!((log["evaluations"].as_array().unwrap().len(), log["evaluations"][1]["rerun"].clone()), (2, serde_json::json!(true)));
+        // changing the data makes it a new set
+        let csv = tmp.join("hidden/data.csv");
+        std::fs::write(&csv, std::fs::read_to_string(&csv).unwrap() + "\n# a changed file\n").unwrap();
+        sealed::evaluate_in(&paths, false).unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_sealed_geometry_is_plausible() {
+        for c in registry::load_sealed().unwrap() {
+            for g in scorecard::stats::check_geometry(&c) {
+                assert!(g.problems.is_empty(), "{} {}: {:?}", g.config, g.vehicle, g.problems);
+            }
+        }
+    }
+}

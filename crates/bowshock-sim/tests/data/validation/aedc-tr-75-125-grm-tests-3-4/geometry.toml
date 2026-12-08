@@ -1,0 +1,78 @@
+# AEDC-TR-75-125 (Gomillion 1976): Martin Generalized Research Model (GRM), Tests 3 and 4 (NASA Langley Unitary Plan Wind Tunnel, Mach 2.36-4.63). Lengths in inches (model scale).
+# Bodies (Vol I Fig. 3, printed): both 37.500 long, 3.750 diameter, tangent ogive nose + cylinder, flat base, sting-mounted. B1: nose 11.250 (3.0 cal, generating radius 34.687 R:
+# (11.25^2 + 1.875^2) / (2 * 1.875) = 34.687 checks), cylinder 26.250. B2: nose 9.375 (2.5 cal, generating radius 24.376 R: (9.375^2 + 1.875^2) / 3.75 = 24.376 checks), cylinder 28.125.
+# The sting (diameter not dimensioned, about 0.4 d on the Test 1 photograph), the cavity inside the base and the balance are not modelled.
+# Tail fins (Vol I Fig. 6, printed "from the original model drawings", used in the data reduction): 4 cruciform fins, trailing edge in the plane of the base (section 2.2), span b measured from
+# the root chord (at the body surface) to the tip: F33 rectangular (CR = CT = 4.395, b = 4.395, sweep 0), F34 trapezoid (CR 5.585, CT 2.792, b 4.395, LE sweep 32 deg 25 min = tip LE offset 2.793,
+# TE normal to the axis), F35 delta (CR 8.771, CT 0, b 4.395, LE sweep 63 deg 23 min = 8.771). tip LE offset b tan(sweep) = 2.796 (F34) and 8.769 (F35) check against CR - CT.
+# Section: "modified double wedge" (section 2.2: leading- and trailing-edge semivertex angle 4 deg, edge radii 0.015 in) with a flat between the two bevels; root thickness t_R = 0.250 (Fig. 6),
+# bevel streamwise lengths A (LE) and B (TE) from Fig. 6: F33 1.587 / 1.587, F34 1.606 / 1.587, F35 1.619 / 1.587. The model has one wedge fraction for both edges: hexagonal_fraction =
+# (A + B) / 2 / CR = 0.361 (F33), 0.286 (F34), 0.183 (F35). Fig. 6 gives only the root thickness; the tip thickness is not stated and the same thickness is used along the span (judgement call).
+# Fin-to-body gap 0.015 in (Fig. 6 side view) is ignored. Measured fin dimensions (Vol I Table 1) are within 0.5 percent of the drawing values for the fins checked in the Test 1 reference module
+# (F13); not checked for F33-F35.
+# Moment reference point: 50 percent of body length = 18.750 in = 5.000 cal from the nose tip (Nomenclature CLM). Reference area pi d^2 / 4, reference length d = 3.750 in.
+name = "aedc-tr-75-125-grm-tests-3-4"
+split = "training"
+units = "in"
+reference_diameter = 3.75
+description = "AEDC-TR-75-125 Martin Generalized Research Model, tangent-ogive cylinders B1 (nose 3 cal) and B2 (2.5 cal) with and without cruciform tail fins F33/F34/F35, Mach 2.36-4.63, Langley Unitary Plan tunnel"
+
+[variant.b2_f33]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 28.125, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 4.395, tip_chord = 4.395, span = 4.395, sweep = 0.0, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.361, le_to_base = 4.395 },
+]
+
+[variant.b2_f34]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 28.125, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 5.585, tip_chord = 2.792, span = 4.395, sweep = 2.793, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.286, le_to_base = 5.585 },
+]
+
+[variant.b2_f35]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 28.125, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 8.771, tip_chord = 0.0, span = 4.395, sweep = 8.771, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.183, le_to_base = 8.771 },
+]
+
+[variant.b1_f33]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 11.25, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 4.395, tip_chord = 4.395, span = 4.395, sweep = 0.0, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.361, le_to_base = 4.395 },
+]
+
+[variant.b1_f34]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 11.25, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 5.585, tip_chord = 2.792, span = 4.395, sweep = 2.793, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.286, le_to_base = 5.585 },
+]
+
+[variant.b1_f35]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 11.25, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 8.771, tip_chord = 0.0, span = 4.395, sweep = 8.771, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.183, le_to_base = 8.771 },
+]
+
+[variant.b1_alone]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 11.25, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]

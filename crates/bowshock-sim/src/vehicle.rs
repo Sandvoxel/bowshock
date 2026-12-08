@@ -50,6 +50,10 @@ pub struct BodySegment {
     pub tip_radius: f64,
     /// Surface roughness height (m); 0 is polished.
     pub roughness: f64,
+    /// Radius of the hollow of an open aft end (m): the segment is a skirt or tube whose aft face is a rim of this inner radius and
+    /// the outer one, not a closed base; 0 is a closed end. Only the base drag of the last segment of a body reads it
+    /// ([`crate::aero`]'s open-end base); the outer profile, the lift and the CFD solve (a closed base) do not.
+    pub aft_bore_radius: f64,
 }
 
 impl BodySegment {
@@ -668,7 +672,16 @@ mod tests {
     #[test]
     fn nose_profiles_hit_endpoints() {
         for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Elliptical, NoseShape::Parabolic] {
-            let s = BodySegment { station: 0.0, length: 0.2, fore_radius: 0.0, aft_radius: 0.03, kind: BodyKind::Nose(shape), tip_radius: 0.0, roughness: 0.0 };
+            let s = BodySegment {
+                station: 0.0,
+                length: 0.2,
+                fore_radius: 0.0,
+                aft_radius: 0.03,
+                kind: BodyKind::Nose(shape),
+                tip_radius: 0.0,
+                roughness: 0.0,
+                aft_bore_radius: 0.0,
+            };
             assert!(s.radius_at(0.0).abs() < 1e-9, "{shape:?}");
             assert!((s.radius_at(0.2) - 0.03).abs() < 1e-9, "{shape:?}");
             assert!(s.radius_at(0.1) > 0.0);
@@ -679,7 +692,16 @@ mod tests {
     #[test]
     fn a_sharp_nose_is_the_legacy_profile_exactly() {
         for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Elliptical, NoseShape::Parabolic] {
-            let s = BodySegment { station: 0.0, length: 0.2, fore_radius: 0.0, aft_radius: 0.03, kind: BodyKind::Nose(shape), tip_radius: 0.0, roughness: 0.0 };
+            let s = BodySegment {
+                station: 0.0,
+                length: 0.2,
+                fore_radius: 0.0,
+                aft_radius: 0.03,
+                kind: BodyKind::Nose(shape),
+                tip_radius: 0.0,
+                roughness: 0.0,
+                aft_bore_radius: 0.0,
+            };
             assert!(s.blunt_nose().is_none() && s.sharp_length() == 0.2);
             for i in 0..=20 {
                 let x = 0.2 * f64::from(i) / 20.0;
@@ -693,8 +715,16 @@ mod tests {
     #[test]
     fn blunted_noses_hit_endpoints_and_keep_the_built_length() {
         for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Parabolic] {
-            let s =
-                BodySegment { station: 0.0, length: 0.2, fore_radius: 0.0, aft_radius: 0.03, kind: BodyKind::Nose(shape), tip_radius: 0.01, roughness: 0.0 };
+            let s = BodySegment {
+                station: 0.0,
+                length: 0.2,
+                fore_radius: 0.0,
+                aft_radius: 0.03,
+                kind: BodyKind::Nose(shape),
+                tip_radius: 0.01,
+                roughness: 0.0,
+                aft_bore_radius: 0.0,
+            };
             let b = s.blunt_nose().unwrap_or_else(|| panic!("{shape:?} takes a tip sphere"));
             assert!((b.length() - 0.2).abs() < 1e-11 && s.sharp_length() > 0.2, "{shape:?}");
             assert_eq!(s.radius_at(0.0), 0.0);

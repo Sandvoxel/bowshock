@@ -237,6 +237,8 @@ struct BodyCalc {
     front_face: f64,
     /// Backward-facing exposed annulus area (m^2), base drag.
     back_face: f64,
+    /// Part of `back_face` that is the floor of the hollow of an open aft end (m^2): 0 for a closed base ([`base`]'s open-end rule).
+    bore_area: f64,
     /// Cross-section area (m^2) the base stands behind: the segment's own fore section for a boat-tail ending the rocket, else `back_face`.
     base_ahead: f64,
     is_last: bool,

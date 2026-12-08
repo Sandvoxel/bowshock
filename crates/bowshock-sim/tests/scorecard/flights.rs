@@ -9,7 +9,8 @@
 //! before the comparison (`indicated_above_pad` of the harness).
 //!
 //! The split of a flight is its listing in `tests/data/validation/flights.toml`: `training = [...]` are the ids already used while the build-up was developed
-//! (the six first fixtures, DESIGN3D items 56-75); every other fixture is `holdout`.
+//! (the six first fixtures, DESIGN3D items 56-75); `sealed = [...]` are the flights kept out of every normal output (`run`, `level3`, the docs, the baseline) and flown
+//! only by `scorecard --sealed` (`run_sealed`); every other fixture is `holdout`.
 
 use std::path::{Path, PathBuf};
 
@@ -114,6 +115,7 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<Vehicle, Strin
         kind: BodyKind::Nose(nose_shape(nose["shape"].as_str().unwrap_or(""))?),
         tip_radius: num(nose, "blunt_radius").unwrap_or(0.0) * IN,
         roughness: rough,
+        aft_bore_radius: 0.0,
     }];
     let mut x = nose_len;
     for (i, s) in f["body"].as_array().ok_or("missing `body`")?.iter().enumerate() {
@@ -121,7 +123,7 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<Vehicle, Strin
         let (fore, aft) = (0.5 * need(s, "fore_diameter", &what)? * IN, 0.5 * need(s, "aft_diameter", &what)? * IN);
         let length = need(s, "length", &what)? * IN;
         let kind = if (fore - aft).abs() < 1e-9 { BodyKind::Tube } else { BodyKind::Transition };
-        body.push(BodySegment { station: x, length, fore_radius: fore, aft_radius: aft, kind, tip_radius: 0.0, roughness: rough });
+        body.push(BodySegment { station: x, length, fore_radius: fore, aft_radius: aft, kind, tip_radius: 0.0, roughness: rough, aft_bore_radius: 0.0 });
         x += length;
     }
     let length = x;
@@ -252,12 +254,39 @@ fn indicated_above_pad(launch: &Launch, z: f64) -> f64 {
     0.5 * (lo + hi) - site
 }
 
-/// The ids listed as `training` in `flights.toml`.
-fn training_ids() -> Vec<String> {
-    let path = super::registry::root().join("flights.toml");
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    let table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    table.get("training").and_then(toml::Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+/// The ids of the `training` and `sealed` lists of `flights.toml`; every other flight is holdout.
+#[derive(Clone, Debug, Default)]
+pub struct SplitLists {
+    pub training: Vec<String>,
+    pub sealed: Vec<String>,
+}
+
+impl SplitLists {
+    /// Reads `flights.toml` (no file: every flight is holdout).
+    pub fn load() -> SplitLists {
+        let path = super::registry::root().join("flights.toml");
+        let Ok(text) = std::fs::read_to_string(&path) else { return SplitLists::default() };
+        SplitLists::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    pub fn parse(text: &str) -> Result<SplitLists, String> {
+        let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let list = |key: &str| -> Vec<String> {
+            table.get(key).and_then(toml::Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+        };
+        Ok(SplitLists { training: list("training"), sealed: list("sealed") })
+    }
+
+    /// The split of flight `id`; a flight listed in both lists is sealed (sealed wins, so a sealed flight cannot leak through the training list).
+    pub fn split_of(&self, id: &str) -> Split {
+        if self.sealed.iter().any(|s| s == id) {
+            Split::Sealed
+        } else if self.training.iter().any(|s| s == id) {
+            Split::Training
+        } else {
+            Split::Holdout
+        }
+    }
 }
 
 /// The flight input of an `ork` fixture (`ork/README.md`): the OpenRocket design imported, the flight's motor configuration selected, the motors of the catalogue plus
@@ -290,7 +319,7 @@ fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>) -> Res
     }
 }
 
-fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, training: &[String]) -> Result<FlightRow, String> {
+fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Result<FlightRow, String> {
     let id = f["id"].as_str().ok_or("missing `id`")?.to_string();
     let launch = launch(f)?;
     let input = input_of(f, &launch, db, rasp)?;
@@ -311,7 +340,7 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, training: &[String]) -> Resu
     }
     Ok(FlightRow {
         name: f["name"].as_str().unwrap_or(&id).to_string(),
-        split: if training.contains(&id) { Split::Training } else { Split::Holdout },
+        split: lists.split_of(&id),
         id,
         motor: match f["motors"].as_array().and_then(|m| m.first()) {
             Some(m) => format!("{} {}", m["manufacturer"].as_str().unwrap_or(""), m["designation"].as_str().unwrap_or("")),
@@ -324,7 +353,8 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, training: &[String]) -> Resu
         peak_mach: summary.max_mach,
         local: rasp.is_some(),
         confidence: f["confidence"].as_str().unwrap_or("").to_string(),
-        rasaero_ft: f.get("rasaero").and_then(|r| num(r, "table_ft")),
+        // `table_ft: 0` is the fixtures' placeholder for "RASAero II made no prediction"
+        rasaero_ft: f.get("rasaero").and_then(|r| num(r, "table_ft")).filter(|&t| t > 0.0),
         extras,
     })
 }
@@ -398,14 +428,14 @@ fn stored_local() -> Vec<FlightRow> {
         .map(|r| FlightRow {
             id: r["id"].as_str().unwrap_or("").to_string(),
             name: r["name"].as_str().unwrap_or("").to_string(),
-            split: Split::Holdout,
+            split: r["split"].as_str().and_then(Split::parse).unwrap_or(Split::Holdout),
             motor: r["motor"].as_str().unwrap_or("").to_string(),
             instrument: r["instrument"].as_str().unwrap_or("").to_string(),
             measured_ft: r["measured_ft"].as_f64().unwrap_or(f64::NAN),
             predicted_ft: r["predicted_ft"].as_f64().unwrap_or(f64::NAN),
             geometric_ft: r["geometric_ft"].as_f64().unwrap_or(f64::NAN),
             peak_mach: r["peak_mach"].as_f64().unwrap_or(f64::NAN),
-            rasaero_ft: r["rasaero_ft"].as_f64(),
+            rasaero_ft: r["rasaero_ft"].as_f64().filter(|&t| t > 0.0),
             local: true,
             confidence: r["confidence"].as_str().unwrap_or("").to_string(),
             extras: r["extras"]
@@ -430,7 +460,7 @@ pub fn local_json(rows: &[FlightRow]) -> Value {
     serde_json::json!({
         "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install.",
         "flights": rows.iter().filter(|r| r.local).map(|r| serde_json::json!({
-            "id": r.id, "name": r.name, "motor": r.motor, "instrument": r.instrument, "measured_ft": r.measured_ft, "predicted_ft": r.predicted_ft,
+            "id": r.id, "name": r.name, "split": r.split.name(), "motor": r.motor, "instrument": r.instrument, "measured_ft": r.measured_ft, "predicted_ft": r.predicted_ft,
             "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "rasaero_ft": r.rasaero_ft, "confidence": r.confidence,
             "extras": r.extras.iter().map(|(n, u, m, p)| serde_json::json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
@@ -439,19 +469,34 @@ pub fn local_json(rows: &[FlightRow]) -> Value {
 
 /// Flies every fixture of the flights folder; fixtures that cannot be built are returned with the reason. The `pending/` fixtures (motors only in the owner's RASP
 /// file) are flown when `BOWSHOCK_RASP_ENG` names it, and otherwise their stored numbers (`flights-local.json`) are returned, marked `local`.
+/// Sealed flights are neither flown nor returned.
 pub fn run() -> (Vec<FlightRow>, Vec<Skipped>) {
+    run_for(false)
+}
+
+/// The sealed flights only (`scorecard --sealed`).
+pub fn run_sealed() -> (Vec<FlightRow>, Vec<Skipped>) {
+    run_for(true)
+}
+
+fn run_for(sealed: bool) -> (Vec<FlightRow>, Vec<Skipped>) {
     let db = MotorDb::bundled();
-    let training = training_ids();
+    let lists = SplitLists::load();
     let (mut rows, mut skipped) = (Vec::new(), Vec::new());
     let local = local_rasp();
     let one = |p: &Path, rasp: Option<&str>, rows: &mut Vec<FlightRow>, skipped: &mut Vec<Skipped>| {
         let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
         let parsed: Result<Value, String> = std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()));
-        let mut result = parsed.clone().and_then(|f| fly(&f, &db, rasp, &training));
+        // the fixture's id is the one the lists name; a fixture that does not parse has none and is reported on the normal side only
+        let id = parsed.as_ref().ok().and_then(|f| f["id"].as_str()).unwrap_or(&stem);
+        if (lists.split_of(id) == Split::Sealed) != sealed {
+            return;
+        }
+        let mut result = parsed.clone().and_then(|f| fly(&f, &db, rasp, &lists));
         // a fixture whose motor the catalogue lacks is flown from the local RASP file when there is one
         if let (Err(reason), None, Some(text)) = (&result, rasp, local.as_deref()) {
             if reason.starts_with("no motor") {
-                result = parsed.and_then(|f| fly(&f, &db, Some(text), &training));
+                result = parsed.and_then(|f| fly(&f, &db, Some(text), &lists));
             }
         }
         match result {
@@ -468,7 +513,12 @@ pub fn run() -> (Vec<FlightRow>, Vec<Skipped>) {
                 one(&p, Some(rasp.as_str()), &mut rows, &mut skipped);
             }
         }
-        None => rows.extend(stored_local()),
+        None => rows.extend(
+            stored_local()
+                .into_iter()
+                .map(|r| if lists.split_of(&r.id) == Split::Sealed { FlightRow { split: Split::Sealed, ..r } } else { r })
+                .filter(|r| (r.split == Split::Sealed) == sealed),
+        ),
     }
     // a flight whose stored local numbers are in the rows is not "unflown"
     skipped.retain(|s| !rows.iter().any(|r| r.local && r.id == s.id));
@@ -515,12 +565,15 @@ impl Level3Row {
 /// Flies the Monte Carlo of every fixture that does not need the owner's local RASP file, `runs` flights per variant.
 pub fn level3(runs: usize) -> Vec<Level3Row> {
     let db = MotorDb::bundled();
-    let training = training_ids();
+    let lists = SplitLists::load();
     let variants = level3_variants();
     let mut rows = Vec::new();
     for p in json_files(&dir()).into_iter().chain(json_files(&dir().join("ork"))) {
         let Ok(f) = std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) else { continue };
         let Some(id) = f["id"].as_str().map(str::to_string) else { continue };
+        if lists.split_of(&id) == Split::Sealed {
+            continue;
+        }
         let Ok(launch) = launch(&f) else { continue };
         let Ok(input) = input_of(&f, &launch, &db, None) else { continue };
         let Ok(measured) = need(&f["measured"], "apogee_ft", "measured") else { continue };
@@ -536,7 +589,7 @@ pub fn level3(runs: usize) -> Vec<Level3Row> {
         }
         rows.push(Level3Row {
             name: f["name"].as_str().unwrap_or(&id).to_string(),
-            split: if training.contains(&id) { Split::Training } else { Split::Holdout },
+            split: lists.split_of(&id),
             id,
             measured_ft: measured,
             nominal_ft: read(nominal.apogee),

@@ -171,6 +171,7 @@ fn nose_shape(shape: model::NoseShape, length: f64, diameter: f64) -> NoseShape 
             kind: BodyKind::Nose(candidate),
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         };
         (1..SAMPLES)
             .map(|i| {
@@ -202,6 +203,7 @@ fn body_segment(part: &model::Part, station: f64) -> BodySegment {
         kind,
         tip_radius: blunt.map_or(0.0, |b| b.tip_radius),
         roughness: part.finish.roughness(),
+        aft_bore_radius: part.aft_bore_radius().unwrap_or(0.0),
     }
 }
 
@@ -707,7 +709,7 @@ fn stage_of_any(rocket: &Rocket, id: PartId) -> Option<usize> {
 /// radius 0: the aft end of a pod has its own base and the first segment after it has no forward face. It adds no area, lift
 /// or drag.
 fn separator(station: f64) -> BodySegment {
-    BodySegment { station, length: 0.0, fore_radius: 0.0, aft_radius: 0.0, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 }
+    BodySegment { station, length: 0.0, fore_radius: 0.0, aft_radius: 0.0, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0, aft_bore_radius: 0.0 }
 }
 
 /// Adds the pods that fly in the phase starting at model stage `first` (those standing on a part of that stage or above) to

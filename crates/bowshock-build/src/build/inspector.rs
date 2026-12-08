@@ -121,6 +121,8 @@ pub enum Message {
     FilletMaterial(MaterialId),
     /// Whether a fin group is laminated tip to tip (the flutter estimate doubles its shear modulus).
     TipToTip(bool),
+    /// Whether an airframe part's aft end is open (a hollow skirt or tube) or a closed base.
+    OpenAft(bool),
     /// A fin group's through-the-wall tab on or off.
     TabOn(bool),
     /// Reach a fin group's tab to the motor mount under it (*To motor mount*).
@@ -712,6 +714,9 @@ impl State {
             }
             Message::TipToTip(on) => {
                 ctx.doc.edit("Set tip-to-tip fins", |r| r.set_fin_tip_to_tip(id, on));
+            }
+            Message::OpenAft(on) => {
+                ctx.doc.edit("Set open aft end", |r| r.set_open_aft(id, on));
             }
             Message::TabOn(on) => {
                 if on {

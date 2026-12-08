@@ -1,0 +1,64 @@
+# NACA RM L50F01 (Welsh 1950): free-flight zero-lift drag of a 5 in diameter, fineness-11 ogive-cylinder with four tail fins, without wings and with a 60-degree delta wing (exposed area 200 in^2, aspect ratio 2.31) of several sections. Inches.
+# Body: the body of NACA RM L52E06 (Hart) configuration E / RM L50E19a: ogival nose 17.50 in (printed Fig 1 diameters 2.30 at station 5.0, 4.50 at 12.5, 5.00 at 17.5; the Hart Table I ordinates, mapped to the tangent ogive), cylinder to station 55.063 (printed).
+# Tail fins (Fig 1): four, at 45 deg to the wing plane, 45 deg swept leading edge, root chord 8.38, tip chord 1.38, trailing edge at the base plane 55.063 (printed), the Hart fins (exposed span 7.00, thickness 0.091, flat plate: `square`). Fig 1 prints the leading-edge intersection
+#   with the axis at station 45.63 (which puts the root leading edge at 48.1 on a 2.5 in radius body: not consistent with the printed root chord 8.38 and the Hart station 46.44); the Hart station 46.44 and root chord 8.38 are used (the drawing is a plan of a body with a 3.5 in motor
+#   nozzle), an uncertainty of about 1 in in the fin station.
+# Wing (Fig 1): delta, leading edge swept 60 deg from the lateral (30 deg from the axis), apex (extrapolated) at station 18.53 (= 17.5 + 1.03 printed), trailing edge perpendicular to the axis at station 41.48 (printed), tip to tip 26.48 (printed), so the tip is a point at
+#   the trailing edge: root chord on the body (r = 2.5) 41.48 - (18.53 + 2.5 tan 60) = 18.62, exposed semi-span 13.24 - 2.5 = 10.74, leading-edge offset of the tip 10.74 tan 60 = 18.60 (= root chord, tip chord 0); exposed area 2 x 100.0 = 200 in^2 (printed: 200 in^2, AR 2.31).
+#   Two panels, horizontal; the tail fins at 45 deg to them. Sections are those of the printed table, parallel to the body axis, constant t/c: thickness = t/c x the mean aerodynamic chord (2/3 of the root chord = 12.41 in, the chord Bowshock divides the thickness by): 6 % -> 0.745, 3 % -> 0.372.
+#   `double_wedge` = the symmetric double wedge (max thickness at 0.5 c), `airfoil` = NACA 65-006. The double wedges with the maximum thickness at 0.2 c and at 0.8 c are not a Bowshock section: `wing_dw6_max20` is given the symmetric double wedge and its rows are `use=reference` (the 0.8 c wing is not registered).
+# Not represented: the tail nozzle/nut and the hollow base of the motor (as in the Hart folder), the wing-body fillets, the different section chord (parallel to the axis) along the span (a constant-thickness fin of the same t/c at the MAC).
+name = "delta-wing-body-rm-l50f01"
+split = "sealed"
+units = "in"
+reference_diameter = 5.0
+description = "NACA RM L50F01: 5 in fineness-11 ogive-cylinder with four tail fins, without wing and with 60-degree delta wings (6 % and 3 % double wedge, NACA 65-006), free flight, M 0.7-1.7"
+
+[variant.wingless]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+]
+
+[variant.wing_dw6]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 18.62, tip_chord = 0.0, span = 10.74, sweep = 18.60, thickness = 0.745, section = "double_wedge", station = 22.86, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wing_dw3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 18.62, tip_chord = 0.0, span = 10.74, sweep = 18.60, thickness = 0.372, section = "double_wedge", station = 22.86, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wing_naca65006]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 18.62, tip_chord = 0.0, span = 10.74, sweep = 18.60, thickness = 0.745, section = "airfoil", station = 22.86, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wing_dw6_max20]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.563, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44, angles_deg = [45.0, 135.0, 225.0, 315.0] },
+  { count = 2, root_chord = 18.62, tip_chord = 0.0, span = 10.74, sweep = 18.60, thickness = 0.745, section = "double_wedge", station = 22.86, angles_deg = [90.0, 270.0] },
+]

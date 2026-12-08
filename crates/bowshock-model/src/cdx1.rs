@@ -137,6 +137,9 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
         if p.cd_override.is_some() {
             warnings.push(format!("{}: a drag coefficient override has no RASAero II equivalent and is ignored", p.display_name()));
         }
+        if p.open_aft {
+            warnings.push(format!("{}: an open aft end has no RASAero II equivalent and is exported closed", p.display_name()));
+        }
     }
     for r in rocket.radials() {
         if r.kind.is_pod() {

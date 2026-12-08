@@ -301,6 +301,7 @@ impl Rocket {
             ..part.clone()
         };
         self.parts[index].kind = fore_kind;
+        self.parts[index].open_aft = false;
         self.parts[index].shoulder_aft = Shoulder::NONE;
         self.parts[index].mass_override = share(a / length);
         self.parts[index].cd_override = share_cd(a / length);
