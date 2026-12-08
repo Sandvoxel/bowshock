@@ -62,38 +62,38 @@
         {
           "measured": 3201.0,
           "name": "max velocity",
-          "predicted": 3094.3839372359844,
+          "predicted": 3094.3839381659036,
           "unit": "ft/s"
         },
         {
           "measured": 2.94,
           "name": "max Mach",
-          "predicted": 2.838218703434924,
+          "predicted": 2.838218702920373,
           "unit": ""
         }
       ],
-      "geometric_ft": 96314.70265667178,
+      "geometric_ft": 96314.68562291998,
       "id": "proteus-6",
       "instrument": "integrated accelerometer, average of the two ARTS packages",
       "measured_ft": 85067.0,
       "motor": "Loki P9381",
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
-      "peak_mach": 2.838218703434924,
-      "predicted_ft": 96314.70265667178,
+      "peak_mach": 2.838218702920373,
+      "predicted_ft": 96314.68562291998,
       "rasaero_ft": 86799.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
       "extras": [],
-      "geometric_ft": 134484.66337102713,
+      "geometric_ft": 134484.65145215628,
       "id": "qu8k",
       "instrument": "integrated accelerometer, average of the two onboard accelerometers",
       "measured_ft": 121478.0,
       "motor": "Deville Q18000",
       "name": "Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock",
-      "peak_mach": 3.4466351288611925,
-      "predicted_ft": 134484.66337102713,
+      "peak_mach": 3.446635128392304,
+      "predicted_ft": 134484.65145215628,
       "rasaero_ft": 116254.0,
       "split": "holdout"
     }
