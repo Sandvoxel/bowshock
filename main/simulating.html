@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-67d31398.js";
+            window.path_to_searchindex_js = "searchindex-e3d3456c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -199,20 +199,45 @@ A button flies every motor configuration of the rocket and compares them.</li>
 </ul>
 <h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
 <ul>
-<li><strong>Motor</strong>: any configuration of the rocket, or a motor you pick.</li>
-<li><strong>Launch</strong>: launch angle, rail length, delay, a <strong>Pad</strong> or <strong>Air start</strong> (start altitude and speed), and the <strong>Site</strong> (altitude,
-and latitude and longitude, which switch on Earth rotation). Built-in sites are FAR (Mojave, CA), Spaceport America (NM) and the
-Black Rock Desert (NV).</li>
-<li><strong>Atmosphere</strong>: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing <strong>field
-radius</strong> to judge landings against.</li>
-<li><strong>Wind</strong>: a constant ground wind (speed and the direction it blows from), a <strong>wind profile</strong> of layers by altitude (add levels by
-hand, or fill them with a power law), and <strong>Turbulence</strong> (Off, Low, Med, High gusts).</li>
-<li><strong>Wind forecast</strong>: for a site with a location, <strong>Fetch</strong> loads the hourly forecast from the Open-Meteo API (no key; data under
+<li>
+<p><strong>Motor</strong>: any configuration of the rocket, or a motor you pick.</p>
+</li>
+<li>
+<p><strong>Launch</strong>: launch angle, rail length, delay, a <strong>Pad</strong> or <strong>Air start</strong> (start altitude and speed), and the <strong>Site</strong> (altitude,
+and latitude and longitude, which switch on Earth rotation). The Site field is a searchable list of built-in sites grouped by state or province (type a
+name, a club, a state or its code, such as <code>alabama</code> or <code>AL</code>); each is a launch pad or range coordinate from its organiser’s own pages.
+Any other place is Custom. <strong>Save as site…</strong> (shown for a Custom place) names the current location and altitude and keeps it under
+<strong>My sites</strong>, the first group of the list, for every rocket; a row there has a pencil to rename it and a cross to delete it. My sites
+are the <code>[[site]]</code> tables of <code>~/.config/bowshock/sites.toml</code>, which you can edit by hand: <code>name</code>, <code>latitude</code>, <code>longitude</code> and
+<code>altitude</code> (m) are required; <code>organiser</code>, <code>waiver_ft</code> and <code>note</code> are optional. The list is read again each time the picker opens; a
+file that cannot be read gives no sites and is left as it is until you fix it.</p>
+<p>Each flight keeps a copy of the site you picked (built-in or yours) in the rocket file, and flies the altitude and location
+stored with it, so the rocket still says where it flew when you open it on another computer or the lists change. A site the
+lists do not have shows under <strong>In this rocket</strong>, with <strong>Save to my sites</strong> to keep it; a site that shares a name with a listed one
+but is somewhere else stays as stored. When a built-in site of the name the rocket carries has since moved, <strong>Site updated: use new
+location?</strong> offers its new place (one undo step, like picking any site). Typing another altitude or coordinates makes the flight Custom again.
+A name in the <strong>Save as site…</strong> prompt that is one of My sites turns the button into <strong>Replace <name></name></strong>: the site takes the flight’s
+altitude and location (its organiser, waiver and note stay). After you edit the altitude or coordinates of a flight that was at one
+of My sites, <strong>Update <name></name></strong> does the same in one click. Built-in sites are never changed.</p>
+</li>
+<li>
+<p><strong>Atmosphere</strong>: ISA 1976 at the site altitude with a ground-temperature offset (the Temperature field), and a landing <strong>field
+radius</strong> to judge landings against.</p>
+</li>
+<li>
+<p><strong>Wind</strong>: a constant ground wind (speed and the direction it blows from), a <strong>wind profile</strong> of layers by altitude (add levels by
+hand, or fill them with a power law), and <strong>Turbulence</strong> (Off, Low, Med, High gusts).</p>
+</li>
+<li>
+<p><strong>Wind forecast</strong>: for a site with a location, <strong>Fetch</strong> loads the hourly forecast from the Open-Meteo API (no key; data under
 CC BY 4.0) for a launch date and hour: the 10 m wind as the ground wind, the winds on 14 pressure levels (about 1000 down to
 200 hPa) as the profile, and optionally the 2 m temperature. Besides this and the ThrustCurve.org motor search and downloads (and, with CFD, remote
-compute over SSH), the app works offline.</li>
-<li><strong>Drag</strong>: <strong>Extended</strong> (the Analyze engineering model) or, when CFD is switched on, <strong>CFD table</strong> (a solved table stored in the
-document).</li>
+compute over SSH), the app works offline.</p>
+</li>
+<li>
+<p><strong>Drag</strong>: <strong>Extended</strong> (the Analyze engineering model) or, when CFD is switched on, <strong>CFD table</strong> (a solved table stored in the
+document).</p>
+</li>
 </ul>
 <h2 id="reading-a-result"><a class="header" href="#reading-a-result">Reading a result</a></h2>
 <p>Every quantity a flight records is a plot source (position, velocity, acceleration, aerodynamics, forces, mass and balance,
