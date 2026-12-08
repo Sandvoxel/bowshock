@@ -1,0 +1,72 @@
+{
+ "kind": "ork",
+ "id": "und-2024-fullscale",
+ "name": "UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02",
+ "date": "2024-03-02 (date from the .ork simulation 'Full-Scale Launch Conditions (3/2/24)'; the data was committed 2024-03-03); launch site not recorded",
+ "ork": "und2024_L1420_Emergency_2024-03-03.ork",
+ "ork_sha256": "51398fd9d1491ebf2957284566c265d507594c162fd8531aa6b47eefd1a7f4c0",
+ "configuration": 7,
+ "configuration_id": "d0a22c51-72a5-499b-a004-a1f790f6cb47",
+ "motors": [
+  {
+   "designation": "L1420R",
+   "manufacturer": "AeroTech",
+   "file": null,
+   "thrustcurve_id": "5f4294d20002310000000195"
+  }
+ ],
+ "site": {
+  "altitude_ft": 902,
+  "temperature_f": 43.8,
+  "pressure_pa": null,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 18.0,
+  "wind_mph": 17.0
+ },
+ "site_source": {
+  "altitude_ft": "ork simulation 'Full-Scale Launch Conditions (3/2/24)': 274.93 m = 902 ft (the SL100 'Ground Elevation' pressure altitude reads 913 ft primary, 984 ft secondary)",
+  "temperature_f": "log: primary SL100 pad temperature 43.77 F (secondary 44.83 F), an in-bay sensor",
+  "pressure_pa": "not recorded",
+  "rod_angle_deg": "ork simulation 'Full-Scale Launch Conditions (3/2/24)' (0 deg; the file's other simulations use 5 deg)",
+  "rod_length_ft": "ork simulation 'Full-Scale Launch Conditions (3/2/24)': 5.4864 m = 18 ft",
+  "wind_mph": "ork simulation 'Full-Scale Launch Conditions (3/2/24)': 7.59968 m/s = 17.0 mph (UND's own record of the day, not an instrument reading here)"
+ },
+ "measured": {
+  "apogee_ft": 4370,
+  "instrument": "barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary)",
+  "data": "Pre-ejection plateau: primary 4362 ft at its drogue-fire time 17.15 s; secondary 4374 ft at 17.25 s (drogue-fire 18.25 s less its 1 s delay), less the pad reading (first four samples: -1.0 ft and -2.75 ft) = 4363.0 ft primary and 4376.8 ft secondary; apogee_ft is their mean (the altimeters differ by 14 ft, 0.3%). The derived velocity crosses zero at 17.0 s. AGL. 20 Hz, 1760 rows. The ejection charge makes the barometric trace jump: single-sample spikes (up to +300 ft, and dropouts of -1000 ft or more) and, after the event, a plateau 10-20 ft above the pre-event trace. The apogee here is therefore the pre-event plateau, the 0.3 s of samples ending at the logger's own drogue-fire time (the PF2 header 'Drogue At', less the programmed apogee delay for the delay-1-s secondary), not the raw maximum.",
+  "datum": "AGL (above the pad)",
+  "barometric_note": "Barometric altitude is pressure altitude zeroed at the logger's pad reading; the 20 Hz log's Velocity column is differentiated from that barometric altitude, so it lags and is noisy. At 43.8 F the day is about 12 F below standard for the pad altitude, so the indicated apogee reads about 2% above the geometric one; apply the harness conversion with site.temperature_f.",
+  "peak_velocity_fps": 559,
+  "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 553 ft/s at 3.30 s (primary, 901 ft AGL), 565 ft/s at 3.25 s (secondary)",
+  "peak_mach": 0.51,
+  "peak_mach_method": "559 ft/s over the speed of sound at 900 ft AGL (pad 43.8 F, -6.5 K/km), 0.50 primary and 0.51 secondary; barometric-derived speed, no wind correction (a 17 mph wind is 25 ft/s)",
+  "burnout_s": null,
+  "burnout_source": "not logged (L1420R burns 3.24 s nominal)",
+  "log": "UND-ARC/Nasa-SLI-2024:Data/Full Scale Launch 1/Primary_Data.csv (and 'Secondary Data.csv'), columns Altitude (ft), Velocity (ft/s), Temperature (F)",
+  "source_stated_ft": 4377,
+  "discrepancy": "The PF2 headers state 'Apogee: 4377' AGL' (primary) and '4391' AGL' (secondary), 0.3% and 0.4% above my 4363 and 4377 ft: the loggers' own apogee is the post-ejection plateau (4378 ft primary, 4392 ft secondary), which sits about 16 ft above the pre-event trace. Raw CSV maxima are 4390 ft (primary) and 4402 ft (secondary), spikes at 18.45 s.",
+  "other_instruments": [
+   {
+    "instrument": "barometric (SL100 serial 4047, secondary)",
+    "apogee_ft": 4377,
+    "log": "Data/Full Scale Launch 1/Secondary Data.csv (pad -2.75 ft; raw maximum 4402 ft)"
+   },
+   {
+    "instrument": "barometric (logger-stated, PF2 headers)",
+    "apogee_ft": 4377,
+    "log": "Primary Data.pf2 header 'Apogee: 4377' AGL' (secondary 4391')"
+   }
+  ]
+ },
+ "design_sim": {
+  "apogee_ft": 5001,
+  "peak_mach": 0.572,
+  "note": "'Full-Scale Launch Conditions (3/2/24)' in the .ork (configuration 7): maxaltitude 1524.5 m, maxvelocity 192.1 m/s, 18 ft rod, 0 deg, 7.6 m/s wind, launch altitude 274.9 m. Design is +14.4% over the measured apogee and 13% above the measured peak speed (170 m/s)."
+ },
+ "confidence": "low",
+ "confidence_reason": "This is UND's own file for the flight (it carries a simulation named for the launch conditions of 3/2/24 and was committed with the flight data), but it first appears on 2024-03-03, the day after the flight, with a new fin design (commit 6cc120a 'New fin design to accommodate available materials': 4 fins, 12 in root chord, against 15 in in the earlier 2024_NASA_L1420.ork, sha256 ada77961c3f8ad64..., sim 1632 m = 5355 ft), and the sources do not say which fins flew [INFERENCE: the Emergency file is the as-built record]; further, the design over-predicts the flown apogee by 14% and the peak speed by 13%, so the as-flown mass, ballast or fin geometry differs from the file by an unrecorded amount (the pre-flight file would over-predict by 23%); the file was changed again on 2024-03-04, 2024-03-30 and 2024-04-01; payload and ballast mass are unrecorded; the pad temperature is an in-bay sensor; the wind is UND's value, not a measurement.",
+ "mach_source": "measured",
+ "notes": "Same 6 in-class vehicle family as the 2023 flights (body radius 78.4 mm in this design, 4 fins of 12 in root chord, against 15 in in the earlier 2024_NASA_L1420.ork). The repo's other 2024 file 2024_NASA_L1420.ork (2024-01-07, sha256 ada77961c3f8ad64..., sim 1632 m) is the design before the emergency fin change and is not copied.",
+ "source": "https://github.com/UND-ARC/Nasa-SLI-2024 @ 97bee76 (Data/Full Scale Launch 1/*.csv and *.pf2 headers, commit c14ddeb; OpenRocket/2024_NASA_L1420_Emergency.ork at c14ddeb); MIT, Copyright (c) 2023 University of North Dakota Advanced Rocketry Club"
+}

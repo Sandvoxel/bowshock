@@ -1,0 +1,42 @@
+# Cones of NASA SP-3004: a nose-only vehicle per half angle. A cone's pressure drag on its base area is its surface pressure coefficient.
+name = "nose-cones-sims"
+split = "training"
+units = "m"
+description = "Right circular cones, Taylor-Maccoll surface pressure (theory), half angles 2.5 to 30 degrees"
+reference_diameter = 0.06
+
+[variant.cone_2p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 2.5, diameter = 0.06 }]
+
+[variant.cone_5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 5, diameter = 0.06 }]
+
+[variant.cone_7p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 7.5, diameter = 0.06 }]
+
+[variant.cone_10]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 10, diameter = 0.06 }]
+
+[variant.cone_12p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 12.5, diameter = 0.06 }]
+
+[variant.cone_15]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 15, diameter = 0.06 }]
+
+[variant.cone_17p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 17.5, diameter = 0.06 }]
+
+[variant.cone_20]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 20, diameter = 0.06 }]
+
+[variant.cone_22p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 22.5, diameter = 0.06 }]
+
+[variant.cone_25]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 25, diameter = 0.06 }]
+
+[variant.cone_27p5]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 27.5, diameter = 0.06 }]
+
+[variant.cone_30]
+body = [{ kind = "nose", shape = "conical", half_angle_deg = 30, diameter = 0.06 }]

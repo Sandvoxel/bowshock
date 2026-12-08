@@ -1,0 +1,43 @@
+# NACA RM L53J06 (Burrows & Newman 1954): wingless fin-controlled missile model, body of revolution + four cruciform 60 deg delta fins at the base of a boattail,
+# Langley low-turbulence pressure tunnel (Freon-12 converted to air), M 0.50 to 0.88. Model inches (5 in diameter = the full-size tunnel model). See geometry.md.
+# Body (all PRINTED stations/diameters, text p.4 and Fig. 2(a)), from the nose tip:
+#   tip cone 0 -> 3.032 in, 0 -> 1.709 in (31.5 deg included angle); second cone 3.032 -> 13.171, 1.709 -> 4.825; short blend 13.171 -> 15.319, 4.825 -> 5.000;
+#   slightly tapering section 15.319 -> 29.894, 5.000 -> 4.496; 4.5 deg boattail 29.894 -> 42.234, 4.496 -> 2.553 (open base 0.26 of the maximum area, sting in it).
+#   The stepped-cone nose is not an ogive: a conical nose to 1.709 followed by two conical transitions. The 'blend' is read as a straight cone (geometry.md).
+# Fins: 4 cruciform delta fins, root chord 6.171, exposed semispan 4.048 measured from the body at the trailing edge (body radius 1.277 there), pointed tip: tip_chord 0,
+#   sweep = root chord = 6.171 (the tip is at the trailing edge, TE normal to the axis). body_diameter = 2.553 (the body at the fin TE) makes the exposed area
+#   0.5 x 6.171 x 4.048 = 12.49 in^2 (printed 12.5) and the tip radius 5.325 in (printed tip-to-tip 10.649) the printed ones; the real root LE lies deeper on the boattail
+#   (radius 1.74 in, 3.56 in LE rise: the printed 60 deg LE sweep from the normal), so Bowshock's LE sweep is atan(6.171/4.048) = 56.7 deg instead of 60 deg.
+#   Real position: TE at x = 42.557 (0.323 in aft of the base plane 42.234), root LE 36.386. The registry needs the fin root on the body: the fin is moved FORWARD by 0.323 in
+#   (0.065 cal): root LE at 36.063, TE at the base plane 42.234.
+#   Section: double wedge, maximum thickness 0.296 in at 70 percent chord at the root (4.8 percent), included angles 4 deg 10 min / 8 deg 18 min, TE 0.012 in. The
+#   thickness of a delta fin grows with the chord: the planform mean 2/3 x 0.296 = 0.197 in is used. The fins are rough (1/4 in carborundum LE band) and the body smooth.
+# Not representable: sting in the base, the 0.026 in body-fin gap and the leakage around the pivot shafts, the movable (deflected) fins (only 0 deg deflection is scored), the
+#   exact 60 deg sweep (see above), the 4 deg 10 min / 8 deg 18 min asymmetric section.
+name = "delta4fin-rm-l53j06"
+split = "training"
+units = "in"
+reference_diameter = 5.0
+cg_cal = 6.155
+description = "NACA RM L53J06 wingless missile: two-cone nose, 5 in body with a 4.5 deg boattail, four 60 deg delta fins at the base, M 0.50 to 0.88 (Freon-12 tunnel)"
+
+[variant.finned]
+body = [
+  { kind = "nose", shape = "conical", length = 3.032, diameter = 1.709 },
+  { kind = "transition", length = 10.139, diameter = 4.825 },
+  { kind = "transition", length = 2.148, diameter = 5.0 },
+  { kind = "transition", length = 14.575, diameter = 4.496 },
+  { kind = "transition", length = 12.340, diameter = 2.553 },
+]
+fins = [
+  { count = 4, root_chord = 6.171, tip_chord = 0.0, span = 4.048, sweep = 6.171, thickness = 0.197, section = "double_wedge", station = 36.063, body_diameter = 2.553 },
+]
+
+[variant.body_alone]
+body = [
+  { kind = "nose", shape = "conical", length = 3.032, diameter = 1.709 },
+  { kind = "transition", length = 10.139, diameter = 4.825 },
+  { kind = "transition", length = 2.148, diameter = 5.0 },
+  { kind = "transition", length = 14.575, diameter = 4.496 },
+  { kind = "transition", length = 12.340, diameter = 2.553 },
+]

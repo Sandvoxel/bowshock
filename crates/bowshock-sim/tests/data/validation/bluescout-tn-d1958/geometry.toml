@@ -1,0 +1,120 @@
+# NASA TN D-1958 (Kelly & Keynton 1963): 1/15-scale Blue Scout 609A, Langley 8-ft transonic pressure tunnel, M 0.60-1.03. Lengths in MODEL inches. See geometry.md.
+# FRAME: all stations are measured from the THEORETICAL NOSE-CONE APEX, as in the report (xcp/l is measured from it). The real nose is a 22 deg half-angle cone with
+# a spherical tip of radius 0.43 in whose end lies 0.76 in aft of the apex; Bowshock's conical nose is therefore built to the apex (length 2.56 to the 2.06 in
+# shoulder: half-angle atan(1.03/2.56) = 21.9 deg) and the tip blunting is given as tip_radius, so the stated Xcp (calibres from the apex) is used unchanged.
+# Printed: 2.56, 2.06, 29.69, 32.90, 2.67 (2.668 from the text), 54.76, 2.42, 13.5/16.0 deg flare, 57.72 (fin TE).
+# Body: nose cone to x = 2.56; 2.06 cylinder to 29.69; conical frustum to the 2.668 first-stage cylinder at 32.90; cylinder to 54.76.
+# Flare: cone from 54.76 over 2.42 in axially (printed), rising 2.42 tan(delta) radially: base diameter 3.830 (13.5 deg) / 4.056 (16 deg) in [derived].
+# Base of the first stage / flare = 54.76 + 2.42 = 57.18 in (the report's 0.47 in dimension from the flare base to the fin TE suggests 57.25; 0.07 in is below the
+# reading accuracy). Configurations A and D (no flare): plain cylinder carried to the same 57.18 base plane (Fig. 1(b) drawings; the digitiser's geometry.md stops it
+# at 54.76, which leaves the fins behind the body, so that reading is not used).
+# Fins (D-I): four cruciform delta fins in the pitch/yaw planes, root chord 2.40, exposed semispan 2.40 from the 2.668 cylinder, 45 deg leading edge, trailing edge
+# normal to the axis, pointed tip (tip_chord 0, sweep = root chord = 2.40). Real position: TE at x = 57.72, root LE at 57.72 - 2.40 = 55.32, i.e. the TE overhangs the
+# 57.18 base by 0.54 in. The registry requires the fin root on the body, so the fin is moved FORWARD by 0.54 in: root LE at 54.78 (close to the flare start 54.76, where the
+# drawing puts the root LE), TE at 57.18 = the base plane. This is a 0.2 calibre error of the fin lift position [judgement call].
+# Section: single wedge, 8 deg streamwise included angle, blunt trailing edge: max thickness at the root TE = 2.40 tan(8 deg) = 0.337 in; the planform-mean value
+# (2/3 of the root, thickness proportional to the local chord) 0.225 in is used. No FinCrossSection is a blunt-TE single wedge: double_wedge is the nearest; the
+# fin-on axial force is use=reference. body_diameter = 2.668 keeps the fin root on the cylinder radius also for the flared variants, where the flare cone covers
+# the inner part of the fins (about 33 % of the fin area covered by flare and its wake, report p.6): the fin overlap is NOT modelled.
+# Not representable: antennas (flat plates, small low-aspect-ratio canards), two half-round wiring conduits, launch fitting pad, hollow flare skirt, support sting,
+# fin-tip controls (config H, not digitised), 0.1 in transition strip, blunt TE of the fins. Rows of G and I are use=reference.
+# The flare is a hollow skirt whose base is a ring of free-stream pressure in the data (base force removed).
+name = "bluescout-tn-d1958"
+split = "training"
+units = "in"
+reference_diameter = 2.668
+cg_cal = 14.35
+description = "NASA TN D-1958 1/15-scale Blue Scout 609A: blunted 22 deg cone, 2.06 in forebody, 2.668 in first stage, optional 13.5/16 deg base flare, optional four delta fins, M 0.60 to 1.03"
+
+# A: body alone, plain cylinder to the first-stage base
+[variant.a]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 24.28, diameter = 2.668 },
+]
+
+# B: body + 13.5 deg base flare
+[variant.b]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 3.830 },
+]
+
+# C: body + 16.0 deg base flare
+[variant.c]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 4.056 },
+]
+
+# D: body + 4 fins, no flare
+[variant.d]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 24.28, diameter = 2.668 },
+]
+fins = [
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+]
+
+# E: body + 4 fins + 13.5 deg flare
+[variant.e]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 3.830 },
+]
+fins = [
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+]
+
+# F: body + 4 fins + 16.0 deg flare
+[variant.f]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 4.056 },
+]
+fins = [
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+]
+
+# G (basic configuration): E + antennas, wiring conduits, launch fitting (protuberances NOT modelled: rows are use=reference)
+[variant.g]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 3.830 },
+]
+fins = [
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+]
+
+# I: E + wiring conduits + launch fitting (antennas off; protuberances NOT modelled: rows are use=reference)
+[variant.i]
+body = [
+  { kind = "nose", shape = "conical", length = 2.56, diameter = 2.06, tip_radius = 0.43 },
+  { kind = "tube", length = 27.13, diameter = 2.06 },
+  { kind = "transition", length = 3.21, diameter = 2.668 },
+  { kind = "tube", length = 21.86, diameter = 2.668 },
+  { kind = "transition", length = 2.42, diameter = 3.830 },
+]
+fins = [
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+]

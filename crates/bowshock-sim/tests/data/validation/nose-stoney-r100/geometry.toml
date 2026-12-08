@@ -1,0 +1,21 @@
+# Fineness-3 noses of NASA TR R-100 Fig. 12, nose only (pressure drag on the base area). Base diameter 0.06 m (scale free).
+name = "nose-stoney-r100"
+split = "training"
+units = "m"
+reference_diameter = 0.06
+description = "Fineness-3 noses: cone, K=1 parabola (tangent ogive), K=1/2 parabola, von Karman, ellipsoid"
+
+[variant.cone]
+body = [{ kind = "nose", shape = "conical", fineness = 3.0, diameter = 0.06 }]
+
+[variant.parabola_k1]
+body = [{ kind = "nose", shape = "tangent_ogive", fineness = 3.0, diameter = 0.06 }]
+
+[variant.parabola_k05]
+body = [{ kind = "nose", shape = "parabolic", fineness = 3.0, diameter = 0.06 }]
+
+[variant.von_karman]
+body = [{ kind = "nose", shape = "von_karman", fineness = 3.0, diameter = 0.06 }]
+
+[variant.ellipsoid]
+body = [{ kind = "nose", shape = "elliptical", fineness = 3.0, diameter = 0.06 }]

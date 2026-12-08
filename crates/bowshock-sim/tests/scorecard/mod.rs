@@ -1,0 +1,62 @@
+//! The validation scorecard: Bowshock's `Aero` and flight simulation against every dataset of the registry (`tests/data/validation/`).
+//!
+//! Shared by the `scorecard` example (`cargo run --release -p bowshock-sim --example scorecard`, writes `docs/validation.md` and `target/scorecard.json`) and
+//! the regression test `tests/scorecard_regression.rs`, each through `#[path = ".../scorecard/mod.rs"] mod scorecard;`.
+
+#![allow(dead_code)]
+
+pub mod flights;
+pub mod registry;
+pub mod report;
+pub mod stats;
+
+use registry::{Config, Split};
+use stats::{Band, Scorecard};
+
+/// Everything one run computes.
+pub struct Run {
+    pub configs: Vec<Config>,
+    pub card: Scorecard,
+    pub flights: Vec<flights::FlightRow>,
+    pub skipped: Vec<flights::Skipped>,
+}
+
+impl Run {
+    pub fn new() -> Result<Run, String> {
+        let configs = registry::load_all()?;
+        let card = Scorecard::run(&configs);
+        let (flights, skipped) = flights::run();
+        Ok(Run { configs, card, flights, skipped })
+    }
+
+    /// The coverage rule of the split: the holdout must keep at least one finned configuration with scored data below Mach 1.2 and one with scored data from
+    /// Mach 1.2 up. Returns the rules that fail.
+    /// The plausibility check of every vehicle of the registry.
+    pub fn geometry(&self) -> Vec<stats::GeometryRow> {
+        self.configs.iter().flat_map(stats::check_geometry).collect()
+    }
+
+    pub fn coverage_failures(&self) -> Vec<&'static str> {
+        let holdout_finned = || self.configs.iter().filter(|c| c.split == Split::Holdout && c.finned);
+        let covers = |pred: fn(f64) -> bool| holdout_finned().any(|c| c.points.iter().any(|p| !p.reference_only && pred(p.mach)));
+        let mut failures = Vec::new();
+        if !covers(|m| m < 1.2) {
+            failures.push("no holdout finned configuration with subsonic or transonic data (Mach < 1.2)");
+        }
+        if !covers(|m| m >= 1.2) {
+            failures.push("no holdout finned configuration with supersonic data (Mach >= 1.2)");
+        }
+        failures
+    }
+}
+
+/// Mean absolute, signed and worst percent apogee error of the flights of `split` (restricted to a band when given).
+/// `local` includes the flights of the owner's RASP file (flown now or stored); the regression baseline excludes them.
+pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    let e: Vec<f64> = rows.iter().filter(|r| r.split == split && (local || !r.local) && band.is_none_or(|b| r.band() == b)).map(|r| r.error_pct()).collect();
+    if e.is_empty() {
+        return None;
+    }
+    let n = e.len() as f64;
+    Some((e.len(), e.iter().map(|x| x.abs()).sum::<f64>() / n, e.iter().sum::<f64>() / n, e.iter().map(|x| x.abs()).fold(0.0, f64::max)))
+}

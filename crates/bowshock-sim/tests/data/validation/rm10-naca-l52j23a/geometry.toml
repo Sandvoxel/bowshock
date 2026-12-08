@@ -1,0 +1,28 @@
+# NACA RM L52J23a (Coletti 1952): 0.050-scale NACA RM-10 missile with fins, Langley 9-inch supersonic tunnel, Mach 1.62. Lengths in inches, model scale (see geometry.md).
+# Body: parabolic arc r = 0.1333 x - 0.0148 x^2 (printed), maximum diameter 0.600 in at x = 4.500 in, truncated at 7.325 in (printed fineness 12.2) with a
+# flat base of 0.368 in diameter (printed). The nose (0 to 4.5 in) is the tangent ogive of the same length and diameter: its radius agrees with the printed
+# parabola to 0.0004 in at every station (r = 0.2074 vs 0.2077 at x = 2 in). Aft of the maximum the body tapers along the same parabola: three conical
+# frusta through the printed profile at x = 5.5, 6.45 (the fin root leading edge: r = 0.244) and 7.325 in (r = 0.184; the printed base diameter 0.368).
+# The mirror on the body, the sting shield (d_s/d_b = 0.49, 0.72, 0.99; tagged `sting_shield_ratio` in the data) and the gap to it are not modelled.
+# Fins: 4 cruciform (rolled 45 degrees to the pitch plane in the test; the model's 3 or more fins do not depend on roll), parallelogram planform: tip chord =
+# root chord, leading edge swept 60 degrees from the span axis. Root leading edge at 6.450 in (printed), i.e. 7.325 - 6.450 = 0.875 in from the base plane.
+# Axial chord 0.875 in = the printed distance from the root leading edge to the base (the root trailing edge is on the base plane; the checker requires the
+# root chord on the body; the printed 0.453 in is measured normal to the leading edge: 0.453 / sin 30 = 0.906; the scaled drawing gives 0.83-0.88: 0.88 +- 0.03 as the digitiser). Exposed semispan 0.895 - 0.244 = 0.651 in (printed tip radius 0.895; body radius 0.244 at the
+# root leading edge), tip leading edge offset 0.651 tan 60 = 1.127 in (so the tip trailing corner is aft of the base, as in the drawing). 10 % thick circular arc
+# normal to the leading edge: thickness 0.1 x 0.453 = 0.045 in, `biconvex`, sharp edges. The body radius at the fin root (0.244) is the body radius at the
+# root leading edge, the registry default; the radius falls to 0.184 at the trailing edge.
+name = "rm10-naca-l52j23a"
+split = "training"
+units = "in"
+reference_diameter = 0.6
+description = "NACA RM-10 missile with 4 swept fins (NACA RM L52J23a), parabolic body, 0.05 scale, Mach 1.62, wind tunnel with sting shield"
+
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 4.5, diameter = 0.6 },
+  { kind = "transition", length = 1.0, fore_diameter = 0.6, diameter = 0.571 },
+  { kind = "transition", length = 0.95, diameter = 0.488 },
+  { kind = "transition", length = 0.875, diameter = 0.368 },
+]
+fins = [
+  { count = 4, root_chord = 0.875, tip_chord = 0.875, span = 0.651, sweep = 1.127, thickness = 0.045, section = "biconvex", le_to_base = 0.875 },
+]

@@ -1,0 +1,27 @@
+# NACA TN 3300 (Bromm 1954): AGARD Calibration Model B, a 60 degree delta wing on a body of revolution (fineness 8.5), Langley 9-inch supersonic tunnel.
+# Lengths in inches, all from the printed Fig. 1 (see geometry.md).
+# Body: d = 0.8 in; nose 2.40 in (3 calibres) with the printed contour r = (x/3)[1 - (1/9)(x/d)^2 + (1/54)(x/d)^3] (tip half angle 18.4 degrees, tangent to the
+# cylinder at 3 d). Mapped to the nearest Bowshock nose, the tangent ogive of the same length (radius error <= 0.03 d, at 1.5 calibres; the von Karman and
+# the K = 1/2 parabola are worse); cylinder 4.40 in to the base plane at 6.8 in. The sting windshield (0.5 d, 2 d long, then a flare) and the base-annulus
+# pressure probes are not modelled.
+# Wing: ONE horizontal delta wing = a pair of panels, `angles_deg = [90, 270]` (full lift to a pitch-plane crossflow). Panel dimensions are the EXPOSED ones:
+# root leading edge on the body surface at 2.40 + 1.200 = 3.600 in from the nose tip (printed 1.200), exposed root chord 2.078 in (printed), tip chord 0
+# (pointed delta), exposed semispan 1.6 - 0.4 = 1.2 in (printed total span 3.2 in), leading-edge sweep 60 degrees from the span axis -> tip offset
+# 1.2 tan 60 = 2.078 in, so the tip sits on the trailing edge. The trailing edge is straight and unswept, 1.122 in ahead of the base (printed): the root
+# leading edge is 6.8 - 3.6 = 3.2 in from the base, 3.2 - 2.078 = 1.122 in checks.
+# Section: symmetric circular arc (biconvex), t/c = 0.04 of the streamwise chord at every spanwise station (printed). Bowshock has one thickness per fin set, so
+# the thickness is the one of the EXPOSED root chord, 0.04 x 2.078 = 0.0831 in, which keeps t/c = 0.04 at the root; the real panel thins linearly to the tip.
+# The part of the wing inside the body (root chord 2.771 in) is not modelled: the coefficients of the data are on the body area, `CNa` is converted.
+name = "agardb-naca-tn3300"
+split = "training"
+units = "in"
+reference_diameter = 0.8
+description = "AGARD Calibration Model B (NACA TN 3300): 60 degree delta wing (2 panels) on a fineness-8.5 body, Mach 1.62 to 2.41, wind tunnel"
+
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 2.4, diameter = 0.8 },
+  { kind = "tube", length = 4.4, diameter = 0.8 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 2.078, tip_chord = 0.0, span = 1.2, sweep = 2.078, thickness = 0.0831, section = "biconvex", le_to_base = 3.2 },
+]

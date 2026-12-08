@@ -1,0 +1,77 @@
+{
+ "id": "qu8k",
+ "name": "Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock",
+ "nose": {
+  "shape": "conical",
+  "length": 42,
+  "diameter": 8,
+  "blunt_radius": 0.0125
+ },
+ "body": [
+  {
+   "length": 100,
+   "fore_diameter": 8,
+   "aft_diameter": 8
+  },
+  {
+   "length": 0.75,
+   "fore_diameter": 8,
+   "aft_diameter": 8.375
+  },
+  {
+   "length": 23.25,
+   "fore_diameter": 8.375,
+   "aft_diameter": 8.375
+  },
+  {
+   "length": 1.1,
+   "fore_diameter": 8.375,
+   "aft_diameter": 6.7
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 22,
+  "span": 7.5,
+  "sweep": 14,
+  "tip_chord": 5,
+  "thickness": 0.25,
+  "section": "hexagonal",
+  "wedge_fraction": 0.030681818181818185,
+  "te_to_base": 2.1
+ },
+ "roughness_in": 0.000787402,
+ "nozzle_diameter_in": 6,
+ "rail_guide": {
+  "diameter": 1.021,
+  "height": 1.021
+ },
+ "launch_weight_lb": 314.5,
+ "cg_in": 110,
+ "motor": {
+  "designation": "Q18000",
+  "manufacturer": "Deville",
+  "file": "motors/deville-q18000.eng"
+ },
+ "site": {
+  "altitude_ft": 3750,
+  "temperature_f": 80,
+  "rod_angle_deg": 2,
+  "rod_length_ft": 16,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 121478,
+  "data": "integrated accelerometer, average of the two onboard accelerometers"
+ },
+ "rasaero": {
+  "table_ft": 116254,
+  "file_ft": 119683.9,
+  "max_velocity_ft_s": 3753.0,
+  "peak_mach_approx": 3.3
+ },
+ "confidence": "high",
+ "notes": "the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed only 3 miles from the launch site; no weight table exists in the file beyond the launch weight; the 1.1 in boattail is taken to sit behind the fin can (the file gives it the can's Location, 166 in)",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 4; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Qu8k.CDX1)",
+ "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+}

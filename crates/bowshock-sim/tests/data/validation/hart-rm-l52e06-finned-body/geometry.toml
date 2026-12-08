@@ -1,0 +1,34 @@
+# NACA RM L52E06 (Hart 1952): free-flight, power-off (coasting) drag of a 5 in diameter, fineness-11 ogive-cylinder, M 0.68 to 1.41, configurations A-G. Inches. See geometry.md.
+# Body (all configurations): ogival nose 17.50 in (fineness 3.5), 5.00 in cylinder to station 55.06 (overall fineness 11.01). The nose is defined by the ordinates of Table I
+#   (slimmer than a tangent ogive: r(5) = 1.15 against 1.237, r(10) = 1.96 against 2.048, root-mean-square radius difference 0.068 in, maximum 0.11 in = 0.04 d). The nearest
+#   NoseShape is the tangent ogive (rms 0.068 in); von Karman 0.085, parabolic (K = 1/2) 0.21, 3/4 power 0.18, cone 0.35.
+# Base: annular rim (1 in wide) plus a 3 in diameter hollow centre exposed to the interior of the body (base pressure measured on both): Bowshock's base is a flat disc.
+# Variant `finless`: configurations A, D, F. Variant `finned`: configurations E, G.
+# Fins (E, G): four cruciform fins, 45 deg swept leading edge, root chord 8.38 (LE at station 46.44, TE 54.82 = 0.24 in ahead of the base plane 55.06), tip chord 1.38,
+#   exposed span 7.00 (tip radius 9.50 printed), sweep = LE offset of the tip = 7.00 (45 deg), TE unswept. Printed. Exposed AR 1.43.
+#   Section: flat-sided thin "rectangular" plate 0.091 in thick (printed), rounded leading edge, blunt square trailing edge: `square` (flat slab, square edges) and `rounded`
+#   each match one of the two edges; `square` is used because the blunt trailing edge carries a large part of the fin drag (tie, judgement call).
+# Not representable: tail nut of D, E, F, G (1.2 in long, 3.5 in diameter, behind the base; the report finds its effect within the scatter of the data, D against A and E against
+#   C, so D is scored with the nut ignored and E as well); the 1 in diameter, 26 in long nose sting of F and G (raises the subsonic drag by about 0.024 on the fin-stabilised
+#   body: rows of F and G are use=reference); the hollow 3 in centre of the base; laminar flow over part of the body at subsonic speed (surfaces polished and lacquered, no
+#   trip; fully turbulent assumed by the model); the 3 in rear-support sting (config B, no drag data).
+name = "hart-rm-l52e06-finned-body"
+split = "training"
+units = "in"
+reference_diameter = 5.0
+description = "NACA RM L52E06 free-flight drag of a 5 in fineness-11 ogive-cylinder with and without four swept fins, M 0.68 to 1.41"
+
+[variant.finless]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.56, diameter = 5.0 },
+]
+
+[variant.finned]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 17.5, diameter = 5.0 },
+  { kind = "tube", length = 37.56, diameter = 5.0 },
+]
+fins = [
+  { count = 4, root_chord = 8.38, tip_chord = 1.38, span = 7.0, sweep = 7.0, thickness = 0.091, section = "square", station = 46.44 },
+]

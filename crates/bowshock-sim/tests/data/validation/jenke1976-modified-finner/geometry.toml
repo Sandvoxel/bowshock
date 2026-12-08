@@ -1,0 +1,40 @@
+# Jenke 1976 (AEDC-TR-76-58): the Modified Basic Finner. One caliber = 1.8 in = 0.04572 m. Lengths in calibers. Fig. 2 (PDF p.25, page rotated 90 deg).
+# Nose: ogive of length 2.5 d and ogive radius 6.5 d, tip radius 0.002 d. The radius of a tangent ogive of length L and base radius R is (R^2 + L^2)/(2R) =
+# (0.25 + 6.25)/1.0 = 6.5: exactly a tangent ogive that is tangent to the cylinder (the printed numbers confirm the shape).
+# Body: cylinder d to the base at 10 d. Fins: four cruciform trapezoids, zero cant, root chord 1.333, tip chord 0.667, exposed semi-span 0.5, leading-edge
+# offset of the tip 0.667 (printed; the leading edge is swept 53.13 deg from the perpendicular, tan 53.13 = 4/3, 0.5 x 4/3 = 0.667), trailing edge unswept
+# and flush with the base (root leading edge at 8.667 d, so `le_to_base` = 1.333).
+# Fin section: thickness 0.0478 d, a 4 deg wedge at the leading and at the trailing edge on each surface, flat between (hexagonal): the wedge on each surface
+# is (t/2)/tan(4 deg) = 0.0239/0.06993 = 0.342 d long (the dashed ridge line of Fig. 2 at 0.990 d from the trailing edge of the 1.333 d root agrees: 1.333 - 0.990
+# = 0.343). The model's wave drag uses the wedge length as a fraction of the MEAN AERODYNAMIC chord (`fins.rs`, tau = t/MAC): MAC = 2/3 * 1.333 * (1 + 0.5 +
+# 0.25)/1.5 = 1.037 d, so hexagonal_fraction = 0.342/1.037 = 0.33 (it is the 4 deg wedge, the actual slope, at any chord).
+# Not represented: the free-spin bearing adapter and strut/sting behind the base, the spin-jet tubes, the 0.002 d edge radius.
+name = "jenke1976-modified-finner"
+split = "training"
+units = "cal"
+caliber_m = 0.04572
+reference_diameter = 1.0
+description = "Jenke 1976 (AEDC-TR-76-58) Modified Basic Finner, 2.5 d tangent-ogive nose, cylinder, four trapezoidal swept fins with hexagonal section, free-spin roll damping and static stability, Mach 0.6 to 2.5"
+
+[[body]]
+kind = "nose"
+shape = "tangent_ogive"
+length = 2.5
+diameter = 1.0
+tip_radius = 0.002
+
+[[body]]
+kind = "tube"
+length = 7.5
+diameter = 1.0
+
+[[fins]]
+count = 4
+root_chord = 1.333
+tip_chord = 0.667
+span = 0.5
+sweep = 0.667
+thickness = 0.0478
+section = "hexagonal"
+hexagonal_fraction = 0.33
+le_to_base = 1.333

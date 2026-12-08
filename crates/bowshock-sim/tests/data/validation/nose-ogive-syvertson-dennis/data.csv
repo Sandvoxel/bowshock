@@ -1,0 +1,8 @@
+# Pressure drag of tangent ogives integrated from the measured surface pressures of NACA Report 1328 Fig. 6 (tests/data/syvertson_dennis_fig6.csv), as nose_validation.rs does.
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CD_nose,3,0,0.09159,0.0034,,vehicle=ogive_f3; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6
+CD_nose,4.24,0,0.08644,0.0033,,vehicle=ogive_f3; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6
+CD_nose,5.05,0,0.08617,0.0033,,vehicle=ogive_f3; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6
+CD_nose,3,0,0.03417,0.0022,,vehicle=ogive_f5; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6
+CD_nose,4.24,0,0.03308,0.0022,,vehicle=ogive_f5; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6
+CD_nose,5.05,0,0.03427,0.0022,,vehicle=ogive_f5; kind=wind_tunnel; integral of the measured Cp (5 taps, linear between) over the circular-arc ogive profile; Fig. 6

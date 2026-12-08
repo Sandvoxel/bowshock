@@ -1,0 +1,12 @@
+# Circular-arc tangent ogives of fineness 3 and 5 on a 1 in base (scale free; metres here), nose only.
+name = "nose-ogive-syvertson-dennis"
+split = "holdout"
+units = "m"
+reference_diameter = 0.06
+description = "Tangent ogives of fineness 3 and 5, Ames 10x14 inch tunnel, Mach 3 to 5.05"
+
+[variant.ogive_f3]
+body = [{ kind = "nose", shape = "tangent_ogive", fineness = 3.0, diameter = 0.06 }]
+
+[variant.ogive_f5]
+body = [{ kind = "nose", shape = "tangent_ogive", fineness = 5.0, diameter = 0.06 }]

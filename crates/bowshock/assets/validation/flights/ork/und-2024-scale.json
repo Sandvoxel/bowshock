@@ -1,0 +1,61 @@
+{
+ "kind": "ork",
+ "id": "und-2024-scale",
+ "name": "UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023",
+ "date": "December 2023 (data committed 2023-12-22 as 'Scale launch data added'); exact date and site not recorded",
+ "ork": "und2024_scale_post_analysis_new_motor.ork",
+ "ork_sha256": "237f1c406eac6bb1ace76fa771af6fe038f460a880cfb6d55b672f7bb2857199",
+ "configuration": 4,
+ "configuration_id": "56fb0929-f096-418f-aa9e-ce079ebe60ab",
+ "motors": [
+  {
+   "designation": "HP-H182R",
+   "manufacturer": "AeroTech",
+   "file": null,
+   "thrustcurve_id": "5f4294d20002310000000405"
+  }
+ ],
+ "site": {
+  "altitude_ft": 730,
+  "temperature_f": 34.7,
+  "pressure_pa": null,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 5.0,
+  "wind_mph": 9.0
+ },
+ "site_source": {
+  "altitude_ft": "log: SL100 'Ground Elevation' 730 ft, a pressure altitude, not surveyed",
+  "temperature_f": "log: SL100 pad temperature 34.66 F, an in-bay sensor",
+  "pressure_pa": "not recorded",
+  "rod_angle_deg": "ork simulation '5 foot rail, H182R'",
+  "rod_length_ft": "ork simulation '5 foot rail, H182R' (1.524 m) and UND's analysis sheet (Launch Rail Length 5 ft)",
+  "wind_mph": "ork simulation '5 foot rail, H182R': 4.02336 m/s = 9.0 mph (a team value, not an instrument reading here)"
+ },
+ "measured": {
+  "apogee_ft": 740,
+  "instrument": "barometric (PerfectFlite StratoLogger SL100, serial 4048)",
+  "data": "Pre-ejection plateau 740 ft (0.3 s window ending at the drogue-fire time 7.10 s), less the pad reading (mean of the first four samples -0.25 ft) = 740.3 ft. AGL. 20 Hz, 736 rows. The ejection event adds a plateau of 743 ft (the logger's own apogee) and a one-sample spike to 748 ft at 7.20 s, with a -226 ft dropout at 7.15 s.",
+  "datum": "AGL (above the pad)",
+  "barometric_note": "Barometric altitude is pressure altitude zeroed at the logger's pad reading; the 20 Hz log's Velocity column is differentiated from that barometric altitude, so it lags and is noisy. At 34.7 F the day is cold; at 740 ft the altimeter's conversion error is about 1-2 ft and does not matter.",
+  "peak_velocity_fps": 203,
+  "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 203 ft/s at 1.25 s (134 ft AGL)",
+  "peak_mach": 0.19,
+  "peak_mach_method": "203 ft/s over the speed of sound at 134 ft AGL (pad 34.7 F, -6.5 K/km) = 1,091 ft/s; barometric-derived speed, no wind correction. Below the validation set's Mach 0.3 floor",
+  "burnout_s": 1.2,
+  "burnout_source": "analysis sheet 'Burn Time' 1.2 s and the HP-H182R's 1.2 s burn; the log's motor cutoff mark is at 1.4 s (row 30 of the sheet's data)",
+  "log": "UND-ARC/Nasa-SLI-2024:Data/Scale/Scale_Stratologger.csv, columns Altitude (ft), Velocity (ft/s), Temperature (F)",
+  "source_stated_ft": 743,
+  "discrepancy": "The PF2 header (Scale_Stratologger.pf2, read from the repo) states 'Apogee: 743' AGL', and the raw CSV maximum is 748 ft (a spike); my pre-event plateau is 740 ft. The three agree within 1%.",
+  "other_instruments": []
+ },
+ "design_sim": {
+  "apogee_ft": 752,
+  "peak_mach": 0.194,
+  "note": "'5 foot rail, H182R' in the .ork: maxaltitude 229.3 m, maxvelocity 65.3 m/s, 5 ft rail, 0 deg, 4.02 m/s wind, launch altitude 0. Design is +1.7% over the measured apogee and 5% above the measured peak speed (61.9 m/s). This file is the team's post-flight analysis revision (commit bf13790, 2024-01-07, 'Scale flight analysis') with the motor changed to the one flown, so agreement is partly by construction."
+ },
+ "confidence": "medium",
+ "confidence_reason": "The .ork is the team's own post-flight analysis model of this flight with the flown motor (HP-H182R, 5 ft rail and 9 mph wind match their analysis sheet), and the design lands within 2% of the measured apogee; but it was adjusted after the flight, so the agreement is not independent, the original pre-flight file (2024_NASA_L1420_Scale.ork, H268R/H219T only, sim 421.5 m) does not match the flight at all, the flown motor is inferred from the analysis files rather than stated in the flight record, and the flight date and site are unrecorded. Peak Mach 0.19 is below the set's range; use it as a low-speed check only.",
+ "mach_source": "measured",
+ "notes": "Subscale NASA SL vehicle (about half scale: 3.1 in against 6.2 in), 6.29 lb with the H182R (analysis sheet: airframe 5.5 lb, loaded motor 0.789 lb, burn 1.2 s). The ork file has five motor configurations (index 4 = HP-H182R is the default). Included because the team's analysis matches it; skip it if the validation set is limited to Mach >= 0.3.",
+ "source": "https://github.com/UND-ARC/Nasa-SLI-2024 @ 97bee76 (Data/Scale/Scale_Stratologger.csv and .pf2 header, commit 0bb7459; OpenRocket/2024_NASA_Scale_Post_Analysis_New_Motor.ork, commit bf13790; Data/Scale/NASA Scale Flight Analysis 2024(From Google Sheets).xlsx); MIT, Copyright (c) 2023 University of North Dakota Advanced Rocketry Club"
+}

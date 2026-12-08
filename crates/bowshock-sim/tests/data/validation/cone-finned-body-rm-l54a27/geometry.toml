@@ -1,0 +1,90 @@
+# NACA RM L54A27 (Piland & Putland 1954): zero-lift drag in free flight of a 1 in diameter finned body with several noses, M 0.70 to 1.30. Inches (as flown, 1:1). See geometry.md.
+# Stations in the report are from the apex of the imaginary pointed forebody (Sta 0); Bowshock stations are from each nose tip (model 4 tip at Sta 0.41, model 5 at 0.706,
+# model 1 at 1.325, models 2 and 3 at 1.53); the aft body and the fins are common and enter by their distance to the base (Sta 15.00).
+# Common body (Table I ordinates, printed): from Sta 1.53 (radius 0.300) the contour blends to the 1.00 in cylinder: radii 0.300, 0.363 (Sta 2.095), 0.391 (2.469), 0.494 (4.157),
+#   0.500 (4.50): each interval a conical transition through the printed ordinates (the table also lists 0.324 at Sta 1.722, not used as a vertex); the 1.00 in cylinder runs
+#   to Sta 13.00; boattail to radius 0.360 (diameter 0.72, straight cone assumed, 4 deg) at Sta 15.00; the base is flat, 0.72 in diameter (0.518 of the frontal area), no nozzle, no sting.
+#   The blend from the cone base at 0.300 starts at about 7 deg: a small angle break; Bowshock transitions are straight frusta.
+# Models 4 and 5: sharp cones of 30 and 40 deg total angle: length 1.12 (15 deg half-angle) and 0.824 (20 deg) to the 0.6 in diameter joint at Sta 1.53 (printed, 1.12 tan 15 = 0.300).
+# Model 1: spherical segment of radius 0.322 centred at Sta 1.647, meeting the body at Sta 1.53 (radius 0.300): axial length 1.53 - 1.325 = 0.205; mapped to an `elliptical` nose of
+#   the same length (0.205) and base diameter (0.6) (nearest NoseShape: apex curvature radius 0.44 against 0.322 for the cap) [judgement call].
+# Models 2 (flat face, 0.6 in diameter, sharp shoulder) and 3 (flat face with a 0.42 in radius rounded shoulder, forebody modified between Sta 1.53 and 4.50) have no equivalent nose:
+#   the flat face is built as a body that starts at diameter 0.6 (first transition fore_diameter = 0.6); model 3 follows its Table I ordinates (0.42 at 1.824, 0.494 at 4.157).
+#   The drag rows of models 2 and 3 are use=reference.
+# Fins (all models): three fins at 120 deg, root LE at Sta 12.30 (2.70 in ahead of the base), untapered swept parallelogram, chord 1.8 (printed, root 1.70 and tip 1.77 scaled
+#   from the sketch), tip radius 2.30 so exposed span 1.80 (printed), LE offset of the tip 14.04 - 12.30 = 1.74 (scaled; about 44 to 45 deg), root TE at Sta 14.1 (on the boattail
+#   from 13.0), tip TE 0.84 in behind the base. Section: hexagonal, 0.6 in LE wedge + 0.6 in flat + 0.6 in TE wedge = fraction 1/3, thickness 0.05 (t/c 2.8 %, "not to scale").
+#   Fin material not stated.
+# Not representable: the nose of models 2 and 3, the 7 deg angle break at the cone base, laminar flow (smooth lacquered mahogany, not tripped).
+name = "cone-finned-body-rm-l54a27"
+split = "holdout"
+units = "in"
+reference_diameter = 1.0
+description = "NACA RM L54A27 free-flight zero-lift drag of a 1 in finned body with 30 and 40 deg cone noses (and spherical and flat-face noses), M 0.70 to 1.26"
+
+[variant.model_4]
+body = [
+  { kind = "nose", shape = "conical", length = 1.12, diameter = 0.6 },
+  { kind = "transition", fore_diameter = 0.6, length = 0.565, diameter = 0.726 },
+  { kind = "transition", length = 0.374, diameter = 0.782 },
+  { kind = "transition", length = 1.688, diameter = 0.988 },
+  { kind = "transition", length = 0.343, diameter = 1.0 },
+  { kind = "tube", length = 8.5, diameter = 1.0 },
+  { kind = "transition", length = 2.0, diameter = 0.72 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.74, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.70 },
+]
+
+[variant.model_5]
+body = [
+  { kind = "nose", shape = "conical", length = 0.824, diameter = 0.6 },
+  { kind = "transition", fore_diameter = 0.6, length = 0.565, diameter = 0.726 },
+  { kind = "transition", length = 0.374, diameter = 0.782 },
+  { kind = "transition", length = 1.688, diameter = 0.988 },
+  { kind = "transition", length = 0.343, diameter = 1.0 },
+  { kind = "tube", length = 8.5, diameter = 1.0 },
+  { kind = "transition", length = 2.0, diameter = 0.72 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.74, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.70 },
+]
+
+[variant.model_1]
+body = [
+  { kind = "nose", shape = "elliptical", length = 0.205, diameter = 0.6 },
+  { kind = "transition", fore_diameter = 0.6, length = 0.565, diameter = 0.726 },
+  { kind = "transition", length = 0.374, diameter = 0.782 },
+  { kind = "transition", length = 1.688, diameter = 0.988 },
+  { kind = "transition", length = 0.343, diameter = 1.0 },
+  { kind = "tube", length = 8.5, diameter = 1.0 },
+  { kind = "transition", length = 2.0, diameter = 0.72 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.74, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.70 },
+]
+
+[variant.model_2]
+body = [
+  { kind = "transition", fore_diameter = 0.6, length = 0.565, diameter = 0.726 },
+  { kind = "transition", length = 0.374, diameter = 0.782 },
+  { kind = "transition", length = 1.688, diameter = 0.988 },
+  { kind = "transition", length = 0.343, diameter = 1.0 },
+  { kind = "tube", length = 8.5, diameter = 1.0 },
+  { kind = "transition", length = 2.0, diameter = 0.72 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.74, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.70 },
+]
+
+[variant.model_3]
+body = [
+  { kind = "transition", fore_diameter = 0.6, length = 0.294, diameter = 0.84 },
+  { kind = "transition", length = 2.333, diameter = 0.988 },
+  { kind = "transition", length = 0.343, diameter = 1.0 },
+  { kind = "tube", length = 8.5, diameter = 1.0 },
+  { kind = "transition", length = 2.0, diameter = 0.72 },
+]
+fins = [
+  { count = 3, root_chord = 1.8, tip_chord = 1.8, span = 1.8, sweep = 1.74, thickness = 0.05, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 2.70 },
+]

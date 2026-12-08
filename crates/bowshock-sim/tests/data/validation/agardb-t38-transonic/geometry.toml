@@ -1,0 +1,24 @@
+# AGARD-B calibration model (Boeing, 115.8 mm; VTI T-38 / NAE 5 ft / T-35 / AEDC 4T tests as re-plotted by Damljanovic et al.): body of revolution of fineness 8.5 with a
+# 60-degree delta wing (equilateral triangle planform, biconvex 4 % section). Dimensions in mm, d = 115.798 mm (printed), all from geometry.md (printed Fig. 1/3 unless [computed]).
+# Body: nose 3 d = 347.39 mm with the printed AGARD contour r = (x/3)[1 - (1/9)(x/d)^2 + (1/54)(x/d)^3] (tip half-angle 18.43 deg, tangent to the cylinder at 3 d):
+# the nearest Bowshock nose is the tangent ogive of the same length (as in the TN 3300 folder, radius error <= 0.03 d); cylinder 5.5 d = 636.89 mm to a flat base at 8.5 d =
+# 984.28 mm. The model is hollow aft and carries a 0.5 d tail sting (the base is an annulus around it): the sting is NOT modelled (staged drag rows are the forebody CA).
+# Wing: ONE planar delta wing = a pair of panels, angles_deg = [90, 270]. Printed: span 4 d, root chord on the centreline 3.464 d, LE sweep 60 deg, tip chord 0, wing apex at
+# 3.634 d, trailing edge 1.402 d ahead of the base, LE meets the body at 4.5 d from the nose with exposed root chord 2.598 d. EXPOSED panel: root LE at 4.5 d, root chord
+# 2.598 d = 300.84 mm, exposed semispan 1.5 d = 173.70 mm, tip chord 0, tip LE offset 1.5 d tan 60 = 2.598 d = 300.84 mm (the tip sits on the trailing edge), le_to_base = 4 d =
+# 463.19 mm (check: 463.19 - 300.84 = 162.35 = 1.402 d). Section: symmetric biconvex circular arc, t/c = 0.04 of the streamwise chord (printed in the NACA TN 3300 AGARD-B
+# definition; "4 % thick bi-convex" in the VTI papers): thickness of the exposed root chord 0.04 x 300.84 = 12.03 mm (the real panel thins to the tip; the part of the wing inside
+# the body, root chord 3.464 d, is not modelled). Coefficients of the data are on the body area, pi d^2/4 (the digitiser converted the published wing-area coefficients by x8.8213).
+name = "agardb-t38-transonic"
+split = "holdout"
+units = "mm"
+reference_diameter = 115.798
+description = "AGARD-B calibration model (60 degree delta wing-body, fineness 8.5), 115.8 mm, VTI T-38 / NAE 5 ft / T-35 / AEDC 4T wind-tunnel data, Mach 0.2 to 1.6"
+
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 347.39, diameter = 115.798 },
+  { kind = "tube", length = 636.89, diameter = 115.798 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 300.84, tip_chord = 0.0, span = 173.7, sweep = 300.84, thickness = 12.03, section = "biconvex", le_to_base = 463.19 },
+]

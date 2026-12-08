@@ -1,0 +1,36 @@
+# Jenke 1976 (AEDC-TR-76-58): the Basic Finner of the VKF high-alpha roll-damping tests. One caliber = 1.8 in = 0.04572 m. Lengths in calibers.
+# Every dimension is printed on Fig. 2 (PDF p.25): overall length 10 d, 10 deg half-angle cone nose 2.836 d with a 0.002 d tip radius, cylinder to the base,
+# four cruciform (+) rectangular fins, chord 0.94 d (printed; the text says "approximately one caliber"), tip-to-tip span 3 d so an exposed semi-span of 1 d,
+# thickness 0.08 d, trailing edge flush with the base. Fin cant 0 (the delta=0 set; the 2.5 and 5 degree sets of the other runs are not representable and
+# their forcing rows are not scored). Section: a flat plate of parallel sides, blunt at both edges, with only the corners rounded (0.002 d radius = 2.5 % of the
+# thickness): a `square` section, not `rounded` (the model's `rounded` is a rounded leading edge of the plate's full half-thickness) and not the sharp
+# double wedge of basic-finner (DREV, whose fins have a sharp leading edge).
+# Not represented: the free-spin bearing adapter and strut/sting behind the model (base annulus), the spin-jet tubes, the 0.002 d bevel of the fin edges.
+name = "jenke1976-basic-finner"
+split = "training"
+units = "cal"
+caliber_m = 0.04572
+reference_diameter = 1.0
+description = "Jenke 1976 (AEDC-TR-76-58) Basic Finner, 10 deg cone-cylinder with four flat rectangular fins flush with the base, free-spin roll damping, static stability and axial force, Mach 0.22 and 2.49"
+
+[[body]]
+kind = "nose"
+shape = "conical"
+length = 2.836
+diameter = 1.0
+tip_radius = 0.002
+
+[[body]]
+kind = "tube"
+length = 7.164
+diameter = 1.0
+
+[[fins]]
+count = 4
+root_chord = 0.94
+tip_chord = 0.94
+span = 1.0
+sweep = 0.0
+thickness = 0.08
+section = "square"
+le_to_base = 0.94

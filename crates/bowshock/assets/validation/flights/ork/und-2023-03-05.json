@@ -1,0 +1,67 @@
+{
+ "kind": "ork",
+ "id": "und-2023-03-05",
+ "name": "UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05",
+ "date": "2023-03-05 (folder '2023_3_5_FRR'); launch site not recorded",
+ "ork": "und2023_FRR_nose_shift_2023-03-09.ork",
+ "ork_sha256": "07583093c99ae89ca73fec8ae5f85e85f4ef93794908caffd22e93d50e806695",
+ "configuration": 0,
+ "configuration_id": "e144e9d5-c0ee-4cb9-82c9-e31043cf10c8",
+ "motors": [
+  {
+   "designation": "L1420R",
+   "manufacturer": "AeroTech",
+   "file": null,
+   "thrustcurve_id": "5f4294d20002310000000195"
+  }
+ ],
+ "site": {
+  "altitude_ft": 753,
+  "temperature_f": 48.6,
+  "pressure_pa": null,
+  "rod_angle_deg": null,
+  "rod_length_ft": null,
+  "wind_mph": null
+ },
+ "site_source": {
+  "altitude_ft": "log: SL100 'Ground Elevation' 753 ft (primary; 763 ft on the secondary): a pressure altitude that follows the day's weather, not a surveyed elevation",
+  "temperature_f": "log: primary SL100 pad temperature 48.63 F (secondary 47.73 F), an in-bay sensor",
+  "pressure_pa": "not recorded",
+  "rod_angle_deg": "not recorded (the .ork's simulations use 0)",
+  "rod_length_ft": "not recorded (the .ork's simulations use 10 ft)",
+  "wind_mph": "not recorded (the .ork's simulations carry 0, 5, 10, 15 and 20 mph variants)"
+ },
+ "measured": {
+  "apogee_ft": 7182,
+  "instrument": "barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary)",
+  "data": "Pre-ejection plateau (0.3 s window ending at the drogue event: primary 7175 ft at its drogue time 20.60 s; secondary 7182 ft, drogue-fire 21.70 s less the 1 s delay = 20.70 s) less the pad reading (mean of the first four samples: -3.75 ft primary, -2.75 ft secondary) = 7178.8 ft primary and 7184.8 ft secondary; apogee_ft is their mean (the altimeters differ by 6 ft, 0.1%; the uncertainty from the post-event offset is about 15 ft). AGL. 20 Hz, 2859 and 2864 rows. The ejection charge makes the barometric trace jump: single-sample spikes (up to +300 ft, and dropouts of -1000 ft or more) and, after the event, a plateau 10-20 ft above the pre-event trace. The apogee here is therefore the pre-event plateau, the 0.3 s of samples ending at the logger's own drogue-fire time (the PF2 header 'Drogue At', less the programmed apogee delay for the delay-1-s secondary), not the raw maximum.",
+  "datum": "AGL (above the pad)",
+  "barometric_note": "Barometric altitude is pressure altitude zeroed at the logger's pad reading; the 20 Hz log's Velocity column is differentiated from that barometric altitude, so it lags and is noisy. At 48.6 F the day is about 8 F below standard for the pad altitude, so the indicated apogee reads about 1.5% above the geometric one; apply the harness conversion with site.temperature_f.",
+  "peak_velocity_fps": 893,
+  "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 890 ft/s at 3.90 s (primary, 1,381 ft AGL), 896 ft/s at 3.95 s (secondary)",
+  "peak_mach": 0.81,
+  "peak_mach_method": "893 ft/s over the speed of sound at 1,381 ft AGL (pad 48.6 F, -6.5 K/km), 0.81 primary and 0.82 secondary; barometric-derived speed, no wind correction",
+  "burnout_s": null,
+  "burnout_source": "not logged (the L1420R burns 3.24 s nominal; the barometric velocity peaks at 3.9 s because it lags)",
+  "log": "UND-ARC/RocketModels-2023:NASA/Flight Data/Full Scale/2023_3_5_FRR/Primary.csv (and Secondary.csv), columns Altitude (ft), Velocity (ft/s), Temperature (F)",
+  "source_stated_ft": 7303,
+  "discrepancy": "UND's Simulation_VS_Demonstration_Altitude.xlsx (commit 100fd7b, 2023-03-09) plots the primary log with maximum 7303 ft against the OpenRocket 'L1420-FRR' run. 7303 ft is a one-sample ejection spike (7303 at 21.70 s, 7267 at 21.30 s; the plateau is 7175-7190 ft), so UND's demonstration altitude is overstated by about 1.7%. The PF2 headers read 'Apogee: PWRLOSS' on both altimeters (they flagged a power loss), so neither logger reports an apogee of its own.",
+  "other_instruments": [
+   {
+    "instrument": "barometric (SL100 serial 4047, secondary)",
+    "apogee_ft": 7185,
+    "log": "Secondary.csv in the same folder, same columns (pad -2.75 ft; raw maximum 7238 ft)"
+   }
+  ]
+ },
+ "design_sim": {
+  "apogee_ft": 6386,
+  "peak_mach": 0.704,
+  "note": "'L1420-FRR' in the .ork: maxaltitude 1946.4 m (UND's xlsx plots this run, 6385.7 ft), maxvelocity 238.6 m/s, 10 ft rod, 0 wind, launch altitude 0. Design is 11% below the measured apogee and 12% below the measured peak speed (272 m/s)."
+ },
+ "confidence": "low",
+ "confidence_reason": "The .ork revision that flew is unrecorded. The file used here is dated four days after the flight (2023-03-09, 'edited openrocket again'), it is the file UND itself compared with this flight, and the file in the repo on the flight day was an earlier NASA_Rocket_V2_L1420.ork (commit f03730a of 2023-02-18, sha256 c72d5ae4eedb7971..., sim apogee 1676-1731 m), which I did not copy. The design under-predicts the apogee by 11% and the peak speed by 12%, so the as-flown mass distribution differs from this file by an unrecorded amount; payload and ballast mass are unrecorded; both altimeters flagged a power loss; launch site, wind and rod are unrecorded.",
+ "mach_source": "measured",
+ "notes": "Single stage, 6 in class (body tube outer radius 76.2 mm) NASA Student Launch vehicle with an AeroTech L1420R (4,603 N-s); the file also holds other motors (M685W, L1390G, ...) as separate configurations; configuration 0 is the L1420R. Which motor flew is stated by the .ork's default configuration and UND's L1420 simulations, not by a flight record. Pad pressure and temperature profile were not logged.",
+ "source": "https://github.com/UND-ARC/RocketModels-2023 @ 922c084 (NASA/Flight Data/Full Scale/2023_3_5_FRR/*.csv and *.pf2 headers; NASA/OpenRocket/NASA_Rocket_FRR_L1420_Nose_Shift.ork at 154b08e); MIT, Copyright (c) 2022 University of North Dakota Advanced Rocketry Club"
+}

@@ -1,0 +1,15 @@
+# Arcas half-scale model, long (53.5 in), fins off. Digitised from NASA TN D-4013 / D-4014 (see source.md). Notes carry the figure.
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CA_nobase,0.6,0,0.25,0.005,9.8e+06,D-4013 Fig. 12
+CA_nobase,0.7,0,0.25,0.005,9.8e+06,D-4013 Fig. 12; faired-curve value (not tested)
+CA_nobase,0.8,0,0.2525,0.005,9.8e+06,D-4013 Fig. 12
+CA_nobase,0.9,0,0.272,0.02,9.8e+06,D-4013 Fig. 12
+CA_nobase,0.95,0,0.299,0.02,9.8e+06,D-4013 Fig. 12; faired-curve value (not tested)
+CA_nobase,1.0,0,0.368,0.02,9.8e+06,D-4013 Fig. 12
+CA_nobase,1.1,0,0.408,0.005,9.8e+06,D-4013 Fig. 12; faired-curve value (not tested)
+CA_nobase,1.2,0,0.423,0.005,9.8e+06,D-4013 Fig. 12
+CNa,1.8,4,3.62,0.9,9.84e6,D-4014 Fig. 6(a); secant 0-4 deg; /tmp/aero-data/arcas-long (AeroData), reading error stated 0.9
+CNa,2.3,4,3.49,0.9,9.84e6,D-4014 Fig. 6(a); secant 0-4 deg; /tmp/aero-data/arcas-long (AeroData), reading error stated 0.9
+CNa,2.96,4,4.8,0.9,9.84e6,D-4014 Fig. 6(a); secant 0-4 deg; /tmp/aero-data/arcas-long (AeroData), reading error stated 0.9
+CNa,3.96,4,5.16,0.9,9.84e6,D-4014 Fig. 6(a); secant 0-4 deg; /tmp/aero-data/arcas-long (AeroData), reading error stated 0.9
+CNa,4.63,4,5.59,0.9,9.84e6,D-4014 Fig. 6(a); secant 0-4 deg; /tmp/aero-data/arcas-long (AeroData), reading error stated 0.9

@@ -1,0 +1,63 @@
+# NASA TN D-1786 (Brown and Putnam 1963): 1/12.4-scale Trailblazer II three-stage rocket, three first-stage fin sets, M = 0.16 to 0.21. Lengths in inches, MODEL scale.
+# Body (fig. 3 stations, printed): the spherical-segment + 17 deg cone nose is a conical nose with a spherical tip (sphere radius 0.403, base diameter 1.613, length 1.613);
+# the velocity-package tube (~1 deg half-angle cone, 1.613 -> 1.935) is a transition; the inverse cone 1.935 -> 1.215 (stage 2 diameter) is a transition; stage-2 cylinder
+# 1.215; the first-stage adapter 1.215 -> 2.501 (fig. 5, 2.050 long) is a transition; the first stage 2.501 diameter ends at 49.6 (the printed model length to the nozzle exit is
+# 49.908; the aft end of the body proper is not dimensioned, scaled from fig. 3 as ~49.2-49.6, flush with the fin root trailing edge). Reference d = 2.501 (printed).
+# First-stage fins (4, cant 0, fig. 4, printed): trapezoids with the LE and TE both swept 18.4 deg (tip chord centred), root chord the virtual (unclipped) 4.107/4.107/3.75;
+# sweep = span*tan(18.4 deg) = (root - tip)/2 (printed fig. 4 values reproduce it). The 0.4 in x 38 deg root trailing-edge clip (0.06 in^2) is ignored. Section: symmetric hexagonal
+# ("modified double wedge", sharp edges), wedge fraction of the chord = mean of root (0.236) and tip (0.11 / 0.11 / 0.175) values; thickness = mean of root/tip (0.242/0.055,
+# 0.220/0.050, 0.242/0.105). Root TE assumed at 49.6 for all three sets (printed only for the 12-sq-ft set: root LE ~45.5 and TE ~49.6, scaled +-0.3).
+# Second-stage fins (4, fig. 5, printed): root 2.368, tip 1.135, span 2.137, LE sweep 30 deg -> tip LE offset 1.234 (TE unswept), root TE at station 29.165 [scaled +-0.1] ->
+# root LE 26.797. Single wedge (4 deg half-angle) with a blunt trailing edge 0.331 (root) / 0.159 (tip): no FinCrossSection has it, the double wedge is used with the mean
+# thickness 0.245.
+# NOT REPRESENTED: two auxiliary first-stage rocket motors (dummy, ~9.05 in long, diameter ~0.73-0.83 in, upper-left/lower-right, radial offset not given: about 20 % extra frontal
+# area, nose-cone and cylinder drag and a little lift), two 0.50 x 0.12 in launching lugs on the adapter (height not given), the 0.1 in carborundum transition strip at x = 1.28,
+# the sting/balance (not given), the 1 deg Velocity-package taper beyond the transition. Axial-force rows are therefore use=reference.
+name = "trailblazer2-tn-d1786"
+split = "holdout"
+units = "in"
+reference_diameter = 2.501
+description = "NASA TN D-1786 1/12.4-scale Trailblazer II three-stage vehicle with 12 sq ft A=1.5, 10 sq ft A=1.5 and 10 sq ft A=0.985 first-stage fins, M 0.16-0.21 (low-speed wind tunnel)"
+
+[variant.fs12_a15]
+body = [
+  { kind = "nose", shape = "conical", length = 1.613, diameter = 1.613, tip_radius = 0.403 },
+  { kind = "transition", length = 10.564, diameter = 1.935 },
+  { kind = "transition", length = 2.42, diameter = 1.215 },
+  { kind = "tube", length = 14.568, diameter = 1.215 },
+  { kind = "transition", length = 2.05, diameter = 2.501 },
+  { kind = "tube", length = 18.385, diameter = 2.501 },
+]
+fins = [
+  { count = 4, root_chord = 4.107, tip_chord = 1.369, span = 4.116, sweep = 1.369, thickness = 0.1485, section = "hexagonal", hexagonal_fraction = 0.17, le_to_base = 4.107 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+]
+
+[variant.fs10_a15]
+body = [
+  { kind = "nose", shape = "conical", length = 1.613, diameter = 1.613, tip_radius = 0.403 },
+  { kind = "transition", length = 10.564, diameter = 1.935 },
+  { kind = "transition", length = 2.42, diameter = 1.215 },
+  { kind = "tube", length = 14.568, diameter = 1.215 },
+  { kind = "transition", length = 2.05, diameter = 2.501 },
+  { kind = "tube", length = 18.385, diameter = 2.501 },
+]
+fins = [
+  { count = 4, root_chord = 3.75, tip_chord = 1.25, span = 3.75, sweep = 1.25, thickness = 0.135, section = "hexagonal", hexagonal_fraction = 0.17, le_to_base = 3.75 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+]
+
+[variant.fs10_a0985]
+body = [
+  { kind = "nose", shape = "conical", length = 1.613, diameter = 1.613, tip_radius = 0.403 },
+  { kind = "transition", length = 10.564, diameter = 1.935 },
+  { kind = "transition", length = 2.42, diameter = 1.215 },
+  { kind = "tube", length = 14.568, diameter = 1.215 },
+  { kind = "transition", length = 2.05, diameter = 2.501 },
+  { kind = "tube", length = 18.385, diameter = 2.501 },
+]
+fins = [
+  { count = 4, root_chord = 4.107, tip_chord = 2.098, span = 3.019, sweep = 1.005, thickness = 0.1735, section = "hexagonal", hexagonal_fraction = 0.2, le_to_base = 4.107 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+]
+

@@ -1,0 +1,69 @@
+{
+ "id": "proteus-6",
+ "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
+ "nose": {
+  "shape": "conical",
+  "length": 28.5,
+  "diameter": 6,
+  "blunt_radius": 0.25
+ },
+ "body": [
+  {
+   "length": 141.5,
+   "fore_diameter": 6,
+   "aft_diameter": 6
+  },
+  {
+   "length": 1,
+   "fore_diameter": 6,
+   "aft_diameter": 5
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 10.1,
+  "span": 9,
+  "sweep": 7.05,
+  "tip_chord": 3.05,
+  "thickness": 0.1875,
+  "section": "hexagonal",
+  "wedge_fraction": 0.1485148514851485,
+  "te_to_base": 4.9
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 4.8,
+ "rail_guide": {
+  "diameter": 1.5,
+  "height": 0.7
+ },
+ "launch_weight_lb": 186.7,
+ "cg_in": 111,
+ "motor": {
+  "designation": "P9381",
+  "manufacturer": "Loki",
+  "file": "motors/loki-p9381.eng"
+ },
+ "site": {
+  "altitude_ft": 3933,
+  "temperature_f": 80,
+  "rod_angle_deg": 2,
+  "rod_length_ft": 18,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 85067,
+  "data": "integrated accelerometer, average of the two ARTS packages",
+  "max_velocity_ft_s": 3201,
+  "max_mach": 2.94
+ },
+ "rasaero": {
+  "table_ft": 86799,
+  "file_ft": 81498.8,
+  "max_velocity_ft_s": 3062.6,
+  "peak_mach_approx": 2.69
+ },
+ "confidence": "high",
+ "notes": "measured maximum velocity 3201 ft/s (Mach 2.94) from the integrated accelerometer data, average of the two accelerometers (the example file's comment); the rocket also carried a barometric altimeter and GPS that stopped above 46000 ft",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 6; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Proteus6.CDX1)",
+ "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+}

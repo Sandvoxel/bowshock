@@ -1,0 +1,76 @@
+{
+ "kind": "ork",
+ "id": "hyperion-ii",
+ "name": "WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W)",
+ "date": "2025-08-21 18:11:46 UTC (TeleMega GPS clock; the Blue Raven file labels the same instant 14:11:45 'UTC', which is local EDT)",
+ "ork": "hyperion_II_v3.ork",
+ "ork_sha256": "824196bc8f346ee945a03d7744712bbbc5ff72e7154a67389d766a1f40750b7b",
+ "configuration": 0,
+ "configuration_id": "4e08b4ad-5ceb-4780-be69-32c4f67bed32",
+ "motors": [
+  {
+   "designation": "7450M2505-P",
+   "manufacturer": "Cesaroni Technology",
+   "file": null,
+   "thrustcurve_id": "5f4294d200023100000001b9"
+  }
+ ],
+ "site": {
+  "altitude_ft": 1207,
+  "temperature_f": 94.2,
+  "pressure_pa": 97790,
+  "rod_angle_deg": 4.6,
+  "rod_length_ft": 17.0,
+  "wind_mph": 6.0,
+  "tilt_at_burnout_deg": 8.6,
+  "baro_pad_altitude_asl_ft": 967,
+  "gps_latitude": 47.98687,
+  "gps_longitude": -81.84848
+ },
+ "site_source": {
+  "altitude_ft": "log: TeleMega GPS altitude on the pad, 368 m MSL (the Blue Raven's pressure-altitude 'ASL' reads 967 ft because it applies the standard atmosphere to the day's pad pressure)",
+  "temperature_f": "log: Blue Raven pad temperature (an in-bay sensor; the TeleMega reads 36.3 C = 97.3 F); air temperature was not logged",
+  "pressure_pa": "log: TeleMega mean pad pressure (Blue Raven 0.9656 atm = 97,840 Pa)",
+  "rod_angle_deg": "log: Blue Raven Tilt_Angle at t=0.02 s after liftoff (4.6 deg, 4.9 deg by 0.3 s); the .ork simulation uses 0",
+  "rod_length_ft": "ork simulation 'LC M2505 2024-08-29-0900' (5.18 m); not logged",
+  "wind_mph": "ork simulation (2.68 m/s); the launch-day wind was not logged"
+ },
+ "measured": {
+  "apogee_ft": 9353,
+  "instrument": "barometric (Featherweight Blue Raven, primary)",
+  "data": "Max of the 5-sample median-filtered Baro_Altitude_AGL_(feet) is 9352.5 ft at flight time 24.16 s, less the mean pad reading (-0.58 ft over the 96 samples before liftoff) = 9353.1 ft (a 9-sample rolling mean gives 9352.3 ft). The raw column maximum is 9356.3 ft at 24.20 s, a two-sample bump 6 ft above a 9350 ft plateau (9356.9 ft after the pad reading). AGL, pressure altitude zeroed at the pad. 50 Hz, 2580 rows.",
+  "datum": "AGL (above the pad)",
+  "barometric_note": "Barometric altitudes are pressure-altitude differences from the pad (standard atmosphere, pad pressure as the zero); on a hot day they read below the geometric height, so the harness must convert the simulated geometric apogee to what the altimeter would indicate (the existing `indicated_above_pad` conversion) using site.temperature_f, or compare against the GPS cross-check.",
+  "peak_velocity_fps": 897,
+  "peak_velocity_instrument": "Blue Raven inertial/barometric velocity (Velocity_Up 896.0 ft/s at 2.88 s; total of the three velocity axes 896.8 ft/s)",
+  "peak_mach": 0.78,
+  "peak_mach_method": "896.8 ft/s over the speed of sound 1,151 ft/s (pad temperature 94.2 F, -6.5 K/km, at the logged inertial height of 1,387 ft AGL; 1,154 ft/s at the pad gives 0.78 too); no wind correction",
+  "burnout_s": 3.0,
+  "burnout_source": "Blue Raven Burnout_Coast flag at flight time 3.00 s (TeleMega state 'coast' from 3.2 s on its own clock); matches the M2505's 3.00 s burn",
+  "log": "werocketry/Hyperion-II:flight-data/2025-08-21_primary_blueraven_lr.csv, columns Baro_Altitude_AGL_(feet) (apogee), Velocity_Up/Velocity_DR/Velocity_CR (speed), Burnout_Coast, Tilt_Angle_(deg)",
+  "source_stated_ft": null,
+  "discrepancy": "No apogee is stated in the repo (README, ork/README, DSS.md). The sibling TeleMega barometer reads 9361 ft median-filtered, 9364 ft raw (+0.1%); its GPS reads 9646 ft AGL (+3.1%), as expected for a 94 F day when the barometer under-reads (the TeleMega GPS altitude has 1 m resolution and a pad value of 368 m).",
+  "other_instruments": [
+   {
+    "instrument": "barometric (Altus Metrum TeleMega, redundant)",
+    "apogee_ft": 9361,
+    "log": "werocketry/Hyperion-II:flight-data/2025-08-21_redundant_telemega.csv, column 'height' (7-sample median-filtered 9360.5 ft; raw max 2854.23 m = 9364.3 ft at 24.05 s; pad mean -0.17 m)"
+   },
+   {
+    "instrument": "GPS (Altus Metrum TeleMega, 11 satellites at apogee, 7 at minimum in flight)",
+    "apogee_ft": 9646,
+    "log": "same file, GPS column 'altitude' (second occurrence): max 3308 m ASL at 24.91 s less pad 368 m = 2940 m; geometric altitude"
+   }
+  ]
+ },
+ "design_sim": {
+  "apogee_ft": 9853,
+  "peak_mach": 0.909,
+  "note": "'LC M2505 2024-08-29-0900' in the .ork: maxaltitude 3003.2 m, maxvelocity 306.7 m/s, 5.18 m rod, 0 deg, 2.68 m/s wind, launch altitude 295 m. Design is +5.3% over the barometric apogee and +2.1% over the GPS apogee; its peak speed is 12% above the logged 896.8 ft/s."
+ },
+ "confidence": "low",
+ "confidence_reason": "As-flown configuration is unrecorded: the repo holds two designs (v2 'FIXED SIMS, UPDATED FOR ORLAB', sim apogee 3031 m; v3 'REMOVED DEPLOYABLE AND CHANGED PAYLOAD', 3003 m) and neither is tagged as the flown revision (v3 is the later file); the design summary says the 3U payload carries ballast 'to reach target mass ... subject to change', so the flown mass is unknown; the vehicle carries active air brakes (flaps) and the logs do not record whether they actuated (the apogee, coast speeds at 12-24 s and design agree within a few percent, but the boost speed is 11-12% below the design's); the barometer-versus-GPS spread is 3%; the launch-day wind was not logged.",
+ "mach_source": "measured",
+ "notes": "Single-stage, Cesaroni 98 mm M2505 (7450 N-s, 3.00 s); the design summary gives a 5.5 in (14 cm) nose cone and airframe, and the sim uses a 17 ft rail; the flight is the repo's 'as submitted' flight data (commit 'upload flight data as submitted to LC'; I read LC as Launch Canada, which is an inference). The M2505 is identified by the logged 3.0 s burnout (M1520 and M1290, the other two configurations in the file, burn about 5 s and 6 s); the repo does not say which motor flew. The shipped Blue Raven log is a low-rate (LR) export. v2 (hyperion_II_v2.ork, sha256 57cc891f1a73dff2..., comment 'FIXED SIMS, UPDATED FOR ORLAB') is not copied; v3's comment says it removed the deployable and changed the payload relative to v2. TeleMega times are on its own clock (zero at boost detection); apogee 24.05 s there, 24.20 s on the Blue Raven.",
+ "source": "https://github.com/werocketry/Hyperion-II @ efda132 (ork/hyperion_II_v3.ork, flight-data/2025-08-21_primary_blueraven_lr.csv, flight-data/2025-08-21_redundant_telemega.csv); MIT, Copyright (c) 2024 Western Engineering Rocketry Team"
+}

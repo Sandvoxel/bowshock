@@ -1,0 +1,113 @@
+# NASA/TM-2005-213541 (Allen 2005): axisymmetric missile concept, 13.5 calibres long, with optional cruciform strakes and four in-line tail fins; tested at
+# Langley 8-Ft TPT and UPWT, Mach 0.6 to 4.63. Lengths in inches; stations are model stations (MS) from the nose tip (geometry.md and Figs. 5-9 of the report).
+# Body (Fig. 6, all printed): small (baseline) nose 6.293 in long to a 2.694 in diameter, cylinder 2.694 in to MS 13.703, conical frustum (flare) 3.875 in to
+# 3.150 in at MS 17.578, main cylinder 3.150 in to MS 41.157, boattail 1.371 in to a 3.040 in base (MS 42.528). The nose has no printed equation; the outline digitised
+# from Fig. 6 (geometry.md) is less full than a tangent ogive and the Von Karman shape is the nearest Bowshock nose. The large nose of config 7 is 7.364 in long to 3.150 in
+# (same fineness on its own diameter, 2.34), then a cylinder to MS 17.578 (no frustum). reference_diameter = 3.15 in (Aref = 0.0541 ft^2 = 7.79 in^2).
+# Tail fins (Fig. 9, printed): 4 fins at 0/90/180/270 deg, root chord 1.992 in from MS 39.165 to 41.157 (root TE at the start of the boattail), tip chord 1.213 in,
+# exposed span 1.953 in, LE tip offset 0.779 in (1.992 - 1.213), TE straight. The section is a faceted hexagon of 0.110 in maximum thickness at the root that tapers to a
+# sharp edge at the tip (Fig. 9 side view): thickness = 0.055 in, the mean over the span (a precedent of sounding-stage-d3182); wedge fraction 0.34 = mean of the LE
+# wedge (0.779/1.992 = 0.39) and the TE wedge (0.58/1.992 = 0.29) of the root section.
+# Strakes (Fig. 7, 4 in line with the tails; dimensions printed, the tip LE/TE offsets are the printed chord minus the 1.000 in wedge facets and the flat top edge: long
+# strake 17.467 = 2.275 + 13.191 + 1.000 + 1.000; short 9.592, flat top 3.040 + 2 x 1.000 = 5.040): trapezoid planform from MS 19.040, long (root chord 17.467 in, tip 15.192 in, MS 19.04-36.507,
+# TE straight) and short (root 9.592 in, tip 5.040 in, MS 19.04-28.632, symmetric 2.276 in tapers). Height 1.173 in above a 0.150 in mounting pad (Fig. 8): span = 1.173 + 0.150
+# = 1.323 in from the body surface [ASSUMED: the report does not say whether the 1.173 in is measured from the pad or from the body]. Thickness 0.250 in at the foot tapering to
+# 0.100 in at the top (Fig. 7): mean 0.175 in; 1.000 in LE and TE wedges -> hexagonal_fraction 1.0/chord (0.057 long, 0.104 short).
+# Not represented: the sting, the 0.020 in fin-root gap and fin balance slots (also present with the tails off), the strake mounting pads and grit strips, the hollow body/beveled base.
+# Variants (code = nose / strakes / tails): SN small nose, LN large nose; LS long strakes, SS short strakes, noS none; T tails, noT none.
+name = "allen2005-tail-rocket"
+split = "holdout"
+units = "in"
+reference_diameter = 3.15
+description = "Allen 2005 tail rocket: 13.5-calibre body with cruciform strakes and four in-line tail fins, seven configurations, Mach 0.6 to 4.63"
+
+# config 6: body alone (small nose)
+[variant.sn_nos_not]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+
+# config 3: small nose, no strakes, four tails (the "rocket")
+[variant.sn_nos_t]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 1.992, tip_chord = 1.213, span = 1.953, sweep = 0.779, thickness = 0.055, section = "hexagonal", hexagonal_fraction = 0.34, station = 39.165 },
+]
+
+# config 1: small nose, long strakes, tails
+[variant.sn_ls_t]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 17.467, tip_chord = 15.192, span = 1.323, sweep = 2.275, thickness = 0.175, section = "hexagonal", hexagonal_fraction = 0.057, station = 19.04 },
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 1.992, tip_chord = 1.213, span = 1.953, sweep = 0.779, thickness = 0.055, section = "hexagonal", hexagonal_fraction = 0.34, station = 39.165 },
+]
+
+# config 2: small nose, short strakes, tails
+[variant.sn_ss_t]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 9.592, tip_chord = 5.04, span = 1.323, sweep = 2.276, thickness = 0.175, section = "hexagonal", hexagonal_fraction = 0.104, station = 19.04 },
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 1.992, tip_chord = 1.213, span = 1.953, sweep = 0.779, thickness = 0.055, section = "hexagonal", hexagonal_fraction = 0.34, station = 39.165 },
+]
+
+# config 4: small nose, long strakes, no tails
+[variant.sn_ls_not]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 17.467, tip_chord = 15.192, span = 1.323, sweep = 2.275, thickness = 0.175, section = "hexagonal", hexagonal_fraction = 0.057, station = 19.04 },
+]
+
+# config 5: small nose, short strakes, no tails
+[variant.sn_ss_not]
+body = [
+  { kind = "nose", shape = "von_karman", length = 6.293, diameter = 2.694 },
+  { kind = "tube", length = 7.41, diameter = 2.694 },
+  { kind = "transition", length = 3.875, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 9.592, tip_chord = 5.04, span = 1.323, sweep = 2.276, thickness = 0.175, section = "hexagonal", hexagonal_fraction = 0.104, station = 19.04 },
+]
+
+# config 7: large nose, short strakes, tails
+[variant.ln_ss_t]
+body = [
+  { kind = "nose", shape = "von_karman", length = 7.364, diameter = 3.15 },
+  { kind = "tube", length = 10.214, diameter = 3.15 },
+  { kind = "tube", length = 23.579, diameter = 3.15 },
+  { kind = "transition", length = 1.371, diameter = 3.04 },
+]
+fins = [
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 9.592, tip_chord = 5.04, span = 1.323, sweep = 2.276, thickness = 0.175, section = "hexagonal", hexagonal_fraction = 0.104, station = 19.04 },
+  { count = 4, angles_deg = [0.0, 90.0, 180.0, 270.0], root_chord = 1.992, tip_chord = 1.213, span = 1.953, sweep = 0.779, thickness = 0.055, section = "hexagonal", hexagonal_fraction = 0.34, station = 39.165 },
+]
+
