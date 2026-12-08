@@ -974,3 +974,14 @@ Nothing added: MIL-HDBK-762 (AMCP 706-280) Fig. 5-55 and Missile DATCOM's flare 
 ### Files
 
 `aero/model.rs` (`boattail_slope`, call in `each_component`, unit test), `tests/validation_arcas_anf.rs` (bounds and comment), `docs/aero-references.md`, `docs/validation.md` and `tests/data/validation/baseline.json` (regenerated). No drag code.
+
+## Sealed evaluation (1e1ebb4, run once)
+
+The sealed set (6 registry configurations, 7 flights; split fixed before any model error was seen, `tests/data/validation/sealed-log.json`) was scored once on the final model of this round. Headline rms z: CNa 4.68, Xcp 2.40, CD 4.14 (CA_nobase 3.93).
+
+* **CP is right on new rockets**: bias +0.04 cal, mean |e| 0.17 cal over 91 points, every band within 0.1 cal of zero bias except one hypersonic point.
+* **CNa is high**: bias +0.90 per rad (+9 %), +24 % transonic (10 points, Tri-Service fins), +8 % supersonic; high Mach unbiased. The training set did not show this sign (training subsonic/transonic CNa is low): the Tri-Service fins (many planforms, one body) carry it.
+* **CD0 supersonic is 20 % high** on the NACA wing-body models (RM L50E19a, L50F01) and RM L55H09; subsonic within 5 %. CA without base is unbiased (-0.004), so the excess is base or wave drag of these shapes.
+* **Flights over-predict**: 7 flights mean |e| 13.8 %, bias +11.3 %. Six are one airframe (Harvey Mudd E190, +7 to +26 %), with the predicted peak Mach 0.2-0.3 above the logged one, so the drag or mass of that airframe is too low in the model (the fixture's mass may exclude the reusable case, up to 5 %; the default 20 um finish). Wildhorn (EuRoC 2022) is -8.7 %.
+
+The sealed set is now spent. Its findings are open items: the transonic/supersonic CNa of planforms like the Tri-Service fins, the supersonic base/wave drag of wing-body shapes, and hobby-rocket flight drag (the E190 airframe and the development flights' +4 % bias both point at too little drag at the default finish).
