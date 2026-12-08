@@ -51,9 +51,88 @@
 //! and the tube's exposed outer surface `2 L r (pi - theta1)`. A tube with a gap to the body is a free tube: no interstice,
 //! no covered area, the whole outer surface wetted.
 
-use crate::aero::{fin_cp_fraction, lug_drag, FIN_STALL};
+use crate::aero::{lug_drag, FIN_STALL};
 use crate::vehicle::TubeFinSet;
 use std::f64::consts::PI;
+
+const SUBSONIC_CP_POS: f64 = 0.25;
+const SUPERSONIC_CP_OFFSET: f64 = 0.67;
+const LOW_AR_CP_BRIDGE_START: f64 = (SUPERSONIC_CP_OFFSET - SUBSONIC_CP_POS) / (1.0 - 2.0 * SUBSONIC_CP_POS);
+
+fn source_supersonic_cp(x: f64) -> f64 {
+    (x - SUPERSONIC_CP_OFFSET) / (2.0 * x - 1.0)
+}
+
+fn source_supersonic_cp_gradient(x: f64) -> f64 {
+    let d = 2.0 * x - 1.0;
+    (2.0 * SUPERSONIC_CP_OFFSET - 1.0) / (d * d)
+}
+
+/// Supersonic CP as a fraction of the MAC from its leading edge, `(x - 0.67)/(2x - 1)` with
+/// `x = AR beta` (Fleeman 2001; Niskanen 2009 §3.2.2). The published rule falls to the quarter
+/// chord at `x = 0.84` and runs into a pole at `x = 1/2` below that, so for `x < 1` it is replaced
+/// by a cubic Hermite from the quarter chord at `x = 0.84` to the rule's value and slope at `x = 1`
+/// (an engineering bridge, not a published curve): low-aspect-ratio fins keep a CP between the
+/// subsonic and supersonic limits.
+fn supersonic_cp(x: f64) -> f64 {
+    if x <= LOW_AR_CP_BRIDGE_START {
+        return SUBSONIC_CP_POS;
+    }
+    if x >= 1.0 {
+        return source_supersonic_cp(x);
+    }
+    let w = 1.0 - LOW_AR_CP_BRIDGE_START;
+    let t = (x - LOW_AR_CP_BRIDGE_START) / w;
+    let (t2, t3) = (t * t, t * t * t);
+    (2.0 * t3 - 3.0 * t2 + 1.0) * SUBSONIC_CP_POS + (-2.0 * t3 + 3.0 * t2) * source_supersonic_cp(1.0) + (t3 - t2) * w * source_supersonic_cp_gradient(1.0)
+}
+
+fn supersonic_cp_gradient(x: f64) -> f64 {
+    if x <= LOW_AR_CP_BRIDGE_START {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return source_supersonic_cp_gradient(x);
+    }
+    let w = 1.0 - LOW_AR_CP_BRIDGE_START;
+    let t = (x - LOW_AR_CP_BRIDGE_START) / w;
+    let t2 = t * t;
+    let sb = 6.0 * t2 - 6.0 * t;
+    (sb * SUBSONIC_CP_POS - sb * source_supersonic_cp(1.0)) / w + (3.0 * t2 - 2.0 * t) * source_supersonic_cp_gradient(1.0)
+}
+
+/// Fin CP fraction of the MAC: quarter chord up to Mach 0.5, a quintic in Mach up to Mach 2 that
+/// meets the supersonic value and slope there (the transonic interpolation of Niskanen 2009
+/// §3.2.2, with a monotone variant when the quintic would overshoot), then the supersonic rule.
+pub(crate) fn fin_cp_fraction(mach: f64, ar: f64) -> f64 {
+    if mach <= 0.5 {
+        return SUBSONIC_CP_POS;
+    }
+    if mach >= 2.0 {
+        return supersonic_cp(ar * (mach * mach - 1.0).sqrt());
+    }
+    let t = (mach - 0.5) / 1.5;
+    let x2 = ar * 3f64.sqrt();
+    let delta = supersonic_cp(x2) - SUBSONIC_CP_POS;
+    if delta <= 0.0 {
+        return SUBSONIC_CP_POS;
+    }
+    let slope = x2 * supersonic_cp_gradient(x2);
+    let ratio = slope / delta;
+    let (t2, t3) = (t * t, t * t * t);
+    if ratio <= 5.0 / 3.0 {
+        let (t4, t5) = (t3 * t, t3 * t * t);
+        SUBSONIC_CP_POS
+            + (10.0 * delta - 6.0 * slope) * t2
+            + (-20.0 * delta + 14.0 * slope) * t3
+            + (15.0 * delta - 11.0 * slope) * t4
+            + (3.0 * slope - 4.0 * delta) * t5
+    } else {
+        // Monotone continuation of the limiting quintic (slope ratio 5/3), raised to ratio/(5/3).
+        let limiting = t3 * (10.0 / 3.0 - 10.0 / 3.0 * t + t2);
+        SUBSONIC_CP_POS + delta * limiting.powf(ratio / (5.0 / 3.0))
+    }
+}
 
 /// Precomputed aerodynamics of one tube fin set (all its tubes).
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +236,17 @@ impl TubeFinCalc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fin_cp_fraction_limits() {
+        assert_eq!(fin_cp_fraction(0.3, 1.5), 0.25);
+        // Supersonic CP at high AR*beta tends to mid-chord from ahead of it.
+        let hi = fin_cp_fraction(3.0, 4.0);
+        assert!(hi > 0.25 && hi < 0.5, "{hi}");
+        // Value and slope agree on both sides of Mach 2.
+        let (a, b) = (fin_cp_fraction(2.0 - 1e-6, 1.5), fin_cp_fraction(2.0 + 1e-6, 1.5));
+        assert!((a - b).abs() < 1e-5);
+    }
 
     /// Three tubes of 0.15 m with a 25.4 mm outer and 23.4 mm inner diameter against a 76.2 mm body (reference area
     /// `pi 0.0381^2 = 4.5604e-3 m^2`), at the station 1.0 m.

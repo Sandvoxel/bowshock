@@ -1,13 +1,14 @@
+use super::crossflow::{body_lift_cd, rotation_crossflow_cd};
 use super::drag::{body_calc, button_drag, fin_calc};
 use super::tables::{base_cd, blunt_nose_cd, cap_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::{
-    axial_drag_multiplier, fin_fin_factor, lug_drag, Aero, Comp, ComponentAero, DragBreakdown, FinCalc, NormalForce, Pressure, ProtCalc, RollAero, Stability,
-    LUG_ROUGHNESS,
+    axial_drag_multiplier, fin_fin_factor, lug_drag, Aero, CarryOver, Comp, ComponentAero, DragBreakdown, FinCalc, NormalForce, Pressure, ProtCalc, RollAero,
+    Stability, LUG_ROUGHNESS,
 };
 use crate::atmosphere::Atmosphere;
 use crate::drag_table::{DragTable, DragTablePoint, PowerRatio};
 use crate::tube_fins::TubeFinCalc;
-use crate::vehicle::{Protuberance, Vehicle};
+use crate::vehicle::{BodyKind, Protuberance, Vehicle};
 use std::f64::consts::PI;
 use std::sync::Arc;
 impl Aero {
@@ -21,6 +22,32 @@ impl Aero {
             let prev_aft = if i == 0 { 0.0 } else { v.body[i - 1].aft_radius };
             let next_fore = v.body.get(i + 1).map(|n| n.fore_radius);
             bodies.push(body_calc(s, prev_aft, next_fore, a_ref));
+        }
+        // The nose induces lift on the cylinder behind it: attach it to the tube segments that follow a nose and have its radius.
+        for (i, s) in v.body.iter().enumerate() {
+            let BodyKind::Nose(_) = s.kind else { continue };
+            let (r, end) = (s.aft_radius, s.station + s.length);
+            let table = super::nose::carry_over_table(s.sharp_length() / (2.0 * r).max(1e-12));
+            if r <= 0.0 || s.fore_radius != 0.0 || table.is_empty() {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < v.body.len() {
+                let t = &v.body[j];
+                if !(matches!(t.kind, BodyKind::Tube) && (t.fore_radius - r).abs() < 1e-9 && (t.aft_radius - r).abs() < 1e-9) {
+                    break;
+                }
+                bodies[j].carry = Some(CarryOver {
+                    table: table.clone(),
+                    fineness: s.sharp_length() / (2.0 * r),
+                    area_ratio: PI * r * r / a_ref,
+                    diameter: 2.0 * r,
+                    vertex: s.station - (s.sharp_length() - s.length),
+                    s0: (t.station - end) / (2.0 * r),
+                    s1: (t.station + t.length - end) / (2.0 * r),
+                });
+                j += 1;
+            }
         }
         let max_r = v.body.iter().map(|s| s.fore_radius.max(s.aft_radius)).fold(0.0, f64::max);
         let min_x = v.body.iter().map(|s| s.station).fold(f64::INFINITY, f64::min);
@@ -66,8 +93,15 @@ impl Aero {
             .map(|m| m.curve.nozzle_exit_diameter())
             .fold(0.0, f64::max);
         let tube_fins: Vec<TubeFinCalc> = v.tube_fins.iter().map(TubeFinCalc::new).collect();
-        let eps = bodies.iter().map(|b| b.roughness).chain(fins.iter().map(|f| f.roughness)).chain(tube_fins.iter().map(TubeFinCalc::roughness));
-        let rough_limits = eps.map(|eps| 0.032 * (eps / length.max(1e-9)).powf(0.2)).collect();
+        // roughness-limited friction `0.032 (eps/L)^0.2` of each body segment (L the rocket length), fin set (L its mean aerodynamic
+        // chord: Hoerner treats a fin as a flat plate of its chord) and tube fin set (rocket length), in that order
+        let limit = |eps: f64, len: f64| 0.032 * (eps / len.max(1e-9)).powf(0.2);
+        let rough_limits = bodies
+            .iter()
+            .map(|b| limit(b.roughness, length))
+            .chain(fins.iter().map(|f| limit(f.roughness, f.mac)))
+            .chain(tube_fins.iter().map(|t| limit(t.roughness(), length)))
+            .collect();
         Self {
             d_ref: v.reference_diameter,
             a_ref,
@@ -99,31 +133,42 @@ impl Aero {
         self.d_ref
     }
 
-    /// Normal-force slope and CP at `mach` and angle of attack `alpha` (rad).
+    /// Normal-force slope and CP at `mach`, Reynolds number per metre `re_per_m` (`v/nu`, as in [`Aero::drag`]) and angle of attack `alpha` (rad).
     ///
-    /// The slope includes the nonlinear Galejs body lift evaluated at `alpha`, so
-    /// `cn_alpha * alpha` is the normal force coefficient `CN` there.
-    pub fn stability(&self, mach: f64, alpha: f64) -> Stability {
+    /// The slope includes the nonlinear viscous crossflow lift of the bodies (Jorgensen, NASA TR R-474: `eta Cd_n A_plan/A_ref sin^2(alpha)`
+    /// at the planform centroid, `Cd_n` at the crossflow Mach number `M sin(alpha)` and crossflow Reynolds number `Re_d sin(alpha)`, `Re_d` on the
+    /// largest body diameter) evaluated at `alpha`, so `cn_alpha * alpha` is the normal force coefficient `CN` there. `re_per_m` matters only
+    /// at `alpha != 0` (and only at crossflow Mach numbers up to 0.5, see [`crossflow`]).
+    pub fn stability(&self, mach: f64, re_per_m: f64, alpha: f64) -> Stability {
         let mut comps: Vec<(String, f64, f64)> = Vec::new();
-        self.each_component(mach, alpha, |_, name, cna, cp| comps.push((name(), cna, cp)));
+        self.each_component(mach, re_per_m, alpha, |_, name, cna, cp| comps.push((name(), cna, cp)));
         let cn_alpha: f64 = comps.iter().map(|c| c.1).sum();
         let cp = if cn_alpha.abs() > 1e-9 { comps.iter().map(|c| c.1 * c.2).sum::<f64>() / cn_alpha } else { 0.5 * self.length };
         Stability { cn_alpha, cp, components: comps }
     }
 
-    /// Calls `f(component, name, CN_alpha per rad, CP station)` for every component with lift at `mach` and `alpha`; the name
+    /// Calls `f(component, name, CN_alpha per rad, CP station)` for every component with lift at `mach`, `re_per_m` and `alpha`; the name
     /// is only built when `f` asks for it, so the flight code can sum the components without allocating.
-    fn each_component(&self, mach: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64)) {
+    fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64)) {
         let sin_a = alpha.abs().sin();
         let sinc = if alpha.abs() > 1e-9 { sin_a / alpha.abs() } else { 1.0 };
+        // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
+        let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
             let mut cna = b.cna * sinc;
             let mut moment = cna * b.cp;
             if alpha.abs() > 1e-9 {
-                // Galejs body lift: CN = 1.1 A_plan / A_ref sin^2(alpha), at the planform centroid.
-                let extra = 1.1 * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();
+                // viscous crossflow lift: CN = eta Cd_n A_plan / A_ref sin^2(alpha), at the planform centroid.
+                let extra = crossflow_cd * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();
                 cna += extra;
                 moment += extra * b.plan_cp;
+            }
+            if let Some(c) = &b.carry {
+                let (extra, arm) = c.lift(mach);
+                if extra != 0.0 {
+                    cna += extra * sinc;
+                    moment += extra * sinc * arm;
+                }
             }
             if cna.abs() > 1e-12 {
                 f(Comp::Body(i), &|| b.name.clone(), cna, moment / cna);
@@ -180,7 +225,7 @@ impl Aero {
             let overridden = label.cd_override.is_some();
             out.push(ComponentAero { name: label.name, part: label.part, cn_alpha: 0.0, cp: f64::NAN, drag: d.scaled(k), overridden });
         });
-        self.each_component(mach, alpha, |c, _, cna, cp| {
+        self.each_component(mach, re_per_m, alpha, |c, _, cna, cp| {
             let i = self.flat_index(c);
             out[i].cn_alpha = cna;
             out[i].cp = cp;
@@ -188,12 +233,12 @@ impl Aero {
         out
     }
 
-    /// Normal-force slope and CP at `mach` and angle of attack `alpha` (rad) together with the sums behind the pitch damping
-    /// moment ([`NormalForce::damping_sum`]), without the per-component list of [`Aero::stability`] (no allocation): what the
+    /// Normal-force slope and CP at `mach`, Reynolds number per metre `re_per_m` and angle of attack `alpha` (rad) together with the sums behind
+    /// the pitch damping moment ([`NormalForce::damping_sum`]), without the per-component list of [`Aero::stability`] (no allocation): what the
     /// rigid-body flight model evaluates every step.
-    pub fn normal_force(&self, mach: f64, alpha: f64) -> NormalForce {
+    pub fn normal_force(&self, mach: f64, re_per_m: f64, alpha: f64) -> NormalForce {
         let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
-        self.each_component(mach, alpha, |_, _, cna, cp| {
+        self.each_component(mach, re_per_m, alpha, |_, _, cna, cp| {
             s0 += cna;
             s1 += cna * cp;
             s2 += cna * cp * cp;
@@ -201,25 +246,32 @@ impl Aero {
         NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2 }
     }
 
-    /// Static margin in calibers (positive = stable) for centre of gravity station `cg`.
-    pub fn margin_cal(&self, mach: f64, alpha: f64, cg: f64) -> f64 {
-        (self.stability(mach, alpha).cp - cg) / self.d_ref
+    /// Static margin in calibers (positive = stable) for centre of gravity station `cg`, at Reynolds number per metre `re_per_m`.
+    pub fn margin_cal(&self, mach: f64, re_per_m: f64, alpha: f64, cg: f64) -> f64 {
+        (self.stability(mach, re_per_m, alpha).cp - cg) / self.d_ref
     }
 
-    /// Body crossflow damping factor about a centre of gravity at station `cg`: `sum A_strip |x - cg|^3` (m^5) over strips of
-    /// the body planform. A body turning at rate `w` about its CG meets a crossflow `w (x - cg)` at each station and the
-    /// Hoerner crossflow drag (coefficient [`BODY_CROSSFLOW_CD`], the one behind the body lift of [`Aero::stability`]) gives the
-    /// restoring moment `-1/2 rho BODY_CROSSFLOW_CD K w |w|` (Zipfel 2014, *Modeling and Simulation of Aerospace Vehicle
-    /// Dynamics*, the strip-theory damping of slender bodies).
-    pub fn crossflow_damping(&self, cg: f64) -> f64 {
-        self.bodies.iter().flat_map(|b| b.strips.iter()).map(|&(x, area)| area * (x - cg).abs().powi(3)).sum()
+    /// Body crossflow damping factor about a centre of gravity at station `cg`: `eta Cd_n sum A_strip |x - cg|^3` (m^5) over strips of
+    /// the body planform. A body turning at rate `w` about its CG meets a crossflow `w (x - cg)` at each station and the crossflow drag of
+    /// Jorgensen's viscous crossflow method (NASA TR R-474, the same `eta Cd_n` as the body lift of [`Aero::stability`], at the low crossflow Mach
+    /// and Reynolds numbers of a turning body: [`rotation_crossflow_cd`]) gives the restoring moment `-1/2 rho K w |w|` (Zipfel 2014, *Modeling
+    /// and Simulation of Aerospace Vehicle Dynamics*, the strip-theory damping of slender bodies). `mach` is the free-stream Mach number (the finite-length
+    /// factor `eta` is 1 in a supersonic stream, see the `crossflow` module).
+    pub fn crossflow_damping(&self, cg: f64, mach: f64) -> f64 {
+        rotation_crossflow_cd(self.fineness(), mach)
+            * self.bodies.iter().flat_map(|b| b.strips.iter()).map(|&(x, area)| area * (x - cg).abs().powi(3)).sum::<f64>()
+    }
+
+    /// Fineness ratio (body length over largest diameter) the finite-length correction of the crossflow drag is read at.
+    fn fineness(&self) -> f64 {
+        self.body_length / self.max_diameter.max(1e-9)
     }
 
     /// Fin roll forcing and damping at `mach` (see [`RollAero`]): the fins of the core body only.
     pub fn roll(&self, mach: f64) -> RollAero {
         let (mut forcing, mut damping) = (0.0, 0.0);
         for f in self.fins.iter().filter(|f| f.on_core) {
-            let lift = f.n * f.unit_lift * f.cna1(mach, 0.0, self.a_ref) * self.a_ref;
+            let lift = f.n * f.unit_lift * f.cna1_on_fin(mach, 0.0, self.a_ref) * self.a_ref;
             forcing += lift * f.cant * f.roll_arm;
             damping -= lift * f.roll_arm2;
         }
@@ -324,14 +376,15 @@ impl Aero {
             f(c, d.summed());
         };
 
-        // Skin friction: one flat-plate Cf from the whole-rocket length, floored per finish by the
-        // roughness-limited value 0.032 (eps/L)^0.2 (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
+        // Skin friction: a flat-plate Cf at the Reynolds number `re` of the component's reference length (the whole rocket for the bodies
+        // and tube fins, each fin set's own mean aerodynamic chord), floored per finish by the roughness-limited value 0.032 (eps/L)^0.2
+        // on that same length (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
         let cf = skin_cf(re_len, m, self.perfect_finish);
         let rough_corr = roughness_correction(m);
-        let comp_cf = |k: usize| {
+        let comp_cf = |k: usize, re: f64, cf: f64| {
             let limited = self.rough_limits[k] * rough_corr;
             if self.perfect_finish {
-                if re_len > 1e6 && limited > cf {
+                if re > 1e6 && limited > cf {
                     limited
                 } else {
                     cf
@@ -345,7 +398,7 @@ impl Aero {
         let body_friction = (1.0 + 1.0 / (2.0 * f_b.max(1e-9))) / ar;
 
         for (i, b) in self.bodies.iter().enumerate() {
-            let friction = comp_cf(i) * b.wet_area * body_friction;
+            let friction = comp_cf(i, re_len, cf) * b.wet_area * body_friction;
             // Pressure drag of bodies: nose/shoulder tables plus stagnation on forward-facing steps.
             let pressure = match &b.pressure {
                 Pressure::None => 0.0,
@@ -364,12 +417,14 @@ impl Aero {
 
         let nb = self.bodies.len();
         for (i, fin) in self.fins.iter().enumerate() {
-            emit(Comp::Fin(i), DragBreakdown { fins: fin.drag(m, comp_cf(nb + i), stag, base, ar), ..DragBreakdown::default() });
+            let re_c = (re_per_m * fin.mac).max(1.0);
+            let cf_fin = comp_cf(nb + i, re_c, skin_cf(re_c, m, self.perfect_finish));
+            emit(Comp::Fin(i), DragBreakdown { fins: fin.drag(m, cf_fin, ar), ..DragBreakdown::default() });
         }
         // Tube fins: friction on the outer surface and the through-flow pressure drag, no base drag (`crate::tube_fins`).
         let nf = nb + self.fins.len();
         for (i, t) in self.tube_fins.iter().enumerate() {
-            let fins = t.friction_cd(comp_cf(nf + i), ar) + t.pressure_cd(re_per_m, stag, base, ar);
+            let fins = t.friction_cd(comp_cf(nf + i, re_len, cf), ar) + t.pressure_cd(re_per_m, stag, base, ar);
             emit(Comp::TubeFin(i), DragBreakdown { fins, ..DragBreakdown::default() });
         }
 

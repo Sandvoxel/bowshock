@@ -1,12 +1,19 @@
-//! Empirical drag of a set of trapezoidal fins: skin friction and leading-edge / trailing-edge pressure drag after S. Niskanen,
-//! *Development of an Open Source model rocket simulation software* (M.Sc. thesis, 2009), eqs. 3.78-3.85, 3.89-3.94 and B.1-B.2 (after
-//! Hoerner, *Fluid-Dynamic Drag*), plus the Ackeret wave drag of the sharp sections above Mach 1 (`bowshock_reference::fin_wave`). Fin-body interference drag is neglected.
+//! Empirical drag of a set of trapezoidal fins, the same model as `Aero::each_drag` of `bowshock-sim` (`aero/fin.rs`): skin friction on
+//! the fin's own mean-chord Reynolds number (Hoerner, *Fluid-Dynamic Drag*, ch. II, a fin as a flat plate of its chord; thickness factor
+//! `1 + 2 t/c` and compressibility after S. Niskanen, *Development of an Open Source model rocket simulation software*, M.Sc. thesis,
+//! 2009, eqs. 3.78-3.85), leading-edge pressure drag at the Mach number normal to the leading edge (Niskanen eqs. 3.85, 3.89-3.93 and B.1-B.2
+//! after Hoerner), trailing-edge base drag of blunt edges (Hoerner ch. III eq. 39 subsonic, Love NACA TN 3819 fig. 5 supersonic,
+//! `bowshock_reference::blunt_trailing_edge`) and the Ackeret wave drag of the sharp sections and the round-nosed airfoil above Mach 1
+//! (`bowshock_reference::fin_wave`). Fin-body junction drag is not charged: the only published relation (Hoerner ch. VIII eqs. 11-12) is
+//! non-positive for `t/c` below about 8 %, and incompressible.
 
 use crate::analysis::FinDrag;
 use crate::atmosphere::AirState;
 use crate::spec::{FinProfile, FinSpec};
-use bowshock_reference::base_drag::base_drag_coefficient;
-use bowshock_reference::fin_wave::{biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, wave_drag_coefficient};
+use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
+use bowshock_reference::fin_wave::{
+    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, round_nosed_slope_integral, wave_drag_coefficient,
+};
 use std::f64::consts::PI;
 
 /// Mean aerodynamic chord of a trapezoidal fin [m].
@@ -49,9 +56,9 @@ fn roughness_correction(mach: f64) -> f64 {
 }
 
 /// Drag of the fin set `f` at Mach `mach` in air `air`, referenced to the area of a circle of diameter `d_ref` [m].
-/// `body_length` [m] is the whole-rocket length, the reference length of OpenRocket's roughness-limited skin friction
-/// `0.032 (eps / L)^0.2` (as in `Aero::drag` of `bowshock-sim`, which uses the rocket length, not the fin chord).
-pub(crate) fn fin_drag(f: &FinSpec, mach: f64, air: &AirState, d_ref: f64, body_length: f64) -> FinDrag {
+/// The skin friction is that of the fin's mean aerodynamic chord: Reynolds number `rho V MAC / mu` and roughness limit
+/// `0.032 (eps / MAC)^0.2` (Schlichting, as `Aero::each_drag` of `bowshock-sim`).
+pub(crate) fn fin_drag(f: &FinSpec, mach: f64, air: &AirState, d_ref: f64) -> FinDrag {
     let n = f64::from(f.count);
     let (cr, ct, t) = (f.root_chord, f.tip_chord, f.thickness);
     let a_fin = f.span * (cr + ct) / 2.0;
@@ -60,40 +67,45 @@ pub(crate) fn fin_drag(f: &FinSpec, mach: f64, air: &AirState, d_ref: f64, body_
     let a_wet = 2.0 * n * a_fin;
     let a_front = n * t * f.span;
     let a_ref = PI * d_ref * d_ref / 4.0;
+    let tau = t / mac;
 
-    // skin friction, fully turbulent smooth surface (eqs. 3.78-3.81), floored below by the roughness limit
+    // skin friction, fully turbulent smooth surface (eqs. 3.78-3.81), floored below by the roughness limit on the chord
     let re = air.density * mach * air.sound_speed * mac / air.viscosity;
     let cf = if re < 1e4 { 1.48e-2 } else { 1.0 / (1.50 * re.ln() - 5.6).powi(2) };
     let cf_c = if mach < 1.0 { cf * (1.0 - 0.1 * mach * mach) } else { cf / (1.0 + 0.15 * mach * mach).powf(0.58) };
     // a rough surface floors the friction at the roughness-limited value
-    let cf_c = if f.roughness > 0.0 { cf_c.max(0.032 * (f.roughness / body_length.max(1e-9)).powf(0.2) * roughness_correction(mach)) } else { cf_c };
-    let friction = cf_c * (1.0 + 2.0 * t / mac) * a_wet / a_ref;
+    let cf_c = if f.roughness > 0.0 { cf_c.max(0.032 * (f.roughness / mac.max(1e-9)).powf(0.2) * roughness_correction(mach)) } else { cf_c };
+    let friction = cf_c * (1.0 + 2.0 * tau) * a_wet / a_ref;
 
-    // leading- and trailing-edge pressure drag (eqs. 3.85-3.94)
-    let cd_stag = 0.85 * stagnation_pressure_ratio(mach);
-    let le_round = rounded_leading_edge(mach);
-    let cd_base = base_drag_coefficient(mach);
+    // leading-edge pressure drag at the Mach number normal to the leading edge, `cos^2` of its sweep for the dynamic pressure and the
+    // axial component; trailing-edge base drag (Hoerner's C_fB: the section's friction drag on the chord over the trailing-edge height)
+    let m_normal = mach * sweep.cos();
+    let cd_stag = 0.85 * stagnation_pressure_ratio(m_normal);
+    let le_round = rounded_leading_edge(m_normal);
+    let te_drag = |height: f64| blunt_trailing_edge_drag(mach, 2.0 * cf_c * (1.0 + 2.0 * tau) * mac / height.max(1e-12));
     let (le_perp, te) = match &f.profile {
-        FinProfile::Square => (cd_stag, cd_base),
-        FinProfile::Rounded => (le_round, 0.5 * cd_base),
+        FinProfile::Square => (cd_stag, te_drag(t)),
+        FinProfile::Rounded => (le_round, 0.5 * te_drag(t)),
         FinProfile::Airfoil => (le_round, 0.0),
         FinProfile::DoubleWedge | FinProfile::Hexagonal { .. } | FinProfile::Biconvex => (0.0, 0.0),
         FinProfile::Custom { section } => {
             let (b, e, rounded) = section_edges(section);
-            (b * cd_stag + (1.0 - b) * if rounded { le_round } else { 0.0 }, e * cd_base)
+            (b * cd_stag + (1.0 - b) * if rounded { le_round } else { 0.0 }, if e > 0.0 { e * te_drag(e * t) } else { 0.0 })
         }
     };
     let mut pressure = (le_perp * sweep.cos().powi(2) + te) * a_front / a_ref;
-    // Ackeret wave drag of the sharp sections and of a custom one (the blunt-edged profiles get none)
+    // Ackeret wave drag of the sharp sections, the round-nosed airfoil (Hoerner's K) and a custom section (the plates of parallel sides,
+    // square and rounded, have a zero slope integral: their edges are the two terms above)
     let shape_factor = match &f.profile {
         FinProfile::DoubleWedge => Some(double_wedge_slope_integral()),
         FinProfile::Hexagonal { wedge_fraction } => Some(hexagonal_slope_integral(*wedge_fraction)),
         FinProfile::Biconvex => Some(biconvex_slope_integral()),
+        FinProfile::Airfoil => Some(round_nosed_slope_integral()),
         FinProfile::Custom { section } => Some(section_slope_integral(section)),
-        FinProfile::Square | FinProfile::Rounded | FinProfile::Airfoil => None,
+        FinProfile::Square | FinProfile::Rounded => None,
     };
     if let Some(s) = shape_factor {
-        pressure += wave_drag_coefficient(s, t / mac, mach) * n * a_fin / a_ref;
+        pressure += wave_drag_coefficient(s, tau, mach) * n * a_fin / a_ref;
     }
     FinDrag { friction, pressure }
 }
@@ -154,7 +166,7 @@ mod tests {
     fn square_fins_at_mach_half_match_the_formulas() {
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
         let (m, d_ref) = (0.5, 0.1);
-        let got = fin_drag(&fin(FinProfile::Square), m, &air, d_ref, 1.0);
+        let got = fin_drag(&fin(FinProfile::Square), m, &air, d_ref);
 
         // independent evaluation: chords 0.12 / 0.06 m, span 0.08 m, sweep 0.06 m, thickness 3 mm, four fins
         let area = 0.08 * 0.09; // span * mean chord
@@ -164,8 +176,11 @@ mod tests {
         let cf = 1.0 / (1.5 * re.ln() - 5.6).powi(2) * (1.0 - 0.1 * 0.25);
         let friction = cf * (1.0 + 0.006 / mac) * 8.0 * area / a_ref;
         let cos2 = 1.0 / (1.0 + (0.06f64 / 0.08).powi(2)); // cos^2(atan(0.75))
-        let stag = 0.85 * (1.0 + 0.25 / 4.0 + 0.0625 / 40.0);
-        let base = 0.12 + 0.13 * 0.25;
+                                                           // the leading edge sees the Mach number normal to it, M cos(atan(0.75)) = 0.4 M
+        let stag = 0.85 * (1.0 + 0.16 / 4.0 + 0.0256 / 40.0);
+        // Hoerner eq. 39 with C_fB = 2 Cf (1 + 2 t/c) c / h
+        let c_fb = 2.0 * cf * (1.0 + 0.006 / mac) * mac / 0.003;
+        let base = 0.135 / c_fb.cbrt();
         let pressure = (stag * cos2 + base) * 4.0 * 0.003 * 0.08 / a_ref;
 
         assert!((got.friction - friction).abs() <= 1e-12 * friction, "{} vs {friction}", got.friction);
@@ -176,8 +191,8 @@ mod tests {
     fn double_wedge_has_wave_drag_only_above_mach_one() {
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
         let f = fin(FinProfile::DoubleWedge);
-        assert_eq!(fin_drag(&f, 0.8, &air, 0.1, 1.0).pressure, 0.0);
-        assert!(fin_drag(&f, 1.5, &air, 0.1, 1.0).pressure > 0.0);
+        assert_eq!(fin_drag(&f, 0.8, &air, 0.1).pressure, 0.0);
+        assert!(fin_drag(&f, 1.5, &air, 0.1).pressure > 0.0);
     }
 
     fn sharp_profiles() -> [FinProfile; 3] {
@@ -189,9 +204,9 @@ mod tests {
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
         for p in sharp_profiles() {
             for m in [0.3, 0.8, 0.99] {
-                assert_eq!(fin_drag(&fin(p.clone()), m, &air, 0.1, 1.0).pressure, 0.0, "{p:?} at Mach {m}");
+                assert_eq!(fin_drag(&fin(p.clone()), m, &air, 0.1).pressure, 0.0, "{p:?} at Mach {m}");
             }
-            assert!(fin_drag(&fin(p.clone()), 2.0, &air, 0.1, 1.0).pressure > 0.0, "{p:?}");
+            assert!(fin_drag(&fin(p.clone()), 2.0, &air, 0.1).pressure > 0.0, "{p:?}");
         }
     }
 
@@ -210,7 +225,7 @@ mod tests {
             (FinProfile::Biconvex, 16.0 / 3.0 * tau * tau / beta),
         ];
         for (p, cd) in cases {
-            let got = fin_drag(&fin(p.clone()), mach, &air, d_ref, 1.0).pressure;
+            let got = fin_drag(&fin(p.clone()), mach, &air, d_ref).pressure;
             close(got, cd * area, &format!("{p:?}"));
         }
     }
@@ -255,17 +270,18 @@ mod tests {
     }
 
     #[test]
-    fn roughness_floors_the_friction_at_the_openrocket_limit() {
+    fn roughness_floors_the_friction_at_the_limit_of_the_fin_chord() {
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
-        let (d_ref, length) = (0.1, 0.3);
+        let d_ref = 0.1;
+        let mac = mean_aerodynamic_chord(0.12, 0.06);
         for mach in [0.5, 1.0, 2.0] {
-            let smooth = fin(FinProfile::Rounded);
+            // the airfoil has no trailing-edge drag, so its pressure does not depend on the friction coefficient
+            let smooth = fin(FinProfile::Airfoil);
             let rough = FinSpec { roughness: 60e-6, ..smooth.clone() };
-            let (a, b) = (fin_drag(&smooth, mach, &air, d_ref, length), fin_drag(&rough, mach, &air, d_ref, length));
+            let (a, b) = (fin_drag(&smooth, mach, &air, d_ref), fin_drag(&rough, mach, &air, d_ref));
             assert_eq!(a.pressure, b.pressure);
-            // friction scales with the skin-friction coefficient: recover it from the smooth value
-            let limited = 0.032 * (60e-6f64 / length).powf(0.2) * roughness_correction(mach);
-            let mac = mean_aerodynamic_chord(0.12, 0.06);
+            // friction scales with the skin-friction coefficient: recover it from the smooth value; the limit is on the chord
+            let limited = 0.032 * (60e-6f64 / mac).powf(0.2) * roughness_correction(mach);
             let re = air.density * mach * air.sound_speed * mac / air.viscosity;
             let cf = 1.0 / (1.5 * re.ln() - 5.6).powi(2);
             let cf_c = if mach < 1.0 { cf * (1.0 - 0.1 * mach * mach) } else { cf / (1.0 + 0.15 * mach * mach).powf(0.58) };
@@ -275,7 +291,76 @@ mod tests {
         }
         // a roughness below the smooth friction changes nothing
         let fine = FinSpec { roughness: 1e-9, ..fin(FinProfile::Rounded) };
-        assert_eq!(fin_drag(&fine, 0.5, &air, d_ref, length).friction, fin_drag(&fin(FinProfile::Rounded), 0.5, &air, d_ref, length).friction);
+        assert_eq!(fin_drag(&fine, 0.5, &air, d_ref).friction, fin_drag(&fin(FinProfile::Rounded), 0.5, &air, d_ref).friction);
+    }
+
+    #[test]
+    fn friction_is_evaluated_on_the_chord_reynolds_number() {
+        // the same fins on a larger reference area: only the friction scales; the Reynolds number is the fin's, not the rocket's
+        let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
+        let f = fin(FinProfile::Rounded);
+        let mac = mean_aerodynamic_chord(f.root_chord, f.tip_chord);
+        let re = air.density * 0.5 * air.sound_speed * mac / air.viscosity;
+        assert!(re < 2e6, "chord Reynolds number {re}");
+        let cf = 1.0 / (1.5 * re.ln() - 5.6).powi(2) * (1.0 - 0.1 * 0.25);
+        let a_ref = PI * 0.1 * 0.1 / 4.0;
+        let area = 0.08 * 0.09;
+        close(fin_drag(&f, 0.5, &air, 0.1).friction, cf * (1.0 + 2.0 * f.thickness / mac) * 8.0 * area / a_ref, "chord-Re friction");
+    }
+
+    #[test]
+    fn blunt_trailing_edge_follows_hoerner_subsonic_and_love_supersonic() {
+        let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
+        // a one-fin-like probe: the trailing-edge drag is the difference square - airfoil of the pressure drag less the leading edge
+        // (the airfoil has the rounded edge, the square the stagnation one: compare against the rounded fin, whose trailing edge is half)
+        let (sq, ro) = (fin(FinProfile::Square), fin(FinProfile::Rounded));
+        let a_front = 4.0 * 0.003 * 0.08 / (PI * 0.1 * 0.1 / 4.0);
+        let cos2 = 1.0 / (1.0 + (0.06f64 / 0.08).powi(2));
+        for mach in [0.3, 2.0, 3.0] {
+            let m_n = mach * cos2.sqrt();
+            let (ps, pr) = (fin_drag(&sq, mach, &air, 0.1).pressure, fin_drag(&ro, mach, &air, 0.1).pressure);
+            let (stag, round) = (0.85 * stagnation_pressure_ratio(m_n), rounded_leading_edge(m_n));
+            // pressure = (le cos^2 + te share * base) a_front: square has share 1, rounded 1/2
+            let base_sq = ps / a_front - stag * cos2;
+            let base_ro = 2.0 * (pr / a_front - round * cos2);
+            assert!((base_sq - base_ro).abs() < 1e-9, "Mach {mach}: {base_sq} vs {base_ro}");
+            if mach >= 1.15 {
+                assert!((base_sq - bowshock_reference::blunt_trailing_edge::supersonic_base_drag(mach)).abs() < 1e-9, "Mach {mach}: {base_sq}");
+            } else {
+                assert!(base_sq > 0.1 && base_sq < 0.3, "Mach {mach}: {base_sq}");
+            }
+        }
+    }
+
+    #[test]
+    fn airfoil_has_hoerners_wave_drag_and_plates_have_none() {
+        let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
+        let (d_ref, mach) = (0.1, 2.0);
+        let f = fin(FinProfile::Airfoil);
+        let tau = f.thickness / mean_aerodynamic_chord(f.root_chord, f.tip_chord);
+        let beta = (mach * mach - 1.0f64).sqrt();
+        let area = 4.0 * 0.08 * 0.09 / (PI * d_ref * d_ref / 4.0);
+        let cos2 = 1.0 / (1.0 + (0.06f64 / 0.08).powi(2));
+        let le = rounded_leading_edge(mach * cos2.sqrt()) * cos2 * 4.0 * 0.003 * 0.08 / (PI * d_ref * d_ref / 4.0);
+        let got = fin_drag(&f, mach, &air, d_ref).pressure;
+        close(got - le, 6.0 * tau * tau / beta * area, "round-nosed K = 6 wave drag");
+        // square and rounded plates: leading edge plus trailing edge only (no Ackeret term): the pressure drag does not scale with tau^2
+        let thin = FinSpec { thickness: 0.0015, ..fin(FinProfile::Rounded) };
+        let thick = fin(FinProfile::Rounded);
+        let (p1, p2) = (fin_drag(&thin, mach, &air, d_ref).pressure, fin_drag(&thick, mach, &air, d_ref).pressure);
+        assert!((p2 / p1 - 2.0).abs() < 1e-9, "edge drag is linear in the thickness: {p1} {p2}");
+    }
+
+    #[test]
+    fn leading_edge_drag_uses_the_normal_mach_number() {
+        let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
+        // a rounded fin with the trailing edge removed from the comparison: airfoil, at Mach 0.8 below its wave range
+        let swept = FinSpec { sweep: 0.08, ..fin(FinProfile::Airfoil) }; // 45 degrees
+        let straight = FinSpec { sweep: 0.0, ..fin(FinProfile::Airfoil) };
+        let a_front = 4.0 * 0.003 * 0.08 / (PI * 0.1 * 0.1 / 4.0);
+        let m = 0.8;
+        close(fin_drag(&straight, m, &air, 0.1).pressure, rounded_leading_edge(m) * a_front, "straight");
+        close(fin_drag(&swept, m, &air, 0.1).pressure, rounded_leading_edge(m * 0.5f64.sqrt()) * 0.5 * a_front, "swept 45 deg");
     }
 
     fn custom(section: &[[f64; 2]]) -> FinSpec {
@@ -292,7 +377,7 @@ mod tests {
         let c = custom(&[[0.0, 0.0], [0.5, 1.0], [1.0, 0.0]]);
         let d = fin(FinProfile::DoubleWedge);
         for m in [0.8, 2.0] {
-            let (a, b) = (fin_drag(&c, m, &air, 0.1, 1.0), fin_drag(&d, m, &air, 0.1, 1.0));
+            let (a, b) = (fin_drag(&c, m, &air, 0.1), fin_drag(&d, m, &air, 0.1));
             close(a.friction, b.friction, "friction");
             close(a.pressure, b.pressure, "pressure");
         }
@@ -304,7 +389,7 @@ mod tests {
         let c = custom(&[[0.0, 1.0], [0.5, 1.0], [1.0, 1.0]]);
         let s = fin(FinProfile::Square);
         for m in [0.5, 1.5] {
-            let (a, b) = (fin_drag(&c, m, &air, 0.1, 1.0), fin_drag(&s, m, &air, 0.1, 1.0));
+            let (a, b) = (fin_drag(&c, m, &air, 0.1), fin_drag(&s, m, &air, 0.1));
             close(a.friction, b.friction, "friction");
             close(a.pressure, b.pressure, "pressure");
         }
@@ -319,10 +404,11 @@ mod tests {
         assert!(rounded && b == 0.0 && e > 0.0 && e < 0.05, "b {b} e {e} rounded {rounded}");
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
         let (n, a) = (fin(FinProfile::Custom { section }), fin(FinProfile::Airfoil));
-        // the thin trailing edge (about 2 % of the thickness) adds TE * CD_base on top of the Airfoil leading edge
-        let (pn, pa) = (fin_drag(&n, 0.9, &air, 0.1, 1.0).pressure, fin_drag(&a, 0.9, &air, 0.1, 1.0).pressure);
-        assert!((pn - pa).abs() < 0.01 * pa, "{pn} vs {pa}");
-        let p2 = fin_drag(&n, 2.0, &air, 0.1, 1.0).pressure;
+        // the thin trailing edge (about 2 % of the thickness) adds TE * CD_base on top of the Airfoil leading edge, which at Mach 0.9 sees only
+        // the normal Mach number 0.72 (about 1 % of the pressure drag)
+        let (pn, pa) = (fin_drag(&n, 0.9, &air, 0.1).pressure, fin_drag(&a, 0.9, &air, 0.1).pressure);
+        assert!(pn > pa && (pn - pa).abs() < 0.02 * pa, "{pn} vs {pa}");
+        let p2 = fin_drag(&n, 2.0, &air, 0.1).pressure;
         assert!(p2 > 0.0 && p2.is_finite());
     }
 

@@ -33,6 +33,20 @@ pub fn biconvex_slope_integral() -> f64 {
     16.0 / 3.0
 }
 
+/// Shape factor `S` of a round-nosed airfoil section of the NACA type (rounded leading edge, maximum thickness near 30 % of the chord, thin
+/// trailing edge): `K = 6.0` of Hoerner, *Fluid-Dynamic Drag* (1965), p. 17-15 ("`K` values ... estimated for various foil shapes ... 6.0 in
+/// round-nosed foils with x/c = 30 %", after Nonweiler, ARC R&M 2795, and Cooper, NACA TN 3183), with the wave drag written
+/// `C_Dw / (t/c) = K tan(mu)` on the frontal area, i.e. `cd_w = K tau^2 / beta` on the planform: the double wedge has `K = 4` and the
+/// biconvex `16/3` in the same convention. The linear theory alone is singular for a round nose (`zeta'^2 ~ 1/xi`); the value applies
+/// to the section aft of the nose region, whose blunt-leading-edge drag is a separate term (Hoerner: the `K` of straight wings with a
+/// detached bow wave, 7.5 at Mach 1.65 and 11 at 2.4 for a 65-009 section, contains that nose peak). Cross-check (own): the squared-slope
+/// integral of the NACA four-digit thickness distribution `10 (0.2969 sqrt(xi) - 0.1260 xi - 0.3516 xi^2 + 0.2843 xi^3 - 0.1036 xi^4)` (peak
+/// 1 at `xi = 0.30`) is 6.0 when the nose forward of `xi = 0.0071` is left out (slope above about 28 degrees for a 6 % section), 9.9 for
+/// `xi = 0.001`, 5.4 for 0.01.
+pub fn round_nosed_slope_integral() -> f64 {
+    6.0
+}
+
 /// Ackeret wave drag coefficient `S tau^2 / beta` of a fin section with shape factor `slope_integral` and thickness ratio `tau`
 /// (thickness over chord) at Mach `mach`, referenced to the fin planform area. Zero below Mach 1; `beta` is floored at its value
 /// at Mach 1.15.
@@ -78,6 +92,17 @@ mod tests {
             assert!((got - closed).abs() <= 1e-12 * closed, "{name}: {got} vs closed form {closed}");
             assert!((got - direct).abs() <= 1e-6 * direct, "{name}: {got} vs numerical {direct}");
         }
+    }
+
+    #[test]
+    fn round_nosed_factor_is_the_naca_four_digit_slope_integral_without_the_nose() {
+        // normalised half thickness of the NACA four-digit family (peak 1.0001 at 30 %): its squared slope integrated aft of xi = 0.0071
+        let slope = |x: f64| 10.0 * (0.2969 * 0.5 / x.sqrt() - 0.1260 - 2.0 * 0.3516 * x + 3.0 * 0.2843 * x * x - 4.0 * 0.1036 * x.powi(3)) / 1.000_118_5;
+        let (x0, n) = (0.0071, 400_000);
+        let h = (1.0 - x0) / n as f64;
+        let s: f64 = (0..n).map(|i| slope(x0 + (i as f64 + 0.5) * h).powi(2) * h).sum();
+        assert!((s - round_nosed_slope_integral()).abs() < 0.02, "{s}");
+        assert!(round_nosed_slope_integral() > biconvex_slope_integral());
     }
 
     #[test]

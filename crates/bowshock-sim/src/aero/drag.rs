@@ -1,5 +1,7 @@
-use super::fin::{roll_factor, SUBSONIC_CP_POS};
+use super::fin::roll_factor;
+use super::fin_lift::SUBSONIC_CP_POS;
 use super::tables::{hemisphere_table, pressure_table};
+use super::wing_theory::{LazyWing, Planform};
 use super::{BodyCalc, FinCalc, Pressure};
 use crate::vehicle::{BodyKind, BodySegment, FinPlanform, FinSet, NoseShape};
 use std::f64::consts::PI;
@@ -146,6 +148,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         back_face: PI * (r1 * r1 - next_r * next_r).max(0.0),
         is_last: next_fore.is_none(),
         strips,
+        carry: None,
     }
 }
 
@@ -176,8 +179,6 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
             (1.0, c / (DIV - 1) as f64, 0.2878 * f.root_chord, 8.0 / (3.0 * PI) * f.root_chord)
         }
     };
-    // Interference of the body on the fin: `K_fb = 1 + r/(s + r)`.
-    let k_fb = 1.0 + f.body_radius / (span + f.body_radius);
     // Spanwise strip integrals for the roll moments (chord-weighted strip theory, Barrowman 1967 / Niskanen 2009 section
     // 3.2.3): the arm of the fin's lift and the chord-weighted mean-square arm, both from the body axis.
     let chord = |y: f64| match f.planform {
@@ -201,8 +202,12 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         cos_mid,
         cos_lead,
         mac_lead: f.station + x_cp - SUBSONIC_CP_POS * mac,
-        lift: roll_factor(&f.angles, f.count) * k_fb,
-        unit_lift: k_fb,
+        lift: roll_factor(&f.angles, f.count),
+        unit_lift: 1.0,
+        tau: f.body_radius / (span + f.body_radius),
+        root_chord: f.root_chord,
+        root_le: f.station,
+        wing: LazyWing::new(Planform { cr: f.root_chord, ct: f.tip_chord, sweep: f.sweep, span, elliptical: matches!(f.planform, FinPlanform::Elliptical) }),
         cant: f.cant,
         roll_arm,
         roll_arm2,

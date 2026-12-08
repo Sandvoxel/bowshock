@@ -129,8 +129,8 @@ fn a_viscous_finned_drag_sweep_gives_the_numbers_of_the_old_entry_to_rounding() 
         .unwrap();
     // total, forebody, friction, base, fin friction, fin pressure
     let want = [
-        (1.5, [0x3ff187f3eee11dd8u64, 0x3fc4aa734fd25473, 0x3fdc8a6fdab47eb2, 0x3fd80c6630d48751, 0x3f97b2266d865690, 0x3fb6e27684e786ed]),
-        (0.6, [0x3ffb1f25f27ee5ef, 0x3fc614ae86bc4a07, 0x3fee5d42aa226f95, 0x3fe084e8fa0b2dad, 0x3fa005d63150d6cf, 0x3f9ad2e78181d5bb]),
+        (1.5, [0x3ff191cda5ecf33cu64, 0x3fc4aa734fd25473, 0x3fdc8a6fdab47eb2, 0x3fd80c6630d48751, 0x3f97b2266d865690, 0x3fb78011f5a4fc2b]),
+        (0.6, [0x3ffb0d68129bafa0, 0x3fc614ae86bc4a07, 0x3fee5d42aa226f95, 0x3fe084e8fa0b2dad, 0x3fa005d63150d6cf, 0x3f96636f88b43f15]),
     ];
     for (pt, (mach, w)) in p.points.iter().zip(want) {
         let d = &pt.drag;

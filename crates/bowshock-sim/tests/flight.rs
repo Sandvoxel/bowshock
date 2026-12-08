@@ -597,7 +597,8 @@ fn below_the_first_node_the_end_follows_the_buildup_trend() {
     let d = aero.drag(m, re_tab(m), false);
     let (here, at) = (plain.drag(m, re_tab(m), false), plain.drag(first.mach, re_tab(first.mach), false));
     close(d.friction, first.friction * here.friction / at.friction);
-    close(d.pressure, first.pressure * here.pressure / at.pressure);
+    // the nose pressure drag of a tangent ogive is exactly zero at these subsonic Mach numbers: the end value then, as in the build-up
+    close(d.pressure, if at.pressure.abs() < 1e-12 { first.pressure } else { first.pressure * here.pressure / at.pressure });
     close(d.base, first.base * here.base / at.base);
     close(d.fins, first.fins * here.fins / at.fins);
     let last = table.points.last().unwrap();
