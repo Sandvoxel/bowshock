@@ -1,0 +1,90 @@
+# Zero-lift nose pressure drag coefficient CD,N (pressure drag of the nose on its base area) of noses of fineness ratio l_N/d = 3.
+# Source: W. E. Stoney Jr., "Collection of Zero-Lift Drag Data on Bodies of Revolution from Free-Flight Investigations",
+#   NASA TR R-100 (1961), NTRS 19630004995, Figure 12 (page 16): (a) free-flight models, configurations 56 to 63, Mach 0.8 to 2.0,
+#   with wind-tunnel points (ref. 30, NACA RM A53) and second-order-theory points (ref. 29, Van Dyke's method); (b) wind tunnel
+#   (ref. 30), Mach 0.8 to 3.6. The values are not tabulated in the report.
+# Digitised by reading the 600 dpi page image against a drawn grid (calibrated on the printed axes: Mach ticks every 0.2, CD,N
+#   ticks every 0.1). Reading uncertainty: 0.004 in CD,N and 0.01 in Mach on the flat part of a curve, up to 0.02 in CD,N on the
+#   steep drag rise between Mach 0.9 and 1.05 (the curves of the three upper panels overlap there and the dashed line styles are
+#   ambiguous). The free-flight CD,N is itself the measured total drag less skin friction, base and afterbody-and-fin drag
+#   (report: CD and Mach accurate to 0.01 and 0.01), so it is not a pressure integral to better than that.
+# kind: flight = faired free-flight curve, wind_tunnel = ref. 30 point, theory = ref. 29 (second-order) point.
+shape,figure,kind,mach,cd_n
+cone,12a,flight,0.8,0.02
+cone,12a,flight,0.9,0.036
+cone,12a,flight,0.95,0.066
+cone,12a,flight,1.0,0.114
+cone,12a,flight,1.04,0.145
+cone,12a,flight,1.07,0.164
+cone,12a,flight,1.1,0.157
+cone,12a,flight,1.2,0.139
+cone,12a,flight,1.3,0.127
+cone,12a,flight,1.4,0.12
+cone,12a,flight,1.5,0.114
+cone,12a,flight,1.6,0.111
+cone,12a,flight,1.8,0.105
+cone,12a,flight,2.0,0.1
+cone,12a,wind_tunnel,1.24,0.135
+cone,12a,wind_tunnel,1.44,0.118
+cone,12a,wind_tunnel,1.97,0.104
+parabola_k1,12a,flight,0.8,0.0
+parabola_k1,12a,flight,0.9,0.015
+parabola_k1,12a,flight,0.95,0.06
+parabola_k1,12a,flight,1.0,0.105
+parabola_k1,12a,flight,1.05,0.122
+parabola_k1,12a,flight,1.07,0.124
+parabola_k1,12a,flight,1.2,0.117
+parabola_k1,12a,flight,1.3,0.113
+parabola_k1,12a,flight,1.4,0.111
+parabola_k1,12a,flight,1.6,0.107
+parabola_k1,12a,flight,1.8,0.107
+parabola_k1,12a,flight,2.0,0.108
+parabola_k1,12a,theory,1.2,0.118
+parabola_k1,12a,theory,1.4,0.111
+parabola_k1,12a,theory,1.8,0.107
+parabola_k1,12a,theory,2.0,0.108
+parabola_k05,12a,flight,0.8,0.0
+parabola_k05,12a,flight,0.9,0.003
+parabola_k05,12a,flight,0.95,0.02
+parabola_k05,12a,flight,1.0,0.04
+parabola_k05,12a,flight,1.05,0.08
+parabola_k05,12a,flight,1.1,0.1
+parabola_k05,12a,flight,1.15,0.103
+parabola_k05,12a,flight,1.2,0.102
+parabola_k05,12a,flight,1.3,0.096
+parabola_k05,12a,flight,1.4,0.09
+parabola_k05,12a,flight,1.5,0.086
+parabola_k05,12a,flight,1.6,0.085
+parabola_k05,12a,flight,1.8,0.085
+parabola_k05,12a,flight,2.0,0.084
+parabola_k05,12a,theory,1.4,0.088
+parabola_k05,12a,theory,2.0,0.085
+von_karman,12a,flight,0.8,0.0
+von_karman,12a,flight,0.9,0.003
+von_karman,12a,flight,0.95,0.01
+von_karman,12a,flight,1.0,0.028
+von_karman,12a,flight,1.03,0.052
+von_karman,12a,flight,1.05,0.066
+von_karman,12a,flight,1.1,0.069
+von_karman,12a,flight,1.2,0.0755
+von_karman,12a,flight,1.3,0.083
+von_karman,12a,flight,1.4,0.088
+von_karman,12a,flight,1.5,0.089
+von_karman,12a,flight,1.8,0.089
+von_karman,12a,wind_tunnel,1.24,0.076
+von_karman,12a,wind_tunnel,1.44,0.089
+von_karman,12a,wind_tunnel,1.97,0.081
+von_karman,12b,wind_tunnel,2.0,0.088
+von_karman,12b,wind_tunnel,2.4,0.087
+von_karman,12b,wind_tunnel,2.8,0.084
+von_karman,12b,wind_tunnel,3.2,0.082
+von_karman,12b,wind_tunnel,3.6,0.082
+ellipsoid,12b,wind_tunnel,1.2,0.115
+ellipsoid,12b,wind_tunnel,1.3,0.14
+ellipsoid,12b,wind_tunnel,1.4,0.148
+ellipsoid,12b,wind_tunnel,1.5,0.15
+ellipsoid,12b,wind_tunnel,1.6,0.153
+ellipsoid,12b,wind_tunnel,1.8,0.158
+ellipsoid,12b,wind_tunnel,2.0,0.16
+ellipsoid,12b,wind_tunnel,2.4,0.162
+ellipsoid,12b,wind_tunnel,3.6,0.162
