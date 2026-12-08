@@ -4,7 +4,8 @@
 # Fins: four cruciform trapezoidal fins, unswept blunt trailing edges coincident with the base plane. Printed: root chord 0.75, tip chord 0.375, tip-to-tip span 0.500 (exposed span 0.125 each), LE swept so that the tip LE is 0.375 aft of the root LE.
 #   Thickness ratio 0.04 of the local chord (root 0.030, tip 0.015 printed): the registry takes one thickness, 0.0225 = 0.04 * mean of root and tip chord (root/tip values average).
 #   Exposed fins joined: AR 0.44 (report 0.426).
-# Section: `basic` (Fig 1a) is an asymmetric wedge (20 deg half angle in the plane normal to the LE), blunt trailing edge; no registry section has a sharp wedge leading edge and a blunt trailing edge:
+# Section (own reading, 2026-12): `le_wedge` = sharp wedge leading edge, flat to the blunt trailing edge (the printed section). Wedge fractions from the printed wedge angles and the leading-edge sweep (tip LE 0.375 behind the root LE over the 0.125 exposed span: 71.6 deg): streamwise wedge length = thickness / (tan(wedge half angle) cos(sweep)) over the mean chord 0.5625: `basic` (one-sided 20 deg wedge) 0.0225 / (0.364 x 0.316) = 0.196 -> 0.35; `bevel` (symmetric, 20 deg per side) 0.01125 / (0.364 x 0.316) = 0.098 -> 0.17. `blunt` stays `square`.
+# Earlier registry note: `basic` (Fig 1a) is an asymmetric wedge (20 deg half angle in the plane normal to the LE), blunt trailing edge; no registry section has a sharp wedge leading edge and a blunt trailing edge:
 #   `double_wedge` is used (sharp LE as printed; the blunt fin trailing edge, 0.0225 in x 0.125 in per fin = 23 % of the base area, is NOT represented: judgement call), `square` would
 #   put a flat-faced leading edge on a sharp-edged fin. `bevel` (Fig 1b) is a symmetric 40 deg wedge LE: same registry section as `basic`. `blunt` (Fig 1c) is a flat-faced leading edge: `square`.
 name = "a53d02-ames-f10-finned-bodies"
@@ -19,7 +20,7 @@ body = [
   { kind = "tube", length = 1.5, diameter = 0.25 },
 ]
 fins = [
-  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "double_wedge", le_to_base = 0.75 },
+  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "le_wedge", wedge_fraction = 0.35, le_to_base = 0.75 },
 ]
 
 [variant.bevel]
@@ -28,7 +29,7 @@ body = [
   { kind = "tube", length = 1.5, diameter = 0.25 },
 ]
 fins = [
-  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "double_wedge", le_to_base = 0.75 },
+  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "le_wedge", wedge_fraction = 0.17, le_to_base = 0.75 },
 ]
 
 [variant.blunt]

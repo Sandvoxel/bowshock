@@ -3,7 +3,7 @@
 # as in the registry's `basic-finner`), cylinder to the base, four cruciform rectangular fins with chord 1.0 D and exposed span 1.0 D, trailing edge flush with
 # the base, thickness 0.08 D. The centre of gravity = the centre of rotation of the model on its wires is printed at 6.0 D from the nose (NOT the 5.5 D of the DREV
 # range model): `cg_cal` below. Fin section: the drawing shows only the 0.08 D thickness; the section follows DREV-TM-9703 (sharp leading edge, wedge to a blunt
-# trailing edge), represented as in `basic-finner` by the double wedge (no FinCrossSection has a sharp leading edge with a blunt trailing edge).
+# trailing edge), represented as in `basic-finner` by `le_wedge` (single wedge, blunt trailing edge).
 # Not represented: the eight 0.5 mm suspension wires (four central ones define the pitch axis) and the small bore in the afterbody for the release mechanism.
 name = "franzmann2022-basic-finner-cmq"
 split = "training"
@@ -31,5 +31,5 @@ tip_chord = 1.0
 span = 1.0
 sweep = 0.0
 thickness = 0.08
-section = "double_wedge"
+section = "le_wedge"
 le_to_base = 1.0

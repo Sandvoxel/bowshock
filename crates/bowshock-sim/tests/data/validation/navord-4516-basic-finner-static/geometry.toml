@@ -2,7 +2,7 @@
 # Fig. 1 (PDF p. 18, report "FIG. 1 BASIC FINNER"): a 20 degree included-angle cone (10 degree half angle, 2.84 cal) on a cylinder, overall length 10 D, four cruciform fins flush with the base,
 # fin chord = 1 D, tip-to-tip span 3 D (exposed span 1 D), sharp-edged wedge fins. The dimension text of the scan is illegible; chord, span and the 0.08 D trailing-edge thickness are taken as
 # those of the Army-Navy Basic Finner of the existing `basic-finner` folder (same configuration, the "standard" Basic Finner, see source.md): judgement call.
-# The real section is a single wedge (sharp leading edge, blunt trailing edge); no FinCrossSection has that (the double wedge keeps the sharp leading edge, as in `basic-finner`).
+# The real section is a single wedge (sharp leading edge, blunt trailing edge); `le_wedge`, as in `basic-finner`.
 # Moment reference of the tests: C.G. = 6 cal from the nose (Figs. 2-15); the CP rows are independent of it.
 name = "navord-4516-basic-finner-static"
 split = "training"
@@ -29,5 +29,5 @@ tip_chord = 1.0
 span = 1.0
 sweep = 0.0
 thickness = 0.08
-section = "double_wedge"
+section = "le_wedge"
 le_to_base = 1.0
