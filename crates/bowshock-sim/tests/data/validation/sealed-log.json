@@ -1,4 +1,29 @@
 {
-  "note": "Written by `scorecard --sealed`: one entry per evaluation of the sealed set (configurations with split = \"sealed\", flights in the `sealed` list of flights.toml). The set is identified by a hash of its members and their data and geometry files; a second evaluation of the same set is refused unless BOWSHOCK_SEALED_RERUN=1, and then logged with rerun = true.",
-  "evaluations": []
+  "evaluations": [
+    {
+      "configs": [
+        "aerobee-150a-vought-ast-e1r-13319",
+        "delta-wing-body-rm-l50f01",
+        "finned-parabolic-rm-l55h09",
+        "rep1307-ellis-grigsby-rml9l28a",
+        "trisvc-allen2001-tm210652-other-fins",
+        "wing-body-rm-l50e19a"
+      ],
+      "date": "2026-12-08",
+      "flights": [
+        "hmc-e190-j150",
+        "hmc-e190-j354",
+        "hmc-e190-j500g",
+        "hmc-e190-j510w",
+        "hmc-e190-j570w",
+        "hmc-e190-j825r",
+        "wildhorn-euroc22"
+      ],
+      "git_sha": "1e1ebb4b8d663b005c7b0984b6085d703f2fccd7",
+      "rerun": false,
+      "scored_points": 517,
+      "set": "bdf517bdcbf9faed19c76f1c2afe33ca8eb50a43807c5c4bbfc8b3b625ee0015"
+    }
+  ],
+  "note": "Written by `scorecard --sealed`: one entry per evaluation of the sealed set (configurations with split = \"sealed\", flights in the `sealed` list of flights.toml). The set is identified by a hash of its members and their data and geometry files; a second evaluation of the same set is refused unless BOWSHOCK_SEALED_RERUN=1, and then logged with rerun = true."
 }
