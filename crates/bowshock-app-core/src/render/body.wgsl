@@ -29,6 +29,8 @@ struct Uniforms {
     // The ground's satellite imagery (environment.wgsl): half the side of the finest level (m), how many levels (0: none), how
     // many times wider each level is than the one inside it; and the radius (m) of the terrain mesh over the ground (0: none).
     imagery: vec4<f32>,
+    // The imagery's extra finest level: its centre east and north (m), its half side (m, 0: none), unused.
+    focus: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;

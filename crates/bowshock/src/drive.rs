@@ -10,6 +10,7 @@
 //! click (640, 400)         # a target is "text", #widget-id, or (x, y) in logical px
 //! click tile "Nose cone"   # a named target of a family (below)
 //! screenshot cutaway.png   # save a PNG into the output directory
+//! wheel 6 (-67, 158)       # scroll the wheel 6 notches (negative: back) over the 3D view, at an offset in px from its centre
 //! # comment
 //! ```
 //!
@@ -49,6 +50,9 @@ use bowshock_ui::widgets::target;
 
 enum Step {
     Run(Instruction),
+    /// A wheel scroll over the 3D view: notches and the offset (px) from its centre the zoom keeps still. The program turns it into a
+    /// message ([`run_with`]).
+    Wheel(f32, (f32, f32)),
     Screenshot(PathBuf),
 }
 
@@ -86,6 +90,12 @@ fn parse(source: &str, out_dir: &Path) -> Result<Script, Error> {
             script.scale = scale.trim().parse().map_err(|e: std::num::ParseFloatError| at(e.to_string()))?;
         } else if let Some(name) = line.strip_prefix("screenshot ") {
             script.steps.push(Step::Screenshot(out_dir.join(name.trim())));
+        } else if let Some(rest) = line.strip_prefix("wheel ") {
+            let (notches, offset) = rest.split_once(char::is_whitespace).map_or((rest, "(0, 0)"), |(n, o)| (n, o.trim()));
+            let notches = notches.parse::<f32>().map_err(|e| at(e.to_string()))?;
+            let (x, y) = offset.trim_matches(['(', ')']).split_once(',').ok_or_else(|| at("expected (x, y)".into()))?;
+            let parse = |s: &str| s.trim().parse::<f32>().map_err(|e| at(e.to_string()));
+            script.steps.push(Step::Wheel(notches, (parse(x)?, parse(y)?)));
         } else if let Some(named) = named_target(line) {
             script.steps.push(Step::Run(named.map_err(at)?));
         } else {
@@ -146,6 +156,15 @@ pub fn run<P>(program: &P, path: &Path, out_dir: &Path) -> Result<(), Error>
 where
     P: Program<Theme = Theme> + 'static,
 {
+    run_with(program, path, out_dir, |_, _| None)
+}
+
+/// [`run`], with `wheel` turning a `wheel` line's notches and offset into the program's message for that scroll (`None`: the program
+/// has nothing to scroll, which fails the script).
+pub fn run_with<P>(program: &P, path: &Path, out_dir: &Path, wheel: impl Fn(f32, (f32, f32)) -> Option<P::Message>) -> Result<(), Error>
+where
+    P: Program<Theme = Theme> + 'static,
+{
     let source = fs::read_to_string(path).map_err(|e| Error(format!("{}: {e}", path.display())))?;
     let script = parse(&source, out_dir)?;
     fs::create_dir_all(out_dir).map_err(|e| Error(format!("{}: {e}", out_dir.display())))?;
@@ -173,6 +192,11 @@ where
                     Some(Step::Run(instruction)) => {
                         emulator.run(program, instruction);
                         break;
+                    }
+                    Some(Step::Wheel(notches, offset)) => {
+                        let message = wheel(*notches, *offset).ok_or_else(|| Error("this program has no wheel".into()))?;
+                        // A message needs no instruction's round trip: no `Ready` follows it, so on to the next step.
+                        emulator.update(program, message);
                     }
                 }
             },

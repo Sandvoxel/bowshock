@@ -699,6 +699,13 @@ impl State {
             let (w, s, e, n) = self.shown.ground.extent();
             w.abs().max(s.abs()).max(e.abs()).max(n.abs())
         });
+        // The 3D ground is sharpest at the farthest landing shown.
+        let focus = (self.view == CentreView::ThreeD)
+            .then(|| {
+                self.shown.ground.tracks.iter().filter_map(|t| t.landing()).map(|l| (l.east, l.north)).max_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)))
+            })
+            .flatten();
+        self.imagery.set_focus(focus);
         let serial = self.imagery.serial();
         let (cache, network) = (ctx.env.imagery_cache.clone(), ctx.env.fetch_imagery);
         let mut tasks: Vec<Task<Action<Message>>> = self

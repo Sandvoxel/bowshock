@@ -13,7 +13,8 @@
 //!
 //! The Map view asks for the tiles of the region it shows, at the zoom whose pixels best match the screen's. The 3D replay drapes
 //! [`GroundImagery`] round the pad: square levels 2 km, 8 km, 32 km and 128 km across (more for a flight that lands farther out),
-//! each resampled from the tiles of the zoom that suits its texels, painted as tiles arrive.
+//! each resampled from the tiles of the zoom that suits its texels, painted as tiles arrive. A landing far from the pad, where those
+//! levels are coarser than the provider's best, gets one more level of the finest zoom centred on it ([`Imagery::set_focus`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -370,16 +371,47 @@ struct Atlas {
     zooms: Vec<u8>,
     /// The tiles already painted in (they are not fetched again for it).
     painted: HashSet<TileKey>,
+    /// Where the 3D view was asked to look closely (a landing, m east and north of the pad), when it was.
+    asked: Option<(f64, f64)>,
+    /// The extra finest level laid over it when the levels there are coarser than the provider's best.
+    focus: Option<Focus>,
+    /// The tiles painted into the focus level.
+    painted_focus: HashSet<TileKey>,
+}
+
+/// A level of the provider's finest zoom laid over the concentric ones, centred where the 3D view looks (`east`, `north` m from the
+/// pad), `LEVEL_TEXELS` texels across and [`LEVEL0_HALF`] m either side of its centre, as the finest concentric level is round the pad.
+#[derive(Debug, Clone, Copy)]
+struct Focus {
+    east: f64,
+    north: f64,
+    /// The tile zoom it is resampled from.
+    zoom: u8,
 }
 
 impl Atlas {
-    /// Empty levels round the pad at `site`, enough of them that the outer one covers `reach` metres from the pad.
-    fn new(site: Location, levels: usize) -> Atlas {
+    /// Empty levels round the pad at `site`, enough of them that the outer one covers `reach` metres from the pad, and a finest
+    /// level round `asked` (m east and north of the pad) when the concentric level there is coarser than the provider's best.
+    fn new(site: Location, levels: usize, asked: Option<(f64, f64)>) -> Atlas {
         let size = LEVEL_TEXELS;
-        let zooms = (0..levels).map(|k| zoom_for(site.latitude, 2.0 * level_half(k) / f64::from(size), max_zoom(site))).collect();
-        let layers = (0..levels).map(|_| (next_id(), Arc::new(vec![0u8; (size * size * 4) as usize]))).collect();
-        let ground = GroundImagery { id: next_id(), size, half: LEVEL0_HALF as f32, ratio: LEVEL_RATIO as f32, layers };
-        Atlas { ground: Arc::new(ground), zooms, painted: HashSet::new() }
+        let best = max_zoom(site);
+        let zooms: Vec<u8> = (0..levels).map(|k| zoom_for(site.latitude, 2.0 * level_half(k) / f64::from(size), best)).collect();
+        let focus = asked.and_then(|(east, north)| {
+            let reach = east.abs().max(north.abs());
+            let covering = (0..levels).find(|&k| reach < level_half(k) * LEVEL_REACH).unwrap_or(levels - 1);
+            (zooms[covering] < best).then_some(Focus { east, north, zoom: best })
+        });
+        let blank = || (next_id(), Arc::new(vec![0u8; (size * size * 4) as usize]));
+        let layers = (0..levels + usize::from(focus.is_some())).map(|_| blank()).collect();
+        let ground = GroundImagery {
+            id: next_id(),
+            size,
+            half: LEVEL0_HALF as f32,
+            ratio: LEVEL_RATIO as f32,
+            layers,
+            focus: focus.map(|f| [f.east as f32, f.north as f32]),
+        };
+        Atlas { ground: Arc::new(ground), zooms, painted: HashSet::new(), asked, focus, painted_focus: HashSet::new() }
     }
 
     /// The tiles the levels still need, the finest level's first and each level's nearest the pad first. A coarser level leaves
@@ -397,21 +429,39 @@ impl Atlas {
                 }
             }
         }
+        if let Some(f) = self.focus {
+            let h = LEVEL0_HALF;
+            for key in tiles_over(site, f.zoom, f.east - h, f.north - h, f.east + h, f.north + h) {
+                if !self.painted_focus.contains(&key) && !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
         keys
     }
 
-    /// Paints tile `key`'s pixels `rgba` into every level resampled from its zoom.
+    /// Paints tile `key`'s pixels `rgba` into every level resampled from its zoom, the focus level included.
     fn paint(&mut self, site: Location, key: TileKey, rgba: &[u8]) {
         let levels: Vec<usize> = self.zooms.iter().enumerate().filter(|(_, z)| **z == key.z).map(|(k, _)| k).collect();
-        if levels.is_empty() {
+        let focus = self.focus.filter(|f| f.zoom == key.z);
+        if levels.is_empty() && focus.is_none() {
             return;
         }
-        self.painted.insert(key);
         let ground = Arc::make_mut(&mut self.ground);
         let size = ground.size;
+        if !levels.is_empty() {
+            self.painted.insert(key);
+        }
         for k in levels {
             let (revision, texels) = &mut ground.layers[k];
-            if paint_level(Arc::make_mut(texels).as_mut_slice(), size, level_half(k), site, key, rgba) {
+            if paint_level(Arc::make_mut(texels).as_mut_slice(), size, level_half(k), (0.0, 0.0), site, key, rgba) {
+                *revision = next_id();
+            }
+        }
+        if let Some(f) = focus {
+            self.painted_focus.insert(key);
+            let (revision, texels) = &mut ground.layers[self.zooms.len()];
+            if paint_level(Arc::make_mut(texels).as_mut_slice(), size, LEVEL0_HALF, (f.east, f.north), site, key, rgba) {
                 *revision = next_id();
             }
         }
@@ -433,21 +483,22 @@ fn levels_for(reach: f64) -> usize {
 }
 
 /// Resamples tile `key` (`rgba`, [`TILE_PX`] square) into `texels`, a level `size` texels and `2 × half` metres square round the
-/// pad at `site` (rows from the north-west corner), premultiplying by the tile's alpha. Whether any texel lies in the tile.
-fn paint_level(texels: &mut [u8], size: u32, half: f64, site: Location, key: TileKey, rgba: &[u8]) -> bool {
+/// point `centre` (metres east and north of the pad at `site`; the pad for the concentric levels), rows from the north-west corner,
+/// premultiplying by the tile's alpha. Whether any texel lies in the tile.
+fn paint_level(texels: &mut [u8], size: u32, half: f64, centre: (f64, f64), site: Location, key: TileKey, rgba: &[u8]) -> bool {
     let step = 2.0 * half / f64::from(size);
     let px = f64::from(TILE_PX);
     // Each texel's column depends only on its east, its row only on its north: the tile's pixel coordinate per column and per row.
     let columns: Vec<(usize, f64)> = (0..size as usize)
         .filter_map(|i| {
-            let (_, lon) = lat_lon(site, -half + (i as f64 + 0.5) * step, 0.0);
+            let (_, lon) = lat_lon(site, centre.0 - half + (i as f64 + 0.5) * step, centre.1);
             let x = tile_xy(site.latitude, lon, key.z).0 - f64::from(key.x);
             (0.0..1.0).contains(&x).then_some((i, x * px - 0.5))
         })
         .collect();
     let rows: Vec<(usize, f64)> = (0..size as usize)
         .filter_map(|j| {
-            let (lat, _) = lat_lon(site, 0.0, half - (j as f64 + 0.5) * step);
+            let (lat, _) = lat_lon(site, centre.0, centre.1 + half - (j as f64 + 0.5) * step);
             let y = tile_xy(lat, site.longitude, key.z).1 - f64::from(key.y);
             (0.0..1.0).contains(&y).then_some((j, y * px - 0.5))
         })
@@ -511,6 +562,8 @@ pub struct Imagery {
     map_wanted: HashSet<TileKey>,
     /// The 3D ground, once the 3D view has shown this site.
     atlas: Option<Atlas>,
+    /// Where the 3D view looks closely (m east and north of the pad): the landing the 3D ground gets a finest level round.
+    focus: Option<(f64, f64)>,
     /// Fetches running (for any site).
     in_flight: usize,
     /// Which sources the tiles came from: USGS, EOX.
@@ -549,6 +602,12 @@ impl Imagery {
         self.map = Some(region);
     }
 
+    /// The point (metres east and north of the pad) the 3D ground should be sharpest at: a landing far from the pad, where the
+    /// levels round the pad are coarser than the provider's best. `None` for none.
+    pub fn set_focus(&mut self, focus: Option<(f64, f64)>) {
+        self.focus = focus;
+    }
+
     /// The tiles to fetch now, marked as on their way: those of `map` (the region the Map view shows, when it shows) first, then
     /// those the 3D ground still needs when the 3D view shows (`ground`: how far from the pad the flights land, m). No more than
     /// [`MAX_FETCHES`] run at once, counting `busy` other fetches (the terrain's); a tile held, on its way, missing or failed is not
@@ -559,7 +618,7 @@ impl Imagery {
         self.map_wanted = wanted.iter().copied().collect();
         if let Some(reach) = ground {
             let levels = levels_for(reach);
-            if self.atlas.as_ref().is_none_or(|a| a.zooms.len() != levels) {
+            if self.atlas.as_ref().is_none_or(|a| a.zooms.len() != levels || a.asked != self.focus) {
                 self.atlas = Some(self.new_atlas(site, levels));
             }
             wanted.extend(self.atlas.as_ref().map(|a| a.wanted(site)).unwrap_or_default());
@@ -585,7 +644,7 @@ impl Imagery {
 
     /// A 3D ground of `levels` levels for `site`, with the tiles already held painted in.
     fn new_atlas(&self, site: Location, levels: usize) -> Atlas {
-        let mut atlas = Atlas::new(site, levels);
+        let mut atlas = Atlas::new(site, levels, self.focus);
         for (key, tile) in self.keys.iter().zip(&self.tiles) {
             if let Handle::Rgba { pixels, .. } = &tile.handle {
                 atlas.paint(site, *key, pixels);
@@ -764,6 +823,43 @@ mod tests {
         assert_eq!(imagery.request(None, Some(500.0), 0).len(), MAX_FETCHES);
         imagery.set_site(None);
         assert!(imagery.status().is_none() && imagery.request(None, Some(500.0), 0).is_empty());
+    }
+
+    #[test]
+    fn a_landing_far_from_the_pad_gets_a_finest_level_of_its_own() {
+        // 3 km out is on the 8 km level (about 8 m texels); USGS has 2 m tiles, so a level of them is laid round the landing.
+        let site = FLORIDA;
+        let atlas = Atlas::new(site, 4, Some((3000.0, -500.0)));
+        let focus = atlas.focus.expect("a focus level");
+        assert_eq!(focus.zoom, USGS_MAX_ZOOM);
+        assert_eq!(atlas.ground.layers.len(), 5);
+        assert_eq!(atlas.ground.focus, Some([3000.0, -500.0]));
+        let wanted = atlas.wanted(site);
+        let (east, north) = (3000.0, -500.0);
+        assert!(
+            wanted.iter().any(|k| k.z == USGS_MAX_ZOOM && {
+                let (w, s, e, n) = tile_bounds(site, *k);
+                w <= east && e >= east && s <= north && n >= north
+            }),
+            "the landing's own tile is wanted at the finest zoom"
+        );
+        // Inside the finest concentric level there is nothing finer to lay, nor where the provider has no finer zoom.
+        assert!(Atlas::new(site, 4, Some((300.0, 0.0))).focus.is_none());
+        assert!(Atlas::new(Location { latitude: 48.85, longitude: 2.35 }, 4, Some((3000.0, 0.0))).focus.is_none());
+        // A tile of the finest zoom lands in the focus layer, not only in the concentric ones.
+        let mut atlas = atlas;
+        let key = wanted
+            .iter()
+            .copied()
+            .find(|k| {
+                let (w, s, e, n) = tile_bounds(site, *k);
+                k.z == USGS_MAX_ZOOM && w <= east && e >= east && s <= north && n >= north
+            })
+            .unwrap();
+        let before = atlas.ground.layers[4].0;
+        atlas.paint(site, key, &solid([10, 200, 30, 255]));
+        assert_ne!(atlas.ground.layers[4].0, before, "the focus layer changed");
+        assert!(atlas.ground.layers[4].1.chunks(4).any(|t| t[3] == 255));
     }
 
     #[test]

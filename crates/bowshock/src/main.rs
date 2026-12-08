@@ -43,7 +43,7 @@ fn main() -> std::process::ExitCode {
         },
         ["drive", script, rest @ ..] if rest.len() <= 1 => {
             let out = std::path::Path::new(rest.first().copied().unwrap_or("out/drive"));
-            match drive::run(&app(example, false), std::path::Path::new(script), out) {
+            match drive::run_with(&app(example, false), std::path::Path::new(script), out, wheel) {
                 Ok(()) => std::process::ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("bowshock drive: {e}");
@@ -170,6 +170,14 @@ fn import_ork(ork: &std::path::Path, out: &std::path::Path) -> std::process::Exi
 }
 
 /// The application; with `example` the built-in example rocket is loaded at start, and `BOWSHOCK_OPEN=<file>` opens a document.
+/// A `wheel` line of a drive script: the notches scrolled over the 3D replay, zooming about `offset` px from its centre.
+fn wheel(notches: f32, (x, y): (f32, f32)) -> Option<Message> {
+    use bowshock_app_core::render::scene::Nav;
+    use bowshock_simulate::simulate::replay::ReplayMsg;
+    let zoom = Nav::Zoom { factor: 1.2f32.powf(notches), offset: iced::Vector::new(x, y) };
+    Some(Message::Simulate(bowshock_simulate::simulate::Message::Replay(ReplayMsg::Nav(zoom))))
+}
+
 fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program<State = App, Message = Message, Theme = Theme>> {
     iced::application(
         move || {
