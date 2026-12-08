@@ -1143,11 +1143,7 @@ impl Analysis {
         let base_modelled = !(viscous && self.wake_used() == Wake::Base);
         let base = if base_modelled { base_drag_coefficient(mach) * (self.body.base_radius() / self.body.body.radius()).powi(2) } else { detail.cd_base };
         let mut total = (forebody_pressure + friction.unwrap_or(0.0) + base) * q;
-        let fins = self
-            .fins
-            .as_ref()
-            .zip(self.flight.and_then(|f| f.atmosphere.state().ok()))
-            .map(|(f, air)| crate::fins::fin_drag(f, mach, &air, self.d_ref, self.body.x_base() * self.d_nose));
+        let fins = self.fins.as_ref().zip(self.flight.and_then(|f| f.atmosphere.state().ok())).map(|(f, air)| crate::fins::fin_drag(f, mach, &air, self.d_ref));
         if let Some(fd) = fins {
             total += fd.friction + fd.pressure;
         }

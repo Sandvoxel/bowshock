@@ -15,8 +15,8 @@
 //! finish is the roughness RASAero II was told (the nearest of its eight to the rocket's own, [`bowshock_model::cdx1::Export::roughness`]) on every surface, and the
 //! flow is fully turbulent in both (RASAero's `Turbulence` True, Bowshock's default). RASAero II's numbers come from the 0 / 2 / 4 degree tables of the CSV. Its
 //! "CNalpha (0 to 4 deg)" is the Barrowman slope (its CN is linear in alpha subsonically; the Rogers viscous term is off), so Bowshock's is its slope at alpha = 0
-//! (its slope at 4 degrees, with the Galejs body lift, is shown beside it); the CP is compared at alpha = 0.
-//! OpenRocket's numbers (`<workdir>/ref/<label>.json`, from `tools/openrocket-harness`) join the Mach 0.3 / 0.8 / 1.2 / 2.0 rows when present.
+//! (its slope at 4 degrees, with the Jorgensen viscous crossflow body lift, is shown beside it); the CP is compared at alpha = 0.
+//! OpenRocket's numbers (`<workdir>/ref/<label>.json`, from `tools/openrocket-harness`) join the rows of the Mach numbers they tabulate (0.05 steps to 3.95) when present.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,9 +31,9 @@ use serde_json::Value;
 
 const IN: f64 = 1.0 / 0.0254;
 /// The Mach numbers of the static tables.
-const TABLE: [f64; 4] = [0.3, 0.8, 1.2, 2.0];
-/// The sweep the worst cases are taken over (the OpenRocket comparison's range).
-const SWEEP: (f64, f64) = (0.1, 2.0);
+const TABLE: [f64; 6] = [0.3, 0.8, 1.2, 2.0, 3.0, 4.0];
+/// The sweep the worst cases are taken over (RASAero II's CSV goes to Mach 25; the OpenRocket comparison's table to Mach 3.95).
+const SWEEP: (f64, f64) = (0.1, 4.0);
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -313,7 +313,7 @@ fn bowshock(aero: &Aero, length: f64, mach: f64, re: f64) -> Bs {
     let off = aero.drag(mach, re_per_m, false);
     let on = aero.drag(mach, re_per_m, true);
     let a4 = 4.0_f64.to_radians();
-    let (s0, s4) = (aero.stability(mach, 0.0), aero.stability(mach, a4));
+    let (s0, s4) = (aero.stability(mach, re_per_m, 0.0), aero.stability(mach, re_per_m, a4));
     Bs {
         cd_off: off.total,
         cd_on: on.total,
@@ -461,8 +461,9 @@ fn compare_all(dir: &Path, specs: &[(String, PathBuf)]) {
         }
         if DIAGNOSED.contains(&label.as_str()) {
             println!("\nWhere the drag difference lives: the same rocket with the launch lugs half as long, with no lugs, then also with fins 0.1 mm thick, then with no fins (Cd power-off, RASAero II | Bowshock):\n");
-            println!("| variant | Mach 0.3 | Mach 0.8 | Mach 1.2 | Mach 2.0 |");
-            println!("|---|---|---|---|---|");
+            let header: Vec<String> = TABLE.iter().map(|m| format!("Mach {m:.1}")).collect();
+            println!("| variant | {} |", header.join(" | "));
+            println!("|---|{}", "---|".repeat(TABLE.len()));
             let mut bare_note = String::new();
             let mut variants = vec![("the rocket", case.rocket.clone())];
             variants.extend(diag_variants(&case.rocket));

@@ -1,0 +1,506 @@
+//! Finite-span supersonic linear lifting-surface theory for a flat fin planform: the lift slope and the chordwise centre of
+//! pressure of a wing at small angle of attack, tip and root effects included.
+//!
+//! # The theory
+//!
+//! Linearised supersonic potential flow about a thin flat plate at the small angle of attack `alpha`: the perturbation
+//! potential `phi` satisfies `beta^2 phi_xx - phi_yy - phi_zz = 0` with `beta = sqrt(M^2 - 1)`, the plate imposes the upwash
+//! `w = phi_z = -alpha U` on the planform, and the pressure jump across it is `Delta Cp = 4 phi_x / U`. This is the lifting
+//! problem solved in closed form for the classical planforms by Ackeret (the infinite wing, `CL_alpha = 4/beta`), by Busemann
+//! and by Lagerstrom (`CL_alpha` of a triangular wing, equal to `4/beta` for supersonic leading edges and
+//! `2 pi cot(Lambda)/E'(beta cot Lambda)` for subsonic ones), and for tapered, swept trapezoids by Malvestuto, Margolis and
+//! Ribner (NACA TN 1860 / Rep. 1041, subsonic leading edges and supersonic trailing edges) and by Harmon and Jeffreys
+//! (NACA TN 2114, supersonic leading and trailing edges); the DATCOM charts (Sec. 4.1.3.2 and 4.1.4.2) tabulate the same
+//! solutions against `beta A`, `tan Lambda_LE/beta` (equivalently `beta cot Lambda_LE`) and taper ratio.
+//!
+//! # How it is solved here
+//!
+//! Instead of reading the charts, the same boundary-value problem is solved numerically for the planform in hand with the
+//! Mach-box method: Lomax, Heaslet, Fuller and Sluder, NACA Rep. 1077 (1952) introduced the covering of the wing plane by
+//! boxes bounded by Mach lines; Pines, Dugundji and Neuringer (J. Aeronautical Sciences 22, 1955) and Zartarian and Hsu
+//! (WADC TR 56-97, 1956) developed it for lifting surfaces with subsonic and supersonic edges. In the plane of the wing the
+//! potential at a point is the integral of the upwash over the part of the plane inside its upstream Mach cone,
+//! `phi(x, y) = -1/pi \iint w(xi, eta) d xi d eta / sqrt((x - xi)^2 - beta^2 (y - eta)^2)`
+//! (Ward, *Linearized Theory of Steady High-Speed Flow*, 1955; Ashley and Landahl, *Aerodynamics of Wings and Bodies*, 1965,
+//! sec. 7-3). With the characteristic coordinates `u = x - beta y`, `v = x + beta y` the kernel separates, and with the
+//! upwash constant over a box the integral becomes the exact sum
+//! `phi_IJ = -(2 h / (pi beta)) sum_{k,l >= 0} W_k W_l w_{I-k, J-l}`, `W_k = sqrt(k + 1) - sqrt(k)`, `h` the box size in `u`
+//! and `v`. On the wing `w` is prescribed and `phi` follows from the sum; off the wing the loading, hence `phi`, is zero
+//! (ahead of the leading edge, outboard of the tips) and the same sum fixes the unknown `w` there, which is how the tip and
+//! subsonic-edge effects enter; behind the trailing edge `phi` keeps its trailing-edge value along each stream line (the
+//! vortex sheet), which matters only where the trailing edge is subsonic. The boxes are processed in order of increasing
+//! `u`, `v`, so the whole solution is one sweep. The wing is symmetric about its root: only the half plane `y >= 0` is
+//! stored and the mirror image of every box is added in the sum.
+//!
+//! The lift is `4 \int phi_TE dy`, the moment about the root leading edge follows from the integral of `phi` over the
+//! planform (`delta Cp = 4 phi_x`, integrated by parts, `phi` being zero at the leading edge). The box method is first
+//! order in the box size: each result is the Richardson extrapolation `2 f(h/2) - f(h)` of two box sizes. Against the
+//! closed forms the error is below 1 % for the rectangular and triangular wings with supersonic edges and up to 3 % in
+//! the vicinity of a sonic leading edge (see the unit tests).
+//!
+//! # Validity
+//!
+//! Linear theory of a thin plate: `beta` above about 0.3 (Mach 1.05); the transonic band below is bridged by the caller.
+//! The wing is the pair of exposed fin panels joined at their roots (the "wing alone" of the body-fin interference
+//! literature, Pitts, Nielsen and Kaattari, NACA Rep. 1307); the body is accounted for by the caller.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+
+/// A fin planform of the pair of exposed panels joined at the roots, root chord `cr` along the stream at `y = 0`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Planform {
+    /// Root chord (m).
+    pub cr: f64,
+    /// Tip chord (m); for an elliptical planform the root chord is the only chord length.
+    pub ct: f64,
+    /// Leading-edge offset of the tip from the root leading edge, downstream positive (m).
+    pub sweep: f64,
+    /// Semispan: the exposed span of one panel (m).
+    pub span: f64,
+    /// Elliptical chord distribution `c(y) = c_r sqrt(1 - (y/s)^2)` with the mid-chord line straight, instead of a trapezoid.
+    pub elliptical: bool,
+}
+
+impl Planform {
+    /// `(leading edge, trailing edge)` stations at `y` in `[0, span]`, from the root leading edge, in units of `cr`.
+    fn edges(&self, y: f64) -> (f64, f64) {
+        let t = (y / self.span).clamp(0.0, 1.0);
+        if self.elliptical {
+            let half = 0.5 * (1.0 - t * t).max(0.0).sqrt();
+            (0.5 - half, 0.5 + half)
+        } else {
+            (self.sweep / self.cr * t, 1.0 + (self.sweep + self.ct - self.cr) / self.cr * t)
+        }
+    }
+
+    /// Area of the joined pair, in units of `cr^2`.
+    fn pair_area(&self) -> f64 {
+        let s = self.span / self.cr;
+        if self.elliptical {
+            0.5 * std::f64::consts::PI * s
+        } else {
+            s * (1.0 + self.ct / self.cr)
+        }
+    }
+}
+
+/// Lift slope and centre of pressure of the joined wing at one Mach number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct WingLoad {
+    /// `CL_alpha` per radian on the planform area of the pair.
+    pub cl_alpha: f64,
+    /// Centre of pressure from the root leading edge as a fraction of the root chord.
+    pub x_cp: f64,
+}
+
+/// Box counts per root chord of the two solutions that are extrapolated.
+const COARSE: usize = 12;
+const FINE: usize = 24;
+/// Sample points per side of a box that decide how much of it the planform covers.
+const SAMPLES: i32 = 5;
+/// Rows across the scaled semispan at least (slender planforms need a finer lattice).
+const MIN_ROWS: f64 = 8.0;
+/// The lattice is never finer than this many boxes per chord (the cost grows with its square).
+const MAX_PER_CHORD: usize = 60;
+
+/// Mach-box solution of the lifting problem for `plan` at `beta`, one box size. Returns `(L, M)`: the lift and the moment
+/// about the root leading edge of `Delta Cp` over the pair, per unit angle of attack, in units of `cr^2`, `cr^3`.
+fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
+    let s = plan.span / plan.cr;
+    let sp = beta * s;
+    // box size at most `1/per_chord`, such that the tips fall exactly on a row of the lattice (rows are `h/2` apart in the
+    // scaled span): the lift then does not jump when a row crosses the tip as the Mach number changes
+    let rows = (2.0 * sp * per_chord as f64).ceil().max(1.0);
+    let h = 2.0 * sp / rows;
+    // Planform extent: leading edges can sweep forward of the root.
+    let (mut xmin, mut xmax): (f64, f64) = (0.0, 1.0);
+    for k in 0..=16 {
+        let (le, te) = plan.edges(s * plan.cr * f64::from(k) / 16.0);
+        xmin = xmin.min(le);
+        xmax = xmax.max(te);
+    }
+    let shift = -xmin;
+    let xmax = xmax + shift;
+    let edges = |y: f64| {
+        let (le, te) = plan.edges(y * plan.cr);
+        (le + shift, te + shift)
+    };
+    // Lattice `u = i h`, `v = j h` of box corners, `x = (u + v)/2`, scaled `y' = beta y = (v - u)/2`; a box has its downstream
+    // corner at `(i, j)` and its centre at `x = (i + j - 1) h/2`, `y' = (j - i) h/2`. Half plane `j >= i`.
+    let ymax = sp + xmax;
+    let dmax = (2.0 * ymax / h).floor() as i64;
+    let smax = (2.0 * xmax / h).floor() as i64 + 2;
+    let imin = (1 - dmax).div_euclid(2) - 1;
+    let imax = smax / 2 + 1;
+    let jmax = (smax + dmax) / 2 + 1;
+    let nj = (jmax - imin + 1) as usize;
+    let ni = (imax - imin + 1) as usize;
+    let at = |i: i64, j: i64| (i - imin) as usize * nj + (j - imin) as usize;
+    let at_t = |i: i64, j: i64| (j - imin) as usize * ni + (i - imin) as usize;
+    let wk: Vec<f64> = (0..nj.max(ni) + 2).map(|k| ((k + 1) as f64).sqrt() - (k as f64).sqrt()).collect();
+    // fraction of the box with downstream corner `(i, j)` inside the planform, by `SAMPLES x SAMPLES` points
+    let coverage = |i: i64, j: i64| {
+        let mut inside = 0;
+        for a in 0..SAMPLES {
+            for b in 0..SAMPLES {
+                let u = (i as f64 - 1.0 + (f64::from(a) + 0.5) / f64::from(SAMPLES)) * h;
+                let v = (j as f64 - 1.0 + (f64::from(b) + 0.5) / f64::from(SAMPLES)) * h;
+                let (x, y) = (0.5 * (u + v), 0.5 * (v - u).abs() / beta);
+                let (le, te) = edges(y.min(s + 1.0));
+                if y <= s && x >= le && x <= te {
+                    inside += 1;
+                }
+            }
+        }
+        f64::from(inside) / (SAMPLES * SAMPLES) as f64
+    };
+    let mut w = vec![0.0f64; ni * nj];
+    let mut wt = vec![0.0f64; ni * nj];
+    let c = 2.0 * h / (std::f64::consts::PI * beta);
+    // `phi` of the last wing box of each row `d = j - i`, and the wing vertices of each row.
+    let mut rows: Vec<Vec<(f64, f64)>> = vec![Vec::new(); dmax as usize + 1];
+    let mut last: Vec<f64> = vec![0.0; dmax as usize + 1];
+    for i in imin..=imax {
+        let jlo = i.max(1 - i);
+        let jhi = (i + dmax).min(smax - i);
+        for j in jlo..=jhi {
+            let d = (j - i) as usize;
+            // upstream sum over the boxes of the half plane and their mirror images
+            let mut sum = 0.0;
+            for ip in imin..=i {
+                let lo = ip.max(1 - ip);
+                let hi = j.min((ip + dmax).min(smax - ip));
+                if lo > hi {
+                    continue;
+                }
+                let row = &w[at(ip, lo)..=at(ip, hi)];
+                let mut inner = 0.0;
+                for (t, &wv) in row.iter().enumerate() {
+                    inner += wv * wk[(j - (lo + t as i64)) as usize];
+                }
+                sum += wk[(i - ip) as usize] * inner;
+            }
+            for jp in imin..=i {
+                // mirror images: box (ip, jp) with ip < jp <= i stands at (jp, ip) in the (u, v) of the lower half plane
+                let lo = (jp - dmax).max(1 - jp).max(imin);
+                let hi = (jp - 1).min(j).min(smax - jp);
+                if lo > hi {
+                    continue;
+                }
+                let col = &wt[at_t(lo, jp)..=at_t(hi, jp)];
+                let mut inner = 0.0;
+                for (t, &wv) in col.iter().enumerate() {
+                    inner += wv * wk[(j - (lo + t as i64)) as usize];
+                }
+                sum += wk[(i - jp) as usize] * inner;
+            }
+            let xc = f64::from((i + j - 1) as i32) * h / 2.0;
+            let yc = f64::from((j - i) as i32) * h / 2.0;
+            let y = yc / beta;
+            let (le, te) = edges(y);
+            let on_span = y <= s;
+            let centre_in = on_span && xc >= le && xc <= te;
+            // the fraction of the box (a square of the `u, v` lattice) the planform covers: the box carries that fraction of the
+            // upwash, so that an edge crossing boxes at any angle is represented in area and not as a staircase
+            let cover = if centre_in { 1.0 } else { coverage(i, j) };
+            let (wv, phi, wing) = if cover > 0.0 {
+                (-cover, -c * (-cover + sum), true)
+            } else if on_span && xc > te {
+                // wake: the trailing-edge potential continues along the stream line, the upwash follows
+                let phi = last[d];
+                (-phi / c - sum, phi, false)
+            } else {
+                (-sum, 0.0, false)
+            };
+            w[at(i, j)] = wv;
+            wt[at_t(i, j)] = wv;
+            if wing && centre_in {
+                last[d] = phi;
+                rows[d].push((f64::from((i + j) as i32) * h / 2.0, phi));
+            }
+        }
+    }
+    // Integrate the loading over the half plane (twice for the pair).
+    let dy = h / (2.0 * beta);
+    let (mut lift, mut moment) = (0.0, 0.0);
+    for (d, row) in rows.iter().enumerate() {
+        if row.is_empty() {
+            continue;
+        }
+        let y = d as f64 * dy;
+        let (le, te) = edges(y);
+        let n = row.len();
+        let phi_te = if n >= 2 && row[n - 1].0 > row[n - 2].0 {
+            let (x1, p1) = row[n - 2];
+            let (x2, p2) = row[n - 1];
+            (p2 + (p2 - p1) * (te - x2) / (x2 - x1)).max(0.0)
+        } else {
+            let (x1, p1) = row[n - 1];
+            p1 * ((te - le) / (x1 - le).max(1e-9)).min(2.0)
+        };
+        let mut area = 0.0;
+        let (mut xp, mut pp) = (le, 0.0);
+        for &(x, p) in row.iter().filter(|&&(x, _)| x > le && x < te) {
+            area += 0.5 * (pp + p) * (x - xp);
+            (xp, pp) = (x, p);
+        }
+        area += 0.5 * (pp + phi_te) * (te - xp);
+        // the strip of this row: half a box row each side, clipped at the tip; the root row is its own mirror image
+        let len = if d == 0 { dy } else { 2.0 * ((y + 0.5 * dy).min(s) - (y - 0.5 * dy)).max(0.0) };
+        lift += 4.0 * phi_te * len;
+        moment += 4.0 * (te * phi_te - area) * len;
+    }
+    (lift, moment - shift * lift, h)
+}
+
+/// Boxes (of the half plane) the finer lattice may have: tall planforms at high Mach number get a coarser one, their
+/// loading being nearly two-dimensional away from the tips.
+const BOX_BUDGET: f64 = 20_000.0;
+
+/// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
+pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
+    let beta = (mach * mach - 1.0).sqrt();
+    let s = plan.span / plan.cr;
+    let sp = beta * s;
+    let (mut xmin, mut xmax): (f64, f64) = (0.0, 1.0);
+    for k in 0..=16 {
+        let (le, te) = plan.edges(plan.span * f64::from(k) / 16.0);
+        xmin = xmin.min(le);
+        xmax = xmax.max(te);
+    }
+    let xlen = xmax - xmin;
+    // finer lattice for slender planforms (few rows across the scaled span), coarser for tall ones (cost)
+    let slender = (MIN_ROWS * 0.5 / (sp * COARSE as f64)).max(1.0).min(MAX_PER_CHORD as f64 / FINE as f64);
+    let fine = ((FINE as f64 * slender).round() as usize).min((BOX_BUDGET / (4.0 * xlen * (sp + xlen))).sqrt().floor() as usize).max(12);
+    let coarse = fine / 2;
+    let (l1, m1, h1) = mach_box(plan, beta, coarse);
+    let (l2, m2, h2) = mach_box(plan, beta, fine);
+    // first order in the box size: `f(h) = f0 + c h`
+    let extrapolate = |f1: f64, f2: f64| (h1 * f2 - h2 * f1) / (h1 - h2);
+    let (l, m) = (extrapolate(l1, l2), extrapolate(m1, m2));
+    WingLoad { cl_alpha: l / plan.pair_area(), x_cp: m / l }
+}
+
+/// Lift slope and centre of pressure of a planform against Mach number: the Mach-box solution at the nodes of
+/// [`NODE_MACH`], interpolated monotonically in between, and the tip-loss scaling of linear theory beyond the last node.
+#[derive(Clone, Debug)]
+pub(super) struct WingTable {
+    /// `beta CL_alpha` at the nodes (the Ackeret limit of the infinite wing is 4).
+    g: Vec<f64>,
+    /// `x_cp` at the nodes.
+    xcp: Vec<f64>,
+}
+
+/// Mach numbers of the nodes.
+pub(super) const NODE_MACH: [f64; 13] = [1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0, 5.0];
+
+impl WingTable {
+    fn build(plan: &Planform) -> Self {
+        let sol: Vec<WingLoad> = NODE_MACH.iter().map(|&m| solve(plan, m)).collect();
+        let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
+        Self { g, xcp: sol.iter().map(|l| l.x_cp).collect() }
+    }
+
+    /// Monotone piecewise-cubic (Fritsch-Carlson) interpolation of `y(M)`; `(value, slope)`.
+    fn interp(ys: &[f64], mach: f64) -> (f64, f64) {
+        let xs = &NODE_MACH;
+        let n = xs.len();
+        let m = mach.clamp(xs[0], xs[n - 1]);
+        let k = xs.partition_point(|&x| x <= m).clamp(1, n - 1);
+        let secant = |i: usize| (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+        let slope = |i: usize| {
+            if i == 0 || i == n - 1 {
+                let j = i.min(n - 2);
+                return secant(j);
+            }
+            let (a, b) = (secant(i - 1), secant(i));
+            if a * b <= 0.0 {
+                0.0
+            } else {
+                let (ha, hb) = (xs[i] - xs[i - 1], xs[i + 1] - xs[i]);
+                let (w1, w2) = (2.0 * hb + ha, hb + 2.0 * ha);
+                (w1 + w2) / (w1 / a + w2 / b)
+            }
+        };
+        let (x0, x1) = (xs[k - 1], xs[k]);
+        let (y0, y1, d0, d1) = (ys[k - 1], ys[k], slope(k - 1), slope(k));
+        let hh = x1 - x0;
+        let t = (m - x0) / hh;
+        let (t2, t3) = (t * t, t * t * t);
+        let v = (2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * hh * d0 + (-2.0 * t3 + 3.0 * t2) * y1 + (t3 - t2) * hh * d1;
+        let dv = ((6.0 * t2 - 6.0 * t) * y0 + (3.0 * t2 - 4.0 * t + 1.0) * hh * d0 + (-6.0 * t2 + 6.0 * t) * y1 + (3.0 * t2 - 2.0 * t) * hh * d1) / hh;
+        (v, dv)
+    }
+
+    /// `CL_alpha` of the pair (per rad, on its planform area) and its derivative with respect to Mach number, at `mach >= 1.05`.
+    pub(super) fn cl_alpha(&self, mach: f64) -> (f64, f64) {
+        let last = NODE_MACH[NODE_MACH.len() - 1];
+        let (g, dg) = if mach <= last {
+            Self::interp(&self.g, mach)
+        } else {
+            // beyond the table the loss against the two-dimensional value 4/beta of the tips scales with 1/beta
+            let (g5, _) = Self::interp(&self.g, last);
+            let b5 = (last * last - 1.0).sqrt();
+            let b = (mach * mach - 1.0).sqrt();
+            let g = 4.0 - (4.0 - g5) * b5 / b;
+            let dg = (4.0 - g5) * b5 / (b * b) * mach / b;
+            (g, dg)
+        };
+        let b = (mach * mach - 1.0).sqrt();
+        let cl = g / b;
+        (cl, dg / b - g * mach / (b * b * b))
+    }
+
+    /// Centre of pressure of the pair from the root leading edge as a fraction of the root chord. Below the first node (Mach 1.05)
+    /// the curve continues with its slope there, so the caller's blend to the subsonic value has no corner at the node.
+    pub(super) fn x_cp(&self, mach: f64) -> f64 {
+        if mach >= NODE_MACH[0] {
+            return Self::interp(&self.xcp, mach).0;
+        }
+        let (v, d) = Self::interp(&self.xcp, NODE_MACH[0]);
+        (v + d * (mach - NODE_MACH[0])).clamp(0.0, 1.0)
+    }
+}
+
+/// Tables of the planforms met so far, shared by every [`Aero`](super::Aero) built on the same fin geometry.
+static CACHE: LazyLock<Mutex<HashMap<[u64; 5], Arc<WingTable>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// A planform whose table is computed when first needed (a subsonic flight never pays for it) and shared between clones.
+#[derive(Clone, Debug)]
+pub(super) struct LazyWing {
+    plan: Planform,
+    cell: Arc<OnceLock<Arc<WingTable>>>,
+}
+
+impl LazyWing {
+    pub(super) fn new(plan: Planform) -> Self {
+        Self { plan, cell: Arc::new(OnceLock::new()) }
+    }
+
+    pub(super) fn table(&self) -> &WingTable {
+        self.cell.get_or_init(|| {
+            // the load depends on the shape ratios only: key the cache on them, to the digits that matter
+            let q = |x: f64| ((x * 1e6).round() / 1e6).to_bits();
+            let p = &self.plan;
+            let key = [q(p.span / p.cr), q(p.ct / p.cr), q(p.sweep / p.cr), u64::from(p.elliptical), 0];
+            if let Some(t) = CACHE.lock().ok().and_then(|c| c.get(&key).cloned()) {
+                return t;
+            }
+            let t = Arc::new(WingTable::build(&Planform { cr: 1.0, ct: p.ct / p.cr, sweep: p.sweep / p.cr, span: p.span / p.cr, elliptical: p.elliptical }));
+            if let Ok(mut c) = CACHE.lock() {
+                c.insert(key, t.clone());
+            }
+            t
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::PI;
+
+    /// Complete elliptic integral of the second kind `E(k)` by the arithmetic-geometric mean.
+    fn ellipe(k: f64) -> f64 {
+        let (mut a, mut b) = (1.0, (1.0 - k * k).sqrt());
+        let mut c2 = k * k;
+        let mut sum = 0.5 * c2;
+        let mut pow = 0.5;
+        for _ in 0..30 {
+            let an = 0.5 * (a + b);
+            let c = 0.5 * (a - b);
+            b = (a * b).sqrt();
+            a = an;
+            pow *= 2.0;
+            c2 = c * c;
+            sum += pow * c2;
+        }
+        PI / (2.0 * a) * (1.0 - sum)
+    }
+
+    fn rect(aspect_beta: f64, beta: f64) -> Planform {
+        // `A = 2 s / c`
+        Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: 0.5 * aspect_beta / beta, elliptical: false }
+    }
+
+    fn delta(n: f64) -> Planform {
+        Planform { cr: 1.0, ct: 0.0, sweep: 1.0, span: 1.0 / n, elliptical: false }
+    }
+
+    fn mach_of(beta: f64) -> f64 {
+        (1.0 + beta * beta).sqrt()
+    }
+
+    #[test]
+    fn ellipe_known_values() {
+        assert!((ellipe(0.0) - PI / 2.0).abs() < 1e-12);
+        assert!((ellipe(1.0 - 1e-12) - 1.0).abs() < 1e-5);
+        assert!((ellipe(0.5) - 1.467_462_209_3).abs() < 1e-8);
+    }
+
+    #[test]
+    fn the_rectangular_wing_has_the_ackeret_slope_with_the_tip_loss() {
+        // Ackeret / Busemann: CL_alpha = 4/beta (1 - 1/(2 A beta)) for A beta >= 1
+        for ab in [1.5, 2.0, 4.0, 8.0] {
+            let beta = 1.0;
+            let l = solve(&rect(ab, beta), mach_of(beta));
+            let exact = 4.0 / beta * (1.0 - 1.0 / (2.0 * ab));
+            assert!((l.cl_alpha / exact - 1.0).abs() < 0.015, "A beta {ab}: {} vs {exact}", l.cl_alpha);
+            if ab >= 2.0 {
+                // the load at chord station x is 4/beta (2 s - x/beta) while the tip cones do not overlap: centre of pressure
+                // of the rectangle `[s - 1/(3 beta)] / [2 s - 1/(2 beta)]` chords from the leading edge
+                let s = 0.5 * ab / beta;
+                let xcp = (s - 1.0 / (3.0 * beta)) / (2.0 * s - 1.0 / (2.0 * beta));
+                assert!((l.x_cp - xcp).abs() < 0.01, "A beta {ab}: x_cp {} vs {xcp}", l.x_cp);
+            }
+        }
+    }
+
+    #[test]
+    fn the_triangular_wing_with_supersonic_edges_is_two_dimensional() {
+        // Lagerstrom / Brown: beta cot(Lambda) >= 1 gives CL_alpha = 4/beta, the wing does not know it is finite
+        for (n, beta) in [(0.5, 1.0), (0.4, 1.3), (1.0, 1.0)] {
+            let l = solve(&delta(n), mach_of(beta));
+            assert!((l.cl_alpha * beta / 4.0 - 1.0).abs() < 0.015, "n {n} beta {beta}: {}", l.cl_alpha * beta / 4.0);
+            assert!((l.x_cp - 2.0 / 3.0).abs() < 0.01, "centre of pressure {}", l.x_cp);
+        }
+    }
+
+    #[test]
+    fn the_triangular_wing_with_subsonic_edges_follows_lagerstrom() {
+        // CL_alpha = 2 pi cot(Lambda) / E(sqrt(1 - m^2)), m = beta cot(Lambda), cot(Lambda) = 1/n
+        for (n, beta, tol) in [(2.0, 1.0, 0.02), (1.0, 0.5, 0.02), (1.0, 0.6, 0.03), (1.0, 0.8, 0.04)] {
+            let m = beta / n;
+            let exact = 2.0 * PI / n / ellipe((1.0 - m * m).sqrt());
+            let l = solve(&delta(n), mach_of(beta));
+            assert!((l.cl_alpha / exact - 1.0).abs() < tol, "m {m}: {} vs {exact}", l.cl_alpha);
+        }
+    }
+
+    #[test]
+    fn a_slender_wing_tends_to_the_slender_body_slope() {
+        // A beta -> 0: CL_alpha = pi A / 2 with A the aspect ratio of the pair (here a rectangle, A = 2 s / c); its
+        // centre of pressure is at the leading edge (the lift of a constant-span slender wing is all generated there)
+        for (s, beta) in [(0.1, 1.0), (0.5, 0.5)] {
+            let p = Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: s, elliptical: false };
+            let l = solve(&p, mach_of(beta));
+            let slender = 0.5 * PI * (2.0 * s);
+            assert!((l.cl_alpha / slender - 1.0).abs() < 0.04, "{} vs {slender}", l.cl_alpha);
+            assert!(l.x_cp < 0.05, "centre of pressure {}", l.x_cp);
+        }
+    }
+
+    #[test]
+    fn the_table_interpolates_and_extrapolates_continuously() {
+        let t = WingTable::build(&rect(2.0, 1.0));
+        let (a, _) = t.cl_alpha(5.0);
+        let (b, _) = t.cl_alpha(5.0001);
+        assert!((a - b).abs() < 1e-3);
+        let (hi, _) = t.cl_alpha(10.0);
+        assert!(hi > 0.0 && hi * (99f64).sqrt() < 4.0 + 1e-9);
+        let (c, dc) = t.cl_alpha(2.2);
+        let (c2, _) = t.cl_alpha(2.2001);
+        assert!(((c2 - c) / 1e-4 - dc).abs() < 0.02 * dc.abs().max(0.1));
+    }
+}

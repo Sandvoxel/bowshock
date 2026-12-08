@@ -1,15 +1,94 @@
+use super::nose::{nose_cd, Profile};
 use crate::vehicle::NoseShape;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
 // ---------------------------------------------------------------------------------------------
-// Tabulated data: zero-lift pressure drag of fineness-3 noses, NASA TR R-100 (Stoney 1961), page 16.
+// Tabulated data: zero-lift nose pressure drag of fineness-3 noses, NASA TR R-100 (Stoney 1961), Fig. 12.
 // ---------------------------------------------------------------------------------------------
 
 type Pts = &'static [(f64, f64)];
 
-const ELLIPSOID: Pts = &[(1.2, 0.110), (1.25, 0.128), (1.3, 0.140), (1.4, 0.148), (1.6, 0.152), (2.0, 0.159), (2.4, 0.162)];
-const VON_KARMAN: Pts =
-    &[(0.9, 0.0), (0.95, 0.010), (1.0, 0.027), (1.05, 0.055), (1.1, 0.070), (1.2, 0.081), (1.4, 0.095), (1.6, 0.097), (2.0, 0.091), (3.0, 0.083)];
-const LV_HAACK: Pts = &[(0.9, 0.0), (0.95, 0.010), (1.0, 0.024), (1.05, 0.066), (1.1, 0.084), (1.2, 0.100), (1.4, 0.114), (1.6, 0.117), (2.0, 0.113)];
-const PARABOLIC_12: Pts = &[(0.8, 0.0), (0.9, 0.016), (0.95, 0.042), (1.0, 0.100), (1.05, 0.126), (1.1, 0.125), (1.3, 0.100), (1.5, 0.090), (1.8, 0.088)];
+// **Digitised from the printed figure** (the report gives the nose pressure drag only as curves): `CD,N`, the pressure drag
+// coefficient of the nose on its base area, against Mach number for noses of fineness ratio `l_N/d = 3`. Fig. 12(a) (page 16,
+// Mach 0.8 to 2.0) shows the free-flight models (configurations 56 to 63, the curves) with wind-tunnel and second-order-theory
+// points; Fig. 12(b) (Mach 0.8 to 3.6) shows wind-tunnel data of NACA RM A53 (ref. 30 of the report). The pages were rendered at
+// 600 dpi, the axes calibrated on the printed grid and each curve read at the Mach numbers below against a drawn 0.005 grid.
+// Reading uncertainty: 0.004 in `CD,N` and 0.01 in Mach where the curve is flat, up to 0.02 in `CD,N` on the steep rise between
+// Mach 0.9 and 1.05 (the free-flight total drag minus friction and base drag the report itself calls accurate to 0.01, 0.01).
+// The same readings, with the wind-tunnel and theory points, are in `tests/data/stoney_r100_fig12.csv`.
+
+/// Cone, `r = x tan(9.46 deg)`, Fig. 12(a) top panel, configuration 56.
+const STONEY_CONE: Pts = &[
+    (0.80, 0.020),
+    (0.90, 0.036),
+    (0.95, 0.066),
+    (1.00, 0.114),
+    (1.04, 0.145),
+    (1.07, 0.164),
+    (1.10, 0.157),
+    (1.20, 0.139),
+    (1.30, 0.127),
+    (1.40, 0.120),
+    (1.50, 0.114),
+    (1.60, 0.111),
+    (1.80, 0.105),
+    (2.00, 0.100),
+];
+/// Parabola `r/R = 2 eta - eta^2` (tangent to the cylinder, the nearest of the eight shapes to a tangent ogive), Fig. 12(a)
+/// middle panel, configuration 57.
+const STONEY_PARABOLA: Pts = &[
+    (0.80, 0.000),
+    (0.90, 0.015),
+    (0.95, 0.060),
+    (1.00, 0.105),
+    (1.05, 0.122),
+    (1.07, 0.124),
+    (1.20, 0.117),
+    (1.30, 0.113),
+    (1.40, 0.111),
+    (1.60, 0.107),
+    (1.80, 0.107),
+    (2.00, 0.108),
+];
+/// `1/2` parabola `r/R = (2 eta - eta^2/2)/(3/2)`, Fig. 12(a) middle panel, configuration 59.
+const STONEY_HALF_PARABOLA: Pts = &[
+    (0.80, 0.000),
+    (0.90, 0.003),
+    (0.95, 0.020),
+    (1.00, 0.040),
+    (1.05, 0.080),
+    (1.10, 0.100),
+    (1.15, 0.103),
+    (1.20, 0.102),
+    (1.30, 0.096),
+    (1.40, 0.090),
+    (1.50, 0.086),
+    (1.60, 0.085),
+    (1.80, 0.085),
+    (2.00, 0.084),
+];
+/// Von Karman (Haack LD, `C = 0`) nose: Fig. 12(a) bottom panel, configuration 60, to Mach 1.8, and Fig. 12(b) (wind tunnel) above.
+const STONEY_VON_KARMAN: Pts = &[
+    (0.80, 0.000),
+    (0.90, 0.003),
+    (0.95, 0.010),
+    (1.00, 0.028),
+    (1.03, 0.052),
+    (1.05, 0.066),
+    (1.10, 0.069),
+    (1.20, 0.0755),
+    (1.30, 0.083),
+    (1.40, 0.088),
+    (1.50, 0.089),
+    (1.80, 0.089),
+    (2.00, 0.088),
+    (2.40, 0.087),
+    (2.80, 0.084),
+    (3.20, 0.082),
+    (3.60, 0.082),
+];
+/// Ellipsoid (half ellipse, rounded tip): Fig. 12(b), wind tunnel; no data below Mach 1.2.
+const STONEY_ELLIPSOID: Pts = &[(1.2, 0.115), (1.3, 0.140), (1.4, 0.148), (1.5, 0.150), (1.6, 0.153), (1.8, 0.158), (2.0, 0.160), (2.4, 0.162), (3.6, 0.162)];
 
 /// Piecewise-linear table, clamped outside its range.
 #[derive(Clone, Debug)]
@@ -64,48 +143,51 @@ fn blunt_cd(m: f64) -> f64 {
     c0 + (c1 - c0) * (m - m0) / 0.05
 }
 
-/// Conical/ogive supersonic table: a cubic through Mach 1.0..1.3 (Niskanen 2009 eq. B.4-B.6), then
-/// `2.1 sin^2(phi) + 0.5 sin(phi)/sqrt(M^2 - 1)`.
-fn ogive_points(param: f64, sinphi: f64) -> Vec<(f64, f64)> {
-    const GAMMA: f64 = 1.4;
-    let cd1 = sinphi;
-    let cd13 = 2.1 * sinphi * sinphi + 0.6019 * sinphi;
-    let d1 = 4.0 / (GAMMA + 1.0) * (1.0 - 0.5 * cd1);
-    let d13 = -1.1341 * sinphi;
-    let mul = 0.72 * (param - 0.5) * (param - 0.5) + 0.82;
-    let mut pts = Vec::new();
-    // Hermite cubic on [1.0, 1.3] with the given end values and slopes.
-    for i in 0..=15 {
-        let m = 1.0 + 0.02 * f64::from(i);
-        let t = (m - 1.0) / 0.3;
-        let (t2, t3) = (t * t, t * t * t);
-        let v = (2.0 * t3 - 3.0 * t2 + 1.0) * cd1 + (t3 - 2.0 * t2 + t) * 0.3 * d1 + (-2.0 * t3 + 3.0 * t2) * cd13 + (t3 - t2) * 0.3 * d13;
-        pts.push((m, mul * v));
-    }
-    let mut j = 0;
-    loop {
-        let m = 1.32 + 0.02 * f64::from(j);
-        if m >= 4.0 {
-            break;
-        }
-        pts.push((m, mul * (2.1 * sinphi * sinphi + 0.5 * sinphi / (m * m - 1.0).max(0.0).sqrt())));
-        j += 1;
-    }
-    pts
-}
+/// Free-stream Mach numbers at which the theoretical nose drag is evaluated: Taylor-Maccoll and the second-order shock-expansion
+/// method are smooth in Mach number above Mach 1.3 or so; the table interpolates them linearly.
+const THEORY_MACH: &[f64] =
+    &[1.02, 1.04, 1.06, 1.08, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0, 2.25, 2.5, 2.75, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0];
 
-/// Blend of two tables with weight `p` on the second, evaluated at the union of their points.
-fn blend(a: &Table, b: &Table, p: f64) -> Table {
-    let mut xs: Vec<f64> = a.0.iter().chain(&b.0).map(|q| q.0).collect();
-    xs.sort_by(f64::total_cmp);
-    xs.dedup();
-    Table(xs.into_iter().map(|m| (m, p * b.at(m) + (1.0 - p) * a.at(m))).collect())
-}
+/// Lowest ratio of Mach number to nose fineness ratio for which Syvertson and Dennis (NACA Report 1328) state their second-order
+/// shock-expansion method applicable (0.4 to 2).
+const MIN_MACH_OVER_FINENESS: f64 = 0.4;
 
-/// Builds the nose/shoulder pressure-drag table (Cd on the frontal area `|A_aft - A_fore|` vs Mach)
-/// following Niskanen (2009, section 3.4.3 and appendix B). `shape = None` is a conical transition.
+/// Nose and shoulder pressure-drag table (Cd on the frontal area `|A_aft - A_fore|` vs Mach number).
+///
+/// * Cones and conical transitions: the exact Taylor-Maccoll surface pressure (`nose::cone_cp`, NACA Report 1135, Kopal, Sims
+///   NASA SP-3004) wherever the shock is attached.
+/// * Tangent ogive, von Karman and parabolic noses: the second-order shock-expansion method of Syvertson and Dennis (NACA Report
+///   1328, `nose::nose_cd`) where it applies, that is, above `0.4` Mach per unit fineness (the lower bound the report gives) and
+///   where the vertex cone has supersonic surface flow.
+/// * Below that Mach number, and for the half-ellipse (a blunt tip, no attached vertex cone), the TR R-100 data of fineness-3
+///   noses (Fig. 12, digitised above): for the shapes with a theory the data give the drag rise towards Mach 1 as a *ratio* to
+///   the data at the lowest theory Mach number, applied to the theory value there; the ellipsoid keeps the data and the
+///   extrapolation to the fineness ratio of the nose (an own estimate: `stag (Cd_3 / stag)^(ln(f + 1)/ln 4)`).
+/// * Below the first data point: the subsonic ramp `a M^b + 0.8 sin^2(phi)` joined to the first value (Niskanen 2009 app. B).
+///
+/// `shape = None` is a conical transition; `sinphi` the sine of the cone half angle.
 pub(super) fn pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) -> Table {
-    let cone_sin = 1.0 / (1.0 + 4.0 * fineness * fineness).sqrt();
+    // The table is a pure function of its three inputs and costs a millisecond or so (a few hundred cone flows); a sweep or Monte
+    // Carlo run that rebuilds the same nose gets it from the memo.
+    static MEMO: OnceLock<Mutex<HashMap<(u8, u64, u64), Table>>> = OnceLock::new();
+    let key = (shape.map_or(u8::MAX, |s| s as u8), fineness.to_bits(), sinphi.to_bits());
+    let memo = MEMO.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(t) = memo.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+        return t.clone();
+    }
+    let table = build_pressure_table(shape, fineness, sinphi);
+    let mut m = memo.lock().unwrap_or_else(PoisonError::into_inner);
+    if m.len() >= MEMO_LIMIT {
+        m.clear();
+    }
+    m.insert(key, table.clone());
+    table
+}
+
+/// Noses kept in the memo of [`pressure_table`] (a table is about a kilobyte).
+const MEMO_LIMIT: usize = 512;
+
+fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) -> Table {
     let extrapolate = |t: Table| {
         let log4 = (fineness + 1.0).ln() / 4f64.ln();
         Table(
@@ -117,15 +199,37 @@ pub(super) fn pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f6
                 .collect(),
         )
     };
-    let mut table = match shape {
-        None | Some(NoseShape::Conical) => Table(ogive_points(0.0, sinphi)),
-        // Ogives follow the wave drag of a cone with the same length and base diameter.
-        Some(NoseShape::TangentOgive) => Table(ogive_points(1.0, cone_sin)),
-        Some(NoseShape::Elliptical) => extrapolate(static_table(ELLIPSOID)),
-        // The 1/2 parabola series: the tabulated TR R-100 profile data.
-        Some(NoseShape::Parabolic) => extrapolate(blend(&Table(ogive_points(0.0, cone_sin)), &static_table(PARABOLIC_12), 1.0)),
-        // HAACK with parameter 0 is the von Karman (LD-Haack c = 0) shape.
-        Some(NoseShape::VonKarman) => extrapolate(blend(&static_table(VON_KARMAN), &static_table(LV_HAACK), 0.0)),
+    let half_angle = sinphi.clamp(0.0, 1.0).asin();
+    let (profile, rise) = match shape {
+        None | Some(NoseShape::Conical) => (Some(Profile::Cone), STONEY_CONE),
+        Some(NoseShape::TangentOgive) => (Some(Profile::TangentOgive), STONEY_PARABOLA),
+        Some(NoseShape::Parabolic) => (Some(Profile::Parabolic(0.5)), STONEY_HALF_PARABOLA),
+        Some(NoseShape::VonKarman) => (Some(Profile::VonKarman), STONEY_VON_KARMAN),
+        Some(NoseShape::Elliptical) => (None, STONEY_ELLIPSOID),
+    };
+    let theory = |m: f64| match profile? {
+        Profile::Cone => nose_cd(Profile::Cone, 0.5 / half_angle.tan().max(1e-9), m),
+        p => nose_cd(p, fineness, m),
+    };
+    let floor = if profile == Some(Profile::Cone) { 0.0 } else { MIN_MACH_OVER_FINENESS * fineness };
+    // the theory values from the highest Mach number down to the first one at which it does not apply (or falls below the floor)
+    let mut valid: Vec<(f64, f64)> = Vec::new();
+    for &m in THEORY_MACH.iter().rev().filter(|&&m| m >= floor) {
+        match theory(m).filter(|v| v.is_finite()) {
+            Some(v) => valid.push((m, v)),
+            None => break,
+        }
+    }
+    valid.reverse();
+    let mut table = match valid.first() {
+        Some(&(m_t, cd_t)) => {
+            let data = static_table(rise);
+            let scale = cd_t / data.at(m_t).max(1e-9);
+            let mut pts: Vec<(f64, f64)> = rise.iter().filter(|p| p.0 < m_t - 1e-9).map(|&(m, v)| (m, v * scale)).collect();
+            pts.extend(valid);
+            Table(pts)
+        }
+        None => extrapolate(static_table(rise)),
     };
     // Subsonic region: Cd = a M^b + Cd(0) when the first tabulated value is not ~0.
     let (min, min_v) = table.0[0];

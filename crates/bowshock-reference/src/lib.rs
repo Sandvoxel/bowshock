@@ -11,6 +11,7 @@ pub mod arcas;
 pub mod arcas_stab;
 pub mod base_drag;
 pub mod blunt_nose;
+pub mod blunt_trailing_edge;
 pub mod fin_wave;
 pub mod grm;
 pub mod potential;

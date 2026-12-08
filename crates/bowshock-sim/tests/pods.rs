@@ -57,7 +57,8 @@ fn pods_add_drag() {
         assert!(cd1.total > cd0.total * 1.05, "M {mach}: {} vs {}", cd1.total, cd0.total);
         // Each of the contributions a pod has grows: skin friction, nose pressure drag and the base of its own tube.
         assert!(cd1.friction > cd0.friction, "friction M {mach}");
-        assert!(cd1.pressure > cd0.pressure, "pressure M {mach}");
+        // (the pressure drag of an ogive nose is zero below Mach 0.8, Stoney's TR R-100 Fig. 12, so it only grows above Mach 1)
+        assert!(if mach > 1.0 { cd1.pressure > cd0.pressure } else { cd1.pressure >= cd0.pressure }, "pressure M {mach}");
         assert!(cd1.base > cd0.base, "base M {mach}");
         // Nothing of the core changes.
         assert!((cd1.fins - cd0.fins).abs() < 1e-12 && (cd1.protuberances - cd0.protuberances).abs() < 1e-12);
@@ -87,7 +88,7 @@ fn pod_nose_adds_barrowman_normal_force_at_its_cp() {
     let (plain, _) = core();
     let (podded, pod) = with_pods();
     let (a, b) = (fly(&plain), fly(&podded));
-    let (before, after) = (Aero::new(&a).stability(0.3, 0.0), Aero::new(&b).stability(0.3, 0.0));
+    let (before, after) = (Aero::new(&a).stability(0.3, RE_SUBSONIC, 0.0), Aero::new(&b).stability(0.3, RE_SUBSONIC, 0.0));
 
     // Hand calculation. A pod nose of diameter d_p adds CN_alpha = 2 A_p / A_ref (Barrowman 1967, eq. for a nose cone) at
     // x = x_pod + (L A_p - V) / A_p, V the volume of revolution of the profile (integrated here from the model's radius); the
@@ -125,13 +126,13 @@ fn pod_tubes_have_no_lift_at_zero_angle_but_cross_flow_lift_at_angle() {
     let plain = core().0;
     let (a, b) = (Aero::new(&fly(&plain)), Aero::new(&fly(&podded)));
     // At zero angle the only difference is the two noses (a tube has no Barrowman lift): 2 x 2 A_p/A_ref x 2 copies counted above.
-    let zero = b.stability(0.3, 0.0).cn_alpha - a.stability(0.3, 0.0).cn_alpha;
+    let zero = b.stability(0.3, RE_SUBSONIC, 0.0).cn_alpha - a.stability(0.3, RE_SUBSONIC, 0.0).cn_alpha;
     let a_ref = PI * BODY * BODY / 4.0;
     let area = PI * (BODY / 4.0).powi(2);
     assert!((zero - 2.0 * 2.0 * area / a_ref).abs() < 1e-6, "{zero}");
     // At 10 degrees the pod tubes add the sim's cross-flow body lift.
     let alpha = 10f64.to_radians();
-    assert!(b.stability(0.3, alpha).cn_alpha - a.stability(0.3, alpha).cn_alpha > zero + 1e-3);
+    assert!(b.stability(0.3, RE_SUBSONIC, alpha).cn_alpha - a.stability(0.3, RE_SUBSONIC, alpha).cn_alpha > zero + 1e-3);
 }
 
 #[test]
@@ -194,8 +195,8 @@ fn pod_fins_add_normal_force_and_stability() {
     // The sources list matches the fin sets one to one.
     assert_eq!(fin_set_sources(&finned).len(), b.fin_sets.len());
 
-    for mach in [0.3, 1.5] {
-        let (sa, sb) = (Aero::new(&a).stability(mach, 0.0), Aero::new(&b).stability(mach, 0.0));
+    for (mach, re) in [(0.3, RE_SUBSONIC), (1.5, RE_SUPERSONIC)] {
+        let (sa, sb) = (Aero::new(&a).stability(mach, re, 0.0), Aero::new(&b).stability(mach, re, 0.0));
         assert!(sb.cn_alpha > sa.cn_alpha + 0.05, "M {mach}: {} vs {}", sb.cn_alpha, sa.cn_alpha);
         assert!(sb.cp > sa.cp, "the fins at the aft end of the pod move the CP aft");
     }

@@ -40,7 +40,7 @@ pub fn vs_mach(vehicle: &Vehicle, cg: f64, mach_range: (f64, f64), n: usize, alp
         .map(|i| {
             let mach = lerp_range(mach_range, i, n).max(0.0);
             let re = mach * air.speed_of_sound / air.kinematic_viscosity();
-            let st = aero.stability(mach, alpha);
+            let st = aero.stability(mach, re, alpha);
             MachPoint {
                 mach,
                 margin_cal: (st.cp - cg) / aero.reference_diameter(),
@@ -78,7 +78,7 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
     (0..n)
         .map(|i| {
             let alpha = lerp_range(alpha_range, i, n);
-            let st = aero.stability(mach, alpha);
+            let st = aero.stability(mach, re, alpha);
             AlphaPoint {
                 alpha,
                 margin_cal: (st.cp - cg) / aero.reference_diameter(),

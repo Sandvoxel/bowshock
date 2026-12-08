@@ -21,7 +21,7 @@ use bowshock_sim::from_model::{balance, sim_input, vehicle, Phase};
 use bowshock_sim::{simulate, Aero, FlightModel, Launch, Turbulence};
 use serde_json::Value;
 
-const MACHS: [f64; 9] = [0.1, 0.3, 0.5, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0];
+const MACHS: [f64; 10] = [0.1, 0.3, 0.5, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0, 3.0];
 
 fn f(v: &Value, key: &str) -> f64 {
     v.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN)
@@ -205,7 +205,7 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                             }
                             let mach = f64::from(m1000) / 1000.0;
                             let re = mach * air.speed_of_sound / air.kinematic_viscosity();
-                            let st = aero.stability(mach, alpha);
+                            let st = aero.stability(mach, re, alpha);
                             let dr = aero.drag_at_alpha(mach, re, false, alpha);
                             // OpenRocket's total CD does not change with alpha; the flight simulation uses its axial value.
                             let or_cd = if alpha_deg > 0.0 { f(r, "cd_axial") } else { f(r, "cd") };

@@ -22,7 +22,7 @@
 //!   so its neighbours see no step in radius. Per copy that gives
 //!   - Barrowman (1967) normal force and CP of the pod's nose and transitions, `CN_alpha = 2 (A_aft - A_fore) / A_ref` at the
 //!     segment's own CP station, summed over the copies; a pod tube has none (its cross-flow body lift is the sim's usual
-//!     `1.1 A_plan sin^2 alpha` term);
+//!     `eta Cd_n A_plan sin^2 alpha` Jorgensen crossflow term);
 //!   - skin friction on the pod's wetted area (the rocket's flat-plate `C_f`, one `C_f` for the whole rocket length applied to every
 //!     component's wetted area, Niskanen 2009 section 3.4.2),
 //!     nose pressure drag from the same tables as the core's nose, and the base drag of its own aft face (the core's base and
@@ -85,6 +85,7 @@ use bowshock_model::{DeployEvent, EventKind, InternalKind, MotorMount, MotorRef,
 use bowshock_motors::{Motor, MotorDb};
 
 use crate::aero::Aero;
+use crate::atmosphere::Atmosphere;
 use crate::flight::{Deploy, Descent, DescentJoint, DescentSection, Launch, RecoveryDevice, SimInput};
 use crate::vehicle::{
     BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, Label, Labels, MassProps, NoseShape, Protuberance, StageMass, StageMotor, ThrustCurve, Timing,
@@ -932,7 +933,8 @@ pub struct Balance {
     pub cg: f64,
     /// Centre of pressure, station from the nose tip, m.
     pub cp: f64,
-    /// Static margin `(cp - cg) / reference diameter`, calibers (positive is stable).
+    /// Static margin `(cp - cg) / reference diameter`, calibers (positive is stable). `cp` is at `mach` in standard sea-level air (the Reynolds number
+    /// only enters the viscous crossflow lift, at `alpha != 0`).
     pub margin_cal: f64,
     /// Normal-force slope `CN_alpha` (per radian, on the reference area).
     pub cn_alpha: f64,
@@ -961,7 +963,9 @@ pub fn balance(rocket: &Rocket, motors: &MotorDb, phase: Phase, mach: f64, alpha
     items.extend(&motor_items);
     let mass: f64 = items.iter().map(|i| i.0).sum();
     let cg = if mass > 0.0 { items.iter().map(|i| i.0 * i.1).sum::<f64>() / mass } else { 0.0 };
-    let stability = Aero::new(&v).stability(mach, alpha);
+    // The builder's readout has no flight condition: the Reynolds number is that of standard sea-level air at `mach` (it only enters at `alpha != 0`).
+    let air = Atmosphere::standard().at_agl(0.0);
+    let stability = Aero::new(&v).stability(mach, mach * air.speed_of_sound / air.kinematic_viscosity(), alpha);
     let d = v.reference_diameter;
     Ok(Balance {
         mass,

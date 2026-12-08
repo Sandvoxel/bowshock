@@ -1,7 +1,7 @@
 // OpenRocket reference harness for Bowshock.
 //
 // Loads an .ork with OpenRocket's own loader and dumps, as JSON, everything the Bowshock comparison needs:
-//   * static aerodynamics (BarrowmanCalculator) at alpha = 0 and 2 deg over Mach 0.1..2.0 step 0.05,
+//   * static aerodynamics (BarrowmanCalculator) at alpha = 0 and 2 deg over Mach 0.1..4.0 step 0.05,
 //   * launch / burnout mass and CG (MassCalculator),
 //   * flight-simulation summaries (stored simulations, "as stored" and "calm" = no wind/turbulence),
 //   * the motors used, exported as RASP .eng files.
@@ -228,7 +228,7 @@ public class Harness {
         List<Object> aero = new ArrayList<>();
         BarrowmanCalculator calc = new BarrowmanCalculator();
         for (double alphaDeg : new double[] {0.0, 2.0}) {
-            for (int i = 2; i <= 40; i++) {
+            for (int i = 2; i <= 80; i++) {
                 double mach = i * 0.05;
                 if (i == 2) mach = 0.1;
                 FlightConditions fcond = new FlightConditions(fc);
@@ -256,7 +256,7 @@ public class Harness {
         m.put("aero", aero);
         // Per-component forces (alpha = 0) at a few Mach numbers, to see where a total comes from.
         List<Object> byComp = new ArrayList<>();
-        for (double mach : new double[] {0.3, 0.9, 1.0, 1.2, 2.0}) {
+        for (double mach : new double[] {0.3, 0.9, 1.0, 1.2, 2.0, 3.0}) {
             FlightConditions fcond = new FlightConditions(fc);
             fcond.setAtmosphericConditions(new AtmosphericConditions());
             fcond.setMach(mach);

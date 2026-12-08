@@ -1,5 +1,4 @@
 use super::*;
-use crate::aero::BODY_CROSSFLOW_CD;
 use crate::attitude::from_axis;
 use crate::staging::Hits;
 use crate::vehicle::*;
@@ -143,10 +142,10 @@ fn pitch_rate_is_damped_by_the_strip_sum_of_the_lifting_components() {
         assert_eq!(d.thrust, 0.0);
         let rho = d.air.density;
         let aero = &ctx.aeros[0];
-        let st = aero.stability(v / d.air.speed_of_sound, 0.0);
+        let st = aero.stability(v / d.air.speed_of_sound, v * d.air.density / d.air.viscosity, 0.0);
         let strip: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - p.cg).powi(2)).sum();
         let linear = 0.5 * rho * v * ctx.a_ref * strip;
-        let crossflow = 0.5 * rho * BODY_CROSSFLOW_CD * aero.crossflow_damping(p.cg) * wy;
+        let crossflow = 0.5 * rho * aero.crossflow_damping(p.cg, d.mach) * wy;
         let moment = d.ang_acc[1] * p.i_long;
         assert!((moment + (linear + crossflow) * wy).abs() < 1e-9 * moment.abs(), "{moment} vs {}", -(linear + crossflow) * wy);
         // It opposes the rate, in either sense, and does not couple into the other axes.
@@ -183,7 +182,7 @@ fn the_step_limit_tracks_the_pitch_frequency() {
     with_ctx(vehicle(), |ctx| {
         let d = ctx.eval(100.0, &flying(100.0, [0.0; 3]), [0.0; 3], 0, Mode::Rigid, &[], None);
         let p = ctx.mass_props(100.0, 0);
-        let nf = ctx.aeros[0].normal_force(d.mach, 0.0);
+        let nf = ctx.aeros[0].normal_force(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0);
         let q = 0.5 * d.air.density * 100.0 * 100.0;
         let wn = (q * ctx.a_ref * nf.cn_alpha * (nf.cp - p.cg) / p.i_long).sqrt();
         assert!(d.stiff >= wn - 1e-9 && d.stiff < 4.0 * wn, "{} vs {wn}", d.stiff);

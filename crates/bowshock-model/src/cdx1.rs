@@ -16,13 +16,13 @@
 //! | trapezoidal fin set | `Fin`: count, `Chord`, `TipChord`, `Span`, `SweepDistance`, `Thickness`, `Location` (from the tube's base to the fin's leading edge at the root) |
 //! | fin section | square: `Square`; rounded: `Rounded`; airfoil: `Subsonic NACA`; double wedge: `Double Wedge`; hexagonal: `Hexagonal` (`FX1` and `FX3`, the wedge lengths: the fraction of the mean chord); biconvex: `Biconvex` |
 //! | finish | the nearest of RASAero II's eight sand roughnesses; the whole rocket has one |
-//! | rail buttons, launch lugs | `RailGuideDiameter` / `RailGuideHeight`, `LaunchLugDiameter` / `LaunchLugLength` of the tube they stand on |
+//! | rail buttons, launch lugs | `RailGuideDiameter` / `RailGuideHeight`, `LaunchLugDiameter` / `LaunchLugLength` of the tube they stand on; RASAero II always models two of each and charges the drag of one, so the written size is that of a pair with the rocket's total frontal area (lug diameter `sqrt(Σ n d² / 2)`; rail guide diameter and height both scaled by `sqrt(Σ n d h / (2 d₁ h₁))` of the first guide) |
 //!
 //! Everything RASAero II cannot hold is returned in [`Export::warnings`] (and the rocket still exports): pods and tube fins, elliptical and
 //! freeform fins (a trapezoid of the same area, span and root chord, with the centroid kept), more than three stages, boosters
 //! without fins (RASAero II requires some: a vanishingly small set is written), a second fin set on a booster, transitions inside a
-//! booster, a boattail between stages, drag overrides, a finish it has no exact roughness for, and RASAero's two rail guides or lugs
-//! where the rocket has another number. RASAero II reads every airframe length and diameter as written; no part of the file is
+//! booster, a boattail between stages, drag overrides, a finish it has no exact roughness for, and launch guides other than RASAero's pair
+//! (written as an equal-area pair, see the table). RASAero II reads every airframe length and diameter as written; no part of the file is
 //! derived from motors or masses (the simulation list is empty), only the nozzle exit diameters of [`Options`].
 
 use crate::geometry::{FinSection, NoseShape, PartKind, RadialKind, RadialPart};
@@ -494,28 +494,49 @@ fn trapezoid(kind: &RadialKind, name: &str, warnings: &mut Vec<String>) -> (f64,
     }
 }
 
-/// Rail guide and launch lug of the tubes `ids`.
+/// Rail guide and launch lug of the tubes `ids`, as the equal-area pair RASAero II models.
+///
+/// RASAero II always models two launch lugs and two rail guides and charges drag for the dimensions of one (its lug drag depends on the
+/// diameter only, its rail guide drag on the product diameter x height), so what is written is a pair with the rocket's total frontal
+/// area: the lug diameter `sqrt(sum count_i d_i^2 / 2)`, and both dimensions of the first rail guide scaled by
+/// `sqrt(sum count_i d_i h_i / (2 d_1 h_1))`. For a pair of equal guides the scale is 1.
 fn guides_of(rocket: &Rocket, ids: &[PartId], warnings: &mut Vec<String>) -> Guides {
     let mut g = Guides::default();
     let (mut rails, mut lugs) = (0u32, 0u32);
+    let (mut rail_area, mut lug_area) = (0.0, 0.0);
     for r in rocket.radials().iter().filter(|r| ids.contains(&r.parent)) {
+        let count = f64::from(r.count);
         match r.kind {
             RadialKind::RailButton { height, diameter } => {
                 rails += u32::from(r.count);
+                rail_area += count * diameter * height * IN * IN;
                 g.rail.get_or_insert((diameter * IN, height * IN));
             }
             RadialKind::LaunchLug { length, diameter } => {
                 lugs += u32::from(r.count);
+                lug_area += count * diameter * diameter * IN * IN;
                 g.lug.get_or_insert((diameter * IN, length * IN));
             }
             _ => {}
         }
     }
+    if let Some((d, h)) = g.rail.as_mut() {
+        let s = if *d * *h > 0.0 { (rail_area / (2.0 * *d * *h)).sqrt() } else { 1.0 };
+        *d *= s;
+        *h *= s;
+    }
+    if let Some((d, _)) = g.lug.as_mut() {
+        *d = (lug_area / 2.0).sqrt();
+    }
     if rails != 0 && rails != 2 {
-        warnings.push(format!("RASAero II models exactly two rail guides on a tube; this one has {rails}"));
+        warnings.push(format!(
+            "this tube has {rails} rail guide(s); RASAero II always models two, so the dimensions written are those of a pair with the same total frontal area"
+        ));
     }
     if lugs != 0 && lugs != 2 {
-        warnings.push(format!("RASAero II models exactly two launch lugs on a tube; this one has {lugs}"));
+        warnings.push(format!(
+            "this tube has {lugs} launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area"
+        ));
     }
     if g.rail.is_some() && g.lug.is_some() {
         warnings.push("RASAero II takes one kind of launch guide per tube; the launch lug is left out in favour of the rail guide".to_string());
@@ -1005,7 +1026,7 @@ mod tests {
         for needle in [
             "pods, strap-on boosters",
             "elliptical fin is written as the trapezoid",
-            "exactly two launch lugs",
+            "1 launch lug(s); RASAero II always models two",
             "drag coefficient override",
             "one fin set per booster",
         ] {
@@ -1032,5 +1053,78 @@ mod tests {
         assert!(all.contains("needs fins on every booster"), "{all}");
         let d = parse(&e.xml);
         assert_eq!(child(d.root_element(), "RocketDesign").children().filter(|c| c.has_tag_name("Booster")).count(), 2);
+    }
+
+    /// The written (lug diameter, rail diameter, rail height) in inches and the warnings, for a tube carrying `radials`.
+    fn guides_written(radials: &[(u8, RadialKind)]) -> ((f64, f64, f64), String) {
+        let mut r = Rocket::default();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.1, diameter: 0.05, tip_radius: 0.0 }).unwrap();
+        let tube = r.insert(1, PartKind::BodyTube { length: 0.4, diameter: 0.05 }).unwrap();
+        r.attach_internal(tube, 0.1, mount()).unwrap();
+        for (count, kind) in radials {
+            r.attach_radial(tube, 0.2, 0.0, *count, kind.clone()).unwrap();
+        }
+        let e = export(&r, &Options::default()).unwrap();
+        let d = parse(&e.xml);
+        let body = d.descendants().find(|n| n.has_tag_name("BodyTube")).expect("a body tube");
+        ((val(body, "LaunchLugDiameter"), val(body, "RailGuideDiameter"), val(body, "RailGuideHeight")), e.warnings.join("\n"))
+    }
+
+    fn lug(diameter: f64) -> RadialKind {
+        RadialKind::LaunchLug { length: 0.03, diameter }
+    }
+
+    fn rail(diameter: f64, height: f64) -> RadialKind {
+        RadialKind::RailButton { height, diameter }
+    }
+
+    #[test]
+    fn launch_lugs_are_written_as_an_equal_area_pair() {
+        // one 7 mm lug -> a pair of 4.95 mm lugs (same total frontal area); the warning says so
+        let ((ld, ..), w) = guides_written(&[(1, lug(0.007))]);
+        near(ld, 0.007 / 2f64.sqrt() / M);
+        assert!((ld - 0.19487).abs() < 1e-4, "{ld}");
+        assert!(w.contains("1 launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area"), "{w}");
+        // two lugs: unchanged, no warning
+        let ((ld, ..), w) = guides_written(&[(2, lug(0.007))]);
+        near(ld, 0.007 / M);
+        assert!(!w.contains("launch lug"), "{w}");
+        // mixed: 2 x 6 mm + 1 x 8 mm -> sqrt((2*36 + 64) / 2) mm
+        let ((ld, ..), w) = guides_written(&[(2, lug(0.006)), (1, lug(0.008))]);
+        near(ld, (136.0f64 / 2.0).sqrt() * 1e-3 / M);
+        assert!(w.contains("3 launch lug(s)"), "{w}");
+    }
+
+    #[test]
+    fn rail_guides_are_written_as_an_equal_area_pair() {
+        let (d, h) = (0.01, 0.008);
+        // a pair: unchanged
+        let ((_, rd, rh), w) = guides_written(&[(2, rail(d, h))]);
+        near(rd, d / M);
+        near(rh, h / M);
+        assert!(!w.contains("rail guide"), "{w}");
+        // one: both dimensions by sqrt(1/2)
+        let ((_, rd, rh), w) = guides_written(&[(1, rail(d, h))]);
+        near(rd, d / M * 0.5f64.sqrt());
+        near(rh, h / M * 0.5f64.sqrt());
+        assert!(
+            w.contains("1 rail guide(s); RASAero II always models two, so the dimensions written are those of a pair with the same total frontal area"),
+            "{w}"
+        );
+        // three: sqrt(3/2)
+        let ((_, rd, rh), w) = guides_written(&[(3, rail(d, h))]);
+        near(rd, d / M * 1.5f64.sqrt());
+        near(rh, h / M * 1.5f64.sqrt());
+        assert!(w.contains("3 rail guide(s)"), "{w}");
+        // mixed: one 10 x 8 mm and one 14 x 6 mm (a pair, but not equal): scale sqrt((80 + 84) / (2 * 80)) on the first
+        let ((_, rd, rh), w) = guides_written(&[(1, rail(d, h)), (1, rail(0.014, 0.006))]);
+        let s = (164.0f64 / 160.0).sqrt();
+        near(rd, d / M * s);
+        near(rh, h / M * s);
+        assert!(!w.contains("rail guide(s)"), "{w}");
+        // the product d*h written equals half the total d*h
+        // (the file holds the numbers rounded, hence the relative tolerance)
+        let half = 0.5 * (d * h + 0.014 * 0.006);
+        assert!((rd * rh * M * M / half - 1.0).abs() < 1e-3, "{}", rd * rh * M * M / half);
     }
 }

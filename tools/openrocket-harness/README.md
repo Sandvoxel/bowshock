@@ -14,7 +14,7 @@ The jar is the one inside `/Applications/OpenRocket.app` (`OPENROCKET_JAR` overr
 JSON contents, per flight configuration:
 
 * `launch_mass_kg`, `launch_cg_x`, `burnout_*`, `structure_*`: `MassCalculator`, CG from the nose tip.
-* `aero`: `BarrowmanCalculator` at alpha = 0 and 2 deg, Mach 0.1, 0.15 .. 2.0 (ISA sea level): `cp_x`, `cna`, `cn`, `cd`, `cd_axial`
+* `aero`: `BarrowmanCalculator` at alpha = 0 and 2 deg, Mach 0.1, 0.15 .. 4.0 (ISA sea level): `cp_x`, `cna`, `cn`, `cd`, `cd_axial`
   (what the flight simulation uses off axis), `cd_friction`/`cd_pressure`/`cd_base`.
 * `aero_components`: the same per component at a few Mach numbers.
 * `motors`: designation, mount, ignition, delay, and `eng_file`, the thrust curve exported as RASP `.eng` from OpenRocket's

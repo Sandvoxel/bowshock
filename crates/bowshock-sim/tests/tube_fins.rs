@@ -92,14 +92,14 @@ fn a_pod_with_a_nose_a_bulkhead_or_a_transition_is_a_body() {
 fn normal_force_and_cp_match_hand_calc() {
     let (r, _) = with_tubes(3);
     let aero = Aero::new(&fly(&r));
-    let s = aero.stability(0.3, 0.0);
+    let s = aero.stability(0.3, RE_PER_M, 0.0);
     let tubes = s.components.iter().find(|c| c.0 == "Tube fins").expect("a tube fin component");
     assert!((tubes.1 - 2.058_789).abs() < 1e-5, "CN_alpha {}", tubes.1);
     assert!((tubes.2 - (NOSE + 0.6 + 0.12 + 0.25 * TUBE_L)).abs() < 1e-9, "CP {}", tubes.2);
     // The same slope at Mach 0.45 (still subsonic and below the 0.5 where the CP leaves the quarter chord).
-    assert!((aero.stability(0.45, 0.0).components.iter().find(|c| c.0 == "Tube fins").unwrap().1 - tubes.1).abs() < 1e-12);
+    assert!((aero.stability(0.45, RE_PER_M, 0.0).components.iter().find(|c| c.0 == "Tube fins").unwrap().1 - tubes.1).abs() < 1e-12);
     // Past the 20 degree stall angle the normal force stops growing: CN(alpha) = CN_alpha * min(alpha, 20 deg).
-    let late = aero.stability(0.3, 0.6).components.iter().find(|c| c.0 == "Tube fins").unwrap().1 * 0.6;
+    let late = aero.stability(0.3, RE_PER_M, 0.6).components.iter().find(|c| c.0 == "Tube fins").unwrap().1 * 0.6;
     assert!((late - 2.058_789 * 20.0 * PI / 180.0).abs() < 1e-5);
 }
 
@@ -107,7 +107,7 @@ fn normal_force_and_cp_match_hand_calc() {
 fn open_tubes_move_the_cp_aft() {
     let (plain, _) = core();
     let (tubes, _) = with_tubes(3);
-    let (before, after) = (Aero::new(&fly(&plain)).stability(0.3, 0.0), Aero::new(&fly(&tubes)).stability(0.3, 0.0));
+    let (before, after) = (Aero::new(&fly(&plain)).stability(0.3, RE_PER_M, 0.0), Aero::new(&fly(&tubes)).stability(0.3, RE_PER_M, 0.0));
     assert!(after.cn_alpha > before.cn_alpha + 2.0, "{} vs {}", after.cn_alpha, before.cn_alpha);
     // Tube fins at 0.99 m, behind the core's CP.
     assert!(after.cp > before.cp, "CP {} vs {}", after.cp, before.cp);

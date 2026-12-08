@@ -1,0 +1,38 @@
+# Measured surface pressure coefficients Cp on circular-arc tangent ogives at zero angle of attack, nose fineness ratio f_n.
+# Source: C. A. Syvertson and D. H. Dennis, "A Second-Order Shock-Expansion Method Applicable to Bodies of Revolution Near Zero
+#   Lift", NACA Report 1328 (1957), Figure 6 (page 8), NTRS 19930091011; the experiments are ref. 3 of the report (Ames 10- by
+#   14-inch supersonic tunnel, 1-inch-base polished steel models, Reynolds number 0.15e6 to 0.79e6 on the base diameter).
+# Read by eye from the 300 dpi page image against the printed grid (Cp ticks every 0.04 or 0.1, x/l every 0.2): uncertainty 0.002
+#   in Cp and 0.01 in x/l. The tests' scatter is not stated in the report (it says the predictions are within the accuracy of the
+#   data).
+fineness,mach,x_over_l,cp
+5,3.00,0.0,0.1096
+5,3.00,0.271,0.0615
+5,3.00,0.527,0.0217
+5,3.00,0.80,-0.0116
+5,3.00,1.0,-0.0289
+5,4.24,0.0,0.1011
+5,4.24,0.264,0.0540
+5,4.24,0.525,0.0223
+5,4.24,0.79,-0.0010
+5,4.24,0.989,-0.0137
+5,5.05,0.0,0.0984
+5,5.05,0.268,0.0496
+5,5.05,0.529,0.0245
+5,5.05,0.80,0.0052
+5,5.05,1.0,-0.0010
+3,3.00,0.0,0.2560
+3,3.00,0.2196,0.1620
+3,3.00,0.4455,0.0869
+3,3.00,0.676,0.0271
+3,3.00,1.0,-0.0303
+3,4.24,0.0,0.2378
+3,4.24,0.2185,0.1476
+3,4.24,0.437,0.0799
+3,4.24,0.675,0.0335
+3,4.24,1.0,-0.0140
+3,5.05,0.0,0.2317
+3,5.05,0.222,0.1439
+3,5.05,0.444,0.0780
+3,5.05,0.679,0.0330
+3,5.05,1.0,-0.0030

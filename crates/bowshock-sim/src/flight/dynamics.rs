@@ -1,7 +1,7 @@
 use super::descent::Body;
 use super::input::wind_in;
 use super::{Chute, Ctx, Diag, Flow, Mode, Props, State};
-use crate::aero::{axial_drag_multiplier, DragBreakdown, BODY_CROSSFLOW_CD};
+use crate::aero::{axial_drag_multiplier, DragBreakdown};
 use crate::attitude::{dot, from_axis, rotate, rotate_inv};
 use crate::roll::pitch_frequency;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -258,7 +258,7 @@ impl Ctx<'_> {
         let axial = -vb[0].signum() * q * cd.total * axial_drag_multiplier(alpha_eff) * self.a_ref;
 
         // Normal force against the lateral velocity.
-        let nf = aero.normal_force(f.mach, alpha_eff);
+        let nf = aero.normal_force(f.mach, f.re_per_m, alpha_eff);
         let normal = q * self.a_ref * nf.cn_alpha * alpha_eff;
         let (fy, fz) = if lateral > 1e-9 { (-normal * vb[1] / lateral, -normal * vb[2] / lateral) } else { (0.0, 0.0) };
 
@@ -267,7 +267,7 @@ impl Ctx<'_> {
         let arm = p.cg - nf.cp;
         let wl = st.w[1].hypot(st.w[2]);
         let linear = 0.5 * rho * s * self.a_ref * nf.damping_sum(p.cg) + p.jet;
-        let crossflow = 0.5 * rho * BODY_CROSSFLOW_CD * aero.crossflow_damping(p.cg);
+        let crossflow = 0.5 * rho * aero.crossflow_damping(p.cg, f.mach);
         let damp = linear + crossflow * wl;
         let roll = aero.roll(f.mach);
         // Roll moment about the nose direction (right-handed, so clockwise seen from behind, the way a fin's angle increases).

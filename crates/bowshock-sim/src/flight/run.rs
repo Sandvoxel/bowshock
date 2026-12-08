@@ -175,7 +175,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         let rel = [vel[0] - wind[0], vel[1] - wind[1], vel[2]];
         let speed = dot(rel, rel).sqrt();
         let alpha = if rigid_model && speed > 1e-9 { (dot(axis, rel) / speed).clamp(-1.0, 1.0).acos() } else { 0.0 };
-        stability_off_rail = aeros[0].margin_cal(speed / air.speed_of_sound, alpha, ctx.mass_props(0.0, 0).cg);
+        stability_off_rail = aeros[0].margin_cal(speed / air.speed_of_sound, speed * air.density / air.viscosity, alpha, ctx.mass_props(0.0, 0).cg);
         push_event(&mut events, &mut event_idx, &raws, Event { t: 0.0, kind: EventKind::RailExit, altitude: h, stage: None });
     }
 
@@ -364,7 +364,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
                 // The rigid body meets the air at the angle between its axis and the relative wind (the CP moves forward with it);
                 // the point mass weathercocks perfectly.
                 let alpha = if rigid_model && speed > 1e-9 { (dot(axis, rel) / speed).clamp(-1.0, 1.0).acos() } else { 0.0 };
-                stability_off_rail = aeros[nsep.min(aeros.len() - 1)].margin_cal(mach, alpha, cg);
+                stability_off_rail = aeros[nsep.min(aeros.len() - 1)].margin_cal(mach, speed * air.density / air.viscosity, alpha, cg);
                 last_event_t = t;
                 push_event(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::RailExit, altitude: pos[2], stage: None });
             }

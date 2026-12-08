@@ -1,8 +1,14 @@
-use super::fin::{round_edge_cd, supersonic_k};
-use super::tables::{base_cd, skin_cf, stagnation_cd};
+use super::fin::round_edge_cd;
+use super::fin_lift::supersonic_k;
+use super::tables::{base_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::*;
 use crate::vehicle::*;
 use std::f64::consts::PI;
+
+/// Reynolds number per metre of sea-level air (340 m/s, 1.5e-5 m^2/s) at `mach`: the flow the normal-force tests fly in.
+fn re(mach: f64) -> f64 {
+    mach * 340.0 / 1.5e-5
+}
 
 #[test]
 fn component_drags_sum_to_the_total() {
@@ -15,7 +21,7 @@ fn component_drags_sum_to_the_total() {
         let sum: f64 = comps.iter().map(|c| c.drag.total).sum();
         assert!((sum - total).abs() <= 1e-12 * total, "{sum} vs {total} at M{mach}");
         let cn: f64 = comps.iter().map(|c| c.cn_alpha).sum();
-        assert!((cn - a.stability(mach, 0.0).cn_alpha).abs() < 1e-12);
+        assert!((cn - a.stability(mach, re, 0.0).cn_alpha).abs() < 1e-12);
         assert!(comps[3].cp.is_nan() && comps[3].cn_alpha == 0.0, "a lug has no lift");
     }
 }
@@ -119,7 +125,7 @@ fn nose_cna_is_two_and_cp_matches_barrowman() {
             stages: vec![],
             labels: Labels::default(),
         };
-        let st = Aero::new(&v).stability(0.3, 0.0);
+        let st = Aero::new(&v).stability(0.3, re(0.3), 0.0);
         assert!((st.cn_alpha - 2.0).abs() < 1e-9);
         assert!((st.cp / 0.18 - cp_frac).abs() < tol, "{shape:?} {}", st.cp / 0.18);
     }
@@ -145,7 +151,7 @@ fn transition_cp_matches_barrowman_formula() {
         stages: vec![],
         labels: Labels::default(),
     };
-    let st = Aero::new(&v).stability(0.3, 0.0);
+    let st = Aero::new(&v).stability(0.3, re(0.3), 0.0);
     let expect = 0.1 / 3.0 * (1.0 + 0.5 / 0.75);
     assert!((st.cp - expect).abs() < 1e-4, "{} vs {expect}", st.cp);
     assert!((st.cn_alpha - 2.0 * (1.0 - 0.25)).abs() < 1e-9);
@@ -154,16 +160,16 @@ fn transition_cp_matches_barrowman_formula() {
 #[test]
 fn stock_rocket_is_stable_with_cp_behind_cg() {
     let a = Aero::new(&alpha_like());
-    let st = a.stability(0.1, 0.0);
+    let st = a.stability(0.1, re(0.1), 0.0);
     let margin = (st.cp - 0.21) / 0.0186;
     assert!((1.0..3.5).contains(&margin), "margin {margin} cp {}", st.cp);
     assert!(st.cn_alpha > 2.0 && st.cn_alpha < 60.0, "{}", st.cn_alpha);
-    let st15 = a.stability(0.1, 15f64.to_radians());
+    let st15 = a.stability(0.1, re(0.1), 15f64.to_radians());
     assert!(st15.cn_alpha > st.cn_alpha);
 }
 
 /// 3:1 ogive, 10 cal body, four trapezoidal fins on a 50 mm airframe.
-fn typical() -> Vehicle {
+pub(super) fn typical() -> Vehicle {
     let r = 0.025;
     let mut v = alpha_like();
     v.reference_diameter = 2.0 * r;
@@ -242,13 +248,13 @@ fn fin_set_lift_compares_with_barrowman() {
     let n = 3.0;
     let kfb = 1.0 + f.body_radius / (f.span + f.body_radius);
     let expect = 4.0 * n * (f.span / d).powi(2) / (1.0 + (1.0 + (2.0 * lm / (f.root_chord + f.tip_chord)).powi(2)).sqrt()) * kfb;
-    let st = Aero::new(&v).stability(0.0, 0.0);
+    let st = Aero::new(&v).stability(0.0, re(0.0), 0.0);
     let fins = st.components.iter().find(|c| c.0 == "Fins").unwrap();
     assert!((fins.1 - expect).abs() / expect < 1e-9, "{} vs {expect}", fins.1);
 }
 
 fn fin_cna(v: &Vehicle, mach: f64) -> Vec<f64> {
-    Aero::new(v).stability(mach, 0.0).components.iter().filter(|c| c.0.starts_with("Fin")).map(|c| c.1).collect()
+    Aero::new(v).stability(mach, re(mach), 0.0).components.iter().filter(|c| c.0.starts_with("Fin")).map(|c| c.1).collect()
 }
 
 #[test]
@@ -342,21 +348,38 @@ fn skin_friction_matches_flat_plate_theory() {
 fn nose_pressure_drag_matches_tr_r100_tables() {
     let nu = 1.46e-5;
     let press = |v: &Vehicle, m: f64| Aero::new(v).drag(m, m * 340.0 / nu, false).pressure;
-    // Fineness-3 tangent ogive: Cd = 2.1 sin^2 + 0.5 sin / sqrt(M^2 - 1), sin = 1/sqrt(1 + 4 f^2), on the base area.
-    let s = 1.0 / 37f64.sqrt();
-    let v = nose_only(NoseShape::TangentOgive, 0.03, 3.0);
-    assert!((press(&v, 2.0) - (2.1 * s * s + 0.5 * s / 3f64.sqrt())).abs() < 1e-4, "{}", press(&v, 2.0));
-    // Conical at Mach 1: Cd = sin(phi) = R / sqrt(R^2 + L^2).
-    let v = nose_only(NoseShape::Conical, 0.03, 3.0);
-    assert!((press(&v, 1.0) - s).abs() < 1e-3, "{}", press(&v, 1.0));
-    // Von Karman fineness 3 is the tabulated value (0.091 at Mach 2).
-    let v = nose_only(NoseShape::VonKarman, 0.03, 3.0);
-    assert!((press(&v, 2.0) - 0.091).abs() < 1e-6, "{}", press(&v, 2.0));
-    // The data are extrapolated with stag*(Cd/stag)^(ln(f+1)/ln 4): fineness 7 lowers it.
+    // Cone: the exact Taylor-Maccoll surface pressure on the base area (Cp of the 9.46 degree cone: 0.0955 at Mach 2, 0.1191 at
+    // 1.4, Sims 1964 / NACA Rep. 1135); the TR R-100 Fig. 12(a) cone is 0.100 at Mach 2 (wind tunnel and flight include
+    // viscous displacement) and 0.114 at Mach 1.
+    let cone = nose_only(NoseShape::Conical, 0.03, 3.0);
+    assert!((press(&cone, 2.0) - 0.0955).abs() < 5e-4, "{}", press(&cone, 2.0));
+    assert!((press(&cone, 1.4) - 0.1191).abs() < 5e-4, "{}", press(&cone, 1.4));
+    assert!((press(&cone, 1.0) - 0.114).abs() < 0.02, "{}", press(&cone, 1.0));
+    // Fineness-3 tangent ogive: second-order shock expansion (Syvertson and Dennis); TR R-100 Fig. 12(a) has the nearest shape,
+    // the K = 1 parabola, at 0.107 to 0.111 between Mach 1.4 and 2: the ogive now exceeds the cone of the same length (before,
+    // the two were the same number).
+    let ogive = nose_only(NoseShape::TangentOgive, 0.03, 3.0);
+    assert!((press(&ogive, 2.0) - 0.100).abs() < 0.004 && press(&ogive, 2.0) > press(&cone, 2.0), "{}", press(&ogive, 2.0));
+    assert!((press(&ogive, 1.6) - 0.105).abs() < 0.008, "{}", press(&ogive, 1.6));
+    // Von Karman fineness 3: 0.081 to 0.089 (Fig. 12) at Mach 2.
+    let karman = nose_only(NoseShape::VonKarman, 0.03, 3.0);
+    assert!((press(&karman, 2.0) - 0.085).abs() < 0.006, "{}", press(&karman, 2.0));
+    // A more slender nose has less pressure drag.
     let v7 = nose_only(NoseShape::VonKarman, 0.03, 7.0);
-    assert!(press(&v7, 2.0) < 0.091 * 0.8);
+    assert!(press(&v7, 2.0) < 0.5 * press(&karman, 2.0));
     // Subsonic nose pressure drag vanishes and rises towards Mach 1.
-    assert!(press(&v, 0.3) < 1e-3 && press(&v, 0.95) >= press(&v, 0.6));
+    assert!(press(&karman, 0.3) < 1e-3 && press(&karman, 0.95) >= press(&karman, 0.6));
+    // The drag rise to the supersonic value is continuous across the Mach number where the theory takes over.
+    for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Parabolic] {
+        let v = nose_only(shape, 0.03, 3.0);
+        let mut last = press(&v, 0.8);
+        for i in 1..=120 {
+            let m = 0.8 + 0.01 * f64::from(i);
+            let now = press(&v, m);
+            assert!((now - last).abs() < 0.04, "{shape:?} jumps {last} -> {now} at Mach {m}");
+            last = now;
+        }
+    }
 }
 
 #[test]
@@ -399,12 +422,140 @@ fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     }
 }
 
+/// `typical()` with fin section `cross` and fin roughness `eps`: its fin drag at `m` (Reynolds number per metre of sea-level air) and
+/// the fin geometry `(calc, a_ref)`.
+fn fin_drag_of(cross: FinCrossSection, eps: f64, m: f64, perfect: bool) -> (f64, super::FinCalc, f64) {
+    let mut v = typical();
+    v.fin_sets[0].cross_section = cross;
+    v.fin_sets[0].roughness = eps;
+    let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+    let a = Aero::new(&v).perfect_finish(perfect);
+    (a.drag(m, m * 340.0 / 1.46e-5, false).fins, calc, v.reference_area())
+}
+
+#[test]
+fn fin_friction_is_the_flat_plate_of_the_fin_chord() {
+    // sharp sections below Mach 1 carry friction only: fins = Cf(Re_c) (1 + 2 t/MAC) 2 A N / A_ref, Re_c = Re/m x MAC
+    let (nu, m) = (1.46e-5, 0.5);
+    let re_per_m = m * 340.0 / nu;
+    for eps in [0.0, 10e-6, 60e-6] {
+        let (fins, calc, a_ref) = fin_drag_of(FinCrossSection::DoubleWedge, eps, m, false);
+        let re_c = re_per_m * calc.mac;
+        let smooth = skin_cf(re_c, m, false);
+        let limited = 0.032 * (eps / calc.mac).powf(0.2) * roughness_correction(m);
+        let cf = smooth.max(limited);
+        let expected = cf * (1.0 + 2.0 * calc.thickness / calc.mac) * 2.0 * calc.area * calc.n / a_ref;
+        assert!((fins - expected).abs() <= 1e-12 * expected, "eps {eps}: {fins} vs {expected}");
+        if eps == 60e-6 {
+            assert!(limited > smooth, "test premise: the chord roughness limit is active");
+        }
+    }
+    // not the rocket's Reynolds number: the same fins on a rocket twice as long give the same fin drag
+    let mut long = typical();
+    long.body[1].length *= 2.0;
+    long.fin_sets[0].cross_section = FinCrossSection::DoubleWedge;
+    let (short, _, _) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, false);
+    assert_eq!(Aero::new(&long).drag(m, re_per_m, false).fins, short);
+    // perfect finish: the transition (laminar below Re 5.39e5, and no roughness floor below Re 1e6) is that of the chord, not of the
+    // rocket (whose Reynolds number is turbulent here)
+    let m = 0.2;
+    let (fins, calc, a_ref) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, true);
+    let re_c = m * 340.0 / nu * calc.mac;
+    assert!(re_c < 5.39e5 && m * 340.0 / nu * typical().length() > 1e6, "test premise: laminar chord {re_c}");
+    let expected = skin_cf(re_c, m, true) * (1.0 + 2.0 * calc.thickness / calc.mac) * 2.0 * calc.area * calc.n / a_ref;
+    assert!((fins - expected).abs() <= 1e-12 * expected, "{fins} vs {expected}");
+}
+
+#[test]
+fn the_chord_roughness_limit_is_larger_than_the_rocket_length_one() {
+    // the same roughness on the shorter chord floors the friction higher: 0.032 (eps/L)^0.2 grows as L falls
+    let v = typical();
+    let a = Aero::new(&v);
+    let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+    let nb = v.body.len();
+    let eps = v.fin_sets[0].roughness;
+    assert!((a.rough_limits[nb] - 0.032 * (eps / calc.mac).powf(0.2)).abs() < 1e-15);
+    assert!((a.rough_limits[0] - 0.032 * (v.body[0].roughness / v.length()).powf(0.2)).abs() < 1e-15);
+    assert!(a.rough_limits[nb] > a.rough_limits[1]);
+}
+
+#[test]
+fn blunt_trailing_edges_carry_hoerners_subsonic_and_loves_supersonic_base_drag() {
+    use bowshock_reference::blunt_trailing_edge::{subsonic_base_drag, supersonic_base_drag};
+    // square minus rounded fins (same friction, same planform): (stag - round) cos^2 a_edge + (1 - 1/2) base a_edge,
+    // the leading edge at the Mach number normal to it
+    let nu = 1.46e-5;
+    for m in [0.3, 2.0, 3.0] {
+        let (sq, calc, a_ref) = fin_drag_of(FinCrossSection::Square, 10e-6, m, false);
+        let (ro, _, _) = fin_drag_of(FinCrossSection::Rounded, 10e-6, m, false);
+        let a_edge = calc.n * calc.span * calc.thickness / a_ref;
+        let m_n = m * calc.cos_lead;
+        let cos2 = calc.cos_lead * calc.cos_lead;
+        let base = 2.0 * ((sq - ro) / a_edge - (stagnation_cd(m_n) - round_edge_cd(m_n)) * cos2);
+        if m > 1.15 {
+            assert!((base - supersonic_base_drag(m)).abs() < 1e-9, "Mach {m}: {base} vs Love {}", supersonic_base_drag(m));
+        } else {
+            // Hoerner eq. 39 with C_fB = 2 Cf (1 + 2 t/c) c / h of the fin's chord friction
+            let re_c = m * 340.0 / nu * calc.mac;
+            let cf = skin_cf(re_c, m, false).max(0.032 * (10e-6 / calc.mac).powf(0.2) * roughness_correction(m));
+            let c_fb = 2.0 * cf * (1.0 + 2.0 * calc.thickness / calc.mac) * calc.mac / calc.thickness;
+            assert!((base - subsonic_base_drag(c_fb)).abs() < 1e-9, "Mach {m}: {base} vs Hoerner {}", subsonic_base_drag(c_fb));
+        }
+    }
+}
+
+#[test]
+fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
+    use bowshock_reference::blunt_trailing_edge::supersonic_base_drag;
+    let (m, nu) = (2.0, 1.46e-5);
+    let (air, calc, a_ref) = fin_drag_of(FinCrossSection::Airfoil, 10e-6, m, false);
+    let (ro, _, _) = fin_drag_of(FinCrossSection::Rounded, 10e-6, m, false);
+    let a_edge = calc.n * calc.span * calc.thickness / a_ref;
+    // airfoil = friction + rounded leading edge + wave; rounded = friction + the same leading edge + half the base drag
+    let wave = air - ro + 0.5 * supersonic_base_drag(m) * a_edge;
+    let tau = calc.thickness / calc.mac;
+    let expected = 6.0 * tau * tau / (m * m - 1.0f64).sqrt() * calc.n * calc.area / a_ref;
+    assert!((wave - expected).abs() <= 1e-12 * expected, "{wave} vs {expected}");
+    // square and rounded: the pressure drag is linear in the thickness (edges only), no thickness-squared wave term
+    let thin = |cross| {
+        let mut v = typical();
+        v.fin_sets[0].cross_section = cross;
+        let mut f = |t: f64| {
+            v.fin_sets[0].thickness = t;
+            let a = Aero::new(&v);
+            let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+            let fr = calc.n * 2.0 * calc.area / v.reference_area();
+            // fins - friction (Cf is the same at both thicknesses up to the 1 + 2 t/MAC factor): back the factor out
+            let d = a.drag(m, m * 340.0 / nu, false).fins;
+            let re_c = m * 340.0 / nu * calc.mac;
+            let cf = skin_cf(re_c, m, false).max(0.032 * (10e-6 / calc.mac).powf(0.2) * roughness_correction(m));
+            d - cf * (1.0 + 2.0 * t / calc.mac) * fr
+        };
+        f(0.002) / f(0.001)
+    };
+    for cross in [FinCrossSection::Square, FinCrossSection::Rounded] {
+        assert!((thin(cross) - 2.0).abs() < 1e-9, "{cross:?}");
+    }
+}
+
+#[test]
+fn the_leading_edge_sees_the_normal_mach_number() {
+    // airfoil minus double wedge below Mach 1: the round leading edge only (no wave, no base), on the normal Mach number M cos(Lambda)
+    for m in [0.4, 0.8] {
+        let (af, calc, a_ref) = fin_drag_of(FinCrossSection::Airfoil, 10e-6, m, false);
+        let (dw, _, _) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, false);
+        let a_edge = calc.n * calc.span * calc.thickness / a_ref;
+        let expected = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * a_edge;
+        assert!((af - dw - expected).abs() <= 1e-12, "Mach {m}: {} vs {expected}", af - dw);
+    }
+}
+
 #[test]
 fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
     let a = Aero::new(&typical());
     for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (2.0, 0.1)] {
-        let st = a.stability(mach, alpha);
-        let nf = a.normal_force(mach, alpha);
+        let st = a.stability(mach, re(mach), alpha);
+        let nf = a.normal_force(mach, re(mach), alpha);
         assert!((nf.cn_alpha - st.cn_alpha).abs() < 1e-12 && (nf.cp - st.cp).abs() < 1e-12);
         for cg in [0.3, 0.55, 0.8] {
             let hand: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
@@ -412,7 +563,7 @@ fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
         }
     }
     // Damping about the CG is smallest when the lifting components cluster at the CG and grows with the lever arm.
-    let nf = a.normal_force(0.3, 0.0);
+    let nf = a.normal_force(0.3, re(0.3), 0.0);
     assert!(nf.damping_sum(nf.cp) < nf.damping_sum(nf.cp - 0.3));
 }
 
@@ -429,8 +580,80 @@ fn body_crossflow_damping_is_the_planform_third_moment() {
         stages: vec![],
         labels: Labels::default(),
     };
-    let k = Aero::new(&v).crossflow_damping(0.5 * l);
-    assert!((k - r * l.powi(4) / 16.0).abs() < 1e-3 * r * l.powi(4) / 16.0, "{k}");
+    let k = Aero::new(&v).crossflow_damping(0.5 * l, 0.3);
+    // times the drag coefficient of the rotating strips: eta of a body of fineness 12.5 (0.71-0.72, Jorgensen NASA TR R-474 figure 4) times the 1.2 of the
+    // subcritical low-Mach circular cylinder (figures 1 and 2)
+    let cd = super::crossflow::rotation_crossflow_cd(l / (2.0 * r), 0.3);
+    assert!((cd - 1.2 * 0.7155).abs() < 0.03, "{cd}");
+    let sum = r * l.powi(4) / 16.0;
+    assert!((k - cd * sum).abs() < 1e-3 * cd * sum, "{k}");
+}
+
+/// A bare tube of length `l` and radius `r` (planform `2 r l`, no potential lift): only the viscous crossflow lifts it.
+fn bare_tube(r: f64, l: f64) -> Vehicle {
+    Vehicle {
+        reference_diameter: 2.0 * r,
+        body: vec![BodySegment { station: 0.0, length: l, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 }],
+        fin_sets: vec![],
+        tube_fins: vec![],
+        protuberances: vec![],
+        stages: vec![],
+        labels: Labels::default(),
+    }
+}
+
+#[test]
+fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
+    // A tube of fineness 12.5, planform 2 r l = 4 l/(pi d) of the reference area: CN = eta Cd_n (A_plan/A_ref) sin^2(alpha), acting at mid-length.
+    let (r, l) = (0.02, 0.5);
+    let aero = Aero::new(&bare_tube(r, l));
+    let plan_ratio = 2.0 * r * l / (PI * r * r);
+    let eta = |mach_n: f64, mach: f64| super::crossflow::finite_cylinder_ratio(l / (2.0 * r), mach_n, mach);
+    // Low speed, subcritical crossflow Reynolds number (Re_n 4.9e3 .. 4.7e4): Cd_n 1.2 and eta 0.7155 (figure 4), whatever the Reynolds number
+    // inside the plateau.
+    let a = 10f64.to_radians();
+    let st = aero.stability(0.1, 7e6, a);
+    let hand = 1.2 * 0.7155 * plan_ratio * a.sin().powi(2) / a;
+    assert!((st.cn_alpha - hand).abs() < 0.06 * hand, "{} vs {hand}", st.cn_alpha);
+    assert!((st.cp - 0.5 * l).abs() < 1e-9, "the planform centroid of a tube is its mid-point: {}", st.cp);
+    // The same body and angle at Mach 3: M_n 0.52 is above the compressible recovery (0.5), so Cd_n is the Mach-only curve of figure 1 (1.38 at M_n 0.5)
+    // whatever the Reynolds number.
+    let fast = aero.stability(3.0, 3e7, a).cn_alpha;
+    let mach_n = 3.0 * a.sin();
+    let curve = eta(mach_n, 3.0) * super::crossflow::crossflow_drag(mach_n, 1.0) * plan_ratio * a.sin().powi(2) / a;
+    assert!(mach_n > 0.51 && (fast - curve).abs() < 1e-3 * curve, "{fast} vs {curve}");
+    assert!((aero.stability(3.0, 3e5, a).cn_alpha - fast).abs() < 1e-12);
+    // At Mach 3 and 4 degrees (M_n 0.21) the crossflow Reynolds number decides: at 3e7 per metre (Re_n 8e4) it is subcritical and Cd_n 1.2; around 5e5
+    // (1.8e8 per metre on this 0.04 m body) the drag crisis has cut Cd_n to a quarter.
+    let a4 = 4f64.to_radians();
+    let (sub, crisis) = (aero.stability(3.0, 3e7, a4).cn_alpha, aero.stability(3.0, 1.8e8, a4).cn_alpha);
+    assert!(crisis < 0.3 * sub, "{crisis} vs {sub}");
+    assert!((sub - 1.2 * eta(3.0 * a4.sin(), 3.0) * plan_ratio * a4.sin().powi(2) / a4).abs() < 0.03 * sub);
+    // Broadside (alpha 90 deg, a tumbling stage) at Mach 2: eta is 1 and Cd_n 1.41; CN = Cd_n A_plan / A_ref.
+    let cn = aero.stability(2.0, 1e7, std::f64::consts::FRAC_PI_2).cn_alpha * std::f64::consts::FRAC_PI_2;
+    assert!((cn - 1.41 * plan_ratio).abs() < 1e-9, "{cn}");
+    // No angle of attack, no viscous lift, whatever the Reynolds number.
+    assert_eq!(aero.stability(2.0, 1e7, 0.0).cn_alpha, 0.0);
+}
+
+#[test]
+fn the_normal_force_of_a_body_is_continuous_in_alpha_and_reynolds_number() {
+    let a = Aero::new(&alpha_like());
+    for (mach, re) in [(0.3, 7e6), (0.8, 2e7), (2.0, 3e7), (3.0, 3e7)] {
+        // CN(alpha) has no jumps over the whole range (a degree is 0.0175 rad): the largest step of CN stays within 6 % of the range's size
+        let cn = |deg: f64| a.stability(mach, re, deg.to_radians()).cn_alpha * deg.to_radians();
+        let steps: Vec<f64> = (1..=90).map(|d| cn(d as f64) - cn(d as f64 - 1.0)).collect();
+        let total = cn(90.0);
+        assert!(steps.iter().all(|s| s.abs() < 0.06 * total.abs()), "M {mach}: {steps:?}");
+        // and in the Reynolds number across the drag crisis at a few degrees (the table is C1, the crisis is steep: a 1 % step must not jump CN by more than 8 %)
+        let at = |re: f64| a.stability(mach, re, 5f64.to_radians()).cn_alpha;
+        let mut re_n = 1e7;
+        while re_n < 1e9 {
+            let (c0, c1) = (at(re_n), at(re_n * 1.01));
+            assert!((c1 - c0).abs() < 0.08 * c0.abs(), "M {mach} Re {re_n}: {c0} -> {c1}");
+            re_n *= 1.01;
+        }
+    }
 }
 
 #[test]
@@ -444,7 +667,7 @@ fn fin_roll_forcing_follows_cant_and_damping_is_the_strip_sum() {
     let r = a.roll(0.3);
     assert!(r.forcing > 0.0 && r.damping < 0.0);
     // 3 fins at 120 degrees: the crossflow lift multiplier is N/2 = 1.5, so each fin's face-on lift is the set's / 1.5.
-    let set = a.stability(0.3, 0.0).components.iter().find(|c| c.0 == "Fins").unwrap().1;
+    let set = a.stability(0.3, re(0.3), 0.0).components.iter().find(|c| c.0 == "Fins").unwrap().1;
     let (a_ref, one_fin_lift_times_n) = (std::f64::consts::FRAC_PI_4 * v.reference_diameter.powi(2), set / 1.5 * 3.0);
     // The arms are chord-weighted averages of r = R + y over the span, so they lie between R and R + span.
     let arm2 = -r.damping / (one_fin_lift_times_n * a_ref);
@@ -496,33 +719,34 @@ fn fin_variants() -> Vec<Vehicle> {
 
 #[test]
 fn cna_and_cp_are_c1_continuous_through_transonic() {
-    // Fin CNa is blended with a quartic over Mach 0.9..1.5 and CP with a quintic over
-    // 0.5..2, both matching value and slope at the ends, so no corners may remain.
+    // Fin CNa is blended with a quartic over Mach 0.9..1.05 and the CP and the load share of the fin with a C2 smootherstep over
+    // the same band, the lifting-surface table is interpolated monotonically (C1) in between its nodes: no corners may remain.
     for v in fin_variants() {
         let a = Aero::new(&v);
         let len = v.length();
         let step = 0.005;
         let n = ((3.0 - 0.5) / step) as usize;
-        let samples: Vec<(f64, f64)> = (0..=n)
+        let samples: Vec<(f64, f64, f64)> = (0..=n)
             .map(|i| {
-                let st = a.stability(0.5 + step * i as f64, 0.0);
-                (st.cn_alpha, st.cp)
+                let m = 0.5 + step * i as f64;
+                let st = a.stability(m, re(m), 0.0);
+                (m, st.cn_alpha, st.cp)
             })
             .collect();
         for w in samples.windows(3) {
             // First differences (jumps) and second differences (slope corners).
-            assert!((w[1].0 - w[0].0).abs() < 0.06 * w[0].0.abs().max(1.0), "CNa jump {w:?}");
-            assert!((w[1].1 - w[0].1).abs() < 8e-3 * len, "CP jump {w:?}");
-            let d2n = w[2].0 - 2.0 * w[1].0 + w[0].0;
-            let d2p = w[2].1 - 2.0 * w[1].1 + w[0].1;
-            assert!(d2n.abs() < 4e-3 * w[1].0.abs().max(1.0), "CNa corner {w:?} d2 {d2n}");
-            assert!(d2p.abs() < 4e-4 * len, "CP corner {w:?} d2 {d2p}");
+            assert!((w[1].1 - w[0].1).abs() < 0.06 * w[0].1.abs().max(1.0), "CNa jump {w:?}");
+            assert!((w[1].2 - w[0].2).abs() < 8e-3 * len, "CP jump {w:?}");
+            let d2n = w[2].1 - 2.0 * w[1].1 + w[0].1;
+            let d2p = w[2].2 - 2.0 * w[1].2 + w[0].2;
+            assert!(d2n.abs() < 1e-2 * w[1].1.abs().max(1.0), "CNa corner {w:?} d2 {d2n}");
+            assert!(d2p.abs() < 2.5e-3 * len, "CP corner {w:?} d2 {d2p} (length {len})");
         }
     }
 }
 
 /// Regression (results comparison report under `docs/`): the transonic fin CNa is ONE quartic in Mach through
-/// 0.9..1.5 with the derivative at Mach 0.9 taken at 0.9, as Niskanen (2009, section 3.2.2) describes.
+/// 0.9..1.05 with the derivative at Mach 0.9 taken at 0.9, as Niskanen (2009, section 3.2.2) describes.
 /// A quartic has a vanishing fifth finite difference.
 #[test]
 fn transonic_fin_cna_is_a_single_quartic_with_the_slope_taken_at_mach_0_9() {
@@ -530,8 +754,8 @@ fn transonic_fin_cna_is_a_single_quartic_with_the_slope_taken_at_mach_0_9() {
         let a = Aero::new(&v);
         let a_ref = v.reference_area();
         for fin in &a.fins {
-            let step = 0.04;
-            let f: Vec<f64> = (0..6).map(|i| fin.cna1(0.95 + step * i as f64, 0.0, a_ref)).collect();
+            let step = 0.02;
+            let f: Vec<f64> = (0..6).map(|i| fin.cna1(0.91 + step * f64::from(i), 0.0, a_ref)).collect();
             let fifth = f[5] - 5.0 * f[4] + 10.0 * f[3] - 10.0 * f[2] + 5.0 * f[1] - f[0];
             assert!(fifth.abs() < 1e-9 * f[0].abs().max(1.0), "fifth difference {fifth} of {f:?}");
             // The slope leaving Mach 0.9 is the Diederich slope there, not the one at the Mach being evaluated.
@@ -551,15 +775,16 @@ fn supersonic_margin_shrinks_but_stays_positive() {
     // `supersonic_fin_slope_matches_flat_plate_shock_expansion`.)
     let a = Aero::new(&typical());
     let cg = 0.42;
-    let m03 = a.margin_cal(0.3, 0.0, cg);
-    let m3 = a.margin_cal(3.0, 0.0, cg);
+    let m03 = a.margin_cal(0.3, re(0.3), 0.0, cg);
+    let m3 = a.margin_cal(3.0, re(3.0), 0.0, cg);
     assert!(m3 > 0.2 && m3 < m03, "margin M0.3 {m03} M3 {m3}");
-    // At Mach 1.5 and alpha = 0 the fin CNa is the Ackeret flat-plate slope exactly: A * 4/beta / A_ref per fin.
+    // At Mach 1.5 and alpha = 0 the fin CNa is the finite-span linear theory of the planform times the body-fin
+    // interference `K_W(B) + w K_B(W)` (`k_supersonic`; `w` the fade of the body carry-over with `beta (r + s)/c_r`):
+    // N/2 fins at `CL_alpha A / A_ref` each.
     let v = typical();
     let f = &v.fin_sets[0];
-    let beta = (1.5f64 * 1.5 - 1.0).sqrt();
-    let expect = 0.5 * 4.0 * f.fin_area() * 4.0 / beta / v.reference_area() * (1.0 + f.body_radius / (f.span + f.body_radius));
-    let st = a.stability(1.5, 0.0);
+    let expect = 0.5 * 4.0 * f.fin_area() * a.fins[0].wing.table().cl_alpha(1.5).0 / v.reference_area() * a.fins[0].k_supersonic(1.5).0;
+    let st = a.stability(1.5, re(1.5), 0.0);
     let fins = st.components.iter().find(|c| c.0 == "Fins").unwrap();
     assert!((fins.1 - expect).abs() / expect < 1e-9, "{} vs {expect}", fins.1);
 }
@@ -598,32 +823,39 @@ fn exact_plate_cn(mach: f64, alpha: f64) -> f64 {
     cp_windward - cp_from_ratio(p_ratio, mach)
 }
 
-/// A very high aspect ratio rectangular fin (AR 10): no sweep, taper or body interference enters `cna1`, so its supersonic
-/// slope per unit planform area must be the two-dimensional flat-plate slope. Returns `CN/alpha` per unit planform area.
-fn rectangular_fin_slope(mach: f64, alpha: f64) -> f64 {
+/// A very high aspect ratio rectangular fin (AR 20, `A beta` above 20 at Mach 1.5): its supersonic slope at zero angle of attack
+/// is the Ackeret two-dimensional `4/beta` less the tip loss `1/(2 A beta)` of linear theory, per unit planform area of the pair,
+/// and the growth with the angle of attack the third-order term of the flat plate. Returns `(cna1 at alpha, cna1 at 0)` with
+/// the body-fin interference `(1 + tau)^2` divided out, as `CL/alpha` per unit planform area.
+fn rectangular_fin_slopes(mach: f64, alpha: f64) -> (f64, f64) {
     let mut v = typical();
     let f = &mut v.fin_sets[0];
     (f.root_chord, f.tip_chord, f.sweep, f.span) = (0.05, 0.05, 0.0, 0.5);
     let area = f.fin_area();
     let a_ref = v.reference_area();
-    Aero::new(&v).fins[0].cna1(mach, alpha, a_ref) * a_ref / area
+    let aero = Aero::new(&v);
+    let k = aero.fins[0].k_supersonic(mach).0;
+    let per_area = |a: f64| aero.fins[0].cna1(mach, a, a_ref) * a_ref / area / k;
+    (per_area(alpha), per_area(0.0))
 }
 
-/// Supersonic fin lift against the exact shock-expansion flat plate. Tolerances are the size of the neglected fourth-order
-/// terms of the Busemann series (`K1`, `K3` only; the bow-shock `K*` term is not used), measured against the exact solution:
-/// <=1e-4 at 0.1 deg, 5e-4 at 2 deg, 0.5 % at 5 deg and 3.5 % at 10 deg (the worst case, Mach 1.5, is -2.95 %).
-/// The same plate with the previous `A (K1 + K2 a + K3 a^2)` expression is 45-50 % low everywhere.
+/// Supersonic fin lift at angle of attack against the exact shock-expansion flat plate: the ratio of the slope at `alpha` to
+/// the linear slope is `1 + (K3/K1) alpha^2` and must follow the exact plate's `CN(alpha)/alpha` over its two-dimensional value.
+/// Tolerances are the size of the neglected fourth-order terms of the Busemann series (`K1`, `K3` only; the bow-shock `K*` term
+/// is not used), measured against the exact solution: <=1e-4 at 0.1 deg, 5e-4 at 2 deg, 0.5 % at 5 deg and 3.5 % at 10 deg. The
+/// linear slope itself is Ackeret's `4/beta (1 - 1/(2 A beta))` of the rectangular wing (`wing_theory` tests).
 #[test]
 fn supersonic_fin_slope_matches_flat_plate_shock_expansion() {
-    for mach in [1.5, 2.0, 3.0, 4.9] {
+    for mach in [2.0, 3.0, 4.9] {
         let beta = (mach * mach - 1.0f64).sqrt();
-        // alpha -> 0: Ackeret's 4/beta, exactly.
-        assert!((rectangular_fin_slope(mach, 0.0) - 4.0 / beta).abs() < 1e-12 * 4.0 / beta, "Mach {mach}");
+        let (_, linear) = rectangular_fin_slopes(mach, 0.0);
+        let ackeret = 4.0 / beta * (1.0 - 1.0 / (2.0 * 20.0 * beta));
+        assert!((linear / ackeret - 1.0).abs() < 0.015, "Mach {mach}: linear slope {linear} vs Ackeret {ackeret}");
         for (deg, tol) in [(0.1, 1e-4), (2.0, 5e-4), (5.0, 5e-3), (10.0, 0.035)] {
             let alpha = deg * PI / 180.0;
-            let exact = exact_plate_cn(mach, alpha) / alpha;
-            let fin = rectangular_fin_slope(mach, alpha);
-            assert!((fin / exact - 1.0).abs() < tol, "Mach {mach}, {deg} deg: fin {fin} exact {exact}");
+            let exact = exact_plate_cn(mach, alpha) / alpha / (4.0 / beta);
+            let (at_alpha, at_zero) = rectangular_fin_slopes(mach, alpha);
+            assert!((at_alpha / at_zero / exact - 1.0).abs() < tol, "Mach {mach}, {deg} deg: fin {} exact {exact}", at_alpha / at_zero);
         }
     }
 }
@@ -648,31 +880,22 @@ fn supersonic_fin_k3_matches_exact_series() {
     }
 }
 
-/// The supersonic branch meets the transonic quartic with value and slope at Mach 1.5 also at angle of attack (the
-/// `a^2` term of the slope contributes to the end derivative).
+/// The supersonic branch meets the transonic quartic with value and slope at Mach 1.05, the Busemann angle-of-attack term starts
+/// at Mach 1.2 and reaches its full size smoothly at Mach 1.7, also at angle of attack.
 #[test]
-fn fin_cna_is_c1_at_mach_1_5_at_angle_of_attack() {
+fn fin_cna_is_c1_at_the_joins_at_angle_of_attack() {
     let v = typical();
     let a_ref = v.reference_area();
     let aero = Aero::new(&v);
     let fin = &aero.fins[0];
-    for alpha in [0.0, 5.0 * PI / 180.0, 15.0 * PI / 180.0] {
-        let h = 1e-5;
-        let left = (fin.cna1(1.5, alpha, a_ref) - fin.cna1(1.5 - h, alpha, a_ref)) / h;
-        let right = (fin.cna1(1.5 + h, alpha, a_ref) - fin.cna1(1.5, alpha, a_ref)) / h;
-        assert!((left - right).abs() < 2e-3 * left.abs().max(1.0), "alpha {alpha}: slope {left} vs {right}");
+    for m in [0.9, 1.05, 1.2, 1.7] {
+        for alpha in [0.0, 5.0 * PI / 180.0, 15.0 * PI / 180.0] {
+            let h = 1e-5;
+            let left = (fin.cna1(m, alpha, a_ref) - fin.cna1(m - h, alpha, a_ref)) / h;
+            let right = (fin.cna1(m + h, alpha, a_ref) - fin.cna1(m, alpha, a_ref)) / h;
+            assert!((left - right).abs() < 2e-3 * left.abs().max(1.0), "Mach {m} alpha {alpha}: slope {left} vs {right}");
+        }
     }
-}
-
-#[test]
-fn fin_cp_fraction_limits() {
-    assert_eq!(fin_cp_fraction(0.3, 1.5), 0.25);
-    // Supersonic CP at high AR*beta tends to mid-chord from ahead of it.
-    let hi = fin_cp_fraction(3.0, 4.0);
-    assert!(hi > 0.25 && hi < 0.5, "{hi}");
-    // Value and slope agree on both sides of Mach 2.
-    let (a, b) = (fin_cp_fraction(2.0 - 1e-6, 1.5), fin_cp_fraction(2.0 + 1e-6, 1.5));
-    assert!((a - b).abs() < 1e-5);
 }
 
 // ---- spherically blunted nose tips (own estimate: area-weighted modified-Newtonian cap) ----
@@ -758,7 +981,7 @@ fn a_vanishing_tip_radius_is_the_sharp_nose() {
             let (a, b) = (Aero::new(&sharp).drag(m, m * 340.0 / nu, false), Aero::new(&tiny).drag(m, m * 340.0 / nu, false));
             assert!((a.total - b.total).abs() < 1e-3 * a.total, "{shape:?} M{m}: {} vs {}", a.total, b.total);
         }
-        let (sc, tc) = (Aero::new(&sharp).stability(0.3, 0.0), Aero::new(&tiny).stability(0.3, 0.0));
+        let (sc, tc) = (Aero::new(&sharp).stability(0.3, re(0.3), 0.0), Aero::new(&tiny).stability(0.3, re(0.3), 0.0));
         assert!((sc.cp - tc.cp).abs() < 1e-3 * sc.cp, "{shape:?}");
     }
 }
@@ -775,7 +998,7 @@ fn the_blunted_profile_drives_the_wetted_area_and_the_nose_cp() {
     let friction = |x: &Aero| x.drag(0.3, 0.3 * 340.0 / 1.46e-5, false).friction;
     assert!(friction(&b) > friction(&a), "the blunted outline wets more area: {} vs {}", friction(&b), friction(&a));
     // CNa is still 2 (A_aft - A_fore)/A_ref
-    let (sa, sb) = (a.stability(0.3, 0.0), b.stability(0.3, 0.0));
+    let (sa, sb) = (a.stability(0.3, re(0.3), 0.0), b.stability(0.3, re(0.3), 0.0));
     assert!((sb.cn_alpha - 2.0).abs() < 1e-9);
     assert!(sb.cp < sa.cp, "more volume: the CP moves towards the tip ({} vs {})", sb.cp, sa.cp);
 }
@@ -845,4 +1068,27 @@ fn a_rail_button_in_the_turbulent_layer_sees_most_of_the_dynamic_pressure() {
     // a button taller than the layer sees the free stream above it
     let tall = button_drag(0.3, re_per_m, station, 4.0 * del, diameter, 1.0, a_ref) / (unshielded(0.3) * 4.0 * del / height);
     assert!((0.8..1.0).contains(&tall), "{tall}");
+}
+
+#[test]
+fn every_nose_table_is_finite_smooth_and_positive() {
+    let nu = 1.46e-5;
+    for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Parabolic, NoseShape::Elliptical] {
+        for f in [0.8, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0] {
+            let v = nose_only(shape, 0.03, f);
+            let a = Aero::new(&v);
+            let mut last: Option<f64> = None;
+            for i in 0..=1000 {
+                let m = 0.01 * f64::from(i);
+                let cd = a.drag(m.max(0.05), m.max(0.05) * 340.0 / nu, false).pressure;
+                assert!(cd.is_finite() && cd >= -1e-9, "{shape:?} f {f} Mach {m}: {cd}");
+                // a nose of fineness f can take up to a few tenths of Cd per unit Mach in the drag rise; no step of 0.01 Mach
+                // may be a jump
+                if let Some(l) = last {
+                    assert!((cd - l).abs() < 0.03 + 0.1 * cd, "{shape:?} f {f}: {l} -> {cd} at Mach {m}");
+                }
+                last = Some(cd);
+            }
+        }
+    }
 }

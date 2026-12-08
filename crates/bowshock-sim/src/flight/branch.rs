@@ -16,8 +16,8 @@
 //!   as a forward-facing step, a flat face with the **stagnation drag** `0.85 q_stag/q * pi r^2 / A_ref` (Niskanen 2009 eqs.
 //!   B.1-B.2; an **own estimate** for an open tube or coupler face, which leaks into the airframe, see `docs/aero-references.md`);
 //!   the aft end keeps its **base drag** (reduced by the exhaust while the motor burns). Skin friction uses the stage's own
-//!   length and wetted area. Normal force and CP are the Barrowman build-up of that geometry (body lift of the cylinders by the
-//!   Galejs term, the fins' lift); CFD drag tables are for the whole stack and are not used.
+//!   length and wetted area. Normal force and CP are the Barrowman build-up of that geometry (viscous crossflow body lift of the cylinders (Jorgensen),
+//!   the fins' lift); CFD drag tables are for the whole stack and are not used.
 //! * **Attitude and stability.** With the rigid-body model the same equations of motion fly the stage as the rest of the rocket
 //!   (axial drag with its angle-of-attack multiplier, normal force at the CP about the stage's own CG, damping from the fins,
 //!   the body's crossflow drag on the turning body and the jet): a stage that is stable alone weathercocks into the relative
