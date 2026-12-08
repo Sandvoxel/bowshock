@@ -58,64 +58,122 @@
 <a href=#58 id=58 data-nosnippet>58</a>    slope_integral * tau * tau / beta
 <a href=#59 id=59 data-nosnippet>59</a>}
 <a href=#60 id=60 data-nosnippet>60</a>
-<a href=#61 id=61 data-nosnippet>61</a><span class="attr">#[cfg(test)]
-<a href=#62 id=62 data-nosnippet>62</a></span><span class="kw">mod </span>tests {
-<a href=#63 id=63 data-nosnippet>63</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#64 id=64 data-nosnippet>64</a>
-<a href=#65 id=65 data-nosnippet>65</a>    <span class="doccomment">/// Midpoint-rule integral of the squared slope of the half-thickness `zeta` (peak 1), by a central difference.
-<a href=#66 id=66 data-nosnippet>66</a>    </span><span class="kw">fn </span>numeric_slope_integral(zeta: <span class="kw">impl </span>Fn(f64) -&gt; f64) -&gt; f64 {
-<a href=#67 id=67 data-nosnippet>67</a>        <span class="kw">let </span>n = <span class="number">200_000</span>;
-<a href=#68 id=68 data-nosnippet>68</a>        <span class="kw">let </span>h = <span class="number">1.0 </span>/ n <span class="kw">as </span>f64;
-<a href=#69 id=69 data-nosnippet>69</a>        (<span class="number">0</span>..n)
-<a href=#70 id=70 data-nosnippet>70</a>            .map(|i| {
-<a href=#71 id=71 data-nosnippet>71</a>                <span class="kw">let </span>x = (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h;
-<a href=#72 id=72 data-nosnippet>72</a>                <span class="kw">let </span>d = (zeta(x + <span class="number">0.25 </span>* h) - zeta(x - <span class="number">0.25 </span>* h)) / (<span class="number">0.5 </span>* h);
-<a href=#73 id=73 data-nosnippet>73</a>                d * d * h
-<a href=#74 id=74 data-nosnippet>74</a>            })
-<a href=#75 id=75 data-nosnippet>75</a>            .sum()
-<a href=#76 id=76 data-nosnippet>76</a>    }
-<a href=#77 id=77 data-nosnippet>77</a>
-<a href=#78 id=78 data-nosnippet>78</a>    <span class="attr">#[test]
-<a href=#79 id=79 data-nosnippet>79</a>    </span><span class="kw">fn </span>closed_forms_match_numerical_integration_at_mach_two() {
-<a href=#80 id=80 data-nosnippet>80</a>        <span class="kw">let </span>(tau, mach) = (<span class="number">0.05</span>, <span class="number">2.0</span>);
-<a href=#81 id=81 data-nosnippet>81</a>        <span class="kw">let </span>beta = (mach * mach - <span class="number">1.0f64</span>).sqrt();
-<a href=#82 id=82 data-nosnippet>82</a>        <span class="kw">let </span>hex = |f: f64| <span class="kw">move </span>|x: f64| (x / f).min(<span class="number">1.0</span>).min((<span class="number">1.0 </span>- x) / f);
-<a href=#83 id=83 data-nosnippet>83</a>        <span class="kw">let </span>cases: [(<span class="kw-2">&amp;</span>str, f64, Box&lt;<span class="kw">dyn </span>Fn(f64) -&gt; f64&gt;, f64); <span class="number">4</span>] = [
-<a href=#84 id=84 data-nosnippet>84</a>            (<span class="string">"double wedge"</span>, double_wedge_slope_integral(), Box::new(|x: f64| <span class="number">2.0 </span>* x.min(<span class="number">1.0 </span>- x)), <span class="number">4.0 </span>* tau * tau / beta),
-<a href=#85 id=85 data-nosnippet>85</a>            (<span class="string">"hexagonal 0.25"</span>, hexagonal_slope_integral(<span class="number">0.25</span>), Box::new(hex(<span class="number">0.25</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.25 </span>* beta)),
-<a href=#86 id=86 data-nosnippet>86</a>            (<span class="string">"hexagonal 0.1"</span>, hexagonal_slope_integral(<span class="number">0.1</span>), Box::new(hex(<span class="number">0.1</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.1 </span>* beta)),
-<a href=#87 id=87 data-nosnippet>87</a>            (<span class="string">"biconvex"</span>, biconvex_slope_integral(), Box::new(|x: f64| <span class="number">4.0 </span>* x * (<span class="number">1.0 </span>- x)), <span class="number">16.0 </span>/ <span class="number">3.0 </span>* tau * tau / beta),
-<a href=#88 id=88 data-nosnippet>88</a>        ];
-<a href=#89 id=89 data-nosnippet>89</a>        <span class="kw">for </span>(name, s, zeta, closed) <span class="kw">in </span>cases {
-<a href=#90 id=90 data-nosnippet>90</a>            <span class="kw">let </span>direct = <span class="number">2.0 </span>/ beta * <span class="number">2.0 </span>* (tau / <span class="number">2.0</span>).powi(<span class="number">2</span>) * numeric_slope_integral(zeta);
-<a href=#91 id=91 data-nosnippet>91</a>            <span class="kw">let </span>got = wave_drag_coefficient(s, tau, mach);
-<a href=#92 id=92 data-nosnippet>92</a>            <span class="macro">assert!</span>((got - closed).abs() &lt;= <span class="number">1e-12 </span>* closed, <span class="string">"{name}: {got} vs closed form {closed}"</span>);
-<a href=#93 id=93 data-nosnippet>93</a>            <span class="macro">assert!</span>((got - direct).abs() &lt;= <span class="number">1e-6 </span>* direct, <span class="string">"{name}: {got} vs numerical {direct}"</span>);
-<a href=#94 id=94 data-nosnippet>94</a>        }
-<a href=#95 id=95 data-nosnippet>95</a>    }
-<a href=#96 id=96 data-nosnippet>96</a>
-<a href=#97 id=97 data-nosnippet>97</a>    <span class="attr">#[test]
-<a href=#98 id=98 data-nosnippet>98</a>    </span><span class="kw">fn </span>round_nosed_factor_is_the_naca_four_digit_slope_integral_without_the_nose() {
-<a href=#99 id=99 data-nosnippet>99</a>        <span class="comment">// normalised half thickness of the NACA four-digit family (peak 1.0001 at 30 %): its squared slope integrated aft of xi = 0.0071
-<a href=#100 id=100 data-nosnippet>100</a>        </span><span class="kw">let </span>slope = |x: f64| <span class="number">10.0 </span>* (<span class="number">0.2969 </span>* <span class="number">0.5 </span>/ x.sqrt() - <span class="number">0.1260 </span>- <span class="number">2.0 </span>* <span class="number">0.3516 </span>* x + <span class="number">3.0 </span>* <span class="number">0.2843 </span>* x * x - <span class="number">4.0 </span>* <span class="number">0.1036 </span>* x.powi(<span class="number">3</span>)) / <span class="number">1.000_118_5</span>;
-<a href=#101 id=101 data-nosnippet>101</a>        <span class="kw">let </span>(x0, n) = (<span class="number">0.0071</span>, <span class="number">400_000</span>);
-<a href=#102 id=102 data-nosnippet>102</a>        <span class="kw">let </span>h = (<span class="number">1.0 </span>- x0) / n <span class="kw">as </span>f64;
-<a href=#103 id=103 data-nosnippet>103</a>        <span class="kw">let </span>s: f64 = (<span class="number">0</span>..n).map(|i| slope(x0 + (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h).powi(<span class="number">2</span>) * h).sum();
-<a href=#104 id=104 data-nosnippet>104</a>        <span class="macro">assert!</span>((s - round_nosed_slope_integral()).abs() &lt; <span class="number">0.02</span>, <span class="string">"{s}"</span>);
-<a href=#105 id=105 data-nosnippet>105</a>        <span class="macro">assert!</span>(round_nosed_slope_integral() &gt; biconvex_slope_integral());
-<a href=#106 id=106 data-nosnippet>106</a>    }
-<a href=#107 id=107 data-nosnippet>107</a>
-<a href=#108 id=108 data-nosnippet>108</a>    <span class="attr">#[test]
-<a href=#109 id=109 data-nosnippet>109</a>    </span><span class="kw">fn </span>hexagonal_at_half_chord_is_the_double_wedge() {
-<a href=#110 id=110 data-nosnippet>110</a>        <span class="macro">assert_eq!</span>(hexagonal_slope_integral(<span class="number">0.5</span>), double_wedge_slope_integral());
-<a href=#111 id=111 data-nosnippet>111</a>    }
-<a href=#112 id=112 data-nosnippet>112</a>
-<a href=#113 id=113 data-nosnippet>113</a>    <span class="attr">#[test]
-<a href=#114 id=114 data-nosnippet>114</a>    </span><span class="kw">fn </span>no_wave_drag_below_mach_one() {
-<a href=#115 id=115 data-nosnippet>115</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">0.0</span>, <span class="number">0.5</span>, <span class="number">0.99</span>] {
-<a href=#116 id=116 data-nosnippet>116</a>            <span class="macro">assert_eq!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, m), <span class="number">0.0</span>);
-<a href=#117 id=117 data-nosnippet>117</a>        }
-<a href=#118 id=118 data-nosnippet>118</a>        <span class="macro">assert!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, <span class="number">1.0</span>).is_finite());
-<a href=#119 id=119 data-nosnippet>119</a>    }
-<a href=#120 id=120 data-nosnippet>120</a>}
+<a href=#61 id=61 data-nosnippet>61</a><span class="doccomment">/// Mach number at which the fin wave drag reaches its plateau (the Ackeret value of Mach 1.15 and above, `beta` floored), measured on the Mach number normal to the sweep line:
+<a href=#62 id=62 data-nosnippet>62</a>/// NACA TN 3501 (Nelson &amp; McDevitt 1955, 22 rectangular symmetrical wings, Ames 16-ft bump) reaches its zero-lift drag plateau at Mach 1.05-1.10; the Arcas fin increment
+<a href=#63 id=63 data-nosnippet>63</a>/// (NASA TN D-4013, fig. 11) at about 1.0-1.05.
+<a href=#64 id=64 data-nosnippet>64</a></span><span class="kw">const </span>RAMP_END: f64 = <span class="number">1.05</span>;
+<a href=#65 id=65 data-nosnippet>65</a>
+<a href=#66 id=66 data-nosnippet>66</a><span class="doccomment">/// Normal Mach number at which the fin wave drag starts to rise, for a section of thickness ratio `tau`: Korn's drag-divergence relation `M_DD + t/c = kappa` has the thickness slope -1
+<a href=#67 id=67 data-nosnippet>67</a>/// (Mason, *Configuration Aerodynamics*, ch. 7, eq. 7-3; `kappa_A` 0.87 for NACA 6-series airfoils, 8-14 % thick), anchored here to the measured rise of the 4 % thick, aspect-ratio 2
+<a href=#68 id=68 data-nosnippet>68</a>/// wings of NACA TN 3501 fig. 15(a), which carry 14, 48, 81 and 100 % of their increment at Mach 0.90, 0.95, 1.00 and 1.05: a cubic smoothstep from 0.88 to 1.05 gives 4, 37, 79 and
+<a href=#69 id=69 data-nosnippet>69</a>/// 100 % (own fit of the onset: `0.92 - t/c`, kept within 0.80 to 0.95; thin fins are an extrapolation of the 8-14 % airfoil equation).
+<a href=#70 id=70 data-nosnippet>70</a></span><span class="kw">pub fn </span>transonic_ramp_start(tau: f64) -&gt; f64 {
+<a href=#71 id=71 data-nosnippet>71</a>    (<span class="number">0.92 </span>- tau).clamp(<span class="number">0.80</span>, <span class="number">0.95</span>)
+<a href=#72 id=72 data-nosnippet>72</a>}
+<a href=#73 id=73 data-nosnippet>73</a>
+<a href=#74 id=74 data-nosnippet>74</a><span class="doccomment">/// Fraction of the supersonic plateau of the wave drag that a fin section of thickness ratio `tau` and sweep `cos_sweep` (cosine of the sweep of its mid-chord line) carries at Mach `mach`:
+<a href=#75 id=75 data-nosnippet>75</a>/// 0 below [`transonic_ramp_start`], 1 from 1.05 (a cubic smoothstep between, zero slope at both ends), in terms of the Mach number normal to the sweep line `M cos(sweep)`: the drag
+<a href=#76 id=76 data-nosnippet>76</a>/// rise of a swept wing is delayed to `M_DD = kappa/cos(sweep) - (t/c)/cos^2(sweep)` (Mason eq. 7-4; the simple-sweep independence principle, Hoerner ch. III, which `bowshock-sim`'s fin
+<a href=#77 id=77 data-nosnippet>77</a>/// leading-edge drag already uses). The linear theory itself has no drag below Mach 1; the measured rise of an unswept fin starts at Mach 0.85-0.9 (NACA TN 3501, Arcas).
+<a href=#78 id=78 data-nosnippet>78</a></span><span class="kw">pub fn </span>transonic_ramp(tau: f64, mach: f64, cos_sweep: f64) -&gt; f64 {
+<a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">let </span>start = transonic_ramp_start(tau);
+<a href=#80 id=80 data-nosnippet>80</a>    <span class="kw">let </span>x = ((mach * cos_sweep.clamp(<span class="number">0.2</span>, <span class="number">1.0</span>) - start) / (RAMP_END - start)).clamp(<span class="number">0.0</span>, <span class="number">1.0</span>);
+<a href=#81 id=81 data-nosnippet>81</a>    x * x * (<span class="number">3.0 </span>- <span class="number">2.0 </span>* x)
+<a href=#82 id=82 data-nosnippet>82</a>}
+<a href=#83 id=83 data-nosnippet>83</a>
+<a href=#84 id=84 data-nosnippet>84</a><span class="doccomment">/// Wave drag coefficient of a fin section through the transonic range: the Ackeret value at Mach 1 and above ([`wave_drag_coefficient`], `beta` floored below Mach 1.15), taken at
+<a href=#85 id=85 data-nosnippet>85</a>/// Mach 1 below it, times [`transonic_ramp`] (instead of switching on at Mach 1). The amplitude is that of the unswept section, as before: the sweep only moves the rise.
+<a href=#86 id=86 data-nosnippet>86</a></span><span class="kw">pub fn </span>transonic_wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64, cos_sweep: f64) -&gt; f64 {
+<a href=#87 id=87 data-nosnippet>87</a>    transonic_ramp(tau, mach, cos_sweep) * wave_drag_coefficient(slope_integral, tau, mach.max(<span class="number">1.0</span>))
+<a href=#88 id=88 data-nosnippet>88</a>}
+<a href=#89 id=89 data-nosnippet>89</a>
+<a href=#90 id=90 data-nosnippet>90</a><span class="attr">#[cfg(test)]
+<a href=#91 id=91 data-nosnippet>91</a></span><span class="kw">mod </span>tests {
+<a href=#92 id=92 data-nosnippet>92</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#93 id=93 data-nosnippet>93</a>
+<a href=#94 id=94 data-nosnippet>94</a>    <span class="doccomment">/// Midpoint-rule integral of the squared slope of the half-thickness `zeta` (peak 1), by a central difference.
+<a href=#95 id=95 data-nosnippet>95</a>    </span><span class="kw">fn </span>numeric_slope_integral(zeta: <span class="kw">impl </span>Fn(f64) -&gt; f64) -&gt; f64 {
+<a href=#96 id=96 data-nosnippet>96</a>        <span class="kw">let </span>n = <span class="number">200_000</span>;
+<a href=#97 id=97 data-nosnippet>97</a>        <span class="kw">let </span>h = <span class="number">1.0 </span>/ n <span class="kw">as </span>f64;
+<a href=#98 id=98 data-nosnippet>98</a>        (<span class="number">0</span>..n)
+<a href=#99 id=99 data-nosnippet>99</a>            .map(|i| {
+<a href=#100 id=100 data-nosnippet>100</a>                <span class="kw">let </span>x = (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h;
+<a href=#101 id=101 data-nosnippet>101</a>                <span class="kw">let </span>d = (zeta(x + <span class="number">0.25 </span>* h) - zeta(x - <span class="number">0.25 </span>* h)) / (<span class="number">0.5 </span>* h);
+<a href=#102 id=102 data-nosnippet>102</a>                d * d * h
+<a href=#103 id=103 data-nosnippet>103</a>            })
+<a href=#104 id=104 data-nosnippet>104</a>            .sum()
+<a href=#105 id=105 data-nosnippet>105</a>    }
+<a href=#106 id=106 data-nosnippet>106</a>
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="attr">#[test]
+<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">fn </span>closed_forms_match_numerical_integration_at_mach_two() {
+<a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">let </span>(tau, mach) = (<span class="number">0.05</span>, <span class="number">2.0</span>);
+<a href=#110 id=110 data-nosnippet>110</a>        <span class="kw">let </span>beta = (mach * mach - <span class="number">1.0f64</span>).sqrt();
+<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw">let </span>hex = |f: f64| <span class="kw">move </span>|x: f64| (x / f).min(<span class="number">1.0</span>).min((<span class="number">1.0 </span>- x) / f);
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="kw">let </span>cases: [(<span class="kw-2">&amp;</span>str, f64, Box&lt;<span class="kw">dyn </span>Fn(f64) -&gt; f64&gt;, f64); <span class="number">4</span>] = [
+<a href=#113 id=113 data-nosnippet>113</a>            (<span class="string">"double wedge"</span>, double_wedge_slope_integral(), Box::new(|x: f64| <span class="number">2.0 </span>* x.min(<span class="number">1.0 </span>- x)), <span class="number">4.0 </span>* tau * tau / beta),
+<a href=#114 id=114 data-nosnippet>114</a>            (<span class="string">"hexagonal 0.25"</span>, hexagonal_slope_integral(<span class="number">0.25</span>), Box::new(hex(<span class="number">0.25</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.25 </span>* beta)),
+<a href=#115 id=115 data-nosnippet>115</a>            (<span class="string">"hexagonal 0.1"</span>, hexagonal_slope_integral(<span class="number">0.1</span>), Box::new(hex(<span class="number">0.1</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.1 </span>* beta)),
+<a href=#116 id=116 data-nosnippet>116</a>            (<span class="string">"biconvex"</span>, biconvex_slope_integral(), Box::new(|x: f64| <span class="number">4.0 </span>* x * (<span class="number">1.0 </span>- x)), <span class="number">16.0 </span>/ <span class="number">3.0 </span>* tau * tau / beta),
+<a href=#117 id=117 data-nosnippet>117</a>        ];
+<a href=#118 id=118 data-nosnippet>118</a>        <span class="kw">for </span>(name, s, zeta, closed) <span class="kw">in </span>cases {
+<a href=#119 id=119 data-nosnippet>119</a>            <span class="kw">let </span>direct = <span class="number">2.0 </span>/ beta * <span class="number">2.0 </span>* (tau / <span class="number">2.0</span>).powi(<span class="number">2</span>) * numeric_slope_integral(zeta);
+<a href=#120 id=120 data-nosnippet>120</a>            <span class="kw">let </span>got = wave_drag_coefficient(s, tau, mach);
+<a href=#121 id=121 data-nosnippet>121</a>            <span class="macro">assert!</span>((got - closed).abs() &lt;= <span class="number">1e-12 </span>* closed, <span class="string">"{name}: {got} vs closed form {closed}"</span>);
+<a href=#122 id=122 data-nosnippet>122</a>            <span class="macro">assert!</span>((got - direct).abs() &lt;= <span class="number">1e-6 </span>* direct, <span class="string">"{name}: {got} vs numerical {direct}"</span>);
+<a href=#123 id=123 data-nosnippet>123</a>        }
+<a href=#124 id=124 data-nosnippet>124</a>    }
+<a href=#125 id=125 data-nosnippet>125</a>
+<a href=#126 id=126 data-nosnippet>126</a>    <span class="attr">#[test]
+<a href=#127 id=127 data-nosnippet>127</a>    </span><span class="kw">fn </span>round_nosed_factor_is_the_naca_four_digit_slope_integral_without_the_nose() {
+<a href=#128 id=128 data-nosnippet>128</a>        <span class="comment">// normalised half thickness of the NACA four-digit family (peak 1.0001 at 30 %): its squared slope integrated aft of xi = 0.0071
+<a href=#129 id=129 data-nosnippet>129</a>        </span><span class="kw">let </span>slope = |x: f64| <span class="number">10.0 </span>* (<span class="number">0.2969 </span>* <span class="number">0.5 </span>/ x.sqrt() - <span class="number">0.1260 </span>- <span class="number">2.0 </span>* <span class="number">0.3516 </span>* x + <span class="number">3.0 </span>* <span class="number">0.2843 </span>* x * x - <span class="number">4.0 </span>* <span class="number">0.1036 </span>* x.powi(<span class="number">3</span>)) / <span class="number">1.000_118_5</span>;
+<a href=#130 id=130 data-nosnippet>130</a>        <span class="kw">let </span>(x0, n) = (<span class="number">0.0071</span>, <span class="number">400_000</span>);
+<a href=#131 id=131 data-nosnippet>131</a>        <span class="kw">let </span>h = (<span class="number">1.0 </span>- x0) / n <span class="kw">as </span>f64;
+<a href=#132 id=132 data-nosnippet>132</a>        <span class="kw">let </span>s: f64 = (<span class="number">0</span>..n).map(|i| slope(x0 + (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h).powi(<span class="number">2</span>) * h).sum();
+<a href=#133 id=133 data-nosnippet>133</a>        <span class="macro">assert!</span>((s - round_nosed_slope_integral()).abs() &lt; <span class="number">0.02</span>, <span class="string">"{s}"</span>);
+<a href=#134 id=134 data-nosnippet>134</a>        <span class="macro">assert!</span>(round_nosed_slope_integral() &gt; biconvex_slope_integral());
+<a href=#135 id=135 data-nosnippet>135</a>    }
+<a href=#136 id=136 data-nosnippet>136</a>
+<a href=#137 id=137 data-nosnippet>137</a>    <span class="attr">#[test]
+<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="kw">fn </span>hexagonal_at_half_chord_is_the_double_wedge() {
+<a href=#139 id=139 data-nosnippet>139</a>        <span class="macro">assert_eq!</span>(hexagonal_slope_integral(<span class="number">0.5</span>), double_wedge_slope_integral());
+<a href=#140 id=140 data-nosnippet>140</a>    }
+<a href=#141 id=141 data-nosnippet>141</a>
+<a href=#142 id=142 data-nosnippet>142</a>    <span class="attr">#[test]
+<a href=#143 id=143 data-nosnippet>143</a>    </span><span class="kw">fn </span>the_transonic_ramp_follows_the_measured_rise_of_the_four_percent_wings() {
+<a href=#144 id=144 data-nosnippet>144</a>        <span class="comment">// NACA TN 3501 fig. 15(a), aspect ratio 2, t/c 4 %: 14, 48, 81, 100 % of the increment at Mach 0.90, 0.95, 1.00, 1.05; the ramp of a 4 % section: 4, 37, 79, 100 %
+<a href=#145 id=145 data-nosnippet>145</a>        </span><span class="kw">let </span>tau = <span class="number">0.04</span>;
+<a href=#146 id=146 data-nosnippet>146</a>        <span class="macro">assert!</span>((transonic_ramp_start(tau) - <span class="number">0.88</span>).abs() &lt; <span class="number">1e-12</span>);
+<a href=#147 id=147 data-nosnippet>147</a>        <span class="kw">for </span>(m, want) <span class="kw">in </span>[(<span class="number">0.88</span>, <span class="number">0.0</span>), (<span class="number">0.90</span>, <span class="number">0.04</span>), (<span class="number">0.95</span>, <span class="number">0.37</span>), (<span class="number">1.0</span>, <span class="number">0.79</span>), (<span class="number">1.05</span>, <span class="number">1.0</span>), (<span class="number">1.3</span>, <span class="number">1.0</span>), (<span class="number">0.5</span>, <span class="number">0.0</span>)] {
+<a href=#148 id=148 data-nosnippet>148</a>            <span class="macro">assert!</span>((transonic_ramp(tau, m, <span class="number">1.0</span>) - want).abs() &lt; <span class="number">0.01</span>, <span class="string">"Mach {m}: {}"</span>, transonic_ramp(tau, m, <span class="number">1.0</span>));
+<a href=#149 id=149 data-nosnippet>149</a>        }
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="comment">// continuous and monotone, equal to the Ackeret plateau (beta floor) from Mach 1.05 and to the supersonic formula above Mach 1.15
+<a href=#151 id=151 data-nosnippet>151</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
+<a href=#152 id=152 data-nosnippet>152</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=<span class="number">70 </span>{
+<a href=#153 id=153 data-nosnippet>153</a>            <span class="kw">let </span>c = transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">0.8 </span>+ <span class="number">0.005 </span>* i <span class="kw">as </span>f64, <span class="number">1.0</span>);
+<a href=#154 id=154 data-nosnippet>154</a>            <span class="macro">assert!</span>(c &gt;= last - <span class="number">1e-15</span>, <span class="string">"monotone below Mach 1.15"</span>);
+<a href=#155 id=155 data-nosnippet>155</a>            last = c;
+<a href=#156 id=156 data-nosnippet>156</a>        }
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.05</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.0</span>));
+<a href=#158 id=158 data-nosnippet>158</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>));
+<a href=#159 id=159 data-nosnippet>159</a>        <span class="comment">// thicker sections start earlier (Korn's thickness slope), within the clamp
+<a href=#160 id=160 data-nosnippet>160</a>        </span><span class="macro">assert!</span>(transonic_ramp_start(<span class="number">0.06</span>) &lt; transonic_ramp_start(<span class="number">0.02</span>));
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.5</span>), <span class="number">0.80</span>);
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.0</span>), <span class="number">0.92</span>);
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="comment">// sweep delays the rise by 1/cos(sweep): a 45 degree fin is at 79 % of the plateau at Mach 1.0 / 0.707 and none at Mach 1.2 / 0.707 * 0.88 / 1.0
+<a href=#164 id=164 data-nosnippet>164</a>        </span><span class="kw">let </span>c = <span class="number">45f64</span>.to_radians().cos();
+<a href=#165 id=165 data-nosnippet>165</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.0 </span>/ c, c) - <span class="number">0.79</span>).abs() &lt; <span class="number">0.01</span>);
+<a href=#166 id=166 data-nosnippet>166</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">0.88 </span>/ c, c) &lt; <span class="number">1e-12</span>);
+<a href=#167 id=167 data-nosnippet>167</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.05 </span>/ c, c) - <span class="number">1.0</span>).abs() &lt; <span class="number">1e-12</span>);
+<a href=#168 id=168 data-nosnippet>168</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">1.2</span>, c) &lt; <span class="number">0.01</span>, <span class="string">"a 45 degree fin has no wave drag yet at Mach 1.2"</span>);
+<a href=#169 id=169 data-nosnippet>169</a>    }
+<a href=#170 id=170 data-nosnippet>170</a>
+<a href=#171 id=171 data-nosnippet>171</a>    <span class="attr">#[test]
+<a href=#172 id=172 data-nosnippet>172</a>    </span><span class="kw">fn </span>no_wave_drag_below_mach_one() {
+<a href=#173 id=173 data-nosnippet>173</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">0.0</span>, <span class="number">0.5</span>, <span class="number">0.99</span>] {
+<a href=#174 id=174 data-nosnippet>174</a>            <span class="macro">assert_eq!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, m), <span class="number">0.0</span>);
+<a href=#175 id=175 data-nosnippet>175</a>        }
+<a href=#176 id=176 data-nosnippet>176</a>        <span class="macro">assert!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, <span class="number">1.0</span>).is_finite());
+<a href=#177 id=177 data-nosnippet>177</a>    }
+<a href=#178 id=178 data-nosnippet>178</a>}
 </code></pre></div></section></main></body></html>
