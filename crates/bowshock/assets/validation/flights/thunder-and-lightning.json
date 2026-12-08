@@ -1,0 +1,60 @@
+{
+ "id": "thunder-and-lightning",
+ "name": "Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 15.25,
+  "diameter": 3.1,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 60.5,
+   "fore_diameter": 3.1,
+   "aft_diameter": 3.1
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 11.43,
+  "span": 4,
+  "sweep": 8.75,
+  "tip_chord": 0,
+  "thickness": 0.0625,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 2.07
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0,
+ "rail_guide": {
+  "diameter": 0.5,
+  "height": 0.5
+ },
+ "launch_weight_lb": 6.17,
+ "cg_in": 51.5,
+ "motor": {
+  "designation": "I284",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2750,
+  "temperature_f": 100,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 3577,
+  "data": "barometric altimeter (MissileWorks)"
+ },
+ "rasaero": {
+  "table_ft": 3989,
+  "file_ft": 3989.3,
+  "max_velocity_ft_s": 632.1,
+  "peak_mach_approx": 0.55
+ },
+ "confidence": "high",
+ "notes": "the catalogue's I284W (591 Ns, 2.16 s, 0.310 kg propellant) differs from RASAero II's I284W file (585 Ns, 1.80 s, 0.314 kg): 1.1 % more impulse with a longer tail",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Thunder&Lightning.CDX1)"
+}

@@ -1,0 +1,71 @@
+{
+ "id": "blister",
+ "name": "Blister (Ray Kinsel), 3 May 2008",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 13,
+  "diameter": 3,
+  "blunt_radius": 0.125
+ },
+ "body": [
+  {
+   "length": 68.5,
+   "fore_diameter": 3,
+   "aft_diameter": 3
+  },
+  {
+   "length": 0.75,
+   "fore_diameter": 3,
+   "aft_diameter": 3.125
+  },
+  {
+   "length": 12.375,
+   "fore_diameter": 3.125,
+   "aft_diameter": 3.125
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 12.25,
+  "span": 4.5,
+  "sweep": 7,
+  "tip_chord": 3,
+  "thickness": 0.2,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.125
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 1.3125,
+ "rail_guide": {
+  "diameter": 0.375,
+  "height": 0.5
+ },
+ "launch_weight_lb": 17.81,
+ "cg_in": 55.25,
+ "motor": {
+  "designation": "K1075",
+  "manufacturer": "Animal Motor Works",
+  "file": "motors/amw-k1075gg.eng"
+ },
+ "site": {
+  "altitude_ft": 2400,
+  "temperature_f": 80,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 8
+ },
+ "measured": {
+  "apogee_ft": 9026,
+  "data": "barometric altimeter"
+ },
+ "rasaero": {
+  "table_ft": 8347,
+  "file_ft": 8301.4,
+  "max_velocity_ft_s": 949.5,
+  "peak_mach_approx": 0.83
+ },
+ "confidence": "high",
+ "notes": "the fin root starts 12.375 in ahead of the base but the file's 13 in fin can has only 12.25 in of straight wall behind its 0.75 in shoulder cone, so the cone is moved 0.125 in forward (the can's straight wall is 12.375 in, the tube 68.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; motor: AMW K1075GG (GG-54-2550), ThrustCurve.org simfile of motor 5f4294d20002310000000165, copied to motors/ because the catalogue's other K1075 (the 2245K1075-P reload) would be picked first by designation; the curve is the same as RASAero II's K1075GG (same masses, 2389 Ns, 2.20 s)",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Blister.CDX1)"
+}

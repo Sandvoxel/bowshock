@@ -187,6 +187,7 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
         kind: BodyKind::Nose(match f.nose.shape.as_str() {
             "tangent-ogive" => SimNose::TangentOgive,
             "conical" => SimNose::Conical,
+            "von-karman" => SimNose::VonKarman,
             s => return Err(format!("nose shape {s}")),
         }),
         tip_radius: f.nose.blunt_radius * IN,

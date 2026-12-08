@@ -582,6 +582,7 @@ dependencies = [
  "bowshock-motors",
  "bowshock-reference",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

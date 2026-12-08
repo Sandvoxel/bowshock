@@ -1,0 +1,60 @@
+{
+ "id": "raven",
+ "name": "Raven (Dave Rose), LDRS 26, Jean Dry Lake",
+ "nose": {
+  "shape": "von-karman",
+  "length": 8.5,
+  "diameter": 1.75,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 65,
+   "fore_diameter": 1.75,
+   "aft_diameter": 1.75
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 7.5,
+  "span": 2.375,
+  "sweep": 6,
+  "tip_chord": 0,
+  "thickness": 0.125,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.870003
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0,
+ "rail_guide": {
+  "diameter": 0.375,
+  "height": 0.3438
+ },
+ "launch_weight_lb": 5.44,
+ "cg_in": 54.9,
+ "motor": {
+  "designation": "J570",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2750,
+  "temperature_f": 100,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 0
+ },
+ "measured": {
+  "apogee_ft": 8815,
+  "data": "barometric altimeter"
+ },
+ "rasaero": {
+  "table_ft": 9288,
+  "file_ft": 9332.0,
+  "max_velocity_ft_s": 1243.4,
+  "peak_mach_approx": 1.07
+ },
+ "confidence": "high",
+ "notes": "peak Mach about 1.07 (RASAero II's own sim at the site temperature; not measured) puts it at the transonic end of the single-stage set; the catalogue's J570W is the same curve as RASAero II's (1011 Ns, 2.05 s; the TRA-listed impulse of 973 Ns is not the file's)",
+ "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Raven.CDX1)"
+}
