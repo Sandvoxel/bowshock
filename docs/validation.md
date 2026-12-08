@@ -84,7 +84,7 @@ Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up
    restores it is held out.
 6. Flights are their own category (see "Flight validation"): the fixtures the build-up was developed against are training, every other fixture is holdout.
 
-**Reconciliation with the literature plan** (`/tmp/aero-research/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
+**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
 free-flight body family, the Aerobee 150A drag summary and 30 % of the configurations of NACA Report 1307 as a *sealed* hold-out, evaluated once per model version. None
 of those three has been digitised into the registry yet, so none is in it; when they are, they follow this rule (RM A53D02 and the Report 1307 configurations are category A or B by
 their data, Aerobee 150A is category A) and, in addition, get the flag `sealed = true` in `geometry.toml`, which the plan needs and this scorecard does not: **the holdout of this
@@ -489,17 +489,17 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | CD0 | 1.3-2.5 | 0.167 | loco | 53 / 100 (n 18) | 99 / 100 (n 110) |
 | CD0 | 2.5-4 | 0.120 | prior | - | 99 / 100 (n 56) |
 | CD0 | > 4 | 0.200 | prior | - | - |
-| CNa | M < 0.6 | 0.080 | prior | 76 / 88 (n 14) | 74 / 99 (n 36) |
-| CNa | 0.6-0.9 | 0.128 | loco | 85 / 89 (n 66) | 94 / 100 (n 28) |
-| CNa | 0.9-1.3 | 0.104 | loco | 80 / 86 (n 57) | 97 / 100 (n 36) |
-| CNa | 1.3-2.5 | 0.045 | loco | 84 / 98 (n 35) | 64 / 98 (n 62) |
-| CNa | 2.5-4 | 0.050 | loco | 90 / 98 (n 18) | 57 / 94 (n 91) |
+| CNa | M < 0.6 | 0.080 | prior | 79 / 88 (n 14) | 95 / 99 (n 36) |
+| CNa | 0.6-0.9 | 0.117 | loco | 84 / 90 (n 66) | 94 / 98 (n 28) |
+| CNa | 0.9-1.3 | 0.083 | loco | 73 / 85 (n 57) | 94 / 99 (n 36) |
+| CNa | 1.3-2.5 | 0.045 | loco | 82 / 99 (n 35) | 56 / 85 (n 62) |
+| CNa | 2.5-4 | 0.050 | loco | 94 / 100 (n 18) | 62 / 96 (n 91) |
 | CNa | > 4 | 0.150 | prior | 100 / 100 (n 5) | - |
-| Xcp (cal) | M < 0.6 | 0.602 | loco | 93 / 93 (n 18) | 68 / 70 (n 47) |
-| Xcp (cal) | 0.6-0.9 | 0.568 | loco | 90 / 94 (n 70) | 63 / 90 (n 28) |
-| Xcp (cal) | 0.9-1.3 | 0.839 | loco | 85 / 94 (n 61) | 90 / 91 (n 36) |
-| Xcp (cal) | 1.3-2.5 | 0.451 | loco | 83 / 92 (n 44) | 81 / 97 (n 62) |
-| Xcp (cal) | 2.5-4 | 0.682 | loco | 50 / 75 (n 14) | 87 / 97 (n 95) |
+| Xcp (cal) | M < 0.6 | 0.586 | loco | 93 / 93 (n 18) | 68 / 90 (n 47) |
+| Xcp (cal) | 0.6-0.9 | 0.554 | loco | 90 / 94 (n 70) | 63 / 99 (n 28) |
+| Xcp (cal) | 0.9-1.3 | 0.827 | loco | 85 / 88 (n 61) | 90 / 96 (n 36) |
+| Xcp (cal) | 1.3-2.5 | 0.463 | loco | 83 / 92 (n 44) | 82 / 98 (n 62) |
+| Xcp (cal) | 2.5-4 | 0.679 | loco | 50 / 75 (n 14) | 89 / 98 (n 95) |
 | Xcp (cal) | > 4 | 0.600 | prior | - | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee.
