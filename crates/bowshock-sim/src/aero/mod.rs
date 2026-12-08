@@ -194,6 +194,19 @@ enum Pressure {
         area: f64,
         scale: f64,
     },
+    /// A converging frustum of at most 15 degrees: Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2, Niskanen's rule (`fallback`, a [`Pressure::Base`]
+    /// without its Mach dependence) below Mach 0.8, a smootherstep between (see [`drag::boat_tail_cd`]).
+    BoatTail {
+        /// Fore cross-section area (the maximum section of the afterbody), m^2.
+        area_max: f64,
+        /// Aft radius over fore radius.
+        radius_ratio: f64,
+        /// Afterbody slope, degrees.
+        slope_deg: f64,
+        /// Niskanen's annulus area and scale.
+        annulus: f64,
+        scale: f64,
+    },
     /// `table(M) * area / A_ref`.
     Table {
         table: Table,
