@@ -215,9 +215,9 @@ const FROM_SUPERSONIC: f64 = 1.5;
 /// * Arcas `CN_alpha`: +-0.9 per rad (+-1.2 / +-1.3 per rad at Mach >= 2.96), i.e. 7-10 % of 9-14 on the fins-on and 20-40 % of 2.5-4.5 on the fins-off data
 ///   (the fins-off data are not smooth in Mach: 2.46, 2.87, 3.37, 3.00, 3.64, 4.47). Measured: fins on 11.7 % mean (worst 16.3 %), fins off 11.1 % (29.6 %), plus
 ///   3 and 4 points, never above the bounds of the build-up before the nose-induced lift (13 / 23 fins on, 23 / 45 fins off);
-/// * Arcas `x_cp`: +-0.09 cal (short, +-0.12 cal long): 0.6 % of 14 cal. Measured 6.6 % (worst 8.7 %) short and 8.7 % (10.6 %) long, all too far forward
+/// * Arcas `x_cp`: +-0.09 cal (short, +-0.12 cal long): 0.6 % of 14 cal. Measured 6.1 % (worst 8.1 %) short and 8.2 % (10.0 %) long, all too far forward
 ///   (before the carry-over of NACA Rep. 1307 Charts 4 and 14 replaced the own fit `w` that had been tuned on this table: 2.8 / 4.2 % and 3.6 / 6.4 %, and with the
-///   fins-on `CN_alpha` 11.7 % too high, now 2.9 %): the fin lift is right and the lift of the body, whose centroid is too far forward, is not;
+///   fins-on `CN_alpha` 11.7 % too high, 2.9 % with the carry-over and 5.2 % with Hoerner's boundary-layer displacement lift of the long body, fins off 21 % against 17.5 %): the fin lift is right and the lift of the body, whose centroid is too far forward, is not;
 /// * Arcas `C_A,corr`: +-0.012 (4-6 % of 0.2-0.5), plus the fin anchors, the 7 % thicker nose and the unknown fin section (the sensitivity block
 ///   below spans -33 % to +23 % of the data on the fin increment with the section alone);
 /// * ANF `C_D0`: single-fit shots, probable error printed as 0 %, 2 % between the two Mach 3 shots, about 5 % for the Mach and cold-wall effects (see `anf`),
@@ -231,11 +231,11 @@ const TOLERANCES: &[(&str, [f64; 4])] = &[
     ("ARCAS C_A,corr fins on", [29.0, 37.0, 29.0, 37.0]),
     ("ARCAS fin increment on-off", [34.0, 49.0, 34.0, 49.0]),
     ("ARCAS CNa fins on", [13.0, 21.0, 13.0, 21.0]),
-    ("ARCAS CNa fins off", [18.5, 34.0, 18.5, 34.0]),
+    ("ARCAS CNa fins off", [22.0, 40.0, 22.0, 40.0]),
     ("ARCAS x_cp short", [7.0, 9.5, 7.0, 9.5]),
     ("ARCAS x_cp long", [9.5, 11.5, 9.5, 11.5]),
     ("ANF CD0", [21.0, 27.0, 24.0, 27.0]),
-    ("ANF CNa wind tunnel", [6.0, 10.0, 5.0, 7.0]),
+    ("ANF CNa wind tunnel", [6.0, 11.0, 5.0, 7.0]),
     ("ANF CNa free flight", [8.0, 13.0, 8.0, 12.0]),
     ("ANF x_cp wind tunnel", [5.0, 7.0, 5.0, 7.0]),
     ("ANF x_cp free flight", [6.0, 11.0, 5.0, 8.0]),

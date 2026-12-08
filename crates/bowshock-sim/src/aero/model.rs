@@ -24,6 +24,29 @@ pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f
     (over / length).clamp(0.0, 1.0)
 }
 
+/// Hoerner's boundary-layer displacement lift of a body of revolution with a cylindrical afterbody: "in an ogive plus cylinder combination the afterbody is
+/// theoretically not expected to produce any lift ... There is consistent evidence, however, to the effect that such bodies have linear lift derivatives larger
+/// than indicated by [slender-body theory]. An explanation may be found in the growth of the boundary layer (displacement) ... The effect seems to be in the
+/// order of `(0.0001 to 0.0002) l/d` [per degree, on the square of the body diameter]" (S. F. Hoerner and H. V. Borst, *Fluid-Dynamic Lift*, 1975, ch. XIX
+/// eq. 8); the middle of the range, 0.00015, is taken. The growth of the displacement thickness is uniform along the body, so the lift is spread over the
+/// constant-radius segments in proportion to their planform and acts at their middles. Hoerner's evidence is low-speed; it is applied at every Mach number
+/// (**own extension**: the displacement thickness of a turbulent boundary layer grows with Mach number, and the closed-form carry-over of the nose theory is
+/// inviscid, so nothing is counted twice). Returns the share and the station of each body segment and the total
+/// slope per radian on the reference area.
+fn displacement_lift(v: &Vehicle, max_r: f64) -> (Vec<(f64, f64)>, f64) {
+    const PER_DEGREE_PER_FINENESS: f64 = 0.00015;
+    let flat = |s: &crate::vehicle::BodySegment| s.fore_radius > 0.0 && (s.fore_radius - s.aft_radius).abs() <= 1e-6 * s.fore_radius;
+    let plan: f64 = v.body.iter().filter(|s| flat(s)).map(|s| s.length * s.aft_radius).sum();
+    if plan <= 0.0 || max_r <= 0.0 {
+        return (vec![(0.0, 0.0); v.body.len()], 0.0);
+    }
+    let (first, last) = v.body.iter().fold((f64::INFINITY, 0.0f64), |(a, b), s| (a.min(s.station), b.max(s.station + s.length)));
+    let fineness = (last - first) / (2.0 * max_r);
+    let a_ref = v.reference_area().max(1e-12);
+    let slope = PER_DEGREE_PER_FINENESS * fineness * (180.0 / PI) * (PI * max_r * max_r) / a_ref;
+    (v.body.iter().map(|s| if flat(s) { (s.length * s.aft_radius / plan, s.station + 0.5 * s.length) } else { (0.0, 0.0) }).collect(), slope)
+}
+
 /// Length of the constant-radius body behind the station `end` (the root trailing edge), up to the first segment that is not one.
 pub(super) fn afterbody_length(body: &[crate::vehicle::BodySegment], end: f64) -> f64 {
     let mut reach = end;
@@ -145,7 +168,10 @@ impl Aero {
             .chain(fins.iter().map(|f| limit(f.roughness, f.mac)))
             .chain(tube_fins.iter().map(|t| limit(t.roughness(), length)))
             .collect();
+        let (displacement, displacement_slope) = displacement_lift(v, max_r);
         Self {
+            displacement,
+            displacement_slope,
             d_ref: v.reference_diameter,
             a_ref,
             length,
@@ -243,6 +269,12 @@ impl Aero {
                 let extra = crossflow_cd * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();
                 cna += extra;
                 moment += extra * b.plan_cp;
+            }
+            let (share, at) = self.displacement[i];
+            if share > 0.0 {
+                let extra = share * self.displacement_slope * sinc;
+                cna += extra;
+                moment += extra * at;
             }
             if let Some(c) = &b.carry {
                 let (extra, arm) = c.lift(mach);
@@ -570,5 +602,49 @@ impl Aero {
     /// component along the rocket axis.
     pub fn drag_at_alpha(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> DragBreakdown {
         self.drag(mach, re_per_m, exhaust).scaled(axial_drag_multiplier(alpha))
+    }
+}
+
+#[cfg(test)]
+mod body_lift_tests {
+    use super::*;
+
+    #[test]
+    fn the_displacement_lift_is_hoerners_on_the_constant_radius_segments() {
+        use crate::vehicle::{BodyKind, BodySegment, NoseShape};
+        let seg = |station: f64, length: f64, fore: f64, aft: f64, kind| BodySegment {
+            station,
+            length,
+            fore_radius: fore,
+            aft_radius: aft,
+            kind,
+            tip_radius: 0.0,
+            roughness: 0.0,
+        };
+        let r = 0.02;
+        let v = Vehicle {
+            reference_diameter: 2.0 * r,
+            body: vec![
+                seg(0.0, 0.1, 0.0, r, BodyKind::Nose(NoseShape::TangentOgive)),
+                seg(0.1, 0.3, r, r, BodyKind::Tube),
+                seg(0.4, 0.1, r, r, BodyKind::Tube),
+                seg(0.5, 0.1, r, 0.01, BodyKind::Transition),
+            ],
+            tube_fins: vec![],
+            fin_sets: vec![],
+            protuberances: vec![],
+            stages: vec![],
+            labels: Default::default(),
+        };
+        let (parts, slope) = displacement_lift(&v, r);
+        // fineness 0.6/0.04 = 15: 0.00015 x 15 per degree on the area of the diameter (the reference area here), 57.3 degrees per radian
+        assert!((slope - 0.00015 * 15.0 * (180.0 / PI)).abs() < 1e-12, "{slope}");
+        // spread over the two tubes by their length, none on the nose or the boattail, at their middles
+        assert_eq!((parts[0].0, parts[3].0), (0.0, 0.0));
+        assert!((parts[1].0 - 0.75).abs() < 1e-12 && (parts[2].0 - 0.25).abs() < 1e-12);
+        assert!((parts[1].1 - 0.25).abs() < 1e-12 && (parts[2].1 - 0.45).abs() < 1e-12);
+        // a body without a cylinder has none
+        let cone = Vehicle { body: vec![seg(0.0, 0.1, 0.0, r, BodyKind::Nose(NoseShape::Conical))], ..v };
+        assert_eq!(displacement_lift(&cone, r).1, 0.0);
     }
 }

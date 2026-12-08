@@ -51,6 +51,8 @@ These are recorded as physics gaps. No factor was added for any of them.
 
 **Refit of 2026-12-08 (step 9 of `docs/aero-changelog.md`, the Stoney boat-tail term).** The physics changed after the first fit, so the stored `tau` was refitted with `BOWSHOCK_NEW_CALIBRATION_VERSION=1` (training only), the holdout evaluated again with the same override (knowingly: the holdout is no longer sealed for this model family) and `level3.json` regenerated. No factor survived again (same verdicts, ELPD -81.6 / -90.2 / -223.3); holdout headlines are the physics-only ones (CD 7.230, CNa 2.732, Xcp 6.775). The residual structure is nearly unchanged: body fineness r +0.76, fin sweep -0.54; the largest drag residuals are the store (-0.37), Arcas short / long fins on (+0.31 / +0.27) and DSTG (-0.28) (the first two sets of low-Reynolds tunnel models are partly laminar, the Arcas fins' transonic rise is larger than the linear-theory plateau). The numbers quoted above this note are those of the first fit.
 
+**Refit after the boundary-layer displacement lift (2026-12-08, `docs/aero-changelog.md`, Hoerner & Borst ch. XIX).** The lift and CP changed, so `tau` was refitted once more with `BOWSHOCK_NEW_CALIBRATION_VERSION=1` and the holdout evaluated a third time (knowingly; same caveat as above). No factor survived (drag ELPD -81.6 / -90.2 / -223.3 as before; body and fin CNa +834.8 / +517.5 and body and fin CP +3269 / +439.6, each about 1 se, all with 100 % of the posterior at a bound). Holdout headlines equal the physics-only ones (CD 7.230, CNa 2.581, Xcp 6.089). Residual structure: drag against body fineness r +0.76 (unchanged); the CP against body fineness r +0.60 (now flagged), still led by Blue Scout (+1.49 cal mean), Arcas long / short fins on (+0.54 / +0.47) and the Jenke Basic Finner (+0.47); CNa has no flagged feature (largest: Mach -0.52). The `tau` and coverage tables below are those of this fit.
+
 ## Method
 
 Code: `crates/bowshock-sim/tests/scorecard/calibrate.rs`; run with `cargo run --release -p bowshock-sim --example scorecard -- --calibrate` (training only, writes
@@ -103,9 +105,9 @@ divided out so that `tau` is the scale at distance 0.
 
 | quantity | M < 0.6 | 0.6-0.9 | 0.9-1.3 | 1.3-2.5 | 2.5-4 | > 4 | configurations per band (training) | `rho` |
 |---|---|---|---|---|---|---|---|---|
-| CD0 (log) | 0.180 | 0.157 | 0.285 | 0.197 | 0.120 (prior) | 0.200 (prior) | 4 / 11 / 11 / 5 / 1 / 0 | 0.10 |
-| CNa (log) | 0.080 (prior) | 0.128 | 0.104 | 0.045 | 0.050 | 0.150 (prior) | 3 / 6 / 7 / 8 / 6 / 0 | 0.17 |
-| Xcp (cal) | 0.602 | 0.568 | 0.839 | 0.451 | 0.682 | 0.600 (prior) | 4 / 7 / 7 / 8 / 4 / 0 | 0.23 |
+| CD0 (log) | 0.180 | 0.155 | 0.266 | 0.167 | 0.120 (prior) | 0.200 (prior) | 4 / 11 / 11 / 5 / 1 / 0 | 0.10 |
+| CNa (log) | 0.080 (prior) | 0.117 | 0.083 | 0.045 | 0.050 | 0.150 (prior) | 3 / 6 / 7 / 8 / 6 / 0 | 0.16 |
+| Xcp (cal) | 0.586 | 0.554 | 0.827 | 0.463 | 0.679 | 0.600 (prior) | 4 / 7 / 7 / 8 / 4 / 0 | 0.23 |
 | literature prior, CD0 / CNa / Xcp | 0.10 / 0.08 / 0.25 | 0.10 / 0.08 / 0.25 | 0.25 / 0.15 / 0.50 | 0.12 / 0.10 / 0.35 | 0.12 / 0.10 / 0.35 | 0.20 / 0.15 / 0.60 | | |
 
 The estimates are 1.3 to 2.4 times the literature value for the CP in every band and 1.1 to 1.8 times for drag; for the normal-force slope they are 0.45 to 1.6 times (smaller supersonically,
@@ -114,18 +116,18 @@ and the CP, and the shipped `tau` replaces them wherever data exist.
 
 **Coverage** (fraction of points inside the central 68 % / 90 % interval, configurations weighted equally; interval = `sqrt(sigma^2 + parameter variance + (tau infl)^2)`):
 
-| quantity | training LOCO 68 / 90 % | holdout (evaluated once) 68 / 90 % | holdout configurations / points |
+| quantity | training LOCO 68 / 90 % | holdout (latest evaluation) 68 / 90 % | holdout configurations / points |
 |---|---|---|---|
-| CD0 | 66 / 92 | 94 / 98 | 6 / 377 |
-| CNa | 83 / 91 | 72 / 97 | 7 / 255 |
-| Xcp | 88 / 93 | 87 / 95 | 7 / 270 |
+| CD0 | 68 / 90 | 92 / 98 | 6 / 377 |
+| CNa | 82 / 92 | 73 / 93 | 7 / 255 |
+| Xcp | 88 / 92 | 88 / 98 | 7 / 270 |
 
 Per band: `docs/validation.md` ("Calibration and model-form uncertainty") and `evidence` in the JSON. Reading: the 90 % intervals hold on the holdout for every quantity and the
-68 % ones are conservative for drag and the CP (over-covered: the holdout's drag error, rms 0.175 in log, is smaller than the training LOCO's 0.269, because the training set
-holds the awkward transonic wind-tunnel models); the CNa 68 % is 72 % overall but 57 to 64 % in the two supersonic bands (the supersonic `tau` of 0.045 to 0.05 is the smallest of
+68 % ones are conservative for drag and the CP (over-covered: the holdout's drag error, rms 0.171 in log, is smaller than the training LOCO's 0.257, because the training set
+holds the awkward transonic wind-tunnel models); the CNa 68 % is 73 % overall but lower in the two supersonic bands (the supersonic `tau` of 0.045 to 0.05 is the smallest of
 the table and the holdout's supersonic slope error is larger). The coverage did not miss on the holdout, so no inflation was applied after it; the **Jackknife+-style inflation**
 (`jackknife_factor`: the smallest multiplier of `tau` that brings the training LOCO coverage of the 90 % interval to 0.90, Barber, Candes, Ramdas and Tibshirani 2021) is stored per
-quantity and is **1.00** for all three because the training LOCO coverage was already at or above 0.90 (0.92, 0.91, 0.93). The holdout was not used to tune anything.
+quantity and is **1.00** for all three because the training LOCO coverage was already at or above 0.90 (0.90, 0.92, 0.92). The holdout was not used to tune anything.
 
 **Extrapolation inflation** (Roy and Oberkampf 2011): the standardised distance `d` of the vehicle at a Mach number to the nearest training row in the feature space (log body fineness, nose
 fineness, fin aspect ratio times `beta = max(|M^2 - 1|^0.5, 0.25)`, fin span over the reference diameter, fin leading-edge sweep, aft radius over the largest radius, log Reynolds number on the
@@ -163,11 +165,11 @@ sigmas) are in every row; wind, rail, canopy and deployment draws do not change 
 | dispersion | all 22 flights, inside 68 % / 90 % | training 6 | holdout 16 |
 |---|---|---|---|
 | thrust + mass only | 0.36 / 0.59 | 0.67 / 0.67 | 0.25 / 0.56 |
-| + scalar drag `cd_scale` 5 % (the app's default) | 0.50 / 0.59 | 0.67 / 0.67 | 0.44 / 0.56 |
+| + scalar drag `cd_scale` 5 % (the app's default) | 0.45 / 0.59 | 0.67 / 0.67 | 0.38 / 0.56 |
 | + aerodynamic model form (`aero_model_form = 1`, replaces the scalar) | **0.82 / 0.95** | 1.00 / 1.00 | **0.75 / 0.94** |
 
 With 22 flights the binomial standard error of a coverage is 0.08 to 0.10, so 0.82 and 0.95 are consistent with nominal 68 % and 90 % (over-covering a little at 68 %, as at level 1), and
-the app's present intervals (0.36 / 0.59, 0.50 / 0.59) are clearly too narrow: the scalar 5 % drag dispersion captures a few more flights than none, the model-form draw most of them.
+the app's present intervals (0.36 / 0.59, 0.45 / 0.59) are clearly too narrow: the scalar 5 % drag dispersion captures a few more flights than none, the model-form draw most of them.
 The one flight outside the model-form 90 % interval is `und-2024-fullscale` (measured 4370 ft against 5515 ft nominal, 26 % high: more than a drag effect; it is the worst flight of the
 scorecard); with thrust and mass alone nine flights are outside it (`blister`, `ion-drive`, `torrent`, `raven`, `thunder-and-lightning`, `hyperion-ii`, `itzamna-lonestar-2026`,
 `und-2023-04-02` and that one). The model overpredicts the holdout apogee on average (+3.9 %): the interval is symmetric in log drag, so a bias of that sign takes flights to the low edge. The interval does not contain measurement
