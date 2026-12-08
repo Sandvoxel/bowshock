@@ -398,6 +398,10 @@ const LUG_ROUGHNESS: f64 = 60e-6;
 /// Aerodynamic model of one vehicle configuration.
 #[derive(Clone, Debug)]
 pub struct Aero {
+    /// Boundary-layer displacement lift of the constant-radius body: `(share of the lift, station of its centre)` of each body segment and the lift
+    /// itself (`CN_alpha` per radian, [`DISPLACEMENT_LIFT`]); see [`Aero::displacement_lift`].
+    displacement: Vec<(f64, f64)>,
+    displacement_slope: f64,
     d_ref: f64,
     a_ref: f64,
     length: f64,

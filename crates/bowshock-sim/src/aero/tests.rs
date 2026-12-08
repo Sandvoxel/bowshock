@@ -628,14 +628,16 @@ fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
     // inside the plateau.
     let a = 10f64.to_radians();
     let st = aero.stability(0.1, 7e6, a);
-    let hand = 1.2 * 0.7155 * plan_ratio * a.sin().powi(2) / a;
+    // plus Hoerner's boundary-layer displacement lift of a body of this fineness: 0.00015 (l/d) per degree on the area of its diameter
+    let displacement = 0.00015 * (l / (2.0 * r)) * (180.0 / PI) * (a.sin() / a);
+    let hand = 1.2 * 0.7155 * plan_ratio * a.sin().powi(2) / a + displacement;
     assert!((st.cn_alpha - hand).abs() < 0.06 * hand, "{} vs {hand}", st.cn_alpha);
     assert!((st.cp - 0.5 * l).abs() < 1e-9, "the planform centroid of a tube is its mid-point: {}", st.cp);
     // The same body and angle at Mach 3: M_n 0.52 is above the compressible recovery (0.5), so Cd_n is the Mach-only curve of figure 1 (1.38 at M_n 0.5)
     // whatever the Reynolds number.
     let fast = aero.stability(3.0, 3e7, a).cn_alpha;
     let mach_n = 3.0 * a.sin();
-    let curve = eta(mach_n, 3.0) * super::crossflow::crossflow_drag(mach_n, 1.0) * plan_ratio * a.sin().powi(2) / a;
+    let curve = eta(mach_n, 3.0) * super::crossflow::crossflow_drag(mach_n, 1.0) * plan_ratio * a.sin().powi(2) / a + displacement;
     assert!(mach_n > 0.51 && (fast - curve).abs() < 1e-3 * curve, "{fast} vs {curve}");
     assert!((aero.stability(3.0, 3e5, a).cn_alpha - fast).abs() < 1e-12);
     // At Mach 3 and 4 degrees (M_n 0.21) the crossflow Reynolds number decides: at 3e7 per metre (Re_n 8e4) it is subcritical and Cd_n 1.2; around 5e5
@@ -643,12 +645,13 @@ fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
     let a4 = 4f64.to_radians();
     let (sub, crisis) = (aero.stability(3.0, 3e7, a4).cn_alpha, aero.stability(3.0, 1.8e8, a4).cn_alpha);
     assert!(crisis < 0.3 * sub, "{crisis} vs {sub}");
-    assert!((sub - 1.2 * eta(3.0 * a4.sin(), 3.0) * plan_ratio * a4.sin().powi(2) / a4).abs() < 0.03 * sub);
+    let slope = displacement / (a.sin() / a);
+    assert!((sub - 1.2 * eta(3.0 * a4.sin(), 3.0) * plan_ratio * a4.sin().powi(2) / a4 - slope * a4.sin() / a4).abs() < 0.03 * sub);
     // Broadside (alpha 90 deg, a tumbling stage) at Mach 2: eta is 1 and Cd_n 1.41; CN = Cd_n A_plan / A_ref.
     let cn = aero.stability(2.0, 1e7, std::f64::consts::FRAC_PI_2).cn_alpha * std::f64::consts::FRAC_PI_2;
-    assert!((cn - 1.41 * plan_ratio).abs() < 1e-9, "{cn}");
-    // No angle of attack, no viscous lift, whatever the Reynolds number.
-    assert_eq!(aero.stability(2.0, 1e7, 0.0).cn_alpha, 0.0);
+    assert!((cn - 1.41 * plan_ratio - slope).abs() < 1e-9, "{cn}");
+    // No angle of attack, no viscous lift, whatever the Reynolds number: only the displacement lift remains.
+    assert!((aero.stability(2.0, 1e7, 0.0).cn_alpha - slope).abs() < 1e-12);
 }
 
 #[test]
@@ -1152,8 +1155,9 @@ fn calibration_factors_scale_their_own_terms_only() {
     // lift: the body slope, the fin slope and the two centres of pressure move by what the factors say
     let s0 = plain.stability(mach, re, 0.0);
     let s1 = Aero::new(&v).with_factors(factors(&[("knb", 0.1), ("knf_sub", -0.05), ("dcpn", 0.2), ("dcpf_sub", 0.1)])).stability(mach, re, 0.0);
-    let (body0, fin0) = (&s0.components[0], &s0.components[1]);
-    let (body1, fin1) = (&s1.components[0], &s1.components[1]);
+    let find = |s: &Stability, name: &str| s.components.iter().find(|c| c.0 == name).unwrap().clone();
+    let (body0, fin0) = (find(&s0, "Nose cone"), find(&s0, "Fins"));
+    let (body1, fin1) = (find(&s1, "Nose cone"), find(&s1, "Fins"));
     assert!((body1.1 - 1.1 * body0.1).abs() < 1e-12 && (fin1.1 - 0.95 * fin0.1).abs() < 1e-12);
     assert!((body1.2 - body0.2 - 0.2 * 2.0 * 0.0093).abs() < 1e-12, "body CP shift of 0.2 cal");
     let mac = {
