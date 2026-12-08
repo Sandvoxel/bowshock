@@ -1,10 +1,10 @@
 //! Fin normal force and centre of pressure against Mach number.
 //!
 //! * **Subsonic, Mach 0.9 and below:** Diederich's planform form of the lift slope with the Prandtl-Glauert compressibility
-//!   `beta` (Barrowman 1967 App. A; Niskanen 2009 eqs. 3.37-3.40; Diederich, NACA TN 2335 / Rep. 1091), the body-fin
-//!   interference factor `K_fb = 1 + tau` with `tau = r/(s + r)` (Barrowman 1967; Niskanen 2009 eqs. 3.55-3.56) and the CP at
-//!   the quarter chord of the mean aerodynamic chord up to Mach 0.5, then Niskanen's transonic interpolation of eq. 3.36 (kept for
-//!   Mach numbers up to 0.9 so that the subsonic results do not change). Unchanged.
+//!   `beta` and the sweep term of DATCOM 4.1.3.2 (`beta^2 + tan^2 Lambda`; Diederich, NACA TN 2335 / Rep. 1091; Barrowman 1967 App. A and Niskanen 2009
+//!   eqs. 3.37-3.40 have `beta^2 (1 + tan^2 Lambda)`), the body-fin interference of NACA Rep. 1307 (Pitts, Nielsen and Kaattari): `K_W(B)` on the fin
+//!   and the carry-over `K_B(W)` on the body at the centre of Chart 16, `K_W(B) + K_B(W) = (1 + tau)^2` with `tau = r/(s + r)`, and the CP at
+//!   the quarter chord of the mean aerodynamic chord up to Mach 0.5, then Niskanen's transonic interpolation of eq. 3.36.
 //! * **Supersonic, Mach 1.05 and above:** the finite-span linear lifting-surface theory of the planform
 //!   ([`super::wing_theory`]: tip, root and sonic-edge effects; Malvestuto, Margolis and Ribner NACA TN 1860 / Rep. 1041, Harmon
 //!   and Jeffreys NACA TN 2114, DATCOM Sec. 4.1.3.2 and 4.1.4.2 solve and chart the same problem) for the wing formed by the
@@ -23,10 +23,10 @@
 //!   `CN = CN_alpha alpha (1 + (K3/K1) alpha^2)`, blended in over Mach 1.2 to 1.7 (the series is valid from about Mach 1.5),
 //!   and the fin stalls at 20 degrees.
 
-use super::interference::{afterbody_weight, carry_centre_supersonic, carry_over_ordinate};
+use super::interference::{afterbody_weight, carry_centre_subsonic, carry_centre_supersonic, carry_over_ordinate};
 use super::FinCalc;
 use crate::tube_fins::fin_cp_fraction;
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_PI_4, PI};
 
 const GAMMA: f64 = 1.4;
 /// Highest Mach number of the subsonic (Barrowman, Diederich) fin lift.
@@ -184,33 +184,49 @@ impl FinCalc {
         }
     }
 
-    /// `K_B(W)` at `mach`: none up to Mach 0.9 (the subsonic interference is Barrowman's `K_fb = 1 + tau` on the fin, with no carry-over), the
-    /// supersonic value ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep between (the value of Mach 1.05 is held below it).
-    pub(super) fn k_carry(&self, mach: f64) -> f64 {
-        if mach <= M_SUB {
-            return 0.0;
-        }
-        smooth(M_SUB, M_SUP, mach) * self.carry_over_supersonic(mach.max(M_SUP)).0
+    /// The subsonic carry-over `K_B(W)`: the slender-body value of [`wing_in_body`] weighted by [`FinCalc::k_slender`]'s root-chord share on constant-radius
+    /// body (NACA Rep. 1307 uses it at subsonic speeds with or without an afterbody: "at subsonic speeds no distinction is made"; Mach number enters through
+    /// the wing-alone lift only).
+    fn k_carry_subsonic(&self) -> f64 {
+        self.k_slender()
     }
 
-    /// Fraction of the fin set's normal force carried by the fins themselves, `K_W(B)` over `K_W(B) + K_B(W)` (1 up to Mach 0.9); the rest is the
-    /// lift the fins induce on the body, acting at [`FinCalc::carry_station`].
+    /// `K_B(W)` at `mach`: the subsonic value up to Mach 0.9, the supersonic value ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep
+    /// between (the supersonic value of Mach 1.05 is held below it).
+    pub(super) fn k_carry(&self, mach: f64) -> f64 {
+        let sub = self.k_carry_subsonic();
+        if mach <= M_SUB {
+            return sub;
+        }
+        sub + smooth(M_SUB, M_SUP, mach) * (self.carry_over_supersonic(mach.max(M_SUP)).0 - sub)
+    }
+
+    /// Fraction of the fin set's normal force carried by the fins themselves, `K_W(B)` over `K_W(B) + K_B(W)`; the rest is the lift the fins induce on
+    /// the body, acting at [`FinCalc::carry_station`].
     pub(super) fn fin_share(&self, mach: f64) -> f64 {
+        let _ = mach;
         let k_wb = wing_in_body(self.tau).0;
         k_wb / (k_wb + self.k_carry(mach))
     }
 
-    /// Station (m) of the lift the fins induce on the body: the centre of Rep. 1307 Chart 14 ([`FinCalc::carry_over_supersonic`]), that of Mach
-    /// 1.05 below it.
+    /// Station (m) of the lift the fins induce on the body: the centre of Rep. 1307 Chart 16 (lifting-line image vortices) below Mach 0.9, that of
+    /// Chart 14 ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep between.
     pub(super) fn carry_station(&self, mach: f64) -> f64 {
-        self.carry_over_supersonic(mach.max(M_SUP)).1
+        let beta = (1.0 - mach.min(M_SUB).powi(2)).sqrt();
+        let sub = self.root_le + self.root_chord * carry_centre_subsonic(self.ar * beta, self.taper(), self.tau);
+        if mach <= M_SUB {
+            return sub;
+        }
+        sub + smooth(M_SUB, M_SUP, mach) * (self.carry_over_supersonic(mach.max(M_SUP)).1 - sub)
     }
 
     /// [`FinCalc::cna1`] at zero angle of attack.
     fn cna1_linear(&self, mach: f64, a_ref: f64) -> f64 {
-        let q = self.span * self.span / (self.area * self.cos_mid);
-        let k_sub = 1.0 + self.tau;
-        let sub = |m: f64| k_sub * 2.0 * PI * self.span * self.span / (1.0 + (1.0 + (1.0 - m * m) * q * q).sqrt()) / a_ref;
+        let p = self.span * self.span / self.area;
+        let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
+        let k_sub = wing_in_body(self.tau).0 + self.k_slender();
+        let denom = |m: f64| (1.0 + p * p * (1.0 - m * m + t2)).sqrt();
+        let sub = |m: f64| k_sub * 2.0 * PI * self.span * self.span / (1.0 + denom(m)) / a_ref;
         if mach <= M_SUB {
             return sub(mach);
         }
@@ -219,9 +235,9 @@ impl FinCalc {
         if mach >= M_SUP {
             return sup(mach);
         }
-        let sq = (1.0 + (1.0 - M_SUB * M_SUB) * q * q).sqrt();
+        let sq = denom(M_SUB);
         let sub_v = sub(M_SUB);
-        let sub_d = k_sub * 2.0 * M_SUB * PI * self.span.powi(6) / ((self.area * self.cos_mid).powi(2) * a_ref * sq * (1.0 + sq).powi(2));
+        let sub_d = k_sub * 2.0 * M_SUB * PI * self.span * self.span * p * p / (a_ref * sq * (1.0 + sq).powi(2));
         let sup_v = sup(M_SUP);
         let (k_v, k_d) = self.k_supersonic(M_SUP);
         let sup_d = (table.cl_alpha(M_SUP).1 * k_v + table.cl_alpha(M_SUP).0 * k_d) * self.area / a_ref;
@@ -282,6 +298,79 @@ impl FinCalc {
         }
         let (s, lo, hi) = (smooth(M_SUB, M_SUP, mach), sub(M_SUB), sup(M_SUP));
         (lo.0 + s * (hi.0 - lo.0), lo.1 + s * (hi.1 - lo.1))
+    }
+
+    /// Whether this set's fins lie in the planes of the fins of `wing` (same count, same roll offset): the case the wing-tail interference of
+    /// [`FinCalc::wake_factor`] treats.
+    pub(super) fn in_line_with(&self, wing: &FinCalc) -> bool {
+        let step = 2.0 * PI / self.n.max(1.0);
+        let d = (self.phase - wing.phase).rem_euclid(step);
+        d.min(step - d) < 1e-3
+    }
+
+    /// Lift multiplier of this set (the tail) from the trailing vortices of the fin sets ahead of it (`shed`: each with its own normal-force
+    /// slope on the reference area at the flight condition): NACA Rep. 1307's wing-tail interference (Pitts, Nielsen and Kaattari 1957, eqs. 35-45 and
+    /// Appendix B), by strip theory.
+    ///
+    /// Each panel of a forward set sheds one fully rolled-up vortex of circulation `Gamma = L/(2 rho V (f - g))` (eq. 35, `L` the lift of the
+    /// pair, `f` the lateral position of the vortex, `g = r^2/f` its image in the body), at the lateral position `f = pi/4` of the semispan from
+    /// the axis (the value of slender-body theory and of the wing alone in the lifting line, eq. 39 and Charts 5 and 6; those charts, which move
+    /// it by a few per cent for large aspect ratios, are not digitised: **own simplification**) and, streaming back in the free-stream
+    /// direction, at the height `h = d sin(alpha)` above the tail's plane (eq. 41, `d` the distance from the wing trailing edge to the tail's CP). With
+    /// the images in the body (circle of the tail's body radius, opposite circulation) the vortices induce the vertical velocity `w(y)` across the
+    /// tail panels; strip theory (a uniform section lift slope, so the load is the chord-weighted mean of the local angle of attack, eq. B3 to B13)
+    /// gives the change of the tail's lift `(1/c) integral of c(y) w(y)/(V alpha) dy` relative to its own: the multiplier is 1 plus that. The
+    /// integral is closed (the chord is linear in `y`). **Own regularisation**: the singularity of a line vortex on the tail tip is removed by a core
+    /// radius of a tenth of the panel span, added to the vortex height. The multiplier is not allowed below zero. The wing's own interference,
+    /// `K_W(B) + K_B(W)`, is in the circulation through `shed`; the lift retained on the body between the sets (eq. 49) vanishes with equal body
+    /// radii.
+    pub(super) fn wake_factor<'a>(&self, shed: impl Iterator<Item = (&'a FinCalc, f64)>, mach: f64, alpha: f64, a_ref: f64) -> f64 {
+        let _ = mach;
+        if self.area < 1e-12 || self.span < 1e-9 {
+            return 1.0;
+        }
+        let alpha = alpha.abs().min(PI - alpha.abs()).min(FIN_STALL);
+        let r = self.tau * self.span / (1.0 - self.tau).max(0.05);
+        let s = r + self.span;
+        let (c_tip, c_root) = (self.taper() * self.root_chord, self.root_chord);
+        // chord c(y) = a + b y over the exposed panel y in [r, s]
+        let b = (c_tip - c_root) / self.span;
+        let a = c_root - b * r;
+        let area = a * (s - r) + 0.5 * b * (s * s - r * r);
+        if area <= 1e-12 {
+            return 1.0;
+        }
+        let core = 0.1 * self.span;
+        // integral over the panel of c(y) (yv - y)/((yv - y)^2 + q^2) dy
+        let moment = |yv: f64, q2: f64| {
+            let prim = |y: f64| {
+                let t = y - yv;
+                let a1 = a + b * yv;
+                -0.5 * a1 * (t * t + q2).ln() - b * (t - q2.sqrt() * (t / q2.sqrt()).atan())
+            };
+            prim(s) - prim(r)
+        };
+        let mut change = 0.0;
+        for (w, cna) in shed {
+            let rw = w.tau * w.span / (1.0 - w.tau).max(0.05);
+            let f = FRAC_PI_4 * (rw + w.span);
+            let g = rw * rw / f;
+            if f - g < 1e-9 {
+                continue;
+            }
+            let d = (self.root_le + 0.5 * self.root_chord - (w.root_le + w.root_chord)).max(0.0);
+            let h = d * alpha.sin();
+            let q2 = h * h + core * core;
+            // vortex positions (lateral, height) of the right vortex and its image in the circle of the tail's body radius
+            let (yi, hi) = (f * r * r / (f * f + h * h), h * r * r / (f * f + h * h));
+            let q2i = hi * hi + core * core;
+            // strength per speed and per angle of attack: `Gamma/(V alpha) = A_ref cna/(4 (f - g))`, the tail sees `w/V = -Gamma/(2 pi V) sum`
+            let gamma = a_ref * cna / (4.0 * (f - g));
+            // right vortex (+), left (-), their images (-, +): the left ones are at negative y, out of the panel's side, their velocity is the mirror
+            let sum = moment(f, q2) - moment(-f, q2) - moment(yi, q2i) + moment(-yi, q2i);
+            change -= gamma / (2.0 * PI) * sum / area;
+        }
+        (1.0 + change).max(0.0)
     }
 
     /// CP station of the fin set at `mach`: Niskanen's subsonic CP ([`fin_cp_fraction`]: the quarter chord of the mean aerodynamic
@@ -358,8 +447,73 @@ mod tests {
         assert!(a - none > 0.4 * (long - none), "the first quarter of the reach should give more than 40 % of the increment");
     }
 
+    /// `typical()` with a second, forward set of four strakes (same roll angles): the tandem the wing-tail interference is for.
+    fn tandem() -> crate::aero::Aero {
+        let mut v = crate::aero::tests::typical();
+        let mut strakes = v.fin_sets[0].clone();
+        (strakes.station, strakes.root_chord, strakes.tip_chord, strakes.span, strakes.sweep) = (0.2, 0.06, 0.03, 0.03, 0.02);
+        v.fin_sets.insert(0, strakes);
+        crate::aero::Aero::new(&v)
+    }
+
     #[test]
-    fn a_fin_standing_on_a_boattail_keeps_no_carry_over() {
+    fn one_fin_set_has_no_wake_and_a_tandem_tail_loses_lift_to_the_forward_set() {
+        let single = crate::aero::Aero::new(&crate::aero::tests::typical());
+        assert!(single.fins[0].ahead.is_empty());
+        let aero = tandem();
+        assert!(aero.fins[0].ahead.is_empty() && aero.fins[1].ahead == vec![0]);
+        let (strake, tail) = (&aero.fins[0], &aero.fins[1]);
+        let a_ref = aero.a_ref;
+        for (m, alpha) in [(0.3, 0.0), (0.8, 0.1), (2.0, 0.05), (3.0, 0.2)] {
+            let eps = tail.wake_factor(std::iter::once((strake, strake.cna(m, alpha, a_ref))), m, alpha, a_ref);
+            assert!((0.0..1.0).contains(&eps), "Mach {m} alpha {alpha}: {eps}");
+        }
+        // the downwash grows with the lift of the forward set and with nothing shed there is none
+        let eps = |lift: f64| tail.wake_factor(std::iter::once((strake, lift)), 0.3, 0.0, a_ref);
+        assert!((eps(0.0) - 1.0).abs() < 1e-12 && eps(2.0) < eps(1.0) && eps(1.0) < 1.0);
+        // by linearity in the shed lift
+        assert!(((1.0 - eps(2.0)) / (1.0 - eps(1.0)) - 2.0).abs() < 1e-9);
+        // and the whole rocket's normal force is below the sum of its independent sets
+        let st = aero.stability(0.3, 3e6, 0.0);
+        let alone: f64 = aero.fins.iter().map(|f| f.cna(0.3, 0.0, a_ref)).sum();
+        let fins: f64 = st.components.iter().filter(|c| c.0.starts_with("Fin")).map(|c| c.1).sum();
+        assert!(fins < alone, "{fins} against {alone}");
+    }
+
+    #[test]
+    fn the_wake_integral_is_the_chord_weighted_mean_of_the_vortex_induced_angle() {
+        // Rep. 1307 Appendix B by quadrature: vortices at +-f and their images, vertical velocity w/V = -(Gamma/2 pi V) sum s_k (y_k - y)/((y_k - y)^2 + q^2)
+        let aero = tandem();
+        let (strake, tail) = (&aero.fins[0], &aero.fins[1]);
+        let a_ref = aero.a_ref;
+        let (m, alpha) = (0.5, 0.15);
+        let cna = strake.cna(m, alpha, a_ref);
+        let got = tail.wake_factor(std::iter::once((strake, cna)), m, alpha, a_ref) - 1.0;
+        let r = tail.tau * tail.span / (1.0 - tail.tau);
+        let s = r + tail.span;
+        let rw = strake.tau * strake.span / (1.0 - strake.tau);
+        let f = std::f64::consts::FRAC_PI_4 * (rw + strake.span);
+        let g = rw * rw / f;
+        let d = (tail.root_le + 0.5 * tail.root_chord - (strake.root_le + strake.root_chord)).max(0.0);
+        let h = d * alpha.sin();
+        let core = 0.1 * tail.span;
+        let (yi, hi) = (f * r * r / (f * f + h * h), h * r * r / (f * f + h * h));
+        let chord = |y: f64| tail.root_chord + (tail.taper() * tail.root_chord - tail.root_chord) * (y - r) / tail.span;
+        let n = 200_000;
+        let (mut num, mut den) = (0.0, 0.0);
+        for k in 0..n {
+            let y = r + (s - r) * (f64::from(k) + 0.5) / f64::from(n);
+            let v = |yk: f64, hk: f64| (yk - y) / ((yk - y).powi(2) + hk * hk + core * core);
+            let sum = v(f, h) - v(-f, h) - v(yi, hi) + v(-yi, hi);
+            num += chord(y) * sum;
+            den += chord(y);
+        }
+        let want = -a_ref * cna / (4.0 * (f - g)) / (2.0 * PI) * num / den;
+        assert!((got - want).abs() < 2e-4 * want.abs().max(1e-3), "{got} vs {want}");
+    }
+
+    #[test]
+    fn a_fin_standing_on_a_boattail_keeps_no_carry_over_and_one_behind_it_has_an_afterbody() {
         use crate::vehicle::{BodyKind, BodySegment};
         let seg = |station: f64, length: f64, fore: f64, aft: f64, kind| BodySegment {
             station,
@@ -379,19 +533,25 @@ mod tests {
         assert!((crate::aero::model::cylinder_share(&body, (0.45, 0.55)) - 0.5).abs() < 1e-12);
         assert_eq!(crate::aero::model::cylinder_share(&body, (0.52, 0.58)), 0.0);
         // behind a root trailing edge on the tube the constant-radius afterbody ends where the boattail begins; none behind one on the boattail
-        assert!((crate::aero::model::afterbody_length(&body, 0.45) - 0.05).abs() < 1e-12);
-        assert_eq!(crate::aero::model::afterbody_length(&body, 0.55), 0.0);
+        // Rep. 1307 (p. 31): a body of varying diameter is taken as one of constant radius, so the boattail behind counts as afterbody
+        assert!((crate::aero::model::afterbody_length(&body, 0.45) - 0.15).abs() < 1e-12);
+        assert!((crate::aero::model::afterbody_length(&body, 0.55) - 0.05).abs() < 1e-12);
+        assert_eq!(crate::aero::model::afterbody_length(&body, 0.6), 0.0);
     }
 
     #[test]
     fn the_carried_lift_comes_in_between_mach_0_9_and_1_05_and_the_fin_keeps_its_share() {
         let aero = finner();
         let fin = &aero.fins[0];
-        // Barrowman's subsonic interference is all on the fin
-        assert_eq!((fin.k_carry(0.5), fin.fin_share(0.5)), (0.0, 1.0));
+        // subsonic: slender-body `K_W(B)` on the fin and `K_B(W)` on the body, `(1 + tau)^2` in all
+        let (k_wb, k_bw) = wing_in_body(fin.tau);
+        assert!((fin.k_carry(0.5) - k_bw).abs() < 1e-12 && (fin.fin_share(0.5) - k_wb / (k_wb + k_bw)).abs() < 1e-12);
+        // the subsonic carry-over acts at the centre of Chart 16, a fifth to a quarter of the root chord behind the root leading edge
+        let x = (fin.carry_station(0.5) - fin.root_le) / fin.root_chord;
+        assert!(x > 0.1 && x < 0.26, "{x}");
         let shares: Vec<f64> = (90..=120).map(|i| fin.fin_share(f64::from(i) / 100.0)).collect();
         assert!(shares.windows(2).all(|w| (w[1] - w[0]).abs() < 0.05), "{shares:?}");
-        assert!(shares[shares.len() - 1] < 0.95 && shares[shares.len() - 1] > 0.5);
+        assert!(shares[shares.len() - 1] < 0.95 && shares[shares.len() - 1] > 0.5 && shares[0] < 0.8);
         // the whole set's CP is between the fin's and the carried lift's
         let (a, b) = (fin.cp(2.0), fin.carry_station(2.0));
         let cp = fin.set_cp(2.0);

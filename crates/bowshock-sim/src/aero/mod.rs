@@ -71,29 +71,17 @@ pub struct NormalForce {
     s1: f64,
     /// `sum CN_alpha_i x_i^2` over the components (m^2).
     s2: f64,
-    /// Station of the aft end of the vehicle (m).
-    end: f64,
-    /// Mach number of the evaluation.
-    mach: f64,
 }
 
 impl NormalForce {
-    /// The pitch damping sum `D` (m^2) of the moment `-1/2 rho V A_ref D w` that a pitch or yaw rate `w` about the centre of gravity at station
-    /// `cg` produces. Strip theory: `D = sum CN_alpha_i (x_i - cg)^2`, each lifting component at its own CP station `x_i` seeing the angle of
-    /// attack `w (x_i - cg)/V` (Barrowman 1967; Mandell, Caporaso & Bengen, *Topics in Advanced Model Rocketry*, 1973, the fin pitch damping
-    /// term). Slender-body theory has `D = CN_alpha (x_end - cg)^2` for the damping `Cmq + Cm_alphadot` of the whole vehicle, with `x_end` the
-    /// aft end of the lifting configuration (Sacks, NACA TN 3283, 1954; Bryson, J. Aeronautical Sciences 20(5), 1953: the unsteady loading of a
-    /// slender body is the derivative of its cross-section area times the local angle of attack, so only the end of the vehicle contributes;
-    /// the apparent-mass terms of `Cmq` and `Cm_alphadot` cancel in their sum). Subsonic speeds take the slender-body rule, where it matches
-    /// the CFD pitch damping of the Basic Finner, supersonic speeds the strip sum, which the free-flight pitch damping of the Basic Finner
-    /// (DREV-TM-9703) follows within 10 to 20 % where the rule over-predicts it by 20 to 40 %; a smootherstep over Mach 0.9 to 1.05 joins them
-    /// (**own estimate of the blend**).
+    /// `sum CN_alpha_i (x_i - cg)^2` (m^2): each lifting component, at its own CP station `x_i`, sees the angle of attack
+    /// `w (x_i - cg)/V` from a pitch or yaw rate `w` about the centre of gravity at station `cg`, so the damping moment
+    /// is `-1/2 rho V A_ref (sum CN_alpha_i (x_i - cg)^2) w` (strip theory: Barrowman 1967; Mandell, Caporaso & Bengen,
+    /// *Topics in Advanced Model Rocketry*, 1973, the fin pitch damping term). The slender-body sum rule `CN_alpha (x_end - cg)^2` of Bryson (1953) and
+    /// Sacks (NACA TN 3283, 1954) was scored against it: with the subsonic fin carry-over of [`FinCalc`] it over-predicts the Basic Finner CFD
+    /// and free-flight pitch damping, with the strip sum it is within the scatter of the training data (`docs/aero-changelog.md`).
     pub fn damping_sum(&self, cg: f64) -> f64 {
-        let strip = (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0);
-        let rule = (self.cn_alpha * (self.end - cg) * (self.end - cg)).max(0.0);
-        let t = ((self.mach - 0.9) / 0.15).clamp(0.0, 1.0);
-        let slender = 1.0 - t * t * t * (10.0 + t * (6.0 * t - 15.0));
-        strip + slender * (rule - strip)
+        (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0)
     }
 }
 
@@ -361,6 +349,10 @@ struct FinCalc {
     cylinder: f64,
     /// Length (m) of the constant-radius body behind the root trailing edge: the afterbody of the supersonic planar model of the carry-over.
     afterbody: f64,
+    /// Roll offset of the first fin of the set from the +Y axis, modulo the spacing `2 pi/N` (rad): two sets are in line when their counts and offsets agree.
+    phase: f64,
+    /// Indices of the fin sets ahead of this one whose wing vortices pass through it ([`FinCalc::wake_factor`]).
+    ahead: Vec<usize>,
 }
 
 #[derive(Clone, Debug)]

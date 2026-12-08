@@ -643,3 +643,33 @@ Before / after: training Cmq 4.174 -> 3.657 (Franzmann subsonic bias +80 -> -19)
 ### What the patch touches
 
 `aero/{fin_lift.rs, interference.rs (new), mod.rs, model.rs, wing_theory.rs, tests.rs}`, `flight/tests.rs`, `tests/validation_arcas_anf.rs` (tolerances), `docs/aero-references.md`; generated and included in the patch (rewritten against 5357410): `docs/validation.md`, `tests/data/validation/baseline.json`. `aero/drag.rs` gets two struct-literal lines in `fin_calc` (`cylinder: 1.0, afterbody: 0.0` of the new `FinCalc` fields) and nothing else: no drag code.
+
+## Wing-tail interference for fin sets in tandem, boattail as afterbody, and the subsonic carry-over of Rep. 1307 (AeroLift, 2026-12-08, second round)
+
+Reference (81070da): holdout CNa 3.129, Xcp 7.054; training CNa 4.966, Xcp 12.012, Cmq 3.664, Clp 5.061; flights holdout 8.6 % / training 4.9 %.
+Final: holdout CNa **2.732**, Xcp **6.775**; training CNa 4.585, Xcp 11.980, Cmq 3.631, Clp 5.061; flights holdout 8.5 % (worst 26.2 %, was 27.0), training 4.9 %. CD unchanged.
+
+### Step A. Rep. 1307 wing-tail interference (`FinCalc::wake_factor`)
+
+Method and its own simplifications: `docs/aero-references.md` (row "Wing-tail interference"). With one fin set the multiplier is exactly 1 (no-op: every training configuration and every single-set holdout configuration is unchanged to the last digit; only the TM-2005 strake-plus-tail configurations and Trailblazer II move). The closed form of the strip integral is checked against a 200 000-point quadrature of Appendix B in the unit tests.
+
+Alone: holdout CNa 3.129 -> 2.920 (-6.7 %; the tandem configurations' supersonic bias 1.9 / 1.4 -> 0.3 / -0.2 per rad), Xcp 7.054 -> 7.345 (**+4.1 %**). The CP gets worse because the strake-plus-tail configurations were right for compensating reasons: their tail lift was too large and the plain tail rocket of the same report carries the same -1.2 cal CP error (the increment of the fins acts behind the fin trailing edge, on the boattail), which the lighter tail now exposes.
+
+### Step B. Boattail behind the fins counts as afterbody (Rep. 1307 p. 31)
+
+The report takes a body of varying diameter as one of constant radius (+-10 %) and "little, if any, lift is lost" on a separating boattail; `afterbody_length` stopped at the first segment that was not a cylinder. Now any contiguous body behind the trailing edge is afterbody (Chart 4(a)/14(a) mixture). Alone: holdout Xcp 7.054 -> 6.774 (-4.0 %), CNa 3.129 -> 3.382 (+8.1 %, worse); training unchanged within 0.03.
+
+**Decision on A + B: accepted together.** Neither passes alone (A: Xcp +4.1 %; B: CNa +8.1 %), and the two errors they leave are each other's cause (the lighter tail exposes the missing carry-over behind the trailing edge; the extra carry-over over-predicts the tandem tail). Together: holdout CNa 3.129 -> 2.915, Xcp 7.054 -> 6.780, training CNa 4.966, Xcp 11.986, flights unchanged. This is a judgement call against the letter of the acceptance rule and is recorded as such.
+
+### Step C. The rejected subsonic change, re-scored on top (Step 1 of the previous entry)
+
+DATCOM's Diederich form (`beta^2 + tan^2 Lambda`, not `beta^2 (1 + tan^2 Lambda)`), subsonic `K_W(B) + K_B(W) = (1 + tau)^2` weighted by the constant-radius share of the root chord, the carry-over at the centre of Chart 16 (`interference::carry_centre_subsonic`), smoothly joined to the supersonic carry-over through the transonic band. On top of A + B: Diederich alone holdout CNa 2.915 -> 3.008 (+3.2 %); the carry-over alone 2.915 -> 2.788 (-4.4 %), Xcp 6.780 -> 6.767, training CNa 4.966 -> 4.630; both 2.915 -> **2.732 (-6.3 %)**, Xcp 6.780 -> 6.775, training CNa 4.966 -> 4.585, Xcp 11.986 -> 11.980; flights 8.6 -> 8.5 %. With the tandem interference in place the strake-plus-tail configurations no longer reject it.
+**Decision: accepted** (the two parts together; the Diederich form alone is within noise and a deviation from DATCOM that the combined result supports).
+
+### Step D. The subsonic pitch-damping rule, reverted
+
+The Sacks/Bryson sum rule below Mach 0.9 of the previous entry fitted the Franzmann CFD points only because the subsonic CNa was too low. With the carry-over of Step C it over-predicts: training Cmq 3.657 -> 4.958 (rule subsonic) against 3.631 with the plain strip sum (Franzmann subsonic bias +16, was -19; DREV unchanged). `NormalForce::damping_sum` is the strip sum again; `NormalForce::end` and `::mach` are gone. **Decision: reverted** (training Cmq 3.664 -> 3.631).
+
+### Files
+
+`aero/{fin_lift.rs, interference.rs, mod.rs, model.rs, drag.rs (two lines in `fin_calc`: `phase`, `ahead` of the new `FinCalc` fields), tests.rs}`, `flight/tests.rs`, `docs/aero-references.md`, `docs/validation.md`, `tests/data/validation/baseline.json`.

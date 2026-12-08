@@ -28,7 +28,7 @@ pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f
 pub(super) fn afterbody_length(body: &[crate::vehicle::BodySegment], end: f64) -> f64 {
     let mut reach = end;
     for s in body.iter().filter(|s| s.aft_station() > end) {
-        if s.fore_radius <= 0.0 || (s.fore_radius - s.aft_radius).abs() > 1e-6 * s.fore_radius || s.station > reach + 1e-9 {
+        if s.fore_radius <= 0.0 || s.aft_radius <= 0.0 || s.station > reach + 1e-9 {
             break;
         }
         reach = s.aft_station();
@@ -95,6 +95,20 @@ impl Aero {
             f.lift *= ff;
             f.unit_lift *= ff;
         }
+        // Wing-tail interference: the sets on the core body that are in line with a set behind them and end ahead of its root leading edge.
+        let ahead: Vec<Vec<usize>> = fins
+            .iter()
+            .map(|t| {
+                fins.iter()
+                    .enumerate()
+                    .filter(|(_, w)| t.on_core && w.on_core && w.parent == t.parent && w.root.1 <= t.root.0 + 1e-9 && w.n == t.n && t.in_line_with(w))
+                    .map(|(j, _)| j)
+                    .collect()
+            })
+            .collect();
+        for (f, a) in fins.iter_mut().zip(ahead) {
+            f.ahead = a;
+        }
         for f in fins.iter_mut().filter(|f| f.on_core) {
             f.cylinder = cylinder_share(&v.body, f.root);
             f.afterbody = afterbody_length(&v.body, f.root.1);
@@ -148,6 +162,16 @@ impl Aero {
             labels: v.labels.clone(),
             table: None,
         }
+    }
+
+    /// Lift multiplier of fin set `i` from the trailing vortices of the sets ahead of it ([`FinCalc::wake_factor`]): 1 for a rocket with one fin set.
+    fn wake_factor(&self, i: usize, mach: f64, alpha: f64) -> f64 {
+        let fin = &self.fins[i];
+        if fin.ahead.is_empty() {
+            return 1.0;
+        }
+        let shed = fin.ahead.iter().map(|&j| (&self.fins[j], self.fins[j].cna(mach, alpha, self.a_ref)));
+        fin.wake_factor(shed, mach, alpha, self.a_ref)
     }
 
     /// Selects the smooth-surface skin friction (laminar-to-turbulent transition,
@@ -205,7 +229,7 @@ impl Aero {
             }
         }
         for (i, fin) in self.fins.iter().enumerate() {
-            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref), fin.set_cp(mach));
+            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref) * self.wake_factor(i, mach, alpha), fin.set_cp(mach));
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
@@ -273,7 +297,7 @@ impl Aero {
             s1 += cna * cp;
             s2 += cna * cp * cp;
         });
-        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2, end: self.length, mach }
+        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2 }
     }
 
     /// Static margin in calibers (positive = stable) for centre of gravity station `cg`, at Reynolds number per metre `re_per_m`.
