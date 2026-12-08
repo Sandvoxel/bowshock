@@ -24,6 +24,24 @@ pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f
     (over / length).clamp(0.0, 1.0)
 }
 
+/// Normal-force slope of a body segment of negative slope (a boattail) at `mach`: above Mach 1.4 the slender-body loss `2 (A_aft - A_fore)/A_ref` is
+/// scaled by `K(M)/2`, `K` the boattail curve of Moore's correlation (F. G. Moore and T. C. Hymer, *Improved Aeroprediction Code*, AP09, 2008, Fig. 5:
+/// `-(CN_alpha)_B / [1 - (d_B/d)^2]` against Mach number is 2.0 at Mach 1.4, 1.0 at 1.9, 0.85 at 2.7 and 0.8 from 4: read from the figure, linear between
+/// the points). The loss is the slender-body value at Mach 1.4 and half of it at Mach 1.9; Cohen (NACA RM E51C06) measured 0.8 of it at Mach 1.5-2 on
+/// a 2-calibre boattail, the RM-10 body of NACA RM E50D28 (new training data) 0.97 at Mach 1.49 falling to 0.77 at 1.98. Moore's subsonic and
+/// transonic curve (up to 3.2 near Mach 0.95) is **not** used: it made the subsonic scorecard worse. Segments that grow are unchanged.
+fn boattail_slope(cna: f64, mach: f64) -> f64 {
+    const K: [(f64, f64); 4] = [(1.4, 2.0), (1.9, 1.0), (2.7, 0.85), (4.0, 0.8)];
+    if cna >= 0.0 || mach <= K[0].0 {
+        return cna;
+    }
+    let k = match K.windows(2).find(|w| mach < w[1].0) {
+        Some(w) => w[0].1 + (w[1].1 - w[0].1) * (mach - w[0].0) / (w[1].0 - w[0].0),
+        None => K[3].1,
+    };
+    cna * 0.5 * k
+}
+
 /// Hoerner's boundary-layer displacement lift of a body of revolution with a cylindrical afterbody: "in an ogive plus cylinder combination the afterbody is
 /// theoretically not expected to produce any lift ... There is consistent evidence, however, to the effect that such bodies have linear lift derivatives larger
 /// than indicated by [slender-body theory]. An explanation may be found in the growth of the boundary layer (displacement) ... The effect seems to be in the
@@ -262,7 +280,7 @@ impl Aero {
         // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
         let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
-            let mut cna = b.cna * sinc;
+            let mut cna = boattail_slope(b.cna, mach) * sinc;
             let mut moment = cna * b.cp;
             if alpha.abs() > 1e-9 {
                 // viscous crossflow lift: CN = eta Cd_n A_plan / A_ref sin^2(alpha), at the planform centroid.
@@ -608,6 +626,23 @@ impl Aero {
 #[cfg(test)]
 mod body_lift_tests {
     use super::*;
+
+    #[test]
+    fn the_supersonic_boattail_loses_less_than_the_slender_body_value_and_joins_it_at_mach_1_4() {
+        let slender = -1.27;
+        assert_eq!(boattail_slope(slender, 0.9), slender);
+        assert_eq!(boattail_slope(slender, 1.4), slender);
+        assert_eq!(boattail_slope(0.7, 3.0), 0.7);
+        assert!((boattail_slope(slender, 1.9) - 0.5 * slender).abs() < 1e-12);
+        assert!((boattail_slope(slender, 2.7) - 0.425 * slender).abs() < 1e-12);
+        assert!((boattail_slope(slender, 6.0) - 0.4 * slender).abs() < 1e-12);
+        let mut last = slender;
+        for i in 0..=100 {
+            let v = boattail_slope(slender, 1.4 + 0.03 * i as f64);
+            assert!(v >= last - 1e-12, "the loss only falls with Mach number");
+            last = v;
+        }
+    }
 
     #[test]
     fn the_displacement_lift_is_hoerners_on_the_constant_radius_segments() {

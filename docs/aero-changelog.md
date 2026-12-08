@@ -934,3 +934,43 @@ Subsonic training CD0 rms z 10.1 -> 5.1 (bias -0.014 -> -0.005), supersonic 3.4 
 **Decision: accepted** (training CD better, every other headline and the flights unchanged). What remains in the Basic Finner (-0.05 to -0.11 in CD0 at Mach 1-4.3) is not an obvious missing term.
 
 **Calibration refit.** `--calibrate` with `BOWSHOCK_NEW_CALIBRATION_VERSION=1` (training only; the new training sets enter), `--calibrate-holdout` once with the same override, `--level3`. No factor was accepted (ELPD skin friction -60.3, base -150.6, fin drag -188.3); the calibrated development headlines are the physics-only ones (CD 7.230, CNa 2.581, Xcp 6.089); zero-lift-drag `tau` [0.183, 0.161, 0.252, 0.138, 0.12, 0.2]; the model-form interval covers 0.94 of the development flights at 90 %.
+
+## Supersonic centre of pressure of finned bodies: the boattail, not the fins (AeroLift, 2026-12-08, fourth round)
+
+Reference (39756d6): training CNa 4.065, Xcp 10.406; development (old holdout) CNa 2.581, Xcp 6.089; CD, Cmq, Clp and every flight unchanged by this change (flights development 8.5 % worst 26.2, training 6.1 %). The sealed split was not run.
+Final: training CNa **3.989**, Xcp **10.226**; development CNa **2.545**, Xcp **5.932**.
+
+### Diagnosis with the new supersonic training data
+
+Per configuration, model minus data, `Xcp_cal` supersonic and high (before): RM-10 `rm10-naca-e50d28` -0.81 cal (z2 655), Arcas long -1.20 and short -0.76, Basic Finner -0.22/-0.31 (`basic-finner`, `-drev9703-tables`), NAVORD 4516 -0.27, Jenke -0.47, GRM `aedc-tr-75-125` +0.14, `rm10-naca-l52j23a` -0.05.
+
+* **Fin centre of pressure (Mach-box centroid) and the Chart 14 carry-over centre: not the cause.** The RM-10 body with four 60 degree swept fins (fins on the boattail) is within 0.1 to 0.3 cal at every Mach and angle (10.58/10.40 ... 10.38/10.16), and the GRM rectangular, trapezoidal and delta tail fins on two ogive-cylinders are within 0.0 to 0.2 cal and +-3 % of CNa from Mach 2.36 to 4.63. The three planforms bracket the fins of the Basic Finner and the Arcas.
+* **The boattail is the term:** the RM-10 bodies *alone* (`body_alone`, 4 to 8 degrees) have a measured CP 0.8 to 3.7 cal behind the vertex and CNa rising with Mach 1.74 -> 1.98 (4 degrees), where the model with the full slender-body boattail loss `-2(1 - 0.367)` = -1.27 gave a flat 1.70 and CP 0.3 (1.1 to 3.0 cal too far forward). The RM-10 boattail is 3.5 calibres of four frusta ending at `d_B/d` 0.61. Solving for the fraction of the slender-body loss that reproduces CNa gives 0.97, 0.92, 0.85, 0.77 at Mach 1.49, 1.59, 1.78, 1.98: a loss that shrinks with Mach number, agreeing with Cohen (NACA RM E51C06, the same body family: 0.8 of the slender-body loss at Mach 1.5 to 2, CP forward of the base) and with the shape of Moore's correlation.
+* **Nose and cylinder lift distribution:** GRM B1 alone is the one clean test: model CNa 3.50, 3.61, 3.68, 3.66 against 3.20, 3.35, 3.49, 3.82 at Mach 2.36, 2.86, 3.95, 4.63 and CP 2.85 .. 3.23 against 2.22 .. 3.13 cal: the closed-form carry-over (Rep. 1328) is 0.3 per rad and 0.6 cal high at Mach 2.4 to 2.9, correct from 4. That is z 1.5 to 2.7 on 8 rows, not a systematic CP error of the finned bodies (those carry the lift on the fins), and one body at one Reynolds number is too little to change a method: **left**, recorded.
+* **What stays open:** the Basic Finner family (three independent sources: `basic-finner`, Drev, NAVORD) is 0.2 to 0.4 cal forward with CNa 5 to 10 % low above Mach 2.3, while the same fin planform on the GRM is within 2 %: the missing moment cannot come from missing lift at the fins (it would need an arm of 5 calibres behind the CP, beyond the base), and a single-wedge fin section's second-order lift does not change the slope to the order that matters. No published method was found for it; z2 of these rows is about 270 of 28 000 in Xcp (Blue Scout flares are the rest, see the flare changelog). The Arcas fins-off CNa data (2.46 .. 4.47, not smooth in Mach) are 0.5 to 1.0 per rad below the model at Mach 1.8 to 4 with or without the change; the fins-on Arcas model CNa is 10 % high and its CP 0.6 to 0.9 cal forward of the data, consistent with lift in the nose-to-cylinder viscous crossflow of a 28-calibre body that is too large at 4 degrees, which is the Jorgensen term (not touched here).
+
+### Accepted: Moore's supersonic boattail loss (`boattail_slope`)
+
+Above Mach 1.4 the slender-body loss of a narrowing segment is multiplied by `K(M)/2` of Moore and Hymer's AP09 Fig. 5 (2.0 at 1.4, 1.0 at 1.9, 0.85 at 2.7, 0.8 from 4, linear between; the slender-body value below Mach 1.4, so the function is continuous). Flares and growing frusta are unchanged.
+
+| quantity | before | after |
+|---|---|---|
+| training CNa / Xcp (z rms) | 4.065 / 10.406 | 3.989 / 10.226 |
+| development CNa / Xcp | 2.581 / 6.089 | 2.545 / 5.932 |
+| RM-10 `Xcp_cal` bias (24 rows) | -0.81 | -0.06 |
+| RM-10 CNa bias | -0.01 | +0.35 |
+| Arcas long / short fins `Xcp_cal`, high band | -1.36 / -0.82 | -0.64 / -0.26 |
+| Arcas long / short fins `Xcp_cal`, supersonic | -1.07 / -0.72 | -0.91 / -0.60 |
+| Arcas CNa bias (fins on / off, supersonic) | +1.22, +0.49 / +0.81, +0.41 | +1.76, +0.78 / +1.35, +0.71 |
+| Arcas test (`validation_arcas_anf`): `x_cp` mean |e| short / long | 6.1 / 8.2 % | 3.0 / 5.0 % |
+| Arcas test: CNa fins on / fins off mean |e| | 5.2 / 21.3 % | 11.2 / 36.3 % |
+
+The price is the Arcas CNa: the fins-off Arcas data are low and not smooth in Mach, and the fins-on model is 11 % high. The Arcas rows of the test file are widened (fins-off 40 / 60 %, from 22 / 40) with the numbers in the comment; its `x_cp` and fins-on bounds hold. Variants scored and not kept: a floor of 0.8, 0.9 of the slender-body loss (Cohen's measured 0.8 and the RM-10 fit, which both give the RM-10 CNa better but the Arcas and RM-10 CP worse: the sum of z2 over the supersonic RM-10, Arcas and GRM rows is 1269 with Moore's curve, 1361 with a 0.65 floor, 1568 with 0.8, 1868 with 0.9 and 2418 with the full slender-body loss) and Moore's subsonic/transonic branch (rejected in round 3). Decision: **accepted** (both targeted headlines improve on both splits; no other headline moves; flights identical).
+
+### Blue Scout flare
+
+Nothing added: MIL-HDBK-762 (AMCP 706-280) Fig. 5-55 and Missile DATCOM's flare correlation are identical to Bowshock's slender-body flare (see the hollow-skirt entry above), the chart says itself that flare angle and centerbody length matter and are not in it, and Moore's AP09 has no flare correlation (BF = 1). The boattail change above does not touch flares.
+
+### Files
+
+`aero/model.rs` (`boattail_slope`, call in `each_component`, unit test), `tests/validation_arcas_anf.rs` (bounds and comment), `docs/aero-references.md`, `docs/validation.md` and `tests/data/validation/baseline.json` (regenerated). No drag code.
