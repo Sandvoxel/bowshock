@@ -6,6 +6,9 @@
 //! cargo run --release -p bowshock-sim --example scorecard -- --write-baseline      # also stores the numbers the regression test holds the model to
 //! cargo run --release -p bowshock-sim --example scorecard -- --no-docs             # only target/scorecard.json (and the comparison)
 //! cargo run --release -p bowshock-sim --example scorecard -- --check-geometry DIR  # builds the vehicles of one configuration folder and prints their sanity checks (no data is evaluated)
+//! cargo run --release -p bowshock-sim --example scorecard -- --calibrate           # fits the aerodynamic calibration on the TRAINING configurations only, writes data/aero-calibration.json
+//! cargo run --release -p bowshock-sim --example scorecard -- --calibrate-holdout   # evaluates that calibration on the holdout, ONCE, and finalises the file
+//! cargo run --release -p bowshock-sim --example scorecard -- --level3              # the apogee intervals of the dispersion Monte Carlo against the measured apogees (tests/data/validation/level3.json)
 //! ```
 //!
 //! Method, split and registry: `docs/validation.md`.
@@ -23,6 +26,60 @@ fn main() {
             "--compare" => compare = Some(args.next().unwrap_or_else(|| usage())),
             "--write-baseline" => baseline = true,
             "--no-docs" => docs = false,
+            "--level3" => {
+                let runs = 400;
+                let rows = scorecard::flights::level3(runs);
+                let variants = scorecard::flights::level3_variants();
+                for r in &rows {
+                    let cells: Vec<String> = (0..variants.len())
+                        .map(|v| {
+                            let (i68, i90) = r.inside(v);
+                            format!(
+                                "{} {:.0}-{:.0}",
+                                if i68 {
+                                    "in68"
+                                } else if i90 {
+                                    "in90"
+                                } else {
+                                    "out "
+                                },
+                                r.variants[v].1[0],
+                                r.variants[v].1[4]
+                            )
+                        })
+                        .collect();
+                    println!("{:<26} {:?} measured {:>7.0} ft nominal {:>7.0}  {}", r.id, r.split.name(), r.measured_ft, r.nominal_ft, cells.join("  |  "));
+                }
+                for (v, (name, _)) in variants.iter().enumerate() {
+                    for (label, split) in
+                        [("all", None), ("training", Some(scorecard::registry::Split::Training)), ("holdout", Some(scorecard::registry::Split::Holdout))]
+                    {
+                        let (n, c68, c90) = scorecard::flights::level3_coverage(&rows, split, v);
+                        println!("{name:<22} {label:<9} {n:>3} flights: inside 68 % interval {:.2}, inside 90 % interval {:.2}", c68, c90);
+                    }
+                }
+                let path = scorecard::flights::level3_path();
+                std::fs::write(&path, serde_json::to_string_pretty(&scorecard::flights::level3_json(&rows, runs)).expect("json") + "\n")
+                    .expect("write level3.json");
+                println!("wrote {}", path.display());
+                return;
+            }
+            "--calibrate" | "--calibrate-holdout" => {
+                let configs = scorecard::registry::load_all().unwrap_or_else(|e| {
+                    eprintln!("scorecard: {e}");
+                    std::process::exit(1);
+                });
+                let result = if a == "--calibrate" {
+                    scorecard::calibrate::fit_training(&configs).map(|_| ())
+                } else {
+                    scorecard::calibrate::holdout(&configs).map(|_| ())
+                };
+                if let Err(e) = result {
+                    eprintln!("scorecard: {e}");
+                    std::process::exit(1);
+                }
+                return;
+            }
             "--check-geometry" => {
                 let dir = args.next().unwrap_or_else(|| usage());
                 let config = scorecard::registry::load_config(std::path::Path::new(&dir)).unwrap_or_else(|e| {

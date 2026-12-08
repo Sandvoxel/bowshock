@@ -89,3 +89,31 @@ fn the_registry_copies_match_the_reference_constants() {
         assert!((value("basic-finner", Cd0, m, "free_flight") - cd).abs() < 1e-5);
     }
 }
+
+/// `data/aero-calibration.json` was fitted to exactly this registry: a data file or geometry that changed without a re-fit (`scorecard --calibrate`) fails here, and the file's
+/// split and switches are consistent.
+#[test]
+fn the_calibration_was_fitted_to_this_registry() {
+    use bowshock_sim::aero::calibration::Calibration;
+    let cal = Calibration::shipped();
+    let now = scorecard::calibrate::registry_hashes();
+    let changed: Vec<&String> = now.iter().filter(|(k, v)| cal.data_hashes.get(*k) != Some(v)).map(|(k, _)| k).collect();
+    let gone: Vec<&String> = cal.data_hashes.keys().filter(|k| !now.contains_key(*k)).collect();
+    assert!(changed.is_empty() && gone.is_empty(), "registry changed without a re-fit of data/aero-calibration.json: changed {changed:?}, removed {gone:?}");
+    let configs = registry::load_all().unwrap();
+    for c in &configs {
+        let side = if c.split == Split::Training { &cal.split.training } else { &cal.split.holdout };
+        assert!(side.contains(&c.name), "{} is not in the calibration's {} list", c.name, c.split.name());
+    }
+    let accepted = cal.factors.iter().any(|f| f.status == "accepted");
+    assert_eq!(
+        cal.enabled_by_default,
+        accepted && cal.evidence["holdout_evaluated"].as_bool() == Some(true),
+        "calibrated output is on by default only for accepted, holdout-tested factors"
+    );
+    // the model as the app builds it is the physics-only one unless the calibration is on by default
+    let v = &configs[0].vehicles.values().next().unwrap();
+    let (a, b) = (bowshock_sim::Aero::new(v), bowshock_sim::Aero::new(v).physics_only());
+    assert_eq!(a.factors().is_some(), cal.enabled_by_default && !cal.factors_in_use().is_zero());
+    let _ = b;
+}

@@ -202,6 +202,7 @@ pub fn dispersion() -> Dispersion {
         mass: 0.02,
         canopy_cda: 0.10,
         deploy_altitude: 10.0,
+        aero_model_form: 0.0,
     }
 }
 

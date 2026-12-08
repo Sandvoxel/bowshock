@@ -12,10 +12,11 @@ bowshock-model = { path = "../bowshock-model" }
 bowshock-motors = { path = "../bowshock-motors" }
 # The Ackeret fin wave drag shared with the CFD fin drag, and the published Basic Finner data of the ANF gate example.
 bowshock-reference.workspace = true
+# The calibration of the aerodynamics (`data/aero-calibration.json`) is embedded and parsed at first use.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
-# The OpenRocket comparison example reads the reference harness's JSON.
-serde_json = "1"
 # The validation scorecard reads its registry (geometry.toml) and the flight fixtures.
 toml = "1"
 

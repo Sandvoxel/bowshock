@@ -70,7 +70,7 @@ pub use result::*;
 pub(crate) use run::{run, run_with_bodies};
 pub use run::{simulate, simulate_summary};
 
-use crate::aero::{Aero, DragBreakdown};
+use crate::aero::{Aero, AeroDraw, DragBreakdown};
 use crate::atmosphere::{AirState, Atmosphere};
 use crate::attitude::{normalize, rate, Quat, Vec3};
 use crate::staging::Timeline;
@@ -78,14 +78,17 @@ use crate::vehicle::{ThrustCurve, Vehicle};
 
 /// Perturbations used by Monte Carlo (all 1.0 = nominal).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Tweaks {
+pub(crate) struct Tweaks<'a> {
     pub thrust: f64,
     pub cd: f64,
     pub mass: f64,
+    /// The flight's draw of the aerodynamic model-form error (see [`crate::aero::AeroDraw`]), applied on top of `cd`; `None` is the
+    /// aerodynamics as built.
+    pub aero: Option<&'a AeroDraw>,
 }
 
-impl Tweaks {
-    pub(crate) const NOMINAL: Tweaks = Tweaks { thrust: 1.0, cd: 1.0, mass: 1.0 };
+impl Tweaks<'_> {
+    pub(crate) const NOMINAL: Tweaks<'static> = Tweaks { thrust: 1.0, cd: 1.0, mass: 1.0, aero: None };
 }
 
 /// How a flight is flown and what of it is kept.
@@ -291,7 +294,7 @@ impl Burn {
 struct Ctx<'a> {
     input: &'a SimInput,
     launch: &'a Launch,
-    tw: Tweaks,
+    tw: Tweaks<'a>,
     aeros: &'a [Aero],
     atm: Atmosphere,
     sched: Timeline,
@@ -309,7 +312,7 @@ struct Ctx<'a> {
 
 impl<'a> Ctx<'a> {
     /// The context of a flight of `input` under `launch` with the staging timeline `sched`.
-    pub(super) fn build(input: &'a SimInput, launch: &'a Launch, tw: Tweaks, aeros: &'a [Aero], sched: Timeline) -> Ctx<'a> {
+    pub(super) fn build(input: &'a SimInput, launch: &'a Launch, tw: Tweaks<'a>, aeros: &'a [Aero], sched: Timeline) -> Ctx<'a> {
         let th = launch.angle_from_vertical;
         let (g_surface, omega) = match launch.latitude {
             Some(lat) => (normal_gravity(lat), Some([0.0, EARTH_RATE * lat.cos(), EARTH_RATE * lat.sin()])),

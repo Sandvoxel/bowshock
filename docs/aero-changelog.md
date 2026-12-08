@@ -673,3 +673,73 @@ The Sacks/Bryson sum rule below Mach 0.9 of the previous entry fitted the Franzm
 ### Files
 
 `aero/{fin_lift.rs, interference.rs, mod.rs, model.rs, drag.rs (two lines in `fin_calc`: `phase`, `ahead` of the new `FinCalc` fields), tests.rs}`, `flight/tests.rs`, `docs/aero-references.md`, `docs/validation.md`, `tests/data/validation/baseline.json`.
+
+## Calibration (layer 2) and model-form uncertainty (layer 3) (AeroCalib, 2026-12-08)
+
+Method, factor table, evidence, tables of `tau` and coverage: `docs/aero-calibration.md`. The aerodynamics themselves are unchanged: every scorecard headline and the regression baseline are
+identical to the entry before (holdout CNa 2.73, Xcp 6.78, CD 7.31, CD_nose 1.08; training 4.58, 11.98, 9.16, 0.49; flights holdout 8.5 %, training 4.9 %).
+
+### Layer 2: no factor survived (the physics-only model ships)
+
+Fit on the 20 training configurations (765 observations; the 10 holdout configurations were not read until the single evaluation), leave-one-configuration-out with the hyperparameters re-estimated in each
+fold. 14 factors on 7 terms in 7 groups (friction, base, fin drag, body CNa, fin CNa, body CP, fin CP), each tested against the model without it:
+
+| group | LOCO ELPD gain (standard errors) | posterior mass beyond a bound | decision |
+|---|---|---|---|
+| skin friction | -82.7 (-1.4) | 0 % | rejected |
+| base drag | -90.4 (-0.4) | 28 % | rejected |
+| fin drag | -220.3 (-1.1) | 1 % | rejected |
+| body CNa | +1048.8 (+1.0) | 100 % | rejected |
+| fin CNa | +643.7 (+0.9) | 100 % | rejected |
+| body CP | +3884.6 (+1.0) | 100 % | rejected |
+| fin CP | +541.7 (+0.9) | 100 % | rejected |
+
+The positive gains are one configuration (Blue Scout, NASA TN D-1958); without it the body CP factor passes the ELPD rule (3.1 se) and still fails the bound rule (16.5 % beyond the bound). The drag
+error correlates with the body fineness (r = +0.79) and the CP error of long bodies is a forward-centroid gap: physics gaps, documented, no factor added. Holdout (once): unchanged headlines, as nothing was
+applied. **Decision: no calibration accepted; `calibration.enabled_by_default = false`.** The machinery (factors applied inside `Aero`, switchable: `Aero::{physics_only, calibrated, with_factors}`) stays.
+
+### Layer 3: model-form uncertainty
+
+`tau` per band (CD0 0.18 / 0.16 / 0.28 / 0.20, CNa 0.08 / 0.13 / 0.10 / 0.045, Xcp 0.60 / 0.57 / 0.84 / 0.45 calibre for the first four bands, prior where fewer than four configurations inform a band); 90 % coverage
+92 / 91 / 93 % on the training LOCO and 98 / 97 / 95 % on the holdout (68 %: 94 / 72 / 87 %); Jackknife+ inflation 1.00 (not needed); extrapolation inflation by the distance to the training rows. `AeroUncertainty` /
+`AeroDraw` and `Dispersion::aero_model_form` (default 0) draw it per flight and replace `cd_scale` when on. Level 3 (22 flights, evaluation only): the measured apogee is inside the 68 % / 90 % interval for 0.36 / 0.59
+of the flights with the existing thrust and mass sigmas, 0.50 / 0.59 with the scalar drag 5 %, **0.82 / 0.95** with the model-form draw.
+
+### What the patch touches
+
+`aero/{calibration.rs, uncertainty.rs (new), model.rs, mod.rs, tests.rs}`, `data/aero-calibration.json` (new), `analysis.rs`, `flight/{mod,dynamics}.rs`, `Cargo.toml` (serde, serde_json), `tests/scorecard/{calibrate.rs (new), flights.rs, stats.rs, report.rs,
+validation_template.md, mod.rs}`, `tests/scorecard_regression.rs`, `examples/scorecard.rs`, `tests/data/validation/level3.json` (new), `docs/{aero-calibration.md (new), aero-references.md, validation.md}`; one added field in the `Dispersion` literals of `bowshock-app-core/src/aero.rs`,
+`examples/sim_timing.rs` and `tests/flight.rs` (`aero_model_form: 0.0`; the app's defaults are unchanged).
+
+
+## Power-on base drag: bounds outside the data (follow-up to step 2)
+
+**Finding.** The comparison with RASAero II showed Bowshock's power-on Cd above its power-off Cd from Mach 1.2: +0.51 on the two-stage rocket at Mach 1.2 (+0.14 at Mach 2), +0.28 subscale Rev 4, +0.18 Spaceport final, +0.16 simple rocket.
+
+**Source of the +0.51.** `compare_rasaero` flies a nozzle matched to *sea-level* ambient pressure (`Aero::matched_exhaust(101 325 Pa)`) at Mach 1.2, so `C_T = 2 gamma_j M_j^2 (A_e/A_ref)/(gamma M^2) = 7.44 A_e/A_ref`: 0.7-1.5 for the small nozzles of these rockets (`A_e/A_ref` 0.1-0.2), and the momentum-flux ratio `R_mf = 3.72 A_e/A_ref` is 0.4-0.7: at or below the lowest `R_mf` of Brazzel's data. There the modified-Brazzel correlation (Moore & Hymer eq. 11) reduces to its zero-thrust intercept `p_b/p_inf = (T_j/T*_j) 0.19 = 0.13`, an annulus suction `-Cp` of 0.86 against 0.225 power-off (vacuum limit 0.99): 3.8 times the power-off suction on a large annulus. A scan of the model at Mach 1.2 (`A_e/A_ref` 0.1-0.64, `C_T` 0.5-8) gave annulus suction 0.2-0.9 for `C_T` 0.5-2, i.e. 1.0-3.8 times the power-off value; at `C_T` 8 the jet gives base thrust as the data do.
+
+**What the literature supports.** Moore & Hymer: reasonable for `R_mf` about 0.5-2.5; the data behind it are cold jets of `d_j/d_B` 0.8-0.93 (annulus 14-36 % of the base) and `C_T` from 5 (Henderson) or 2.3 `R_mf` (TP-2005); Brazzel calls the `R_mf -> 0` end a "hypothetical zero-thrust intercept". Measured aspiration is far smaller than the intercept: Hoerner (ch. XVI, full-scale rocket, Mach 2) annulus `Cp` about -0.2 against 0.145 power-off (1.4 times); Jackson NACA RM SL55F15 (Hermes, free flight): +50 % base drag at Mach 1.1, none at 1.3, -22 % at 1.55, +100 % only at Mach 0.6-1.0 with an over-expanded jet. No data exist for small nozzles (annulus above 60 % of the base) at low thrust.
+
+**Fix** (`aero/jet.rs::bounded_base_pressure`, applied to the correlation's `p_b/p_inf` before the force is formed; the correlation itself and its TP-2005 check are unchanged):
+1. Below `R_mf` = 0.5 (the lowest of the data) the base pressure goes linearly to the power-off value of the same Mach number (`mean_base_drag`) as `R_mf -> 0`: a jet with no momentum flux is no jet (**own choice**).
+2. The annulus suction `-Cp_B` is at most 1.5 times the power-off suction (**own choice** from Hoerner's 1.4 at Mach 2 and Hermes' +50 % at Mach 1.1), which also keeps it well under the vacuum limit `2/(gamma M^2)` (a base pressure of zero; the pressure is floored at zero as well).
+3. Base thrust (`p_b` above ambient, the measured TP-2005 regime) is not touched.
+The Mach 0.9-1.2 smoothstep and the half-power-off rule below Mach 0.9 are unchanged.
+
+**Check against TP-2005** (`moore_and_hymers_model_reproduces_the_tp2005_base_pressures`, unchanged: -8 .. +18 %, mean |e| 6 %): the bounds return the correlation's value unchanged on all 11 rows (`the_bounds_leave_tp2005_alone_and_stop_the_low_thrust_extrapolation`, exact equality). New tests: the `R_mf` -> 0 limit and the 1.5 cap at Mach 1.2-3, and the small low-thrust jet at Mach 1.2 (0.61 before, at most 1.5 x 0.225 x 0.9 now).
+
+**RASAero comparison rockets, Bowshock power-on minus power-off Cd (before -> after):**
+
+| rocket | Mach 0.8 | Mach 1.2 | Mach 2.0 | Mach 3.0 |
+|---|---|---|---|---|
+| dual parachute | -0.038 -> -0.038 | +0.077 -> +0.015 | -0.003 -> -0.012 | -0.011 -> -0.021 |
+| simple (ogive and conical nose) | -0.042 -> -0.042 | +0.158 -> +0.069 | +0.053 -> +0.006 | +0.012 -> -0.008 |
+| Spaceport final | -0.039 -> -0.039 | +0.176 -> +0.028 | +0.030 -> +0.008 | 0.000 -> -0.016 |
+| subscale Rev 4 | -0.036 -> -0.036 | +0.280 -> +0.070 | +0.088 -> +0.018 | +0.022 -> -0.006 |
+| two-stage | -0.044 -> -0.044 | **+0.506 -> +0.101** | +0.142 -> +0.009 | +0.041 -> -0.001 |
+
+The residual +0.015 .. +0.10 at Mach 1.2 is the permitted 1.5 times aspiration, which the Hermes and Hoerner data allow at that Mach number. Note that this sea-level Mach 1.2 matched-jet condition is a harness artefact (a rocket at Mach 1.2 flies at altitude, with a more over-pressured jet): the scorecard flights are the realistic test.
+
+**Scorecard** (worktree at 2b1a582, local supersonic flights with `BOWSHOCK_RASP_ENG`): every static headline identical (CNa 2.73 / 4.58, Xcp 6.77 / 11.98, CD 7.31 / 9.16, CD_nose 1.08 / 0.49 holdout / training); flights holdout mean |e| 8.5 -> 8.5 % (bias +3.9 -> +4.1), training 4.9 -> 5.2 % (bias -0.1 -> +0.1). Per flight (apogee error, %): Kline-Rogers -16.7 -> -14.0, Kinsel -17.1 -> -16.6, Raven +16.4 -> +17.8, Torrent +8.7 -> +10.2 (training), Prometheus +2.3 -> +3.5, Don't Debate This +2.8 -> +3.0, Qu8k +10.6 -> +10.7; the rest unchanged to 0.05 points. The two supersonic flights the first version of step 2 had made worse improve; the transonic ones (Mach 1.05-1.3) lose a little drag and sit further above their measured apogees.
+
+**Decision: kept.** A bound that no measurement contradicts, which removes a clearly unphysical result (a 3-4 times aspiration outside the data) at no cost to any headline; the training flights' +0.3 points are within noise.

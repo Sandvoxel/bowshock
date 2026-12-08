@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+pub mod calibrate;
 pub mod flights;
 pub mod registry;
 pub mod report;

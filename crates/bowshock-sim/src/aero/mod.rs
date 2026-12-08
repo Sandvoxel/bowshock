@@ -23,6 +23,7 @@
 //! Coefficients are referenced to the vehicle reference area; stations are from the nose tip.
 
 mod base;
+pub mod calibration;
 mod crossflow;
 mod drag;
 mod fin;
@@ -34,6 +35,7 @@ mod nose;
 mod tables;
 #[cfg(test)]
 mod tests;
+mod uncertainty;
 mod wing_theory;
 
 use crate::drag_table::DragTable;
@@ -42,6 +44,7 @@ use crate::vehicle::{FinCrossSection, Labels};
 pub use jet::Exhaust;
 use std::sync::Arc;
 use tables::Table;
+pub use uncertainty::{AeroDraw, AeroUncertainty};
 use wing_theory::LazyWing;
 
 pub use drag::axial_drag_multiplier;
@@ -82,6 +85,20 @@ impl NormalForce {
     /// and free-flight pitch damping, with the strip sum it is within the scatter of the training data (`docs/aero-changelog.md`).
     pub fn damping_sum(&self, cg: f64) -> f64 {
         (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0)
+    }
+
+    /// The normal force with every lifting component's slope scaled by `cn_scale` and the whole lift moved `cp_shift` metres aft
+    /// (negative: forward), the model-form perturbation of [`AeroDraw`]. The centre of pressure moves by `cp_shift`; the sums of the
+    /// damping follow as if each component had moved with it: `sum k CN_i (x_i + d) = k (s1 + d CN)` and
+    /// `sum k CN_i (x_i + d)^2 = k (s2 + 2 d s1 + d^2 CN)`.
+    #[must_use]
+    pub fn perturbed(&self, cn_scale: f64, cp_shift: f64) -> NormalForce {
+        NormalForce {
+            cn_alpha: self.cn_alpha * cn_scale,
+            cp: self.cp + cp_shift,
+            s1: cn_scale * (self.s1 + cp_shift * self.cn_alpha),
+            s2: cn_scale * (self.s2 + 2.0 * cp_shift * self.s1 + cp_shift * cp_shift * self.cn_alpha),
+        }
     }
 }
 
@@ -389,6 +406,8 @@ pub struct Aero {
     labels: Labels,
     /// CFD drag table flown instead of the build-up, which then supplies the corrections.
     table: Option<Arc<DragTable>>,
+    /// The calibration factors applied to the build-up terms ([`calibration`]); `None` is the physics-only model.
+    factors: calibration::Applied,
 }
 
 #[cfg(test)]

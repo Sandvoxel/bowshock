@@ -83,6 +83,25 @@ Reference values from other programs are kept apart, in [openrocket-comparison.m
 | Outer-surface friction, bore pressure drop, interstice drag | Hoerner; Swamee and Jain 1976; Niskanen 2009 eqs. 3.85, 3.94, B.1-B.2 |
 | Annulus factor 0.7 | **own estimate** |
 
+## Calibration and model-form uncertainty (`aero/calibration.rs`, `aero/uncertainty.rs`, `tests/scorecard/calibrate.rs`)
+
+Method, evidence and results: `docs/aero-calibration.md`. No calibration to the output of another code (RASAero, OpenRocket): the data are the measured registry.
+
+| Model | Source |
+|---|---|
+| Hierarchical Gaussian model of the term factors with a configuration effect, closed-form posterior, factors integrated out for the hyperparameters | linear Gaussian hierarchical model (standard; Gelman et al., *Bayesian Data Analysis*); Kennedy and O'Hagan, JRSS B 63 (2001) for calibration with a discrepancy; Brynjarsdottir and O'Hagan, Inverse Problems 30 (2014) for the confounding |
+| Half-normal prior on the scale `tau` | Gelman, Bayesian Analysis 1(3) (2006) |
+| Leave-one-configuration-out folds, hyperparameters re-estimated inside the fold | Roberts et al., Ecography 40 (2017) (grouped folds) |
+| Acceptance by expected log predictive density at 2 standard errors | Vehtari, Gelman and Gabry, Statistics and Computing 27 (2017) |
+| The holdout evaluated once | Dwork et al., Science 349 (2015) |
+| Gibbs kernel for the Mach-dependent model-form error (length scale 0.25 transonic, 0.8 elsewhere: prior-fixed, **own choice** of the two numbers) | Rasmussen and Williams, *Gaussian Processes for Machine Learning* (2006), eq. 4.32 |
+| C2 band weights (smootherstep hats between the band centres 0.45, 0.75, 1.1, 1.9, 3.25, 5.0) | smootherstep of Perlin 2002; the band centres are an **own choice** after the design's six bands |
+| `tau` per band from leave-one-configuration-out residuals, shrunk to the literature value with two pseudo-configurations | **own estimator** (method of moments on the standardised residuals); literature scales of the design section 5.5 as prior |
+| Inflation of the interval scale by the Jackknife+ factor | Barber, Candes, Ramdas and Tibshirani, Annals of Statistics 49 (2021) (applied as the smallest `tau` multiplier that gives 90 % LOCO coverage) |
+| Extrapolation inflation `tau (1 + 0.5 min(d, 3))` by the standardised distance to the training rows | Roy and Oberkampf, CMAME 200 (2011) (extrapolating the validation-domain uncertainty); the gain 0.5 and cap 3 are the design's numbers; the feature list is an **own choice** |
+| Shrinkage of the cross-quantity correlation of the configuration effects by `n / (n + 8)` | after the LKJ(4) prior of Lewandowski, Kurowicka and Joe, J. Multivariate Analysis 100 (2009); the shrinkage form is **own** |
+| Draw of `exp(delta_D)`, `exp(delta_N)` and a CP shift per flight, mixed across the three quantities by the Cholesky factor of the correlation | design section 7 (own algorithm); the mixing of the unit fields is an approximation when the quantities' shared fractions differ |
+
 ## Flight and analyses (`flight.rs`, `analysis.rs`)
 
 | Model | Source |
