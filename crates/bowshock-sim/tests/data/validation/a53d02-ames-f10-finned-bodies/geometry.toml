@@ -1,0 +1,41 @@
+# NACA RM A53D02 (James & Carros 1953): Ames supersonic free-flight wind tunnel, fin-stabilised fineness-10 ogive-cylinder, zero-lift drag M 0.6-10. Inches. Fig 1(a).
+# Body: tangent-ogive nose 1.00 in (fineness 4; printed ogive radius 4 1/16 in = (R^2+L^2)/(2R) with R = 0.125, L = 1.00: tangent ogive exactly), cylinder to 2.50 in (overall fineness 10). Diameter 0.250 in (end view, Fig 1a).
+# Base: flat, with a hole drilled in the base to move the CG forward (internal cavity, not representable; the report says its effect on base drag is not clearly understood).
+# Fins: four cruciform trapezoidal fins, unswept blunt trailing edges coincident with the base plane. Printed: root chord 0.75, tip chord 0.375, tip-to-tip span 0.500 (exposed span 0.125 each), LE swept so that the tip LE is 0.375 aft of the root LE.
+#   Thickness ratio 0.04 of the local chord (root 0.030, tip 0.015 printed): the registry takes one thickness, 0.0225 = 0.04 * mean of root and tip chord (root/tip values average).
+#   Exposed fins joined: AR 0.44 (report 0.426).
+# Section: `basic` (Fig 1a) is an asymmetric wedge (20 deg half angle in the plane normal to the LE), blunt trailing edge; no registry section has a sharp wedge leading edge and a blunt trailing edge:
+#   `double_wedge` is used (sharp LE as printed; the blunt fin trailing edge, 0.0225 in x 0.125 in per fin = 23 % of the base area, is NOT represented: judgement call), `square` would
+#   put a flat-faced leading edge on a sharp-edged fin. `bevel` (Fig 1b) is a symmetric 40 deg wedge LE: same registry section as `basic`. `blunt` (Fig 1c) is a flat-faced leading edge: `square`.
+name = "a53d02-ames-f10-finned-bodies"
+split = "training"
+units = "in"
+reference_diameter = 0.25
+description = "NACA RM A53D02 free-flight zero-lift drag of a fineness-10 ogive-cylinder with four trapezoidal fins, M 0.6-10, basic / bevelled / blunt fin leading edge"
+
+[variant.basic]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.25 },
+  { kind = "tube", length = 1.5, diameter = 0.25 },
+]
+fins = [
+  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "double_wedge", le_to_base = 0.75 },
+]
+
+[variant.bevel]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.25 },
+  { kind = "tube", length = 1.5, diameter = 0.25 },
+]
+fins = [
+  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "double_wedge", le_to_base = 0.75 },
+]
+
+[variant.blunt]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.25 },
+  { kind = "tube", length = 1.5, diameter = 0.25 },
+]
+fins = [
+  { count = 4, root_chord = 0.75, tip_chord = 0.375, span = 0.125, sweep = 0.375, thickness = 0.0225, section = "square", le_to_base = 0.75 },
+]

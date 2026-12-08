@@ -336,6 +336,11 @@ pub struct Part {
     /// The shoulder at the aft face (nose cones and transitions).
     #[serde(default, skip_serializing_if = "Shoulder::is_default")]
     pub shoulder_aft: Shoulder,
+    /// The aft face is open: the part is a hollow skirt or tube whose rim is the shell wall ([`Part::thickness`]), not a closed base
+    /// (a body tube or transition only; a nose cone is closed). It matters for the aerodynamics of the last part of an airframe, where
+    /// it splits the base into the rim and the hollow ([`Part::aft_bore_radius`]); the mass is that of the shell either way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_aft: bool,
 }
 
 impl Part {
@@ -354,6 +359,7 @@ impl Part {
             cd_override: None,
             shoulder_fore: Shoulder::NONE,
             shoulder_aft: Shoulder::NONE,
+            open_aft: false,
         }
     }
 
@@ -365,6 +371,16 @@ impl Part {
     /// Inner diameter of the shell at `z` from the fore face: the outer diameter less twice the wall, never negative.
     pub fn inner_diameter_at(&self, z: f64) -> f64 {
         (2.0 * (self.kind.radius_at(z) - self.thickness)).max(0.0)
+    }
+
+    /// Inner radius of the open aft end (the outer radius there less the wall): the radius of the hollow behind which the base is
+    /// the rim. `None` for a closed end, a nose cone, and a wall that fills the part (a solid end has no hollow).
+    pub fn aft_bore_radius(&self) -> Option<f64> {
+        if !self.open_aft || matches!(self.kind, PartKind::NoseCone { .. }) {
+            return None;
+        }
+        let bore = self.kind.aft_diameter() / 2.0 - self.thickness;
+        (bore > 0.0).then_some(bore)
     }
 }
 

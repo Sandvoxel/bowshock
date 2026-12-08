@@ -26,8 +26,18 @@ fn rocket() -> Vehicle {
                 kind: BodyKind::Nose(NoseShape::TangentOgive),
                 tip_radius: 0.0,
                 roughness: 30e-6,
+                aft_bore_radius: 0.0,
             },
-            BodySegment { station: 0.30, length: 0.80, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 30e-6 },
+            BodySegment {
+                station: 0.30,
+                length: 0.80,
+                fore_radius: r,
+                aft_radius: r,
+                kind: BodyKind::Tube,
+                tip_radius: 0.0,
+                roughness: 30e-6,
+                aft_bore_radius: 0.0,
+            },
         ],
         tube_fins: vec![],
         fin_sets: vec![FinSet {
@@ -221,7 +231,16 @@ fn two_stage(ignition: Timing, separation: Timing) -> Vehicle {
     sustainer.motor.as_mut().unwrap().ignition = ignition;
     sustainer.motor.as_mut().unwrap().ejection_delay = Some(6.0);
     v.stages = vec![booster, sustainer];
-    v.body.push(BodySegment { station: 1.10, length: 0.4, fore_radius: 0.038, aft_radius: 0.038, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 30e-6 });
+    v.body.push(BodySegment {
+        station: 1.10,
+        length: 0.4,
+        fore_radius: 0.038,
+        aft_radius: 0.038,
+        kind: BodyKind::Tube,
+        tip_radius: 0.0,
+        roughness: 30e-6,
+        aft_bore_radius: 0.0,
+    });
     v
 }
 
@@ -643,7 +662,16 @@ fn three_stage() -> Vehicle {
         separation: Timing::BURNOUT,
     };
     v.stages.insert(0, first);
-    v.body.push(BodySegment { station: 1.50, length: 0.4, fore_radius: 0.038, aft_radius: 0.038, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 30e-6 });
+    v.body.push(BodySegment {
+        station: 1.50,
+        length: 0.4,
+        fore_radius: 0.038,
+        aft_radius: 0.038,
+        kind: BodyKind::Tube,
+        tip_radius: 0.0,
+        roughness: 30e-6,
+        aft_bore_radius: 0.0,
+    });
     v
 }
 

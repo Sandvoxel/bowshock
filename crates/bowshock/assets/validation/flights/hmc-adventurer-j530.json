@@ -1,0 +1,67 @@
+{
+ "id": "hmc-adventurer-j530",
+ "name": "HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake",
+ "nose": {
+  "shape": "von-karman",
+  "length": 13.2,
+  "diameter": 2.2638,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 52,
+   "fore_diameter": 2.2638,
+   "aft_diameter": 2.2638
+  },
+  {
+   "length": 1.5,
+   "fore_diameter": 2.2638,
+   "aft_diameter": 1.844
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 9.0625,
+  "span": 3.0695,
+  "sweep": 6.1697,
+  "tip_chord": 1.845,
+  "thickness": 0.093,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 2.6875
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 6.6513,
+ "cg_in": 42.923,
+ "motor": {
+  "designation": "J530",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 2845,
+  "temperature_f": 71,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 4
+ },
+ "measured": {
+  "apogee_ft": 9059,
+  "data": "GPS (Featherweight GPS tracker, altitude above the pad)",
+  "max_velocity_ft_s": 1136,
+  "max_mach": 1.01,
+  "peak_mach_method": "Raven accelerometer-integrated velocity, Mach from the HMC table's ground temperature with a 6.5 K/km lapse at the height of the maximum (integrated velocity); measured speed, computed Mach",
+  "other_instruments_ft": {
+   "Raven barometric altimeter (above the pad)": 8959
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "notes": "airframe from the course's OpenRocket file (2.264 in fibreglass, 13.2 in Haack/Von Karman nose, 1.5 in ogive tail cone to 1.844 in modelled as a cone); the file's three freeform fins (0,0)-(6.03,3.00)-(7.875,3.25)-(9.0625,0) in, 0.093 in rounded, are flown as the trapezoid of the same root chord (9.0625), tip chord (1.845), area and leading-edge angle (span 3.0695, sweep 6.170 in); fin station from the file (0.578 m down the 0.838 m body tube); no rail button or launch lug in the file; dry mass 2.04 kg and CG 36.25 in are the course table's measured values 'mass (no motor)', launch weight = that plus the catalogue motor's total mass (case question as for the E190 fixtures); Lucerne Dry Lake, pad altitude from the Featherweight GPS log, temperature and wind from the HMC table, rail length not recorded (10 ft assumed); the HMC page says both 17 Apr 2021 flights 'weathercocked a fair amount' (the launch angle and wind are in the table only as recorded), which biases a vertical-flight model high; GPS apogee 9059 ft against the Raven baro 8959 ft (-1.1 %); motor: catalogue Cesaroni J530 (1115J530-15A, 1115 N s, 2.10 s, total mass 0.977 kg)",
+ "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html (mirrored by DOFPro, https://dofprobucket2.s3.us-east-2.amazonaws.com/); OpenRocket file ClassAdventurer.ork of that course (OpenRocket 22.02) read for the dimensions, not redistributed (no licence stated: facts only); Raven .csv logs <date>_Adventurer_<motor>_1_Raven.csv, Featherweight GPS logs adv_<motor>_GPS.csv of the same page"
+}

@@ -1,0 +1,36 @@
+# Aerobee 150A sustainer (second stage, booster dropped), inches. Drawings: Barrowman thesis (NTRS 20010047838) Fig. 5-8; Pressly, GSFC "Sounding Rockets" (NTRS 19650006344) Figs. 1A and 12;
+# Alpha Research 65-9566-7 (NTRS 19660023265) Fig. 2; Vought AST/E1R-13319 Fig. 1. See source.md.
+# Body: 15.00 in diameter throughout; ogive nose 87.81 in (Barrowman Fig. 5-8; Vought 87.8, Alpha 87.80). Profile read off Fig. 5-8: closest NoseShape is the tangent ogive
+#   (measured r/R 0.22, 0.46, 0.73, 0.91 at 10, 25, 50, 75 % of the length, line-thickness corrected; tangent ogive 0.19, 0.44, 0.76, 0.93; the vehicle is "ogival").
+# Length 288.5 in (Barrowman Fig. 5-8, the tunnel-test configuration; Vought 289.0, Pressly 288.97). Base: engine nozzle and aft structure inside the 15 in body, modelled as a flat base.
+# Fins: four, Fig. 5-8 / Pressly Fig. 12 / Alpha Fig. 2: root chord 38.96, tip chord 28.00, span 16.13, leading-edge sweep 45 deg (offset 16.13), thickness 1.10 (flat plate with 4 deg
+#   half-angle leading-edge wedges, blunt trailing edge). The drawing puts the root leading edge 251.25 in from the nose (87.81 + 9.4 + 154.04, Fig. 5-8), i.e. the root trailing edge 1.71 in behind the 288.5 in station; the registry needs the fin on the body,
+#   so the root trailing edge is placed at the base (`le_to_base = 38.96`, fins 1.71 in forward of the drawing).
+#   Fin section: `hexagonal` (wedge fraction 0.235 = leading-edge wedge 7.9 in / mean chord 33.5 in): it represents the sharp 4 deg wedge leading edge; the blunt trailing edge is represented as a
+#   sharp wedge (no FinCrossSection has a single wedge plus a blunt trailing edge), a judgement call.
+# Not modelled: the external shroud conduits along the body (Fig. 5-8, cross-section about 2 in^2 each, a few per cent of the body area), the 1/4-3/4 deg fin cant, the 2 booster-attach
+#   fittings and the nozzle exit cone. Variant `sustainer` carries a full-scale-equivalent surface roughness of 2.54 um (0.0001 in, Barrowman Fig. 5-9), the roughness of the highly finished tunnel model
+#   scaled up; variant `nol_b2` is the NOL tunnel configuration B2 of Alpha Research Fig. 2 (309.60 in overall, nose 87.80), smooth.
+name = "aerobee-150a-vought-ast-e1r-13319"
+split = "sealed"
+units = "in"
+reference_diameter = 15.0
+description = "Aerobee 150A sustainer: Thomas/Aerojet 1960 tunnel CD at Mach 2.2-7 (Barrowman Fig. 5-9), NOL tunnel CNa and Xcp at Mach 2.5-6.8 (Alpha Research), Vought AST/E1R-13319 Fig. 22 drag curve (reference)"
+
+[variant.sustainer]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 87.81, diameter = 15.0, roughness_um = 2.54 },
+  { kind = "tube", length = 200.69, diameter = 15.0, roughness_um = 2.54 },
+]
+fins = [
+  { count = 4, root_chord = 38.96, tip_chord = 28.0, span = 16.13, sweep = 16.13, thickness = 1.10, section = "hexagonal", hexagonal_fraction = 0.235, le_to_base = 38.96, roughness_um = 2.54 },
+]
+
+[variant.nol_b2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 87.80, diameter = 15.0 },
+  { kind = "tube", length = 221.80, diameter = 15.0 },
+]
+fins = [
+  { count = 4, root_chord = 38.96, tip_chord = 28.0, span = 16.13, sweep = 16.13, thickness = 1.10, section = "hexagonal", hexagonal_fraction = 0.235, le_to_base = 38.96 },
+]

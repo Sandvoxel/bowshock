@@ -232,12 +232,16 @@ pub fn sha256(data: &[u8]) -> String {
     h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
-/// SHA-256 of every `data.csv` and `geometry.toml` of the registry, by `folder/file`.
+/// SHA-256 of every `data.csv` and `geometry.toml` of the registry, by `folder/file` (sealed configurations excluded).
 pub fn registry_hashes() -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let Ok(dir) = std::fs::read_dir(super::registry::root()) else { return out };
     for e in dir.filter_map(Result::ok) {
         let folder = e.file_name().to_string_lossy().to_string();
+        // a sealed configuration is not part of the registry the calibration sees (its hash would also put sealed data into a checked-in file)
+        if super::registry::is_sealed(&e.path()) {
+            continue;
+        }
         for file in ["data.csv", "geometry.toml"] {
             if let Ok(bytes) = std::fs::read(e.path().join(file)) {
                 out.insert(format!("{folder}/{file}"), sha256(&bytes));

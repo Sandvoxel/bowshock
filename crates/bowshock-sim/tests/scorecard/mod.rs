@@ -9,6 +9,7 @@ pub mod calibrate;
 pub mod flights;
 pub mod registry;
 pub mod report;
+pub mod sealed;
 pub mod stats;
 
 use registry::{Config, Split};
@@ -27,6 +28,14 @@ impl Run {
         let configs = registry::load_all()?;
         let card = Scorecard::run(&configs);
         let (flights, skipped) = flights::run();
+        Ok(Run { configs, card, flights, skipped })
+    }
+
+    /// The SEALED configurations and flights only, for `scorecard --sealed` (`sealed::evaluate`). Nothing else may call this.
+    pub fn new_sealed_in(root: &std::path::Path, with_flights: bool) -> Result<Run, String> {
+        let configs = registry::load_sealed_in(root)?;
+        let card = Scorecard::run(&configs);
+        let (flights, skipped) = if with_flights { flights::run_sealed() } else { (Vec::new(), Vec::new()) };
         Ok(Run { configs, card, flights, skipped })
     }
 

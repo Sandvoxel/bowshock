@@ -204,7 +204,16 @@ fn geometry_the_solver_cannot_take_is_refused_with_a_reason() {
 }
 
 fn separator() -> bowshock_sim::BodySegment {
-    bowshock_sim::BodySegment { station: 0.0, length: 0.0, fore_radius: 0.0, aft_radius: 0.0, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 }
+    bowshock_sim::BodySegment {
+        station: 0.0,
+        length: 0.0,
+        fore_radius: 0.0,
+        aft_radius: 0.0,
+        kind: BodyKind::Tube,
+        tip_radius: 0.0,
+        roughness: 0.0,
+        aft_bore_radius: 0.0,
+    }
 }
 
 #[test]

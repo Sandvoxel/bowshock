@@ -1,8 +1,8 @@
 //! The data registry: one folder per configuration under `tests/data/validation/`, each with
 //!
-//! * `geometry.toml`: the vehicle(s) the data were measured on and the split (`training` or `holdout`);
+//! * `geometry.toml`: the vehicle(s) the data were measured on and the split (`training`, `holdout` or `sealed`);
 //! * `data.csv`: `quantity,mach,alpha_deg,value,uncertainty,reynolds,notes`, one measured value per row;
-//! * `source.md`: where the numbers come from, how they were read, what is uncertain, and the line `**Split:** training|holdout`.
+//! * `source.md`: where the numbers come from, how they were read, what is uncertain, and the line `**Split:** training|holdout|sealed`.
 //!
 //! The schema is documented in `docs/validation.md` ("The registry").
 
@@ -20,6 +20,9 @@ pub fn root() -> PathBuf {
 pub enum Split {
     Training,
     Holdout,
+    /// Never part of a normal scorecard run (headline, groups, `docs/validation.md`, `baseline.json`, the calibration, the JSON): it is loaded only by
+    /// [`load_sealed`] for `scorecard --sealed`, which evaluates it once (`sealed::run`). `--check-geometry` loads it too: geometry is not an error.
+    Sealed,
 }
 
 impl Split {
@@ -27,13 +30,15 @@ impl Split {
         match self {
             Split::Training => "training",
             Split::Holdout => "holdout",
+            Split::Sealed => "sealed",
         }
     }
 
-    fn parse(s: &str) -> Option<Split> {
+    pub fn parse(s: &str) -> Option<Split> {
         match s.trim().to_ascii_lowercase().as_str() {
             "training" => Some(Split::Training),
             "holdout" => Some(Split::Holdout),
+            "sealed" => Some(Split::Sealed),
             _ => None,
         }
     }
@@ -217,6 +222,7 @@ fn vehicle(t: &toml::Table, u: f64, reference: Option<f64>) -> Result<Vehicle, S
             kind,
             tip_radius: field(b, "tip_radius").unwrap_or(0.0) * u,
             roughness: field(b, "roughness_um").unwrap_or(0.0) * 1e-6,
+            aft_bore_radius: field(b, "bore_diameter").map_or(0.0, |d| 0.5 * d * u),
         });
     }
     if body.is_empty() {
@@ -342,13 +348,15 @@ pub fn load_config(dir: &Path) -> Result<Config, String> {
     let geometry: toml::Table = read("geometry.toml")?.parse().map_err(|e| format!("{name}/geometry.toml: {e}"))?;
     let u = unit_m(&geometry).map_err(|e| format!("{name}/geometry.toml: {e}"))?;
     let reference = field(&geometry, "reference_diameter").map(|d| d * u);
-    let split = text(&geometry, "split").and_then(Split::parse).ok_or_else(|| format!("{name}/geometry.toml: `split` must be \"training\" or \"holdout\""))?;
+    let split = text(&geometry, "split")
+        .and_then(Split::parse)
+        .ok_or_else(|| format!("{name}/geometry.toml: `split` must be \"training\", \"holdout\" or \"sealed\""))?;
     let source = read("source.md")?;
     let declared = source
         .lines()
         .find_map(|l| l.trim().strip_prefix("**Split:**"))
         .and_then(Split::parse)
-        .ok_or_else(|| format!("{name}/source.md: no `**Split:** training|holdout` line"))?;
+        .ok_or_else(|| format!("{name}/source.md: no `**Split:** training|holdout|sealed` line"))?;
     if declared != split {
         return Err(format!("{name}: source.md says {} but geometry.toml says {}", declared.name(), split.name()));
     }
@@ -385,14 +393,45 @@ pub fn load_config(dir: &Path) -> Result<Config, String> {
     Ok(Config { description: text(&geometry, "description").unwrap_or("").to_string(), name, split, vehicles, cg_cal, points, finned, scored_mach })
 }
 
-/// Every configuration folder of the registry, in name order. A folder without `geometry.toml` (the flights registry, notes) is skipped.
-pub fn load_all() -> Result<Vec<Config>, String> {
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root())
-        .map_err(|e| format!("{}: {e}", root().display()))?
+/// The configuration folders of `root` in name order. A folder without `geometry.toml` (the flights registry, notes) is skipped.
+fn config_dirs(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
+        .map_err(|e| format!("{}: {e}", root.display()))?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_dir() && p.join("geometry.toml").exists())
         .collect();
     dirs.sort();
-    dirs.iter().map(|d| load_config(d)).collect()
+    Ok(dirs)
+}
+
+/// Whether the folder's `geometry.toml` declares `split = "sealed"`, read without building the configuration (the calibration hashes skip such folders).
+pub fn is_sealed(dir: &Path) -> bool {
+    let Ok(source) = std::fs::read_to_string(dir.join("geometry.toml")) else { return false };
+    let Ok(table) = source.parse::<toml::Table>() else { return false };
+    text(&table, "split").and_then(Split::parse) == Some(Split::Sealed)
+}
+
+/// Every configuration of `root` that is not sealed: what every normal scorecard output is built from.
+pub fn load_all_in(root: &Path) -> Result<Vec<Config>, String> {
+    Ok(load_each(root)?.into_iter().filter(|c| c.split != Split::Sealed).collect())
+}
+
+/// The sealed configurations of `root` only (`scorecard --sealed`).
+pub fn load_sealed_in(root: &Path) -> Result<Vec<Config>, String> {
+    Ok(load_each(root)?.into_iter().filter(|c| c.split == Split::Sealed).collect())
+}
+
+fn load_each(root: &Path) -> Result<Vec<Config>, String> {
+    config_dirs(root)?.iter().map(|d| load_config(d)).collect()
+}
+
+/// Every training and holdout configuration of the registry, in name order. Sealed configurations are NOT returned (see [`Split::Sealed`]).
+pub fn load_all() -> Result<Vec<Config>, String> {
+    load_all_in(&root())
+}
+
+/// The sealed configurations of the registry, in name order.
+pub fn load_sealed() -> Result<Vec<Config>, String> {
+    load_sealed_in(&root())
 }

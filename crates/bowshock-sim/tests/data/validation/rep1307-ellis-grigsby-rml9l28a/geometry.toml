@@ -1,0 +1,119 @@
+# NACA RM L9L28a (Ellis & Grigsby 1950): body + rectangular wing + rectangular tail, Langley 9-inch supersonic tunnel, M = 1.92 (cited as reference 37 by NACA Report 1307, whose Tables II and III list its configurations). Lengths in inches.
+# Body (Fig. 2, printed): length 8.750 in, fineness 12.5 (the text says 12.7 in one place; 8.75/0.70 = 12.5). Forebody Sta 0 to 3.125: r = 1.40 [x/6.25 - (x/6.25)^2] (a parabolic arc tangent to the cylinder, max r 0.35 at Sta 3.125);
+# the registry nose is the tangent ogive of the same length (0.7 in diameter): it differs from the printed arc by at most 0.005 in in radius (1.1 % of r at Sta 0.78, 0.1 % at mid-nose). Cylinder (D = 0.700) Sta 3.125 to 6.625.
+# Afterbody Sta 6.625 to 8.750: r = 0.40 [s - s^2] + 0.25 with s = (8.75 - x)/4.25 (r = 0.35 at 6.625 to 0.25 at 8.75), converging to the 0.5 in diameter sting: four conical frusta through the printed curve (radii 0.34375, 0.325, 0.29375, 0.25 at Sta 7.15625, 7.6875, 8.21875, 8.75).
+# The sting and the 0.015 in gap at the base are not modelled. The base is the end of the 0.5 in diameter section (annular base, not a flat base of the maximum diameter).
+# Wing (Fig. 2, printed): rectangular, span 5.000 in tip to tip, chord c = 1.250 in (AR 4), circular-arc sections 6 % thick (thickness 0.075 in). Exposed semispan 2.5 - 0.35 = 2.15 in. Three positions (variants _l334, _l274, _l214 for l/c = 3.34, 2.74, 2.14):
+# l = distance from the wing's theoretical flat-plate centre of pressure (0.486 c behind the leading edge) to the tail's (0.486 c_T), so wing LE Sta = 8.0 + 0.486 x 0.616 - l - 0.486 x 1.25 = 3.517, 4.267, 5.017 in (the drawing shows the wing trailing edges at about 4.75, 5.5, 6.25 in, consistent).
+# Tail (Fig. 2): rectangular, span 2.500 in, chord c_T = 0.616 in (the printed .616), 6 % circular-arc sections (0.037 in); leading edge at Sta 8.000 (scaled from the drawing: 7.98 in by the pixel scale of the printed dimensions; the printed chord puts the trailing edge at 8.616). Exposed semispan 1.25 - 0.308 (body radius at Sta 8.0) = 0.942 in.
+# Both lifting surfaces are planar pairs in the pitch-normal plane (`angles_deg = [90, 270]`). The vertical tail of the report (a support for the horizontal tail above the body; its size is not printed) is present on every configuration in the tests and is NOT modelled; the horizontal tail positions above the body
+# (h/c = 0.35, 0.70) are not representable (planar pair on the axis only), so only the in-plane tail (h = 0) is registered. Tail incidence angle (-0.43 / 5.00 deg for the h = 0 tail) is not modelled (the slopes are independent of it in the linear range).
+name = "rep1307-ellis-grigsby-rml9l28a"
+split = "sealed"
+units = "in"
+reference_diameter = 0.7
+description = "Ellis and Grigsby NACA RM L9L28a: slender body with rectangular wing (3 positions) and in-plane tail, Langley 9-inch tunnel, M 1.92 (data cited in NACA Report 1307)"
+
+[variant.bwt_l334]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 5.233 },
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 0.616, tip_chord = 0.616, span = 0.942, sweep = 0.0, thickness = 0.037, section = "biconvex", le_to_base = 0.75 },
+]
+
+[variant.bwt_l274]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 4.483 },
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 0.616, tip_chord = 0.616, span = 0.942, sweep = 0.0, thickness = 0.037, section = "biconvex", le_to_base = 0.75 },
+]
+
+[variant.bwt_l214]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 3.733 },
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 0.616, tip_chord = 0.616, span = 0.942, sweep = 0.0, thickness = 0.037, section = "biconvex", le_to_base = 0.75 },
+]
+
+[variant.bw_l334]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 5.233 },
+]
+
+[variant.bw_l274]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 4.483 },
+]
+
+[variant.bw_l214]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 1.25, tip_chord = 1.25, span = 2.15, sweep = 0.0, thickness = 0.075, section = "biconvex", le_to_base = 3.733 },
+]
+
+[variant.bt]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]
+fins = [
+  { count = 2, angles_deg = [90.0, 270.0], root_chord = 0.616, tip_chord = 0.616, span = 0.942, sweep = 0.0, thickness = 0.037, section = "biconvex", le_to_base = 0.75 },
+]
+
+[variant.b]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 3.125, diameter = 0.7 },
+  { kind = "tube", length = 3.5, diameter = 0.7 },
+  { kind = "transition", length = 0.53125, diameter = 0.6875 },
+  { kind = "transition", length = 0.53125, diameter = 0.65 },
+  { kind = "transition", length = 0.53125, diameter = 0.5875 },
+  { kind = "transition", length = 0.53125, diameter = 0.5 },
+]

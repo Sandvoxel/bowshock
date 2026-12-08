@@ -44,10 +44,15 @@ fn opt(s: Option<Summary>) -> Value {
 
 /// The machine-readable scorecard. Keys are stable so two files can be diffed (`--compare`).
 pub fn to_json(run: &Run) -> Value {
+    to_json_for(run, &[Split::Training, Split::Holdout])
+}
+
+/// [`to_json`] for the given splits. Only `--sealed` passes `Split::Sealed`; the normal scorecard never does.
+pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
     let mut headline = serde_json::Map::new();
     let mut groups = Vec::new();
     let mut configs = Vec::new();
-    for split in [Split::Training, Split::Holdout] {
+    for &split in splits {
         let mut h = serde_json::Map::new();
         for (name, qs) in HEADLINES {
             h.insert(name.to_string(), opt(run.card.headline(split, qs)));
@@ -91,7 +96,7 @@ pub fn to_json(run: &Run) -> Value {
         })
         .collect();
     let mut flight_summary = serde_json::Map::new();
-    for split in [Split::Training, Split::Holdout] {
+    for &split in splits {
         let one = |s: Option<(usize, f64, f64, f64)>| {
             s.map_or(Value::Null, |(n, mean, bias, worst)| json!({ "n": n, "mean_abs_pct": mean, "bias_pct": bias, "worst_abs_pct": worst }))
         };
@@ -152,7 +157,7 @@ fn signed(x: f64) -> String {
     }
 }
 
-fn row(label: &[String], s: &Summary) -> String {
+pub fn row(label: &[String], s: &Summary) -> String {
     format!(
         "| {} | {} | {} | {} | {} | {:.1} | {:.0} % | {:.0} % | {} |",
         label.join(" | "),
@@ -167,7 +172,7 @@ fn row(label: &[String], s: &Summary) -> String {
     )
 }
 
-const STAT_HEAD: &str = "| n | mean \\|e\\| | worst \\|e\\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |";
+pub const STAT_HEAD: &str = "| n | mean \\|e\\| | worst \\|e\\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |";
 
 fn headline_table(run: &Run) -> String {
     let mut s = String::from(

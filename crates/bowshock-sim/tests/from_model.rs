@@ -135,6 +135,20 @@ fn single_stage_vehicle_maps_geometry() {
 }
 
 #[test]
+fn an_open_aft_end_reaches_the_vehicle_as_the_rim_radius_of_the_last_segment() {
+    let (mut r, _) = single_stage();
+    let db = MotorDb::bundled();
+    let lower = r.parts().last().unwrap().id;
+    let outer = r.part(lower).unwrap().kind.aft_diameter() / 2.0;
+    assert_eq!(vehicle(&r, &db, Phase::Full).unwrap().body[2].aft_bore_radius, 0.0, "a closed end has no hollow");
+    assert!(r.set_open_aft(lower, true));
+    let wall = r.part(lower).unwrap().thickness;
+    let v = vehicle(&r, &db, Phase::Full).unwrap();
+    assert!((v.body[2].aft_bore_radius - (outer - wall)).abs() < 1e-12);
+    assert_eq!((v.body[0].aft_bore_radius, v.body[1].aft_bore_radius), (0.0, 0.0));
+}
+
+#[test]
 fn single_stage_flies_to_a_plausible_apogee() {
     let (r, _) = single_stage();
     let db = MotorDb::bundled();

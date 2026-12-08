@@ -1,6 +1,15 @@
 # The split of the flight fixtures (crates/bowshock/assets/validation/flights/*.json). A flight listed here is TRAINING: the build-up was developed against it
 # (DESIGN3D items 56-75, the gap decomposition of these six apogees). Every other fixture is HOLDOUT. Decide a new fixture's split before flying it; a fixture moves
 # to this list only in the change that tunes the model on it.
+#
+# `sealed` lists flights kept out of EVERY normal output: the flight tables and statistics, docs/validation.md, baseline.json, `--level3` and the calibration. They are
+# flown only by `scorecard --sealed`, once (it logs the evaluation in sealed-log.json and refuses a second run of the same set unless BOWSHOCK_SEALED_RERUN=1).
+# Decide the split of a new flight BEFORE flying it; never move a flight out of `sealed` after it has been looked at in a normal run. A flight listed in both lists is sealed.
 training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabia-short-fin-can", "torrent",
   # another flight of an airframe above (same rocket, other motor): a rocket is not split across the two sides
-  "rabia"]
+  "rabia",
+  # HMC Madcow Adventurer (two flights, one airframe), added with the second batch of fixtures: split decided by the rule in the fixtures README before any flight was run
+  "hmc-adventurer-j510w", "hmc-adventurer-j530"]
+# the second batch of fixtures (README of crates/bowshock/assets/validation/flights, "Split of the second batch"): EPFL Wildhorn and the six HMC E190 flights (one airframe)
+sealed = ["wildhorn-euroc22",
+  "hmc-e190-j500g", "hmc-e190-j510w", "hmc-e190-j354", "hmc-e190-j825r", "hmc-e190-j570w", "hmc-e190-j150"]

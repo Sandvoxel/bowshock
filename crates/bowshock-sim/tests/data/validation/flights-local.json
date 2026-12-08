@@ -11,7 +11,8 @@
       "name": "Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock",
       "peak_mach": 2.270666336093229,
       "predicted_ft": 35943.83371842463,
-      "rasaero_ft": 38820.0
+      "rasaero_ft": 38820.0,
+      "split": "holdout"
     },
     {
       "confidence": "high",
@@ -24,7 +25,8 @@
       "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
       "peak_mach": 2.4302830093661396,
       "predicted_ft": 30241.93088756828,
-      "rasaero_ft": 32646.0
+      "rasaero_ft": 32646.0,
+      "split": "holdout"
     },
     {
       "confidence": "high",
@@ -37,7 +39,8 @@
       "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
       "peak_mach": 1.7703343234358817,
       "predicted_ft": 35676.964773870495,
-      "rasaero_ft": 41086.0
+      "rasaero_ft": 41086.0,
+      "split": "holdout"
     },
     {
       "confidence": "high",
@@ -50,7 +53,8 @@
       "name": "Kline-Rogers L500 rocket, USXRL-89",
       "peak_mach": 1.7832316889991606,
       "predicted_ft": 21312.431152715937,
-      "rasaero_ft": 26485.0
+      "rasaero_ft": 26485.0,
+      "split": "holdout"
     },
     {
       "confidence": "high",
@@ -76,7 +80,8 @@
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
       "peak_mach": 2.838218703434924,
       "predicted_ft": 96314.70265667178,
-      "rasaero_ft": 86799.0
+      "rasaero_ft": 86799.0,
+      "split": "holdout"
     },
     {
       "confidence": "high",
@@ -89,7 +94,8 @@
       "name": "Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock",
       "peak_mach": 3.4466351288611925,
       "predicted_ft": 134484.66337102713,
-      "rasaero_ft": 116254.0
+      "rasaero_ft": 116254.0,
+      "split": "holdout"
     }
   ],
   "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install."

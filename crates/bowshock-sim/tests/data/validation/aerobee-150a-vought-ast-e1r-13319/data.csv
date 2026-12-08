@@ -1,0 +1,39 @@
+# aerobee-150a-vought-ast-e1r-13319: rows of the registry (see source.md for the reading procedure, the reference areas, the uncertainties and the mapping of each row).
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CD0,2.2,0,0.5056,0.014,9.96e5,vehicle=sustainer; kind=wind_tunnel; Barrowman 1967 Fig. 5-9 (Thomas/Aerojet 1960 tunnel); CD 0.3971 on 225 in^2 (d^2) converted to pi d^2/4 (x1.2732); Mach from Fig. 5-10 (plotted at 2.15 in Fig. 5-9); reynolds = Re_L 7.30e6 (Fig. 5-10) / 7.328 m; power-off with base
+CD0,3.0,0,0.3951,0.009,5.49e5,vehicle=sustainer; kind=wind_tunnel; Barrowman 1967 Fig. 5-9 (Thomas/Aerojet 1960 tunnel); CD 0.3103 on 225 in^2 converted (x1.2732); Mach from Fig. 5-10 (plotted at 2.98); reynolds = Re_L 4.02e6 / 7.328 m; power-off with base
+CD0,4.0,0,0.3534,0.009,2.87e5,vehicle=sustainer; kind=wind_tunnel; Barrowman 1967 Fig. 5-9 (Thomas/Aerojet 1960 tunnel); CD 0.2776 on 225 in^2 converted (x1.2732); Mach 3.98 in Fig. 5-9; reynolds = Re_L 2.10e6 / 7.328 m; power-off with base
+CD0,5.0,0,0.3394,0.009,1.82e5,vehicle=sustainer; kind=wind_tunnel; Barrowman 1967 Fig. 5-9 (Thomas/Aerojet 1960 tunnel); CD 0.2666 on 225 in^2 converted (x1.2732); Mach 4.99 in Fig. 5-9; reynolds = Re_L 1.33e6 / 7.328 m; power-off with base
+CD0,7.0,0,0.3289,0.009,5.87e4,vehicle=sustainer; kind=wind_tunnel; Barrowman 1967 Fig. 5-9 (Thomas/Aerojet 1960 tunnel); CD 0.2583 on 225 in^2 converted (x1.2732); Mach 7.0 in Fig. 5-10 (plotted at 7.20 in Fig. 5-9); reynolds = Re_L 0.43e6 / 7.328 m; power-off with base
+CNa,2.53,4,14.47,0.5,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 25 (NOL tests); secant CN(4 deg)/alpha = 1.01/0.0698; roll angle 0 (fin plane); u_stated=none
+CNa,3.5,4,13.11,0.45,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 26 (NOL tests); secant CN(4 deg)/alpha = 0.915/0.0698; roll angle 0 (fin plane); u_stated=none
+CNa,4.85,4,12.08,0.45,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 27 (NOL tests); secant CN(4 deg)/alpha = 0.843/0.0698; roll angle 0 (fin plane); u_stated=none
+CNa,6.8,4,10.70,0.45,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 28 (NOL tests); secant CN(4 deg)/alpha = 0.747/0.0698; roll angle 0 (fin plane); u_stated=none
+CNa,2.53,8,18.26,0.3,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 25 (NOL tests); secant CN(8 deg)/alpha = 2.55/0.1396; roll angle 0 (fin plane); u_stated=none
+CNa,3.5,8,16.16,0.3,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 26 (NOL tests); secant CN(8 deg)/alpha = 2.256/0.1396; roll angle 0 (fin plane); u_stated=none
+CNa,4.85,8,14.11,0.3,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 27 (NOL tests); secant CN(8 deg)/alpha = 1.97/0.1396; roll angle 0 (fin plane); u_stated=none
+CNa,6.8,8,13.29,0.3,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 28 (NOL tests); secant CN(8 deg)/alpha = 1.855/0.1396; roll angle 0 (fin plane); u_stated=none
+CNa,2.53,8,16.47,0.35,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 25; roll angle 45 deg (cross); secant CN(8 deg)/alpha = 2.30/0.1396; roll-dependent, outside the registry model
+CNa,3.5,8,14.22,0.35,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 26; roll angle 45 deg (cross); secant CN(8 deg)/alpha = 1.985/0.1396; roll-dependent, outside the registry model
+CNa,4.85,8,12.68,0.35,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 27; roll angle 45 deg (cross); secant CN(8 deg)/alpha = 1.77/0.1396; roll-dependent, outside the registry model
+CNa,6.8,8,12.57,0.4,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 28; roll angle 45 deg (cross, curves merge); secant CN(8 deg)/alpha = 1.755/0.1396; roll-dependent, outside the registry model
+Xcp_cal,2.53,4,15.77,0.08,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 35 (NOL tests, alpha 4 deg); CP 73.0 in from the base of the 309.60 in model; roll angle 0; u_stated=none
+Xcp_cal,3.5,4,14.94,0.08,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 35 (NOL tests, alpha 4 deg); CP 85.5 in from the base; roll angle 0; u_stated=none
+Xcp_cal,4.85,4,14.18,0.08,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 35 (NOL tests, alpha 4 deg); CP 96.9 in from the base; roll angle 0; u_stated=none
+Xcp_cal,6.8,4,13.72,0.08,,vehicle=nol_b2; kind=wind_tunnel; Alpha Research 65-9566-7 Fig. 35 (NOL tests, alpha 4 deg); CP 103.8 in from the base (end of the curve at Mach 6.8); roll angle 0; u_stated=none
+Xcp_cal,2.53,4,15.77,0.08,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 35; roll angle 45 deg (cross); CP 73.0 in from the base
+Xcp_cal,3.5,4,14.60,0.08,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 35; roll angle 45 deg (cross); CP 90.0 in from the base
+Xcp_cal,4.85,4,13.93,0.08,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 35; roll angle 45 deg (cross); CP 100.1 in from the base
+Xcp_cal,6.8,4,13.46,0.08,,vehicle=nol_b2; kind=wind_tunnel; use=reference; Alpha Research 65-9566-7 Fig. 35; roll angle 45 deg (cross); CP 107.7 in from the base
+CD0,2.5,0,0.3811,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 coasting (upper curve); C_D S 0.468 ft^2 / 1.228 ft^2
+CD0,3.0,0,0.3640,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 coasting (upper curve); C_D S 0.447 ft^2 / 1.228 ft^2
+CD0,3.5,0,0.3518,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 coasting (upper curve); C_D S 0.432 ft^2 / 1.228 ft^2
+CD0,4.0,0,0.3445,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 coasting (upper curve); C_D S 0.423 ft^2 / 1.228 ft^2
+CD0,4.5,0,0.3404,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 coasting (upper curve); C_D S 0.418 ft^2 / 1.228 ft^2
+CD0,5.0,0,0.3298,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (the coasting and thrusting curves merge); C_D S 0.405 ft^2 / 1.228 ft^2
+CD0,5.5,0,0.3265,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves); C_D S 0.401 ft^2 / 1.228 ft^2
+CD0,6.0,0,0.3233,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves); C_D S 0.397 ft^2 / 1.228 ft^2
+CD0,6.5,0,0.3217,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves); C_D S 0.395 ft^2 / 1.228 ft^2
+CD0,7.0,0,0.3208,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves); C_D S 0.394 ft^2 / 1.228 ft^2
+CD0,7.5,0,0.3208,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves, beyond the highest tunnel Mach 7); C_D S 0.394 ft^2 / 1.228 ft^2
+CD0,8.0,0,0.3192,0.010,,vehicle=sustainer; kind=manufacturer_curve; use=reference; Vought AST/E1R-13319 Fig. 22 stage 2 (merged curves, beyond the highest tunnel Mach 7); C_D S 0.392 ft^2 / 1.228 ft^2

@@ -835,3 +835,66 @@ Before/after, the Blue Scout variants (mean model minus data, cal): `a` -3.19 ->
 ### Files
 
 `aero/model.rs` (`displacement_lift`, `each_component`, tests), `aero/mod.rs` (`Aero::displacement`, `displacement_slope`), `aero/tests.rs` (two tests that read the body components), `tests/validation_arcas_anf.rs` (tolerances), `docs/aero-references.md`, generated `docs/validation.md` and `tests/data/validation/baseline.json`. No drag code.
+
+
+## Hollow flare skirts: the open aft end, the annular base and the flare lift (2026-12-08)
+
+Reference: the scorecard before this change (`target/scorecard.json` of the same tree): training CNa 4.162, Xcp 11.59, CD 8.67, Cmq 3.62, Clp 5.06; holdout CNa 2.581, Xcp 6.089, CD 7.230, CD_nose 1.084; flights holdout 8.5 % (worst 26.2), training 5.2 %.
+Final: **every headline and every flight identical** (all configuration rows move by 0.000). A geometry feature with one drag term; the flare lift was checked and is already the published method.
+
+### What Blue Scout (NASA TN D-1958) could not represent
+
+The registry geometry of `bluescout-tn-d1958` listed the hollow flare skirt among the gaps, and the Fig. 1(a) end view shows why: the flare is a thin conical shell open at the base, with the first-stage base face inside it, not a solid cone with a flat base. A transition ended in a closed disc; there was no way to say "this end is open". The other items of that list (antennas, conduits, the launch pad, the sting, tip controls, the blunt-trailing-edge fin, the fin overlap inside the flare) are not skirt geometry and are unchanged.
+
+### Geometry added
+
+* **Model** (`bowshock-model`): `Part::open_aft: bool` (`#[serde(default, skip_serializing_if = "is_false")]`, so every older file loads closed and a closed part writes the same bytes as before), on body tubes and transitions (a nose cone has no open end: `Rocket::set_open_aft` refuses). The rim is the part's existing shell wall: `Part::aft_bore_radius()` = aft outer radius - wall (`None` when closed, on a nose cone, or when the wall fills the part). Splitting a tube leaves the open end with the aft piece. The mass was already a shell of that wall, with no end cap, so **mass is unaffected**; wetted area and the 3-D mesh (which already draws the hollow shell) are unchanged; the RASAero II export (`cdx1`) warns that the end is exported closed.
+* **Inspector** (`bowshock-build`): Geometry section of a tube or transition, row *Aft end*, checkbox *Open (hollow)* with a tooltip; `Message::OpenAft`, edit label "Set open aft end", undoable. The rim is the *Wall* field already there.
+* **Sim** (`bowshock-sim`): `BodySegment::aft_bore_radius` (0 = closed; filled by `from_model::body_segment`), and the registry key `bore_diameter` (inner diameter of the open aft end; documented in the registry schema of `docs/validation.md`).
+* **Not affected, on purpose**: the outline (outer profile), the lift and CP, the wetted area and friction (the air inside is dead air, own simplification), the CFD plan and the CFD table (they see a closed base: `cfd_plan` reads the outer profile only, so a CFD drag table ignores the open end), the 2-D lane drawing.
+
+### Base drag of an open end (`aero/base.rs`)
+
+The base of an open aft end is **the rim annulus at the body's base suction plus the floor of the hollow at 0.8 of it** (`HOLLOW_SUCTION`). The 0.8 is measured: Hart, NACA RM L52E06 (training configuration `hart-rm-l52e06-finned-body`), flew a body with a 1 in rim around a 3 in hollow whose floor is inside the body and measured the pressure on both: centre/rim `Cp_b` ratio 0.70 to 0.85 over Mach 0.7 to 1.3 (mean 0.78 for body A, 0.84 for the tail-nut body C, 0.8 taken; from `raw.csv` of that configuration). The suction is still set by the boundary layer arriving at the whole section, so `C_fB` stays on the whole base area and only the force is split: `CD_base = C_DB(C_fB) boat-tail factor (A_rim + 0.8 A_hollow)/A_ref`. A closed base, and a part with something behind it, take the old code path exactly (`bore_area = 0`). A rim-only base (the hollow vented to the free stream) is `HOLLOW_SUCTION = 0`; that is not what Hart measured for a closed-ahead hollow, so it is not the default.
+
+### Flare lift and centre of pressure: checked, already the published method, not changed
+
+What Bowshock does for a frustum that widens (a flare): `CN_alpha = 2 (A_aft - A_fore)/A_ref` at the slender-body centroid `x_cp = (l A_aft - V)/(A_aft - A_fore)` from the fore face (`aero/drag.rs::body_calc`), at every Mach number. Compared with the published flare methods:
+
+| source | what it gives | against Bowshock |
+|---|---|---|
+| MIL-HDBK-762(MI) (formerly AMCP 706-280) par. 5-3.2.2, eqs. 5-8 and 5-9, Fig. 5-55 (subsonic and Mach up to 1): `Delta CN_alpha = 2 (A_fl/A_ref)(1 - (d/d_fl)^2)` on `A_ref`; CP `[2 - (d/d_fl)(d/d_fl + 1)]/(3 (1 - (d/d_fl)^2))` of the flare length from its leading edge (50 % to 66 %) | slender-body theory, flare angle and Mach number do not enter | **identical** (algebraically: `(2 + k)/(3 (1 + k))`, `k = d/d_fl`; the chart is the formula) |
+| Missile DATCOM (AFWAL-TR-86-309 sec. 3.1.2.1, Fig. 30; 2011 manual Table 29: "flare, Army AMCP 706-280") | the same Army correlation, "insensitive to flare angle up to ten degrees"; "acceptable for preliminary design": about 40 test points scatter from 0.3 to 2.3 per rad (on the flare base area) about the curve, from 0.7 to 2.0 at `d/d_fl` 0.65 to 0.7 where the curve gives 1.0 to 1.1; "a better technique should be sought which includes the effect of larger flare angles and the influence of centerbody length since these are significant" | the same curve |
+| MIL-HDBK-762 Figs. 5-56 to 5-58 (linearised potential flow, Mach 1.5, 2, 3 and 4, flare half-angles 5 to 20 deg) | at `d/d_fl` = 0.7 within about +-10 % of the slender-body value (read +-0.05), lower for larger angles | within the chart's scatter; no supersonic flare in the registry to score a change |
+| Kirk and Chapman, NASA TM X-30 (1959): 80 cone-cylinder-flare configurations, Mach 2.18, 2.81, 4.04 | second-order shock expansion matches the flare normal force and CP; conical flow is comparable for the CP | Bowshock has the second-order shock expansion for noses only; no flare data in the registry at those Mach numbers to judge a change |
+| Moore and Moore AP09 (API-08/03) | the boattail correlation `-K(M)(1 - (d_B/d)^2)` (Fig. 5) is for boattails; the boattail factor `BF` is 1 "if the configuration has a flare"; flares take the hybrid/second-order theory above Mach 1.2 and the nose/afterbody empirical increments below | no separate subsonic flare correlation exists in AP09 to adopt |
+
+So the answer to "is it already right": **yes, it is the published subsonic/transonic flare method** (and the handbook's supersonic flare charts agree with it to about 10 %). What it does not do is explain Blue Scout. Measured against the slender-body flare (`2.12` on `A_ref` for the 13.5 degree flare, `2.62` for the 16 degree one; on the flare base area 1.03 and 1.13), the data increments (flare minus body alone, per radian on `A_ref`) are:
+
+| Mach | 13.5 deg (`b - a`) | ratio to SBT | 16 deg (`c - a`) | ratio to SBT |
+|---|---|---|---|---|
+| 0.6 | 4.98 | 2.35 | 5.35 | 2.04 |
+| 0.8 | 3.07 | 1.44 | 5.07 | 1.93 |
+| 0.9 | 2.84 | 1.34 | 4.76 | 1.81 |
+| 1.0 | 3.92 | 1.85 | 5.53 | 2.11 |
+| 1.03 | 3.78 | 1.78 | 5.10 | 1.94 |
+
+On the flare base area the 16 degree increments (2.1 to 2.4 at `d/d_fl` = 0.66) and the 13.5 degree ones (1.4 to 2.4 at 0.70) are at the very top of Missile DATCOM's verification scatter there (one point at 2.0 in 0.7, two more at 1.8 and 2.3 near 0.5): the curve the code and the handbook share is the middle of the scatter, not of these data. The CP the increments imply (from the digitised `CN_alpha` and `x_cp` of the body alone and with the flare) is 19.6 to 24.4 calibres from the apex for the 13.5 degree flare and 20.3 to 22.0 for the 16 degree flare, against a flare that spans 20.5 to 21.4: for the 13.5 degree flare at Mach 0.8 to 1.03 the implied arm is behind the flare base. A load that cannot act on the flare, and an increment that doubles between Mach 1.0 and 0.6, point to separation ahead of the flare (the handbook's "flow separation at the cylinder-frustum juncture", and the centerbody-length effect Missile DATCOM flags), the sting through the hollow, and the faired digitisation of Fig. 8 (the registry notes 0.01 to 0.05 of `x_cp/l` between Figs. 7 and 8), none of which has a closed form in the sources above. **No flare-lift term was added**: a factor on the flare lift fitted to these two configurations (about 1.3 to 2.3 depending on the Mach number) would be a fit to the one configuration that already dominates the training Xcp error (94 % of its z-squared), and it cannot move the CP into the flare. The flare lift and CP stay as they are; the 2.7 to 3.1 calibre Xcp gap of `b` and `c` stays open.
+
+### Blue Scout, before and after (training; the geometry file now carries `bore_diameter` on the flared variants)
+
+Scored rows (model minus data, mean over Mach 0.6 to 1.03): `CNa` a -0.51, b -1.94, c -2.92, d +0.13, e -0.54, f -0.10; `Xcp_cal` a -2.64, b -3.11, c -2.84, d -0.02, e -0.18, f -0.13 cal; `CA_nobase` a -0.02, b -0.09, c -0.10. **All identical before and after**: the registry data are the lift, the CP and the axial force with the base pressures set to the free stream (`CA_nobase = total - base`), none of which reads the rim; the base drag the new geometry changes is a `CD0` quantity and the report gives none for these configurations. The wall of the skirt is not printed in the report (the geometry file takes 0.05 in, a judgement call, bore = base diameter - 0.10 in); it only sets the rim/hollow split of the base.
+
+| headline | before | after |
+|---|---|---|
+| training CNa / Xcp / CD | 4.162 / 11.59 / 8.672 | 4.162 / 11.59 / 8.672 |
+| holdout CNa / Xcp / CD / CD_nose | 2.581 / 6.089 / 7.230 / 1.084 | unchanged |
+| flights holdout mean abs / training | 8.5 % / 5.2 % | unchanged |
+
+Hart's own configuration is left as it is (its geometry is another agent's folder and its flat-disc base compares with the measured total including the base): with the new geometry its base drag would be 0.64 + 0.36 x 0.8 = 0.93 of the closed base's, about -0.003 in `CD0`.
+
+**Decision: geometry accepted** (a feature, no headline moves, the scorecard regression test and the unit tests of the new term pass); **no aero-lift change** (nothing published to adopt that the data support). Tests: `an_open_skirt_takes_less_base_drag_and_changes_nothing_else`, `the_hollow_of_a_part_that_something_follows_is_not_a_base`, `a_hollow_takes_hollow_suction_of_the_rim_suction_and_leaves_the_rest`, `an_open_aft_end_reaches_the_vehicle_as_the_rim_radius_of_the_last_segment` (sim); `an_open_aft_end_belongs_to_tubes_and_transitions_and_gives_the_rim_radius`, `an_open_aft_end_survives_the_file_and_older_files_load_closed`, `splitting_a_tube_leaves_the_open_end_with_the_aft_piece` (model).
+
+### Files
+
+`bowshock-model` (`geometry.rs`, `rocket.rs`, `stage.rs`, `cdx1.rs`), `bowshock-build` (`inspector.rs`, `inspector/part.rs`), `bowshock-sim` (`vehicle.rs`, `from_model.rs`, `aero/base.rs`, `aero/drag.rs`, `aero/mod.rs`, `aero/model.rs`, tests and the `aft_bore_radius: 0.0` of every `BodySegment` literal), the registry reader (`tests/scorecard/registry.rs`: key `bore_diameter`) and its template, `tests/data/validation/bluescout-tn-d1958/{geometry.toml,source.md}`, `docs/aero-references.md`, and the stored SHA-256 of that `geometry.toml` in `data/aero-calibration.json` (`data_hashes`): the calibration is **not re-fitted**, the hash is refreshed, because every model value of every Blue Scout row (and of every other configuration) is bit-identical before and after, so the design matrix and the fit are the same (checked on the 2902 points of `target/scorecard.json`); the headline numbers above were compared on the same registry state, a concurrent registry edit by another change (`basic-finner-drev9703-table-ix-high-mach`) moved the training CD n from 360 to 362 and is not part of this entry.

@@ -103,8 +103,9 @@ fn arcas_vehicle(long: bool, fins: Option<FinCrossSection>) -> Vehicle {
             kind: BodyKind::Nose(NoseShape::TangentOgive),
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         },
-        BodySegment { station: nose, length: tube, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 },
+        BodySegment { station: nose, length: tube, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0, aft_bore_radius: 0.0 },
         BodySegment {
             station: nose + tube,
             length: arcas::BOATTAIL_LENGTH,
@@ -113,6 +114,7 @@ fn arcas_vehicle(long: bool, fins: Option<FinCrossSection>) -> Vehicle {
             kind: BodyKind::Transition,
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         },
     ];
     let fin_sets = fins
@@ -150,8 +152,18 @@ fn anf_vehicle(section: FinCrossSection) -> Vehicle {
                 kind: BodyKind::Nose(NoseShape::Conical),
                 tip_radius: 0.0,
                 roughness: 0.0,
+                aft_bore_radius: 0.0,
             },
-            BodySegment { station: nose, length: length - nose, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 },
+            BodySegment {
+                station: nose,
+                length: length - nose,
+                fore_radius: r,
+                aft_radius: r,
+                kind: BodyKind::Tube,
+                tip_radius: 0.0,
+                roughness: 0.0,
+                aft_bore_radius: 0.0,
+            },
         ],
         tube_fins: vec![],
         // The root trailing edge is flush with the base.

@@ -563,7 +563,7 @@ impl Aero {
             } + stag * b.front_face / ar;
             // Base drag (see [`super::base`]); the exhaust covers the nozzle exit area of the terminal base.
             friction_ahead += friction;
-            let mut base_cd = body_base_drag(m, friction_ahead, b.back_face, b.base_ahead, ar);
+            let mut base_cd = body_base_drag(m, friction_ahead, b.back_face, b.bore_area, b.base_ahead, ar);
             if let (Some(e), true) = (exhaust, b.is_last) {
                 base_cd = self.power_on_base(m, e, base_cd, b.back_face);
             }
@@ -620,6 +620,7 @@ mod body_lift_tests {
             kind,
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         };
         let r = 0.02;
         let v = Vehicle {

@@ -523,6 +523,7 @@ mod tests {
             kind,
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         };
         let body = [
             seg(0.0, 0.3, 0.0, 0.025, BodyKind::Nose(crate::vehicle::NoseShape::TangentOgive)),

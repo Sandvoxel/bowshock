@@ -600,6 +600,25 @@ fn a_fin_tab_is_toggled_reached_to_the_motor_mount_and_edited_with_undo() {
     assert!(fx.rocket().radial(fin).unwrap().tab.is_none());
 }
 
+#[test]
+fn the_aft_end_of_the_last_tube_opens_and_closes_with_undo_and_a_nose_stays_closed() {
+    let mut fx = Fx::new();
+    let (nose, tube) = (fx.rocket().parts()[0].id, fx.rocket().parts().last().unwrap().id);
+    fx.select(tube);
+    assert!(!fx.rocket().part(tube).unwrap().open_aft);
+    fx.send(Message::OpenAft(true));
+    assert!(fx.rocket().part(tube).unwrap().open_aft);
+    assert!(fx.rocket().part(tube).unwrap().aft_bore_radius().is_some());
+    fx.undo();
+    assert!(!fx.rocket().part(tube).unwrap().open_aft);
+    fx.select(nose);
+    fx.send(Message::OpenAft(true));
+    assert!(!fx.rocket().part(nose).unwrap().open_aft, "a nose cone has no open end");
+    // the row is drawn for a tube
+    fx.select(tube);
+    let _ = fx.state.view(fx.app.ctx());
+}
+
 /// The two-stage fixture with an interstage tube between the stages: three airframe joints, two of them eligible. Returns
 /// the interstage and the booster tube (the parts just aft of the two joints).
 fn staged_with_interstage(fx: &mut Fx) -> (PartId, PartId) {

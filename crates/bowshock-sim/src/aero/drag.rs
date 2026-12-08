@@ -182,6 +182,8 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         pressure,
         front_face: PI * (r0 * r0 - prev_aft * prev_aft).max(0.0),
         back_face: PI * (r1 * r1 - next_r * next_r).max(0.0),
+        // the hollow of an open aft end is a base only where nothing follows it
+        bore_area: if next_r < 1e-9 { PI * s.aft_bore_radius.clamp(0.0, r1).powi(2) } else { 0.0 },
         base_ahead: if r1 < r0 && next_r < 1e-9 { a_fore } else { PI * (r1 * r1 - next_r * next_r).max(0.0) },
         is_last: next_fore.is_none(),
         strips,

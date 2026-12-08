@@ -55,8 +55,18 @@ fn alpha_like() -> Vehicle {
                 kind: BodyKind::Nose(NoseShape::TangentOgive),
                 tip_radius: 0.0,
                 roughness: 20e-6,
+                aft_bore_radius: 0.0,
             },
-            BodySegment { station: 0.07, length: 0.26, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 20e-6 },
+            BodySegment {
+                station: 0.07,
+                length: 0.26,
+                fore_radius: r,
+                aft_radius: r,
+                kind: BodyKind::Tube,
+                tip_radius: 0.0,
+                roughness: 20e-6,
+                aft_bore_radius: 0.0,
+            },
         ],
         tube_fins: vec![],
         fin_sets: vec![FinSet {
@@ -95,6 +105,7 @@ fn nose_only(shape: NoseShape, r: f64, fineness: f64) -> Vehicle {
             kind: BodyKind::Nose(shape),
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         }],
         tube_fins: vec![],
         fin_sets: vec![],
@@ -118,6 +129,7 @@ fn nose_cna_is_two_and_cp_matches_barrowman() {
                 kind: BodyKind::Nose(shape),
                 tip_radius: 0.0,
                 roughness: 0.0,
+                aft_bore_radius: 0.0,
             }],
             tube_fins: vec![],
             fin_sets: vec![],
@@ -144,6 +156,7 @@ fn transition_cp_matches_barrowman_formula() {
             kind: BodyKind::Transition,
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         }],
         tube_fins: vec![],
         fin_sets: vec![],
@@ -182,8 +195,18 @@ pub(super) fn typical() -> Vehicle {
             kind: BodyKind::Nose(NoseShape::TangentOgive),
             tip_radius: 0.0,
             roughness: 10e-6,
+            aft_bore_radius: 0.0,
         },
-        BodySegment { station: 0.15, length: 0.5, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 10e-6 },
+        BodySegment {
+            station: 0.15,
+            length: 0.5,
+            fore_radius: r,
+            aft_radius: r,
+            kind: BodyKind::Tube,
+            tip_radius: 0.0,
+            roughness: 10e-6,
+            aft_bore_radius: 0.0,
+        },
     ];
     v.fin_sets = vec![FinSet {
         count: 4,
@@ -588,7 +611,16 @@ fn body_crossflow_damping_is_the_planform_third_moment() {
     let (r, l) = (0.02, 0.5);
     let v = Vehicle {
         reference_diameter: 2.0 * r,
-        body: vec![BodySegment { station: 0.0, length: l, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 }],
+        body: vec![BodySegment {
+            station: 0.0,
+            length: l,
+            fore_radius: r,
+            aft_radius: r,
+            kind: BodyKind::Tube,
+            tip_radius: 0.0,
+            roughness: 0.0,
+            aft_bore_radius: 0.0,
+        }],
         fin_sets: vec![],
         tube_fins: vec![],
         protuberances: vec![],
@@ -608,7 +640,16 @@ fn body_crossflow_damping_is_the_planform_third_moment() {
 fn bare_tube(r: f64, l: f64) -> Vehicle {
     Vehicle {
         reference_diameter: 2.0 * r,
-        body: vec![BodySegment { station: 0.0, length: l, fore_radius: r, aft_radius: r, kind: BodyKind::Tube, tip_radius: 0.0, roughness: 0.0 }],
+        body: vec![BodySegment {
+            station: 0.0,
+            length: l,
+            fore_radius: r,
+            aft_radius: r,
+            kind: BodyKind::Tube,
+            tip_radius: 0.0,
+            roughness: 0.0,
+            aft_bore_radius: 0.0,
+        }],
         fin_sets: vec![],
         tube_fins: vec![],
         protuberances: vec![],
@@ -1201,4 +1242,71 @@ fn a_boat_tail_has_stoneys_afterbody_pressure_drag_from_mach_one_point_two() {
     assert!((mid - 0.5 * (0.02 + stoney(1.0))).abs() < 1e-12);
     // the exponent 3 above Mach 3.5
     assert!((boat_tail_cd(4.0, area_max, ratio, theta, 0.0, a_ref) - (0.001 * theta + 0.00071 * theta * theta) / 4.0 * (1.0 - ratio.powi(3))).abs() < 1e-12);
+}
+
+/// A cone-cylinder-flare body of revolution (calibres of 0.05 m), the flare ending the body, closed or with an open aft end of bore radius `bore`.
+fn flared_body(bore: f64) -> Vehicle {
+    let seg = |station: f64, length: f64, fore: f64, aft: f64, kind, bore: f64| BodySegment {
+        station,
+        length,
+        fore_radius: fore,
+        aft_radius: aft,
+        kind,
+        tip_radius: 0.0,
+        roughness: 20e-6,
+        aft_bore_radius: bore,
+    };
+    Vehicle {
+        reference_diameter: 0.05,
+        body: vec![
+            seg(0.0, 0.15, 0.0, 0.025, BodyKind::Nose(NoseShape::Conical), 0.0),
+            seg(0.15, 0.6, 0.025, 0.025, BodyKind::Tube, 0.0),
+            seg(0.75, 0.06, 0.025, 0.04, BodyKind::Transition, bore),
+        ],
+        fin_sets: vec![],
+        tube_fins: vec![],
+        protuberances: vec![],
+        stages: vec![],
+        labels: Labels::default(),
+    }
+}
+
+/// The open aft end of a flare skirt splits the base into the rim and the floor of the hollow, which sees Hart's 0.8 of the rim's suction: the
+/// base drag falls with the hollow's share of the base, everything else (lift, CP, friction, pressure drag) is the closed body's.
+#[test]
+fn an_open_skirt_takes_less_base_drag_and_changes_nothing_else() {
+    let (closed, open) = (Aero::new(&flared_body(0.0)), Aero::new(&flared_body(0.038)));
+    let hollow = (0.038f64 / 0.04).powi(2);
+    for mach in [0.3, 0.9, 1.4, 2.5] {
+        let (c, o) = (closed.drag(mach, re(mach), None), open.drag(mach, re(mach), None));
+        assert!(c.base > 0.0);
+        let want = 1.0 - (1.0 - super::base::HOLLOW_SUCTION) * hollow;
+        assert!((o.base / c.base - want).abs() < 1e-9, "M {mach}: {} vs {want}", o.base / c.base);
+        assert_eq!((o.friction, o.pressure, o.fins), (c.friction, c.pressure, c.fins));
+        let (sc, so) = (closed.stability(mach, re(mach), 0.0), open.stability(mach, re(mach), 0.0));
+        assert_eq!((sc.cn_alpha, sc.cp), (so.cn_alpha, so.cp));
+    }
+    // a bore as wide as the base is a base entirely at the hollow's suction; a bore of zero is the closed body
+    let wide = Aero::new(&flared_body(0.04)).drag(0.3, re(0.3), None).base / closed.drag(0.3, re(0.3), None).base;
+    assert!((wide - super::base::HOLLOW_SUCTION).abs() < 1e-9);
+}
+
+/// A hollow only counts where nothing follows it: an open end on a segment with another behind it is not a base.
+#[test]
+fn the_hollow_of_a_part_that_something_follows_is_not_a_base() {
+    let mut v = flared_body(0.0);
+    v.body[2].aft_bore_radius = 0.038;
+    v.body.push(BodySegment {
+        station: 0.81,
+        length: 0.1,
+        fore_radius: 0.04,
+        aft_radius: 0.04,
+        kind: BodyKind::Tube,
+        tip_radius: 0.0,
+        roughness: 20e-6,
+        aft_bore_radius: 0.0,
+    });
+    let mut closed = v.clone();
+    closed.body[2].aft_bore_radius = 0.0;
+    assert_eq!(Aero::new(&v).drag(0.5, re(0.5), None), Aero::new(&closed).drag(0.5, re(0.5), None));
 }

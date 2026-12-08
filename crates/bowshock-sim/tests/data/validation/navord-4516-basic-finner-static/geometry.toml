@@ -1,0 +1,33 @@
+# NAVORD Report 4516 (Shantz & Groves, NOL 1960): Basic Finner static-stability model, D = 1.000 in (static model; the report's models were 1.000, 1.500 and 1.870 in). One caliber = 0.0254 m. Lengths in calibers.
+# Fig. 1 (PDF p. 18, report "FIG. 1 BASIC FINNER"): a 20 degree included-angle cone (10 degree half angle, 2.84 cal) on a cylinder, overall length 10 D, four cruciform fins flush with the base,
+# fin chord = 1 D, tip-to-tip span 3 D (exposed span 1 D), sharp-edged wedge fins. The dimension text of the scan is illegible; chord, span and the 0.08 D trailing-edge thickness are taken as
+# those of the Army-Navy Basic Finner of the existing `basic-finner` folder (same configuration, the "standard" Basic Finner, see source.md): judgement call.
+# The real section is a single wedge (sharp leading edge, blunt trailing edge); no FinCrossSection has that (the double wedge keeps the sharp leading edge, as in `basic-finner`).
+# Moment reference of the tests: C.G. = 6 cal from the nose (Figs. 2-15); the CP rows are independent of it.
+name = "navord-4516-basic-finner-static"
+split = "training"
+units = "cal"
+caliber_m = 0.0254
+reference_diameter = 1.0
+description = "NAVORD 4516 Basic Finner static wind-tunnel normal force slope and centre of pressure, Mach 1.58 to 3.86 (NOL Supersonic Tunnel No. 1)"
+
+[[body]]
+kind = "nose"
+shape = "conical"
+length = 2.84
+diameter = 1.0
+
+[[body]]
+kind = "tube"
+length = 7.16
+diameter = 1.0
+
+[[fins]]
+count = 4
+root_chord = 1.0
+tip_chord = 1.0
+span = 1.0
+sweep = 0.0
+thickness = 0.08
+section = "double_wedge"
+le_to_base = 1.0

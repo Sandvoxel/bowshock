@@ -43,6 +43,7 @@ fn nose(shape: NoseShape, fineness: f64) -> Vehicle {
             kind: BodyKind::Nose(shape),
             tip_radius: 0.0,
             roughness: 0.0,
+            aft_bore_radius: 0.0,
         }],
         tube_fins: vec![],
         fin_sets: vec![],

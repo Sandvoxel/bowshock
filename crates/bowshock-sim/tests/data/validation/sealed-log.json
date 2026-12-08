@@ -1,0 +1,4 @@
+{
+  "note": "Written by `scorecard --sealed`: one entry per evaluation of the sealed set (configurations with split = \"sealed\", flights in the `sealed` list of flights.toml). The set is identified by a hash of its members and their data and geometry files; a second evaluation of the same set is refused unless BOWSHOCK_SEALED_RERUN=1, and then logged with rerun = true.",
+  "evaluations": []
+}

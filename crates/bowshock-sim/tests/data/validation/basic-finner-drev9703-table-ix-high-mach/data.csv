@@ -1,0 +1,6 @@
+# basic-finner-drev9703-table-ix-high-mach: zero-yaw axial force CX0 (base included, reference area pi d^2/4) of DREV-TM-9703 at Mach > 3.5; transcribed from Table VIII/IX (PDF pp.46-49), checked against page renders.
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CD0,3.734,0,0.309,0.00154,8.41e+07,kind=free_flight; DREV-TM-9703 Table IX 6DOF multiple fit pooled over fin cants 0/2/4 deg, shots DA95022702 DA95022712 DA95030121 (A02 A12 A21); CX0 base included; DBSQ=10.1 deg2 ABARM=7.2 deg; u_stated=0.00154 is the printed probable error (0.%, taken as 0.5 %) as one value
+CD0,4.3,0,0.271,0.00136,9.58e+07,kind=free_flight; DREV-TM-9703 Table IX 6DOF multiple fit pooled over fin cants 0/2/4 deg, shots DA95031523 DA95030111 (A23 A11); CX0 base included; DBSQ=10.2 deg2 ABARM=7.0 deg; report notes fins of A11 possibly ablated near Mach 4.4; u_stated=0.00136
+CD0,3.682,0,0.31,0.00155,8.33e+07,kind=free_flight; use=reference; DREV-TM-9703 Table VIII single fit shot DA95022702 (A02, cant 0 deg), DBSQ=8.5 deg2; same shot as pooled Table IX Mach 3.734 row (not independent)
+CD0,4.425,0,0.268,0.01072,9.87e+07,kind=free_flight; use=reference; DREV-TM-9703 Table VIII single fit shot DA95030101 (A01, cant 0 deg), resonance DBSQ=46.6 deg2 ABARM=11.2 deg, fin ablation indications, printed error 4 %

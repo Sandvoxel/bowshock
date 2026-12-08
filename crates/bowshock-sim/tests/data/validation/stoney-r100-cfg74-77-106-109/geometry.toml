@@ -1,0 +1,165 @@
+# NASA TR R-100 (Stoney 1961), configurations 74-77 and 106-109: fin-stabilised free-flight bodies with a parabolic-arc nose, a parabolic-arc afterbody (boattail to a flat base of 3.28 in diameter,
+# base area / frontal area 0.19) and three fins; rocket-launched, M 0.8-2.1. Inches. All eight are "smooth" configurations of Table I (smooth = meridian without inflection points: a shape class, not a
+# statement about the surface finish; the report gives no surface finish for them). Diameter d = 7.498 in (printed total length / Table I lT/d: 66.81/8.91 and 93.72/12.50).
+# Body (Table I and the sketch of each configuration, Appendix figure 'Body shape'): nose length lN = (lN/d) d, afterbody length lA = (lA/d) d, no cylinder (lN/d + lA/d = lT/d). The report's
+#   equations (p. 3): nose r/R = 2 x/lN - (x/lN)^2 (the K = 1 parabola, tangent to the afterbody at the maximum diameter); afterbody r/R = 1 - (1 - rb/R)(x/lA)^2 with rb = 1.64 in (printed base
+#   diameter 3.28 in, Ab/Amax 0.19). The nose is mapped to Bowshock's tangent ogive of the same length (the K = 1 parabola is not available; same mapping as stoney-l53i01-fineness; radius within
+#   about 1.5 % of R of the parabola at mid-length even at lN/d = 1.78). The afterbody is ten conical frusta whose ends lie on the printed parabola (nodes exact, chord error < 0.5 % of R).
+# Base: flat annulus of 3.28 in diameter closing the afterbody, rocket sustainer nozzle cavity not modelled (the printed base diameter is the rim of the model); the data are total drag with base.
+# Fins (identical on all eight, sketch 'section' detail and plan): 3 fins at 120 degrees, root chord 9.0 (axial), 45 degree leading edge, parallelogram planform (tip chord 9.0, tip leading-edge
+#   offset = span), hexagonal section 3 + 3 + 3 in of chord (wedge / flat / wedge, fraction 1/3) and 0.25 in thick (printed). This is the fin of NACA RM L53I01 (stoney-l53i01-fineness) at five
+#   times the size. Exposed span: the printed tip radii (config 76: 11.61 in; 107, 108, 109: 11.84 in, 45 degree sweep, drawn from the axis) minus the body radius at the root leading edge; for
+#   74, 75 and 77 the 76 value is used and for 106 the 107-109 value (the sketches of 74, 75, 77 and 106 carry no radial dimension and are drawn with a fin about 10-12 % smaller than the
+#   dimensioned section: tip radii of 10.2-10.5 in scaled from the drawings; the printed S_F/A_max = 11.0 (all eight) corresponds to an exposed span of about 9 in, which supports the larger value).
+#   Root leading edge station (from the nose tip, printed dimension lines): 51.48 (74, 77: the dimension 60.48 is the root trailing edge = leading edge + 9), 53.45 (75), 51.81 (76), 75.84 (106, 108:
+#   84.84 root trailing edge), 74.98 (107), 76.45 (109). The fins overhang the base plane as drawn (tip trailing edge aft of the base).
+# Not represented: nozzle and sustainer cavity at the base; 120-degree fin index orientation; fin fillets.
+name = "stoney-r100-cfg74-77-106-109"
+split = "training"
+units = "in"
+reference_diameter = 7.498
+description = "NASA TR R-100 free-flight total drag (base included) of eight parabolic nose/afterbody bodies with three fins, d = 7.5 in, fineness 8.91 and 12.5, M 0.8-2.1 (configurations 74-77, 106-109)"
+
+[variant.cfg74]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 13.346, diameter = 7.498 },
+  { kind = "transition", length = 5.346, diameter = 7.456 },
+  { kind = "transition", length = 5.346, diameter = 7.329 },
+  { kind = "transition", length = 5.346, diameter = 7.118 },
+  { kind = "transition", length = 5.346, diameter = 6.823 },
+  { kind = "transition", length = 5.346, diameter = 6.444 },
+  { kind = "transition", length = 5.346, diameter = 5.980 },
+  { kind = "transition", length = 5.346, diameter = 5.431 },
+  { kind = "transition", length = 5.346, diameter = 4.798 },
+  { kind = "transition", length = 5.346, diameter = 4.081 },
+  { kind = "transition", length = 5.346, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 8.93, sweep = 8.93, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 15.33 },
+]
+
+[variant.cfg75]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 53.461, diameter = 7.498 },
+  { kind = "transition", length = 1.335, diameter = 7.456 },
+  { kind = "transition", length = 1.335, diameter = 7.329 },
+  { kind = "transition", length = 1.335, diameter = 7.118 },
+  { kind = "transition", length = 1.335, diameter = 6.823 },
+  { kind = "transition", length = 1.335, diameter = 6.444 },
+  { kind = "transition", length = 1.335, diameter = 5.980 },
+  { kind = "transition", length = 1.335, diameter = 5.431 },
+  { kind = "transition", length = 1.335, diameter = 4.798 },
+  { kind = "transition", length = 1.335, diameter = 4.081 },
+  { kind = "transition", length = 1.335, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 7.86, sweep = 7.86, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 13.36 },
+]
+
+[variant.cfg76]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 26.693, diameter = 7.498 },
+  { kind = "transition", length = 4.011, diameter = 7.456 },
+  { kind = "transition", length = 4.011, diameter = 7.329 },
+  { kind = "transition", length = 4.011, diameter = 7.118 },
+  { kind = "transition", length = 4.011, diameter = 6.823 },
+  { kind = "transition", length = 4.011, diameter = 6.444 },
+  { kind = "transition", length = 4.011, diameter = 5.980 },
+  { kind = "transition", length = 4.011, diameter = 5.431 },
+  { kind = "transition", length = 4.011, diameter = 4.798 },
+  { kind = "transition", length = 4.011, diameter = 4.081 },
+  { kind = "transition", length = 4.011, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 8.69, sweep = 8.69, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 15.00 },
+]
+
+[variant.cfg77]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 40.114, diameter = 7.498 },
+  { kind = "transition", length = 2.669, diameter = 7.456 },
+  { kind = "transition", length = 2.669, diameter = 7.329 },
+  { kind = "transition", length = 2.669, diameter = 7.118 },
+  { kind = "transition", length = 2.669, diameter = 6.823 },
+  { kind = "transition", length = 2.669, diameter = 6.444 },
+  { kind = "transition", length = 2.669, diameter = 5.980 },
+  { kind = "transition", length = 2.669, diameter = 5.431 },
+  { kind = "transition", length = 2.669, diameter = 4.798 },
+  { kind = "transition", length = 2.669, diameter = 4.081 },
+  { kind = "transition", length = 2.669, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 8.24, sweep = 8.24, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 15.33 },
+]
+
+[variant.cfg106]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 18.745, diameter = 7.498 },
+  { kind = "transition", length = 7.498, diameter = 7.456 },
+  { kind = "transition", length = 7.498, diameter = 7.329 },
+  { kind = "transition", length = 7.498, diameter = 7.118 },
+  { kind = "transition", length = 7.498, diameter = 6.823 },
+  { kind = "transition", length = 7.498, diameter = 6.444 },
+  { kind = "transition", length = 7.498, diameter = 5.980 },
+  { kind = "transition", length = 7.498, diameter = 5.431 },
+  { kind = "transition", length = 7.498, diameter = 4.798 },
+  { kind = "transition", length = 7.498, diameter = 4.081 },
+  { kind = "transition", length = 7.498, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 9.31, sweep = 9.31, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 17.89 },
+]
+
+[variant.cfg107]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 74.980, diameter = 7.498 },
+  { kind = "transition", length = 1.875, diameter = 7.456 },
+  { kind = "transition", length = 1.875, diameter = 7.329 },
+  { kind = "transition", length = 1.875, diameter = 7.118 },
+  { kind = "transition", length = 1.875, diameter = 6.823 },
+  { kind = "transition", length = 1.875, diameter = 6.444 },
+  { kind = "transition", length = 1.875, diameter = 5.980 },
+  { kind = "transition", length = 1.875, diameter = 5.431 },
+  { kind = "transition", length = 1.875, diameter = 4.798 },
+  { kind = "transition", length = 1.875, diameter = 4.081 },
+  { kind = "transition", length = 1.875, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 8.09, sweep = 8.09, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 18.75 },
+]
+
+[variant.cfg108]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 37.490, diameter = 7.498 },
+  { kind = "transition", length = 5.623, diameter = 7.456 },
+  { kind = "transition", length = 5.623, diameter = 7.329 },
+  { kind = "transition", length = 5.623, diameter = 7.118 },
+  { kind = "transition", length = 5.623, diameter = 6.823 },
+  { kind = "transition", length = 5.623, diameter = 6.444 },
+  { kind = "transition", length = 5.623, diameter = 5.980 },
+  { kind = "transition", length = 5.623, diameter = 5.431 },
+  { kind = "transition", length = 5.623, diameter = 4.798 },
+  { kind = "transition", length = 5.623, diameter = 4.081 },
+  { kind = "transition", length = 5.623, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 9.07, sweep = 9.07, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 17.88 },
+]
+
+[variant.cfg109]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 56.235, diameter = 7.498 },
+  { kind = "transition", length = 3.749, diameter = 7.456 },
+  { kind = "transition", length = 3.749, diameter = 7.329 },
+  { kind = "transition", length = 3.749, diameter = 7.118 },
+  { kind = "transition", length = 3.749, diameter = 6.823 },
+  { kind = "transition", length = 3.749, diameter = 6.444 },
+  { kind = "transition", length = 3.749, diameter = 5.980 },
+  { kind = "transition", length = 3.749, diameter = 5.431 },
+  { kind = "transition", length = 3.749, diameter = 4.798 },
+  { kind = "transition", length = 3.749, diameter = 4.081 },
+  { kind = "transition", length = 3.749, diameter = 3.280 },
+]
+fins = [
+  { count = 3, root_chord = 9.0, tip_chord = 9.0, span = 8.70, sweep = 8.70, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.3333, le_to_base = 17.27 },
+]

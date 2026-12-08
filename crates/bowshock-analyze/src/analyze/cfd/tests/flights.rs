@@ -51,6 +51,7 @@ struct Fixture {
     motor: MotorF,
     site: SiteF,
     measured: MeasuredF,
+    #[serde(default)]
     rasaero: RasaeroF,
     #[serde(default)]
     notes: String,
@@ -106,10 +107,20 @@ struct MeasuredF {
     apogee_ft: f64,
     data: String,
 }
-#[derive(Deserialize)]
+/// The RASAero II reference of a fixture; absent, or 0 feet, means the fixture has none.
+#[derive(Deserialize, Default)]
 struct RasaeroF {
+    #[serde(default)]
     table_ft: f64,
+    #[serde(default)]
     file_ft: f64,
+}
+
+impl RasaeroF {
+    /// The apogee of the RASAero II run on the table, if the fixture has one.
+    fn table(&self) -> Option<f64> {
+        (self.table_ft > 0.0).then_some(self.table_ft)
+    }
 }
 
 fn dir() -> PathBuf {
@@ -188,16 +199,27 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
             "tangent-ogive" => SimNose::TangentOgive,
             "conical" => SimNose::Conical,
             "von-karman" => SimNose::VonKarman,
+            "elliptical" => SimNose::Elliptical,
             s => return Err(format!("nose shape {s}")),
         }),
         tip_radius: f.nose.blunt_radius * IN,
         roughness: rough,
+        aft_bore_radius: 0.0,
     }];
     let mut x = f.nose.length * IN;
     for s in &f.body {
         let (fore, aft) = (0.5 * s.fore_diameter * IN, 0.5 * s.aft_diameter * IN);
         let kind = if (fore - aft).abs() < 1e-9 { BodyKind::Tube } else { BodyKind::Transition };
-        body.push(BodySegment { station: x, length: s.length * IN, fore_radius: fore, aft_radius: aft, kind, tip_radius: 0.0, roughness: rough });
+        body.push(BodySegment {
+            station: x,
+            length: s.length * IN,
+            fore_radius: fore,
+            aft_radius: aft,
+            kind,
+            tip_radius: 0.0,
+            roughness: rough,
+            aft_bore_radius: 0.0,
+        });
         x += s.length * IN;
     }
     let length = x;
@@ -360,8 +382,22 @@ fn flight_fixtures_build_and_fly() {
     let db = MotorDb::bundled();
     let atm = Atmosphere::standard();
     for f in fixtures() {
-        let v = vehicle(&f, &db).unwrap_or_else(|e| panic!("{}: {e}", f.id));
-        let p = plan_of(&v).unwrap_or_else(|e| panic!("{}: {e}", f.id));
+        let v = match vehicle(&f, &db) {
+            // a motor the bundled catalogue lacks is skipped, as the scorecard skips such a flight
+            Err(e) if e.contains("no motor") => {
+                eprintln!("skipped flight {}: {e}", f.id);
+                continue;
+            }
+            v => v.unwrap_or_else(|e| panic!("{}: {e}", f.id)),
+        };
+        let p = match plan_of(&v) {
+            // a body the CFD plan rejects is skipped (only that error): the build-up flight of such a fixture is not this test's subject
+            Err(e) if e.contains("the solver cannot take this body") => {
+                eprintln!("skipped flight {}: {e}", f.id);
+                continue;
+            }
+            p => p.unwrap_or_else(|e| panic!("{}: {e}", f.id)),
+        };
         assert!(p.fins.is_some(), "{}: the solver takes the fins: {:?}", f.id, p.notes);
         // the build-up flight lands within a third of the measured apogee: the fixture is the rocket it says
         let (apogee, mach) = fly(&f, &v, None);
@@ -484,13 +520,14 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
         let (a3, al) = (flown("3d"), flown("legacy"));
         let show = |a: Option<f64>| a.map_or(("-".into(), "-".into()), |a| (format!("{a:.0}"), format!("{:+.1}", err(a))));
         let ((d3, e3), (dl, el)) = (show(a3), show(al));
-        let geometric = [a3, al, Some(build), Some(f.rasaero.table_ft)];
+        let (rasaero_ft, rasaero_pc) = show(f.rasaero.table());
+        let geometric = [a3, al, Some(build), f.rasaero.table()];
         let read = geometric.map(|a| a.map(|a| indicated_above_pad(f, a * FT) / FT));
         for (k, a) in geometric.iter().chain(&read).enumerate() {
             errs[k].extend(a.map(err));
         }
         println!(
-            "| {} | {} {} | {:.0} | {} | {:.2} | {d3} | {e3} | {dl} | {el} | {build:.0} | {:+.1} | {:.0} | {:+.1} |",
+            "| {} | {} {} | {:.0} | {} | {:.2} | {d3} | {e3} | {dl} | {el} | {build:.0} | {:+.1} | {rasaero_ft} | {rasaero_pc} |",
             f.name,
             f.motor.manufacturer,
             f.motor.designation,
@@ -498,8 +535,6 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
             f.measured.data,
             mach,
             err(build),
-            f.rasaero.table_ft,
-            err(f.rasaero.table_ft),
         );
         let cells: Vec<String> = read
             .iter()

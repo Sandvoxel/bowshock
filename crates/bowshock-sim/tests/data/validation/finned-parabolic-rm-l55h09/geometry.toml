@@ -1,0 +1,41 @@
+# NACA RM L55H09 (Howell & Braslow 1955): fin-stabilised parabolic body, 3 fins, wind tunnel (Langley transonic blowdown tunnel, slotted, 0.1083 scale) and free flight (7.5 in model). Inches, tunnel-model scale.
+# Body (Fig 1 and the printed equation): r = r_max - a (0.6 L - x)^2, a = 0.01097/in for x < 0.6 L = 6.09 in (nose; maps to the tangent ogive of the same length, as the
+#   other parabolic-arc folders do: radius within 0.01 R of the parabola), r_max = 0.406 (printed max diameter 0.812); aft of 0.6 L a parabola to the base diameter 0.356 (printed on Fig 1 at
+#   the base, and equal to 0.437 d = base area 0.0586 ft^2 over frontal 0.307 ft^2 of the free-flight model of RM L9I30), six linear transitions through the parabola (error <= 0.002 in of radius).
+#   The printed second coefficient (a = 0.01445/in) would give a base diameter of 0.336; the drawing and the flight model give 0.356, which is used. L = 10.15 (printed).
+#   The reference area is the printed 0.511 in^2 (d = 0.8066), 1.3 % below the drawn maximum section.
+# Fins (Fig 1): 3 fins at 120 deg, swept parallelogram: leading edge swept 45 deg, trailing edge parallel (root chord = tip chord = 0.975 printed), tip radius 1.282 (printed rear view), so the
+#   exposed span is 1.282 - 0.305 = 0.977 (0.305 = body radius at the mid root chord); the fin trailing edge meets the body at 90.53 % of the length (RM L9I30), 9.189 in, which puts the
+#   root leading edge at 8.214 and the tip trailing edge at 10.17, on the base plane (Fig 1). Section A-A: hexagonal, 0.325 + 0.325 + 0.325 in the chord (wedge, flat, wedge), 0.030 thick (3.1 %).
+# Not represented: the sting (0.250 in core, 0.675 in diameter beyond 0.75 in behind the base, annular base 0.356/0.250), the balance cut-outs, the roughness band 1 in behind the nose (fixed-transition
+#   runs; the open tunnel symbols are transition fixed, the flagged ones free), the fin fillets.
+name = "finned-parabolic-rm-l55h09"
+split = "sealed"
+units = "in"
+reference_diameter = 0.8066
+description = "NACA RM L55H09: 3-fin parabolic body with and without fins, zero-lift net drag in the Langley transonic blowdown tunnel and free-flight total drag, M 0.80-1.41"
+
+[variant.body_alone]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 6.09, diameter = 0.812 },
+  { kind = "transition", length = 0.6767, diameter = 0.7993 },
+  { kind = "transition", length = 0.6767, diameter = 0.7613 },
+  { kind = "transition", length = 0.6767, diameter = 0.6980 },
+  { kind = "transition", length = 0.6767, diameter = 0.6093 },
+  { kind = "transition", length = 0.6767, diameter = 0.4953 },
+  { kind = "transition", length = 0.6767, diameter = 0.3560 },
+]
+
+[variant.finned]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 6.09, diameter = 0.812 },
+  { kind = "transition", length = 0.6767, diameter = 0.7993 },
+  { kind = "transition", length = 0.6767, diameter = 0.7613 },
+  { kind = "transition", length = 0.6767, diameter = 0.6980 },
+  { kind = "transition", length = 0.6767, diameter = 0.6093 },
+  { kind = "transition", length = 0.6767, diameter = 0.4953 },
+  { kind = "transition", length = 0.6767, diameter = 0.3560 },
+]
+fins = [
+  { count = 3, root_chord = 0.975, tip_chord = 0.975, span = 0.977, sweep = 0.977, thickness = 0.030, section = "hexagonal", hexagonal_fraction = 0.3333, station = 8.214, body_diameter = 0.61 },
+]

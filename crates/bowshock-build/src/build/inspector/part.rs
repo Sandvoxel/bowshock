@@ -257,6 +257,13 @@ fn axial<'a>(p: &Params<'a>, part: &Part) -> Vec<Element<'a, Message>> {
     rows.push(f.num("Wall", part.thickness, Quantity::Length, dim(Dim::Wall)));
     let outer = part.kind.fore_diameter().max(part.kind.aft_diameter());
     rows.push(f.derived("Inner Ø", (outer - 2.0 * part.thickness).max(0.0), Quantity::Length, Field::BoreDiameter));
+    // Open aft end: a hollow skirt or tube whose base is the rim of the wall (the last part of the airframe only matters).
+    if !matches!(part.kind, PartKind::NoseCone { .. }) {
+        rows.push(with_tip(
+            labeled("Aft end", bowshock_ui::widgets::field::checkbox("Open (hollow)", part.open_aft, Message::OpenAft)),
+            "A hollow skirt or tube: the base is the rim of the wall and the floor of the hollow at 80 % of the rim's suction, not a closed disc. It matters for the last part of the airframe; the wall sets the rim.",
+        ));
+    }
     // The shoulders are rarely touched: behind one disclosure row, a `Fore` and an `Aft` triple with labels that fit the column.
     let mut shoulders: Vec<Element<'a, Message>> = Vec::new();
     let mut hint: Vec<String> = Vec::new();
