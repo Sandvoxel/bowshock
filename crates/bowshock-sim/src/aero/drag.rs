@@ -72,6 +72,25 @@ pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, d
     mul * BUTTON_FINITE_LENGTH * ref_area / a_ref
 }
 
+/// Largest afterbody slope of Stoney's equation: "less than about 15 deg; at or above this degree of convergence large discrepancies may be expected" (TR R-100 p. 14). Steeper
+/// frusta keep Niskanen's rule, which treats the flow as separated.
+const BOAT_TAIL_MAX_ANGLE: f64 = 15.0;
+
+/// Pressure drag of a converging frustum on the reference area. From Mach 1.2: the first term of Stoney's semi-empirical afterbody equation (W. E. Stoney Jr., NASA TR R-100 (1961), eq. 1,
+/// also the "NASA method" of Missile DATCOM), `C_D = (0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^n)` on the maximum section `pi R^2`, `theta` the slope in degrees,
+/// `n = 4` below Mach 3.5 and 3 above (the base term of the equation, `C_D,b (r_b/R)^3`, is the base drag of [`super::base`]). It is a second-order-theory fit tested at Mach 1.2
+/// (free flight, 16 afterbodies, +-0.01) and valid for M >= 1.5 theory. Below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`, the Fleeman base coefficient times the
+/// annulus area and a fineness scale: a subsonic interpolation) and between the two a smootherstep (own estimate; Missile DATCOM fairs the same range with a cubic).
+pub(super) fn boat_tail_cd(mach: f64, area_max: f64, radius_ratio: f64, slope_deg: f64, niskanen: f64, a_ref: f64) -> f64 {
+    let w = super::nose::smootherstep(0.8, 1.2, mach);
+    if w <= 0.0 {
+        return niskanen;
+    }
+    let n = if mach < 3.5 { 4 } else { 3 };
+    let stoney = (0.001 * slope_deg + 0.00071 * slope_deg * slope_deg) / mach * (1.0 - radius_ratio.powi(n)) * area_max / a_ref;
+    (1.0 - w) * niskanen + w * stoney
+}
+
 /// Numerically integrates a body segment's geometry and selects its pressure-drag model.
 pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, a_ref: f64) -> BodyCalc {
     // The cap of a blunted tip is a few strips of a 64-strip nose: it gets 256.
@@ -122,10 +141,20 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         }
     } else if r1 < r0 {
         // Boat-tail drag derived from base drag.
-        if fineness >= 3.0 {
-            Pressure::None
+        let scale = if fineness >= 3.0 {
+            0.0
+        } else if fineness <= 1.0 {
+            1.0
         } else {
-            Pressure::Base { area: frontal, scale: if fineness <= 1.0 { 1.0 } else { (3.0 - fineness) / 2.0 } }
+            (3.0 - fineness) / 2.0
+        };
+        let slope_deg = ((r0 - r1) / l).atan().to_degrees();
+        if slope_deg <= BOAT_TAIL_MAX_ANGLE {
+            Pressure::BoatTail { area_max: a_fore, radius_ratio: r1 / r0, slope_deg, annulus: frontal, scale }
+        } else if scale > 0.0 {
+            Pressure::Base { area: frontal, scale }
+        } else {
+            Pressure::None
         }
     } else {
         // A blunted nose's pressure drag is that of the sharp profile its tip sits on, so its fineness and the slope near its base

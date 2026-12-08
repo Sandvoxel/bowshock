@@ -1182,3 +1182,19 @@ fn physics_only_stays_available_and_a_factor_fades_out_above_its_bands() {
     // a CFD table is not calibrated: the factors only touch the build-up
     assert_eq!(Aero::new(&v).calibrated().factors().is_some(), !calibration::Calibration::shipped().factors_in_use().is_zero());
 }
+
+/// A converging frustum has Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2: the Arcas boat-tail (2.25 -> 1.47 in over 1.81 in, 12.2 degrees) at Mach 2 is
+/// `(0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^4)` on the maximum section, Niskanen's rule below Mach 0.8, and the two meet through a smootherstep.
+#[test]
+fn a_boat_tail_has_stoneys_afterbody_pressure_drag_from_mach_one_point_two() {
+    use super::drag::boat_tail_cd;
+    let (area_max, ratio, theta, a_ref): (f64, f64, f64, f64) = (1.0, 1.47 / 2.25, ((2.25 - 1.47) / 2.0 / 1.81f64).atan().to_degrees(), 1.0);
+    let stoney = |m: f64| (0.001 * theta + 0.00071 * theta * theta) / m * (1.0 - ratio.powi(4)) * area_max / a_ref;
+    assert!((boat_tail_cd(2.0, area_max, ratio, theta, 0.02, a_ref) - stoney(2.0)).abs() < 1e-12);
+    assert!((boat_tail_cd(2.0, area_max, ratio, theta, 0.02, a_ref) - 0.0480).abs() < 0.001, "{}", stoney(2.0));
+    assert_eq!(boat_tail_cd(0.7, area_max, ratio, theta, 0.02, a_ref), 0.02);
+    let mid = boat_tail_cd(1.0, area_max, ratio, theta, 0.02, a_ref);
+    assert!((mid - 0.5 * (0.02 + stoney(1.0))).abs() < 1e-12);
+    // the exponent 3 above Mach 3.5
+    assert!((boat_tail_cd(4.0, area_max, ratio, theta, 0.0, a_ref) - (0.001 * theta + 0.00071 * theta * theta) / 4.0 * (1.0 - ratio.powi(3))).abs() < 1e-12);
+}

@@ -743,3 +743,62 @@ The residual +0.015 .. +0.10 at Mach 1.2 is the permitted 1.5 times aspiration, 
 **Scorecard** (worktree at 2b1a582, local supersonic flights with `BOWSHOCK_RASP_ENG`): every static headline identical (CNa 2.73 / 4.58, Xcp 6.77 / 11.98, CD 7.31 / 9.16, CD_nose 1.08 / 0.49 holdout / training); flights holdout mean |e| 8.5 -> 8.5 % (bias +3.9 -> +4.1), training 4.9 -> 5.2 % (bias -0.1 -> +0.1). Per flight (apogee error, %): Kline-Rogers -16.7 -> -14.0, Kinsel -17.1 -> -16.6, Raven +16.4 -> +17.8, Torrent +8.7 -> +10.2 (training), Prometheus +2.3 -> +3.5, Don't Debate This +2.8 -> +3.0, Qu8k +10.6 -> +10.7; the rest unchanged to 0.05 points. The two supersonic flights the first version of step 2 had made worse improve; the transonic ones (Mach 1.05-1.3) lose a little drag and sit further above their measured apogees.
 
 **Decision: kept.** A bound that no measurement contradicts, which removes a clearly unphysical result (a 3-4 times aspiration outside the data) at no cost to any headline; the training flights' +0.3 points are within noise.
+
+## 9. Zero-lift drag residuals: where the fineness trend sits, and the boat-tail pressure drag (accepted)
+
+**Diagnosis** (training configurations; a temporary harness printed friction / pressure / base / fin / protuberance terms beside every `CD0` and `CA_nobase` point; mean `ln(data/model)` per vehicle):
+
+| configuration | mean ln(data/model) | where |
+|---|---|---|
+| Arcas fins on (long, short) | +0.31, +0.36 | transonic +0.36 / +0.48, supersonic +0.27 / +0.33 |
+| Arcas fins off (long, short) | +0.06, +0.25 | the same body-only data are low at Mach 1.0-1.2 (-0.06 .. -0.17 in CA) and Mach 1.5-3 (-0.03 .. -0.10) |
+| Basic Finner | +0.23 | blunt fin trailing edge (known) |
+| store (fins; body alone) | -0.24; -0.44 | subsonic -0.35 / -0.50 |
+| AGARD-B DSTG | -0.29 | transonic -0.34 |
+| Hart, Stoney L53I01, RM-10 | -0.05 .. -0.17 | |
+
+* **The trend is not in friction, base or the fin terms taken alone.** The store and DSTG models are over-predicted subsonically by a term that is not present in any model term: the *friction term alone* (0.065) already exceeds the measured body-alone `CA_nobase` of the store (0.039 at Mach 0.6) which includes the boat-tail pressure: the tunnel flow is partly laminar (smooth polished models at 1-4e6, no trip), while the registry model is fully turbulent. Those two configurations are short (fineness 7-8.5) low-Reynolds-number models, which is the fineness trend: the long Arcas bodies carry trip strips and fly fully turbulent.
+  There is no published correction to apply to the build-up (it is the transition state of the test, see the registry notes of both), so it stays a recorded cause of the over-prediction, not a model change.
+* **Arcas fins off, short model: CA is under-predicted at Mach 1.0 to 3** (the model has the Niskanen boat-tail rule of 0.02-0.03 on the 12.2 degree, 1.81 in afterbody). The fins-on minus fins-off increment is the same missing amount again plus the fins' own transonic rise; the fins are 30 degree swept double wedges whose measured rise starts at Mach 0.85-0.9 (+0.12 at Mach 0.9, +0.30 at 0.95, against 0.0 and +0.01 modelled), 3-4 times the Ackeret plateau at Mach 1-1.1 (0.23 against 0.076), which is the area-rule effect of the fins on the body that no term models.
+* **Candidate rejected: fin-body junction / buried-root friction** (Mandell, Caporaso & Bengen 1973 via Box et al. 2009 eq. 44, `2 Cf (1 + 2t/c) 4n (A_fp - A_fe)/(pi d^2)`, friction on the fin area inside the body). Implemented and run: it moves the Arcas fins-on CA bias from -0.136 / -0.128 to -0.096 / -0.092 and the Basic Finner from -0.103 to -0.083, but the wing-like configurations (AGARD-B, RM-10, the Allen 2005 tail rocket, Stoney, Hart) are all over-predicted more: holdout CD rms z 7.23 -> 12.4 (Allen 2005 `CA_nobase` 4.6 -> 15.5), training 8.67 -> 9.22, flights holdout bias +4.1 -> -2.6 %. **Rejected, reverted.** The rule has no support for large fin roots.
+* Fin sweep enters the fin LE drag (normal Mach number) and, since step 6, the wave-drag ramp; fin friction is on the fin's own chord with no sweep dependence, which is the published form (Hoerner).
+
+**Method (the fix).** The converging frusta of the body (Arcas afterbody, motor-case reducers, store tail) took Niskanen's eq. 3.88 only (no angle, a Fleeman coefficient and a fineness scale; none for fineness above 3). From Mach 1.2 they now take the first term of Stoney's afterbody equation (W. E. Stoney Jr., NASA TR R-100 (1961) eq. 1, also the "NASA method" of Missile DATCOM), `C_D = (0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^n)` on the maximum section, `n = 4` below Mach 3.5 and 3 above, for slopes up to 15 degrees (steeper frusta keep Niskanen's separated-flow rule); below Mach 0.8 Niskanen's rule stays, a smootherstep (own estimate) joins them. The equation's base term is the base drag of step 1, whose supersonic boat-tail scaling `d_B/d` more is the same `(r_b/R)^3`. The lit-drag review (section 3) proposed exactly this (item 6 of the work order); its tested range is Mach 1.2 (free flight, 16 afterbodies, +-0.01) with theory to Mach 4.5.
+
+**Result** (before = after the jet bound, commit a98d087):
+
+| headline (rms z) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| CNa | 2.732 | 2.732 | 4.585 | 4.585 |
+| Xcp_cal | 6.775 | 6.775 | 11.980 | 11.980 |
+| CD | 7.314 | 7.230 | 9.163 | 8.672 |
+| CD_nose | 1.084 | 1.084 | 0.489 | 0.489 |
+| Cmq | - | - | 3.631 | 3.631 |
+| Clp | - | - | 5.061 | 5.061 |
+
+| CD (all drag points) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| bias | 0.013 | 0.016 | 0.001 | 0.004 |
+| mean abs error | 0.039 | 0.039 | 0.047 | 0.045 |
+| mean error % | 13.886 | 13.592 | 18.934 | 18.626 |
+
+| CD0 by Mach band | split | n | bias before | bias after | rms z before | rms z after |
+|---|---|---|---|---|---|---|
+| subsonic | training | 16 | -0.012 | -0.012 | 10.3 | 10.3 |
+| transonic | training | 154 | +0.020 | +0.022 | 8.0 | 7.9 |
+| supersonic | training | 37 | +0.021 | +0.023 | 5.0 | 4.9 |
+| high | training | 2 | -0.069 | -0.069 | 8.8 | 8.8 |
+| subsonic | holdout | 2 | +0.180 | +0.180 | 18.0 | 18.0 |
+| transonic | holdout | 87 | +0.076 | +0.082 | 10.9 | 11.2 |
+| supersonic | holdout | 74 | -0.027 | -0.021 | 7.9 | 7.0 |
+| high | holdout | 15 | -0.030 | -0.026 | 6.0 | 5.2 |
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+
+Flights: identical (no flown rocket has a boat-tail). The Arcas body-only supersonic `CA` rms z 17.2 -> 13.7 and the high-Mach 3.1 -> 1.8 (training `CA_nobase`); no other headline moves.
+**Decision: accepted.** Holdout CD rms z 7.31 -> 7.23, training 9.16 -> 8.67, no other headline or flight moved. Tests: `a_boat_tail_has_stoneys_afterbody_pressure_drag_from_mach_one_point_two`.
+
+**What is left of the trend** (`evidence.residual_structure` of the refreshed calibration JSON): ln-body-fineness r +0.79 -> +0.76 and fin sweep -0.55 -> -0.54; the largest mean residuals are the store (-0.37), Arcas short and long fins on (+0.31, +0.27) and DSTG (-0.28), unchanged in order. Named, unfixed gaps: the transition state of the low-Reynolds tunnel models (no model input maps it), and the fins' transonic drag rise on a body (area rule: Arcas fin increment 3-4 times the Ackeret plateau at Mach 1-1.1), for which no published closed form was found that survives the registry (buried-root friction does not).
+
+**Calibration refit (protocol).** The registry data did not change but the physics did (the boat-tail term), so the stored `tau` was stale. `scorecard --calibrate` refused ("the holdout was already evaluated for the stored calibration: it is burned"); it was re-run with `BOWSHOCK_NEW_CALIBRATION_VERSION=1` (the documented knowing override), then `--calibrate-holdout` once (same variable) and `--level3`. Result: still no factor accepted (skin friction -81.6, base -90.2, fin -223 ELPD; the normal-force and CP groups still fail their bounds), `enabled_by_default` false; zero-lift-drag `tau` [0.180, 0.155, 0.266, 0.167, 0.12, 0.2] (before the refit: see the JSON history), the holdout headline of the calibrated model equals the physics-only one (CD 7.230, CNa 2.732, Xcp 6.775). The holdout was therefore looked at a second time, knowingly; that is recorded here and in `docs/aero-calibration.md`. `level3.json` refreshed: inside the 90 % interval with the aero model-form draw, 0.95 of 22 flights (holdout 0.94).

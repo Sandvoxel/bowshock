@@ -1,6 +1,6 @@
 use super::base::body_base_drag;
 use super::crossflow::{body_lift_cd, rotation_crossflow_cd};
-use super::drag::{body_calc, button_drag, fin_calc};
+use super::drag::{boat_tail_cd, body_calc, button_drag, fin_calc};
 use super::jet::power_on_base_drag;
 use super::tables::{blunt_nose_cd, cap_cd, fleeman_base_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::{
@@ -523,6 +523,9 @@ impl Aero {
                 Pressure::None => 0.0,
                 Pressure::Stagnation { area } => stag * area / ar,
                 Pressure::Base { area, scale } => base * area * scale / ar,
+                Pressure::BoatTail { area_max, radius_ratio, slope_deg, annulus, scale } => {
+                    boat_tail_cd(m, *area_max, *radius_ratio, *slope_deg, base * annulus * scale / ar, ar)
+                }
                 Pressure::Table { table, area } => table.at(m) * area / ar,
                 Pressure::BluntTable { table, hemisphere, tip_ratio, area } => blunt_nose_cd(table.at(m), cap_cd(m, hemisphere), *tip_ratio) * area / ar,
             } + stag * b.front_face / ar;

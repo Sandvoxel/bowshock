@@ -49,6 +49,8 @@ each feature, Pearson r, 12 to 14 configurations; `evidence.residual_structure` 
 
 These are recorded as physics gaps. No factor was added for any of them.
 
+**Refit of 2026-12-08 (step 9 of `docs/aero-changelog.md`, the Stoney boat-tail term).** The physics changed after the first fit, so the stored `tau` was refitted with `BOWSHOCK_NEW_CALIBRATION_VERSION=1` (training only), the holdout evaluated again with the same override (knowingly: the holdout is no longer sealed for this model family) and `level3.json` regenerated. No factor survived again (same verdicts, ELPD -81.6 / -90.2 / -223.3); holdout headlines are the physics-only ones (CD 7.230, CNa 2.732, Xcp 6.775). The residual structure is nearly unchanged: body fineness r +0.76, fin sweep -0.54; the largest drag residuals are the store (-0.37), Arcas short / long fins on (+0.31 / +0.27) and DSTG (-0.28) (the first two sets of low-Reynolds tunnel models are partly laminar, the Arcas fins' transonic rise is larger than the linear-theory plateau). The numbers quoted above this note are those of the first fit.
+
 ## Method
 
 Code: `crates/bowshock-sim/tests/scorecard/calibrate.rs`; run with `cargo run --release -p bowshock-sim --example scorecard -- --calibrate` (training only, writes

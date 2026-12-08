@@ -21,12 +21,12 @@ number on the configurations the model was developed against, for comparison; th
 |---|---|---|---|---|---|---|
 | CNa (/rad) | 255 | **2.732** | 0.688 | -0.033 | 195 | 4.585 |
 | Xcp_cal (cal) | 270 | **6.775** | 0.735 | -0.610 | 210 | 12.0 |
-| CD | 377 | **7.314** | 0.039 | +0.013 | 360 | 9.163 |
+| CD | 377 | **7.230** | 0.039 | +0.016 | 360 | 8.672 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.631 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.6 %, bias +4.0 %; training 6 flights, mean |e| 5.2 %, bias +0.1 %.
+Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.5 %, bias +4.1 %; training 6 flights, mean |e| 5.2 %, bias +0.1 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -247,15 +247,15 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | Xcp_cal (cal) | high (2.5-5) | 97 | 0.693 | 2.032 | -0.503 | 14.7 | 11 % | 18 % | 4.782 |
 | **Xcp_cal** | all | 270 | 0.735 | 2.400 | -0.610 | 15.7 | 14 % | 18 % | 6.775 |
 | CD0 | subsonic (< 0.8) | 2 | 0.180 | 0.182 | +0.180 | 59.1 | 0 % | 0 % | 18.0 |
-| CD0 | transonic (0.8-1.2) | 87 | 0.085 | 0.244 | +0.076 | 24.2 | 5 % | 16 % | 10.9 |
-| CD0 | supersonic (1.2-2.5) | 74 | 0.038 | 0.089 | -0.027 | 15.0 | 5 % | 9 % | 7.915 |
-| CD0 | high (2.5-5) | 15 | 0.030 | 0.039 | -0.030 | 15.3 | 0 % | 0 % | 5.953 |
-| **CD0** | all | 178 | 0.062 | 0.244 | +0.025 | 20.0 | 4 % | 12 % | 9.504 |
+| CD0 | transonic (0.8-1.2) | 87 | 0.089 | 0.248 | +0.082 | 25.0 | 5 % | 9 % | 11.2 |
+| CD0 | supersonic (1.2-2.5) | 74 | 0.033 | 0.099 | -0.021 | 13.0 | 7 % | 20 % | 7.009 |
+| CD0 | high (2.5-5) | 15 | 0.026 | 0.036 | -0.026 | 13.4 | 0 % | 0 % | 5.200 |
+| **CD0** | all | 178 | 0.062 | 0.248 | +0.031 | 19.4 | 5 % | 13 % | 9.372 |
 | CA_nobase | subsonic (< 0.8) | 35 | 0.015 | 0.046 | +0.014 | 11.0 | 11 % | 29 % | 3.201 |
-| CA_nobase | transonic (0.8-1.2) | 59 | 0.017 | 0.072 | +0.009 | 7.4 | 31 % | 44 % | 4.704 |
-| CA_nobase | supersonic (1.2-2.5) | 58 | 0.023 | 0.076 | -0.006 | 8.4 | 14 % | 31 % | 5.342 |
-| CA_nobase | high (2.5-5) | 47 | 0.016 | 0.054 | -0.007 | 7.8 | 17 % | 40 % | 4.052 |
-| **CA_nobase** | all | 199 | 0.018 | 0.076 | +0.002 | 8.4 | 19 % | 37 % | 4.534 |
+| CA_nobase | transonic (0.8-1.2) | 59 | 0.017 | 0.072 | +0.009 | 7.5 | 31 % | 44 % | 4.729 |
+| CA_nobase | supersonic (1.2-2.5) | 58 | 0.023 | 0.076 | -0.005 | 8.3 | 14 % | 31 % | 5.303 |
+| CA_nobase | high (2.5-5) | 47 | 0.016 | 0.054 | -0.006 | 7.7 | 17 % | 40 % | 4.040 |
+| **CA_nobase** | all | 199 | 0.018 | 0.076 | +0.002 | 8.4 | 19 % | 37 % | 4.526 |
 | CD_nose | high (2.5-5) | 4 | 0.002 | 0.003 | +0.000 | 4.0 | 75 % | 100 % | 0.825 |
 | CD_nose | hypersonic (>= 5) | 2 | 0.004 | 0.007 | -0.004 | 5.2 | 50 % | 50 % | 1.470 |
 | **CD_nose** | all | 6 | 0.002 | 0.007 | -0.001 | 4.4 | 67 % | 83 % | 1.084 |
@@ -275,15 +275,15 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | Xcp_cal (cal) | high (2.5-5) | 19 | 0.586 | 1.564 | -0.539 | 6.2 | 0 % | 11 % | 5.688 |
 | **Xcp_cal** | all | 210 | 0.734 | 4.840 | -0.535 | 7.4 | 24 % | 41 % | 12.0 |
 | CD0 | subsonic (< 0.8) | 16 | 0.025 | 0.207 | -0.012 | 7.4 | 38 % | 69 % | 10.3 |
-| CD0 | transonic (0.8-1.2) | 154 | 0.037 | 0.235 | +0.020 | 13.3 | 19 % | 40 % | 7.993 |
-| CD0 | supersonic (1.2-2.5) | 37 | 0.054 | 0.111 | +0.021 | 13.8 | 11 % | 22 % | 4.987 |
+| CD0 | transonic (0.8-1.2) | 154 | 0.035 | 0.235 | +0.022 | 12.9 | 19 % | 38 % | 7.928 |
+| CD0 | supersonic (1.2-2.5) | 37 | 0.052 | 0.111 | +0.023 | 13.3 | 11 % | 22 % | 4.855 |
 | CD0 | high (2.5-5) | 2 | 0.069 | 0.070 | -0.069 | 17.6 | 0 % | 0 % | 8.828 |
-| **CD0** | all | 209 | 0.039 | 0.235 | +0.017 | 13.0 | 19 % | 39 % | 7.772 |
+| **CD0** | all | 209 | 0.038 | 0.235 | +0.019 | 12.6 | 19 % | 37 % | 7.708 |
 | CA_nobase | subsonic (< 0.8) | 39 | 0.033 | 0.116 | -0.001 | 25.4 | 3 % | 18 % | 6.635 |
-| CA_nobase | transonic (0.8-1.2) | 91 | 0.063 | 0.343 | -0.024 | 28.3 | 5 % | 16 % | 10.6 |
-| CA_nobase | supersonic (1.2-2.5) | 19 | 0.089 | 0.213 | -0.051 | 26.2 | 0 % | 16 % | 17.2 |
-| CA_nobase | high (2.5-5) | 2 | 0.037 | 0.042 | -0.037 | 15.2 | 0 % | 0 % | 3.087 |
-| **CA_nobase** | all | 151 | 0.058 | 0.343 | -0.021 | 27.2 | 4 % | 17 % | 10.8 |
+| CA_nobase | transonic (0.8-1.2) | 91 | 0.061 | 0.320 | -0.019 | 29.0 | 5 % | 18 % | 10.1 |
+| CA_nobase | supersonic (1.2-2.5) | 19 | 0.073 | 0.174 | -0.032 | 22.3 | 0 % | 21 % | 13.7 |
+| CA_nobase | high (2.5-5) | 2 | 0.021 | 0.026 | -0.021 | 8.5 | 0 % | 50 % | 1.782 |
+| **CA_nobase** | all | 151 | 0.055 | 0.320 | -0.016 | 27.0 | 4 % | 19 % | 9.853 |
 | CD_nose | transonic (0.8-1.2) | 27 | 0.002 | 0.005 | +0.001 | 2.9 | 100 % | 100 % | 0.113 |
 | CD_nose | supersonic (1.2-2.5) | 63 | 0.002 | 0.008 | -0.000 | 1.9 | 79 % | 98 % | 0.767 |
 | CD_nose | high (2.5-5) | 62 | 0.000 | 0.009 | -0.000 | 0.5 | 95 % | 98 % | 0.451 |
@@ -325,17 +325,17 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `allen2001-finbody-fin8-fin11` | holdout | CA_nobase | 16 | 0.008 | 0.029 | +0.002 | 3.3 | 38 % | 69 % | 2.297 |
 | `allen2005-tail-rocket` | holdout | CNa | 152 | 0.565 | 1.749 | -0.259 | 9.7 | 26 % | 55 % | 2.776 |
 | `allen2005-tail-rocket` | holdout | Xcp_cal | 152 | 1.065 | 2.400 | -1.061 | 23.1 | 5 % | 6 % | 8.435 |
-| `allen2005-tail-rocket` | holdout | CA_nobase | 152 | 0.018 | 0.072 | -0.002 | 7.3 | 17 % | 32 % | 4.569 |
+| `allen2005-tail-rocket` | holdout | CA_nobase | 152 | 0.018 | 0.072 | -0.002 | 7.3 | 17 % | 32 % | 4.558 |
 | `arcas-long-fins` | training | CNa | 5 | 0.582 | 1.448 | +0.504 | 6.0 | 80 % | 100 % | 0.943 |
 | `arcas-long-fins` | training | Xcp_cal | 14 | 0.788 | 1.564 | -0.499 | 4.8 | 14 % | 36 % | 5.305 |
-| `arcas-long-fins` | training | CA_nobase | 8 | 0.151 | 0.328 | -0.151 | 25.1 | 0 % | 0 % | 23.3 |
+| `arcas-long-fins` | training | CA_nobase | 8 | 0.136 | 0.305 | -0.136 | 22.8 | 0 % | 0 % | 19.5 |
 | `arcas-long-nofins` | training | CNa | 5 | 0.545 | 0.778 | -0.058 | 12.6 | 100 % | 100 % | 0.639 |
-| `arcas-long-nofins` | training | CA_nobase | 8 | 0.043 | 0.109 | -0.025 | 12.2 | 25 % | 25 % | 10.2 |
+| `arcas-long-nofins` | training | CA_nobase | 8 | 0.030 | 0.070 | -0.010 | 8.8 | 25 % | 25 % | 6.605 |
 | `arcas-short-fins` | training | CNa | 12 | 0.742 | 3.924 | -0.224 | 5.5 | 83 % | 92 % | 1.116 |
 | `arcas-short-fins` | training | Xcp_cal | 14 | 0.788 | 1.592 | -0.445 | 5.9 | 7 % | 14 % | 8.842 |
-| `arcas-short-fins` | training | CA_nobase | 10 | 0.146 | 0.343 | -0.146 | 29.0 | 0 % | 0 % | 16.9 |
+| `arcas-short-fins` | training | CA_nobase | 10 | 0.128 | 0.320 | -0.128 | 25.2 | 0 % | 0 % | 14.3 |
 | `arcas-short-nofins` | training | CNa | 12 | 0.543 | 1.160 | -0.035 | 17.5 | 92 % | 100 % | 0.615 |
-| `arcas-short-nofins` | training | CA_nobase | 10 | 0.072 | 0.170 | -0.072 | 21.1 | 10 % | 30 % | 11.8 |
+| `arcas-short-nofins` | training | CA_nobase | 10 | 0.055 | 0.146 | -0.055 | 15.6 | 10 % | 40 % | 9.053 |
 | `basic-finner` | training | CNa | 32 | 1.017 | 2.931 | -0.368 | 6.4 | 38 % | 81 % | 1.619 |
 | `basic-finner` | training | Xcp_cal | 32 | 0.224 | 0.630 | -0.032 | 2.9 | 50 % | 53 % | 2.296 |
 | `basic-finner` | training | CD0 | 7 | 0.103 | 0.207 | -0.103 | 19.6 | 0 % | 0 % | 17.2 |
@@ -346,10 +346,10 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `bluescout-tn-d1958` | training | CNa | 60 | 1.350 | 3.715 | -1.224 | 19.3 | 13 % | 28 % | 7.574 |
 | `bluescout-tn-d1958` | training | Xcp_cal | 60 | 1.615 | 4.840 | -1.472 | 13.2 | 10 % | 23 % | 21.5 |
 | `bluescout-tn-d1958` | training | CA_nobase | 30 | 0.075 | 0.185 | -0.071 | 16.8 | 3 % | 10 % | 14.7 |
-| `cone-finned-body-rm-l54a27` | holdout | CD0 | 83 | 0.094 | 0.244 | +0.090 | 25.1 | 4 % | 12 % | 11.5 |
+| `cone-finned-body-rm-l54a27` | holdout | CD0 | 83 | 0.098 | 0.248 | +0.096 | 26.2 | 4 % | 8 % | 11.9 |
 | `delta4fin-rm-l53j06` | training | CNa | 8 | 0.479 | 0.869 | -0.373 | 30.4 | 25 % | 88 % | 1.506 |
 | `delta4fin-rm-l53j06` | training | Xcp_cal | 12 | 0.352 | 0.646 | -0.352 | 5.7 | 8 % | 25 % | 3.806 |
-| `delta4fin-rm-l53j06` | training | CA_nobase | 8 | 0.018 | 0.032 | +0.016 | 22.6 | 12 % | 75 % | 2.379 |
+| `delta4fin-rm-l53j06` | training | CA_nobase | 8 | 0.018 | 0.033 | +0.017 | 22.9 | 12 % | 75 % | 2.425 |
 | `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 50.3 | 122 | -28.5 | 14.3 | 29 % | 47 % | 3.584 |
 | `hart-rm-l52e06-finned-body` | training | CD0 | 87 | 0.040 | 0.111 | +0.037 | 10.5 | 17 % | 44 % | 3.166 |
 | `hart-rm-l52e06-finned-body` | training | CA_nobase | 37 | 0.033 | 0.059 | +0.033 | 32.9 | 0 % | 27 % | 3.025 |
@@ -366,16 +366,16 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `ogive-cyl-f9-f12-naca-l52d15a` | holdout | Xcp_cal | 42 | 0.373 | 0.828 | +0.018 | 8.5 | 19 % | 26 % | 3.808 |
 | `rm10-naca-l52j23a` | training | CNa | 1 | 0.001 | 0.001 | -0.001 | 0.0 | 100 % | 100 % | 0.004 |
 | `rm10-naca-l52j23a` | training | Xcp_cal | 8 | 0.179 | 0.415 | -0.047 | 1.7 | 38 % | 75 % | 1.948 |
-| `rm10-naca-l52j23a` | training | CD0 | 2 | 0.032 | 0.033 | +0.032 | 13.8 | 0 % | 0 % | 5.258 |
-| `rm10-naca-l52j23a` | training | CA_nobase | 2 | 0.031 | 0.031 | +0.031 | 17.2 | 0 % | 0 % | 5.656 |
-| `rm10-naca-tn3320` | holdout | CD0 | 95 | 0.034 | 0.068 | -0.031 | 15.5 | 5 % | 12 % | 7.273 |
+| `rm10-naca-l52j23a` | training | CD0 | 2 | 0.038 | 0.039 | +0.038 | 16.4 | 0 % | 0 % | 6.268 |
+| `rm10-naca-l52j23a` | training | CA_nobase | 2 | 0.037 | 0.037 | +0.037 | 20.5 | 0 % | 0 % | 6.758 |
+| `rm10-naca-tn3320` | holdout | CD0 | 95 | 0.029 | 0.061 | -0.026 | 13.5 | 6 % | 17 % | 6.323 |
 | `sounding-stage-d3182` | holdout | CNa | 20 | 0.773 | 1.487 | -0.773 | 7.6 | 0 % | 30 % | 2.748 |
 | `sounding-stage-d3182` | holdout | Xcp_cal | 19 | 0.310 | 0.562 | -0.310 | 3.7 | 0 % | 5 % | 3.217 |
 | `stoney-l53i01-fineness` | training | CD0 | 28 | 0.020 | 0.047 | +0.020 | 6.6 | 25 % | 43 % | 2.646 |
-| `stoney-l53k17-nose-shapes` | training | CD0 | 70 | 0.027 | 0.074 | -0.015 | 10.8 | 21 % | 41 % | 3.598 |
+| `stoney-l53k17-nose-shapes` | training | CD0 | 70 | 0.023 | 0.074 | -0.010 | 9.6 | 23 % | 37 % | 3.108 |
 | `store-rm-sl56a30` | training | CNa | 24 | 0.363 | 1.260 | +0.073 | 12.7 | 8 % | 50 % | 4.153 |
 | `store-rm-sl56a30` | training | Xcp_cal | 24 | 0.447 | 1.247 | +0.036 | 11.6 | 29 % | 50 % | 2.856 |
-| `store-rm-sl56a30` | training | CA_nobase | 20 | 0.035 | 0.071 | +0.025 | 44.7 | 0 % | 0 % | 5.053 |
+| `store-rm-sl56a30` | training | CA_nobase | 20 | 0.038 | 0.090 | +0.034 | 49.8 | 0 % | 10 % | 5.880 |
 | `trailblazer2-tn-d1786` | holdout | CNa | 4 | 2.060 | 2.636 | +2.060 | 8.6 | 0 % | 50 % | 2.293 |
 | `trailblazer2-tn-d1786` | holdout | Xcp_cal | 15 | 0.386 | 0.569 | +0.386 | 2.5 | 0 % | 7 % | 3.750 |
 
@@ -426,10 +426,10 @@ Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` 
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13233 | 14551 | +3.5 % | 1.05 | transonic | - | low |
 | Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 35944 | 35944 | -5.4 % | 2.27 | supersonic | 38820 | high |
 | Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 30242 | 30242 | +0.7 % | 2.43 | supersonic | 32646 | high |
-| A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 35464 | 35464 | -17.1 % | 1.76 | supersonic | 41086 | high |
-| Kline-Rogers L500 rocket, USXRL-89 (local) | holdout | Ace Aeronautics L500 | 24771 | optical track | 20645 | 20645 | -16.7 % | 1.76 | supersonic | 26485 | high |
-| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 (local) | holdout | Loki P9381 | 85067 | integrated accelerometer, average of the two ARTS packages | 96276 | 96276 | +13.2 % | 2.84 | high | 86799 | high |
-| Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock (local) | holdout | Deville Q18000 | 121478 | integrated accelerometer, average of the two onboard accelerometers | 134312 | 134312 | +10.6 % | 3.45 | high | 116254 | high |
+| A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 35677 | 35677 | -16.6 % | 1.77 | supersonic | 41086 | high |
+| Kline-Rogers L500 rocket, USXRL-89 (local) | holdout | Ace Aeronautics L500 | 24771 | optical track | 21312 | 21312 | -14.0 % | 1.78 | supersonic | 26485 | high |
+| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 (local) | holdout | Loki P9381 | 85067 | integrated accelerometer, average of the two ARTS packages | 96315 | 96315 | +13.2 % | 2.84 | high | 86799 | high |
+| Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock (local) | holdout | Deville Q18000 | 121478 | integrated accelerometer, average of the two onboard accelerometers | 134485 | 134485 | +10.7 % | 3.45 | high | 116254 | high |
 
 (local): the motor curve of this flight exists only in RASAero II's own `rasp.eng`, which is not redistributed. These rows are the numbers of the last local run (`BOWSHOCK_RASP_ENG=<path to rasp.eng>` with the scorecard example, stored in `tests/data/validation/flights-local.json`); reproducing them needs a local RASAero II install, CI skips the flights and the regression baseline leaves them out.
 
@@ -439,9 +439,9 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 |---|---|---|---|---|---|
 | holdout | subsonic | 9 | 8.0 | +7.2 | 26.2 |
 | holdout | transonic | 7 | 7.7 | +5.4 | 17.8 |
-| holdout | supersonic | 4 | 9.9 | -9.6 | 17.1 |
-| holdout | high | 2 | 11.9 | +11.9 | 13.2 |
-| holdout | **all** | 22 | 8.6 | +4.0 | 26.2 |
+| holdout | supersonic | 4 | 9.1 | -8.8 | 16.6 |
+| holdout | high | 2 | 12.0 | +12.0 | 13.2 |
+| holdout | **all** | 22 | 8.5 | +4.1 | 26.2 |
 | training | subsonic | 3 | 5.2 | -3.4 | 11.3 |
 | training | transonic | 1 | 2.2 | -2.2 | 2.2 |
 | training | supersonic | 1 | 10.2 | +10.2 | 10.2 |
@@ -466,13 +466,13 @@ Other logged values:
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max Mach  | 0.19 | 0.20 | +4.9 % |
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1194.70 | +14.5 % |
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 1.05 | +15.1 % |
-| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max velocity ft/s | 3201.00 | 3094.32 | -3.3 % |
+| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max velocity ft/s | 3201.00 | 3094.38 | -3.3 % |
 | Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max Mach  | 2.94 | 2.84 | -3.5 % |
 
 Fixtures that could not be flown (the converter of `tests/scorecard/flights.rs` does not know them yet):
 
-* `ezi-65-j450st`: no motor Animal Motor Works J450 in the catalogue
-* `rabia`: no motor Animal Motor Works L1080 in the catalogue
+* `ezi-65-j450st`: no motor J450 in the local RASP file
+* `rabia`: no motor L1080 in the local RASP file
 
 
 ## Calibration and model-form uncertainty
@@ -484,9 +484,9 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
 | CD0 | M < 0.6 | 0.180 | loco | 82 / 88 (n 16) | 93 / 100 (n 33) |
-| CD0 | 0.6-0.9 | 0.157 | loco | 64 / 88 (n 125) | 86 / 92 (n 50) |
-| CD0 | 0.9-1.3 | 0.285 | loco | 66 / 84 (n 197) | 99 / 100 (n 126) |
-| CD0 | 1.3-2.5 | 0.197 | loco | 43 / 100 (n 18) | 99 / 100 (n 110) |
+| CD0 | 0.6-0.9 | 0.155 | loco | 63 / 86 (n 125) | 86 / 92 (n 50) |
+| CD0 | 0.9-1.3 | 0.266 | loco | 66 / 81 (n 197) | 96 / 99 (n 126) |
+| CD0 | 1.3-2.5 | 0.167 | loco | 53 / 100 (n 18) | 99 / 100 (n 110) |
 | CD0 | 2.5-4 | 0.120 | prior | - | 99 / 100 (n 56) |
 | CD0 | > 4 | 0.200 | prior | - | - |
 | CNa | M < 0.6 | 0.080 | prior | 76 / 88 (n 14) | 74 / 99 (n 36) |
@@ -507,7 +507,7 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |
 |---|---|---|---|---|---|
 | thrust + mass | 22 | 0.36 | 0.59 | 0.67 / 0.67 (n 6) | 0.25 / 0.56 (n 16) |
-| + scalar drag 5 % | 22 | 0.50 | 0.59 | 0.67 / 0.67 (n 6) | 0.44 / 0.56 (n 16) |
+| + scalar drag 5 % | 22 | 0.45 | 0.59 | 0.67 / 0.67 (n 6) | 0.38 / 0.56 (n 16) |
 | + aero model form | 22 | 0.82 | 0.95 | 1.00 / 1.00 (n 6) | 0.75 / 0.94 (n 16) |
 
 
