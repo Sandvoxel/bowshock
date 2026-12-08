@@ -46,7 +46,7 @@ pub fn vs_mach(vehicle: &Vehicle, cg: f64, mach_range: (f64, f64), n: usize, alp
                 margin_cal: (st.cp - cg) / aero.reference_diameter(),
                 cp: st.cp,
                 cn_alpha: st.cn_alpha,
-                drag: aero.drag_at_alpha(mach, re, false, alpha),
+                drag: aero.drag_at_alpha(mach, re, None, alpha),
             }
         })
         .collect()
@@ -85,7 +85,7 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
                 cp: st.cp,
                 cn_alpha: st.cn_alpha,
                 cn: st.cn_alpha * alpha,
-                drag: aero.drag_at_alpha(mach, re, false, alpha),
+                drag: aero.drag_at_alpha(mach, re, None, alpha),
             }
         })
         .collect()

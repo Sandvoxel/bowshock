@@ -149,7 +149,7 @@ fn fixtures() -> Vec<Fixture> {
             f.fins.section = s;
         }
     }
-    // The validation flies every rocket at the app's default finish (`Finish::default`, regular paint, 60 um): the files' own `Surface` setting (`roughness_in`, kept for
+    // The validation flies every rocket at the app's default finish (`Finish::default`, regular paint, 20 um since the 2026-12 finish revision; the stored 3D and legacy tables are solved at 60 um): the files' own `Surface` setting (`roughness_in`, kept for
     // reference: `Smooth (Zero Roughness)` for five, `Smooth Paint` for Don't Debate This) says what RASAero II was told, not what the rocket was. `FLIGHTVAL_ROUGH_UM=file`
     // flies the files' setting, a number that roughness (um).
     match std::env::var("FLIGHTVAL_ROUGH_UM").ok().as_deref() {

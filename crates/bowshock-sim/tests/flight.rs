@@ -499,7 +499,7 @@ fn table_from_buildup(aero: &Aero, k: f64) -> DragTable {
     let points = [0.3, 0.6, 0.9, 1.2, 2.0]
         .iter()
         .map(|&m| {
-            let d = aero.drag(m, re_tab(m), false);
+            let d = aero.drag(m, re_tab(m), None);
             DragTablePoint { mach: m, friction: k * d.friction, pressure: k * d.pressure, base: k * d.base, fins: k * d.fins, other: k * d.protuberances }
         })
         .collect();
@@ -524,7 +524,7 @@ fn a_table_node_at_its_own_reynolds_number_is_returned_as_is() {
     }
     let aero = plain.clone().with_table(table.clone());
     for p in &table.points {
-        let d = aero.drag(p.mach, re_tab(p.mach), false);
+        let d = aero.drag(p.mach, re_tab(p.mach), None);
         close(d.friction, p.friction);
         close(d.pressure, p.pressure);
         close(d.base, p.base);
@@ -540,8 +540,8 @@ fn motor_on_scales_only_the_table_base_by_the_buildup_ratio() {
     let table = table_from_buildup(&plain, 1.2);
     let aero = plain.clone().with_table(table.clone());
     let m = 0.6;
-    let (off, on) = (aero.drag(m, re_tab(m), false), aero.drag(m, re_tab(m), true));
-    let (b_off, b_on) = (plain.drag(m, re_tab(m), false), plain.drag(m, re_tab(m), true));
+    let (off, on) = (aero.drag(m, re_tab(m), None), aero.drag(m, re_tab(m), burn()));
+    let (b_off, b_on) = (plain.drag(m, re_tab(m), None), plain.drag(m, re_tab(m), burn()));
     assert!(b_on.base < b_off.base);
     close(on.base, off.base * b_on.base / b_off.base);
     close(on.friction, off.friction);
@@ -560,22 +560,22 @@ fn a_solved_jet_replaces_the_exit_area_correction_of_the_motor_on_base() {
     let aero = plain.clone().with_table(table.clone());
     // at a node: the table's part times the jet's effect, the exit area is not taken out again
     let m = 0.6;
-    let (off, on) = (aero.drag(m, re_tab(m), false), aero.drag(m, re_tab(m), true));
+    let (off, on) = (aero.drag(m, re_tab(m), None), aero.drag(m, re_tab(m), burn()));
     close(on.base, 0.4 * off.base);
     close(on.pressure, 1.05 * off.pressure);
     close(on.fins, off.fins);
     close(on.friction, off.friction);
     // between the nodes the effect is linear, beyond them the end node's is held
     let m = 0.9;
-    let (off, on) = (aero.drag(m, re_tab(m), false), aero.drag(m, re_tab(m), true));
+    let (off, on) = (aero.drag(m, re_tab(m), None), aero.drag(m, re_tab(m), burn()));
     close(on.base, 0.6 * off.base);
-    let (off, on) = (aero.drag(2.0, re_tab(2.0), false), aero.drag(2.0, re_tab(2.0), true));
+    let (off, on) = (aero.drag(2.0, re_tab(2.0), None), aero.drag(2.0, re_tab(2.0), burn()));
     close(on.base, 0.8 * off.base);
-    let (off, on) = (aero.drag(0.3, re_tab(0.3), false), aero.drag(0.3, re_tab(0.3), true));
+    let (off, on) = (aero.drag(0.3, re_tab(0.3), None), aero.drag(0.3, re_tab(0.3), burn()));
     close(on.base, 0.4 * off.base);
     // the motor off flies the table as it is
     let a = plain.clone().with_table(table_from_buildup(&plain, 1.2));
-    close(aero.drag(0.9, re_tab(0.9), false).total, a.drag(0.9, re_tab(0.9), false).total);
+    close(aero.drag(0.9, re_tab(0.9), None).total, a.drag(0.9, re_tab(0.9), None).total);
 }
 
 #[test]
@@ -584,8 +584,8 @@ fn reynolds_number_changes_friction_exactly_as_the_buildup() {
     let aero = plain.clone().with_table(table_from_buildup(&plain, 1.2));
     let m = 0.9;
     let hi = 3.0 * re_tab(m);
-    let (a, b) = (aero.drag(m, re_tab(m), false), aero.drag(m, hi, false));
-    close(b.friction - a.friction, plain.drag(m, hi, false).friction - plain.drag(m, re_tab(m), false).friction);
+    let (a, b) = (aero.drag(m, re_tab(m), None), aero.drag(m, hi, None));
+    close(b.friction - a.friction, plain.drag(m, hi, None).friction - plain.drag(m, re_tab(m), None).friction);
 }
 
 #[test]
@@ -594,16 +594,16 @@ fn below_the_first_node_the_end_follows_the_buildup_trend() {
     let table = table_from_buildup(&plain, 1.3);
     let aero = plain.clone().with_table(table.clone());
     let (m, first) = (0.1, &table.points[0]);
-    let d = aero.drag(m, re_tab(m), false);
-    let (here, at) = (plain.drag(m, re_tab(m), false), plain.drag(first.mach, re_tab(first.mach), false));
+    let d = aero.drag(m, re_tab(m), None);
+    let (here, at) = (plain.drag(m, re_tab(m), None), plain.drag(first.mach, re_tab(first.mach), None));
     close(d.friction, first.friction * here.friction / at.friction);
     // the nose pressure drag of a tangent ogive is exactly zero at these subsonic Mach numbers: the end value then, as in the build-up
     close(d.pressure, if at.pressure.abs() < 1e-12 { first.pressure } else { first.pressure * here.pressure / at.pressure });
     close(d.base, first.base * here.base / at.base);
     close(d.fins, first.fins * here.fins / at.fins);
     let last = table.points.last().unwrap();
-    let hi = aero.drag(3.0, re_tab(3.0), false);
-    let (here, at) = (plain.drag(3.0, re_tab(3.0), false), plain.drag(last.mach, re_tab(last.mach), false));
+    let hi = aero.drag(3.0, re_tab(3.0), None);
+    let (here, at) = (plain.drag(3.0, re_tab(3.0), None), plain.drag(last.mach, re_tab(last.mach), None));
     close(hi.friction, last.friction * here.friction / at.friction);
 }
 
@@ -612,7 +612,8 @@ fn without_a_table_the_drag_is_the_buildup() {
     let plain = Aero::new(&input().vehicle);
     let none = plain.clone();
     for m in [0.05, 0.4, 1.1, 2.5] {
-        assert_eq!(none.drag(m, 2.0e6, true), plain.drag(m, 2.0e6, true));
+        let burning = Some(bowshock_sim::Exhaust { thrust: 500.0, pressure: 101_325.0 });
+        assert_eq!(none.drag(m, 2.0e6, burning), plain.drag(m, 2.0e6, burning));
     }
     let mut i = input();
     i.drag_tables = vec![None];
@@ -836,4 +837,9 @@ fn flat_terrain_flies_the_flight_of_flat_ground_and_the_pieces_and_runs_land_on_
     for run in &mc.runs {
         assert!((run.flight_time - nominal.flight_time).abs() < 0.1, "{} vs {}", run.flight_time, nominal.flight_time);
     }
+}
+
+/// A burning motor's exhaust at sea level, for the drag-table tests of the power-on base drag.
+fn burn() -> Option<bowshock_sim::Exhaust> {
+    Some(bowshock_sim::Exhaust { thrust: 500.0, pressure: 101_325.0 })
 }

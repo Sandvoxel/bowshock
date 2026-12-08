@@ -117,30 +117,36 @@ fn open_tubes_move_the_cp_aft() {
 
 /// Pressure drag of the three tubes by `TubeCalc`/`TubeFinSetCalc` at Mach 0.3 (stagnation 0.869297, base 0.1317): bore
 /// f L/D = 0.026155 (0.15/0.0234) = 0.167658 on 4.2999e-4 m^2, annular face 7.6655e-5 m^2 at 0.7 (stag + base), interstice
-/// 4.5281e-5 m^2 at (stag + base): 0.037528 per tube, 0.112583 for three, over A_ref. Friction: the roughness-limited C_f of the
-/// rocket (0.032 (eps/L)^0.2 (1 - 0.1 M^2), eps = 60 um, L = rocket length) times the outer wetted 4.0593e-3 m^2 per tube.
+/// 4.5281e-5 m^2 at (stag + base), over A_ref (0.112583 for the three tubes at the 60 um bore this was first written for; the bore friction follows the default finish). Friction: the C_f of the
+/// rocket, the larger of the smooth turbulent value and the roughness-limited one (0.032 (eps/L)^0.2 (1 - 0.1 M^2), eps = the default finish's roughness, L = rocket length), times the outer wetted 4.0593e-3 m^2 per tube.
 #[test]
 fn drag_matches_hand_calc_and_an_open_tube_has_no_base() {
     let (plain, _) = core();
     let (tubes, _) = with_tubes(3);
-    let (a, b) = (Aero::new(&fly(&plain)).drag(0.3, RE_PER_M, false), Aero::new(&fly(&tubes)).drag(0.3, RE_PER_M, false));
+    let (a, b) = (Aero::new(&fly(&plain)).drag(0.3, RE_PER_M, None), Aero::new(&fly(&tubes)).drag(0.3, RE_PER_M, None));
     let length = NOSE + 0.9;
-    let cf = 0.032 * (60e-6f64 / length).powf(0.2) * (1.0 - 0.1 * 0.09);
-    let expected = 0.112_583 + 3.0 * cf * 4.059_310e-3 / a_ref();
+    let rough = 0.032 * (bowshock_model::Finish::default().roughness() / length).powf(0.2) * (1.0 - 0.1 * 0.09);
+    let smooth = (1.0 / (1.5 * (RE_PER_M * length).ln() - 5.6).powi(2)) * (1.0 - 0.1 * 0.09);
+    let cf = rough.max(smooth);
+    // bore: Swamee-Jain f at the finish's roughness, f L/D on the bore area; the ring and interstice terms do not depend on it
+    let (d_in, bore_area) = (0.0234, 4.2999e-4);
+    let f = 0.25 / (bowshock_model::Finish::default().roughness() / (3.7 * d_in) + 5.74 / (RE_PER_M * d_in).powf(0.9)).log10().powi(2);
+    let per_tube = f * TUBE_L / d_in * bore_area + (0.7 * 7.6655e-5 + 4.5281e-5) * 1.000_997;
+    let expected = 3.0 * per_tube / a_ref() + 3.0 * cf * 4.059_310e-3 / a_ref();
     assert!((b.fins - a.fins - expected).abs() < 5e-5, "tube drag {} vs {expected}", b.fins - a.fins);
     // Body friction, pressure and base are the core's: no base drag from the open aft end.
     assert!((b.base - a.base).abs() < 1e-12 && (b.pressure - a.pressure).abs() < 1e-12 && (b.friction - a.friction).abs() < 1e-12);
     // A closed pod of the same size (a nose and a tube) adds a base.
     let (mut closed, lower) = core();
     closed.attach_radial(lower, 0.12, 0.0, 3, RadialKind::Pod { gap: 0.0, body: PodBody::standard(TUBE_D, 0.15) }).unwrap();
-    let c = Aero::new(&fly(&closed)).drag(0.3, RE_PER_M, false);
+    let c = Aero::new(&fly(&closed)).drag(0.3, RE_PER_M, None);
     assert!(c.base > a.base + 1e-4);
 }
 
 #[test]
 fn open_tubes_raise_the_drag_with_their_count() {
-    let drag = |n: u8| Aero::new(&fly(&with_tubes(n).0)).drag(0.3, RE_PER_M, false).total;
-    let plain = Aero::new(&fly(&core().0)).drag(0.3, RE_PER_M, false).total;
+    let drag = |n: u8| Aero::new(&fly(&with_tubes(n).0)).drag(0.3, RE_PER_M, None).total;
+    let plain = Aero::new(&fly(&core().0)).drag(0.3, RE_PER_M, None).total;
     assert!(plain < drag(1) && drag(1) < drag(3));
     assert!(((drag(3) - plain) / (drag(1) - plain) - 3.0).abs() < 1e-9, "linear in the tube count");
 }

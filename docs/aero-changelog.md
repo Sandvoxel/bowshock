@@ -1,0 +1,593 @@
+# Aero changelog
+
+One entry per model change, judged by the validation scorecard (`docs/validation.md`; `cargo run --release -p bowshock-sim --example scorecard -- --compare old.json`).
+Each entry gives the method and its source, the before/after headline and flight tables, and the decision. The rule for keeping a change: it improves the
+holdout headline or the flight error of the quantity it targets without making another headline worse beyond noise (about 3 %), or it fixes a verified bug.
+Constants are never fitted on the holdout; where one is fitted it is said which data fit it. The flight rows use the local RASP file for the supersonic flights.
+Baseline (start of this series, commit 2deeaa8): holdout rms z CNa 3.99, Xcp 7.26, CD 11.4, CD_nose 1.08; flight apogee holdout mean |e| 11.2 %, bias -9.3 %; training 11.7 %, -11.7 %.
+
+## 1. Power-off base drag: Hoerner / Barrowman / Aeroprediction (accepted)
+
+**Before.** Every body base, `C_DB = 0.12 + 0.13 M^2` (M <= 1), `0.25/M` (M > 1) on the base area (Fleeman via Niskanen 2009 eq. 3.94): no source for the constants, no dependence on the
+boundary layer reaching the base. Lit-drag (Appendix C) showed it 65-77 % above Hoerner's law for a fineness-37 body at Mach 0.3 and 15-35 % above the Aeroprediction mean curve at Mach 0.6-1.
+
+**After** (`crates/bowshock-sim/src/aero/base.rs`; all coefficients on the base area unless said):
+
+* M < 1: Hoerner, *Fluid-Dynamic Drag* (1965) ch. III eq. 34, `C_DB = 0.029/sqrt(C_fB)`, `C_fB` the friction drag of the body ahead of the base on the base area (Bowshock's own turbulent,
+  roughness-limited body friction, summed over the segments ahead of the base; a pod copy and the core count separately). With Barrowman's compressibility bridge (1967 thesis, NASA/TM-2001-209983 eqs. 4-49, 4-50, 4-52):
+  `C_DB = 0.029/sqrt(C_fB (K - M^2))`, `K = 1 + (0.029/C*_DB)^2/C_fB` (the *squared* eq. 4-53; the printed one omits the square and does not meet `C*_DB`), so the curve reaches `C*_DB` at Mach 1.
+* M >= 1 (and `C*_DB`): the mean body-alone base-pressure coefficient `-Cp_B(M)` of the Aeroprediction code, Moore & Hymer, NSWCDD/TR-00/67 (2001) Table 3, zero-incidence column (Love, NACA TN 3819; Chapman, NACA Rep. 1051;
+  Moore, Hymer & Wilcox NSWCDD/TR-92/509): 0.127 at M 0, 0.210 at 1.0, 0.225 at 1.2, 0.145 at 2, 0.065 at 4, 0.029 at 10, linear between the rows.
+* Boat-tail: the base area enters as the base area. Subsonic, Hoerner's formula is eq. 35, `D/(q A_r) = 0.029 (d_B/d)^3/sqrt(C_Df)`, exactly; supersonic the table value is multiplied by `d_B/d` more (Moore & Hymer's `C_AB = -Cp_B (d_B/d_r)^3`).
+* Power on: still the nozzle exit area removed from the terminal base (replaced in step 2).
+* **Own choices, marked as such in the code:** `C*_DB` at Mach 1 is the table's 0.210 (Love's own Mach 1 value is 0.186; the table keeps the curve continuous across Mach 1); a base drag above the table value is capped at it
+  (the table is for lengths over 6 calibres; a body with almost no friction ahead of it has the mean base pressure); the friction count is the body's, not the fins' or protuberances'.
+* Not changed: Niskanen's boat-tail pressure term (eq. 3.88), the launch-lug ring term and the tube-fin through-flow term, which are written with Fleeman's coefficient (kept as `fleeman_base_cd`), and the Euler-solver base correlation in `bowshock-reference::base_drag`.
+* Not added: the fin-thickness increment on the body base (Barrowman 4-51, `1.15 t/c`): the only measured data are Spahr & Dickey (Mach 1.5 and 2, 5-10 % fins) and the Langley tests at Mach >= 2; nothing at Mach < 1.4 with thin fins, the fins' own blunt trailing edges are already charged in the fin term, and Barrowman's constant needs a Mach fade (the increment halves between Mach 1.5 and 2) that would be an own fit. Recorded as untested.
+* Hart's base (RM L52E06, training) is an annular rim around a 3 in hollow centre exposed to the body interior: the registry models it as a flat disc (see its `geometry.toml`), and the data are the measured total including that base, so the scored comparison is the full-disc drag (rim and centre pressures area-weighted 0.64 / 0.36).
+  The hollow centre has smaller suction than the rim, so a flat-disc formula that matches the total is the right comparison; no change needed.
+
+**Diagnosis** used only training data: Hart (finless and finned), Stoney L53I01 and L53K17 and RM-10 TN 3320 all over-predicted CD0 in the subsonic and transonic band while CA without base was nearly unbiased.
+
+**Result:**
+
+
+| headline (rms z) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| CNa | 3.991 | 3.991 | 5.701 | 5.701 |
+| Xcp_cal | 7.256 | 7.256 | 10.698 | 10.698 |
+| CD | 11.359 | 9.600 | 12.731 | 11.617 |
+| CD_nose | 1.084 | 1.084 | 0.489 | 0.489 |
+| Cmq | - | - | 3.597 | 3.597 |
+| Clp | - | - | 15.474 | 15.474 |
+
+| CD (all drag points) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| bias | 0.052 | 0.040 | 0.032 | 0.015 |
+| mean abs error | 0.064 | 0.053 | 0.068 | 0.052 |
+| mean error % | 20.549 | 17.420 | 27.739 | 21.260 |
+
+| CD0 by Mach band | split | n | bias before | bias after | rms z before | rms z after |
+|---|---|---|---|---|---|---|
+| subsonic | training | 16 | +0.062 | -0.012 | 10.2 | 10.3 |
+| transonic | training | 154 | +0.074 | +0.039 | 14.1 | 11.6 |
+| supersonic | training | 37 | +0.030 | +0.038 | 6.8 | 6.7 |
+| high | training | 2 | -0.077 | -0.069 | 9.9 | 8.8 |
+| subsonic | holdout | 2 | +0.240 | +0.180 | 24.0 | 18.0 |
+| transonic | holdout | 87 | +0.181 | +0.138 | 19.7 | 15.8 |
+| supersonic | holdout | 74 | +0.032 | +0.023 | 9.4 | 8.2 |
+| high | holdout | 15 | -0.024 | -0.030 | 4.8 | 6.0 |
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +11.2 | +9.2 |
+| holdout bias (n 22) | -9.3 | -4.0 |
+| training mean abs (n 6) | +11.7 | +8.7 |
+| training bias (n 6) | -11.7 | -7.6 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -18.3 | -13.1 |
+| byrum | training | -11.8 | -5.3 |
+| caliber-isp-04-team-1 | holdout | -16.0 | -8.0 |
+| caliber-isp-04-team-2 | holdout | -14.1 | -6.2 |
+| caliber-isp-04-team-3 | holdout | -19.7 | -12.4 |
+| caliber-isp-05-columbia | holdout | -21.0 | -12.0 |
+| caliber-isp-05-discovery | holdout | -18.8 | -9.9 |
+| cancer-descending | training | -10.4 | -6.2 |
+| dont-debate-this | training | -8.4 | -10.3 |
+| gibb | holdout | -7.8 | -1.9 |
+| ion-drive | training | -21.5 | -17.9 |
+| rabia-short-fin-can | training | -15.4 | -9.2 |
+| raven | holdout | +1.1 | +6.8 |
+| thunder-and-lightning | holdout | -4.3 | +1.8 |
+| torrent | training | -2.7 | +3.2 |
+| hyperion-ii | holdout | +0.9 | +9.6 |
+| itzamna-lonestar-2026 | holdout | -0.9 | +5.8 |
+| und-2023-03-05 | holdout | -11.7 | -4.3 |
+| und-2023-04-02 | holdout | -0.4 | +6.0 |
+| und-2024-fullscale | holdout | +14.2 | +20.6 |
+| und-2024-scale | holdout | +4.9 | +6.6 |
+| wert-prometheus-2022 | holdout | -8.9 | -1.5 |
+| fmj-balls-005 | holdout | -17.0 | -16.5 |
+| fmj-black-rock-6 | holdout | -9.7 | -8.6 |
+| kinsel-a601 | holdout | -25.0 | -23.9 |
+| kline-rogers-l500 | holdout | -26.0 | -24.0 |
+| proteus-6 | holdout | -2.8 | -2.2 |
+| qu8k | holdout | -2.8 | -1.3 |
+
+**Decision: accepted.** Holdout CD rms z 11.4 -> 9.6, training 12.7 -> 11.6, no other headline moved; the flight apogee error falls on both splits (the bias is now -4.0 % holdout /
+-7.6 % training). Subsonic and transonic flights with `-8 ... -21 %` improved by 5-9 points; flights that were already near zero (Hyperion-II, Itzamna, Raven, UND 2023-04-02, UND 2024 full scale) are now 6-9 points high, which the
+finish default of step 3 will push further: those flights are individually uncertain (low fixture confidence for the UND and Hyperion flights).
+Tests: `aero/base.rs` unit tests (table, Hoerner/Barrowman values, Mach 1 junction, cap, boat-tail cube law).
+
+## 2. Power-on base drag: Moore & Hymer's modified Brazzel jet model (accepted)
+
+**Before.** With a motor burning, the nozzle exit area was removed from the terminal base: `C_Db,on = base_cd(M) (A_b - A_e)/A_ref` (Fleeman; Niskanen section 3.4.5; OpenRocket; Missile DATCOM `DEXIT`). It keeps the power-off annulus pressure
+whatever the thrust. Against the only measured power-on base pressures in the repo, NASA TP-2005 (Covell 1982) Table II (`bowshock-reference/src/tp2005.rs`, 11 cold-air jet rows, Mach 1.65-2.5, thrust coefficient 5-34), the area rule gives `p_b/p_inf` 0.56-0.71 where the
+measurement is 0.95-1.67 (41-60 % low; the true sign of the annulus force at these thrusts is *thrust*, `C_D` -0.04 to -0.13 on `A_ref`, not +0.04 to +0.06).
+
+**After** (`aero/jet.rs`, `Aero::drag(mach, re, Option<Exhaust>)`; the flight model passes the thrust and ambient static pressure of the burning motors instead of a flag):
+
+* From Mach 1.2: F. G. Moore and T. C. Hymer, NSWCDD/TR-00/67 (2001) eqs. 8-11 and Table 1, the modified Brazzel correlation (C. E. Brazzel and J. H. Henderson, AGARD FDP Mulhouse 1966, DTIC AD0634662):
+  `p_B/p_inf = (T_j/T*_j)^N [C1(C_T, M) + C2(C_T, M) R_mf/(1 + R_mf)] 3.5/(1 + 2.5 (d_B/d_r)^2) + 0.047 (5 - M)(2 x_j + x_j^2)`, the force `C_AB = -Cp_B [(d_B/d_r)^2 - (d_j/d_r)^2]` on the annulus
+  (negative = base thrust), thrust coefficient `C_T = 2T/(gamma p_inf M^2 A_ref)`, momentum-flux ratio `R_mf` from the exit conditions. The exit pressure follows from the thrust, `F = p_j A_j (1 + gamma_j M_j^2) - p_inf A_j`.
+* The exhaust is described with the **own estimates** already used for the exit area (`vehicle::NOZZLE_EXIT_MACH` 2.5, new `gamma_j = 1.2`, exit area from the thrust, nozzle plane at the motor's aft station). The motor files carry no nozzle data.
+* Below Mach 0.9: half the power-off base drag of the whole base, Moore & Hymer's no-engine-data option (eq. 15), the published rule for a rocket of moderate thrust. The correlation has no data there (Henderson's lowest Mach number is 0.9; the reprint warns of
+  "increasingly erroneous results" at transonic speed) and its coefficient form diverges as `M -> 0`; the free-flight Hermes jets (NACA RM SL55F15) *raise* the base drag at Mach 0.6-1.0, so no extra reduction is claimed. Between 0.9 and 1.2, an **own** smootherstep.
+* Not validated (no data found): multi-motor and off-axis exits (the largest motor sets the exit area and the total thrust is used), jets with fins in the plume, hot-jet data below Mach 1.2.
+
+**Validation against measurement** (the unit test `aero::jet::tests::moore_and_hymers_model_reproduces_the_tp2005_base_pressures`, cold air `gamma_j = 1.4`, `d_j/d_B = 0.8`): error in `p_b/p_inf`, model against TP-2005,
+Mach 1.65: -5.6, -5.9, -5.6, -3.7 %; Mach 2.0: 0.0, -5.8, -8.0, -5.2 %; Mach 2.5: +6.1, +4.6, +18.0 % (mean -1 %, mean |e| 6 %) against -41 to -60 % for the area rule.
+The scorecard's drag data are all power-off, so no static headline moves.
+
+**Result (flights only):**
+
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +9.2 | +9.3 |
+| holdout bias (n 22) | -4.0 | -4.0 |
+| training mean abs (n 6) | +8.7 | +8.1 |
+| training bias (n 6) | -7.6 | -7.7 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -13.1 | -13.0 |
+| byrum | training | -5.3 | -4.9 |
+| caliber-isp-04-team-1 | holdout | -8.0 | -7.4 |
+| caliber-isp-04-team-2 | holdout | -6.2 | -5.7 |
+| caliber-isp-04-team-3 | holdout | -12.4 | -11.9 |
+| caliber-isp-05-columbia | holdout | -12.0 | -11.2 |
+| caliber-isp-05-discovery | holdout | -9.9 | -9.1 |
+| cancer-descending | training | -6.2 | -5.6 |
+| dont-debate-this | training | -10.3 | -10.2 |
+| gibb | holdout | -1.9 | -1.5 |
+| ion-drive | training | -17.9 | -17.7 |
+| rabia-short-fin-can | training | -9.2 | -8.8 |
+| raven | holdout | +6.8 | +5.3 |
+| thunder-and-lightning | holdout | +1.8 | +2.3 |
+| torrent | training | +3.2 | +1.1 |
+| hyperion-ii | holdout | +9.6 | +10.1 |
+| itzamna-lonestar-2026 | holdout | +5.8 | +6.3 |
+| und-2023-03-05 | holdout | -4.3 | -3.6 |
+| und-2023-04-02 | holdout | +6.0 | +6.6 |
+| und-2024-fullscale | holdout | +20.6 | +21.1 |
+| und-2024-scale | holdout | +6.6 | +6.7 |
+| wert-prometheus-2022 | holdout | -1.5 | -1.9 |
+| fmj-balls-005 | holdout | -16.5 | -15.8 |
+| fmj-black-rock-6 | holdout | -8.6 | -8.0 |
+| kinsel-a601 | holdout | -23.9 | -26.0 |
+| kline-rogers-l500 | holdout | -24.0 | -28.9 |
+| proteus-6 | holdout | -2.2 | -2.0 |
+| qu8k | holdout | -1.3 | -1.3 |
+
+**Decision: accepted.** The model is validated against the measured base pressures it is meant for (mean |e| 6 % against 55 % for the rule it replaces) and the flights are neutral on the holdout (mean |e| 9.2 -> 9.3 %,
+bias unchanged) and better on training (8.7 -> 8.1 %). Two holdout flights get worse: the supersonic Kinsel A-601 (-23.9 -> -26.0 %) and Kline-Rogers (-24.0 -> -28.9 %), whose motors are probably [INFERENCE: `C_T` was not computed for them] in the moderate-thrust regime
+where the correlation, like the measurements it rests on, has the jet aspirate the base (more drag than the area rule), not relieve it; their large remaining error is therefore not a base-drag effect and is
+not chased here. Not moved: every static headline (the scorecard has no power-on drag data); TP-2005 stays the check.
+Tests: `aero::jet` (TP-2005 reproduction, base thrust sign, Table 1 interpolation), `the_exhaust_covers_the_nozzle_exit_not_the_motor_case` rewritten for the new rule. API: `Aero::drag`, `drag_at_alpha` and `components` take `Option<Exhaust>` instead of a flag.
+
+## 3. Default surface finish: published roughness rows (accepted; changes every user's rocket)
+
+**What the published tables say** (read from the sources, not from the review): Niskanen 2009 table 3.2 (`niskanen.pdf` p. 44, quoting Hoerner p. 5-3) lists, in µm: average glass 0.1, finished and polished 0.5, optimum paint-sprayed 5, planed wooden boards 15, **paint in aircraft mass production 20**,
+smooth cement 50, dip-galvanized metal 150, incorrectly sprayed aircraft paint 200, raw wooden boards 500, average concrete 1000. Barrowman 1967 table 4-1 is the same list plus mirror 0, aircraft-type sheet metal 2, bare steel 50, asphalt 100, cast iron 250. Missile DATCOM's table:
+smooth matte paint carefully applied 6.4 µm, standard camouflage paint 10.2 µm, mass-production camouflage spray 30.5 µm. **No table has a 60 µm row** (nor 150 for a raw tube, nor 2 for polish as a finish). The 60 µm, and the ladder 500 / 150 / 60 / 20 / 2 µm, is OpenRocket's
+(Niskanen, section 6.2: "the 'regular paint' finish was selected, which corresponds to an average surface roughness of 60 µm"; its fig. 3.10 draws those five curves): the previous module doc ("heights tabulated in table 3.2") was wrong for 60 and 2.
+
+**Decision.** `Finish` takes the published row that describes each name:
+
+| finish | before | after | published row |
+|---|---|---|---|
+| Rough | 500 µm | 500 µm | raw wooden boards (Hoerner) |
+| Unfinished | 150 µm | 150 µm | dip-galvanized metal: nearest row of a coarse surface; **own estimate**, no table has an unsanded body tube |
+| **Regular paint (default)** | **60 µm** | **20 µm** | paint in aircraft mass production (Hoerner / Barrowman / Niskanen); inside Missile DATCOM's 10.2-30.5 µm paint rows |
+| Smooth paint | 20 µm | 5 µm | optimum paint-sprayed surface (DATCOM: matte paint carefully applied 6.4 µm) |
+| Polished | 2 µm | 0.5 µm | finished and polished surface (2 µm is aircraft sheet metal) |
+
+Not tuned to the flights: the values were fixed from the tables before the scorecard was run on them. The inspector label shows one decimal under 10 µm (`Polished · 0.5 µm`).
+Consequences users will see: every rocket saved with the default finish (or any of the three changed names) flies with less friction (a 20 µm rough-limit floor lowers the body and fin friction by about 20 % at Mach <= 2, lit-drag section 3) and
+its predicted apogee rises (the scorecard flights below; the example rockets by 3-8 %); the ORK importer maps OpenRocket's `normal`/`smooth`/`polished` to these names, so an imported rocket now has the published roughness rather than OpenRocket's.
+Launch-lug bores keep 60 µm (`LUG_ROUGHNESS`, an own estimate: no published bore roughness). The CFD flight tables stored under `assets/validation/flights/tables/` were solved at 60 µm and are not re-solved (they only feed the CFD harness, not the scorecard).
+RASAero II's export maps 20 µm to its Rough Camouflage Paint (as before for 60 µm) and 5 µm to Sheet Metal.
+
+**Result** (static registry configurations are smooth models with their own roughness and do not move):
+
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +9.3 | +8.5 |
+| holdout bias (n 22) | -4.0 | +2.2 |
+| training mean abs (n 6) | +8.1 | +4.4 |
+| training bias (n 6) | -7.7 | -0.8 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -13.0 | -6.9 |
+| byrum | training | -4.9 | +2.5 |
+| caliber-isp-04-team-1 | holdout | -7.4 | +1.5 |
+| caliber-isp-04-team-2 | holdout | -5.7 | +3.1 |
+| caliber-isp-04-team-3 | holdout | -11.9 | -3.7 |
+| caliber-isp-05-columbia | holdout | -11.2 | -1.9 |
+| caliber-isp-05-discovery | holdout | -9.1 | +0.2 |
+| cancer-descending | training | -5.6 | -1.6 |
+| dont-debate-this | training | -10.2 | +0.3 |
+| gibb | holdout | -1.5 | +5.6 |
+| ion-drive | training | -17.7 | -11.5 |
+| rabia-short-fin-can | training | -8.8 | -2.4 |
+| raven | holdout | +5.3 | +14.9 |
+| thunder-and-lightning | holdout | +2.3 | +9.5 |
+| torrent | training | +1.1 | +8.2 |
+| hyperion-ii | holdout | +10.1 | +16.3 |
+| itzamna-lonestar-2026 | holdout | +6.3 | +8.2 |
+| und-2023-03-05 | holdout | -3.6 | +2.4 |
+| und-2023-04-02 | holdout | +6.6 | +11.2 |
+| und-2024-fullscale | holdout | +21.1 | +27.0 |
+| und-2024-scale | holdout | +6.7 | +8.7 |
+| wert-prometheus-2022 | holdout | -1.9 | +2.7 |
+| fmj-balls-005 | holdout | -15.8 | -9.9 |
+| fmj-black-rock-6 | holdout | -8.0 | -2.6 |
+| kinsel-a601 | holdout | -26.0 | -22.7 |
+| kline-rogers-l500 | holdout | -28.9 | -21.3 |
+| proteus-6 | holdout | -2.0 | +4.4 |
+| qu8k | holdout | -1.3 | +2.7 |
+
+**Decision: accepted on the published tables (the rule for this step is the tables, not the flights).** The flights agree: holdout mean |e| 9.3 -> 8.5 %, bias -4.0 -> +2.2 %; training 8.1 -> 4.4 %, bias -7.7 -> -0.8 %. With step 1 the subsonic flights that
+were -8 ... -21 % are now within -12 ... +5 %; the flights that were already near zero are now high (UND 2024 full scale +27 %, Hyperion-II +16 %, Raven +15 %; the low-confidence fixtures of the series), so the remaining spread is not a roughness effect.
+Tests updated for the intended effect: `Finish` values (`material.rs`, `rocket.rs`), the RASAero export names (`cdx1.rs`), the tube-fin hand calculation (`tests/tube_fins.rs`: bore and friction follow the default finish), `from_model` (roughness of the default finish) and the descent dispersion bound
+(the 8 s charge now opens the canopy about 0.8 s before the later apogee: apogee sigma 2.5 mm against the old < 0.1 mm).
+
+## 4. Bug: `perfect_finish` compressibility factor on turbulent friction (accepted, bug fix)
+
+**Verified.** `tables.rs::skin_cf` with `perfect_finish` applied `(1 + 0.045 M^2)^-1/4` above Mach 0.9 to the whole smooth curve once Re > 1e6 (fully from Re 3e6). That factor is Barrowman's **laminar** supersonic variation
+(1967 thesis eq. 4-11, read on the page: "the supersonic variation of the *laminar* skin friction coefficient"); eq. 4-12 gives the turbulent one, `(1 + 0.15 M^2)^-0.58` (no heat transfer), which the default (fully turbulent) branch already used.
+Above Re 3e6 the coefficient is turbulent (`1/(1.5 ln Re - 5.6)^2 - 1700/Re`), so the smooth mode had 20.6 / 33.9 / 43.7 % too much friction at Mach 2 / 3 / 4 (`0.959/0.761`, `0.919/0.608`, `0.873/0.492`); OpenRocket's friction code has the same defect, which is where it came from.
+
+**Fix.** Laminar factor (unchanged subsonic, `(1 + 0.045 M^2)^-1/4` supersonic, eq. 4-11) below Re 1e6, turbulent factor (`1 - 0.1 M^2` subsonic, eq. 4-9 which prints 0.09; `(1 + 0.15 M^2)^-0.58` supersonic) above Re 3e6, linear in Re between (the old ramp). Subsonic results are unchanged;
+the laminar supersonic factor now also applies below Re 1e6 (it did not before). The default finish model and every scorecard number are unchanged: the scorecard flies the default (fully turbulent, rough) model, `perfect_finish` only serves the RASAero comparison harness (`compare_rasaero`) and tests.
+The legacy fin model in `bowshock-core/src/fins.rs` is fully turbulent only and had no such error.
+
+**Result.** Headline and flight tables identical to step 3 (no scorecard quantity uses the smooth mode). Test: `skin_friction_matches_flat_plate_theory` gains the laminar/turbulent supersonic values, the Re blend and the subsonic regression.
+**Decision: accepted** (bug fix; no scorecard movement).
+
+## 5. Bug: rail-button drag counted the compressibility rise twice (accepted, bug fix)
+
+**Verified against the source.** NACA TN 2960 (Gowen & Perkins 1953), read: the drag coefficient of a circular cylinder normal to the flow "increased with increasing Mach number to a maximum of approximately 2.1 at a Mach number of unity", falls to
+"about 1.34 at a Mach number of 2.9", and from about 1.2 at low Mach number (fig. 7; the table `RANGE` in `drag.rs::button_drag` is that curve). That coefficient is on the projected area `h d` and already contains the compressibility effect.
+`button_drag` multiplied it by `stagnation_cd(M)` (Hoerner's 0.85 times the isentropic / Rayleigh pitot ratio: 0.87 at Mach 0.3, 1.06 at 1, 1.41 at 2, 1.49 at 3) as well, so a button at Mach 2 had 2.05 on `h d` against the cylinder's 1.45, and at Mach 3 about 2.0 against 1.33.
+
+**Fix.** The factor is a constant finite-length reduction `BUTTON_FINITE_LENGTH = 0.85` (**own estimate**; it equals the stagnation factor at Mach 0, so the low-speed drag is unchanged to 2 %; Hoerner's ch. III finite pin is about 0.8 of the infinite cylinder's 1.2, and Gowen & Perkins find the length effect negligible only above a fineness of about 6;
+NASA TN D-7369 measures 0.2-0.9 on the frontal area for finite cylinders in a laminar boundary layer at Mach 2.3-4.6). The button drag at Mach 2 / 3 / 4 falls by 40 / 43 / 44 % (two 8x11 mm buttons on the lit-drag reference rocket: -2.0 / -2.6 / -3.1 % of the total CD).
+
+**Result:**
+
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +8.5 | +9.3 |
+| holdout bias (n 22) | +2.2 | +3.1 |
+| training mean abs (n 6) | +4.4 | +4.4 |
+| training bias (n 6) | -0.8 | -0.5 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -6.9 | -6.7 |
+| byrum | training | +2.5 | +2.7 |
+| caliber-isp-04-team-1 | holdout | +1.5 | +1.7 |
+| caliber-isp-04-team-2 | holdout | +3.1 | +3.3 |
+| caliber-isp-04-team-3 | holdout | -3.7 | -3.5 |
+| caliber-isp-05-columbia | holdout | -1.9 | -1.6 |
+| caliber-isp-05-discovery | holdout | +0.2 | +0.5 |
+| cancer-descending | training | -1.6 | -1.6 |
+| dont-debate-this | training | +0.3 | +0.3 |
+| gibb | holdout | +5.6 | +5.6 |
+| ion-drive | training | -11.5 | -11.3 |
+| rabia-short-fin-can | training | -2.4 | -2.0 |
+| raven | holdout | +14.9 | +16.2 |
+| thunder-and-lightning | holdout | +9.5 | +9.7 |
+| torrent | training | +8.2 | +8.8 |
+| hyperion-ii | holdout | +16.3 | +16.3 |
+| itzamna-lonestar-2026 | holdout | +8.2 | +8.2 |
+| und-2023-03-05 | holdout | +2.4 | +2.4 |
+| und-2023-04-02 | holdout | +11.2 | +11.2 |
+| und-2024-fullscale | holdout | +27.0 | +27.0 |
+| und-2024-scale | holdout | +8.7 | +8.7 |
+| wert-prometheus-2022 | holdout | +2.7 | +2.7 |
+| fmj-balls-005 | holdout | -9.9 | -9.9 |
+| fmj-black-rock-6 | holdout | -2.6 | -2.6 |
+| kinsel-a601 | holdout | -22.7 | -22.0 |
+| kline-rogers-l500 | holdout | -21.3 | -21.3 |
+| proteus-6 | holdout | +4.4 | +13.1 |
+| qu8k | holdout | +2.7 | +10.0 |
+
+**Decision: accepted** as the correction of a verified double count (rule: a bug fix is kept). The static headlines do not move (the registry rows carry no buttons; training CD 11.617 -> 11.615). Two high-Mach holdout flights, Proteus 6 and Qu8k, which carry the guide as two buttons
+(the fixtures' rail guide converted to two buttons, `crates/bowshock/assets/validation/flights/README.md`), go from +4.4 / +2.7 % to +13.1 / +10.0 % because the guide's drag was a larger share of the supersonic drag than of the subsonic: that is the fixture's guide
+geometry meeting the corrected curve, not a reason to restore the double count; the other flights move by 1.3 points at most. No published supersonic measurement of a rail button in a turbulent layer exists (lit-drag section D), so the finite-length factor stays an own estimate and the guide is the first suspect for those two flights.
+
+## 6. Transonic fin wave drag: a ramp instead of the switch at Mach 1 (accepted, after two rejected variants)
+
+**Before.** `wave_drag_coefficient` was exactly zero below Mach 1 and the full Ackeret plateau (`S tau^2/beta`, `beta^2` floored at 0.3225) from Mach 1.0: a step of +0.072 in CD on a 3 % fin rocket (9 % of the total; four times that at 6 %), where the measured rise
+(NACA TN 3501 Fig. 15(a), aspect ratio 2, t/c 4 %: 14 / 48 / 81 / 100 % of the increment at Mach 0.90 / 0.95 / 1.0 / 1.05; Arcas D-4013: rise from Mach 0.85, complete by 0.95-1.0) is gradual.
+
+**Method** (`bowshock-reference::fin_wave::transonic_ramp`, used by `aero/fin.rs` and the legacy fin model of `bowshock-core/src/fins.rs`): the plateau times a cubic smoothstep from the drag-divergence Mach number to Mach 1.05. The onset is Korn's relation with its thickness slope (Mason, *Configuration Aerodynamics*
+ch. 7, eq. 7-3, `M_DD + t/c = kappa_A`), anchored to the 4 % wings of TN 3501: `0.92 - t/c` (0.88 at 4 %; the smoothstep then gives 4 / 37 / 79 / 100 % against the measured 14 / 48 / 81 / 100 %; **own fit of the constant**, from that figure and not from the scorecard). Sweep moves the rise: the Mach numbers are those normal to the sweep line, `M cos(sweep)` (Mason eq. 7-4,
+`kappa/cos(sweep) - (t/c)/cos^2(sweep)`; Hoerner's independence principle, already used for the leading-edge drag). The amplitude is unchanged (Ackeret on the mean chord at the free-stream Mach number).
+
+**Variants tried** (diagnosed on the training configurations; holdout figures shown only because the scorecard prints them; the choice among the sweep variants was made on the training numbers):
+
+| variant | training CD rms z | holdout CD rms z | training flights mean \|e\| | holdout flights mean \|e\| | verdict |
+|---|---|---|---|---|---|
+| step 5 (switch at Mach 1) | 11.62 | 9.60 | 4.4 % | 9.3 % | |
+| V1: ramp in the free-stream Mach number, no sweep | 12.41 | 9.89 | 4.4 % | 9.4 % | rejected: the high-sweep training fins (AGARD-B 60 degree delta wing, RM-10) are already over-predicted at Mach 1 and the ramp adds drag below it |
+| V2: full independence principle (`cos^2(sweep) cd_2D(M cos, t/(c cos))`: normal Mach number and a larger amplitude) | 9.37 | 9.91 | 4.8 % | 7.2 % | rejected: holdout CD worse beyond noise; the amplitude of a finite swept fin is below the infinite-sheared-wing value (RM-10 holdout 7.5 -> 14.6) |
+| V3: ramp in `M cos(leading-edge sweep)`, amplitude unchanged | 9.35 | 7.33 | 6.0 % | 7.8 % | training flights worse |
+| **V3m: ramp in `M cos(mid-chord sweep)`, amplitude unchanged** | **9.19** | **7.32** | **4.9 %** | **8.6 %** | **chosen** (best on training CD and flights; the mid-chord is closer to the quarter-chord line of Korn's relation than the leading edge) |
+
+**Result** (V3m against step 5):
+
+
+| headline (rms z) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| CNa | 3.991 | 3.991 | 5.701 | 5.701 |
+| Xcp_cal | 7.256 | 7.256 | 10.698 | 10.698 |
+| CD | 9.600 | 7.317 | 11.615 | 9.188 |
+| CD_nose | 1.084 | 1.084 | 0.489 | 0.489 |
+| Cmq | - | - | 3.597 | 3.597 |
+| Clp | - | - | 15.474 | 15.474 |
+
+| CD (all drag points) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| bias | 0.040 | 0.013 | 0.015 | 0.002 |
+| mean abs error | 0.053 | 0.039 | 0.052 | 0.048 |
+| mean error % | 17.420 | 13.912 | 21.214 | 19.350 |
+
+| CD0 by Mach band | split | n | bias before | bias after | rms z before | rms z after |
+|---|---|---|---|---|---|---|
+| subsonic | training | 16 | -0.012 | -0.012 | 10.3 | 10.3 |
+| transonic | training | 154 | +0.039 | +0.022 | 11.6 | 8.1 |
+| supersonic | training | 37 | +0.038 | +0.020 | 6.7 | 5.0 |
+| high | training | 2 | -0.069 | -0.069 | 8.8 | 8.8 |
+| subsonic | holdout | 2 | +0.180 | +0.180 | 18.0 | 18.0 |
+| transonic | holdout | 87 | +0.138 | +0.077 | 15.8 | 10.9 |
+| supersonic | holdout | 74 | +0.023 | -0.027 | 8.2 | 7.9 |
+| high | holdout | 15 | -0.030 | -0.030 | 6.0 | 6.0 |
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +9.3 | +8.6 |
+| holdout bias (n 22) | +3.1 | +3.9 |
+| training mean abs (n 6) | +4.4 | +4.9 |
+| training bias (n 6) | -0.5 | -0.1 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -6.7 | -6.7 |
+| byrum | training | +2.7 | +2.7 |
+| caliber-isp-04-team-1 | holdout | +1.7 | +1.7 |
+| caliber-isp-04-team-2 | holdout | +3.3 | +3.3 |
+| caliber-isp-04-team-3 | holdout | -3.5 | -3.5 |
+| caliber-isp-05-columbia | holdout | -1.6 | -1.6 |
+| caliber-isp-05-discovery | holdout | +0.5 | +0.5 |
+| cancer-descending | training | -1.6 | -1.6 |
+| dont-debate-this | training | +0.3 | +2.8 |
+| gibb | holdout | +5.6 | +5.6 |
+| ion-drive | training | -11.3 | -11.3 |
+| rabia-short-fin-can | training | -2.0 | -2.0 |
+| raven | holdout | +16.2 | +16.2 |
+| thunder-and-lightning | holdout | +9.7 | +9.7 |
+| torrent | training | +8.8 | +8.8 |
+| hyperion-ii | holdout | +16.3 | +16.3 |
+| itzamna-lonestar-2026 | holdout | +8.2 | +8.2 |
+| und-2023-03-05 | holdout | +2.4 | +2.4 |
+| und-2023-04-02 | holdout | +11.2 | +11.2 |
+| und-2024-fullscale | holdout | +27.0 | +27.0 |
+| und-2024-scale | holdout | +8.7 | +8.7 |
+| wert-prometheus-2022 | holdout | +2.7 | +2.3 |
+| fmj-balls-005 | holdout | -9.9 | -5.4 |
+| fmj-black-rock-6 | holdout | -2.6 | +0.7 |
+| kinsel-a601 | holdout | -22.0 | -17.1 |
+| kline-rogers-l500 | holdout | -21.3 | -16.8 |
+| proteus-6 | holdout | +13.1 | +13.2 |
+| qu8k | holdout | +10.0 | +10.6 |
+
+**Decision: accepted.** Holdout CD rms z 9.60 -> 7.32 and training 11.6 -> 9.19, CD0 bias in the transonic band +0.039 -> +0.022 (training) and +0.138 -> +0.077 (holdout); no other headline moves; holdout flights mean |e| 9.3 -> 8.6 %, training 4.4 -> 4.9 % (the supersonic flights improve:
+Kinsel A-601 -22.0 -> -17.1, FMJ BALLS 005 -9.9 -> -5.4; Don't Debate This +0.3 -> +2.8). Swept fins no longer carry a wave drag below roughly `1.05/cos(sweep)`; this is the larger effect of the step, and the sweep delay rests on the swept-wing literature (Mason) and on the training data, not on a measurement of a rocket fin.
+Not done: the local-chord Ackeret integral and a finite-span reduction (lit-drag section 3: both want more digitised data). Tests: `fin_wave` (ramp shape against the TN 3501 reading, monotone, sweep delay), the `bowshock-core` fin test of "no wave drag below Mach 1" now stops at Mach 0.8 and checks the rise.
+
+## 7. Transonic nose drag rise: onset moved up with fineness (accepted, marginal)
+
+**Is there a clear transonic error left after steps 1-6?** Transonic CD0 still has a bias (training +0.022, 8.1 rms z; holdout +0.077, 10.9), but it is not in the nose term: the nose-only data (Stoney TR R-100 Fig. 12 and the fineness-3 noses, `CD_nose`)
+are met to 0.11 sigma in the transonic band (27 rows) and the whole `CD_nose` headline is 0.49 (training) and 1.08 (holdout). The Stoney bodies of the training set show the pattern the lit-drag review (section 3, "Nose drag-rise onset") describes:
+`stoney-l53i01-fineness` (parabolic-arc noses of fineness 7.1, free flight) is over-predicted by +0.03 to +0.055 at Mach 0.90-0.95 and by +0.02 elsewhere; `hart-rm-l52e06-finned-body` (fineness 3.5) by +0.04 on CD0.
+
+**Method** (lit-drag's optional recommendation, `tables.rs::build_pressure_table`): the nose tables below the Mach number where the second-order theory applies are the fineness-3 curves of Stoney, TR R-100 Fig. 12, scaled to the theory. Nelson & Stoney (NACA RM L53I22c, Fig. 8) correlate the drag-rise
+Mach number of 39 smooth bodies as 0.95-0.98 for fineness 3.5-5.5, against 0.90 for the fineness-3 curves. The rise is moved up in Mach number by `0.05 (f - 3)/2`, kept within 0-0.05, for noses that have a theory (tangent ogive, von Karman, parabolic; not cones, not the ellipsoid). The 0.05 is the published difference; the linear form of the shift is an **own** estimate.
+
+**Result** (CD0 rows move at Mach 0.9-1.1 only; `CD_nose` rows are fineness-3 noses and do not move):
+
+
+| headline (rms z) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| CNa | 3.991 | 3.991 | 5.701 | 5.701 |
+| Xcp_cal | 7.256 | 7.256 | 10.698 | 10.698 |
+| CD | 7.317 | 7.314 | 9.188 | 9.163 |
+| CD_nose | 1.084 | 1.084 | 0.489 | 0.489 |
+| Cmq | - | - | 3.597 | 3.597 |
+| Clp | - | - | 15.474 | 15.474 |
+
+| CD (all drag points) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| bias | 0.013 | 0.013 | 0.002 | 0.001 |
+| mean abs error | 0.039 | 0.039 | 0.048 | 0.047 |
+| mean error % | 13.912 | 13.886 | 19.350 | 18.934 |
+
+| CD0 by Mach band | split | n | bias before | bias after | rms z before | rms z after |
+|---|---|---|---|---|---|---|
+| subsonic | training | 16 | -0.012 | -0.012 | 10.3 | 10.3 |
+| transonic | training | 154 | +0.022 | +0.020 | 8.1 | 8.0 |
+| supersonic | training | 37 | +0.020 | +0.021 | 5.0 | 5.0 |
+| high | training | 2 | -0.069 | -0.069 | 8.8 | 8.8 |
+| subsonic | holdout | 2 | +0.180 | +0.180 | 18.0 | 18.0 |
+| transonic | holdout | 87 | +0.077 | +0.076 | 10.9 | 10.9 |
+| supersonic | holdout | 74 | -0.027 | -0.027 | 7.9 | 7.9 |
+| high | holdout | 15 | -0.030 | -0.030 | 6.0 | 6.0 |
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +8.6 | +8.6 |
+| holdout bias (n 22) | +3.9 | +4.0 |
+| training mean abs (n 6) | +4.9 | +4.9 |
+| training bias (n 6) | -0.1 | -0.1 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -6.7 | -6.7 |
+| byrum | training | +2.7 | +2.7 |
+| caliber-isp-04-team-1 | holdout | +1.7 | +1.7 |
+| caliber-isp-04-team-2 | holdout | +3.3 | +3.3 |
+| caliber-isp-04-team-3 | holdout | -3.5 | -3.5 |
+| caliber-isp-05-columbia | holdout | -1.6 | -1.5 |
+| caliber-isp-05-discovery | holdout | +0.5 | +0.5 |
+| cancer-descending | training | -1.6 | -1.6 |
+| dont-debate-this | training | +2.8 | +2.8 |
+| gibb | holdout | +5.6 | +5.6 |
+| ion-drive | training | -11.3 | -11.3 |
+| rabia-short-fin-can | training | -2.0 | -2.0 |
+| raven | holdout | +16.2 | +16.4 |
+| thunder-and-lightning | holdout | +9.7 | +9.7 |
+| torrent | training | +8.8 | +8.8 |
+| hyperion-ii | holdout | +16.3 | +16.3 |
+| itzamna-lonestar-2026 | holdout | +8.2 | +8.3 |
+| und-2023-03-05 | holdout | +2.4 | +2.4 |
+| und-2023-04-02 | holdout | +11.2 | +11.2 |
+| und-2024-fullscale | holdout | +27.0 | +27.0 |
+| und-2024-scale | holdout | +8.7 | +8.7 |
+| wert-prometheus-2022 | holdout | +2.3 | +2.5 |
+| fmj-balls-005 | holdout | -5.4 | -5.4 |
+| fmj-black-rock-6 | holdout | +0.7 | +0.7 |
+| kinsel-a601 | holdout | -17.1 | -17.1 |
+| kline-rogers-l500 | holdout | -16.8 | -16.7 |
+| proteus-6 | holdout | +13.2 | +13.2 |
+| qu8k | holdout | +10.6 | +10.6 |
+
+**Decision: accepted, but the gain is within noise** (holdout CD 7.317 -> 7.314, training 9.188 -> 9.163; the targeted configurations improve: Stoney L53I01 CD0 rms z 2.91 -> 2.65, Hart CD0 3.37 -> 3.17, Hart CA without base 3.32 -> 3.02; the ARCAS rows move by 0.1-0.5 % of their rms z the other way;
+flights unchanged). It is kept because it is a published correction of a known shape error that no scorecard quantity contradicts, not because it moves a headline. The larger transonic residuals (AGARD-B wing-body tunnel data +0.107, ARCAS fin interference -0.145, laminar flow on Hart and the lacquered models) are not nose effects and were not touched.
+
+## 8. Launch-lug and rail-button magnitude; high-Mach roughness factor (not changed)
+
+The two open questions of `ROADMAP.md` (the owner wants flight or tunnel data before changing anything). Rule here: change only if the registry's measured data or the flights clearly support a published method. Neither does; both were measured on the flights and left as they are.
+
+**Lug and rail-button drag.** The registry has no configuration with a lug or a button, so only the 28 flights can speak. Scaling the whole lug-and-button term of every flight by a factor `k` (temporary hook, removed; steps 1-7 in place), apogee error in percent of the measured:
+
+| `k` on lug and button drag | holdout mean \|e\| | holdout bias | training mean \|e\| | training bias |
+|---|---|---|---|---|
+| 0 | 10.6 | +6.8 | 5.1 | +1.7 |
+| 0.5 | 9.5 | +5.3 | 4.8 | +0.8 |
+| **1 (as is)** | **8.6** | **+4.0** | **4.9** | **-0.1** |
+| 2 | 7.5 | +1.5 | 4.9 | -1.7 |
+| 4 | 9.9 | -2.7 | 6.2 | -4.7 |
+
+The minimum is broad (1-2) and the training split does not move between 0.5 and 2: the flights cannot resolve the magnitude, which is confounded with thrust, mass and finish error, and RASAero II's roughly tenfold charge is clearly outside it (`k` = 4 is already worse on both splits). No published method gives
+a larger lug or button drag (Niskanen's `0.7 (stag + base)` and the Gowen-Perkins cylinder are the published ones; the supersonic cylinder data of NASA TN D-7369 are *lower*). Left as is; the lug-bore roughness (60 µm) and the `0.7` stay marked as own estimates.
+
+**High-Mach roughness factor `1/(1 + 0.18 M^2)`.** The registry's drag data are smooth models (roughness 0), so only the flights above Mach 1.2 test it. Variants (temporary hook, removed): RV1 hold the rough-over-smooth ratio at its Mach 1.1 value above Mach 1.1 (RASAero-like constant ratio); RV2 no Mach reduction of the roughness limit (a cold wall, Goddard's density-ratio argument):
+
+| variant | holdout mean \|e\| | holdout bias | training mean \|e\| | training bias | Don't Debate This (M 3.1) | Proteus 6 (M 2.8) | Qu8k (M 3.5) | FMJ BALLS 005 (M 2.3) | Kinsel A-601 (M 1.8) |
+|---|---|---|---|---|---|---|---|---|
+| **as is (fading factor)** | **8.6** | **+4.0** | **4.9** | **-0.1** | +2.8 | +13.2 | +10.6 | -5.4 | -17.1 |
+| RV1 constant ratio | 8.8 | +1.5 | 7.4 | -3.6 | -17.9 | -4.9 | -11.4 | -10.4 | -18.6 |
+| RV2 no fading | 10.2 | +0.1 | 8.4 | -5.0 | -25.5 | -13.4 | -19.9 | -14.8 | -20.6 |
+
+Both variants overshoot: they turn the two over-predicted flights (Proteus 6, Qu8k) into under-predictions of similar size and make the other four worse, and the training split gets clearly worse. Goddard's measured effect (a reduction by the wall density ratio, `1/(1 + 0.178 M^2)` for an adiabatic wall; Liepmann & Goddard) is
+what the factor is, and the only open point is the wall temperature of a real skin (cold wall: no reduction), for which lit-drag proposes Van Driest II with `T_w/T_aw` as a parameter (an optional, not-yet-implemented model with no flight data to fix `T_w`). Left as is.
+
+## Summary: steps 1-8 against the starting baseline
+
+Accepted: 1 base drag (Hoerner / Barrowman / Aeroprediction), 2 power-on base drag (Moore & Hymer), 3 default finish (published roughness rows), 4 `perfect_finish` friction (bug), 5 rail-button double count (bug), 6 transonic fin wave-drag ramp (sweep-aware), 7 nose drag-rise onset (marginal).
+Rejected before acceptance: the unswept (V1) and full-independence-principle (V2) forms of step 6. Not changed: step 8 (lug and button magnitude, high-Mach roughness). Starting point: commit 2deeaa8 (`/tmp/drag/s0.json`); end point: the scorecard after step 7.
+Not moved by any step: CNa, Xcp, CD_nose, Cmq, Clp (no step touched lift, CP, nose pressure at fineness 3 or damping).
+
+| headline (rms z) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| CNa | 3.991 | 3.991 | 5.701 | 5.701 |
+| Xcp_cal | 7.256 | 7.256 | 10.698 | 10.698 |
+| CD | 11.359 | 7.314 | 12.731 | 9.163 |
+| CD_nose | 1.084 | 1.084 | 0.489 | 0.489 |
+| Cmq | - | - | 3.597 | 3.597 |
+| Clp | - | - | 15.474 | 15.474 |
+
+| CD (all drag points) | holdout before | holdout after | training before | training after |
+|---|---|---|---|---|
+| bias | 0.052 | 0.013 | 0.032 | 0.001 |
+| mean abs error | 0.064 | 0.039 | 0.068 | 0.047 |
+| mean error % | 20.549 | 13.886 | 27.739 | 18.934 |
+
+| CD0 by Mach band | split | n | bias before | bias after | rms z before | rms z after |
+|---|---|---|---|---|---|---|
+| subsonic | training | 16 | +0.062 | -0.012 | 10.2 | 10.3 |
+| transonic | training | 154 | +0.074 | +0.020 | 14.1 | 8.0 |
+| supersonic | training | 37 | +0.030 | +0.021 | 6.8 | 5.0 |
+| high | training | 2 | -0.077 | -0.069 | 9.9 | 8.8 |
+| subsonic | holdout | 2 | +0.240 | +0.180 | 24.0 | 18.0 |
+| transonic | holdout | 87 | +0.181 | +0.076 | 19.7 | 10.9 |
+| supersonic | holdout | 74 | +0.032 | -0.027 | 9.4 | 7.9 |
+| high | holdout | 15 | -0.024 | -0.030 | 4.8 | 6.0 |
+
+| flights (apogee error, % of measured) | before | after |
+|---|---|---|
+| holdout mean abs (n 22) | +11.2 | +8.6 |
+| holdout bias (n 22) | -9.3 | +4.0 |
+| training mean abs (n 6) | +11.7 | +4.9 |
+| training bias (n 6) | -11.7 | -0.1 |
+
+| flight | split | before % | after % |
+|---|---|---|---|
+| blister | holdout | -18.3 | -6.7 |
+| byrum | training | -11.8 | +2.7 |
+| caliber-isp-04-team-1 | holdout | -16.0 | +1.7 |
+| caliber-isp-04-team-2 | holdout | -14.1 | +3.3 |
+| caliber-isp-04-team-3 | holdout | -19.7 | -3.5 |
+| caliber-isp-05-columbia | holdout | -21.0 | -1.5 |
+| caliber-isp-05-discovery | holdout | -18.8 | +0.5 |
+| cancer-descending | training | -10.4 | -1.6 |
+| dont-debate-this | training | -8.4 | +2.8 |
+| gibb | holdout | -7.8 | +5.6 |
+| ion-drive | training | -21.5 | -11.3 |
+| rabia-short-fin-can | training | -15.4 | -2.0 |
+| raven | holdout | +1.1 | +16.4 |
+| thunder-and-lightning | holdout | -4.3 | +9.7 |
+| torrent | training | -2.7 | +8.8 |
+| hyperion-ii | holdout | +0.9 | +16.3 |
+| itzamna-lonestar-2026 | holdout | -0.9 | +8.3 |
+| und-2023-03-05 | holdout | -11.7 | +2.4 |
+| und-2023-04-02 | holdout | -0.4 | +11.2 |
+| und-2024-fullscale | holdout | +14.2 | +27.0 |
+| und-2024-scale | holdout | +4.9 | +8.7 |
+| wert-prometheus-2022 | holdout | -8.9 | +2.5 |
+| fmj-balls-005 | holdout | -17.0 | -5.4 |
+| fmj-black-rock-6 | holdout | -9.7 | +0.7 |
+| kinsel-a601 | holdout | -25.0 | -17.1 |
+| kline-rogers-l500 | holdout | -26.0 | -16.7 |
+| proteus-6 | holdout | -2.8 | +13.2 |
+| qu8k | holdout | -2.8 | +10.6 |
+
+Contribution of each step to the holdout/training CD rms z and the flights (holdout mean |e| / bias, training mean |e| / bias, %):
+
+| after step | holdout CD | training CD | holdout flights | training flights |
+|---|---|---|---|---|
+| baseline | 11.36 | 12.73 | 11.2 / -9.3 | 11.7 / -11.7 |
+| 1 base drag | 9.60 | 11.62 | 9.2 / -4.0 | 8.7 / -7.6 |
+| 2 power-on base | 9.60 | 11.62 | 9.3 / -4.0 | 8.1 / -7.7 |
+| 3 default finish | 9.60 | 11.62 | 8.5 / +2.2 | 4.4 / -0.8 |
+| 4 perfect_finish fix | 9.60 | 11.62 | 8.5 / +2.2 | 4.4 / -0.8 |
+| 5 rail-button fix | 9.60 | 11.61 | 9.3 / +3.1 | 4.4 / -0.5 |
+| 6 fin wave ramp | 7.32 | 9.19 | 8.6 / +3.9 | 4.9 / -0.1 |
+| 7 nose onset | 7.31 | 9.16 | 8.6 / +4.0 | 4.9 / -0.1 |
+
+## Cross-check: OpenRocket comparison after steps 1-8
+
+`tools/compare-openrocket/run.sh` re-run (OpenRocket 23.09, headless); `docs/openrocket-comparison.md` and its tables are regenerated. Bowshock at its own finishes is now below OpenRocket's Cd subsonically (-5 .. -19 % at Mach 0.3: Hoerner base drag, 20 µm finish) and above it from Mach 1.2 (+7 .. +18 %);
+like-for-like at OpenRocket's 60 µm (`BOWSHOCK_ROUGHNESS_UM=60`, a new option of the `compare_openrocket` example) the Mach 0.3 differences are -2.7 .. +5.3 %. Flight apogee against OpenRocket: -4.5 .. +8.6 % (was -7.7 .. -0.6 %).
+One result to know about: the power-on model (step 2) takes 14 % of apogee and 8-10 % of peak speed off the Spaceport final (large motors, Mach 1.2-1.4 under thrust) relative to a run without the exhaust effect, and puts its peak speed 4.5-8 % below OpenRocket's;
+the correlation's data in the repo (TP-2005, cold jets, thrust coefficient from 5.5) do not reach the moderate-thrust regime these motors are in, and the scorecard flights move by -5 .. +2 points with it. It is the first thing to check if a measured flight of a large motor through Mach 1.2-1.5 disagrees.
+

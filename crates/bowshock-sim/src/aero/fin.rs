@@ -3,7 +3,7 @@ use super::FinCalc;
 use crate::vehicle::FinCrossSection;
 use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
 use bowshock_reference::fin_wave::{
-    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, round_nosed_slope_integral, wave_drag_coefficient,
+    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, round_nosed_slope_integral, transonic_wave_drag_coefficient,
 };
 use std::f64::consts::PI;
 /// Roll angle (rad) of the crossflow Bowshock assumes: the lateral wind lies along +Y, the angle
@@ -57,7 +57,9 @@ impl FinCalc {
     ///   two-dimensional base-pressure curve from Mach 1.15 (see [`bowshock_reference::blunt_trailing_edge`]), full for square, half for a
     ///   rounded edge (own estimate: the rear half of a cylinder section; the published data are for flat bases), none for the sharp and
     ///   airfoil sections;
-    /// * Ackeret wave drag above Mach 1 on the planform area (`bowshock_reference::fin_wave`): sharp sections (double wedge, hexagonal,
+    /// * Ackeret wave drag on the planform area (`bowshock_reference::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
+    ///   `0.92 - t/c`) to the plateau at Mach 1.05 instead of switching on at Mach 1 (NACA TN 3501 and the Arcas fin increment: the measured rise), both Mach numbers divided by the cosine
+    ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed): sharp sections (double wedge, hexagonal,
     ///   biconvex: the slope integral of the section) and the round-nosed airfoil (Hoerner's `K = 6.0`). Square and rounded sections are plates
     ///   of parallel sides, whose linear-theory slope integral is zero (the edges are the two terms above): Ackeret's theory does not apply to
     ///   them.
@@ -87,7 +89,7 @@ impl FinCalc {
             FinCrossSection::Airfoil => round_nosed_slope_integral(),
             FinCrossSection::Square | FinCrossSection::Rounded => 0.0,
         };
-        let wave = wave_drag_coefficient(shape_factor, tau, mach) * self.n * self.area / a_ref;
+        let wave = transonic_wave_drag_coefficient(shape_factor, tau, mach, self.cos_mid) * self.n * self.area / a_ref;
         friction + (le_cd * self.cos_lead * self.cos_lead + te_cd) * a_edge + wave
     }
 }

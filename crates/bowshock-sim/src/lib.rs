@@ -38,7 +38,7 @@ pub mod terrain;
 pub mod tube_fins;
 pub mod vehicle;
 
-pub use aero::{Aero, ComponentAero, DragBreakdown, NormalForce, RollAero, Stability};
+pub use aero::{Aero, ComponentAero, DragBreakdown, Exhaust, NormalForce, RollAero, Stability};
 pub use analysis::{monte_carlo, vs_alpha, vs_mach, AlphaPoint, Dispersion, MachPoint, MonteCarlo, MonteCarloRun, MonteCarloStats};
 pub use atmosphere::{AirState, Atmosphere};
 pub use drag_table::{DragTable, DragTablePoint, PowerRatio};

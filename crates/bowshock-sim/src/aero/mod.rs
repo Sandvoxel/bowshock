@@ -22,10 +22,12 @@
 //!
 //! Coefficients are referenced to the vehicle reference area; stations are from the nose tip.
 
+mod base;
 mod crossflow;
 mod drag;
 mod fin;
 mod fin_lift;
+mod jet;
 mod model;
 mod nose;
 mod tables;
@@ -36,6 +38,7 @@ mod wing_theory;
 use crate::drag_table::DragTable;
 use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{FinCrossSection, Labels};
+pub use jet::Exhaust;
 use std::sync::Arc;
 use tables::Table;
 use wing_theory::LazyWing;
@@ -201,6 +204,8 @@ struct BodyCalc {
     front_face: f64,
     /// Backward-facing exposed annulus area (m^2), base drag.
     back_face: f64,
+    /// Cross-section area (m^2) the base stands behind: the segment's own fore section for a boat-tail ending the rocket, else `back_face`.
+    base_ahead: f64,
     is_last: bool,
     /// `(station of strip centre, planform area of strip)` over the segment, for the crossflow damping.
     strips: Vec<(f64, f64)>,
@@ -305,7 +310,8 @@ enum ProtCalc {
     Button { station: f64, height: f64, diameter: f64 },
 }
 
-/// Surface roughness assumed for launch-lug bores (regular paint, 60 um; Niskanen 2009 table 3.2).
+/// Surface roughness assumed for launch-lug bores, 60 um: an own estimate (Niskanen 2009 takes the regular paint of OpenRocket for the bore; no published roughness of a lug
+/// bore exists, and the surface finish of the airframe, [`bowshock_model::Finish`], does not apply inside it).
 const LUG_ROUGHNESS: f64 = 60e-6;
 
 /// Aerodynamic model of one vehicle configuration.
@@ -317,6 +323,8 @@ pub struct Aero {
     body_length: f64,
     max_diameter: f64,
     motor_exit_area: f64,
+    /// Distance (m) of the nozzle exit plane aft of the rocket's aft end (negative: inside it), of the motor with the largest exit.
+    exit_offset: f64,
     perfect_finish: bool,
     bodies: Vec<BodyCalc>,
     fins: Vec<FinCalc>,

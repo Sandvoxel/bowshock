@@ -144,7 +144,7 @@ impl ForwardDrag {
     pub fn at(&self, s: &Sample) -> f64 {
         let air = Atmosphere::standard().at_msl(s.altitude_msl);
         let re_per_m = s.air_speed * s.air_density / air.viscosity.max(1e-9);
-        let cd = self.aero.drag(s.mach.max(0.0), re_per_m, false);
+        let cd = self.aero.drag(s.mach.max(0.0), re_per_m, None);
         s.dynamic_pressure * self.a_ref * (cd.total - cd.base).max(0.0)
     }
 }

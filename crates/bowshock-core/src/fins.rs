@@ -12,7 +12,7 @@ use crate::atmosphere::AirState;
 use crate::spec::{FinProfile, FinSpec};
 use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
 use bowshock_reference::fin_wave::{
-    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, round_nosed_slope_integral, wave_drag_coefficient,
+    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, round_nosed_slope_integral, transonic_wave_drag_coefficient,
 };
 use std::f64::consts::PI;
 
@@ -105,7 +105,8 @@ pub(crate) fn fin_drag(f: &FinSpec, mach: f64, air: &AirState, d_ref: f64) -> Fi
         FinProfile::Square | FinProfile::Rounded => None,
     };
     if let Some(s) = shape_factor {
-        pressure += wave_drag_coefficient(s, tau, mach) * n * a_fin / a_ref;
+        let mid_sweep = ((f.sweep + 0.5 * (ct - cr)) / f.span).atan();
+        pressure += transonic_wave_drag_coefficient(s, tau, mach, mid_sweep.cos()) * n * a_fin / a_ref;
     }
     FinDrag { friction, pressure }
 }
@@ -200,12 +201,15 @@ mod tests {
     }
 
     #[test]
-    fn sharp_sections_have_no_edge_drag_and_no_wave_drag_below_mach_one() {
+    fn sharp_sections_have_no_edge_drag_and_no_wave_drag_below_the_transonic_rise() {
         let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
         for p in sharp_profiles() {
-            for m in [0.3, 0.8, 0.99] {
+            for m in [0.3, 0.8] {
                 assert_eq!(fin_drag(&fin(p.clone()), m, &air, 0.1).pressure, 0.0, "{p:?} at Mach {m}");
             }
+            // the wave drag rises through the transonic range (`bowshock_reference::fin_wave::transonic_ramp`)
+            let at = |m: f64| fin_drag(&fin(p.clone()), m, &air, 0.1).pressure;
+            assert!(at(0.99) > 0.0 && at(0.99) < at(1.05), "{p:?}");
             assert!(fin_drag(&fin(p.clone()), 2.0, &air, 0.1).pressure > 0.0, "{p:?}");
         }
     }

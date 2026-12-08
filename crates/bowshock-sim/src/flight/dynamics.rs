@@ -166,7 +166,7 @@ impl Ctx<'_> {
             extra = tumble + if full > 0.0 { frac * b.hang } else { 0.0 };
         }
         if use_build_up && frac < 1.0 {
-            let b = self.aeros[nsep.min(self.aeros.len() - 1)].drag(f.mach, f.re_per_m, p.burning);
+            let b = self.aeros[nsep.min(self.aeros.len() - 1)].drag(f.mach, f.re_per_m, p.exhaust(f.air.pressure));
             let w = (1.0 - frac) * self.tw.cd;
             cd = DragBreakdown {
                 friction: w * b.friction,
@@ -245,7 +245,7 @@ impl Ctx<'_> {
         let q = 0.5 * rho * s * s;
 
         // Axial drag.
-        let b = aero.drag(f.mach, f.re_per_m, p.burning);
+        let b = aero.drag(f.mach, f.re_per_m, p.exhaust(f.air.pressure));
         let w = self.tw.cd;
         let cd = DragBreakdown {
             friction: w * b.friction,

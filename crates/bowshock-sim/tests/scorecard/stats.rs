@@ -109,7 +109,7 @@ pub fn evaluate(config: &Config) -> Vec<Scored> {
             let aero = &aeros[p.vehicle.as_str()];
             let re = p.reynolds.unwrap_or_else(|| sea_level_re(p.mach));
             let alpha = p.alpha_deg.to_radians();
-            let drag = || if alpha == 0.0 { aero.drag(p.mach, re, false) } else { aero.drag_at_alpha(p.mach, re, false, alpha) };
+            let drag = || if alpha == 0.0 { aero.drag(p.mach, re, None) } else { aero.drag_at_alpha(p.mach, re, None, alpha) };
             let model = match p.quantity {
                 Quantity::Cna => aero.stability(p.mach, re, alpha).cn_alpha,
                 Quantity::XcpCal => aero.stability(p.mach, re, alpha).cp / aero.reference_diameter(),

@@ -122,8 +122,9 @@ pub(super) fn stagnation_cd(m: f64) -> f64 {
     0.85 * pressure
 }
 
-/// Base drag coefficient on the base area (Fleeman, *Tactical Missile Design*; Niskanen 2009 eq. 3.94).
-pub(super) fn base_cd(m: f64) -> f64 {
+/// Fleeman's base drag coefficient on the base area (*Tactical Missile Design*; Niskanen 2009 eq. 3.94): the coefficient that Niskanen's
+/// boat-tail (eq. 3.88), launch-lug (section 3.4.6) and tube-fin formulae are written with. The base of a body is [`super::base`].
+pub(super) fn fleeman_base_cd(m: f64) -> f64 {
     if m <= 1.0 {
         0.12 + 0.13 * m * m
     } else {
@@ -163,6 +164,9 @@ const MIN_MACH_OVER_FINENESS: f64 = 0.4;
 ///   noses (Fig. 12, digitised above): for the shapes with a theory the data give the drag rise towards Mach 1 as a *ratio* to
 ///   the data at the lowest theory Mach number, applied to the theory value there; the ellipsoid keeps the data and the
 ///   extrapolation to the fineness ratio of the nose (an own estimate: `stag (Cd_3 / stag)^(ln(f + 1)/ln 4)`).
+///   The data are for fineness 3; the drag rise of a more slender body of revolution comes later (Nelson & Stoney, NACA RM L53I22c: drag-rise Mach number 0.95-0.98 for
+///   fineness 3.5-5.5 against 0.90 of the fineness-3 curves), so the rise of a noses with a theory is moved up in Mach number by 0.05 times `(fineness - 3)/2`, kept within 0 to 0.05
+///   (own estimate of the shape of the shift; the 0.05 is the published difference of the drag-rise Mach numbers).
 /// * Below the first data point: the subsonic ramp `a M^b + 0.8 sin^2(phi)` joined to the first value (Niskanen 2009 app. B).
 ///
 /// `shape = None` is a conical transition; `sinphi` the sine of the cone half angle.
@@ -225,7 +229,8 @@ fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) ->
         Some(&(m_t, cd_t)) => {
             let data = static_table(rise);
             let scale = cd_t / data.at(m_t).max(1e-9);
-            let mut pts: Vec<(f64, f64)> = rise.iter().filter(|p| p.0 < m_t - 1e-9).map(|&(m, v)| (m, v * scale)).collect();
+            let shift = if profile == Some(Profile::Cone) { 0.0 } else { 0.05 * ((fineness - 3.0) / 2.0).clamp(0.0, 1.0) };
+            let mut pts: Vec<(f64, f64)> = rise.iter().filter(|p| p.0 + shift < m_t - 1e-9).map(|&(m, v)| (m + shift, v * scale)).collect();
             pts.extend(valid);
             Table(pts)
         }
@@ -311,42 +316,38 @@ pub(super) fn blunt_nose_cd(sharp: f64, cap: f64, tip_ratio: f64) -> f64 {
 /// Flat-plate skin friction coefficient at length-Reynolds number `re` including the
 /// compressibility correction. With `perfect_finish` the laminar-to-turbulent transition is
 /// modelled (laminar below Re 5.39e5, `1/(1.5 ln Re - 5.6)^2 - 1700/Re` above) and the
-/// compressibility corrections apply only for Re > 1e6; otherwise the fully turbulent formula is used.
+/// compressibility factor goes from the laminar one (Re <= 1e6) to the turbulent one (Re >= 3e6) linearly in Re;
+/// otherwise the fully turbulent formula is used with the turbulent factor.
+///
+/// The factors are Barrowman's (1967, section 4.12-4.13) after Hoerner: laminar, unchanged in subsonic flow and `(1 + 0.045 M^2)^-1/4` in supersonic flow (eq. 4-11);
+/// turbulent, `1 - 0.1 M^2` in subsonic flow (4-9, which prints 0.09) and `(1 + 0.15 M^2)^-0.58` in supersonic flow (4-12, no heat transfer); linear in Mach number between 0.9 and 1.1.
+/// (Before the 2026-12 fix the smooth branch applied the *laminar* supersonic factor to the turbulent coefficient above Re 3e6, as OpenRocket's friction code does: 21, 34 and 44 %
+/// too little friction at Mach 2, 3 and 4.)
 pub(super) fn skin_cf(re: f64, mach: f64, perfect: bool) -> f64 {
-    let (mut c1, mut c2) = (1.0, 1.0);
-    let mut cf;
-    if perfect {
-        cf = if re < 1e4 {
-            1.33e-2
-        } else if re < 5.39e5 {
-            1.328 / re.sqrt()
+    let blend = |subsonic: f64, supersonic: f64| {
+        if mach < 0.9 {
+            subsonic
+        } else if mach < 1.1 {
+            supersonic * (mach - 0.9) / 0.2 + subsonic * (1.1 - mach) / 0.2
         } else {
-            1.0 / (1.5 * re.ln() - 5.6).powi(2) - 1700.0 / re
-        };
-        if mach < 1.1 && re > 1e6 {
-            c1 = if re < 3e6 { 1.0 - 0.1 * mach * mach * (re - 1e6) / 2e6 } else { 1.0 - 0.1 * mach * mach };
+            supersonic
         }
-        if mach > 0.9 && re > 1e6 {
-            let k = 1.0 / (1.0 + 0.045 * mach * mach).powf(0.25);
-            c2 = if re < 3e6 { 1.0 + (k - 1.0) * (re - 1e6) / 2e6 } else { k };
-        }
-    } else {
-        cf = if re < 1e4 { 1.48e-2 } else { 1.0 / (1.5 * re.ln() - 5.6).powi(2) };
-        if mach < 1.1 {
-            c1 = 1.0 - 0.1 * mach * mach;
-        }
-        if mach > 0.9 {
-            c2 = 1.0 / (1.0 + 0.15 * mach * mach).powf(0.58);
-        }
-    }
-    cf *= if mach < 0.9 {
-        c1
-    } else if mach < 1.1 {
-        c2 * (mach - 0.9) / 0.2 + c1 * (1.1 - mach) / 0.2
-    } else {
-        c2
     };
-    cf
+    let turbulent_factor = blend(1.0 - 0.1 * mach * mach, 1.0 / (1.0 + 0.15 * mach * mach).powf(0.58));
+    if !perfect {
+        let cf = if re < 1e4 { 1.48e-2 } else { 1.0 / (1.5 * re.ln() - 5.6).powi(2) };
+        return cf * turbulent_factor;
+    }
+    let cf = if re < 1e4 {
+        1.33e-2
+    } else if re < 5.39e5 {
+        1.328 / re.sqrt()
+    } else {
+        1.0 / (1.5 * re.ln() - 5.6).powi(2) - 1700.0 / re
+    };
+    let laminar_factor = blend(1.0, 1.0 / (1.0 + 0.045 * mach * mach).powf(0.25));
+    let turbulent = ((re - 1e6) / 2e6).clamp(0.0, 1.0);
+    cf * (laminar_factor + (turbulent_factor - laminar_factor) * turbulent)
 }
 
 /// Compressibility factor applied to the roughness-limited skin friction.

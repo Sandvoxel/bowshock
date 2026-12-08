@@ -227,8 +227,8 @@ fn the_dispersion_study_varies_the_canopy_and_the_deployment_altitude() {
     let nominal = simulate(&input);
     let sigma = Dispersion { canopy_cda: 0.1, ..Dispersion::default() };
     let study = monte_carlo(&input, 400, &sigma);
-    // Only the canopy varies: the apogee hardly does (the 8 s charge opens it a moment before the apogee), and the landing spreads along the wind (it blows towards the south).
-    assert!(study.stats.apogee_std < 1e-4, "{}", study.stats.apogee_std);
+    // Only the canopy varies: the apogee hardly does (the 8 s charge opens it about a second before the apogee, at a few m/s: millimetres), and the landing spreads along the wind (it blows towards the south).
+    assert!(study.stats.apogee_std < 1e-2, "{}", study.stats.apogee_std);
     // The time under the canopy is ~ sqrt(CdA) / rate: sigma_t / t = sigma_CdA / 2, and the drift of the descent (from the apogee
     // to the ground, wind x time, the climb's own offset left out) spreads by that fraction.
     let t_apogee = nominal.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).unwrap().t;
