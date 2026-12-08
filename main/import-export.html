@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e3d3456c.js";
+            window.path_to_searchindex_js = "searchindex-09c769a6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -219,6 +219,7 @@ registered before the ThrustCurve.org lookup, so they are never fetched.</p>
 <tr><td><strong>Export image…</strong></td><td>a PNG render of the viewport at 1920x1080, 2560x1440, 3840x2160 or a custom size, optionally with a transparent background</td></tr>
 <tr><td><strong>Print / export PDF…</strong> (<strong>Ctrl/Cmd+P</strong>)</td><td>a PDF: the parts list and design report (side view with CG and CP, the summary and configuration tables, the flights, the health warnings) and the full-size templates</td></tr>
 <tr><td>Analyze: <strong>CSV</strong></td><td>the computed curves of the current analysis</td></tr>
+<tr><td>Analyze: <strong>RASAero .CDX1</strong></td><td>the airframe as a RASAero II project file (inches): nose cone, tubes, transitions, boattail, fins, rail guides and launch lugs, the finish, and each stage below the top one as a booster (up to two). Geometry RASAero II cannot hold (pods, tube fins, a third booster…) or that is approximated (elliptical and freeform fins, the finish’s roughness) is counted in the status line and listed in the file’s <em>Options &gt; Comments</em></td></tr>
 <tr><td>Analyze: <strong>OpenRocket CFD</strong></td><td>with CFD on and a table solved: aerodynamic lookup tables (drag <code>Mach,AoA,Cd</code>, stability <code>Mach,AoA,Cn,Cm,Cp</code>) for OpenRocket’s <em>Aerodynamic data</em> option</td></tr>
 </tbody>
 </table>
@@ -227,8 +228,10 @@ registered before the ThrustCurve.org lookup, so they are never fetched.</p>
 the fins go around a tube. They are drawn at 1:1; a drawing larger than a page is tiled with a 10 mm overlap, and every page carries
 a 25 mm and a 1 in square so the print can be checked with a ruler (print at 100 %, no scaling). The PDF is built on a worker
 thread because the report flies every flight of the document fresh.</p>
-<p>The Analyze <strong>RASAero .CDX1</strong> button is present but disabled (the app says why on hover). RASAero II and OpenRocket CSV files can
-be loaded the other way, as comparison overlays (<a href="analyzing.html#comparing">Analysis</a>).</p>
+<p>The <strong>RASAero .CDX1</strong> file holds the airframe only: choose the motors, the weights and the launch site in RASAero II (a booster needs fins
+there, so a finless booster is written with a vanishingly small set, and the file says so). RASAero II and OpenRocket CSV files can
+be loaded the other way, as comparison overlays (<a href="analyzing.html#comparing">Analysis</a>); how the numbers compare is in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-comparison.md">docs/rasaero-comparison.md</a>.</p>
 <h2 id="where-your-data-lives"><a class="header" href="#where-your-data-lives">Where your data lives</a></h2>
 <p>Per-user files are under <code>~/.config/bowshock/</code> (the app reads <code>$HOME</code>):</p>
 <div class="table-wrapper">

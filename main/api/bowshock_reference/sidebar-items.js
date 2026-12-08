@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["GAMMA"],"mod":["anf","arcas","arcas_stab","base_drag","blunt_nose","fin_wave","grm","potential","shock_expansion","taylor_maccoll","tp2005","yuska"]};
+window.SIDEBAR_ITEMS = {"constant":["GAMMA"],"mod":["anf","arcas","arcas_stab","base_drag","blunt_nose","blunt_trailing_edge","fin_wave","grm","potential","shock_expansion","taylor_maccoll","tp2005","yuska"]};

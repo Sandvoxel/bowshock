@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e3d3456c.js";
+            window.path_to_searchindex_js = "searchindex-09c769a6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -221,7 +221,9 @@ Regular paint, Smooth paint, Polished, each with its roughness in micrometres).<
 <p><em>Compare</em> overlays another method, or a CSV exported from another tool: OpenRocket (its simulation export, or its drag and
 stability lookup tables) and RASAero II (its Aero Plots CSV export). Columns are found by header name and unit suffixes are
 honoured; a delimiter of comma, semicolon or tab is detected. The measured differences against OpenRocket are in
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>.</p>
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>, and against RASAero II in
+<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-comparison.md">docs/rasaero-comparison.md</a>. <em>Export &gt; RASAero .CDX1</em> writes the
+rocket as a RASAero II file, so the same rocket can be run in both.</p>
 <h2 id="dispersion"><a class="header" href="#dispersion">Dispersion</a></h2>
 <p>A Monte Carlo of <strong>50, 100 or 200</strong> flights of the current configuration around a mean wind (a condition). Each run draws a wind
 speed (1 m/s standard deviation), wind direction (10 degrees), launch rail tilt (1 degree), thrust (3 %), drag coefficient (5 %)

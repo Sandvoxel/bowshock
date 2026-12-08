@@ -1143,584 +1143,580 @@
 <a href=#1143 id=1143 data-nosnippet>1143</a>        <span class="kw">let </span>base_modelled = !(viscous &amp;&amp; <span class="self">self</span>.wake_used() == Wake::Base);
 <a href=#1144 id=1144 data-nosnippet>1144</a>        <span class="kw">let </span>base = <span class="kw">if </span>base_modelled { base_drag_coefficient(mach) * (<span class="self">self</span>.body.base_radius() / <span class="self">self</span>.body.body.radius()).powi(<span class="number">2</span>) } <span class="kw">else </span>{ detail.cd_base };
 <a href=#1145 id=1145 data-nosnippet>1145</a>        <span class="kw">let </span><span class="kw-2">mut </span>total = (forebody_pressure + friction.unwrap_or(<span class="number">0.0</span>) + base) * q;
-<a href=#1146 id=1146 data-nosnippet>1146</a>        <span class="kw">let </span>fins = <span class="self">self
-<a href=#1147 id=1147 data-nosnippet>1147</a>            </span>.fins
-<a href=#1148 id=1148 data-nosnippet>1148</a>            .as_ref()
-<a href=#1149 id=1149 data-nosnippet>1149</a>            .zip(<span class="self">self</span>.flight.and_then(|f| f.atmosphere.state().ok()))
-<a href=#1150 id=1150 data-nosnippet>1150</a>            .map(|(f, air)| <span class="kw">crate</span>::fins::fin_drag(f, mach, <span class="kw-2">&amp;</span>air, <span class="self">self</span>.d_ref, <span class="self">self</span>.body.x_base() * <span class="self">self</span>.d_nose));
-<a href=#1151 id=1151 data-nosnippet>1151</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(fd) = fins {
-<a href=#1152 id=1152 data-nosnippet>1152</a>            total += fd.friction + fd.pressure;
-<a href=#1153 id=1153 data-nosnippet>1153</a>        }
-<a href=#1154 id=1154 data-nosnippet>1154</a>        Drag { forebody_pressure: forebody_pressure * q, friction: friction.map(|f| f * q), base: base * q, base_modelled, fins, total }
-<a href=#1155 id=1155 data-nosnippet>1155</a>    }
-<a href=#1156 id=1156 data-nosnippet>1156</a>
-<a href=#1157 id=1157 data-nosnippet>1157</a>    <span class="kw">fn </span>point(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, <span class="kw-2">mut </span>detail: PointResult, other: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PointResult&gt;) -&gt; PolarPoint {
-<a href=#1158 id=1158 data-nosnippet>1158</a>        <span class="kw">let </span>field = detail.field.take();
-<a href=#1159 id=1159 data-nosnippet>1159</a>        <span class="kw">let </span>drag = <span class="self">self</span>.drag(mach, <span class="kw-2">&amp;</span>detail);
-<a href=#1160 id=1160 data-nosnippet>1160</a>        <span class="kw">let </span>quality = quality(<span class="kw-2">&amp;</span>detail, <span class="kw-2">&amp;</span>drag);
-<a href=#1161 id=1161 data-nosnippet>1161</a>        <span class="kw">let </span>warnings = <span class="self">self</span>.warnings(mach, <span class="kw-2">&amp;</span>detail);
-<a href=#1162 id=1162 data-nosnippet>1162</a>        <span class="kw">let </span>cd_uncertainty = other.and_then(|o| {
-<a href=#1163 id=1163 data-nosnippet>1163</a>            <span class="kw">let </span>od = <span class="self">self</span>.drag(mach, o);
-<a href=#1164 id=1164 data-nosnippet>1164</a>            (quality != Quality::Failed &amp;&amp; <span class="self">self</span>::quality(o, <span class="kw-2">&amp;</span>od) != Quality::Failed).then(|| (drag.total - od.total).abs())
-<a href=#1165 id=1165 data-nosnippet>1165</a>        });
-<a href=#1166 id=1166 data-nosnippet>1166</a>        <span class="kw">let </span>detail = <span class="self">self</span>.detail(<span class="kw-2">&amp;</span>detail);
-<a href=#1167 id=1167 data-nosnippet>1167</a>        PolarPoint { mach, alpha_deg: <span class="number">0.0</span>, drag, forces: <span class="prelude-val">None</span>, quality, warnings, cd_uncertainty, cd_band: <span class="prelude-val">None</span>, x_cp_band: <span class="prelude-val">None</span>, detail, field, field3: <span class="prelude-val">None </span>}
-<a href=#1168 id=1168 data-nosnippet>1168</a>    }
-<a href=#1169 id=1169 data-nosnippet>1169</a>
-<a href=#1170 id=1170 data-nosnippet>1170</a>    <span class="doccomment">/// Public summary of a solver result: coefficients on the reference area, wall points in metres.
-<a href=#1171 id=1171 data-nosnippet>1171</a>    </span><span class="kw">fn </span>detail(<span class="kw-2">&amp;</span><span class="self">self</span>, d: <span class="kw-2">&amp;</span>PointResult) -&gt; PointDetail {
-<a href=#1172 id=1172 data-nosnippet>1172</a>        <span class="kw">let </span>q = (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>);
-<a href=#1173 id=1173 data-nosnippet>1173</a>        <span class="kw">let </span>base = <span class="self">self</span>.wake_used() == Wake::Base;
-<a href=#1174 id=1174 data-nosnippet>1174</a>        <span class="kw">let </span>x_base = <span class="self">self</span>.body.x_base();
-<a href=#1175 id=1175 data-nosnippet>1175</a>        PointDetail {
-<a href=#1176 id=1176 data-nosnippet>1176</a>            iterations: d.iters,
-<a href=#1177 id=1177 data-nosnippet>1177</a>            residual_drop_orders: d.drop_orders,
-<a href=#1178 id=1178 data-nosnippet>1178</a>            stop_reason: d.stop_reason,
-<a href=#1179 id=1179 data-nosnippet>1179</a>            cd_nose: d.cd_nose * q,
-<a href=#1180 id=1180 data-nosnippet>1180</a>            cd_aft: d.cd_aft.iter().map(|c| c * q).collect(),
-<a href=#1181 id=1181 data-nosnippet>1181</a>            cd_friction: d.cd_friction * q,
-<a href=#1182 id=1182 data-nosnippet>1182</a>            cd_base_solver: <span class="kw">if </span>base { d.cd_base * q } <span class="kw">else </span>{ f64::NAN },
-<a href=#1183 id=1183 data-nosnippet>1183</a>            cp_base: <span class="kw">if </span>base { d.cp_base } <span class="kw">else </span>{ f64::NAN },
-<a href=#1184 id=1184 data-nosnippet>1184</a>            wall: d.wall.iter().filter(|w| w.x &lt; x_base).map(|w| WallCp { x: w.x * <span class="self">self</span>.d_nose, r: w.r * <span class="self">self</span>.d_nose, cp: w.cp }).collect(),
-<a href=#1185 id=1185 data-nosnippet>1185</a>            y_plus_max: d.y_plus_max,
-<a href=#1186 id=1186 data-nosnippet>1186</a>            farfield_dp: d.farfield_dp,
-<a href=#1187 id=1187 data-nosnippet>1187</a>            cfl_limit: <span class="prelude-val">None</span>,
-<a href=#1188 id=1188 data-nosnippet>1188</a>            rollbacks: Vec::new(),
-<a href=#1189 id=1189 data-nosnippet>1189</a>        }
-<a href=#1190 id=1190 data-nosnippet>1190</a>    }
-<a href=#1191 id=1191 data-nosnippet>1191</a>
-<a href=#1192 id=1192 data-nosnippet>1192</a>    <span class="kw">fn </span>warnings(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, detail: <span class="kw-2">&amp;</span>PointResult) -&gt; Vec&lt;Warning&gt; {
-<a href=#1193 id=1193 data-nosnippet>1193</a>        <span class="kw">let </span><span class="kw-2">mut </span>w = Vec::new();
-<a href=#1194 id=1194 data-nosnippet>1194</a>        <span class="kw">if </span>(<span class="number">0.7</span>..<span class="number">1.05</span>).contains(<span class="kw-2">&amp;</span>mach) &amp;&amp; <span class="self">self</span>.has_sharp_corner() {
-<a href=#1195 id=1195 data-nosnippet>1195</a>            w.push(Warning::SharpCornerTransonic);
+<a href=#1146 id=1146 data-nosnippet>1146</a>        <span class="kw">let </span>fins = <span class="self">self</span>.fins.as_ref().zip(<span class="self">self</span>.flight.and_then(|f| f.atmosphere.state().ok())).map(|(f, air)| <span class="kw">crate</span>::fins::fin_drag(f, mach, <span class="kw-2">&amp;</span>air, <span class="self">self</span>.d_ref));
+<a href=#1147 id=1147 data-nosnippet>1147</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(fd) = fins {
+<a href=#1148 id=1148 data-nosnippet>1148</a>            total += fd.friction + fd.pressure;
+<a href=#1149 id=1149 data-nosnippet>1149</a>        }
+<a href=#1150 id=1150 data-nosnippet>1150</a>        Drag { forebody_pressure: forebody_pressure * q, friction: friction.map(|f| f * q), base: base * q, base_modelled, fins, total }
+<a href=#1151 id=1151 data-nosnippet>1151</a>    }
+<a href=#1152 id=1152 data-nosnippet>1152</a>
+<a href=#1153 id=1153 data-nosnippet>1153</a>    <span class="kw">fn </span>point(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, <span class="kw-2">mut </span>detail: PointResult, other: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PointResult&gt;) -&gt; PolarPoint {
+<a href=#1154 id=1154 data-nosnippet>1154</a>        <span class="kw">let </span>field = detail.field.take();
+<a href=#1155 id=1155 data-nosnippet>1155</a>        <span class="kw">let </span>drag = <span class="self">self</span>.drag(mach, <span class="kw-2">&amp;</span>detail);
+<a href=#1156 id=1156 data-nosnippet>1156</a>        <span class="kw">let </span>quality = quality(<span class="kw-2">&amp;</span>detail, <span class="kw-2">&amp;</span>drag);
+<a href=#1157 id=1157 data-nosnippet>1157</a>        <span class="kw">let </span>warnings = <span class="self">self</span>.warnings(mach, <span class="kw-2">&amp;</span>detail);
+<a href=#1158 id=1158 data-nosnippet>1158</a>        <span class="kw">let </span>cd_uncertainty = other.and_then(|o| {
+<a href=#1159 id=1159 data-nosnippet>1159</a>            <span class="kw">let </span>od = <span class="self">self</span>.drag(mach, o);
+<a href=#1160 id=1160 data-nosnippet>1160</a>            (quality != Quality::Failed &amp;&amp; <span class="self">self</span>::quality(o, <span class="kw-2">&amp;</span>od) != Quality::Failed).then(|| (drag.total - od.total).abs())
+<a href=#1161 id=1161 data-nosnippet>1161</a>        });
+<a href=#1162 id=1162 data-nosnippet>1162</a>        <span class="kw">let </span>detail = <span class="self">self</span>.detail(<span class="kw-2">&amp;</span>detail);
+<a href=#1163 id=1163 data-nosnippet>1163</a>        PolarPoint { mach, alpha_deg: <span class="number">0.0</span>, drag, forces: <span class="prelude-val">None</span>, quality, warnings, cd_uncertainty, cd_band: <span class="prelude-val">None</span>, x_cp_band: <span class="prelude-val">None</span>, detail, field, field3: <span class="prelude-val">None </span>}
+<a href=#1164 id=1164 data-nosnippet>1164</a>    }
+<a href=#1165 id=1165 data-nosnippet>1165</a>
+<a href=#1166 id=1166 data-nosnippet>1166</a>    <span class="doccomment">/// Public summary of a solver result: coefficients on the reference area, wall points in metres.
+<a href=#1167 id=1167 data-nosnippet>1167</a>    </span><span class="kw">fn </span>detail(<span class="kw-2">&amp;</span><span class="self">self</span>, d: <span class="kw-2">&amp;</span>PointResult) -&gt; PointDetail {
+<a href=#1168 id=1168 data-nosnippet>1168</a>        <span class="kw">let </span>q = (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>);
+<a href=#1169 id=1169 data-nosnippet>1169</a>        <span class="kw">let </span>base = <span class="self">self</span>.wake_used() == Wake::Base;
+<a href=#1170 id=1170 data-nosnippet>1170</a>        <span class="kw">let </span>x_base = <span class="self">self</span>.body.x_base();
+<a href=#1171 id=1171 data-nosnippet>1171</a>        PointDetail {
+<a href=#1172 id=1172 data-nosnippet>1172</a>            iterations: d.iters,
+<a href=#1173 id=1173 data-nosnippet>1173</a>            residual_drop_orders: d.drop_orders,
+<a href=#1174 id=1174 data-nosnippet>1174</a>            stop_reason: d.stop_reason,
+<a href=#1175 id=1175 data-nosnippet>1175</a>            cd_nose: d.cd_nose * q,
+<a href=#1176 id=1176 data-nosnippet>1176</a>            cd_aft: d.cd_aft.iter().map(|c| c * q).collect(),
+<a href=#1177 id=1177 data-nosnippet>1177</a>            cd_friction: d.cd_friction * q,
+<a href=#1178 id=1178 data-nosnippet>1178</a>            cd_base_solver: <span class="kw">if </span>base { d.cd_base * q } <span class="kw">else </span>{ f64::NAN },
+<a href=#1179 id=1179 data-nosnippet>1179</a>            cp_base: <span class="kw">if </span>base { d.cp_base } <span class="kw">else </span>{ f64::NAN },
+<a href=#1180 id=1180 data-nosnippet>1180</a>            wall: d.wall.iter().filter(|w| w.x &lt; x_base).map(|w| WallCp { x: w.x * <span class="self">self</span>.d_nose, r: w.r * <span class="self">self</span>.d_nose, cp: w.cp }).collect(),
+<a href=#1181 id=1181 data-nosnippet>1181</a>            y_plus_max: d.y_plus_max,
+<a href=#1182 id=1182 data-nosnippet>1182</a>            farfield_dp: d.farfield_dp,
+<a href=#1183 id=1183 data-nosnippet>1183</a>            cfl_limit: <span class="prelude-val">None</span>,
+<a href=#1184 id=1184 data-nosnippet>1184</a>            rollbacks: Vec::new(),
+<a href=#1185 id=1185 data-nosnippet>1185</a>        }
+<a href=#1186 id=1186 data-nosnippet>1186</a>    }
+<a href=#1187 id=1187 data-nosnippet>1187</a>
+<a href=#1188 id=1188 data-nosnippet>1188</a>    <span class="kw">fn </span>warnings(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, detail: <span class="kw-2">&amp;</span>PointResult) -&gt; Vec&lt;Warning&gt; {
+<a href=#1189 id=1189 data-nosnippet>1189</a>        <span class="kw">let </span><span class="kw-2">mut </span>w = Vec::new();
+<a href=#1190 id=1190 data-nosnippet>1190</a>        <span class="kw">if </span>(<span class="number">0.7</span>..<span class="number">1.05</span>).contains(<span class="kw-2">&amp;</span>mach) &amp;&amp; <span class="self">self</span>.has_sharp_corner() {
+<a href=#1191 id=1191 data-nosnippet>1191</a>            w.push(Warning::SharpCornerTransonic);
+<a href=#1192 id=1192 data-nosnippet>1192</a>        }
+<a href=#1193 id=1193 data-nosnippet>1193</a>        <span class="kw">if </span><span class="self">self</span>.wake_used() == Wake::Base &amp;&amp; detail.cp_base_range.is_finite() &amp;&amp; detail.cp_base_range &gt;= <span class="number">1e-3 </span>&amp;&amp; detail.stop_reason != StopReason::ResidualDrop
+<a href=#1194 id=1194 data-nosnippet>1194</a>        {
+<a href=#1195 id=1195 data-nosnippet>1195</a>            w.push(Warning::UnsteadyWake { cp_base_range: detail.cp_base_range });
 <a href=#1196 id=1196 data-nosnippet>1196</a>        }
-<a href=#1197 id=1197 data-nosnippet>1197</a>        <span class="kw">if </span><span class="self">self</span>.wake_used() == Wake::Base &amp;&amp; detail.cp_base_range.is_finite() &amp;&amp; detail.cp_base_range &gt;= <span class="number">1e-3 </span>&amp;&amp; detail.stop_reason != StopReason::ResidualDrop
-<a href=#1198 id=1198 data-nosnippet>1198</a>        {
-<a href=#1199 id=1199 data-nosnippet>1199</a>            w.push(Warning::UnsteadyWake { cp_base_range: detail.cp_base_range });
-<a href=#1200 id=1200 data-nosnippet>1200</a>        }
-<a href=#1201 id=1201 data-nosnippet>1201</a>        <span class="kw">if </span>detail.farfield_dp &gt; <span class="number">0.02 </span>{
-<a href=#1202 id=1202 data-nosnippet>1202</a>            w.push(Warning::FarFieldDisturbed { dp: detail.farfield_dp });
-<a href=#1203 id=1203 data-nosnippet>1203</a>        }
-<a href=#1204 id=1204 data-nosnippet>1204</a>        <span class="kw">if </span>detail.y_plus_max &gt; <span class="number">5.0 </span>{
-<a href=#1205 id=1205 data-nosnippet>1205</a>            w.push(Warning::WallResolution { y_plus_max: detail.y_plus_max });
-<a href=#1206 id=1206 data-nosnippet>1206</a>        }
-<a href=#1207 id=1207 data-nosnippet>1207</a>        <span class="kw">if </span>detail.stop_reason == StopReason::MeanStationary {
-<a href=#1208 id=1208 data-nosnippet>1208</a>            <span class="kw">let </span>window = <span class="self">self</span>.numerics.and_then(|n| n.mean_window).or(Numerics::viscous(mach, <span class="number">0</span>).mean_window).unwrap_or(<span class="number">0</span>);
-<a href=#1209 id=1209 data-nosnippet>1209</a>            <span class="kw">let </span>k = (window / <span class="kw">crate</span>::engine::numerics::MONITOR_EVERY).max(<span class="number">1</span>);
-<a href=#1210 id=1210 data-nosnippet>1210</a>            <span class="kw">let </span>h = <span class="kw-2">&amp;</span>detail.monitor_history;
-<a href=#1211 id=1211 data-nosnippet>1211</a>            <span class="kw">let </span>(lo, hi) = h[h.len().saturating_sub(<span class="number">2 </span>* k)..].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c.<span class="number">1</span>), h.max(c.<span class="number">1</span>)));
-<a href=#1212 id=1212 data-nosnippet>1212</a>            w.push(Warning::OscillatingDrag { cd_range: (hi - lo) * (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>) });
-<a href=#1213 id=1213 data-nosnippet>1213</a>        }
-<a href=#1214 id=1214 data-nosnippet>1214</a>        w
-<a href=#1215 id=1215 data-nosnippet>1215</a>    }
-<a href=#1216 id=1216 data-nosnippet>1216</a>
-<a href=#1217 id=1217 data-nosnippet>1217</a>    <span class="doccomment">/// A convex corner sharper than 2 degrees at the nose end or between two aft segments.
-<a href=#1218 id=1218 data-nosnippet>1218</a>    </span><span class="kw">fn </span>has_sharp_corner(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
-<a href=#1219 id=1219 data-nosnippet>1219</a>        <span class="kw">let </span>limit = <span class="number">2f64</span>.to_radians();
-<a href=#1220 id=1220 data-nosnippet>1220</a>        <span class="kw">let </span>segs = <span class="kw-2">&amp;</span><span class="self">self</span>.body.segments;
-<a href=#1221 id=1221 data-nosnippet>1221</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(first) = segs.first() <span class="kw">else </span>{ <span class="kw">return </span><span class="bool-val">false </span>};
-<a href=#1222 id=1222 data-nosnippet>1222</a>        <span class="kw">let </span>before = <span class="self">self</span>.body.slope(<span class="self">self</span>.body.body.nose_length() * (<span class="number">1.0 </span>- <span class="number">1e-9</span>));
-<a href=#1223 id=1223 data-nosnippet>1223</a>        before.atan() - first.slope.atan() &gt; limit || segs.windows(<span class="number">2</span>).any(|w| w[<span class="number">0</span>].slope.atan() - w[<span class="number">1</span>].slope.atan() &gt; limit)
-<a href=#1224 id=1224 data-nosnippet>1224</a>    }
-<a href=#1225 id=1225 data-nosnippet>1225</a>
-<a href=#1226 id=1226 data-nosnippet>1226</a>    <span class="doccomment">/// Sweeps `cases` (ascending Mach) on `backend`; returns the backend used and, under `Auto`, why the GPU was not.
-<a href=#1227 id=1227 data-nosnippet>1227</a>    </span><span class="kw">fn </span>sweep_on(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case], backend: Backend) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
-<a href=#1228 id=1228 data-nosnippet>1228</a>        <span class="kw">match </span>backend {
-<a href=#1229 id=1229 data-nosnippet>1229</a>            Backend::Cpu =&gt; <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>)),
-<a href=#1230 id=1230 data-nosnippet>1230</a>            Backend::Gpu =&gt; <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_gpu_required(cases))<span class="question-mark">?</span>, BackendUsed::Gpu, <span class="prelude-val">None</span>)),
-<a href=#1231 id=1231 data-nosnippet>1231</a>            Backend::Auto =&gt; <span class="self">self</span>.sweep_auto(cases),
-<a href=#1232 id=1232 data-nosnippet>1232</a>        }
-<a href=#1233 id=1233 data-nosnippet>1233</a>    }
-<a href=#1234 id=1234 data-nosnippet>1234</a>
-<a href=#1235 id=1235 data-nosnippet>1235</a>    <span class="doccomment">/// The sweep logic shared by the backends: first point cold; later points warm (when enabled) against the residual peak
-<a href=#1236 id=1236 data-nosnippet>1236</a>    /// of the most recent cold start; a warm point that ends `Failed` or `Stalled` is re-run cold on a fresh solver, and a point
-<a href=#1237 id=1237 data-nosnippet>1237</a>    /// after a `Failed` point starts cold on a fresh solver.
-<a href=#1238 id=1238 data-nosnippet>1238</a>    </span><span class="kw">fn </span>sweep&lt;R: Runner&lt;Error = Error&gt;&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
-<a href=#1239 id=1239 data-nosnippet>1239</a>        <span class="kw">let </span>quality_of = |case: <span class="kw-2">&amp;</span>Case, d: <span class="kw-2">&amp;</span>PointResult| quality(d, <span class="kw-2">&amp;</span><span class="self">self</span>.drag(case.mach, d));
-<a href=#1240 id=1240 data-nosnippet>1240</a>        <span class="kw">let </span><span class="kw-2">mut </span>out: Vec&lt;PointResult&gt; = Vec::with_capacity(cases.len());
-<a href=#1241 id=1241 data-nosnippet>1241</a>        <span class="kw">let </span><span class="kw-2">mut </span>state: <span class="prelude-ty">Option</span>&lt;R::State&gt; = <span class="prelude-val">None</span>;
-<a href=#1242 id=1242 data-nosnippet>1242</a>        <span class="kw">let </span><span class="kw-2">mut </span>r_ref = <span class="number">0.0</span>;
-<a href=#1243 id=1243 data-nosnippet>1243</a>        <span class="kw">let </span><span class="kw-2">mut </span>previous_failed = <span class="bool-val">false</span>;
-<a href=#1244 id=1244 data-nosnippet>1244</a>        <span class="kw">for </span>case <span class="kw">in </span>cases {
-<a href=#1245 id=1245 data-nosnippet>1245</a>            <span class="kw">let </span>warm = <span class="kw">match </span>(<span class="kw-2">&amp;mut </span>state, previous_failed) {
-<a href=#1246 id=1246 data-nosnippet>1246</a>                (<span class="prelude-val">Some</span>(s), <span class="bool-val">false</span>) =&gt; {
-<a href=#1247 id=1247 data-nosnippet>1247</a>                    <span class="kw">let </span>r = runner.warm(s, case, r_ref)<span class="question-mark">?</span>;
-<a href=#1248 id=1248 data-nosnippet>1248</a>                    <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
-<a href=#1249 id=1249 data-nosnippet>1249</a>                        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
-<a href=#1250 id=1250 data-nosnippet>1250</a>                    }
-<a href=#1251 id=1251 data-nosnippet>1251</a>                    <span class="macro">matches!</span>(quality_of(case, <span class="kw-2">&amp;</span>r), Quality::Converged | Quality::Stationary).then_some(r)
-<a href=#1252 id=1252 data-nosnippet>1252</a>                }
-<a href=#1253 id=1253 data-nosnippet>1253</a>                <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
-<a href=#1254 id=1254 data-nosnippet>1254</a>            };
-<a href=#1255 id=1255 data-nosnippet>1255</a>            <span class="kw">let </span>result = <span class="kw">match </span>warm {
-<a href=#1256 id=1256 data-nosnippet>1256</a>                <span class="prelude-val">Some</span>(r) =&gt; r,
-<a href=#1257 id=1257 data-nosnippet>1257</a>                <span class="prelude-val">None </span>=&gt; {
-<a href=#1258 id=1258 data-nosnippet>1258</a>                    <span class="kw">let </span>(r, s) = runner.cold(case)<span class="question-mark">?</span>;
-<a href=#1259 id=1259 data-nosnippet>1259</a>                    r_ref = r.residual_peak;
-<a href=#1260 id=1260 data-nosnippet>1260</a>                    state = <span class="self">self</span>.warm_start.then_some(s);
-<a href=#1261 id=1261 data-nosnippet>1261</a>                    r
-<a href=#1262 id=1262 data-nosnippet>1262</a>                }
-<a href=#1263 id=1263 data-nosnippet>1263</a>            };
-<a href=#1264 id=1264 data-nosnippet>1264</a>            <span class="kw">if </span>result.stop_reason == StopReason::Cancelled {
-<a href=#1265 id=1265 data-nosnippet>1265</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
-<a href=#1266 id=1266 data-nosnippet>1266</a>            }
-<a href=#1267 id=1267 data-nosnippet>1267</a>            previous_failed = quality_of(case, <span class="kw-2">&amp;</span>result) == Quality::Failed;
-<a href=#1268 id=1268 data-nosnippet>1268</a>            out.push(result);
-<a href=#1269 id=1269 data-nosnippet>1269</a>        }
-<a href=#1270 id=1270 data-nosnippet>1270</a>        <span class="prelude-val">Ok</span>(out)
+<a href=#1197 id=1197 data-nosnippet>1197</a>        <span class="kw">if </span>detail.farfield_dp &gt; <span class="number">0.02 </span>{
+<a href=#1198 id=1198 data-nosnippet>1198</a>            w.push(Warning::FarFieldDisturbed { dp: detail.farfield_dp });
+<a href=#1199 id=1199 data-nosnippet>1199</a>        }
+<a href=#1200 id=1200 data-nosnippet>1200</a>        <span class="kw">if </span>detail.y_plus_max &gt; <span class="number">5.0 </span>{
+<a href=#1201 id=1201 data-nosnippet>1201</a>            w.push(Warning::WallResolution { y_plus_max: detail.y_plus_max });
+<a href=#1202 id=1202 data-nosnippet>1202</a>        }
+<a href=#1203 id=1203 data-nosnippet>1203</a>        <span class="kw">if </span>detail.stop_reason == StopReason::MeanStationary {
+<a href=#1204 id=1204 data-nosnippet>1204</a>            <span class="kw">let </span>window = <span class="self">self</span>.numerics.and_then(|n| n.mean_window).or(Numerics::viscous(mach, <span class="number">0</span>).mean_window).unwrap_or(<span class="number">0</span>);
+<a href=#1205 id=1205 data-nosnippet>1205</a>            <span class="kw">let </span>k = (window / <span class="kw">crate</span>::engine::numerics::MONITOR_EVERY).max(<span class="number">1</span>);
+<a href=#1206 id=1206 data-nosnippet>1206</a>            <span class="kw">let </span>h = <span class="kw-2">&amp;</span>detail.monitor_history;
+<a href=#1207 id=1207 data-nosnippet>1207</a>            <span class="kw">let </span>(lo, hi) = h[h.len().saturating_sub(<span class="number">2 </span>* k)..].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c.<span class="number">1</span>), h.max(c.<span class="number">1</span>)));
+<a href=#1208 id=1208 data-nosnippet>1208</a>            w.push(Warning::OscillatingDrag { cd_range: (hi - lo) * (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>) });
+<a href=#1209 id=1209 data-nosnippet>1209</a>        }
+<a href=#1210 id=1210 data-nosnippet>1210</a>        w
+<a href=#1211 id=1211 data-nosnippet>1211</a>    }
+<a href=#1212 id=1212 data-nosnippet>1212</a>
+<a href=#1213 id=1213 data-nosnippet>1213</a>    <span class="doccomment">/// A convex corner sharper than 2 degrees at the nose end or between two aft segments.
+<a href=#1214 id=1214 data-nosnippet>1214</a>    </span><span class="kw">fn </span>has_sharp_corner(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#1215 id=1215 data-nosnippet>1215</a>        <span class="kw">let </span>limit = <span class="number">2f64</span>.to_radians();
+<a href=#1216 id=1216 data-nosnippet>1216</a>        <span class="kw">let </span>segs = <span class="kw-2">&amp;</span><span class="self">self</span>.body.segments;
+<a href=#1217 id=1217 data-nosnippet>1217</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(first) = segs.first() <span class="kw">else </span>{ <span class="kw">return </span><span class="bool-val">false </span>};
+<a href=#1218 id=1218 data-nosnippet>1218</a>        <span class="kw">let </span>before = <span class="self">self</span>.body.slope(<span class="self">self</span>.body.body.nose_length() * (<span class="number">1.0 </span>- <span class="number">1e-9</span>));
+<a href=#1219 id=1219 data-nosnippet>1219</a>        before.atan() - first.slope.atan() &gt; limit || segs.windows(<span class="number">2</span>).any(|w| w[<span class="number">0</span>].slope.atan() - w[<span class="number">1</span>].slope.atan() &gt; limit)
+<a href=#1220 id=1220 data-nosnippet>1220</a>    }
+<a href=#1221 id=1221 data-nosnippet>1221</a>
+<a href=#1222 id=1222 data-nosnippet>1222</a>    <span class="doccomment">/// Sweeps `cases` (ascending Mach) on `backend`; returns the backend used and, under `Auto`, why the GPU was not.
+<a href=#1223 id=1223 data-nosnippet>1223</a>    </span><span class="kw">fn </span>sweep_on(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case], backend: Backend) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
+<a href=#1224 id=1224 data-nosnippet>1224</a>        <span class="kw">match </span>backend {
+<a href=#1225 id=1225 data-nosnippet>1225</a>            Backend::Cpu =&gt; <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>)),
+<a href=#1226 id=1226 data-nosnippet>1226</a>            Backend::Gpu =&gt; <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_gpu_required(cases))<span class="question-mark">?</span>, BackendUsed::Gpu, <span class="prelude-val">None</span>)),
+<a href=#1227 id=1227 data-nosnippet>1227</a>            Backend::Auto =&gt; <span class="self">self</span>.sweep_auto(cases),
+<a href=#1228 id=1228 data-nosnippet>1228</a>        }
+<a href=#1229 id=1229 data-nosnippet>1229</a>    }
+<a href=#1230 id=1230 data-nosnippet>1230</a>
+<a href=#1231 id=1231 data-nosnippet>1231</a>    <span class="doccomment">/// The sweep logic shared by the backends: first point cold; later points warm (when enabled) against the residual peak
+<a href=#1232 id=1232 data-nosnippet>1232</a>    /// of the most recent cold start; a warm point that ends `Failed` or `Stalled` is re-run cold on a fresh solver, and a point
+<a href=#1233 id=1233 data-nosnippet>1233</a>    /// after a `Failed` point starts cold on a fresh solver.
+<a href=#1234 id=1234 data-nosnippet>1234</a>    </span><span class="kw">fn </span>sweep&lt;R: Runner&lt;Error = Error&gt;&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
+<a href=#1235 id=1235 data-nosnippet>1235</a>        <span class="kw">let </span>quality_of = |case: <span class="kw-2">&amp;</span>Case, d: <span class="kw-2">&amp;</span>PointResult| quality(d, <span class="kw-2">&amp;</span><span class="self">self</span>.drag(case.mach, d));
+<a href=#1236 id=1236 data-nosnippet>1236</a>        <span class="kw">let </span><span class="kw-2">mut </span>out: Vec&lt;PointResult&gt; = Vec::with_capacity(cases.len());
+<a href=#1237 id=1237 data-nosnippet>1237</a>        <span class="kw">let </span><span class="kw-2">mut </span>state: <span class="prelude-ty">Option</span>&lt;R::State&gt; = <span class="prelude-val">None</span>;
+<a href=#1238 id=1238 data-nosnippet>1238</a>        <span class="kw">let </span><span class="kw-2">mut </span>r_ref = <span class="number">0.0</span>;
+<a href=#1239 id=1239 data-nosnippet>1239</a>        <span class="kw">let </span><span class="kw-2">mut </span>previous_failed = <span class="bool-val">false</span>;
+<a href=#1240 id=1240 data-nosnippet>1240</a>        <span class="kw">for </span>case <span class="kw">in </span>cases {
+<a href=#1241 id=1241 data-nosnippet>1241</a>            <span class="kw">let </span>warm = <span class="kw">match </span>(<span class="kw-2">&amp;mut </span>state, previous_failed) {
+<a href=#1242 id=1242 data-nosnippet>1242</a>                (<span class="prelude-val">Some</span>(s), <span class="bool-val">false</span>) =&gt; {
+<a href=#1243 id=1243 data-nosnippet>1243</a>                    <span class="kw">let </span>r = runner.warm(s, case, r_ref)<span class="question-mark">?</span>;
+<a href=#1244 id=1244 data-nosnippet>1244</a>                    <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
+<a href=#1245 id=1245 data-nosnippet>1245</a>                        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
+<a href=#1246 id=1246 data-nosnippet>1246</a>                    }
+<a href=#1247 id=1247 data-nosnippet>1247</a>                    <span class="macro">matches!</span>(quality_of(case, <span class="kw-2">&amp;</span>r), Quality::Converged | Quality::Stationary).then_some(r)
+<a href=#1248 id=1248 data-nosnippet>1248</a>                }
+<a href=#1249 id=1249 data-nosnippet>1249</a>                <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#1250 id=1250 data-nosnippet>1250</a>            };
+<a href=#1251 id=1251 data-nosnippet>1251</a>            <span class="kw">let </span>result = <span class="kw">match </span>warm {
+<a href=#1252 id=1252 data-nosnippet>1252</a>                <span class="prelude-val">Some</span>(r) =&gt; r,
+<a href=#1253 id=1253 data-nosnippet>1253</a>                <span class="prelude-val">None </span>=&gt; {
+<a href=#1254 id=1254 data-nosnippet>1254</a>                    <span class="kw">let </span>(r, s) = runner.cold(case)<span class="question-mark">?</span>;
+<a href=#1255 id=1255 data-nosnippet>1255</a>                    r_ref = r.residual_peak;
+<a href=#1256 id=1256 data-nosnippet>1256</a>                    state = <span class="self">self</span>.warm_start.then_some(s);
+<a href=#1257 id=1257 data-nosnippet>1257</a>                    r
+<a href=#1258 id=1258 data-nosnippet>1258</a>                }
+<a href=#1259 id=1259 data-nosnippet>1259</a>            };
+<a href=#1260 id=1260 data-nosnippet>1260</a>            <span class="kw">if </span>result.stop_reason == StopReason::Cancelled {
+<a href=#1261 id=1261 data-nosnippet>1261</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
+<a href=#1262 id=1262 data-nosnippet>1262</a>            }
+<a href=#1263 id=1263 data-nosnippet>1263</a>            previous_failed = quality_of(case, <span class="kw-2">&amp;</span>result) == Quality::Failed;
+<a href=#1264 id=1264 data-nosnippet>1264</a>            out.push(result);
+<a href=#1265 id=1265 data-nosnippet>1265</a>        }
+<a href=#1266 id=1266 data-nosnippet>1266</a>        <span class="prelude-val">Ok</span>(out)
+<a href=#1267 id=1267 data-nosnippet>1267</a>    }
+<a href=#1268 id=1268 data-nosnippet>1268</a>
+<a href=#1269 id=1269 data-nosnippet>1269</a>    <span class="kw">fn </span>sweep_cpu(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
+<a href=#1270 id=1270 data-nosnippet>1270</a>        <span class="self">self</span>.sweep(<span class="kw-2">&amp;</span>CpuBackend, cases)
 <a href=#1271 id=1271 data-nosnippet>1271</a>    }
 <a href=#1272 id=1272 data-nosnippet>1272</a>
-<a href=#1273 id=1273 data-nosnippet>1273</a>    <span class="kw">fn </span>sweep_cpu(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
-<a href=#1274 id=1274 data-nosnippet>1274</a>        <span class="self">self</span>.sweep(<span class="kw-2">&amp;</span>CpuBackend, cases)
-<a href=#1275 id=1275 data-nosnippet>1275</a>    }
-<a href=#1276 id=1276 data-nosnippet>1276</a>
-<a href=#1277 id=1277 data-nosnippet>1277</a>    <span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1278 id=1278 data-nosnippet>1278</a>    </span><span class="kw">fn </span>sweep_gpu_required(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
-<a href=#1279 id=1279 data-nosnippet>1279</a>        <span class="self">self</span>.sweep(<span class="kw-2">&amp;</span>GpuBackend, cases)
-<a href=#1280 id=1280 data-nosnippet>1280</a>    }
-<a href=#1281 id=1281 data-nosnippet>1281</a>
-<a href=#1282 id=1282 data-nosnippet>1282</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
-<a href=#1283 id=1283 data-nosnippet>1283</a>    </span><span class="kw">fn </span>sweep_gpu_required(<span class="kw-2">&amp;</span><span class="self">self</span>, _cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
-<a href=#1284 id=1284 data-nosnippet>1284</a>        <span class="prelude-val">Err</span>(Error::Unsupported(<span class="string">"the `gpu` feature is not enabled"</span>.into()))
-<a href=#1285 id=1285 data-nosnippet>1285</a>    }
-<a href=#1286 id=1286 data-nosnippet>1286</a>
-<a href=#1287 id=1287 data-nosnippet>1287</a>    <span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1288 id=1288 data-nosnippet>1288</a>    </span><span class="kw">fn </span>sweep_auto(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
-<a href=#1289 id=1289 data-nosnippet>1289</a>        <span class="kw">let </span>why = <span class="kw">match </span>guard(|| <span class="self">self</span>.sweep_gpu_required(cases)) {
-<a href=#1290 id=1290 data-nosnippet>1290</a>            <span class="prelude-val">Ok</span>(results) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>((results, BackendUsed::Gpu, <span class="prelude-val">None</span>)),
-<a href=#1291 id=1291 data-nosnippet>1291</a>            <span class="prelude-val">Err</span>(Error::Internal(m)) =&gt; m.replacen(<span class="string">"solver panicked"</span>, <span class="string">"GPU solver panicked"</span>, <span class="number">1</span>),
-<a href=#1292 id=1292 data-nosnippet>1292</a>            <span class="prelude-val">Err</span>(Error::Cancelled) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled),
-<a href=#1293 id=1293 data-nosnippet>1293</a>            <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"GPU unavailable: {e}"</span>),
-<a href=#1294 id=1294 data-nosnippet>1294</a>        };
-<a href=#1295 id=1295 data-nosnippet>1295</a>        <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">Some</span>(why)))
-<a href=#1296 id=1296 data-nosnippet>1296</a>    }
-<a href=#1297 id=1297 data-nosnippet>1297</a>
-<a href=#1298 id=1298 data-nosnippet>1298</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
-<a href=#1299 id=1299 data-nosnippet>1299</a>    </span><span class="kw">fn </span>sweep_auto(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
-<a href=#1300 id=1300 data-nosnippet>1300</a>        <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>))
-<a href=#1301 id=1301 data-nosnippet>1301</a>    }
-<a href=#1302 id=1302 data-nosnippet>1302</a>}
-<a href=#1303 id=1303 data-nosnippet>1303</a>
-<a href=#1304 id=1304 data-nosnippet>1304</a><span class="doccomment">/// Quality of a 3D result: `Failed` on a non-finite state or force, else by stop reason like the drag solver.
-<a href=#1305 id=1305 data-nosnippet>1305</a></span><span class="kw">fn </span>lift_quality(d: <span class="kw-2">&amp;</span>PointResult3) -&gt; Quality {
-<a href=#1306 id=1306 data-nosnippet>1306</a>    <span class="kw">if </span><span class="macro">matches!</span>(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled) || !d.cn.is_finite() || !d.ca.is_finite() {
-<a href=#1307 id=1307 data-nosnippet>1307</a>        <span class="kw">return </span>Quality::Failed;
-<a href=#1308 id=1308 data-nosnippet>1308</a>    }
-<a href=#1309 id=1309 data-nosnippet>1309</a>    <span class="kw">match </span>d.stop_reason {
-<a href=#1310 id=1310 data-nosnippet>1310</a>        StopReason::ResidualDrop =&gt; Quality::Converged,
-<a href=#1311 id=1311 data-nosnippet>1311</a>        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau =&gt; {
-<a href=#1312 id=1312 data-nosnippet>1312</a>            Quality::Stationary
-<a href=#1313 id=1313 data-nosnippet>1313</a>        }
-<a href=#1314 id=1314 data-nosnippet>1314</a>        StopReason::MaxIterations =&gt; Quality::Stalled,
-<a href=#1315 id=1315 data-nosnippet>1315</a>        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled =&gt; Quality::Failed,
-<a href=#1316 id=1316 data-nosnippet>1316</a>    }
-<a href=#1317 id=1317 data-nosnippet>1317</a>}
-<a href=#1318 id=1318 data-nosnippet>1318</a>
-<a href=#1319 id=1319 data-nosnippet>1319</a><span class="doccomment">/// The conditions at an angle of attack: the 3D Euler solver (see [`Analysis::run`]). Everything here is replaced with the route.
-<a href=#1320 id=1320 data-nosnippet>1320</a></span><span class="kw">impl </span>Analysis {
-<a href=#1321 id=1321 data-nosnippet>1321</a>    <span class="doccomment">/// The input checks of the 3D path for `conditions`, all at an angle of attack.
-<a href=#1322 id=1322 data-nosnippet>1322</a>    </span><span class="kw">fn </span>check_lift(<span class="kw-2">&amp;</span><span class="self">self</span>, conditions: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;(), Error&gt; {
-<a href=#1323 id=1323 data-nosnippet>1323</a>        <span class="kw">if </span>!<span class="self">self</span>.dimensional {
-<a href=#1324 id=1324 data-nosnippet>1324</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="string">"a condition with an angle of attack needs a dimensional BodySpec (Analysis::new)"</span>.into()));
-<a href=#1325 id=1325 data-nosnippet>1325</a>        }
-<a href=#1326 id=1326 data-nosnippet>1326</a>        <span class="kw">for </span>c <span class="kw">in </span>conditions {
-<a href=#1327 id=1327 data-nosnippet>1327</a>            <span class="kw">if </span>!(c.mach.is_finite() &amp;&amp; (LIFT_MACH_RANGE.<span class="number">0</span>..=LIFT_MACH_RANGE.<span class="number">1</span>).contains(<span class="kw-2">&amp;</span>c.mach)) {
-<a href=#1328 id=1328 data-nosnippet>1328</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(
-<a href=#1329 id=1329 data-nosnippet>1329</a>                    <span class="string">"Mach number {} is outside [{}, {}] for a condition with an angle of attack"</span>,
-<a href=#1330 id=1330 data-nosnippet>1330</a>                    c.mach, LIFT_MACH_RANGE.<span class="number">0</span>, LIFT_MACH_RANGE.<span class="number">1
-<a href=#1331 id=1331 data-nosnippet>1331</a>                </span>)));
-<a href=#1332 id=1332 data-nosnippet>1332</a>            }
-<a href=#1333 id=1333 data-nosnippet>1333</a>            <span class="kw">if </span>!(c.alpha_deg &gt; <span class="number">0.0 </span>&amp;&amp; c.alpha_deg &lt;= LIFT_ALPHA_MAX_DEG) {
-<a href=#1334 id=1334 data-nosnippet>1334</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(<span class="string">"incidence {} deg is outside (0, {LIFT_ALPHA_MAX_DEG}]"</span>, c.alpha_deg)));
-<a href=#1335 id=1335 data-nosnippet>1335</a>            }
-<a href=#1336 id=1336 data-nosnippet>1336</a>        }
-<a href=#1337 id=1337 data-nosnippet>1337</a>        <span class="kw">if </span>!(<span class="self">self</span>.d_ref.is_finite() &amp;&amp; <span class="self">self</span>.d_ref &gt; <span class="number">0.0</span>) {
-<a href=#1338 id=1338 data-nosnippet>1338</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(<span class="string">"reference diameter {} must be finite and &gt; 0"</span>, <span class="self">self</span>.d_ref)));
-<a href=#1339 id=1339 data-nosnippet>1339</a>        }
-<a href=#1340 id=1340 data-nosnippet>1340</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(f) = <span class="kw-2">&amp;</span><span class="self">self</span>.fins {
-<a href=#1341 id=1341 data-nosnippet>1341</a>            f.validate()<span class="question-mark">?</span>;
-<a href=#1342 id=1342 data-nosnippet>1342</a>        }
-<a href=#1343 id=1343 data-nosnippet>1343</a>        <span class="prelude-val">Ok</span>(())
-<a href=#1344 id=1344 data-nosnippet>1344</a>    }
-<a href=#1345 id=1345 data-nosnippet>1345</a>
-<a href=#1346 id=1346 data-nosnippet>1346</a>    <span class="doccomment">/// Solves `conditions` (all at an angle of attack, checked by [`Analysis::check_lift`]) on the 3D solver: the points in the order
-<a href=#1347 id=1347 data-nosnippet>1347</a>    /// of `conditions`, the backend that ran them and, under [`Backend::Auto`], why the GPU was not used.
-<a href=#1348 id=1348 data-nosnippet>1348</a>    </span><span class="kw">fn </span>run_lift_points(<span class="kw-2">&amp;</span><span class="self">self</span>, conditions: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PolarPoint&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
-<a href=#1349 id=1349 data-nosnippet>1349</a>        <span class="comment">// solved in ascending Mach number, then angle (stable); results go back to the order asked for
-<a href=#1350 id=1350 data-nosnippet>1350</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>order: Vec&lt;usize&gt; = (<span class="number">0</span>..conditions.len()).collect();
-<a href=#1351 id=1351 data-nosnippet>1351</a>        order.sort_by(|<span class="kw-2">&amp;</span>a, <span class="kw-2">&amp;</span>b| conditions[a].mach.total_cmp(<span class="kw-2">&amp;</span>conditions[b].mach).then(conditions[a].alpha_deg.total_cmp(<span class="kw-2">&amp;</span>conditions[b].alpha_deg)));
-<a href=#1352 id=1352 data-nosnippet>1352</a>        <span class="kw">let </span>sorted: Vec&lt;Condition&gt; = order.iter().map(|<span class="kw-2">&amp;</span>k| conditions[k]).collect();
-<a href=#1353 id=1353 data-nosnippet>1353</a>        <span class="kw">let </span>(solved, backend, fallback) = <span class="kw">match </span><span class="self">self</span>.backend {
-<a href=#1354 id=1354 data-nosnippet>1354</a>            Backend::Cpu =&gt; (guard(|| <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>CpuLift, <span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>),
-<a href=#1355 id=1355 data-nosnippet>1355</a>            Backend::Gpu =&gt; (guard(|| <span class="self">self</span>.lift_gpu(<span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Gpu, <span class="prelude-val">None</span>),
-<a href=#1356 id=1356 data-nosnippet>1356</a>            Backend::Auto =&gt; <span class="kw">match </span>guard(|| <span class="self">self</span>.lift_gpu(<span class="kw-2">&amp;</span>sorted)) {
-<a href=#1357 id=1357 data-nosnippet>1357</a>                <span class="prelude-val">Ok</span>(p) =&gt; (p, BackendUsed::Gpu, <span class="prelude-val">None</span>),
-<a href=#1358 id=1358 data-nosnippet>1358</a>                <span class="prelude-val">Err</span>(Error::Cancelled) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled),
-<a href=#1359 id=1359 data-nosnippet>1359</a>                <span class="prelude-val">Err</span>(e) =&gt; {
-<a href=#1360 id=1360 data-nosnippet>1360</a>                    <span class="kw">let </span>why = <span class="kw">match </span>e {
-<a href=#1361 id=1361 data-nosnippet>1361</a>                        Error::Internal(m) =&gt; m.replacen(<span class="string">"solver panicked"</span>, <span class="string">"GPU solver panicked"</span>, <span class="number">1</span>),
-<a href=#1362 id=1362 data-nosnippet>1362</a>                        e =&gt; <span class="macro">format!</span>(<span class="string">"GPU unavailable: {e}"</span>),
-<a href=#1363 id=1363 data-nosnippet>1363</a>                    };
-<a href=#1364 id=1364 data-nosnippet>1364</a>                    (guard(|| <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>CpuLift, <span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">Some</span>(why))
-<a href=#1365 id=1365 data-nosnippet>1365</a>                }
-<a href=#1366 id=1366 data-nosnippet>1366</a>            },
-<a href=#1367 id=1367 data-nosnippet>1367</a>        };
-<a href=#1368 id=1368 data-nosnippet>1368</a>        <span class="kw">let </span><span class="kw-2">mut </span>slots: Vec&lt;<span class="prelude-ty">Option</span>&lt;PolarPoint&gt;&gt; = (<span class="number">0</span>..conditions.len()).map(|<span class="kw">_</span>| <span class="prelude-val">None</span>).collect();
-<a href=#1369 id=1369 data-nosnippet>1369</a>        <span class="kw">for </span>(<span class="kw-2">&amp;</span>k, p) <span class="kw">in </span>order.iter().zip(solved) {
-<a href=#1370 id=1370 data-nosnippet>1370</a>            slots[k] = <span class="prelude-val">Some</span>(p);
-<a href=#1371 id=1371 data-nosnippet>1371</a>        }
-<a href=#1372 id=1372 data-nosnippet>1372</a>        <span class="prelude-val">Ok</span>((slots.into_iter().map(|p| p.expect(<span class="string">"every condition has a result"</span>)).collect(), backend, fallback))
-<a href=#1373 id=1373 data-nosnippet>1373</a>    }
-<a href=#1374 id=1374 data-nosnippet>1374</a>
-<a href=#1375 id=1375 data-nosnippet>1375</a>    <span class="doccomment">/// Fins of the analysis in nose diameters.
-<a href=#1376 id=1376 data-nosnippet>1376</a>    </span><span class="kw">fn </span>fins3(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;Fins3&gt; {
-<a href=#1377 id=1377 data-nosnippet>1377</a>        <span class="self">self</span>.fins.as_ref().map(|f| {
-<a href=#1378 id=1378 data-nosnippet>1378</a>            <span class="kw">let </span>d = <span class="self">self</span>.d_nose;
-<a href=#1379 id=1379 data-nosnippet>1379</a>            Fins3 {
-<a href=#1380 id=1380 data-nosnippet>1380</a>                count: f.count,
-<a href=#1381 id=1381 data-nosnippet>1381</a>                root_chord: f.root_chord / d,
-<a href=#1382 id=1382 data-nosnippet>1382</a>                tip_chord: f.tip_chord / d,
-<a href=#1383 id=1383 data-nosnippet>1383</a>                span: f.span / d,
-<a href=#1384 id=1384 data-nosnippet>1384</a>                sweep: f.sweep / d,
-<a href=#1385 id=1385 data-nosnippet>1385</a>                thickness: f.thickness / d,
-<a href=#1386 id=1386 data-nosnippet>1386</a>                te_to_base: f.root_te_to_base / d,
-<a href=#1387 id=1387 data-nosnippet>1387</a>                profile: f.profile.clone(),
-<a href=#1388 id=1388 data-nosnippet>1388</a>                planform: <span class="prelude-val">None</span>,
-<a href=#1389 id=1389 data-nosnippet>1389</a>            }
-<a href=#1390 id=1390 data-nosnippet>1390</a>        })
-<a href=#1391 id=1391 data-nosnippet>1391</a>    }
-<a href=#1392 id=1392 data-nosnippet>1392</a>
-<a href=#1393 id=1393 data-nosnippet>1393</a>    <span class="doccomment">/// The 3D case of one Mach number and incidence \[rad\], with the numerics overrides applied.
-<a href=#1394 id=1394 data-nosnippet>1394</a>    </span><span class="kw">fn </span>lift_case(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, alpha: f64) -&gt; Case3 {
-<a href=#1395 id=1395 data-nosnippet>1395</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = Case3::new(mach, alpha, <span class="self">self</span>.body.clone(), <span class="self">self</span>.fins3(), <span class="self">self</span>.resolution.level());
-<a href=#1396 id=1396 data-nosnippet>1396</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(n) = <span class="kw-2">&amp;</span><span class="self">self</span>.numerics {
-<a href=#1397 id=1397 data-nosnippet>1397</a>            case.numerics.limiter = n.limiter;
-<a href=#1398 id=1398 data-nosnippet>1398</a>            case.numerics.low_mach = n.low_mach;
-<a href=#1399 id=1399 data-nosnippet>1399</a>            case.numerics.first_order_iters = n.first_order_iters;
-<a href=#1400 id=1400 data-nosnippet>1400</a>            case.numerics.max_iter = n.max_iter;
-<a href=#1401 id=1401 data-nosnippet>1401</a>        }
-<a href=#1402 id=1402 data-nosnippet>1402</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(cap) = <span class="self">self</span>.max_iterations {
-<a href=#1403 id=1403 data-nosnippet>1403</a>            case.numerics.max_iter = case.numerics.max_iter.min(cap);
-<a href=#1404 id=1404 data-nosnippet>1404</a>        }
-<a href=#1405 id=1405 data-nosnippet>1405</a>        case.progress = <span class="self">self</span>.progress.as_ref().map(|p| p.scaled((<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>)));
-<a href=#1406 id=1406 data-nosnippet>1406</a>        case.snapshots = <span class="self">self</span>.field3_sink.clone();
-<a href=#1407 id=1407 data-nosnippet>1407</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(hook) = <span class="self">self</span>.case3_hook {
-<a href=#1408 id=1408 data-nosnippet>1408</a>            hook(<span class="kw-2">&amp;mut </span>case);
-<a href=#1409 id=1409 data-nosnippet>1409</a>        }
-<a href=#1410 id=1410 data-nosnippet>1410</a>        case
-<a href=#1411 id=1411 data-nosnippet>1411</a>    }
-<a href=#1412 id=1412 data-nosnippet>1412</a>
-<a href=#1413 id=1413 data-nosnippet>1413</a>    <span class="doccomment">/// The point of the 3D result `r` of the condition `c`, solved on `case` and left in `state`: coefficients on the reference area,
-<a href=#1414 id=1414 data-nosnippet>1414</a>    /// lengths in metres, the final field when it is kept.
-<a href=#1415 id=1415 data-nosnippet>1415</a>    </span><span class="kw">fn </span>lift_point&lt;R: LiftRunner&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, state: <span class="kw-2">&amp;</span>R::State, case: <span class="kw-2">&amp;</span>Case3, c: Condition, r: <span class="kw-2">&amp;</span>PointResult3) -&gt; <span class="prelude-ty">Result</span>&lt;PolarPoint, Error&gt; {
-<a href=#1416 id=1416 data-nosnippet>1416</a>        <span class="kw">let </span>q = (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>);
-<a href=#1417 id=1417 data-nosnippet>1417</a>        <span class="kw">let </span>(cn, ca, x_cp) = (r.cn * q, r.ca * q, r.x_cp * <span class="self">self</span>.d_nose);
-<a href=#1418 id=1418 data-nosnippet>1418</a>        <span class="kw">let </span>cm = <span class="kw">if </span>x_cp.is_finite() { -cn * x_cp / <span class="self">self</span>.d_ref } <span class="kw">else </span>{ <span class="number">0.0 </span>};
-<a href=#1419 id=1419 data-nosnippet>1419</a>        <span class="kw">let </span>drag = Drag { forebody_pressure: ca, friction: <span class="prelude-val">None</span>, base: f64::NAN, base_modelled: <span class="bool-val">false</span>, fins: <span class="prelude-val">None</span>, total: f64::NAN };
-<a href=#1420 id=1420 data-nosnippet>1420</a>        <span class="kw">let </span>detail = PointDetail {
-<a href=#1421 id=1421 data-nosnippet>1421</a>            iterations: r.iterations,
-<a href=#1422 id=1422 data-nosnippet>1422</a>            residual_drop_orders: r.drop_orders,
-<a href=#1423 id=1423 data-nosnippet>1423</a>            stop_reason: r.stop_reason,
-<a href=#1424 id=1424 data-nosnippet>1424</a>            cd_nose: f64::NAN,
-<a href=#1425 id=1425 data-nosnippet>1425</a>            cd_aft: Vec::new(),
-<a href=#1426 id=1426 data-nosnippet>1426</a>            cd_friction: <span class="number">0.0</span>,
-<a href=#1427 id=1427 data-nosnippet>1427</a>            cd_base_solver: f64::NAN,
-<a href=#1428 id=1428 data-nosnippet>1428</a>            cp_base: f64::NAN,
-<a href=#1429 id=1429 data-nosnippet>1429</a>            wall: Vec::new(),
-<a href=#1430 id=1430 data-nosnippet>1430</a>            y_plus_max: f64::NAN,
-<a href=#1431 id=1431 data-nosnippet>1431</a>            farfield_dp: <span class="number">0.0</span>,
-<a href=#1432 id=1432 data-nosnippet>1432</a>            cfl_limit: <span class="prelude-val">None</span>,
-<a href=#1433 id=1433 data-nosnippet>1433</a>            rollbacks: Vec::new(),
-<a href=#1434 id=1434 data-nosnippet>1434</a>        };
-<a href=#1435 id=1435 data-nosnippet>1435</a>        <span class="kw">let </span>field3 = <span class="kw">if </span><span class="self">self</span>.keep_fields { <span class="prelude-val">Some</span>(runner.field3(state, case, r.iterations, <span class="self">self</span>.field_scale())<span class="question-mark">?</span>) } <span class="kw">else </span>{ <span class="prelude-val">None </span>};
-<a href=#1436 id=1436 data-nosnippet>1436</a>        <span class="prelude-val">Ok</span>(PolarPoint {
-<a href=#1437 id=1437 data-nosnippet>1437</a>            mach: c.mach,
-<a href=#1438 id=1438 data-nosnippet>1438</a>            alpha_deg: c.alpha_deg,
-<a href=#1439 id=1439 data-nosnippet>1439</a>            drag,
-<a href=#1440 id=1440 data-nosnippet>1440</a>            forces: <span class="prelude-val">Some</span>(Forces { cn, cm, x_cp, ca }),
-<a href=#1441 id=1441 data-nosnippet>1441</a>            quality: lift_quality(r),
-<a href=#1442 id=1442 data-nosnippet>1442</a>            warnings: Vec::new(),
-<a href=#1443 id=1443 data-nosnippet>1443</a>            cd_uncertainty: <span class="prelude-val">None</span>,
-<a href=#1444 id=1444 data-nosnippet>1444</a>            cd_band: <span class="prelude-val">None</span>,
-<a href=#1445 id=1445 data-nosnippet>1445</a>            x_cp_band: <span class="prelude-val">None</span>,
-<a href=#1446 id=1446 data-nosnippet>1446</a>            detail,
-<a href=#1447 id=1447 data-nosnippet>1447</a>            field: <span class="prelude-val">None</span>,
-<a href=#1448 id=1448 data-nosnippet>1448</a>            field3,
-<a href=#1449 id=1449 data-nosnippet>1449</a>        })
-<a href=#1450 id=1450 data-nosnippet>1450</a>    }
-<a href=#1451 id=1451 data-nosnippet>1451</a>
-<a href=#1452 id=1452 data-nosnippet>1452</a>    <span class="doccomment">/// The sweep loop shared by the 3D backends over `sorted` (ascending Mach number, then angle): per Mach number a cold first angle,
-<a href=#1453 id=1453 data-nosnippet>1453</a>    /// warm later ones. A warm point that ends `Failed` or `Stalled` is re-run cold; a cold run that diverged is repeated once with
-<a href=#1454 id=1454 data-nosnippet>1454</a>    /// the implicit CFL limit halved.
-<a href=#1455 id=1455 data-nosnippet>1455</a>    </span><span class="kw">fn </span>lift_loop&lt;R: LiftRunner&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
-<a href=#1456 id=1456 data-nosnippet>1456</a>        <span class="kw">let </span><span class="kw-2">mut </span>points = Vec::with_capacity(sorted.len());
-<a href=#1457 id=1457 data-nosnippet>1457</a>        <span class="kw">let </span><span class="kw-2">mut </span>state: <span class="prelude-ty">Option</span>&lt;R::State&gt; = <span class="prelude-val">None</span>;
-<a href=#1458 id=1458 data-nosnippet>1458</a>        <span class="kw">let </span><span class="kw-2">mut </span>state_mach = f64::NAN;
-<a href=#1459 id=1459 data-nosnippet>1459</a>        <span class="kw">for </span><span class="kw-2">&amp;</span>c <span class="kw">in </span>sorted {
-<a href=#1460 id=1460 data-nosnippet>1460</a>            <span class="kw">if </span>c.mach != state_mach {
-<a href=#1461 id=1461 data-nosnippet>1461</a>                state = <span class="prelude-val">None</span>;
-<a href=#1462 id=1462 data-nosnippet>1462</a>                state_mach = c.mach;
-<a href=#1463 id=1463 data-nosnippet>1463</a>            }
-<a href=#1464 id=1464 data-nosnippet>1464</a>            <span class="kw">let </span>case = <span class="self">self</span>.lift_case(c.mach, c.alpha_deg.to_radians());
-<a href=#1465 id=1465 data-nosnippet>1465</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(s) = <span class="kw-2">&amp;mut </span>state {
-<a href=#1466 id=1466 data-nosnippet>1466</a>                <span class="kw">let </span>r = runner.warm(s, <span class="kw-2">&amp;</span>case)<span class="question-mark">?</span>;
-<a href=#1467 id=1467 data-nosnippet>1467</a>                <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
-<a href=#1468 id=1468 data-nosnippet>1468</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
+<a href=#1273 id=1273 data-nosnippet>1273</a>    <span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1274 id=1274 data-nosnippet>1274</a>    </span><span class="kw">fn </span>sweep_gpu_required(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
+<a href=#1275 id=1275 data-nosnippet>1275</a>        <span class="self">self</span>.sweep(<span class="kw-2">&amp;</span>GpuBackend, cases)
+<a href=#1276 id=1276 data-nosnippet>1276</a>    }
+<a href=#1277 id=1277 data-nosnippet>1277</a>
+<a href=#1278 id=1278 data-nosnippet>1278</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
+<a href=#1279 id=1279 data-nosnippet>1279</a>    </span><span class="kw">fn </span>sweep_gpu_required(<span class="kw-2">&amp;</span><span class="self">self</span>, _cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PointResult&gt;, Error&gt; {
+<a href=#1280 id=1280 data-nosnippet>1280</a>        <span class="prelude-val">Err</span>(Error::Unsupported(<span class="string">"the `gpu` feature is not enabled"</span>.into()))
+<a href=#1281 id=1281 data-nosnippet>1281</a>    }
+<a href=#1282 id=1282 data-nosnippet>1282</a>
+<a href=#1283 id=1283 data-nosnippet>1283</a>    <span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1284 id=1284 data-nosnippet>1284</a>    </span><span class="kw">fn </span>sweep_auto(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
+<a href=#1285 id=1285 data-nosnippet>1285</a>        <span class="kw">let </span>why = <span class="kw">match </span>guard(|| <span class="self">self</span>.sweep_gpu_required(cases)) {
+<a href=#1286 id=1286 data-nosnippet>1286</a>            <span class="prelude-val">Ok</span>(results) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>((results, BackendUsed::Gpu, <span class="prelude-val">None</span>)),
+<a href=#1287 id=1287 data-nosnippet>1287</a>            <span class="prelude-val">Err</span>(Error::Internal(m)) =&gt; m.replacen(<span class="string">"solver panicked"</span>, <span class="string">"GPU solver panicked"</span>, <span class="number">1</span>),
+<a href=#1288 id=1288 data-nosnippet>1288</a>            <span class="prelude-val">Err</span>(Error::Cancelled) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled),
+<a href=#1289 id=1289 data-nosnippet>1289</a>            <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"GPU unavailable: {e}"</span>),
+<a href=#1290 id=1290 data-nosnippet>1290</a>        };
+<a href=#1291 id=1291 data-nosnippet>1291</a>        <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">Some</span>(why)))
+<a href=#1292 id=1292 data-nosnippet>1292</a>    }
+<a href=#1293 id=1293 data-nosnippet>1293</a>
+<a href=#1294 id=1294 data-nosnippet>1294</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
+<a href=#1295 id=1295 data-nosnippet>1295</a>    </span><span class="kw">fn </span>sweep_auto(<span class="kw-2">&amp;</span><span class="self">self</span>, cases: <span class="kw-2">&amp;</span>[Case]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PointResult&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
+<a href=#1296 id=1296 data-nosnippet>1296</a>        <span class="prelude-val">Ok</span>((guard(|| <span class="self">self</span>.sweep_cpu(cases))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>))
+<a href=#1297 id=1297 data-nosnippet>1297</a>    }
+<a href=#1298 id=1298 data-nosnippet>1298</a>}
+<a href=#1299 id=1299 data-nosnippet>1299</a>
+<a href=#1300 id=1300 data-nosnippet>1300</a><span class="doccomment">/// Quality of a 3D result: `Failed` on a non-finite state or force, else by stop reason like the drag solver.
+<a href=#1301 id=1301 data-nosnippet>1301</a></span><span class="kw">fn </span>lift_quality(d: <span class="kw-2">&amp;</span>PointResult3) -&gt; Quality {
+<a href=#1302 id=1302 data-nosnippet>1302</a>    <span class="kw">if </span><span class="macro">matches!</span>(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled) || !d.cn.is_finite() || !d.ca.is_finite() {
+<a href=#1303 id=1303 data-nosnippet>1303</a>        <span class="kw">return </span>Quality::Failed;
+<a href=#1304 id=1304 data-nosnippet>1304</a>    }
+<a href=#1305 id=1305 data-nosnippet>1305</a>    <span class="kw">match </span>d.stop_reason {
+<a href=#1306 id=1306 data-nosnippet>1306</a>        StopReason::ResidualDrop =&gt; Quality::Converged,
+<a href=#1307 id=1307 data-nosnippet>1307</a>        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau =&gt; {
+<a href=#1308 id=1308 data-nosnippet>1308</a>            Quality::Stationary
+<a href=#1309 id=1309 data-nosnippet>1309</a>        }
+<a href=#1310 id=1310 data-nosnippet>1310</a>        StopReason::MaxIterations =&gt; Quality::Stalled,
+<a href=#1311 id=1311 data-nosnippet>1311</a>        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled =&gt; Quality::Failed,
+<a href=#1312 id=1312 data-nosnippet>1312</a>    }
+<a href=#1313 id=1313 data-nosnippet>1313</a>}
+<a href=#1314 id=1314 data-nosnippet>1314</a>
+<a href=#1315 id=1315 data-nosnippet>1315</a><span class="doccomment">/// The conditions at an angle of attack: the 3D Euler solver (see [`Analysis::run`]). Everything here is replaced with the route.
+<a href=#1316 id=1316 data-nosnippet>1316</a></span><span class="kw">impl </span>Analysis {
+<a href=#1317 id=1317 data-nosnippet>1317</a>    <span class="doccomment">/// The input checks of the 3D path for `conditions`, all at an angle of attack.
+<a href=#1318 id=1318 data-nosnippet>1318</a>    </span><span class="kw">fn </span>check_lift(<span class="kw-2">&amp;</span><span class="self">self</span>, conditions: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;(), Error&gt; {
+<a href=#1319 id=1319 data-nosnippet>1319</a>        <span class="kw">if </span>!<span class="self">self</span>.dimensional {
+<a href=#1320 id=1320 data-nosnippet>1320</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="string">"a condition with an angle of attack needs a dimensional BodySpec (Analysis::new)"</span>.into()));
+<a href=#1321 id=1321 data-nosnippet>1321</a>        }
+<a href=#1322 id=1322 data-nosnippet>1322</a>        <span class="kw">for </span>c <span class="kw">in </span>conditions {
+<a href=#1323 id=1323 data-nosnippet>1323</a>            <span class="kw">if </span>!(c.mach.is_finite() &amp;&amp; (LIFT_MACH_RANGE.<span class="number">0</span>..=LIFT_MACH_RANGE.<span class="number">1</span>).contains(<span class="kw-2">&amp;</span>c.mach)) {
+<a href=#1324 id=1324 data-nosnippet>1324</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(
+<a href=#1325 id=1325 data-nosnippet>1325</a>                    <span class="string">"Mach number {} is outside [{}, {}] for a condition with an angle of attack"</span>,
+<a href=#1326 id=1326 data-nosnippet>1326</a>                    c.mach, LIFT_MACH_RANGE.<span class="number">0</span>, LIFT_MACH_RANGE.<span class="number">1
+<a href=#1327 id=1327 data-nosnippet>1327</a>                </span>)));
+<a href=#1328 id=1328 data-nosnippet>1328</a>            }
+<a href=#1329 id=1329 data-nosnippet>1329</a>            <span class="kw">if </span>!(c.alpha_deg &gt; <span class="number">0.0 </span>&amp;&amp; c.alpha_deg &lt;= LIFT_ALPHA_MAX_DEG) {
+<a href=#1330 id=1330 data-nosnippet>1330</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(<span class="string">"incidence {} deg is outside (0, {LIFT_ALPHA_MAX_DEG}]"</span>, c.alpha_deg)));
+<a href=#1331 id=1331 data-nosnippet>1331</a>            }
+<a href=#1332 id=1332 data-nosnippet>1332</a>        }
+<a href=#1333 id=1333 data-nosnippet>1333</a>        <span class="kw">if </span>!(<span class="self">self</span>.d_ref.is_finite() &amp;&amp; <span class="self">self</span>.d_ref &gt; <span class="number">0.0</span>) {
+<a href=#1334 id=1334 data-nosnippet>1334</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="macro">format!</span>(<span class="string">"reference diameter {} must be finite and &gt; 0"</span>, <span class="self">self</span>.d_ref)));
+<a href=#1335 id=1335 data-nosnippet>1335</a>        }
+<a href=#1336 id=1336 data-nosnippet>1336</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(f) = <span class="kw-2">&amp;</span><span class="self">self</span>.fins {
+<a href=#1337 id=1337 data-nosnippet>1337</a>            f.validate()<span class="question-mark">?</span>;
+<a href=#1338 id=1338 data-nosnippet>1338</a>        }
+<a href=#1339 id=1339 data-nosnippet>1339</a>        <span class="prelude-val">Ok</span>(())
+<a href=#1340 id=1340 data-nosnippet>1340</a>    }
+<a href=#1341 id=1341 data-nosnippet>1341</a>
+<a href=#1342 id=1342 data-nosnippet>1342</a>    <span class="doccomment">/// Solves `conditions` (all at an angle of attack, checked by [`Analysis::check_lift`]) on the 3D solver: the points in the order
+<a href=#1343 id=1343 data-nosnippet>1343</a>    /// of `conditions`, the backend that ran them and, under [`Backend::Auto`], why the GPU was not used.
+<a href=#1344 id=1344 data-nosnippet>1344</a>    </span><span class="kw">fn </span>run_lift_points(<span class="kw-2">&amp;</span><span class="self">self</span>, conditions: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;PolarPoint&gt;, BackendUsed, <span class="prelude-ty">Option</span>&lt;String&gt;), Error&gt; {
+<a href=#1345 id=1345 data-nosnippet>1345</a>        <span class="comment">// solved in ascending Mach number, then angle (stable); results go back to the order asked for
+<a href=#1346 id=1346 data-nosnippet>1346</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>order: Vec&lt;usize&gt; = (<span class="number">0</span>..conditions.len()).collect();
+<a href=#1347 id=1347 data-nosnippet>1347</a>        order.sort_by(|<span class="kw-2">&amp;</span>a, <span class="kw-2">&amp;</span>b| conditions[a].mach.total_cmp(<span class="kw-2">&amp;</span>conditions[b].mach).then(conditions[a].alpha_deg.total_cmp(<span class="kw-2">&amp;</span>conditions[b].alpha_deg)));
+<a href=#1348 id=1348 data-nosnippet>1348</a>        <span class="kw">let </span>sorted: Vec&lt;Condition&gt; = order.iter().map(|<span class="kw-2">&amp;</span>k| conditions[k]).collect();
+<a href=#1349 id=1349 data-nosnippet>1349</a>        <span class="kw">let </span>(solved, backend, fallback) = <span class="kw">match </span><span class="self">self</span>.backend {
+<a href=#1350 id=1350 data-nosnippet>1350</a>            Backend::Cpu =&gt; (guard(|| <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>CpuLift, <span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">None</span>),
+<a href=#1351 id=1351 data-nosnippet>1351</a>            Backend::Gpu =&gt; (guard(|| <span class="self">self</span>.lift_gpu(<span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Gpu, <span class="prelude-val">None</span>),
+<a href=#1352 id=1352 data-nosnippet>1352</a>            Backend::Auto =&gt; <span class="kw">match </span>guard(|| <span class="self">self</span>.lift_gpu(<span class="kw-2">&amp;</span>sorted)) {
+<a href=#1353 id=1353 data-nosnippet>1353</a>                <span class="prelude-val">Ok</span>(p) =&gt; (p, BackendUsed::Gpu, <span class="prelude-val">None</span>),
+<a href=#1354 id=1354 data-nosnippet>1354</a>                <span class="prelude-val">Err</span>(Error::Cancelled) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled),
+<a href=#1355 id=1355 data-nosnippet>1355</a>                <span class="prelude-val">Err</span>(e) =&gt; {
+<a href=#1356 id=1356 data-nosnippet>1356</a>                    <span class="kw">let </span>why = <span class="kw">match </span>e {
+<a href=#1357 id=1357 data-nosnippet>1357</a>                        Error::Internal(m) =&gt; m.replacen(<span class="string">"solver panicked"</span>, <span class="string">"GPU solver panicked"</span>, <span class="number">1</span>),
+<a href=#1358 id=1358 data-nosnippet>1358</a>                        e =&gt; <span class="macro">format!</span>(<span class="string">"GPU unavailable: {e}"</span>),
+<a href=#1359 id=1359 data-nosnippet>1359</a>                    };
+<a href=#1360 id=1360 data-nosnippet>1360</a>                    (guard(|| <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>CpuLift, <span class="kw-2">&amp;</span>sorted))<span class="question-mark">?</span>, BackendUsed::Cpu, <span class="prelude-val">Some</span>(why))
+<a href=#1361 id=1361 data-nosnippet>1361</a>                }
+<a href=#1362 id=1362 data-nosnippet>1362</a>            },
+<a href=#1363 id=1363 data-nosnippet>1363</a>        };
+<a href=#1364 id=1364 data-nosnippet>1364</a>        <span class="kw">let </span><span class="kw-2">mut </span>slots: Vec&lt;<span class="prelude-ty">Option</span>&lt;PolarPoint&gt;&gt; = (<span class="number">0</span>..conditions.len()).map(|<span class="kw">_</span>| <span class="prelude-val">None</span>).collect();
+<a href=#1365 id=1365 data-nosnippet>1365</a>        <span class="kw">for </span>(<span class="kw-2">&amp;</span>k, p) <span class="kw">in </span>order.iter().zip(solved) {
+<a href=#1366 id=1366 data-nosnippet>1366</a>            slots[k] = <span class="prelude-val">Some</span>(p);
+<a href=#1367 id=1367 data-nosnippet>1367</a>        }
+<a href=#1368 id=1368 data-nosnippet>1368</a>        <span class="prelude-val">Ok</span>((slots.into_iter().map(|p| p.expect(<span class="string">"every condition has a result"</span>)).collect(), backend, fallback))
+<a href=#1369 id=1369 data-nosnippet>1369</a>    }
+<a href=#1370 id=1370 data-nosnippet>1370</a>
+<a href=#1371 id=1371 data-nosnippet>1371</a>    <span class="doccomment">/// Fins of the analysis in nose diameters.
+<a href=#1372 id=1372 data-nosnippet>1372</a>    </span><span class="kw">fn </span>fins3(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;Fins3&gt; {
+<a href=#1373 id=1373 data-nosnippet>1373</a>        <span class="self">self</span>.fins.as_ref().map(|f| {
+<a href=#1374 id=1374 data-nosnippet>1374</a>            <span class="kw">let </span>d = <span class="self">self</span>.d_nose;
+<a href=#1375 id=1375 data-nosnippet>1375</a>            Fins3 {
+<a href=#1376 id=1376 data-nosnippet>1376</a>                count: f.count,
+<a href=#1377 id=1377 data-nosnippet>1377</a>                root_chord: f.root_chord / d,
+<a href=#1378 id=1378 data-nosnippet>1378</a>                tip_chord: f.tip_chord / d,
+<a href=#1379 id=1379 data-nosnippet>1379</a>                span: f.span / d,
+<a href=#1380 id=1380 data-nosnippet>1380</a>                sweep: f.sweep / d,
+<a href=#1381 id=1381 data-nosnippet>1381</a>                thickness: f.thickness / d,
+<a href=#1382 id=1382 data-nosnippet>1382</a>                te_to_base: f.root_te_to_base / d,
+<a href=#1383 id=1383 data-nosnippet>1383</a>                profile: f.profile.clone(),
+<a href=#1384 id=1384 data-nosnippet>1384</a>                planform: <span class="prelude-val">None</span>,
+<a href=#1385 id=1385 data-nosnippet>1385</a>            }
+<a href=#1386 id=1386 data-nosnippet>1386</a>        })
+<a href=#1387 id=1387 data-nosnippet>1387</a>    }
+<a href=#1388 id=1388 data-nosnippet>1388</a>
+<a href=#1389 id=1389 data-nosnippet>1389</a>    <span class="doccomment">/// The 3D case of one Mach number and incidence \[rad\], with the numerics overrides applied.
+<a href=#1390 id=1390 data-nosnippet>1390</a>    </span><span class="kw">fn </span>lift_case(<span class="kw-2">&amp;</span><span class="self">self</span>, mach: f64, alpha: f64) -&gt; Case3 {
+<a href=#1391 id=1391 data-nosnippet>1391</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = Case3::new(mach, alpha, <span class="self">self</span>.body.clone(), <span class="self">self</span>.fins3(), <span class="self">self</span>.resolution.level());
+<a href=#1392 id=1392 data-nosnippet>1392</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(n) = <span class="kw-2">&amp;</span><span class="self">self</span>.numerics {
+<a href=#1393 id=1393 data-nosnippet>1393</a>            case.numerics.limiter = n.limiter;
+<a href=#1394 id=1394 data-nosnippet>1394</a>            case.numerics.low_mach = n.low_mach;
+<a href=#1395 id=1395 data-nosnippet>1395</a>            case.numerics.first_order_iters = n.first_order_iters;
+<a href=#1396 id=1396 data-nosnippet>1396</a>            case.numerics.max_iter = n.max_iter;
+<a href=#1397 id=1397 data-nosnippet>1397</a>        }
+<a href=#1398 id=1398 data-nosnippet>1398</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(cap) = <span class="self">self</span>.max_iterations {
+<a href=#1399 id=1399 data-nosnippet>1399</a>            case.numerics.max_iter = case.numerics.max_iter.min(cap);
+<a href=#1400 id=1400 data-nosnippet>1400</a>        }
+<a href=#1401 id=1401 data-nosnippet>1401</a>        case.progress = <span class="self">self</span>.progress.as_ref().map(|p| p.scaled((<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>)));
+<a href=#1402 id=1402 data-nosnippet>1402</a>        case.snapshots = <span class="self">self</span>.field3_sink.clone();
+<a href=#1403 id=1403 data-nosnippet>1403</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(hook) = <span class="self">self</span>.case3_hook {
+<a href=#1404 id=1404 data-nosnippet>1404</a>            hook(<span class="kw-2">&amp;mut </span>case);
+<a href=#1405 id=1405 data-nosnippet>1405</a>        }
+<a href=#1406 id=1406 data-nosnippet>1406</a>        case
+<a href=#1407 id=1407 data-nosnippet>1407</a>    }
+<a href=#1408 id=1408 data-nosnippet>1408</a>
+<a href=#1409 id=1409 data-nosnippet>1409</a>    <span class="doccomment">/// The point of the 3D result `r` of the condition `c`, solved on `case` and left in `state`: coefficients on the reference area,
+<a href=#1410 id=1410 data-nosnippet>1410</a>    /// lengths in metres, the final field when it is kept.
+<a href=#1411 id=1411 data-nosnippet>1411</a>    </span><span class="kw">fn </span>lift_point&lt;R: LiftRunner&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, state: <span class="kw-2">&amp;</span>R::State, case: <span class="kw-2">&amp;</span>Case3, c: Condition, r: <span class="kw-2">&amp;</span>PointResult3) -&gt; <span class="prelude-ty">Result</span>&lt;PolarPoint, Error&gt; {
+<a href=#1412 id=1412 data-nosnippet>1412</a>        <span class="kw">let </span>q = (<span class="self">self</span>.d_nose / <span class="self">self</span>.d_ref).powi(<span class="number">2</span>);
+<a href=#1413 id=1413 data-nosnippet>1413</a>        <span class="kw">let </span>(cn, ca, x_cp) = (r.cn * q, r.ca * q, r.x_cp * <span class="self">self</span>.d_nose);
+<a href=#1414 id=1414 data-nosnippet>1414</a>        <span class="kw">let </span>cm = <span class="kw">if </span>x_cp.is_finite() { -cn * x_cp / <span class="self">self</span>.d_ref } <span class="kw">else </span>{ <span class="number">0.0 </span>};
+<a href=#1415 id=1415 data-nosnippet>1415</a>        <span class="kw">let </span>drag = Drag { forebody_pressure: ca, friction: <span class="prelude-val">None</span>, base: f64::NAN, base_modelled: <span class="bool-val">false</span>, fins: <span class="prelude-val">None</span>, total: f64::NAN };
+<a href=#1416 id=1416 data-nosnippet>1416</a>        <span class="kw">let </span>detail = PointDetail {
+<a href=#1417 id=1417 data-nosnippet>1417</a>            iterations: r.iterations,
+<a href=#1418 id=1418 data-nosnippet>1418</a>            residual_drop_orders: r.drop_orders,
+<a href=#1419 id=1419 data-nosnippet>1419</a>            stop_reason: r.stop_reason,
+<a href=#1420 id=1420 data-nosnippet>1420</a>            cd_nose: f64::NAN,
+<a href=#1421 id=1421 data-nosnippet>1421</a>            cd_aft: Vec::new(),
+<a href=#1422 id=1422 data-nosnippet>1422</a>            cd_friction: <span class="number">0.0</span>,
+<a href=#1423 id=1423 data-nosnippet>1423</a>            cd_base_solver: f64::NAN,
+<a href=#1424 id=1424 data-nosnippet>1424</a>            cp_base: f64::NAN,
+<a href=#1425 id=1425 data-nosnippet>1425</a>            wall: Vec::new(),
+<a href=#1426 id=1426 data-nosnippet>1426</a>            y_plus_max: f64::NAN,
+<a href=#1427 id=1427 data-nosnippet>1427</a>            farfield_dp: <span class="number">0.0</span>,
+<a href=#1428 id=1428 data-nosnippet>1428</a>            cfl_limit: <span class="prelude-val">None</span>,
+<a href=#1429 id=1429 data-nosnippet>1429</a>            rollbacks: Vec::new(),
+<a href=#1430 id=1430 data-nosnippet>1430</a>        };
+<a href=#1431 id=1431 data-nosnippet>1431</a>        <span class="kw">let </span>field3 = <span class="kw">if </span><span class="self">self</span>.keep_fields { <span class="prelude-val">Some</span>(runner.field3(state, case, r.iterations, <span class="self">self</span>.field_scale())<span class="question-mark">?</span>) } <span class="kw">else </span>{ <span class="prelude-val">None </span>};
+<a href=#1432 id=1432 data-nosnippet>1432</a>        <span class="prelude-val">Ok</span>(PolarPoint {
+<a href=#1433 id=1433 data-nosnippet>1433</a>            mach: c.mach,
+<a href=#1434 id=1434 data-nosnippet>1434</a>            alpha_deg: c.alpha_deg,
+<a href=#1435 id=1435 data-nosnippet>1435</a>            drag,
+<a href=#1436 id=1436 data-nosnippet>1436</a>            forces: <span class="prelude-val">Some</span>(Forces { cn, cm, x_cp, ca }),
+<a href=#1437 id=1437 data-nosnippet>1437</a>            quality: lift_quality(r),
+<a href=#1438 id=1438 data-nosnippet>1438</a>            warnings: Vec::new(),
+<a href=#1439 id=1439 data-nosnippet>1439</a>            cd_uncertainty: <span class="prelude-val">None</span>,
+<a href=#1440 id=1440 data-nosnippet>1440</a>            cd_band: <span class="prelude-val">None</span>,
+<a href=#1441 id=1441 data-nosnippet>1441</a>            x_cp_band: <span class="prelude-val">None</span>,
+<a href=#1442 id=1442 data-nosnippet>1442</a>            detail,
+<a href=#1443 id=1443 data-nosnippet>1443</a>            field: <span class="prelude-val">None</span>,
+<a href=#1444 id=1444 data-nosnippet>1444</a>            field3,
+<a href=#1445 id=1445 data-nosnippet>1445</a>        })
+<a href=#1446 id=1446 data-nosnippet>1446</a>    }
+<a href=#1447 id=1447 data-nosnippet>1447</a>
+<a href=#1448 id=1448 data-nosnippet>1448</a>    <span class="doccomment">/// The sweep loop shared by the 3D backends over `sorted` (ascending Mach number, then angle): per Mach number a cold first angle,
+<a href=#1449 id=1449 data-nosnippet>1449</a>    /// warm later ones. A warm point that ends `Failed` or `Stalled` is re-run cold; a cold run that diverged is repeated once with
+<a href=#1450 id=1450 data-nosnippet>1450</a>    /// the implicit CFL limit halved.
+<a href=#1451 id=1451 data-nosnippet>1451</a>    </span><span class="kw">fn </span>lift_loop&lt;R: LiftRunner&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, runner: <span class="kw-2">&amp;</span>R, sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
+<a href=#1452 id=1452 data-nosnippet>1452</a>        <span class="kw">let </span><span class="kw-2">mut </span>points = Vec::with_capacity(sorted.len());
+<a href=#1453 id=1453 data-nosnippet>1453</a>        <span class="kw">let </span><span class="kw-2">mut </span>state: <span class="prelude-ty">Option</span>&lt;R::State&gt; = <span class="prelude-val">None</span>;
+<a href=#1454 id=1454 data-nosnippet>1454</a>        <span class="kw">let </span><span class="kw-2">mut </span>state_mach = f64::NAN;
+<a href=#1455 id=1455 data-nosnippet>1455</a>        <span class="kw">for </span><span class="kw-2">&amp;</span>c <span class="kw">in </span>sorted {
+<a href=#1456 id=1456 data-nosnippet>1456</a>            <span class="kw">if </span>c.mach != state_mach {
+<a href=#1457 id=1457 data-nosnippet>1457</a>                state = <span class="prelude-val">None</span>;
+<a href=#1458 id=1458 data-nosnippet>1458</a>                state_mach = c.mach;
+<a href=#1459 id=1459 data-nosnippet>1459</a>            }
+<a href=#1460 id=1460 data-nosnippet>1460</a>            <span class="kw">let </span>case = <span class="self">self</span>.lift_case(c.mach, c.alpha_deg.to_radians());
+<a href=#1461 id=1461 data-nosnippet>1461</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(s) = <span class="kw-2">&amp;mut </span>state {
+<a href=#1462 id=1462 data-nosnippet>1462</a>                <span class="kw">let </span>r = runner.warm(s, <span class="kw-2">&amp;</span>case)<span class="question-mark">?</span>;
+<a href=#1463 id=1463 data-nosnippet>1463</a>                <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
+<a href=#1464 id=1464 data-nosnippet>1464</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
+<a href=#1465 id=1465 data-nosnippet>1465</a>                }
+<a href=#1466 id=1466 data-nosnippet>1466</a>                <span class="kw">if </span><span class="macro">matches!</span>(lift_quality(<span class="kw-2">&amp;</span>r), Quality::Converged | Quality::Stationary) {
+<a href=#1467 id=1467 data-nosnippet>1467</a>                    points.push(<span class="self">self</span>.lift_point(runner, s, <span class="kw-2">&amp;</span>case, c, <span class="kw-2">&amp;</span>r)<span class="question-mark">?</span>);
+<a href=#1468 id=1468 data-nosnippet>1468</a>                    <span class="kw">continue</span>;
 <a href=#1469 id=1469 data-nosnippet>1469</a>                }
-<a href=#1470 id=1470 data-nosnippet>1470</a>                <span class="kw">if </span><span class="macro">matches!</span>(lift_quality(<span class="kw-2">&amp;</span>r), Quality::Converged | Quality::Stationary) {
-<a href=#1471 id=1471 data-nosnippet>1471</a>                    points.push(<span class="self">self</span>.lift_point(runner, s, <span class="kw-2">&amp;</span>case, c, <span class="kw-2">&amp;</span>r)<span class="question-mark">?</span>);
-<a href=#1472 id=1472 data-nosnippet>1472</a>                    <span class="kw">continue</span>;
-<a href=#1473 id=1473 data-nosnippet>1473</a>                }
-<a href=#1474 id=1474 data-nosnippet>1474</a>            }
-<a href=#1475 id=1475 data-nosnippet>1475</a>            <span class="kw">let </span>(<span class="kw-2">mut </span>r, <span class="kw-2">mut </span>s) = runner.cold(<span class="kw-2">&amp;</span>case)<span class="question-mark">?</span>;
-<a href=#1476 id=1476 data-nosnippet>1476</a>            <span class="kw">let </span><span class="kw-2">mut </span>next_warm = <span class="bool-val">true</span>;
-<a href=#1477 id=1477 data-nosnippet>1477</a>            <span class="kw">if </span>r.stop_reason == StopReason::NonFinite {
-<a href=#1478 id=1478 data-nosnippet>1478</a>                <span class="kw">let </span><span class="kw-2">mut </span>again = case.clone();
-<a href=#1479 id=1479 data-nosnippet>1479</a>                again.numerics.implicit.cfl_max <span class="kw-2">*</span>= <span class="number">0.5</span>;
-<a href=#1480 id=1480 data-nosnippet>1480</a>                (r, s) = runner.cold(<span class="kw-2">&amp;</span>again)<span class="question-mark">?</span>;
-<a href=#1481 id=1481 data-nosnippet>1481</a>                next_warm = <span class="bool-val">false</span>;
-<a href=#1482 id=1482 data-nosnippet>1482</a>            }
-<a href=#1483 id=1483 data-nosnippet>1483</a>            <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
-<a href=#1484 id=1484 data-nosnippet>1484</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
-<a href=#1485 id=1485 data-nosnippet>1485</a>            }
-<a href=#1486 id=1486 data-nosnippet>1486</a>            <span class="kw">if </span>lift_quality(<span class="kw-2">&amp;</span>r) == Quality::Failed {
-<a href=#1487 id=1487 data-nosnippet>1487</a>                next_warm = <span class="bool-val">false</span>;
-<a href=#1488 id=1488 data-nosnippet>1488</a>            }
-<a href=#1489 id=1489 data-nosnippet>1489</a>            points.push(<span class="self">self</span>.lift_point(runner, <span class="kw-2">&amp;</span>s, <span class="kw-2">&amp;</span>case, c, <span class="kw-2">&amp;</span>r)<span class="question-mark">?</span>);
-<a href=#1490 id=1490 data-nosnippet>1490</a>            state = next_warm.then_some(s);
-<a href=#1491 id=1491 data-nosnippet>1491</a>        }
-<a href=#1492 id=1492 data-nosnippet>1492</a>        <span class="prelude-val">Ok</span>(points)
-<a href=#1493 id=1493 data-nosnippet>1493</a>    }
-<a href=#1494 id=1494 data-nosnippet>1494</a>
-<a href=#1495 id=1495 data-nosnippet>1495</a>    <span class="doccomment">/// GPU backend of the 3D path (`sorted` validated and sorted): single precision (`Precision::F32`, within 0.01 % of extended on the ANF table).
-<a href=#1496 id=1496 data-nosnippet>1496</a>    </span><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1497 id=1497 data-nosnippet>1497</a>    </span><span class="kw">fn </span>lift_gpu(<span class="kw-2">&amp;</span><span class="self">self</span>, sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
-<a href=#1498 id=1498 data-nosnippet>1498</a>        <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>GpuLift, sorted)
-<a href=#1499 id=1499 data-nosnippet>1499</a>    }
-<a href=#1500 id=1500 data-nosnippet>1500</a>
-<a href=#1501 id=1501 data-nosnippet>1501</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
-<a href=#1502 id=1502 data-nosnippet>1502</a>    </span><span class="kw">fn </span>lift_gpu(<span class="kw-2">&amp;</span><span class="self">self</span>, _sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
-<a href=#1503 id=1503 data-nosnippet>1503</a>        <span class="prelude-val">Err</span>(Error::Unsupported(<span class="string">"the `gpu` feature is not enabled"</span>.into()))
-<a href=#1504 id=1504 data-nosnippet>1504</a>    }
-<a href=#1505 id=1505 data-nosnippet>1505</a>}
-<a href=#1506 id=1506 data-nosnippet>1506</a>
-<a href=#1507 id=1507 data-nosnippet>1507</a><span class="doccomment">/// One backend of the 3D sweep: a cold run that builds the solver state, a warm run on it, and the flow field of a state.
-<a href=#1508 id=1508 data-nosnippet>1508</a></span><span class="kw">trait </span>LiftRunner {
-<a href=#1509 id=1509 data-nosnippet>1509</a>    <span class="kw">type </span>State;
-<a href=#1510 id=1510 data-nosnippet>1510</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, <span class="self">Self</span>::State), Error&gt;;
-<a href=#1511 id=1511 data-nosnippet>1511</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;mut </span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt;;
-<a href=#1512 id=1512 data-nosnippet>1512</a>    <span class="doccomment">/// The field of `state` after `iterations` iterations, in units of `scale` metres per nose diameter.
-<a href=#1513 id=1513 data-nosnippet>1513</a>    </span><span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;</span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt;;
-<a href=#1514 id=1514 data-nosnippet>1514</a>}
-<a href=#1515 id=1515 data-nosnippet>1515</a>
-<a href=#1516 id=1516 data-nosnippet>1516</a><span class="kw">struct </span>CpuLift;
-<a href=#1517 id=1517 data-nosnippet>1517</a>
-<a href=#1518 id=1518 data-nosnippet>1518</a><span class="kw">impl </span>LiftRunner <span class="kw">for </span>CpuLift {
-<a href=#1519 id=1519 data-nosnippet>1519</a>    <span class="kw">type </span>State = Solver3;
-<a href=#1520 id=1520 data-nosnippet>1520</a>
-<a href=#1521 id=1521 data-nosnippet>1521</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, Solver3), Error&gt; {
-<a href=#1522 id=1522 data-nosnippet>1522</a>        <span class="kw">let </span><span class="kw-2">mut </span>s = case.build_solver()<span class="question-mark">?</span>;
-<a href=#1523 id=1523 data-nosnippet>1523</a>        <span class="kw">let </span>r = run3_on(case, <span class="kw-2">&amp;mut </span>s, <span class="bool-val">false</span>);
-<a href=#1524 id=1524 data-nosnippet>1524</a>        <span class="prelude-val">Ok</span>((r, s))
+<a href=#1470 id=1470 data-nosnippet>1470</a>            }
+<a href=#1471 id=1471 data-nosnippet>1471</a>            <span class="kw">let </span>(<span class="kw-2">mut </span>r, <span class="kw-2">mut </span>s) = runner.cold(<span class="kw-2">&amp;</span>case)<span class="question-mark">?</span>;
+<a href=#1472 id=1472 data-nosnippet>1472</a>            <span class="kw">let </span><span class="kw-2">mut </span>next_warm = <span class="bool-val">true</span>;
+<a href=#1473 id=1473 data-nosnippet>1473</a>            <span class="kw">if </span>r.stop_reason == StopReason::NonFinite {
+<a href=#1474 id=1474 data-nosnippet>1474</a>                <span class="kw">let </span><span class="kw-2">mut </span>again = case.clone();
+<a href=#1475 id=1475 data-nosnippet>1475</a>                again.numerics.implicit.cfl_max <span class="kw-2">*</span>= <span class="number">0.5</span>;
+<a href=#1476 id=1476 data-nosnippet>1476</a>                (r, s) = runner.cold(<span class="kw-2">&amp;</span>again)<span class="question-mark">?</span>;
+<a href=#1477 id=1477 data-nosnippet>1477</a>                next_warm = <span class="bool-val">false</span>;
+<a href=#1478 id=1478 data-nosnippet>1478</a>            }
+<a href=#1479 id=1479 data-nosnippet>1479</a>            <span class="kw">if </span>r.stop_reason == StopReason::Cancelled {
+<a href=#1480 id=1480 data-nosnippet>1480</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Cancelled);
+<a href=#1481 id=1481 data-nosnippet>1481</a>            }
+<a href=#1482 id=1482 data-nosnippet>1482</a>            <span class="kw">if </span>lift_quality(<span class="kw-2">&amp;</span>r) == Quality::Failed {
+<a href=#1483 id=1483 data-nosnippet>1483</a>                next_warm = <span class="bool-val">false</span>;
+<a href=#1484 id=1484 data-nosnippet>1484</a>            }
+<a href=#1485 id=1485 data-nosnippet>1485</a>            points.push(<span class="self">self</span>.lift_point(runner, <span class="kw-2">&amp;</span>s, <span class="kw-2">&amp;</span>case, c, <span class="kw-2">&amp;</span>r)<span class="question-mark">?</span>);
+<a href=#1486 id=1486 data-nosnippet>1486</a>            state = next_warm.then_some(s);
+<a href=#1487 id=1487 data-nosnippet>1487</a>        }
+<a href=#1488 id=1488 data-nosnippet>1488</a>        <span class="prelude-val">Ok</span>(points)
+<a href=#1489 id=1489 data-nosnippet>1489</a>    }
+<a href=#1490 id=1490 data-nosnippet>1490</a>
+<a href=#1491 id=1491 data-nosnippet>1491</a>    <span class="doccomment">/// GPU backend of the 3D path (`sorted` validated and sorted): single precision (`Precision::F32`, within 0.01 % of extended on the ANF table).
+<a href=#1492 id=1492 data-nosnippet>1492</a>    </span><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1493 id=1493 data-nosnippet>1493</a>    </span><span class="kw">fn </span>lift_gpu(<span class="kw-2">&amp;</span><span class="self">self</span>, sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
+<a href=#1494 id=1494 data-nosnippet>1494</a>        <span class="self">self</span>.lift_loop(<span class="kw-2">&amp;</span>GpuLift, sorted)
+<a href=#1495 id=1495 data-nosnippet>1495</a>    }
+<a href=#1496 id=1496 data-nosnippet>1496</a>
+<a href=#1497 id=1497 data-nosnippet>1497</a>    <span class="attr">#[cfg(not(feature = <span class="string">"gpu"</span>))]
+<a href=#1498 id=1498 data-nosnippet>1498</a>    </span><span class="kw">fn </span>lift_gpu(<span class="kw-2">&amp;</span><span class="self">self</span>, _sorted: <span class="kw-2">&amp;</span>[Condition]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;PolarPoint&gt;, Error&gt; {
+<a href=#1499 id=1499 data-nosnippet>1499</a>        <span class="prelude-val">Err</span>(Error::Unsupported(<span class="string">"the `gpu` feature is not enabled"</span>.into()))
+<a href=#1500 id=1500 data-nosnippet>1500</a>    }
+<a href=#1501 id=1501 data-nosnippet>1501</a>}
+<a href=#1502 id=1502 data-nosnippet>1502</a>
+<a href=#1503 id=1503 data-nosnippet>1503</a><span class="doccomment">/// One backend of the 3D sweep: a cold run that builds the solver state, a warm run on it, and the flow field of a state.
+<a href=#1504 id=1504 data-nosnippet>1504</a></span><span class="kw">trait </span>LiftRunner {
+<a href=#1505 id=1505 data-nosnippet>1505</a>    <span class="kw">type </span>State;
+<a href=#1506 id=1506 data-nosnippet>1506</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, <span class="self">Self</span>::State), Error&gt;;
+<a href=#1507 id=1507 data-nosnippet>1507</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;mut </span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt;;
+<a href=#1508 id=1508 data-nosnippet>1508</a>    <span class="doccomment">/// The field of `state` after `iterations` iterations, in units of `scale` metres per nose diameter.
+<a href=#1509 id=1509 data-nosnippet>1509</a>    </span><span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;</span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt;;
+<a href=#1510 id=1510 data-nosnippet>1510</a>}
+<a href=#1511 id=1511 data-nosnippet>1511</a>
+<a href=#1512 id=1512 data-nosnippet>1512</a><span class="kw">struct </span>CpuLift;
+<a href=#1513 id=1513 data-nosnippet>1513</a>
+<a href=#1514 id=1514 data-nosnippet>1514</a><span class="kw">impl </span>LiftRunner <span class="kw">for </span>CpuLift {
+<a href=#1515 id=1515 data-nosnippet>1515</a>    <span class="kw">type </span>State = Solver3;
+<a href=#1516 id=1516 data-nosnippet>1516</a>
+<a href=#1517 id=1517 data-nosnippet>1517</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, Solver3), Error&gt; {
+<a href=#1518 id=1518 data-nosnippet>1518</a>        <span class="kw">let </span><span class="kw-2">mut </span>s = case.build_solver()<span class="question-mark">?</span>;
+<a href=#1519 id=1519 data-nosnippet>1519</a>        <span class="kw">let </span>r = run3_on(case, <span class="kw-2">&amp;mut </span>s, <span class="bool-val">false</span>);
+<a href=#1520 id=1520 data-nosnippet>1520</a>        <span class="prelude-val">Ok</span>((r, s))
+<a href=#1521 id=1521 data-nosnippet>1521</a>    }
+<a href=#1522 id=1522 data-nosnippet>1522</a>
+<a href=#1523 id=1523 data-nosnippet>1523</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;mut </span>Solver3, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt; {
+<a href=#1524 id=1524 data-nosnippet>1524</a>        <span class="prelude-val">Ok</span>(run3_on(case, s, <span class="bool-val">true</span>))
 <a href=#1525 id=1525 data-nosnippet>1525</a>    }
 <a href=#1526 id=1526 data-nosnippet>1526</a>
-<a href=#1527 id=1527 data-nosnippet>1527</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;mut </span>Solver3, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt; {
-<a href=#1528 id=1528 data-nosnippet>1528</a>        <span class="prelude-val">Ok</span>(run3_on(case, s, <span class="bool-val">true</span>))
+<a href=#1527 id=1527 data-nosnippet>1527</a>    <span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;</span>Solver3, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt; {
+<a href=#1528 id=1528 data-nosnippet>1528</a>        <span class="prelude-val">Ok</span>(field3_of_solver(case, s, iterations, scale))
 <a href=#1529 id=1529 data-nosnippet>1529</a>    }
-<a href=#1530 id=1530 data-nosnippet>1530</a>
-<a href=#1531 id=1531 data-nosnippet>1531</a>    <span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;</span>Solver3, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt; {
-<a href=#1532 id=1532 data-nosnippet>1532</a>        <span class="prelude-val">Ok</span>(field3_of_solver(case, s, iterations, scale))
-<a href=#1533 id=1533 data-nosnippet>1533</a>    }
-<a href=#1534 id=1534 data-nosnippet>1534</a>}
-<a href=#1535 id=1535 data-nosnippet>1535</a>
-<a href=#1536 id=1536 data-nosnippet>1536</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1537 id=1537 data-nosnippet>1537</a></span><span class="kw">struct </span>GpuLift;
+<a href=#1530 id=1530 data-nosnippet>1530</a>}
+<a href=#1531 id=1531 data-nosnippet>1531</a>
+<a href=#1532 id=1532 data-nosnippet>1532</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1533 id=1533 data-nosnippet>1533</a></span><span class="kw">struct </span>GpuLift;
+<a href=#1534 id=1534 data-nosnippet>1534</a>
+<a href=#1535 id=1535 data-nosnippet>1535</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1536 id=1536 data-nosnippet>1536</a></span><span class="kw">impl </span>LiftRunner <span class="kw">for </span>GpuLift {
+<a href=#1537 id=1537 data-nosnippet>1537</a>    <span class="kw">type </span>State = <span class="kw">crate</span>::engine::gpu3::GpuRunner3;
 <a href=#1538 id=1538 data-nosnippet>1538</a>
-<a href=#1539 id=1539 data-nosnippet>1539</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1540 id=1540 data-nosnippet>1540</a></span><span class="kw">impl </span>LiftRunner <span class="kw">for </span>GpuLift {
-<a href=#1541 id=1541 data-nosnippet>1541</a>    <span class="kw">type </span>State = <span class="kw">crate</span>::engine::gpu3::GpuRunner3;
-<a href=#1542 id=1542 data-nosnippet>1542</a>
-<a href=#1543 id=1543 data-nosnippet>1543</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, <span class="kw">crate</span>::engine::gpu3::GpuRunner3), Error&gt; {
-<a href=#1544 id=1544 data-nosnippet>1544</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = <span class="kw">crate</span>::engine::gpu3::GpuRunner3::new(case, bowshock_cfd::gpu::Precision::F32)<span class="question-mark">?</span>;
-<a href=#1545 id=1545 data-nosnippet>1545</a>        <span class="kw">let </span>p = r.run_on(case, <span class="bool-val">false</span>)<span class="question-mark">?</span>;
-<a href=#1546 id=1546 data-nosnippet>1546</a>        <span class="prelude-val">Ok</span>((p, r))
+<a href=#1539 id=1539 data-nosnippet>1539</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult3, <span class="kw">crate</span>::engine::gpu3::GpuRunner3), Error&gt; {
+<a href=#1540 id=1540 data-nosnippet>1540</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = <span class="kw">crate</span>::engine::gpu3::GpuRunner3::new(case, bowshock_cfd::gpu::Precision::F32)<span class="question-mark">?</span>;
+<a href=#1541 id=1541 data-nosnippet>1541</a>        <span class="kw">let </span>p = r.run_on(case, <span class="bool-val">false</span>)<span class="question-mark">?</span>;
+<a href=#1542 id=1542 data-nosnippet>1542</a>        <span class="prelude-val">Ok</span>((p, r))
+<a href=#1543 id=1543 data-nosnippet>1543</a>    }
+<a href=#1544 id=1544 data-nosnippet>1544</a>
+<a href=#1545 id=1545 data-nosnippet>1545</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;mut </span><span class="kw">crate</span>::engine::gpu3::GpuRunner3, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt; {
+<a href=#1546 id=1546 data-nosnippet>1546</a>        r.run_on(case, <span class="bool-val">true</span>)
 <a href=#1547 id=1547 data-nosnippet>1547</a>    }
 <a href=#1548 id=1548 data-nosnippet>1548</a>
-<a href=#1549 id=1549 data-nosnippet>1549</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;mut </span><span class="kw">crate</span>::engine::gpu3::GpuRunner3, case: <span class="kw-2">&amp;</span>Case3) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult3, Error&gt; {
-<a href=#1550 id=1550 data-nosnippet>1550</a>        r.run_on(case, <span class="bool-val">true</span>)
+<a href=#1549 id=1549 data-nosnippet>1549</a>    <span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;</span><span class="kw">crate</span>::engine::gpu3::GpuRunner3, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt; {
+<a href=#1550 id=1550 data-nosnippet>1550</a>        <span class="prelude-val">Ok</span>(<span class="kw">crate</span>::engine::field3::field3_of(case, <span class="kw-2">&amp;</span>r.host.grid, <span class="kw-2">&amp;</span>r.gpu.state_f64()<span class="question-mark">?</span>, iterations, scale))
 <a href=#1551 id=1551 data-nosnippet>1551</a>    }
-<a href=#1552 id=1552 data-nosnippet>1552</a>
-<a href=#1553 id=1553 data-nosnippet>1553</a>    <span class="kw">fn </span>field3(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;</span><span class="kw">crate</span>::engine::gpu3::GpuRunner3, case: <span class="kw-2">&amp;</span>Case3, iterations: usize, scale: f64) -&gt; <span class="prelude-ty">Result</span>&lt;Field3, Error&gt; {
-<a href=#1554 id=1554 data-nosnippet>1554</a>        <span class="prelude-val">Ok</span>(<span class="kw">crate</span>::engine::field3::field3_of(case, <span class="kw-2">&amp;</span>r.host.grid, <span class="kw-2">&amp;</span>r.gpu.state_f64()<span class="question-mark">?</span>, iterations, scale))
-<a href=#1555 id=1555 data-nosnippet>1555</a>    }
-<a href=#1556 id=1556 data-nosnippet>1556</a>}
-<a href=#1557 id=1557 data-nosnippet>1557</a>
-<a href=#1558 id=1558 data-nosnippet>1558</a><span class="doccomment">/// Runs `f`, turning a panic into `Error::Internal("solver panicked: ...")`.
-<a href=#1559 id=1559 data-nosnippet>1559</a></span><span class="kw">fn </span>guard&lt;T&gt;(f: <span class="kw">impl </span>FnOnce() -&gt; <span class="prelude-ty">Result</span>&lt;T, Error&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;T, Error&gt; {
-<a href=#1560 id=1560 data-nosnippet>1560</a>    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
-<a href=#1561 id=1561 data-nosnippet>1561</a>        <span class="kw">let </span>msg = payload.downcast_ref::&lt;<span class="kw-2">&amp;</span>str&gt;().map(|s| (<span class="kw-2">*</span>s).to_string()).or_else(|| payload.downcast_ref::&lt;String&gt;().cloned());
-<a href=#1562 id=1562 data-nosnippet>1562</a>        <span class="prelude-val">Err</span>(Error::Internal(<span class="macro">format!</span>(<span class="string">"solver panicked: {}"</span>, msg.as_deref().unwrap_or(<span class="string">"unknown"</span>))))
-<a href=#1563 id=1563 data-nosnippet>1563</a>    })
-<a href=#1564 id=1564 data-nosnippet>1564</a>}
-<a href=#1565 id=1565 data-nosnippet>1565</a>
-<a href=#1566 id=1566 data-nosnippet>1566</a><span class="doccomment">/// Builds the grids of `case` and checks their quality (the wall-resolved grids of a viscous case against the tighter limit in `j`).
-<a href=#1567 id=1567 data-nosnippet>1567</a></span><span class="kw">fn </span>check_grid(case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(), Error&gt; {
-<a href=#1568 id=1568 data-nosnippet>1568</a>    <span class="kw">let </span>probe = case.try_build_solver()<span class="question-mark">?</span>;
-<a href=#1569 id=1569 data-nosnippet>1569</a>    <span class="kw">let </span>max_j = <span class="kw">if </span>case.viscous.is_some() { MAX_STRETCHING_VISCOUS_J } <span class="kw">else </span>{ MAX_STRETCHING };
-<a href=#1570 id=1570 data-nosnippet>1570</a>    check_quality(<span class="kw-2">&amp;</span>probe.grid, probe.block(), MAX_STRETCHING, max_j)
-<a href=#1571 id=1571 data-nosnippet>1571</a>}
-<a href=#1572 id=1572 data-nosnippet>1572</a>
-<a href=#1573 id=1573 data-nosnippet>1573</a><span class="doccomment">/// Relative deviation of the outer-boundary pressure from the free stream above which a state is not a meaningful solution.
-<a href=#1574 id=1574 data-nosnippet>1574</a></span><span class="kw">const </span>FARFIELD_DP_FAILED: f64 = <span class="number">1.0</span>;
-<a href=#1575 id=1575 data-nosnippet>1575</a>
-<a href=#1576 id=1576 data-nosnippet>1576</a><span class="doccomment">/// Quality of a solver result, first match wins. A point is [`Quality::Failed`] when the run stopped on a non-finite or blown-up
-<a href=#1577 id=1577 data-nosnippet>1577</a>/// state, when the density or pressure of a cell is not positive, when the total drag is not finite, when the pressure at the
-<a href=#1578 id=1578 data-nosnippet>1578</a>/// outer boundaries deviates from the free stream by more than 100 % (`farfield_dp &gt; 1`): the far field of a body in a flow of
-<a href=#1579 id=1579 data-nosnippet>1579</a>/// this size is undisturbed at that distance, so such a state is garbage even if it is finite and the run ended `Stalled`; or
-<a href=#1580 id=1580 data-nosnippet>1580</a>/// when the area-mean base Cp is below the vacuum limit `-2 / (GAMMA M^2)` (the extrapolated base pressure is not positive).
-<a href=#1581 id=1581 data-nosnippet>1581</a></span><span class="kw">fn </span>quality(d: <span class="kw-2">&amp;</span>PointResult, drag: <span class="kw-2">&amp;</span>Drag) -&gt; Quality {
-<a href=#1582 id=1582 data-nosnippet>1582</a>    <span class="kw">let </span>below_vacuum = d.cp_base &lt; -<span class="number">2.0 </span>/ (GAMMA * d.mach * d.mach); <span class="comment">// false for NaN
-<a href=#1583 id=1583 data-nosnippet>1583</a>    </span><span class="kw">let </span>positive = |x: f64| x &gt; <span class="number">0.0</span>; <span class="comment">// false for NaN
-<a href=#1584 id=1584 data-nosnippet>1584</a>    </span><span class="kw">if </span><span class="macro">matches!</span>(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled)
-<a href=#1585 id=1585 data-nosnippet>1585</a>        || !positive(d.min_rho)
-<a href=#1586 id=1586 data-nosnippet>1586</a>        || !positive(d.min_p)
-<a href=#1587 id=1587 data-nosnippet>1587</a>        || !drag.total.is_finite()
-<a href=#1588 id=1588 data-nosnippet>1588</a>        || d.farfield_dp &gt; FARFIELD_DP_FAILED
-<a href=#1589 id=1589 data-nosnippet>1589</a>        || below_vacuum
-<a href=#1590 id=1590 data-nosnippet>1590</a>    {
-<a href=#1591 id=1591 data-nosnippet>1591</a>        <span class="kw">return </span>Quality::Failed;
-<a href=#1592 id=1592 data-nosnippet>1592</a>    }
-<a href=#1593 id=1593 data-nosnippet>1593</a>    <span class="kw">match </span>d.stop_reason {
-<a href=#1594 id=1594 data-nosnippet>1594</a>        StopReason::ResidualDrop =&gt; Quality::Converged,
-<a href=#1595 id=1595 data-nosnippet>1595</a>        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau =&gt; {
-<a href=#1596 id=1596 data-nosnippet>1596</a>            Quality::Stationary
-<a href=#1597 id=1597 data-nosnippet>1597</a>        }
-<a href=#1598 id=1598 data-nosnippet>1598</a>        StopReason::MaxIterations =&gt; Quality::Stalled,
-<a href=#1599 id=1599 data-nosnippet>1599</a>        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled =&gt; Quality::Failed,
-<a href=#1600 id=1600 data-nosnippet>1600</a>    }
-<a href=#1601 id=1601 data-nosnippet>1601</a>}
-<a href=#1602 id=1602 data-nosnippet>1602</a>
-<a href=#1603 id=1603 data-nosnippet>1603</a><span class="doccomment">/// A solver backend of the sweep: cold runs on a fresh solver, warm runs on the solver kept from an earlier point.
-<a href=#1604 id=1604 data-nosnippet>1604</a></span><span class="kw">trait </span>Runner {
-<a href=#1605 id=1605 data-nosnippet>1605</a>    <span class="kw">type </span>State;
-<a href=#1606 id=1606 data-nosnippet>1606</a>    <span class="kw">type </span>Error;
-<a href=#1607 id=1607 data-nosnippet>1607</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, <span class="self">Self</span>::State), <span class="self">Self</span>::Error&gt;;
-<a href=#1608 id=1608 data-nosnippet>1608</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;mut </span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, <span class="self">Self</span>::Error&gt;;
-<a href=#1609 id=1609 data-nosnippet>1609</a>}
-<a href=#1610 id=1610 data-nosnippet>1610</a>
-<a href=#1611 id=1611 data-nosnippet>1611</a><span class="kw">struct </span>CpuBackend;
+<a href=#1552 id=1552 data-nosnippet>1552</a>}
+<a href=#1553 id=1553 data-nosnippet>1553</a>
+<a href=#1554 id=1554 data-nosnippet>1554</a><span class="doccomment">/// Runs `f`, turning a panic into `Error::Internal("solver panicked: ...")`.
+<a href=#1555 id=1555 data-nosnippet>1555</a></span><span class="kw">fn </span>guard&lt;T&gt;(f: <span class="kw">impl </span>FnOnce() -&gt; <span class="prelude-ty">Result</span>&lt;T, Error&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;T, Error&gt; {
+<a href=#1556 id=1556 data-nosnippet>1556</a>    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
+<a href=#1557 id=1557 data-nosnippet>1557</a>        <span class="kw">let </span>msg = payload.downcast_ref::&lt;<span class="kw-2">&amp;</span>str&gt;().map(|s| (<span class="kw-2">*</span>s).to_string()).or_else(|| payload.downcast_ref::&lt;String&gt;().cloned());
+<a href=#1558 id=1558 data-nosnippet>1558</a>        <span class="prelude-val">Err</span>(Error::Internal(<span class="macro">format!</span>(<span class="string">"solver panicked: {}"</span>, msg.as_deref().unwrap_or(<span class="string">"unknown"</span>))))
+<a href=#1559 id=1559 data-nosnippet>1559</a>    })
+<a href=#1560 id=1560 data-nosnippet>1560</a>}
+<a href=#1561 id=1561 data-nosnippet>1561</a>
+<a href=#1562 id=1562 data-nosnippet>1562</a><span class="doccomment">/// Builds the grids of `case` and checks their quality (the wall-resolved grids of a viscous case against the tighter limit in `j`).
+<a href=#1563 id=1563 data-nosnippet>1563</a></span><span class="kw">fn </span>check_grid(case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(), Error&gt; {
+<a href=#1564 id=1564 data-nosnippet>1564</a>    <span class="kw">let </span>probe = case.try_build_solver()<span class="question-mark">?</span>;
+<a href=#1565 id=1565 data-nosnippet>1565</a>    <span class="kw">let </span>max_j = <span class="kw">if </span>case.viscous.is_some() { MAX_STRETCHING_VISCOUS_J } <span class="kw">else </span>{ MAX_STRETCHING };
+<a href=#1566 id=1566 data-nosnippet>1566</a>    check_quality(<span class="kw-2">&amp;</span>probe.grid, probe.block(), MAX_STRETCHING, max_j)
+<a href=#1567 id=1567 data-nosnippet>1567</a>}
+<a href=#1568 id=1568 data-nosnippet>1568</a>
+<a href=#1569 id=1569 data-nosnippet>1569</a><span class="doccomment">/// Relative deviation of the outer-boundary pressure from the free stream above which a state is not a meaningful solution.
+<a href=#1570 id=1570 data-nosnippet>1570</a></span><span class="kw">const </span>FARFIELD_DP_FAILED: f64 = <span class="number">1.0</span>;
+<a href=#1571 id=1571 data-nosnippet>1571</a>
+<a href=#1572 id=1572 data-nosnippet>1572</a><span class="doccomment">/// Quality of a solver result, first match wins. A point is [`Quality::Failed`] when the run stopped on a non-finite or blown-up
+<a href=#1573 id=1573 data-nosnippet>1573</a>/// state, when the density or pressure of a cell is not positive, when the total drag is not finite, when the pressure at the
+<a href=#1574 id=1574 data-nosnippet>1574</a>/// outer boundaries deviates from the free stream by more than 100 % (`farfield_dp &gt; 1`): the far field of a body in a flow of
+<a href=#1575 id=1575 data-nosnippet>1575</a>/// this size is undisturbed at that distance, so such a state is garbage even if it is finite and the run ended `Stalled`; or
+<a href=#1576 id=1576 data-nosnippet>1576</a>/// when the area-mean base Cp is below the vacuum limit `-2 / (GAMMA M^2)` (the extrapolated base pressure is not positive).
+<a href=#1577 id=1577 data-nosnippet>1577</a></span><span class="kw">fn </span>quality(d: <span class="kw-2">&amp;</span>PointResult, drag: <span class="kw-2">&amp;</span>Drag) -&gt; Quality {
+<a href=#1578 id=1578 data-nosnippet>1578</a>    <span class="kw">let </span>below_vacuum = d.cp_base &lt; -<span class="number">2.0 </span>/ (GAMMA * d.mach * d.mach); <span class="comment">// false for NaN
+<a href=#1579 id=1579 data-nosnippet>1579</a>    </span><span class="kw">let </span>positive = |x: f64| x &gt; <span class="number">0.0</span>; <span class="comment">// false for NaN
+<a href=#1580 id=1580 data-nosnippet>1580</a>    </span><span class="kw">if </span><span class="macro">matches!</span>(d.stop_reason, StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled)
+<a href=#1581 id=1581 data-nosnippet>1581</a>        || !positive(d.min_rho)
+<a href=#1582 id=1582 data-nosnippet>1582</a>        || !positive(d.min_p)
+<a href=#1583 id=1583 data-nosnippet>1583</a>        || !drag.total.is_finite()
+<a href=#1584 id=1584 data-nosnippet>1584</a>        || d.farfield_dp &gt; FARFIELD_DP_FAILED
+<a href=#1585 id=1585 data-nosnippet>1585</a>        || below_vacuum
+<a href=#1586 id=1586 data-nosnippet>1586</a>    {
+<a href=#1587 id=1587 data-nosnippet>1587</a>        <span class="kw">return </span>Quality::Failed;
+<a href=#1588 id=1588 data-nosnippet>1588</a>    }
+<a href=#1589 id=1589 data-nosnippet>1589</a>    <span class="kw">match </span>d.stop_reason {
+<a href=#1590 id=1590 data-nosnippet>1590</a>        StopReason::ResidualDrop =&gt; Quality::Converged,
+<a href=#1591 id=1591 data-nosnippet>1591</a>        StopReason::CdStationary | StopReason::MeanStationary | StopReason::Settled | StopReason::BasePressureStationary | StopReason::ResidualPlateau =&gt; {
+<a href=#1592 id=1592 data-nosnippet>1592</a>            Quality::Stationary
+<a href=#1593 id=1593 data-nosnippet>1593</a>        }
+<a href=#1594 id=1594 data-nosnippet>1594</a>        StopReason::MaxIterations =&gt; Quality::Stalled,
+<a href=#1595 id=1595 data-nosnippet>1595</a>        StopReason::NonFinite | StopReason::GaveUp | StopReason::Cancelled =&gt; Quality::Failed,
+<a href=#1596 id=1596 data-nosnippet>1596</a>    }
+<a href=#1597 id=1597 data-nosnippet>1597</a>}
+<a href=#1598 id=1598 data-nosnippet>1598</a>
+<a href=#1599 id=1599 data-nosnippet>1599</a><span class="doccomment">/// A solver backend of the sweep: cold runs on a fresh solver, warm runs on the solver kept from an earlier point.
+<a href=#1600 id=1600 data-nosnippet>1600</a></span><span class="kw">trait </span>Runner {
+<a href=#1601 id=1601 data-nosnippet>1601</a>    <span class="kw">type </span>State;
+<a href=#1602 id=1602 data-nosnippet>1602</a>    <span class="kw">type </span>Error;
+<a href=#1603 id=1603 data-nosnippet>1603</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, <span class="self">Self</span>::State), <span class="self">Self</span>::Error&gt;;
+<a href=#1604 id=1604 data-nosnippet>1604</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;mut </span><span class="self">Self</span>::State, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, <span class="self">Self</span>::Error&gt;;
+<a href=#1605 id=1605 data-nosnippet>1605</a>}
+<a href=#1606 id=1606 data-nosnippet>1606</a>
+<a href=#1607 id=1607 data-nosnippet>1607</a><span class="kw">struct </span>CpuBackend;
+<a href=#1608 id=1608 data-nosnippet>1608</a>
+<a href=#1609 id=1609 data-nosnippet>1609</a><span class="kw">impl </span>Runner <span class="kw">for </span>CpuBackend {
+<a href=#1610 id=1610 data-nosnippet>1610</a>    <span class="kw">type </span>State = Solver;
+<a href=#1611 id=1611 data-nosnippet>1611</a>    <span class="kw">type </span>Error = Error;
 <a href=#1612 id=1612 data-nosnippet>1612</a>
-<a href=#1613 id=1613 data-nosnippet>1613</a><span class="kw">impl </span>Runner <span class="kw">for </span>CpuBackend {
-<a href=#1614 id=1614 data-nosnippet>1614</a>    <span class="kw">type </span>State = Solver;
-<a href=#1615 id=1615 data-nosnippet>1615</a>    <span class="kw">type </span>Error = Error;
-<a href=#1616 id=1616 data-nosnippet>1616</a>
-<a href=#1617 id=1617 data-nosnippet>1617</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, Solver), Error&gt; {
-<a href=#1618 id=1618 data-nosnippet>1618</a>        <span class="kw">let </span><span class="kw-2">mut </span>s = case.try_build_solver()<span class="question-mark">?</span>;
-<a href=#1619 id=1619 data-nosnippet>1619</a>        <span class="kw">let </span>r = run_on(case, <span class="kw-2">&amp;mut </span>s, <span class="bool-val">false</span>, <span class="prelude-val">None</span>);
-<a href=#1620 id=1620 data-nosnippet>1620</a>        <span class="prelude-val">Ok</span>((r, s))
+<a href=#1613 id=1613 data-nosnippet>1613</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, Solver), Error&gt; {
+<a href=#1614 id=1614 data-nosnippet>1614</a>        <span class="kw">let </span><span class="kw-2">mut </span>s = case.try_build_solver()<span class="question-mark">?</span>;
+<a href=#1615 id=1615 data-nosnippet>1615</a>        <span class="kw">let </span>r = run_on(case, <span class="kw-2">&amp;mut </span>s, <span class="bool-val">false</span>, <span class="prelude-val">None</span>);
+<a href=#1616 id=1616 data-nosnippet>1616</a>        <span class="prelude-val">Ok</span>((r, s))
+<a href=#1617 id=1617 data-nosnippet>1617</a>    }
+<a href=#1618 id=1618 data-nosnippet>1618</a>
+<a href=#1619 id=1619 data-nosnippet>1619</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;mut </span>Solver, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, Error&gt; {
+<a href=#1620 id=1620 data-nosnippet>1620</a>        <span class="prelude-val">Ok</span>(run_on(case, s, <span class="bool-val">true</span>, <span class="prelude-val">Some</span>(r_ref)))
 <a href=#1621 id=1621 data-nosnippet>1621</a>    }
-<a href=#1622 id=1622 data-nosnippet>1622</a>
-<a href=#1623 id=1623 data-nosnippet>1623</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, s: <span class="kw-2">&amp;mut </span>Solver, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, Error&gt; {
-<a href=#1624 id=1624 data-nosnippet>1624</a>        <span class="prelude-val">Ok</span>(run_on(case, s, <span class="bool-val">true</span>, <span class="prelude-val">Some</span>(r_ref)))
-<a href=#1625 id=1625 data-nosnippet>1625</a>    }
-<a href=#1626 id=1626 data-nosnippet>1626</a>}
-<a href=#1627 id=1627 data-nosnippet>1627</a>
-<a href=#1628 id=1628 data-nosnippet>1628</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1629 id=1629 data-nosnippet>1629</a></span><span class="kw">struct </span>GpuBackend;
-<a href=#1630 id=1630 data-nosnippet>1630</a>
-<a href=#1631 id=1631 data-nosnippet>1631</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
-<a href=#1632 id=1632 data-nosnippet>1632</a></span><span class="kw">impl </span>Runner <span class="kw">for </span>GpuBackend {
-<a href=#1633 id=1633 data-nosnippet>1633</a>    <span class="kw">type </span>State = <span class="kw">crate</span>::engine::gpu::GpuRunner;
-<a href=#1634 id=1634 data-nosnippet>1634</a>    <span class="kw">type </span>Error = Error;
-<a href=#1635 id=1635 data-nosnippet>1635</a>
-<a href=#1636 id=1636 data-nosnippet>1636</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, <span class="kw">crate</span>::engine::gpu::GpuRunner), Error&gt; {
-<a href=#1637 id=1637 data-nosnippet>1637</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = <span class="kw">crate</span>::engine::gpu::GpuRunner::new(case, bowshock_cfd::gpu::Precision::Extended)<span class="question-mark">?</span>;
-<a href=#1638 id=1638 data-nosnippet>1638</a>        <span class="kw">let </span>run = r.run_on(case, <span class="bool-val">false</span>, <span class="prelude-val">None</span>)<span class="question-mark">?</span>;
-<a href=#1639 id=1639 data-nosnippet>1639</a>        <span class="prelude-val">Ok</span>((run.result, r))
+<a href=#1622 id=1622 data-nosnippet>1622</a>}
+<a href=#1623 id=1623 data-nosnippet>1623</a>
+<a href=#1624 id=1624 data-nosnippet>1624</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1625 id=1625 data-nosnippet>1625</a></span><span class="kw">struct </span>GpuBackend;
+<a href=#1626 id=1626 data-nosnippet>1626</a>
+<a href=#1627 id=1627 data-nosnippet>1627</a><span class="attr">#[cfg(feature = <span class="string">"gpu"</span>)]
+<a href=#1628 id=1628 data-nosnippet>1628</a></span><span class="kw">impl </span>Runner <span class="kw">for </span>GpuBackend {
+<a href=#1629 id=1629 data-nosnippet>1629</a>    <span class="kw">type </span>State = <span class="kw">crate</span>::engine::gpu::GpuRunner;
+<a href=#1630 id=1630 data-nosnippet>1630</a>    <span class="kw">type </span>Error = Error;
+<a href=#1631 id=1631 data-nosnippet>1631</a>
+<a href=#1632 id=1632 data-nosnippet>1632</a>    <span class="kw">fn </span>cold(<span class="kw-2">&amp;</span><span class="self">self</span>, case: <span class="kw-2">&amp;</span>Case) -&gt; <span class="prelude-ty">Result</span>&lt;(PointResult, <span class="kw">crate</span>::engine::gpu::GpuRunner), Error&gt; {
+<a href=#1633 id=1633 data-nosnippet>1633</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = <span class="kw">crate</span>::engine::gpu::GpuRunner::new(case, bowshock_cfd::gpu::Precision::Extended)<span class="question-mark">?</span>;
+<a href=#1634 id=1634 data-nosnippet>1634</a>        <span class="kw">let </span>run = r.run_on(case, <span class="bool-val">false</span>, <span class="prelude-val">None</span>)<span class="question-mark">?</span>;
+<a href=#1635 id=1635 data-nosnippet>1635</a>        <span class="prelude-val">Ok</span>((run.result, r))
+<a href=#1636 id=1636 data-nosnippet>1636</a>    }
+<a href=#1637 id=1637 data-nosnippet>1637</a>
+<a href=#1638 id=1638 data-nosnippet>1638</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;mut </span><span class="kw">crate</span>::engine::gpu::GpuRunner, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, Error&gt; {
+<a href=#1639 id=1639 data-nosnippet>1639</a>        <span class="prelude-val">Ok</span>(r.run_on(case, <span class="bool-val">true</span>, <span class="prelude-val">Some</span>(r_ref))<span class="question-mark">?</span>.result)
 <a href=#1640 id=1640 data-nosnippet>1640</a>    }
-<a href=#1641 id=1641 data-nosnippet>1641</a>
-<a href=#1642 id=1642 data-nosnippet>1642</a>    <span class="kw">fn </span>warm(<span class="kw-2">&amp;</span><span class="self">self</span>, r: <span class="kw-2">&amp;mut </span><span class="kw">crate</span>::engine::gpu::GpuRunner, case: <span class="kw-2">&amp;</span>Case, r_ref: f64) -&gt; <span class="prelude-ty">Result</span>&lt;PointResult, Error&gt; {
-<a href=#1643 id=1643 data-nosnippet>1643</a>        <span class="prelude-val">Ok</span>(r.run_on(case, <span class="bool-val">true</span>, <span class="prelude-val">Some</span>(r_ref))<span class="question-mark">?</span>.result)
-<a href=#1644 id=1644 data-nosnippet>1644</a>    }
-<a href=#1645 id=1645 data-nosnippet>1645</a>}
+<a href=#1641 id=1641 data-nosnippet>1641</a>}
+<a href=#1642 id=1642 data-nosnippet>1642</a>
+<a href=#1643 id=1643 data-nosnippet>1643</a><span class="attr">#[cfg(test)]
+<a href=#1644 id=1644 data-nosnippet>1644</a></span><span class="kw">mod </span>tests {
+<a href=#1645 id=1645 data-nosnippet>1645</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#1646 id=1646 data-nosnippet>1646</a>
-<a href=#1647 id=1647 data-nosnippet>1647</a><span class="attr">#[cfg(test)]
-<a href=#1648 id=1648 data-nosnippet>1648</a></span><span class="kw">mod </span>tests {
-<a href=#1649 id=1649 data-nosnippet>1649</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#1650 id=1650 data-nosnippet>1650</a>
-<a href=#1651 id=1651 data-nosnippet>1651</a>    <span class="kw">fn </span>result(stop_reason: StopReason, farfield_dp: f64) -&gt; PointResult {
-<a href=#1652 id=1652 data-nosnippet>1652</a>        PointResult {
-<a href=#1653 id=1653 data-nosnippet>1653</a>            mach: <span class="number">2.0</span>,
-<a href=#1654 id=1654 data-nosnippet>1654</a>            alpha: <span class="number">0.0</span>,
-<a href=#1655 id=1655 data-nosnippet>1655</a>            iters: <span class="number">1000</span>,
-<a href=#1656 id=1656 data-nosnippet>1656</a>            residual: Vec::new(),
-<a href=#1657 id=1657 data-nosnippet>1657</a>            residual_peak: <span class="number">1.0</span>,
-<a href=#1658 id=1658 data-nosnippet>1658</a>            drop_orders: <span class="number">1.0</span>,
-<a href=#1659 id=1659 data-nosnippet>1659</a>            stop_reason,
-<a href=#1660 id=1660 data-nosnippet>1660</a>            wall: Vec::new(),
-<a href=#1661 id=1661 data-nosnippet>1661</a>            base_wall: Vec::new(),
-<a href=#1662 id=1662 data-nosnippet>1662</a>            cd_nose: <span class="number">0.1</span>,
-<a href=#1663 id=1663 data-nosnippet>1663</a>            cd_nose_cell: <span class="number">0.1</span>,
-<a href=#1664 id=1664 data-nosnippet>1664</a>            cd_aft: Vec::new(),
-<a href=#1665 id=1665 data-nosnippet>1665</a>            cd_base: <span class="number">0.1</span>,
-<a href=#1666 id=1666 data-nosnippet>1666</a>            cd_friction: <span class="number">0.1</span>,
-<a href=#1667 id=1667 data-nosnippet>1667</a>            cd_total: <span class="number">0.3</span>,
-<a href=#1668 id=1668 data-nosnippet>1668</a>            cd_base_model: <span class="number">0.1</span>,
-<a href=#1669 id=1669 data-nosnippet>1669</a>            cd_total_model: <span class="number">0.3</span>,
-<a href=#1670 id=1670 data-nosnippet>1670</a>            cp_base: -<span class="number">0.1</span>,
-<a href=#1671 id=1671 data-nosnippet>1671</a>            cp_base_cell: -<span class="number">0.1</span>,
-<a href=#1672 id=1672 data-nosnippet>1672</a>            cp_base_mean: f64::NAN,
-<a href=#1673 id=1673 data-nosnippet>1673</a>            cp_base_range: f64::NAN,
-<a href=#1674 id=1674 data-nosnippet>1674</a>            cd_range: f64::NAN,
-<a href=#1675 id=1675 data-nosnippet>1675</a>            monitor_history: Vec::new(),
-<a href=#1676 id=1676 data-nosnippet>1676</a>            cp_min: -<span class="number">0.1</span>,
-<a href=#1677 id=1677 data-nosnippet>1677</a>            x_cp_min: <span class="number">1.0</span>,
-<a href=#1678 id=1678 data-nosnippet>1678</a>            m_max: <span class="number">2.0</span>,
-<a href=#1679 id=1679 data-nosnippet>1679</a>            m_wall_max: <span class="number">1.5</span>,
-<a href=#1680 id=1680 data-nosnippet>1680</a>            farfield_dp,
-<a href=#1681 id=1681 data-nosnippet>1681</a>            min_rho: <span class="number">0.1</span>,
-<a href=#1682 id=1682 data-nosnippet>1682</a>            min_p: <span class="number">0.1</span>,
-<a href=#1683 id=1683 data-nosnippet>1683</a>            y_plus_max: <span class="number">1.0</span>,
-<a href=#1684 id=1684 data-nosnippet>1684</a>            field: <span class="prelude-val">None</span>,
-<a href=#1685 id=1685 data-nosnippet>1685</a>        }
+<a href=#1647 id=1647 data-nosnippet>1647</a>    <span class="kw">fn </span>result(stop_reason: StopReason, farfield_dp: f64) -&gt; PointResult {
+<a href=#1648 id=1648 data-nosnippet>1648</a>        PointResult {
+<a href=#1649 id=1649 data-nosnippet>1649</a>            mach: <span class="number">2.0</span>,
+<a href=#1650 id=1650 data-nosnippet>1650</a>            alpha: <span class="number">0.0</span>,
+<a href=#1651 id=1651 data-nosnippet>1651</a>            iters: <span class="number">1000</span>,
+<a href=#1652 id=1652 data-nosnippet>1652</a>            residual: Vec::new(),
+<a href=#1653 id=1653 data-nosnippet>1653</a>            residual_peak: <span class="number">1.0</span>,
+<a href=#1654 id=1654 data-nosnippet>1654</a>            drop_orders: <span class="number">1.0</span>,
+<a href=#1655 id=1655 data-nosnippet>1655</a>            stop_reason,
+<a href=#1656 id=1656 data-nosnippet>1656</a>            wall: Vec::new(),
+<a href=#1657 id=1657 data-nosnippet>1657</a>            base_wall: Vec::new(),
+<a href=#1658 id=1658 data-nosnippet>1658</a>            cd_nose: <span class="number">0.1</span>,
+<a href=#1659 id=1659 data-nosnippet>1659</a>            cd_nose_cell: <span class="number">0.1</span>,
+<a href=#1660 id=1660 data-nosnippet>1660</a>            cd_aft: Vec::new(),
+<a href=#1661 id=1661 data-nosnippet>1661</a>            cd_base: <span class="number">0.1</span>,
+<a href=#1662 id=1662 data-nosnippet>1662</a>            cd_friction: <span class="number">0.1</span>,
+<a href=#1663 id=1663 data-nosnippet>1663</a>            cd_total: <span class="number">0.3</span>,
+<a href=#1664 id=1664 data-nosnippet>1664</a>            cd_base_model: <span class="number">0.1</span>,
+<a href=#1665 id=1665 data-nosnippet>1665</a>            cd_total_model: <span class="number">0.3</span>,
+<a href=#1666 id=1666 data-nosnippet>1666</a>            cp_base: -<span class="number">0.1</span>,
+<a href=#1667 id=1667 data-nosnippet>1667</a>            cp_base_cell: -<span class="number">0.1</span>,
+<a href=#1668 id=1668 data-nosnippet>1668</a>            cp_base_mean: f64::NAN,
+<a href=#1669 id=1669 data-nosnippet>1669</a>            cp_base_range: f64::NAN,
+<a href=#1670 id=1670 data-nosnippet>1670</a>            cd_range: f64::NAN,
+<a href=#1671 id=1671 data-nosnippet>1671</a>            monitor_history: Vec::new(),
+<a href=#1672 id=1672 data-nosnippet>1672</a>            cp_min: -<span class="number">0.1</span>,
+<a href=#1673 id=1673 data-nosnippet>1673</a>            x_cp_min: <span class="number">1.0</span>,
+<a href=#1674 id=1674 data-nosnippet>1674</a>            m_max: <span class="number">2.0</span>,
+<a href=#1675 id=1675 data-nosnippet>1675</a>            m_wall_max: <span class="number">1.5</span>,
+<a href=#1676 id=1676 data-nosnippet>1676</a>            farfield_dp,
+<a href=#1677 id=1677 data-nosnippet>1677</a>            min_rho: <span class="number">0.1</span>,
+<a href=#1678 id=1678 data-nosnippet>1678</a>            min_p: <span class="number">0.1</span>,
+<a href=#1679 id=1679 data-nosnippet>1679</a>            y_plus_max: <span class="number">1.0</span>,
+<a href=#1680 id=1680 data-nosnippet>1680</a>            field: <span class="prelude-val">None</span>,
+<a href=#1681 id=1681 data-nosnippet>1681</a>        }
+<a href=#1682 id=1682 data-nosnippet>1682</a>    }
+<a href=#1683 id=1683 data-nosnippet>1683</a>
+<a href=#1684 id=1684 data-nosnippet>1684</a>    <span class="kw">fn </span>drag(total: f64) -&gt; Drag {
+<a href=#1685 id=1685 data-nosnippet>1685</a>        Drag { forebody_pressure: <span class="number">0.1</span>, friction: <span class="prelude-val">Some</span>(<span class="number">0.1</span>), base: <span class="number">0.1</span>, base_modelled: <span class="bool-val">false</span>, fins: <span class="prelude-val">None</span>, total }
 <a href=#1686 id=1686 data-nosnippet>1686</a>    }
 <a href=#1687 id=1687 data-nosnippet>1687</a>
-<a href=#1688 id=1688 data-nosnippet>1688</a>    <span class="kw">fn </span>drag(total: f64) -&gt; Drag {
-<a href=#1689 id=1689 data-nosnippet>1689</a>        Drag { forebody_pressure: <span class="number">0.1</span>, friction: <span class="prelude-val">Some</span>(<span class="number">0.1</span>), base: <span class="number">0.1</span>, base_modelled: <span class="bool-val">false</span>, fins: <span class="prelude-val">None</span>, total }
-<a href=#1690 id=1690 data-nosnippet>1690</a>    }
-<a href=#1691 id=1691 data-nosnippet>1691</a>
-<a href=#1692 id=1692 data-nosnippet>1692</a>    <span class="attr">#[test]
-<a href=#1693 id=1693 data-nosnippet>1693</a>    </span><span class="kw">fn </span>quality_fails_on_a_far_field_that_deviates_by_more_than_100_percent() {
-<a href=#1694 id=1694 data-nosnippet>1694</a>        <span class="kw">for </span>stop <span class="kw">in </span>[StopReason::ResidualDrop, StopReason::CdStationary, StopReason::MaxIterations] {
-<a href=#1695 id=1695 data-nosnippet>1695</a>            <span class="kw">let </span>expect = <span class="kw">if </span>stop == StopReason::MaxIterations { Quality::Stalled } <span class="kw">else </span>{ Quality::Converged };
-<a href=#1696 id=1696 data-nosnippet>1696</a>            <span class="kw">let </span>expect = <span class="kw">if </span>stop == StopReason::CdStationary { Quality::Stationary } <span class="kw">else </span>{ expect };
-<a href=#1697 id=1697 data-nosnippet>1697</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect);
-<a href=#1698 id=1698 data-nosnippet>1698</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect, <span class="string">"exactly 100 % is not beyond the limit"</span>);
-<a href=#1699 id=1699 data-nosnippet>1699</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.0 </span>+ <span class="number">1e-9</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
-<a href=#1700 id=1700 data-nosnippet>1700</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.2e7</span>), <span class="kw-2">&amp;</span>drag(-<span class="number">13905.0</span>)), Quality::Failed);
-<a href=#1701 id=1701 data-nosnippet>1701</a>        }
-<a href=#1702 id=1702 data-nosnippet>1702</a>        <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(StopReason::NonFinite, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
-<a href=#1703 id=1703 data-nosnippet>1703</a>        <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(StopReason::ResidualDrop, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(f64::NAN)), Quality::Failed);
-<a href=#1704 id=1704 data-nosnippet>1704</a>    }
-<a href=#1705 id=1705 data-nosnippet>1705</a>
-<a href=#1706 id=1706 data-nosnippet>1706</a>    <span class="attr">#[test]
-<a href=#1707 id=1707 data-nosnippet>1707</a>    </span><span class="kw">fn </span>quality_fails_on_a_base_cp_below_the_vacuum_limit() {
-<a href=#1708 id=1708 data-nosnippet>1708</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = result(StopReason::ResidualDrop, <span class="number">0.0</span>);
-<a href=#1709 id=1709 data-nosnippet>1709</a>        r.mach = <span class="number">1.65</span>;
-<a href=#1710 id=1710 data-nosnippet>1710</a>        <span class="kw">let </span>limit = -<span class="number">2.0 </span>/ (GAMMA * <span class="number">1.65 </span>* <span class="number">1.65</span>);
-<a href=#1711 id=1711 data-nosnippet>1711</a>        <span class="kw">for </span>(stop, expect) <span class="kw">in
-<a href=#1712 id=1712 data-nosnippet>1712</a>            </span>[(StopReason::ResidualDrop, Quality::Converged), (StopReason::CdStationary, Quality::Stationary), (StopReason::MaxIterations, Quality::Stalled)]
-<a href=#1713 id=1713 data-nosnippet>1713</a>        {
-<a href=#1714 id=1714 data-nosnippet>1714</a>            r.stop_reason = stop;
-<a href=#1715 id=1715 data-nosnippet>1715</a>            r.cp_base = -<span class="number">1473.0</span>;
+<a href=#1688 id=1688 data-nosnippet>1688</a>    <span class="attr">#[test]
+<a href=#1689 id=1689 data-nosnippet>1689</a>    </span><span class="kw">fn </span>quality_fails_on_a_far_field_that_deviates_by_more_than_100_percent() {
+<a href=#1690 id=1690 data-nosnippet>1690</a>        <span class="kw">for </span>stop <span class="kw">in </span>[StopReason::ResidualDrop, StopReason::CdStationary, StopReason::MaxIterations] {
+<a href=#1691 id=1691 data-nosnippet>1691</a>            <span class="kw">let </span>expect = <span class="kw">if </span>stop == StopReason::MaxIterations { Quality::Stalled } <span class="kw">else </span>{ Quality::Converged };
+<a href=#1692 id=1692 data-nosnippet>1692</a>            <span class="kw">let </span>expect = <span class="kw">if </span>stop == StopReason::CdStationary { Quality::Stationary } <span class="kw">else </span>{ expect };
+<a href=#1693 id=1693 data-nosnippet>1693</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect);
+<a href=#1694 id=1694 data-nosnippet>1694</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect, <span class="string">"exactly 100 % is not beyond the limit"</span>);
+<a href=#1695 id=1695 data-nosnippet>1695</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.0 </span>+ <span class="number">1e-9</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
+<a href=#1696 id=1696 data-nosnippet>1696</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(stop, <span class="number">1.2e7</span>), <span class="kw-2">&amp;</span>drag(-<span class="number">13905.0</span>)), Quality::Failed);
+<a href=#1697 id=1697 data-nosnippet>1697</a>        }
+<a href=#1698 id=1698 data-nosnippet>1698</a>        <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(StopReason::NonFinite, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
+<a href=#1699 id=1699 data-nosnippet>1699</a>        <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>result(StopReason::ResidualDrop, <span class="number">0.0</span>), <span class="kw-2">&amp;</span>drag(f64::NAN)), Quality::Failed);
+<a href=#1700 id=1700 data-nosnippet>1700</a>    }
+<a href=#1701 id=1701 data-nosnippet>1701</a>
+<a href=#1702 id=1702 data-nosnippet>1702</a>    <span class="attr">#[test]
+<a href=#1703 id=1703 data-nosnippet>1703</a>    </span><span class="kw">fn </span>quality_fails_on_a_base_cp_below_the_vacuum_limit() {
+<a href=#1704 id=1704 data-nosnippet>1704</a>        <span class="kw">let </span><span class="kw-2">mut </span>r = result(StopReason::ResidualDrop, <span class="number">0.0</span>);
+<a href=#1705 id=1705 data-nosnippet>1705</a>        r.mach = <span class="number">1.65</span>;
+<a href=#1706 id=1706 data-nosnippet>1706</a>        <span class="kw">let </span>limit = -<span class="number">2.0 </span>/ (GAMMA * <span class="number">1.65 </span>* <span class="number">1.65</span>);
+<a href=#1707 id=1707 data-nosnippet>1707</a>        <span class="kw">for </span>(stop, expect) <span class="kw">in
+<a href=#1708 id=1708 data-nosnippet>1708</a>            </span>[(StopReason::ResidualDrop, Quality::Converged), (StopReason::CdStationary, Quality::Stationary), (StopReason::MaxIterations, Quality::Stalled)]
+<a href=#1709 id=1709 data-nosnippet>1709</a>        {
+<a href=#1710 id=1710 data-nosnippet>1710</a>            r.stop_reason = stop;
+<a href=#1711 id=1711 data-nosnippet>1711</a>            r.cp_base = -<span class="number">1473.0</span>;
+<a href=#1712 id=1712 data-nosnippet>1712</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
+<a href=#1713 id=1713 data-nosnippet>1713</a>            r.cp_base = limit * (<span class="number">1.0 </span>- <span class="number">1e-9</span>);
+<a href=#1714 id=1714 data-nosnippet>1714</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect);
+<a href=#1715 id=1715 data-nosnippet>1715</a>            r.cp_base = limit * (<span class="number">1.0 </span>+ <span class="number">1e-9</span>);
 <a href=#1716 id=1716 data-nosnippet>1716</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
-<a href=#1717 id=1717 data-nosnippet>1717</a>            r.cp_base = limit * (<span class="number">1.0 </span>- <span class="number">1e-9</span>);
+<a href=#1717 id=1717 data-nosnippet>1717</a>            r.cp_base = f64::NAN;
 <a href=#1718 id=1718 data-nosnippet>1718</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect);
-<a href=#1719 id=1719 data-nosnippet>1719</a>            r.cp_base = limit * (<span class="number">1.0 </span>+ <span class="number">1e-9</span>);
-<a href=#1720 id=1720 data-nosnippet>1720</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), Quality::Failed);
-<a href=#1721 id=1721 data-nosnippet>1721</a>            r.cp_base = f64::NAN;
-<a href=#1722 id=1722 data-nosnippet>1722</a>            <span class="macro">assert_eq!</span>(quality(<span class="kw-2">&amp;</span>r, <span class="kw-2">&amp;</span>drag(<span class="number">0.3</span>)), expect);
-<a href=#1723 id=1723 data-nosnippet>1723</a>        }
-<a href=#1724 id=1724 data-nosnippet>1724</a>    }
-<a href=#1725 id=1725 data-nosnippet>1725</a>}
+<a href=#1719 id=1719 data-nosnippet>1719</a>        }
+<a href=#1720 id=1720 data-nosnippet>1720</a>    }
+<a href=#1721 id=1721 data-nosnippet>1721</a>}
 </code></pre></div></section></main></body></html>

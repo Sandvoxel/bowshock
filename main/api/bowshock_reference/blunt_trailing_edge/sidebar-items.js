@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["blunt_trailing_edge_drag","subsonic_base_drag","supersonic_base_drag"]};
