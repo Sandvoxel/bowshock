@@ -2,7 +2,7 @@
 
 Layer 1 of the own algorithm is the term-by-term build-up of `crates/bowshock-sim/src/aero/` (see `docs/aero-references.md`, `docs/aero-changelog.md`). This document is
 layers 2 and 3: a calibration of named published terms against the measured registry, and the model-form uncertainty that remains for a configuration the fit has not seen.
-Design: `/tmp/aero-research/lit-codes-and-algo.md` sections 4 to 7 (kept outside the repository); everything below is what was built and what it found.
+Design: `docs/research/aero/lit-codes-and-algo.md` sections 4 to 7; everything below is what was built and what it found.
 
 ## Result, plainly
 

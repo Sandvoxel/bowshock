@@ -74,7 +74,7 @@ number on the configurations the model was developed against, for comparison; th
    restores it is held out.
 6. Flights are their own category (see "Flight validation"): the fixtures the build-up was developed against are training, every other fixture is holdout.
 
-**Reconciliation with the literature plan** (`/tmp/aero-research/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
+**Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). That plan proposes the NACA RM A53D02
 free-flight body family, the Aerobee 150A drag summary and 30 % of the configurations of NACA Report 1307 as a *sealed* hold-out, evaluated once per model version. None
 of those three has been digitised into the registry yet, so none is in it; when they are, they follow this rule (RM A53D02 and the Report 1307 configurations are category A or B by
 their data, Aerobee 150A is category A) and, in addition, get the flag `sealed = true` in `geometry.toml`, which the plan needs and this scorecard does not: **the holdout of this

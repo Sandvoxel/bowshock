@@ -8,6 +8,9 @@ J. Barrowman, *The Theoretical Prediction of the Center of Pressure*, NARAM-8, 1
 published source; they are Bowshock's engineering choices and are documented as such in the code.
 
 Reference values from other programs are kept apart, in [openrocket-comparison.md](openrocket-comparison.md).
+How each model was chosen and scored is in [aero-changelog.md](aero-changelog.md) and [validation.md](validation.md); the literature reviews behind the choices
+(competing methods per term, their accuracy and data) are in [research/aero/](research/aero/): `lit-drag.md`, `lit-lift.md`, and `lit-codes-and-algo.md` (the
+established codes and the design of the calibration layer, [aero-calibration.md](aero-calibration.md)).
 
 ## Normal force and centre of pressure (`aero.rs`)
 
