@@ -8,7 +8,7 @@
 # ("modified double wedge", sharp edges), wedge fraction of the chord = mean of root (0.236) and tip (0.11 / 0.11 / 0.175) values; thickness = mean of root/tip (0.242/0.055,
 # 0.220/0.050, 0.242/0.105). Root TE assumed at 49.6 for all three sets (printed only for the 12-sq-ft set: root LE ~45.5 and TE ~49.6, scaled +-0.3).
 # Second-stage fins (4, fig. 5, printed): root 2.368, tip 1.135, span 2.137, LE sweep 30 deg -> tip LE offset 1.234 (TE unswept), root TE at station 29.165 [scaled +-0.1] ->
-# root LE 26.797. Single wedge (4 deg half-angle) with a blunt trailing edge 0.331 (root) / 0.159 (tip): no FinCrossSection has it, the double wedge is used with the mean
+# root LE 26.797. Single wedge (4 deg half-angle) with a blunt trailing edge 0.331 (root) / 0.159 (tip): `le_wedge` since 2026-12 (the double wedge before), with the mean
 # thickness 0.245.
 # NOT REPRESENTED: two auxiliary first-stage rocket motors (dummy, ~9.05 in long, diameter ~0.73-0.83 in, upper-left/lower-right, radial offset not given: about 20 % extra frontal
 # area, nose-cone and cylinder drag and a little lift), two 0.50 x 0.12 in launching lugs on the adapter (height not given), the 0.1 in carborundum transition strip at x = 1.28,
@@ -30,7 +30,7 @@ body = [
 ]
 fins = [
   { count = 4, root_chord = 4.107, tip_chord = 1.369, span = 4.116, sweep = 1.369, thickness = 0.1485, section = "hexagonal", hexagonal_fraction = 0.17, le_to_base = 4.107 },
-  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "le_wedge", station = 26.797 },
 ]
 
 [variant.fs10_a15]
@@ -44,7 +44,7 @@ body = [
 ]
 fins = [
   { count = 4, root_chord = 3.75, tip_chord = 1.25, span = 3.75, sweep = 1.25, thickness = 0.135, section = "hexagonal", hexagonal_fraction = 0.17, le_to_base = 3.75 },
-  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "le_wedge", station = 26.797 },
 ]
 
 [variant.fs10_a0985]
@@ -58,6 +58,6 @@ body = [
 ]
 fins = [
   { count = 4, root_chord = 4.107, tip_chord = 2.098, span = 3.019, sweep = 1.005, thickness = 0.1735, section = "hexagonal", hexagonal_fraction = 0.2, le_to_base = 4.107 },
-  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "double_wedge", station = 26.797 },
+  { count = 4, root_chord = 2.368, tip_chord = 1.135, span = 2.137, sweep = 1.234, thickness = 0.245, section = "le_wedge", station = 26.797 },
 ]
 

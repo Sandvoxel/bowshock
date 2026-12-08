@@ -21,7 +21,7 @@ number on the configurations the model was developed against, for comparison; th
 |---|---|---|---|---|---|---|
 | CNa (/rad) | 255 | **2.581** | 0.662 | +0.075 | 253 | 4.065 |
 | Xcp_cal (cal) | 270 | **6.089** | 0.677 | -0.542 | 269 | 10.4 |
-| CD | 377 | **7.230** | 0.039 | +0.016 | 627 | 7.151 |
+| CD | 377 | **7.230** | 0.039 | +0.016 | 627 | 6.953 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.623 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
@@ -349,12 +349,12 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | Xcp_cal (cal) | supersonic (1.2-2.5) | 92 | 0.433 | 2.655 | -0.337 | 11.0 | 24 % | 49 % | 3.931 |
 | Xcp_cal (cal) | high (2.5-5) | 43 | 0.339 | 1.571 | -0.188 | 4.5 | 14 % | 26 % | 4.220 |
 | **Xcp_cal** | all | 269 | 0.656 | 4.289 | -0.491 | 8.9 | 22 % | 41 % | 10.4 |
-| CD0 | subsonic (< 0.8) | 17 | 0.027 | 0.207 | -0.014 | 7.7 | 35 % | 65 % | 10.1 |
-| CD0 | transonic (0.8-1.2) | 274 | 0.036 | 0.235 | +0.021 | 16.6 | 22 % | 42 % | 6.288 |
-| CD0 | supersonic (1.2-2.5) | 123 | 0.030 | 0.111 | -0.001 | 8.8 | 35 % | 50 % | 3.414 |
-| CD0 | high (2.5-5) | 25 | 0.030 | 0.080 | -0.029 | 10.2 | 24 % | 36 % | 10.1 |
-| CD0 | hypersonic (>= 5) | 9 | 0.015 | 0.032 | -0.012 | 10.1 | 56 % | 100 % | 1.169 |
-| **CD0** | all | 448 | 0.033 | 0.235 | +0.010 | 13.6 | 27 % | 46 % | 6.077 |
+| CD0 | subsonic (< 0.8) | 17 | 0.018 | 0.100 | -0.005 | 5.8 | 41 % | 71 % | 5.058 |
+| CD0 | transonic (0.8-1.2) | 274 | 0.036 | 0.235 | +0.021 | 16.6 | 22 % | 42 % | 6.287 |
+| CD0 | supersonic (1.2-2.5) | 123 | 0.028 | 0.111 | +0.006 | 8.3 | 35 % | 50 % | 3.072 |
+| CD0 | high (2.5-5) | 25 | 0.024 | 0.059 | -0.020 | 8.2 | 32 % | 40 % | 9.699 |
+| CD0 | hypersonic (>= 5) | 9 | 0.014 | 0.029 | -0.008 | 9.7 | 56 % | 100 % | 1.105 |
+| **CD0** | all | 448 | 0.032 | 0.235 | +0.013 | 13.3 | 27 % | 46 % | 5.746 |
 | CA_nobase | subsonic (< 0.8) | 39 | 0.033 | 0.116 | -0.001 | 25.4 | 3 % | 18 % | 6.635 |
 | CA_nobase | transonic (0.8-1.2) | 91 | 0.061 | 0.320 | -0.019 | 29.0 | 5 % | 18 % | 10.1 |
 | CA_nobase | supersonic (1.2-2.5) | 26 | 0.058 | 0.174 | -0.026 | 18.0 | 4 % | 27 % | 12.0 |
@@ -382,7 +382,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 
 | configuration | split | quantity | n | mean \|e\| | worst \|e\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.031 | 0.080 | -0.029 | 9.7 | 27 % | 44 % | 3.537 |
+| `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.023 | 0.071 | -0.004 | 7.6 | 33 % | 49 % | 2.543 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CNa | 28 | 0.252 | 1.235 | +0.116 | 3.2 | 43 % | 64 % | 3.689 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | Xcp_cal | 28 | 0.140 | 0.634 | +0.140 | 3.6 | 21 % | 32 % | 2.839 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CA_nobase | 28 | 0.021 | 0.058 | -0.017 | 7.9 | 25 % | 43 % | 5.550 |
@@ -418,8 +418,8 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `arcas-short-nofins` | training | CA_nobase | 10 | 0.055 | 0.146 | -0.055 | 15.6 | 10 % | 40 % | 9.053 |
 | `basic-finner` | training | CNa | 32 | 0.982 | 2.845 | -0.282 | 6.1 | 41 % | 81 % | 1.494 |
 | `basic-finner` | training | Xcp_cal | 32 | 0.224 | 0.621 | -0.040 | 2.9 | 50 % | 53 % | 2.318 |
-| `basic-finner` | training | CD0 | 7 | 0.103 | 0.207 | -0.103 | 19.6 | 0 % | 0 % | 17.2 |
-| `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.048 | 0.054 | -0.048 | 16.4 | 0 % | 0 % | 32.9 |
+| `basic-finner` | training | CD0 | 7 | 0.071 | 0.112 | -0.071 | 13.3 | 0 % | 14 % | 9.556 |
+| `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.047 | 0.052 | -0.047 | 16.2 | 0 % | 0 % | 32.5 |
 | `basic-finner-drev9703-tables` | training | CNa | 17 | 0.663 | 1.460 | -0.374 | 6.8 | 47 % | 71 % | 2.117 |
 | `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.311 | 0.516 | -0.264 | 4.3 | 24 % | 41 % | 2.752 |
 | `basic-finner-drev9703-tables` | training | Cmq | 15 | 83.7 | 189 | +8.107 | 26.5 | 13 % | 20 % | 3.690 |
@@ -575,32 +575,32 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
-| CD0 | M < 0.6 | 0.183 | loco | 84 / 89 (n 17) | - |
-| CD0 | 0.6-0.9 | 0.161 | loco | 65 / 89 (n 142) | - |
-| CD0 | 0.9-1.3 | 0.252 | loco | 71 / 83 (n 351) | - |
-| CD0 | 1.3-2.5 | 0.150 | loco | 61 / 100 (n 61) | - |
-| CD0 | 2.5-4 | 0.120 | prior | 61 / 100 (n 30) | - |
+| CD0 | M < 0.6 | 0.183 | loco | 84 / 89 (n 17) | 93 / 100 (n 33) |
+| CD0 | 0.6-0.9 | 0.161 | loco | 65 / 96 (n 142) | 86 / 92 (n 50) |
+| CD0 | 0.9-1.3 | 0.252 | loco | 71 / 83 (n 351) | 95 / 99 (n 126) |
+| CD0 | 1.3-2.5 | 0.138 | loco | 69 / 94 (n 61) | 79 / 99 (n 110) |
+| CD0 | 2.5-4 | 0.120 | prior | 64 / 100 (n 30) | 91 / 100 (n 56) |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
-| CNa | M < 0.6 | 0.082 | prior | 81 / 88 (n 14) | - |
-| CNa | 0.6-0.9 | 0.123 | loco | 84 / 90 (n 66) | - |
-| CNa | 0.9-1.3 | 0.082 | loco | 76 / 87 (n 63) | - |
-| CNa | 1.3-2.5 | 0.040 | loco | 77 / 95 (n 64) | - |
-| CNa | 2.5-4 | 0.046 | loco | 80 / 92 (n 34) | - |
+| CNa | M < 0.6 | 0.082 | prior | 81 / 88 (n 14) | 95 / 99 (n 36) |
+| CNa | 0.6-0.9 | 0.123 | loco | 84 / 90 (n 66) | 94 / 98 (n 28) |
+| CNa | 0.9-1.3 | 0.082 | loco | 76 / 87 (n 63) | 94 / 99 (n 36) |
+| CNa | 1.3-2.5 | 0.040 | loco | 77 / 95 (n 64) | 53 / 85 (n 62) |
+| CNa | 2.5-4 | 0.046 | loco | 80 / 92 (n 34) | 58 / 94 (n 91) |
 | CNa | > 4 | 0.154 | prior | 100 / 100 (n 12) | - |
-| Xcp (cal) | M < 0.6 | 0.593 | loco | 93 / 93 (n 18) | - |
-| Xcp (cal) | 0.6-0.9 | 0.556 | loco | 90 / 94 (n 70) | - |
-| Xcp (cal) | 0.9-1.3 | 0.801 | loco | 85 / 89 (n 67) | - |
-| Xcp (cal) | 1.3-2.5 | 0.476 | loco | 84 / 91 (n 73) | - |
-| Xcp (cal) | 2.5-4 | 0.596 | loco | 67 / 83 (n 31) | - |
+| Xcp (cal) | M < 0.6 | 0.593 | loco | 93 / 93 (n 18) | 68 / 91 (n 47) |
+| Xcp (cal) | 0.6-0.9 | 0.556 | loco | 90 / 94 (n 70) | 63 / 98 (n 28) |
+| Xcp (cal) | 0.9-1.3 | 0.801 | loco | 85 / 89 (n 67) | 90 / 91 (n 36) |
+| Xcp (cal) | 1.3-2.5 | 0.476 | loco | 84 / 91 (n 73) | 80 / 98 (n 62) |
+| Xcp (cal) | 2.5-4 | 0.596 | loco | 67 / 83 (n 31) | 73 / 98 (n 95) |
 | Xcp (cal) | > 4 | 0.600 | prior | 75 / 100 (n 10) | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee.
 
 | dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |
 |---|---|---|---|---|---|
-| thrust + mass | 22 | 0.36 | 0.59 | 0.67 / 0.67 (n 6) | 0.25 / 0.56 (n 16) |
-| + scalar drag 5 % | 22 | 0.45 | 0.59 | 0.67 / 0.67 (n 6) | 0.38 / 0.56 (n 16) |
-| + aero model form | 22 | 0.82 | 0.95 | 1.00 / 1.00 (n 6) | 0.75 / 0.94 (n 16) |
+| thrust + mass | 24 | 0.38 | 0.58 | 0.62 / 0.62 (n 8) | 0.25 / 0.56 (n 16) |
+| + scalar drag 5 % | 24 | 0.46 | 0.58 | 0.62 / 0.62 (n 8) | 0.38 / 0.56 (n 16) |
+| + aero model form | 24 | 0.83 | 0.96 | 1.00 / 1.00 (n 8) | 0.75 / 0.94 (n 16) |
 
 
 ## The registry

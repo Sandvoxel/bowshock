@@ -148,6 +148,10 @@ pub enum FinCrossSection {
     Hexagonal(f64),
     /// Sharp-edged biconvex (circular-arc) section (supersonic wave drag after Ackeret).
     Biconvex,
+    /// Sharp wedge leading edge of this fraction of the chord (`0 < f <= 1`), flat from there to a blunt (square) trailing edge of the full
+    /// thickness: `1` is the single wedge of the Army-Navy Basic Finner and of most missile and sounding-rocket fins, a small fraction a bevelled slab.
+    /// Ackeret wave drag of the wedge, and the base drag of the blunt trailing edge.
+    LeWedge(f64),
 }
 
 /// A set of identical fins evenly spaced around the body.

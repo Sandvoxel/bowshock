@@ -131,6 +131,7 @@ impl FlutterGeometry {
             FinCrossSection::DoubleWedge => 0.5 * fin.thickness,
             FinCrossSection::Hexagonal(f) => (1.0 - f) * fin.thickness,
             FinCrossSection::Biconvex => 2.0 / 3.0 * fin.thickness,
+            FinCrossSection::LeWedge(f) => (1.0 - 0.5 * f.clamp(0.01, 1.0)) * fin.thickness,
         };
         match fin.planform {
             FinPlanform::Trapezoidal => FlutterGeometry::trapezoid(fin.root_chord, fin.tip_chord, fin.span, fin.sweep, thickness),

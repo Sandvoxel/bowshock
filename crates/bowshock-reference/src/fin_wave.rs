@@ -27,6 +27,12 @@ pub fn hexagonal_slope_integral(wedge_fraction: f64) -> f64 {
     2.0 / wedge_fraction
 }
 
+/// Shape factor `S` of a section with a wedge of chordwise length `wedge_fraction * c` at the leading edge and a flat mid-section to a blunt trailing edge: slope `1 / f` over
+/// `f` (one wedge), so `S = (1/f)^2 f = 1 / f`; `1` for the single wedge (Hoerner's `K = 1`, ch. XVII eq. 31-34). Valid for `0 < f <= 1`.
+pub fn le_wedge_slope_integral(wedge_fraction: f64) -> f64 {
+    1.0 / wedge_fraction
+}
+
 /// Shape factor `S` of a biconvex (circular-arc, parabolic in the thin limit) section: `zeta = 4 xi (1 - xi)`, slope
 /// `4 (1 - 2 xi)`, so `S = 16 * integral (1 - 2 xi)^2 d xi = 16 / 3`.
 pub fn biconvex_slope_integral() -> f64 {
@@ -109,7 +115,8 @@ mod tests {
         let (tau, mach) = (0.05, 2.0);
         let beta = (mach * mach - 1.0f64).sqrt();
         let hex = |f: f64| move |x: f64| (x / f).min(1.0).min((1.0 - x) / f);
-        let cases: [(&str, f64, Box<dyn Fn(f64) -> f64>, f64); 4] = [
+        let cases: [(&str, f64, Box<dyn Fn(f64) -> f64>, f64); 5] = [
+            ("single wedge", le_wedge_slope_integral(1.0), Box::new(|x: f64| x), tau * tau / beta),
             ("double wedge", double_wedge_slope_integral(), Box::new(|x: f64| 2.0 * x.min(1.0 - x)), 4.0 * tau * tau / beta),
             ("hexagonal 0.25", hexagonal_slope_integral(0.25), Box::new(hex(0.25)), 2.0 * tau * tau / (0.25 * beta)),
             ("hexagonal 0.1", hexagonal_slope_integral(0.1), Box::new(hex(0.1)), 2.0 * tau * tau / (0.1 * beta)),

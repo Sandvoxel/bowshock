@@ -165,6 +165,7 @@ fn fin_section(t: &toml::Table) -> Result<FinCrossSection, String> {
         "airfoil" => FinCrossSection::Airfoil,
         "double_wedge" => FinCrossSection::DoubleWedge,
         "biconvex" => FinCrossSection::Biconvex,
+        "le_wedge" => FinCrossSection::LeWedge(field(t, "wedge_fraction").unwrap_or(1.0)),
         "hexagonal" => FinCrossSection::Hexagonal(field(t, "hexagonal_fraction").unwrap_or(0.25)),
         other => return Err(format!("unknown fin section `{other}`")),
     })

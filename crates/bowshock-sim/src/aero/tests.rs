@@ -460,6 +460,32 @@ fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     }
 }
 
+/// A wedge leading edge on a blunt trailing edge (`LeWedge`, the Basic Finner's fin) carries the single wedge's Ackeret wave drag, `S = 1/f` (a quarter of the double wedge's at
+/// `f = 1`), and the base drag of the blunt trailing edge that a sharp section lacks.
+#[test]
+fn a_wedge_with_a_blunt_trailing_edge_has_the_single_wedge_wave_drag_and_a_trailing_edge_base() {
+    let nu = 1.46e-5;
+    let fins_cd = |cross: FinCrossSection, m: f64| {
+        let mut v = typical();
+        v.fin_sets[0].cross_section = cross;
+        Aero::new(&v).drag(m, m * 340.0 / nu, None).fins
+    };
+    let v = typical();
+    let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+    let tau = v.fin_sets[0].thickness / calc.mac;
+    let k = tau * tau / 3f64.sqrt() * calc.n * calc.area / v.reference_area(); // tau^2 / beta on the planform at Mach 2
+                                                                               // wave drag S = 1 against the double wedge's 4, plus the trailing-edge base drag (positive)
+    let diff = fins_cd(FinCrossSection::LeWedge(1.0), 2.0) - fins_cd(FinCrossSection::DoubleWedge, 2.0);
+    assert!(diff > -3.0 * k, "the base drag is not negative: {diff} vs {}", -3.0 * k);
+    let base = diff + 3.0 * k;
+    assert!(base > 0.0, "trailing-edge base drag {base}");
+    // a shorter wedge has the wave drag 1/f
+    let short = fins_cd(FinCrossSection::LeWedge(0.25), 2.0) - fins_cd(FinCrossSection::LeWedge(1.0), 2.0);
+    assert!((short - 3.0 * k).abs() < 1e-12, "{short} vs {}", 3.0 * k);
+    // below Mach 1 only the edge base and friction act, and the wedge has the same friction as a double wedge
+    assert!(fins_cd(FinCrossSection::LeWedge(1.0), 0.5) > fins_cd(FinCrossSection::DoubleWedge, 0.5));
+}
+
 /// `typical()` with fin section `cross` and fin roughness `eps`: its fin drag at `m` (Reynolds number per metre of sea-level air) and
 /// the fin geometry `(calc, a_ref)`.
 fn fin_drag_of(cross: FinCrossSection, eps: f64, m: f64, perfect: bool) -> (f64, super::FinCalc, f64) {

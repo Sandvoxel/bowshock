@@ -13,7 +13,7 @@
 # 57.18 base by 0.54 in. The registry requires the fin root on the body, so the fin is moved FORWARD by 0.54 in: root LE at 54.78 (close to the flare start 54.76, where the
 # drawing puts the root LE), TE at 57.18 = the base plane. This is a 0.2 calibre error of the fin lift position [judgement call].
 # Section: single wedge, 8 deg streamwise included angle, blunt trailing edge: max thickness at the root TE = 2.40 tan(8 deg) = 0.337 in; the planform-mean value
-# (2/3 of the root, thickness proportional to the local chord) 0.225 in is used. No FinCrossSection is a blunt-TE single wedge: double_wedge is the nearest; the
+# (2/3 of the root, thickness proportional to the local chord) 0.225 in is used. `le_wedge` (single wedge, blunt trailing edge); the
 # fin-on axial force is use=reference. body_diameter = 2.668 keeps the fin root on the cylinder radius also for the flared variants, where the flare cone covers
 # the inner part of the fins (about 33 % of the fin area covered by flare and its wake, report p.6): the fin overlap is NOT modelled.
 # Not representable: antennas (flat plates, small low-aspect-ratio canards), two half-round wiring conduits, launch fitting pad, support sting,
@@ -68,7 +68,7 @@ body = [
   { kind = "tube", length = 24.28, diameter = 2.668 },
 ]
 fins = [
-  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "le_wedge", station = 54.78, body_diameter = 2.668 },
 ]
 
 # E: body + 4 fins + 13.5 deg flare
@@ -81,7 +81,7 @@ body = [
   { kind = "transition", length = 2.42, diameter = 3.830, bore_diameter = 3.730 },
 ]
 fins = [
-  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "le_wedge", station = 54.78, body_diameter = 2.668 },
 ]
 
 # F: body + 4 fins + 16.0 deg flare
@@ -94,7 +94,7 @@ body = [
   { kind = "transition", length = 2.42, diameter = 4.056, bore_diameter = 3.956 },
 ]
 fins = [
-  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "le_wedge", station = 54.78, body_diameter = 2.668 },
 ]
 
 # G (basic configuration): E + antennas, wiring conduits, launch fitting (protuberances NOT modelled: rows are use=reference)
@@ -107,7 +107,7 @@ body = [
   { kind = "transition", length = 2.42, diameter = 3.830, bore_diameter = 3.730 },
 ]
 fins = [
-  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "le_wedge", station = 54.78, body_diameter = 2.668 },
 ]
 
 # I: E + wiring conduits + launch fitting (antennas off; protuberances NOT modelled: rows are use=reference)
@@ -120,5 +120,5 @@ body = [
   { kind = "transition", length = 2.42, diameter = 3.830, bore_diameter = 3.730 },
 ]
 fins = [
-  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "double_wedge", station = 54.78, body_diameter = 2.668 },
+  { count = 4, root_chord = 2.40, tip_chord = 0.0, span = 2.40, sweep = 2.40, thickness = 0.225, section = "le_wedge", station = 54.78, body_diameter = 2.668 },
 ]

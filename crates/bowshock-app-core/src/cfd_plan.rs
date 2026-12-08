@@ -200,6 +200,7 @@ pub fn fin_spec(set: &FinSet, x_base: f64) -> Result<solver::FinSpec, String> {
         FinCrossSection::DoubleWedge => solver::FinProfile::DoubleWedge,
         FinCrossSection::Hexagonal(wedge_fraction) => solver::FinProfile::Hexagonal { wedge_fraction },
         FinCrossSection::Biconvex => solver::FinProfile::Biconvex,
+        FinCrossSection::LeWedge(_) => solver::FinProfile::Square,
     };
     let spec = solver::FinSpec {
         count: set.count,

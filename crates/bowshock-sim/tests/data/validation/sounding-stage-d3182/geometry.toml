@@ -4,7 +4,7 @@
 # Fins: four trapezoidal fins, root chord 9.15, tip chord 6.54, span 4.95 from the body surface, leading edge sweep 45 deg, trailing edge swept aft;
 # 10 degree included-angle wedge, sharp leading edge (0.1 in radius), blunt trailing edge. Thickness: the wedge grows with chord, 1.60 in at the root
 # trailing edge and 1.14 in at the tip; the mean 1.37 in is used. Root trailing edge about 0.55 in ahead of the base (scaled from Fig. 1: 64.8 to 65.9 in).
-# No FinCrossSection has a single wedge with a blunt trailing edge: the double wedge is used and the axial force of this configuration is reference-only.
+# `le_wedge` (single wedge, blunt trailing edge) since 2026-12 (the double wedge before);  the axial force of this configuration is reference-only.
 # Model A: 65.9 in, model B: the same without the 4.2 in slice behind the nose (61.7 in, fins unchanged relative to the base), model C: fin tips cut.
 name = "sounding-stage-d3182"
 split = "holdout"
@@ -18,7 +18,7 @@ body = [
   { kind = "tube", length = 40.0, diameter = 6.0 },
 ]
 fins = [
-  { count = 4, root_chord = 9.15, tip_chord = 6.54, span = 4.95, sweep = 4.95, thickness = 1.37, section = "double_wedge", le_to_base = 9.7 },
+  { count = 4, root_chord = 9.15, tip_chord = 6.54, span = 4.95, sweep = 4.95, thickness = 1.37, section = "le_wedge", le_to_base = 9.7 },
 ]
 
 [variant.model_b]
@@ -27,7 +27,7 @@ body = [
   { kind = "tube", length = 35.8, diameter = 6.0 },
 ]
 fins = [
-  { count = 4, root_chord = 9.15, tip_chord = 6.54, span = 4.95, sweep = 4.95, thickness = 1.37, section = "double_wedge", le_to_base = 9.7 },
+  { count = 4, root_chord = 9.15, tip_chord = 6.54, span = 4.95, sweep = 4.95, thickness = 1.37, section = "le_wedge", le_to_base = 9.7 },
 ]
 
 [variant.model_c]
@@ -36,5 +36,5 @@ body = [
   { kind = "tube", length = 40.0, diameter = 6.0 },
 ]
 fins = [
-  { count = 4, root_chord = 9.15, tip_chord = 6.84, span = 4.38, sweep = 4.38, thickness = 1.37, section = "double_wedge", le_to_base = 9.7 },
+  { count = 4, root_chord = 9.15, tip_chord = 6.84, span = 4.38, sweep = 4.38, thickness = 1.37, section = "le_wedge", le_to_base = 9.7 },
 ]
