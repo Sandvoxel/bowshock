@@ -54,6 +54,8 @@ const FOLLOW_SHARE: f32 = 0.45;
 const FOLLOW_ROCKET_SHARE: f32 = 1.0 / 6.0;
 /// Time constant (s, wall clock) of the following camera's scale easing towards the rig's frame.
 const FOLLOW_EASE: f64 = 0.6;
+/// The least height (m) the camera's eye keeps over the terrain below it.
+const EYE_CLEARANCE: f32 = 1.5;
 /// Smallest (and inverse of the largest) zoom the user can add while following.
 const MIN_FOLLOW_ZOOM: f32 = 0.02;
 /// Size (px) of an off-screen flight's edge marker.
@@ -581,10 +583,30 @@ impl Replay {
         let size = self.view_size();
         let at = now.map(|s| v(s.position)).unwrap_or(self.camera.target);
         let base = self.follow.then(|| self.follow_camera(followed)).flatten().unwrap_or(self.camera);
+        let base = self.above_ground(base, size);
         let camera = scene_camera(&base, at, size);
         let length = self.rocket_length();
         let scale = if length > 0.0 { (MIN_ROCKET_PX / (length * camera.scale)).max(1.0) } else { 1.0 };
         (base, camera, scale)
+    }
+
+    /// `camera` raised, when its eye would be under the terrain, to [`EYE_CLEARANCE`] above it: a view zoomed in far from the pad
+    /// aims at the ground's level at the pad, which is below the ground there when the terrain rises, and an eye under the ground sees
+    /// the sky through it.
+    fn above_ground(&self, camera: Camera, size: Size) -> Camera {
+        let Some(terrain) = &self.rig.ground.0 else { return camera };
+        if camera.is_ortho() {
+            return camera;
+        }
+        // World coordinates are (east, -north, -up).
+        let eye = camera.eye(size);
+        let floor = terrain.height(f64::from(eye.x), f64::from(-eye.y)) as f32 + EYE_CLEARANCE;
+        let lift = floor - (-eye.z);
+        if lift > 0.0 {
+            Camera { target: camera.target - Vec3::Z * lift, ..camera }
+        } else {
+            camera
+        }
     }
 
     /// The key of `result`'s rope and cloth simulation for the current rig; `None` before the rig is built.
@@ -1583,6 +1605,22 @@ fn clip_segment(a: Point, b: Point, r: Rectangle) -> Option<(Point, Point)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_eye_under_rising_terrain_is_lifted_to_stand_over_it() {
+        let mut replay = Replay::new();
+        let size = Size::new(800.0, 600.0);
+        let flat = replay.camera;
+        assert_eq!(replay.above_ground(flat, size), flat, "no terrain: nothing to stand over");
+        // Ground 40 m over the pad's level everywhere, a camera aimed at the pad's level.
+        replay.set_ground(Some(Arc::new(bowshock_sim::terrain::Terrain::sampled(0.0, 5000.0, |_, _| 40.0))));
+        let lifted = replay.above_ground(Camera { target: Vec3::ZERO, scale: 10.0, ..flat }, size);
+        let eye = lifted.eye(size);
+        assert!(-eye.z >= 40.0 + EYE_CLEARANCE - 0.01, "the eye is {} m up", -eye.z);
+        // One already above it is left alone.
+        let high = Camera { target: Vec3::new(0.0, 0.0, -100.0), scale: 10.0, ..flat };
+        assert_eq!(replay.above_ground(high, size), high);
+    }
     use crate::simulate::rig::BodyPose;
     use crate::simulate::ropesim::{RigSim, RopeFrame};
     use bowshock_sim::{Branch, BranchKind, Event, Trajectory};

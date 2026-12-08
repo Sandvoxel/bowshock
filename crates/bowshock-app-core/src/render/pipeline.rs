@@ -56,6 +56,9 @@ pub struct Uniforms {
     /// (0: none), how many times wider each level is than the one inside it; and the radius (m) of the terrain mesh drawn over
     /// the environment's ground (0: none).
     pub imagery: [f32; 4],
+    /// The imagery's extra finest level ([`super::scene::GroundImagery::focus`]): its centre east and north (m) and half side (m);
+    /// the half side is 0 when there is none.
+    pub focus: [f32; 4],
 }
 
 /// The uniforms of one drawing of the mesh (group 0 binding is the frame; this is group 1, bound at a dynamic offset per instance).

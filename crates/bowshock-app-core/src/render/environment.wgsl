@@ -154,7 +154,38 @@ fn env_imagery(g: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> vec4<f32> {
             * smoothstep(0.0, IMAGERY_FADE, edge);
         out = s + out * (1.0 - s.a);
     }
+    // The extra finest level centred where the view looks (the layer after the concentric ones), over all of them.
+    if u.focus.z > 0.0 {
+        let side = 2.0 * u.focus.z;
+        let uv = vec2<f32>(g.x - u.focus.x, -(g.y - u.focus.y)) / side + 0.5;
+        let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+        if edge > 0.0 {
+            let s = textureSampleGrad(env_imagery_texture, env_imagery_sampler, uv, i32(u.imagery.y), vec2<f32>(gx.x, -gx.y) / side, vec2<f32>(gy.x, -gy.y) / side)
+                * smoothstep(0.0, IMAGERY_FADE, edge);
+            out = s + out * (1.0 - s.a);
+        }
+    }
     return out;
+}
+
+// The finest imagery level that covers `g` (0 is the finest, as is the extra one round the view's focus), clear of its fading edge; the
+// coarsest where none does.
+fn env_level(g: vec2<f32>) -> f32 {
+    if u.focus.z > 0.0 {
+        let uv = vec2<f32>(g.x - u.focus.x, -(g.y - u.focus.y)) / (2.0 * u.focus.z) + 0.5;
+        if min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) >= IMAGERY_FADE {
+            return 0.0;
+        }
+    }
+    var level = f32(max(i32(u.imagery.y) - 1, 0));
+    for (var k = i32(u.imagery.y) - 1; k >= 0; k--) {
+        let side = 2.0 * u.imagery.x * pow(u.imagery.z, f32(k));
+        let uv = vec2<f32>(g.x, -g.y) / side + 0.5;
+        if min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) >= IMAGERY_FADE {
+            level = f32(k);
+        }
+    }
+    return level;
 }
 
 // The ground's colour (sRGB) at `g` (east, north, m), `fw2` metres per pixel along each axis, `sat` the satellite imagery there
@@ -221,15 +252,19 @@ fn env_ground(g: vec2<f32>, fw2: vec2<f32>, sat: vec4<f32>) -> vec3<f32> {
     let soot = (1.0 - smoothstep(0.2, 1.5, r)) * clamp(2.0 / fw, 0.0, 1.0);
     c = mix(c, vec3<f32>(0.36, 0.35, 0.33), 0.5 * soot);
 
-    // Texture over the procedural ground; imagery has its own, but seen closer than its texels (the finest level's, `fw` m per
-    // pixel against its texel) it is only a blur, so the same fine noise returns over it as it is magnified, never changing its
-    // mean colour.
-    let texel = 2.0 * u.imagery.x / max(f32(textureDimensions(env_imagery_texture).x), 1.0);
+    // Texture over the procedural ground. Imagery has its own: the grain is only a faint mottle that hides the blur of a pixel
+    // smaller than the texel of the level showing (the finest one that covers `g`, `fw` m per pixel against that level's texel),
+    // stronger the coarser that level is than the finest, never changing the mean colour and never louder than the photograph.
+    let level = env_level(g);
+    let finest = 2.0 * u.imagery.x / max(f32(textureDimensions(env_imagery_texture).x), 1.0);
+    let texel = finest * pow(u.imagery.z, level);
     let magnified = 1.0 - smoothstep(0.25, 1.0, fw / texel);
-    // Its wavelengths start at a quarter texel however close the eye, so the grain stays a visible mottle, not sub-pixel dust.
-    let grain = env_detail(g, max(fw, 0.25 * texel), 7u);
-    // The octave sum sits close to 0.5, so it is stretched to a mottle of about +-18 %.
-    c *= mix(0.84 + 0.32 * texture, 1.0 + 2.4 * magnified * (grain - 0.5), sat.a);
+    // Its wavelengths start at a quarter of the finest texel however close the eye, so the grain stays a visible mottle, not
+    // sub-pixel dust.
+    let grain = env_detail(g, max(fw, 0.25 * finest), 7u);
+    // The octave sum sits close to 0.5 with a spread of about 0.1: +-3 % on the finest level, +-9 % from the third on.
+    let strength = 0.3 * (1.0 + min(level, 2.0));
+    c *= mix(0.84 + 0.32 * texture, 1.0 + strength * magnified * (grain - 0.5), sat.a);
     // The grid.
     c = mix(c, vec3<f32>(0.95, 0.96, 0.92), 0.28 * env_grid(g, fw2));
     return c;
@@ -361,6 +396,14 @@ fn vs_terrain(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) 
     let scene = vec3<f32>(position.x, -position.y, u.sky.z - position.z) - u.origin.xyz;
     var out: TerrainOut;
     out.clip = u.view_proj * vec4<f32>(scene, 1.0);
+    // The camera's near and far planes follow its target (100 m either side of it), which would clip the terrain: the mesh would end
+    // short of the ground beside the eye and past 100 m beyond the target, and the flat plane (which has no relief, so it shows a
+    // different ground, or none for an eye below the pad's level) would take over there. So the mesh is placed with a clip depth for
+    // planes 5 cm and a thousand kilometres away (the view depth `w` is the same), and `fs_terrain` writes the depth the scene's own
+    // planes give, held between near and far.
+    if u.eye.w > 0.5 {
+        out.clip.z = out.clip.w - 0.05;
+    }
     out.g = position.xy;
     out.scene = scene;
     out.normal = normal;
@@ -369,8 +412,13 @@ fn vs_terrain(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) 
 
 // The terrain: the ground's colour (imagery over the procedural farmland) lit by the sun on its slope (flat ground exactly as
 // the plane around it), then the haze and the cloud deck along the ray from the eye, as the environment pass shades its plane.
+struct TerrainFrag {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
 @fragment
-fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
+fn fs_terrain(in: TerrainOut) -> TerrainFrag {
     let fw2 = fwidth(in.g);
     let gx = dpdx(in.g);
     let gy = dpdy(in.g);
@@ -393,5 +441,10 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if u.sky.y > 0.5 {
         c = env_linear(c);
     }
-    return vec4<f32>(c, 1.0);
+    let clip = u.view_proj * vec4<f32>(in.scene, 1.0);
+    var out: TerrainFrag;
+    out.color = vec4<f32>(c, 1.0);
+    // Short of 1, where the plane under the terrain writes its depth.
+    out.depth = clamp(clip.z / clip.w, 0.0, 0.99999);
+    return out;
 }

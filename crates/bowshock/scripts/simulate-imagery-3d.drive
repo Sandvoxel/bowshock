@@ -1,0 +1,49 @@
+# The 3D replay's satellite ground at the launch pad, over the whole flight, zoomed in on where the rocket lands, and on a landing
+# 1.6 km out that the levels round the pad only cover at 8 m texels (it gets a finest level of its own). The ground is imagery draped
+# over terrain, so this needs the GPU renderer and the imagery tiles (downloaded, or the disk cache of an earlier run: tiles arrive
+# after a view first asks for them, so a first run on a new site shows coarser ground than the second), so it is not in the
+# tiny-skia suite. `wheel` scrolls over the 3D view (notches, then the offset in px from its centre the zoom keeps still).
+#   ICED_TEST_BACKEND=wgpu BOWSHOCK_IMAGERY=1 cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-imagery-3d.drive out/simulate-imagery-3d
+viewport 1400x1000
+click "Simulate"
+click "Windy"
+click "Custom"
+click "FAR (Mojave, CA)"
+click "Run"
+click "3D"
+
+# On the pad (Follow, t = 0).
+screenshot pad.png
+
+# To the end of the flight (the next-event button, to Landing): all of it in view, then in on the Landing label.
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click "Overview"
+screenshot wide.png
+wheel 14 (-67, 158)
+wheel 6 (-214, 367)
+wheel 8
+screenshot landing.png
+
+# A stronger wind: the landing is far enough out that the concentric levels are coarser than the imagery there.
+click "Follow"
+click "7.0"
+type "16"
+type enter
+click "Run"
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+click (361, 943)
+screenshot far-landing.png
+wheel 5
+screenshot far-landing-close.png

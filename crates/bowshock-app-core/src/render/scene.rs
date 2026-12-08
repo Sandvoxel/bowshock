@@ -101,6 +101,9 @@ pub struct GroundImagery {
     /// down the rows), the sRGB colour premultiplied by its coverage in alpha (0 where no imagery has arrived yet). Each carries a
     /// revision that changes with its texels, so only changed layers are uploaded.
     pub layers: Vec<(u64, Arc<Vec<u8>>)>,
+    /// Where one more level, the last layer, is centred (m east and north of the pad), `half` either side: the finest imagery laid
+    /// over the concentric levels there. `None`: the layers are all concentric.
+    pub focus: Option<[f32; 2]>,
 }
 
 /// Everything the shader widget needs for one frame.
@@ -333,10 +336,11 @@ impl shader::Program<Nav> for Scene {
         let terrain = self.environment.and(self.terrain.clone());
         let ground = [
             imagery.as_ref().map_or(0.0, |i| i.half),
-            imagery.as_ref().map_or(0.0, |i| i.layers.len() as f32),
+            imagery.as_ref().map_or(0.0, |i| (i.layers.len() - usize::from(i.focus.is_some())) as f32),
             imagery.as_ref().map_or(0.0, |i| i.ratio),
             terrain.as_ref().map_or(0.0, |t| t.radius() as f32),
         ];
+        let focus = imagery.as_ref().and_then(|i| i.focus.map(|[e, n]| [e, n, i.half, 0.0])).unwrap_or([0.0; 4]);
         let uniforms = |camera: &Camera, size: Size| Uniforms {
             view_proj: camera.view_proj(size).to_cols_array_2d(),
             light_dir: [light.x, light.y, light.z, 0.0],
@@ -351,6 +355,7 @@ impl shader::Program<Nav> for Scene {
             sky,
             origin,
             imagery: ground,
+            focus,
         };
         // An image export frames the model like the viewport does (the same field of view, the same share of the height) at its
         // own size. Its pixels are final: the device pixel ratio is 1.
