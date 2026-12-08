@@ -167,7 +167,7 @@ impl Ctx<'_> {
         }
         if use_build_up && frac < 1.0 {
             let b = self.aeros[nsep.min(self.aeros.len() - 1)].drag(f.mach, f.re_per_m, p.exhaust(f.air.pressure));
-            let w = (1.0 - frac) * self.tw.cd;
+            let w = (1.0 - frac) * self.tw.cd * self.tw.aero.map_or(1.0, |d| d.drag_multiplier(f.mach));
             cd = DragBreakdown {
                 friction: w * b.friction,
                 pressure: w * b.pressure,
@@ -246,7 +246,7 @@ impl Ctx<'_> {
 
         // Axial drag.
         let b = aero.drag(f.mach, f.re_per_m, p.exhaust(f.air.pressure));
-        let w = self.tw.cd;
+        let w = self.tw.cd * self.tw.aero.map_or(1.0, |d| d.drag_multiplier(f.mach));
         let cd = DragBreakdown {
             friction: w * b.friction,
             pressure: w * b.pressure,
@@ -258,7 +258,10 @@ impl Ctx<'_> {
         let axial = -vb[0].signum() * q * cd.total * axial_drag_multiplier(alpha_eff) * self.a_ref;
 
         // Normal force against the lateral velocity.
-        let nf = aero.normal_force(f.mach, f.re_per_m, alpha_eff);
+        let mut nf = aero.normal_force(f.mach, f.re_per_m, alpha_eff);
+        if let Some(d) = self.tw.aero {
+            nf = nf.perturbed(d.cn_multiplier(f.mach), d.cp_shift_cal(f.mach) * self.input.vehicle.reference_diameter);
+        }
         let normal = q * self.a_ref * nf.cn_alpha * alpha_eff;
         let (fy, fz) = if lateral > 1e-9 { (-normal * vb[1] / lateral, -normal * vb[2] / lateral) } else { (0.0, 0.0) };
 

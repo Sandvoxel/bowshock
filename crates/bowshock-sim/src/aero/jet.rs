@@ -84,6 +84,29 @@ pub(super) fn base_pressure_ratio(mach: f64, c_t: f64, r_mf: f64, d_b_ratio: f64
     (t_ratio.powf(n) * (c1 + c2 * r_mf / (1.0 + r_mf)) * shape + position).max(0.0)
 }
 
+/// Lowest momentum-flux ratio of the data behind the correlation: Brazzel's `R_mf = 0.5` (Moore & Hymer: "reasonable only to `R_mf` about 0.5-2.5"; the data have `d_j/d_B` 0.8-0.93 and
+/// TP-2005 `R_mf` from 2.3). Below it the intercept `p_b/p_inf = (T_j/T*_j) 0.19` at `R_mf = 0` is a "hypothetical zero-thrust intercept" (Brazzel) that is far below the power-off base
+/// pressure (0.13 against 0.77 at Mach 1.2).
+const R_MF_DATA_MIN: f64 = 0.5;
+
+/// Largest ratio of the power-on suction on the annulus, `-Cp_B`, to the power-off value of the same base that the jet may produce (**own choice**, from the measurements: Hoerner,
+/// *Fluid-Dynamic Drag* ch. XVI, full-scale rocket at Mach 2, annulus `Cp` about -0.2 against 0.145 power-off, 1.4; Jackson, NACA RM SL55F15, free-flight Hermes jets, +50 % at Mach 1.1, none at 1.3, -22 % at
+/// 1.55, +100 % only at Mach 0.6-1.0 with an over-expanded jet; Falanga, RM L55F09a, the jet lowers the drag). The correlation reaches 2.4-3 times at Mach 1.2 for a small nozzle at low thrust.
+const MAX_SUCTION_RATIO: f64 = 1.5;
+
+/// Moves the base pressure ratio `pb` of the correlation inside what the data support, at Mach `mach` and momentum-flux ratio `r_mf`: (1) below [`R_MF_DATA_MIN`] it goes linearly to the
+/// power-off base pressure as the jet's momentum flux goes to zero (a jet with no momentum is no jet; **own choice**); (2) the suction `-Cp` on the annulus is at most [`MAX_SUCTION_RATIO`] times
+/// the power-off value ([`super::base::mean_base_drag`]), which is also below the vacuum limit `2/(gamma M^2)` (a base pressure of zero) at every Mach number where the table value is under 0.66 of it
+/// (all of them above Mach 1.2). Base thrust (`pb` above 1) is not touched: that is the measured regime.
+pub(super) fn bounded_base_pressure(mach: f64, pb: f64, r_mf: f64) -> f64 {
+    let q = 0.5 * GAMMA * mach * mach;
+    let suction_off = super::base::mean_base_drag(mach);
+    let pb_off = 1.0 - suction_off * q;
+    let w = (r_mf / R_MF_DATA_MIN).clamp(0.0, 1.0);
+    let pb = pb_off + w * (pb - pb_off);
+    pb.max(1.0 - MAX_SUCTION_RATIO * suction_off * q).max(0.0)
+}
+
 /// `T_j/T*_j = ((gamma+1)/2) / (1 + (gamma-1)/2 M_j^2)` of the jet; below free-stream Mach 1.5 it has the lower limit 0.7 (Moore & Hymer eq. 11b: 0.7 up to Mach 1.2, fading
 /// linearly to the actual value at 1.5).
 fn jet_temperature_ratio(mach: f64, gamma_j: f64, mach_j: f64) -> f64 {
@@ -109,6 +132,7 @@ pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_a
     let d_b_ratio = (base_area / a_ref).sqrt();
     let d_b = 2.0 * (base_area / std::f64::consts::PI).sqrt();
     let pb = base_pressure_ratio(mach, c_t, r_mf, d_b_ratio, x_j / d_b.max(1e-9), jet_temperature_ratio(mach, gamma_j, mach_j));
+    let pb = bounded_base_pressure(mach, pb, r_mf);
     let cp_b = 2.0 / (GAMMA * m2) * (pb - 1.0);
     -cp_b * (base_area - exit_area).max(0.0) / a_ref
 }
@@ -140,6 +164,39 @@ mod tests {
     }
 
     /// The jet at these conditions gives base *thrust*: a negative base drag, the measured sign of the TP-2005 annulus force (-0.044 to -0.125 on `A_ref` at Mach 1.65 and 2).
+    /// The bounds leave the measured TP-2005 regime (base pressure above ambient, `R_mf` above 2) untouched and keep a weak jet within 1.5 times the power-off suction.
+    #[test]
+    fn the_bounds_leave_tp2005_alone_and_stop_the_low_thrust_extrapolation() {
+        let dj = NOZZLE_EXIT_DIAMETER / BODY_DIAMETER;
+        for row in TABLE_II {
+            let (mach, mach_e) = (row.0, row.1);
+            let pj = row.3 / (1.0 + 0.2 * mach_e * mach_e).powf(3.5);
+            let r_mf = pj * dj * dj * mach_e * mach_e / (mach * mach);
+            let c_t = 2.0 * r_mf + dj * dj * (2.0 / (GAMMA * mach * mach)) * (pj - 1.0);
+            let pb = base_pressure_ratio(mach, c_t, r_mf, 1.0, 0.0, 1.2 / (1.0 + 0.2 * mach_e * mach_e));
+            assert_eq!(bounded_base_pressure(mach, pb, r_mf), pb, "Mach {mach}");
+        }
+        for mach in [1.2, 1.5, 2.0, 3.0] {
+            let q = 0.5 * GAMMA * mach * mach;
+            let off = super::super::base::mean_base_drag(mach);
+            // the correlation's zero-thrust intercept (0.13 at Mach 1.2) becomes the power-off pressure as the momentum flux goes to zero
+            assert!((bounded_base_pressure(mach, 0.13, 0.0) - (1.0 - off * q)).abs() < 1e-12);
+            // a very low base pressure at a high momentum flux is held to 1.5 times the power-off suction, never below the vacuum limit
+            let floor = bounded_base_pressure(mach, 0.0, 5.0);
+            assert!((floor - (1.0 - 1.5 * off * q)).abs() < 1e-12 && floor > 0.0, "Mach {mach}: {floor}");
+        }
+    }
+
+    #[test]
+    fn a_small_low_thrust_jet_stays_within_the_bounds_at_mach_one_point_two() {
+        // sea-level air, Mach 1.2, a nozzle of a tenth of the base area at thrust coefficient 0.5: the correlation alone gave a base drag of 0.61 (3 times the power-off annulus)
+        let (p, mach) = (101_325.0, 1.2);
+        let thrust = 0.5 * 0.5 * GAMMA * p * mach * mach;
+        let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, 1.0, 1.0, 0.1, 0.0);
+        let limit = 1.5 * super::super::base::mean_base_drag(mach) * 0.9;
+        assert!(cd > 0.0 && cd <= limit + 1e-12, "{cd} against {limit}");
+    }
+
     #[test]
     fn a_high_thrust_jet_gives_negative_base_drag() {
         let a_ref = 0.25 * std::f64::consts::PI * BODY_DIAMETER * BODY_DIAMETER;

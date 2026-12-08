@@ -94,17 +94,28 @@ impl Scored {
 }
 
 /// Reynolds number per metre of sea-level standard air at `mach`.
-fn sea_level_re(mach: f64) -> f64 {
+pub fn sea_level_re(mach: f64) -> f64 {
     let air = Atmosphere::standard().at_msl(0.0);
     air.density * air.speed_of_sound * mach / air.viscosity
 }
 
-/// Builds every vehicle of the configuration once and evaluates its data points.
+/// Builds every vehicle of the configuration once (`Aero::new`, the model as the app builds it) and evaluates its data points.
 pub fn evaluate(config: &Config) -> Vec<Scored> {
-    let aeros: BTreeMap<&str, Aero> = config.vehicles.iter().map(|(n, v)| (n.as_str(), Aero::new(v))).collect();
+    evaluate_with(config, &Aero::new)
+}
+
+/// [`evaluate`] with the aerodynamic model `make` builds for each vehicle (the calibration harness evaluates the physics-only and the calibrated model).
+pub fn evaluate_with(config: &Config, make: &dyn Fn(&Vehicle) -> Aero) -> Vec<Scored> {
+    evaluate_where(config, make, &|_| true)
+}
+
+/// [`evaluate_with`] for the points `keep` selects only.
+pub fn evaluate_where(config: &Config, make: &dyn Fn(&Vehicle) -> Aero, keep: &dyn Fn(&super::registry::Point) -> bool) -> Vec<Scored> {
+    let aeros: BTreeMap<&str, Aero> = config.vehicles.iter().map(|(n, v)| (n.as_str(), make(v))).collect();
     config
         .points
         .iter()
+        .filter(|p| keep(p))
         .map(|p| {
             let aero = &aeros[p.vehicle.as_str()];
             let re = p.reynolds.unwrap_or_else(|| sea_level_re(p.mach));
@@ -190,6 +201,11 @@ pub struct Scorecard {
 impl Scorecard {
     pub fn run(configs: &[Config]) -> Scorecard {
         Scorecard { points: configs.iter().flat_map(evaluate).collect() }
+    }
+
+    /// The scorecard of the model `make` builds for each vehicle.
+    pub fn run_with(configs: &[Config], make: &dyn Fn(&Vehicle) -> Aero) -> Scorecard {
+        Scorecard { points: configs.iter().flat_map(|c| evaluate_with(c, make)).collect() }
     }
 
     /// The points that enter the statistics.

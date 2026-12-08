@@ -122,6 +122,10 @@ Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` 
 
 <!--FLIGHTS-->
 
+## Calibration and model-form uncertainty
+
+<!--CALIBRATION-->
+
 ## The registry
 
 Layout:

@@ -581,6 +581,7 @@ dependencies = [
  "bowshock-model",
  "bowshock-motors",
  "bowshock-reference",
+ "serde",
  "serde_json",
  "toml",
 ]

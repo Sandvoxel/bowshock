@@ -372,6 +372,7 @@ fn monte_carlo_is_reproducible_and_spreads() {
         mass: 0.02,
         canopy_cda: 0.1,
         deploy_altitude: 10.0,
+        aero_model_form: 0.0,
     };
     let a = monte_carlo(&inp, 24, &sigma);
     let b = monte_carlo(&inp, 24, &sigma);
@@ -842,4 +843,54 @@ fn flat_terrain_flies_the_flight_of_flat_ground_and_the_pieces_and_runs_land_on_
 /// A burning motor's exhaust at sea level, for the drag-table tests of the power-on base drag.
 fn burn() -> Option<bowshock_sim::Exhaust> {
     Some(bowshock_sim::Exhaust { thrust: 500.0, pressure: 101_325.0 })
+}
+
+/// A study with the model-form draw alone: constant 2 m/s wind with no spread, so the only thing that varies is the aerodynamics.
+fn aero_only(inp: &SimInput, runs: usize, aero_model_form: f64, cd_scale: f64) -> MonteCarlo {
+    let sigma = Dispersion { aero_model_form, cd_scale, ..Dispersion::default() };
+    monte_carlo(inp, runs, &sigma)
+}
+
+fn landing_spread(m: &MonteCarlo) -> f64 {
+    m.stats.landing_std[0].hypot(m.stats.landing_std[1])
+}
+
+#[test]
+fn the_aerodynamic_model_form_draw_spreads_the_flights_and_replaces_the_drag_scalar() {
+    let inp = input();
+    let runs = 40;
+    let off = aero_only(&inp, runs, 0.0, 0.0);
+    // Degenerate: every flight is the same one (the statistics only carry rounding of the mean).
+    assert!(off.runs.iter().all(|r| *r == off.runs[0]));
+    assert!(off.stats.apogee_std < 1e-9 && landing_spread(&off) < 1e-9, "{:?}", off.stats);
+
+    let one = aero_only(&inp, runs, 1.0, 0.0);
+    let two = aero_only(&inp, runs, 2.0, 0.0);
+    assert!(one.stats.apogee_std > 0.0, "{:?}", one.stats);
+    assert!(landing_spread(&one) > landing_spread(&off), "{} m", landing_spread(&one));
+    assert!(two.stats.apogee_std > one.stats.apogee_std, "{} against {}", two.stats.apogee_std, one.stats.apogee_std);
+    assert!(landing_spread(&two) > landing_spread(&one), "{} against {}", landing_spread(&two), landing_spread(&one));
+
+    // Reproducible with the seed, different with another.
+    assert_eq!(one, aero_only(&inp, runs, 1.0, 0.0));
+    let mut other = inp.clone();
+    other.launch.seed ^= 0x1234_5678;
+    assert_ne!(one, aero_only(&other, runs, 1.0, 0.0));
+
+    // The draw replaces the drag scalar: a large cd_scale changes nothing once it is on, and does when it is off.
+    assert_eq!(aero_only(&inp, runs, 1.0, 0.5), one);
+    assert!(aero_only(&inp, runs, 0.0, 0.5).stats.apogee_std > 0.0);
+}
+
+#[test]
+fn the_model_form_draw_does_not_move_the_other_draws() {
+    let inp = input();
+    let base = Dispersion { wind_speed: 1.0, wind_dir: 0.3, launch_angle: 0.02, thrust_scale: 0.03, cd_scale: 0.05, mass: 0.02, ..Dispersion::default() };
+    let a = monte_carlo(&inp, 12, &base);
+    let b = monte_carlo(&inp, 12, &Dispersion { aero_model_form: 0.0, ..base });
+    assert_eq!(a, b);
+    let c = monte_carlo(&inp, 12, &Dispersion { aero_model_form: 1.0, ..base });
+    assert_ne!(a, c);
+    // The wind, rail and motor draws are common random numbers: the apogee is moved by the aerodynamics, not reshuffled.
+    assert!(c.runs.iter().zip(&a.runs).all(|(x, y)| (x.apogee - y.apogee).abs() < 0.5 * y.apogee));
 }

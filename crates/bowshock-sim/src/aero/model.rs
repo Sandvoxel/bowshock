@@ -161,7 +161,33 @@ impl Aero {
             rough_limits,
             labels: v.labels.clone(),
             table: None,
+            factors: super::calibration::default_factors(),
         }
+    }
+
+    /// This model with the factors of the shipped calibration (`data/aero-calibration.json`: the posterior mean of every factor the fit accepted; none
+    /// when it accepted none, which is the physics-only model).
+    pub fn calibrated(mut self) -> Self {
+        let f = super::calibration::Calibration::shipped().factors_in_use();
+        self.factors = (!f.is_zero()).then(|| Arc::new(f));
+        self
+    }
+
+    /// This model with the published terms alone: no calibration factor.
+    pub fn physics_only(mut self) -> Self {
+        self.factors = None;
+        self
+    }
+
+    /// This model with exactly these calibration factors (the fit evaluates its design matrix with them).
+    pub fn with_factors(mut self, factors: super::calibration::Factors) -> Self {
+        self.factors = (!factors.is_zero()).then(|| Arc::new(factors));
+        self
+    }
+
+    /// The calibration factors in force, `None` for the physics-only model.
+    pub fn factors(&self) -> Option<&super::calibration::Factors> {
+        self.factors.as_deref()
     }
 
     /// Lift multiplier of fin set `i` from the trailing vortices of the sets ahead of it ([`FinCalc::wake_factor`]): 1 for a rocket with one fin set.
@@ -206,6 +232,7 @@ impl Aero {
     fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64)) {
         let sin_a = alpha.abs().sin();
         let sinc = if alpha.abs() > 1e-9 { sin_a / alpha.abs() } else { 1.0 };
+        let lift = self.factors.as_deref().map(|f| f.lift(mach));
         // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
         let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
@@ -225,11 +252,17 @@ impl Aero {
                 }
             }
             if cna.abs() > 1e-12 {
-                f(Comp::Body(i), &|| b.name.clone(), cna, moment / cna);
+                let mut cp = moment / cna;
+                if let Some(k) = &lift {
+                    cna *= k.body_cna;
+                    cp += k.body_cp * self.d_ref;
+                }
+                f(Comp::Body(i), &|| b.name.clone(), cna, cp);
             }
         }
         for (i, fin) in self.fins.iter().enumerate() {
-            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref) * self.wake_factor(i, mach, alpha), fin.set_cp(mach));
+            let (k, shift) = lift.map_or((1.0, 0.0), |k| (k.fin_cna, k.fin_cp * fin.mac));
+            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref) * self.wake_factor(i, mach, alpha) * k, fin.set_cp(mach) + shift);
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
@@ -269,7 +302,7 @@ impl Aero {
     pub fn components(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> Vec<ComponentAero> {
         let k = axial_drag_multiplier(alpha);
         let mut out = Vec::with_capacity(self.bodies.len() + self.fins.len() + self.tube_fins.len() + self.prots.len());
-        self.each_drag(mach, re_per_m, exhaust, |c, d| {
+        self.each_drag(mach, re_per_m, exhaust, true, |c, d| {
             let label = match c {
                 Comp::Body(i) => self.labels.body(i),
                 Comp::Fin(i) => self.labels.fin_set(i),
@@ -336,7 +369,7 @@ impl Aero {
     /// With an `exhaust` (the motors burning) the terminal base carries the power-on base drag: see [`Aero::power_on_base`].
     pub fn drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
         match &self.table {
-            None => self.buildup(mach, re_per_m, exhaust),
+            None => self.buildup(mach, re_per_m, exhaust, true),
             Some(table) => self.tabulated(table, mach, re_per_m, exhaust),
         }
     }
@@ -369,12 +402,12 @@ impl Aero {
         let air = Atmosphere::standard().at_msl(table.altitude);
         let re_tab = |m: f64| m * air.speed_of_sound * air.density / air.viscosity;
         let jet = if exhaust.is_some() { table.power_ratio(m) } else { None };
-        let now = self.buildup(m, re_per_m, exhaust.filter(|_| jet.is_none()));
-        let tab = self.buildup(m, re_tab(m), None);
+        let now = self.buildup(m, re_per_m, exhaust.filter(|_| jet.is_none()), false);
+        let tab = self.buildup(m, re_tab(m), None, false);
         let t = table.inside(m).unwrap_or_else(|| {
             let (first, last) = (&table.points[0], &table.points[table.points.len() - 1]);
             let end = if m > last.mach { last } else { first };
-            let at_end = self.buildup(end.mach, re_tab(end.mach), None);
+            let at_end = self.buildup(end.mach, re_tab(end.mach), None, false);
             let scale = |end: f64, here: f64, there: f64| {
                 let r = here / there;
                 if there.abs() < 1e-12 || !r.is_finite() {
@@ -419,10 +452,11 @@ impl Aero {
         (1.0 - w) * low + w * jet
     }
 
-    /// The Barrowman build-up: the sum of [`Aero::each_drag`] over the components.
-    fn buildup(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
+    /// The Barrowman build-up: the sum of [`Aero::each_drag`] over the components; `calibrated` applies the calibration factors (a CFD table
+    /// takes the physics terms, which it corrects for the Reynolds number and the jet).
+    fn buildup(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, calibrated: bool) -> DragBreakdown {
         let mut sum = DragBreakdown::default();
-        self.each_drag(mach, re_per_m, exhaust, |_, d| {
+        self.each_drag(mach, re_per_m, exhaust, calibrated, |_, d| {
             sum.friction += d.friction;
             sum.pressure += d.pressure;
             sum.base += d.base;
@@ -435,16 +469,20 @@ impl Aero {
     /// Calls `f(component, drag)` for every component in the order of [`Aero::flat_index`] with its zero-alpha build-up
     /// drag: bodies carry friction, pressure and base drag, fin and tube fin sets `fins`, lugs and buttons `protuberances`.
     /// A component whose label has a drag override gets that value instead, all in its own category (`pressure` for a body).
-    fn each_drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, mut f: impl FnMut(Comp, DragBreakdown)) {
+    fn each_drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, calibrated: bool, mut f: impl FnMut(Comp, DragBreakdown)) {
         let m = mach.max(0.0);
         let ar = self.a_ref;
         let re_per_m = re_per_m.max(0.0);
         let re_len = (re_per_m * self.length).max(1.0);
         let stag = stagnation_cd(m);
         let base = fleeman_base_cd(m);
+        let factors = self.factors.as_deref().filter(|_| calibrated).map(|f| f.drag(m));
         let mut emit = |c: Comp, d: DragBreakdown| {
             let d = match self.cd_override(c) {
-                None => d,
+                None => match factors {
+                    Some(k) => DragBreakdown { friction: d.friction * k.friction, base: d.base * k.base, fins: d.fins * k.fins, ..d },
+                    None => d,
+                },
                 Some(v) => match c {
                     Comp::Body(_) => DragBreakdown { pressure: v, ..DragBreakdown::default() },
                     Comp::Fin(_) | Comp::TubeFin(_) => DragBreakdown { fins: v, ..DragBreakdown::default() },

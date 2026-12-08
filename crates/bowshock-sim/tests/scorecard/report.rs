@@ -336,6 +336,75 @@ fn flights_section(run: &Run) -> String {
 }
 
 /// The text of `docs/validation.md`.
+/// The calibration section: the result of the fit (`data/aero-calibration.json`), the model-form scale `tau` per band with the coverage of its intervals, and the apogee
+/// intervals against the measured flights (`level3.json`). Method and evidence: `docs/aero-calibration.md`.
+fn calibration_section() -> String {
+    let read = |path: PathBuf| std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let Some(cal) = read(super::calibrate::json_path()) else { return "No calibration file (`crates/bowshock-sim/data/aero-calibration.json`).\n".to_string() };
+    let mut s = String::new();
+    let accepted: Vec<&str> =
+        cal["factors"].as_array().into_iter().flatten().filter(|f| f["status"] == "accepted").filter_map(|f| f["name"].as_str()).collect();
+    let _ = writeln!(
+        s,
+        "Layer 2 (calibration factors on the published terms) and layer 3 (model-form uncertainty), fitted on the training configurations only and evaluated once on the holdout; method, factor table and evidence \
+         in `docs/aero-calibration.md`. **Factors accepted: {}.** The app's default aerodynamics are {}.\n",
+        if accepted.is_empty() { "none (no factor passed the leave-one-configuration-out rule: the physics-only model ships)".to_string() } else { accepted.join(", ") },
+        if cal["enabled_by_default"] == true { "calibrated" } else { "the physics-only build-up" },
+    );
+    s.push_str("`tau` is the one-sigma model-form error of a new configuration (zero-lift drag and normal-force slope as a fraction in log space, centre of pressure in calibres), per Mach band, before the extrapolation inflation; \
+        coverage is the fraction of points inside the central 68 % / 90 % interval, configurations weighted equally.\n\n");
+    s.push_str("| quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |\n|---|---|---|---|---|---|\n");
+    let bands = ["M < 0.6", "0.6-0.9", "0.9-1.3", "1.3-2.5", "2.5-4", "> 4"];
+    for (key, unit) in [("cd0", "CD0"), ("cna", "CNa"), ("cp", "Xcp (cal)")] {
+        let u = &cal["uncertainty"]["quantities"][key];
+        for b in 0..6 {
+            let cov = |v: &Value| match (v["points"].as_u64(), v["c68"].as_f64(), v["c90"].as_f64()) {
+                (Some(n), Some(a), Some(c)) if n >= 5 => format!("{:.0} / {:.0} (n {n})", 100.0 * a, 100.0 * c),
+                _ => "-".to_string(),
+            };
+            let _ = writeln!(
+                s,
+                "| {unit} | {} | {:.3} | {} | {} | {} |",
+                bands[b],
+                u["tau"][b].as_f64().unwrap_or(f64::NAN),
+                u["tau_source"][b].as_str().unwrap_or(""),
+                cov(&cal["evidence"]["quantities"][key]["loco_coverage_final"]["bands"][b]),
+                cov(&cal["evidence"]["holdout"]["coverage"][key]["bands"][b]),
+            );
+        }
+    }
+    if let Some(l3) = read(super::flights::level3_path()) {
+        let _ = writeln!(
+            s,
+            "\n**Apogee intervals against the measured flights** (`scorecard --level3`, {} Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured \
+             apogee lies inside the central 68 % and 90 % interval of the predicted apogee.\n",
+            l3["runs_per_variant"]
+        );
+        s.push_str("| dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |\n|---|---|---|---|---|---|\n");
+        for (i, all) in l3["coverage"]["all"].as_array().into_iter().flatten().enumerate() {
+            let pair = |k: &str| {
+                format!(
+                    "{:.2} / {:.2} (n {})",
+                    l3["coverage"][k][i]["inside_68"].as_f64().unwrap_or(f64::NAN),
+                    l3["coverage"][k][i]["inside_90"].as_f64().unwrap_or(f64::NAN),
+                    l3["coverage"][k][i]["flights"]
+                )
+            };
+            let _ = writeln!(
+                s,
+                "| {} | {} | {:.2} | {:.2} | {} | {} |",
+                all["variant"].as_str().unwrap_or(""),
+                all["flights"],
+                all["inside_68"].as_f64().unwrap_or(f64::NAN),
+                all["inside_90"].as_f64().unwrap_or(f64::NAN),
+                pair("training"),
+                pair("holdout")
+            );
+        }
+    }
+    s
+}
+
 pub fn markdown(run: &Run) -> String {
     let coverage = {
         let failures = run.coverage_failures();
@@ -352,6 +421,7 @@ pub fn markdown(run: &Run) -> String {
         .replace("<!--TABLES-->", &tables(run))
         .replace("<!--CONFIGS-->", &configs_table(run))
         .replace("<!--FLIGHTS-->", &flights_section(run))
+        .replace("<!--CALIBRATION-->", &calibration_section())
 }
 
 /// Deltas of `new` against `old` (two scorecard JSON files): headlines, groups, configurations, flights.

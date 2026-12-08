@@ -1,6 +1,7 @@
 //! Parametric analyses: sweeps vs Mach and angle of attack, Monte Carlo dispersion. Fin flutter is [`crate::flutter`].
 
-use crate::aero::{Aero, DragBreakdown};
+use crate::aero::calibration::Calibration;
+use crate::aero::{Aero, AeroDraw, AeroUncertainty, DragBreakdown};
 use crate::atmosphere::Atmosphere;
 use crate::flight::{build_aeros, run_with_bodies, Deploy, Launch, RecoveryDevice, SimInput, Tweaks, WindPoint};
 use crate::rng::Rng;
@@ -102,7 +103,8 @@ pub struct Dispersion {
     pub launch_angle: f64,
     /// Fractional thrust (impulse) standard deviation.
     pub thrust_scale: f64,
-    /// Fractional drag coefficient standard deviation.
+    /// Fractional drag coefficient standard deviation: one scalar per flight. Ignored (the normal sample is still consumed, so no
+    /// other draw shifts) when `aero_model_form` is on: the model-form draw of the drag replaces it, so the drag is not counted twice.
     pub cd_scale: f64,
     /// Fractional dry-mass standard deviation.
     pub mass: f64,
@@ -112,6 +114,12 @@ pub struct Dispersion {
     /// Standard deviation (m) of the altitude at which an altitude-triggered device deploys, drawn independently per device
     /// (a barometric altimeter is good to about 10-15 m).
     pub deploy_altitude: f64,
+    /// The model-form uncertainty of the aerodynamics: 0 is off, 1 draws, once per flight and from a stream of its own (the other
+    /// draws and the results at 0 do not change), the zero-lift drag, normal-force slope and centre of pressure as smooth functions
+    /// of Mach with the uncertainty estimated for [`Calibration::shipped`](crate::aero::calibration::Calibration::shipped) and the
+    /// vehicle ([`AeroUncertainty`]); other values scale it. When on, this draw replaces the `cd_scale` draw (both are the drag
+    /// uncertainty): the drag scalar stays at its nominal 1.
+    pub aero_model_form: f64,
 }
 
 /// Outcome of one dispersed flight.
@@ -174,7 +182,10 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
     let base = &input.launch;
     let mut rng = Rng::new(base.seed ^ 0x5EED_0000_0000_0001);
     let nominal_tilt = [base.angle_from_vertical * base.direction.sin(), base.angle_from_vertical * base.direction.cos()];
-    let cases: Vec<(Launch, Tweaks, Vec<RecoveryDevice>)> = (0..runs)
+    // The aerodynamic draws come from a stream of their own, so every other draw is the same with the model form on or off.
+    let field = (sigma.aero_model_form > 0.0).then(|| AeroUncertainty::new(Calibration::shipped(), &input.vehicle, sigma.aero_model_form));
+    let mut aero_rng = Rng::new(base.seed ^ 0xAE20_F0F0_0000_0002);
+    let cases: Vec<(Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>)> = (0..runs)
         .map(|i| {
             let tx = nominal_tilt[0] + sigma.launch_angle * rng.normal();
             let ty = nominal_tilt[1] + sigma.launch_angle * rng.normal();
@@ -193,11 +204,11 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                 seed: base.seed.wrapping_add(i as u64 + 1),
                 ..base.clone()
             };
-            let tw = Tweaks {
-                thrust: (1.0 + sigma.thrust_scale * rng.normal()).max(0.1),
-                cd: (1.0 + sigma.cd_scale * rng.normal()).max(0.1),
-                mass: (1.0 + sigma.mass * rng.normal()).max(0.1),
-            };
+            let draw = field.as_ref().map(|f| f.draw(&mut aero_rng));
+            let thrust = (1.0 + sigma.thrust_scale * rng.normal()).max(0.1);
+            // The sample is drawn either way; the model-form draw replaces the scalar.
+            let cd_sample = (1.0 + sigma.cd_scale * rng.normal()).max(0.1);
+            let tw = Tweaks { thrust, cd: if draw.is_some() { 1.0 } else { cd_sample }, mass: (1.0 + sigma.mass * rng.normal()).max(0.1), aero: None };
             // Each canopy's drag area and each altitude trigger vary on their own.
             let recovery = input
                 .recovery
@@ -213,7 +224,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                     d
                 })
                 .collect();
-            (launch, tw, recovery)
+            (launch, tw, recovery, draw)
         })
         .collect();
 
@@ -229,9 +240,9 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                     let (mut done, mut varied) = (Vec::new(), input.clone());
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some((launch, tw, recovery)) = cases.get(i) else { break };
+                        let Some((launch, tw, recovery, draw)) = cases.get(i) else { break };
                         varied.recovery.clone_from(recovery);
-                        let r = run_with_bodies(&varied, launch, *tw, aeros);
+                        let r = run_with_bodies(&varied, launch, Tweaks { aero: draw.as_ref(), ..*tw }, aeros);
                         done.push((
                             i,
                             MonteCarloRun {

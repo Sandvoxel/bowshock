@@ -1124,3 +1124,61 @@ fn every_nose_table_is_finite_smooth_and_positive() {
         }
     }
 }
+
+/// The factors with `theta` at the named entries of [`calibration::FACTORS`].
+fn factors(named: &[(&str, f64)]) -> calibration::Factors {
+    let mut theta = [0.0; calibration::FACTORS.len()];
+    for (name, v) in named {
+        theta[calibration::FACTORS.iter().position(|f| f.name == *name).expect("factor name")] = *v;
+    }
+    calibration::Factors::new(&theta).expect("length")
+}
+
+#[test]
+fn calibration_factors_scale_their_own_terms_only() {
+    let v = alpha_like();
+    let plain = Aero::new(&v).physics_only();
+    let (mach, re) = (0.3, 0.3 * 340.0 / 1.5e-5);
+    let d0 = plain.drag(mach, re, None);
+    let cal = Aero::new(&v).with_factors(factors(&[("kf", 0.1), ("kb_sub", -0.2), ("kw_sub", 0.3)]));
+    let d1 = cal.drag(mach, re, None);
+    assert!((d1.friction - 1.1 * d0.friction).abs() < 1e-12 * d0.friction);
+    assert!((d1.base - 0.8 * d0.base).abs() < 1e-12 * d0.base);
+    assert!((d1.fins - 1.3 * d0.fins).abs() < 1e-12 * d0.fins);
+    assert_eq!((d1.pressure, d1.protuberances), (d0.pressure, d0.protuberances));
+    // the components still add up to the total, and a CFD-free model is the build-up
+    let sum: f64 = cal.components(mach, re, None, 0.0).iter().map(|c| c.drag.total).sum();
+    assert!((sum - d1.total).abs() <= 1e-12 * d1.total);
+    // lift: the body slope, the fin slope and the two centres of pressure move by what the factors say
+    let s0 = plain.stability(mach, re, 0.0);
+    let s1 = Aero::new(&v).with_factors(factors(&[("knb", 0.1), ("knf_sub", -0.05), ("dcpn", 0.2), ("dcpf_sub", 0.1)])).stability(mach, re, 0.0);
+    let (body0, fin0) = (&s0.components[0], &s0.components[1]);
+    let (body1, fin1) = (&s1.components[0], &s1.components[1]);
+    assert!((body1.1 - 1.1 * body0.1).abs() < 1e-12 && (fin1.1 - 0.95 * fin0.1).abs() < 1e-12);
+    assert!((body1.2 - body0.2 - 0.2 * 2.0 * 0.0093).abs() < 1e-12, "body CP shift of 0.2 cal");
+    let mac = {
+        let f = &v.fin_sets[0];
+        let (c0, c1) = (f.root_chord, f.tip_chord);
+        2.0 / 3.0 * (c0 + c1 - c0 * c1 / (c0 + c1))
+    };
+    assert!((fin1.2 - fin0.2 - 0.1 * mac).abs() < 1e-3 * mac, "fin CP shift of a tenth of the chord");
+}
+
+#[test]
+fn physics_only_stays_available_and_a_factor_fades_out_above_its_bands() {
+    let v = alpha_like();
+    let re = |m: f64| m * 340.0 / 1.5e-5;
+    // the shipped calibration decides the default; physics_only() is always the plain build-up
+    let plain = Aero::new(&v).physics_only();
+    assert!(plain.factors().is_none());
+    let shifted = Aero::new(&v).with_factors(factors(&[("kf", 0.2)]));
+    assert!(shifted.factors().is_some());
+    assert!(shifted.drag(1.0, re(1.0), None).friction > plain.drag(1.0, re(1.0), None).friction);
+    // above Mach 5 no factor acts (band 6 has none): the physics alone
+    let (a, b) = (shifted.drag(6.0, re(6.0), None), plain.drag(6.0, re(6.0), None));
+    assert!((a.total - b.total).abs() < 1e-12 * b.total);
+    // zero factors are no factors
+    assert!(Aero::new(&v).with_factors(calibration::Factors::zero()).factors().is_none());
+    // a CFD table is not calibrated: the factors only touch the build-up
+    assert_eq!(Aero::new(&v).calibrated().factors().is_some(), !calibration::Calibration::shipped().factors_in_use().is_zero());
+}
