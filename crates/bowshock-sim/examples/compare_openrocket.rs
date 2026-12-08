@@ -10,6 +10,9 @@
 //! (`<harness-dir>/motors/*.eng`), and print Markdown tables: static aerodynamics against Mach at alpha = 0 and 2 degrees, mass
 //! and CG, and the flights without wind and with the stored mean wind (Bowshock's point-mass and rigid-body models side by side).
 //! Differences are Bowshock relative to OpenRocket.
+//!
+//! `BOWSHOCK_ROUGHNESS_UM=60` runs Bowshock at OpenRocket's own "regular paint" roughness (60 um: the default finish of Bowshock is the published 20 um since the
+//! 2026-12 finish revision, see `docs/aero-changelog.md`) on every body segment, fin set and tube-fin set, so that the drag differences are not the roughness.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +23,19 @@ use bowshock_sim::atmosphere::Atmosphere;
 use bowshock_sim::from_model::{balance, sim_input, vehicle, Phase};
 use bowshock_sim::{simulate, Aero, FlightModel, Launch, Turbulence};
 use serde_json::Value;
+
+/// The roughness (m) every part is flown at when `BOWSHOCK_ROUGHNESS_UM` is set.
+fn roughness_override() -> Option<f64> {
+    std::env::var("BOWSHOCK_ROUGHNESS_UM").ok().and_then(|v| v.parse::<f64>().ok()).map(|um| um * 1e-6)
+}
+
+fn with_roughness(v: &mut bowshock_sim::Vehicle) {
+    if let Some(r) = roughness_override() {
+        v.body.iter_mut().for_each(|b| b.roughness = r);
+        v.fin_sets.iter_mut().for_each(|f| f.roughness = r);
+        v.tube_fins.iter_mut().for_each(|t| t.roughness = r);
+    }
+}
 
 const MACHS: [f64; 10] = [0.1, 0.3, 0.5, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0, 3.0];
 
@@ -185,7 +201,8 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
             rocket.select_configuration(cid);
             let db = db_of(&short);
             match vehicle(&rocket, &db, Phase::Full) {
-                Ok(v) => {
+                Ok(mut v) => {
+                    with_roughness(&mut v);
                     let aero = Aero::new(&v);
                     let air = Atmosphere::standard().at_msl(0.0);
                     let d = aero.reference_diameter();
@@ -206,7 +223,7 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                             let mach = f64::from(m1000) / 1000.0;
                             let re = mach * air.speed_of_sound / air.kinematic_viscosity();
                             let st = aero.stability(mach, re, alpha);
-                            let dr = aero.drag_at_alpha(mach, re, false, alpha);
+                            let dr = aero.drag_at_alpha(mach, re, None, alpha);
                             // OpenRocket's total CD does not change with alpha; the flight simulation uses its axial value.
                             let or_cd = if alpha_deg > 0.0 { f(r, "cd_axial") } else { f(r, "cd") };
                             upd(&mut worst.cp_cal, (st.cp - f(r, "cp_x")) / d);
@@ -258,7 +275,7 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                                 }
                             }
                             let re = mach * air.speed_of_sound / air.kinematic_viscosity();
-                            let b = aero.drag_at_alpha(mach, re, false, 0.0);
+                            let b = aero.drag_at_alpha(mach, re, None, 0.0);
                             println!(
                                 "| {mach:.2} | {:.4} \\| {:.4} | {:.4} \\| {:.4} | {:.4} \\| {:.4} | {:.4} \\| {:.4} | {:.4} \\| {:.4} | {:.4} \\| {:.4} |",
                                 fr,
@@ -317,7 +334,10 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
             let name = s["name"].as_str().unwrap_or("?");
             let db = db_of(s["config"].as_str().unwrap_or(""));
             let input = match sim_input(&rocket, &db, Phase::Full, launch) {
-                Ok(i) => i,
+                Ok(mut i) => {
+                    with_roughness(&mut i.vehicle);
+                    i
+                }
                 Err(e) => {
                     println!("| {name} | (skipped: {e}) | | | | | |");
                     continue;

@@ -248,7 +248,7 @@ fn arcas_rows() -> Vec<Row> {
 
     // Axial force without the base annulus at alpha = 0.
     for &(mach, ca_off, ca_on) in &arcas::SUPERSONIC {
-        let (d_on, d_off) = (on.drag(mach, re, false), off.drag(mach, re, false));
+        let (d_on, d_off) = (on.drag(mach, re, None), off.drag(mach, re, None));
         let note = |x: &bowshock_sim::DragBreakdown| format!("(total {:.4} = {:.4} + base {:.4})", x.total, x.total - x.base, x.base);
         rows.push(Row::new("ARCAS C_A,corr fins off", mach, ca_off, d_off.total - d_off.base, note(&d_off)));
         rows.push(Row::new("ARCAS C_A,corr fins on", mach, ca_on, d_on.total - d_on.base, note(&d_on)));
@@ -289,7 +289,7 @@ fn anf_rows() -> Vec<Row> {
     let a = Aero::new(&anf_vehicle(ANF_FIN_SECTION));
     let mut rows = Vec::new();
     for &(mach, cd0) in anf::CD0.iter().filter(|p| p.0 >= FROM_ALL) {
-        let dr = a.drag(mach, anf_re_per_m(mach), false);
+        let dr = a.drag(mach, anf_re_per_m(mach), None);
         rows.push(Row::new("ANF CD0", mach, cd0, dr.total, format!("(base {:.4}, fins {:.4}, body pressure {:.4})", dr.base, dr.fins, dr.pressure)));
         // The real fin has a blunt (0.08 cal) trailing edge that no `FinCrossSection` combines with a sharp leading edge: the comparison above is therefore
         // limited to the double wedge, which lacks that base drag. The printed (not asserted) row adds it by hand: four fins x 0.08 cal x 1 cal of base area
@@ -329,11 +329,11 @@ fn sensitivity() {
         let a: Vec<String> = arcas::SUPERSONIC
             .iter()
             .map(|p| {
-                let d = ar.drag(p.0, arcas::SUPERSONIC_RE_PER_M, false);
+                let d = ar.drag(p.0, arcas::SUPERSONIC_RE_PER_M, None);
                 format!("{:.3}", d.total - d.base)
             })
             .collect();
-        let b: Vec<String> = anf::CD0.iter().filter(|p| p.0 >= FROM_ALL).map(|p| format!("{:.3}", an.drag(p.0, anf_re_per_m(p.0), false).total)).collect();
+        let b: Vec<String> = anf::CD0.iter().filter(|p| p.0 >= FROM_ALL).map(|p| format!("{:.3}", an.drag(p.0, anf_re_per_m(p.0), None).total)).collect();
         println!("{:<16} {} | {}", name, a.join(" "), b.join(" "));
     }
 }

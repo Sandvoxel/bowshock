@@ -40,13 +40,20 @@ pub(crate) fn lug_drag(re_per_m: f64, d_in: f64, inner_area: f64, frontal: f64, 
     (tube_cd * inner_area + 0.7 * (stag + base) * frontal) / a_ref
 }
 
+/// Reduction of the drag of a short cylinder (a rail button) below that of the infinite cylinder of Gowen & Perkins: 0.85 (own estimate; Hoerner, *Fluid-Dynamic Drag* ch. III, gives
+/// about 0.8 for a cylindrical pin against 1.2 for the infinite cylinder, and 0.85 is Hoerner's factor of a flat face used throughout this build-up; Gowen & Perkins find the length
+/// effect negligible only above a fineness of about 6, and Stallings, Lamb & Howell, NASA TN D-7369, 0.2-0.9 on the frontal area for cylinders of one to four boundary-layer
+/// thicknesses at Mach 2.3-4.6). It replaces the stagnation-pressure factor `stagnation_cd(M)` the drag was multiplied by before the 2026-12 fix: the cylinder curve already contains the
+/// compressibility rise (2.1 at Mach 1), so the Mach-dependent factor counted it twice (1.41-1.52 times the curve at Mach 2-4, 0.87 at Mach 0.3).
+const BUTTON_FINITE_LENGTH: f64 = 0.85;
+
 /// Rail button drag: cylinder drag (Gowen & Perkins, NACA TN 2960 fig. 7) at the Mach number of the air inside the boundary layer at the button's station.
 ///
 /// The layer is the turbulent one of the rest of the build-up: thickness `delta = 0.37 x / Re_x^0.2` (Schlichting) and its 1/7 power-law velocity profile `u/U = (y/delta)^(1/7)`.
 /// The button stands in it from the wall to its height `h`, so it sees the mean dynamic pressure `q/q_inf = (1/h) integral (u/U)^2 dy` (`7/9 (h/delta)^(2/7)` for a button inside the
 /// layer) and the Mach number `M sqrt(q/q_inf)`. (The formula had a linear profile, a laminar-like shape inside the turbulent thickness: a button half the layer thick then saw 6 % of
 /// the free-stream dynamic pressure instead of 64 %, and the transonic rise of the cylinder drag came at Mach 3-4. RASAero II models its rail guides as cylinders in the flow: its drag plot rises from Mach 0.8.)
-pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, stag: f64, a_ref: f64) -> f64 {
+pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, a_ref: f64) -> f64 {
     const DOMAIN: [f64; 12] = [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.6, 2.0, 2.8, 100.0];
     const RANGE: [f64; 12] = [1.2, 1.22, 1.25, 1.3, 1.4, 1.5, 1.6, 2.1, 1.5, 1.45, 1.33, 1.33];
     let ref_area = height * diameter;
@@ -62,7 +69,7 @@ pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, d
         // no flow to measure the layer by: the cylinder in still air
         RANGE[0]
     };
-    mul * stag * ref_area / a_ref
+    mul * BUTTON_FINITE_LENGTH * ref_area / a_ref
 }
 
 /// Numerically integrates a body segment's geometry and selects its pressure-drag model.
@@ -146,6 +153,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         pressure,
         front_face: PI * (r0 * r0 - prev_aft * prev_aft).max(0.0),
         back_face: PI * (r1 * r1 - next_r * next_r).max(0.0),
+        base_ahead: if r1 < r0 && next_r < 1e-9 { a_fore } else { PI * (r1 * r1 - next_r * next_r).max(0.0) },
         is_last: next_fore.is_none(),
         strips,
         carry: None,

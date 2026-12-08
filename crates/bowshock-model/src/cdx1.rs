@@ -894,7 +894,7 @@ mod tests {
         near(val(bt, "Location"), 63.0);
         assert_eq!(text(design, "Surface"), "Rough Camouflage Paint");
         assert_eq!(text(design, "Turbulence"), "True");
-        // the only thing not carried over is the default finish's 60 um against RASAero II's 30.5 um
+        // the only thing not carried over is the default finish's 20 um against RASAero II's 30.5 um
         assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
         assert!(e.warnings[0].contains("nearest roughness"));
         assert!(e.xml.contains("\r\n") && text(design, "Comments").contains("One stage"));
@@ -930,7 +930,8 @@ mod tests {
         assert_eq!(finish(Finish::Polished), "Polished");
         assert_eq!(finish(Finish::Unfinished), "Galvanized Metal");
         assert_eq!(finish(Finish::Rough), "Cast Iron (Very Rough)");
-        assert_eq!(finish(Finish::SmoothPaint), "Rough Camouflage Paint");
+        assert_eq!(finish(Finish::SmoothPaint), "Sheet Metal");
+        assert_eq!(finish(Finish::RegularPaint), "Rough Camouflage Paint");
     }
 
     #[test]

@@ -856,9 +856,14 @@ fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Me
     rows
 }
 
-/// `Regular paint · 60 µm`.
+/// `Regular paint · 20 µm`; a roughness under 10 µm keeps its decimal (`Polished · 0.5 µm`).
 pub fn finish_label(f: Finish) -> String {
-    format!("{} · {:.0} µm", f.name(), f.roughness() * 1e6)
+    let um = f.roughness() * 1e6;
+    if um < 10.0 {
+        format!("{} · {:.1} µm", f.name(), um)
+    } else {
+        format!("{} · {:.0} µm", f.name(), um)
+    }
 }
 
 fn mass<'a>(p: &Params<'a>, checks: &[health::Check]) -> Vec<Element<'a, Message>> {

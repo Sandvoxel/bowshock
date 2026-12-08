@@ -53,7 +53,7 @@ fn pods_add_drag() {
     assert!((a.reference_diameter - b.reference_diameter).abs() < 1e-12);
     assert!((a.reference_diameter - BODY).abs() < 1e-9);
     for (mach, re) in [(0.3, RE_SUBSONIC), (1.5, RE_SUPERSONIC)] {
-        let (cd0, cd1) = (Aero::new(&a).drag(mach, re, false), Aero::new(&b).drag(mach, re, false));
+        let (cd0, cd1) = (Aero::new(&a).drag(mach, re, None), Aero::new(&b).drag(mach, re, None));
         assert!(cd1.total > cd0.total * 1.05, "M {mach}: {} vs {}", cd1.total, cd0.total);
         // Each of the contributions a pod has grows: skin friction, nose pressure drag and the base of its own tube.
         assert!(cd1.friction > cd0.friction, "friction M {mach}");
@@ -68,18 +68,18 @@ fn pods_add_drag() {
 #[test]
 fn pod_drag_scales_with_copies_and_does_not_touch_the_core_base() {
     let (mut r, pod) = with_pods();
-    let two = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, false);
-    let plain = Aero::new(&fly(&core().0)).drag(0.3, RE_SUBSONIC, false);
+    let two = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, None);
+    let plain = Aero::new(&fly(&core().0)).drag(0.3, RE_SUBSONIC, None);
     let kind = r.radial(pod).unwrap().kind.clone();
     assert!(r.set_radial(pod, kind, 4));
-    let four = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, false);
+    let four = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, None);
     // The base drag is the core's plus one tube base per copy: linear in the number of copies, and the pod ends ahead of the core's
     // end, so the core's own base is counted once.
     let per_copy = (two.base - plain.base) / 2.0;
     assert!(per_copy > 0.0);
     assert!((four.base - plain.base - 4.0 * per_copy).abs() < 1e-9 * four.base, "{} {} {}", four.base, plain.base, per_copy);
     // With the motor on, the exhaust takes nothing from a pod's base (the core's last base only).
-    let burning = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, true);
+    let burning = Aero::new(&fly(&r)).drag(0.3, RE_SUBSONIC, Some(bowshock_sim::Exhaust { thrust: 500.0, pressure: 101_325.0 }));
     assert!((burning.base - four.base).abs() < 1e-12, "no motor in the vehicle, so no exhaust to subtract");
 }
 
@@ -205,7 +205,7 @@ fn pod_fins_add_normal_force_and_stability() {
     assert!(m1.cn_alpha > m0.cn_alpha);
     assert!(m1.margin_cal > m0.margin_cal, "{} vs {}", m1.margin_cal, m0.margin_cal);
     // Fin drag comes with it.
-    assert!(Aero::new(&b).drag(0.3, RE_SUBSONIC, false).fins > Aero::new(&a).drag(0.3, RE_SUBSONIC, false).fins);
+    assert!(Aero::new(&b).drag(0.3, RE_SUBSONIC, None).fins > Aero::new(&a).drag(0.3, RE_SUBSONIC, None).fins);
 }
 
 #[test]

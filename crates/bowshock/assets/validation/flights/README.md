@@ -38,7 +38,7 @@ Public rockets with a measured apogee, full geometry and a motor curve, flown by
 
 ## Surface finish and the stored tables
 
-**The validation flies every rocket at the app's default finish** (`Finish::default`, regular paint, 60 um), one rule in `fixtures()`; the `roughness_in` of a fixture is the example file's own `Surface` setting, kept for reference: `Smooth (Zero Roughness)` (0) for Byrum, Cancer Descending, Ion Drive, Rabia and Torrent, `Smooth Paint` (with `Turbulence` True) for Don't Debate This, which the app maps to 20 um (`Finish::SmoothPaint`; RASAero II's own value is 6.35 um). That is what RASAero II was told, not what the rockets were.
+**The validation flies every rocket at the app's default finish** (`Finish::default`, regular paint, 20 um since the 2026-12 finish revision; 60 um before), one rule in `fixtures()`; the `roughness_in` of a fixture is the example file's own `Surface` setting, kept for reference: `Smooth (Zero Roughness)` (0) for Byrum, Cancer Descending, Ion Drive, Rabia and Torrent, `Smooth Paint` (with `Turbulence` True) for Don't Debate This, which the app maps to `Finish::SmoothPaint` (5 um since the 2026-12 revision, 20 um before; RASAero II's own value is 6.35 um). That is what RASAero II was told, not what the rockets were.
 
 * `tables/<id>.3d.json`, `tables/<id>.legacy.json`: solved at 60 um (headline). `tables/<id>.3d-file.json`, `tables/<id>.legacy-file.json`: solved at the files' finish; fly them with `FLIGHTVAL_ROUGH_UM=file` (the sensitivity row).
 * `FLIGHTVAL_ROUGH_UM=<um>` gives every rocket that roughness; `FLIGHTVAL_SOLVE=1` then writes `<id>.<engine>.json` (`-file` for `file`, `-<tag>` with `FLIGHTVAL_TAG=<tag>`). The legacy engine is `BOWSHOCK_ENGINE=legacy` (an unset one is the 3D engine).

@@ -1,8 +1,8 @@
 //! Materials and surface finishes.
 //!
 //! The densities are typical handbook values for the common model-rocketry materials: bulk materials in kg/m^3, surface
-//! materials (fabric, film) in kg/m^2 and lines (cord, shroud line) in kg/m. Finish roughness heights are those tabulated in
-//! Niskanen 2009, table 3.2 (after Hoerner, *Fluid-Dynamic Drag*, p. 5-3).
+//! materials (fabric, film) in kg/m^2 and lines (cord, shroud line) in kg/m. Finish roughness heights are rows of Hoerner's table of
+//! approximate surface roughness heights (*Fluid-Dynamic Drag*, p. 5-3; Barrowman 1967 table 4-1; Niskanen 2009 table 3.2), see [`Finish`].
 //!
 //! Each bulk material also carries the shear modulus the fin flutter estimate uses ([`Material::shear_modulus`]) and where
 //! that number comes from ([`Material::shear_source`]): G10 fiberglass is Bennett's 600 ksi (*Fin Flutter Analysis Revisited
@@ -335,19 +335,27 @@ impl<'de> Deserialize<'de> for MaterialId {
     }
 }
 
-/// Surface finish of a part's outside, which sets its skin-friction roughness (Niskanen 2009, table 3.2).
+/// Surface finish of a part's outside, which sets its skin-friction roughness (the equivalent sand-grain height of Hoerner's table of approximate surface roughness
+/// heights, *Fluid-Dynamic Drag* (1965) p. 5-3, reproduced as table 4-1 of Barrowman's 1967 thesis and table 3.2 of Niskanen 2009).
+///
+/// Each finish takes the published row that describes it. Hoerner's rows, in µm: mirror 0, average glass 0.1, finished and polished 0.5, aircraft sheet metal 2,
+/// optimum paint-sprayed 5, planed wooden boards 15, paint in aircraft mass production 20, bare steel plating 50, smooth cement 50, asphalt coating 100,
+/// dip-galvanized 150, incorrectly sprayed aircraft paint 200, cast iron 250, raw wooden boards 500, concrete 1000. Missile DATCOM's table of the same kind lists
+/// smooth matte paint carefully applied 6.4 µm, standard camouflage paint 10.2 µm and mass-production camouflage spray 30.5 µm, which brackets the 20 µm of ordinary paint.
+/// Until the 2026-12 revision the default was 60 µm (OpenRocket's "regular paint"), a value that is in none of those tables; the old 20 µm "smooth paint", 2 µm "polished" and
+/// 60 µm "regular paint" are now 5, 0.5 and 20 µm. No table has a row for an unsanded body tube: "unfinished" is an own estimate at the nearest row of a coarse surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Finish {
-    /// 500 µm.
+    /// 500 µm: raw wooden boards.
     Rough,
-    /// 150 µm.
+    /// 150 µm: dip-galvanized metal, the nearest published row for an unsanded, textured tube (own estimate).
     Unfinished,
-    /// 60 µm (the default).
+    /// 20 µm: paint in aircraft mass production, the published row of ordinary paint (the default).
     #[default]
     RegularPaint,
-    /// 20 µm.
+    /// 5 µm: optimum paint-sprayed surface.
     SmoothPaint,
-    /// 2 µm.
+    /// 0.5 µm: finished and polished surface.
     Polished,
 }
 
@@ -360,9 +368,9 @@ impl Finish {
         match self {
             Finish::Rough => 500e-6,
             Finish::Unfinished => 150e-6,
-            Finish::RegularPaint => 60e-6,
-            Finish::SmoothPaint => 20e-6,
-            Finish::Polished => 2e-6,
+            Finish::RegularPaint => 20e-6,
+            Finish::SmoothPaint => 5e-6,
+            Finish::Polished => 0.5e-6,
         }
     }
 
@@ -428,7 +436,7 @@ mod tests {
     fn finishes_are_ordered_by_roughness() {
         let r: Vec<f64> = Finish::ALL.iter().map(|f| f.roughness()).collect();
         assert!(r.windows(2).all(|w| w[0] > w[1]));
-        assert_eq!(Finish::default().roughness(), 60e-6);
+        assert_eq!(Finish::default().roughness(), 20e-6);
         assert_eq!(Finish::Polished.name(), "Polished");
     }
 }

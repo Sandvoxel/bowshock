@@ -1,6 +1,6 @@
 use super::fin::round_edge_cd;
 use super::fin_lift::supersonic_k;
-use super::tables::{base_cd, roughness_correction, skin_cf, stagnation_cd};
+use super::tables::{fleeman_base_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::*;
 use crate::vehicle::*;
 use std::f64::consts::PI;
@@ -15,8 +15,8 @@ fn component_drags_sum_to_the_total() {
     let a = Aero::new(&alpha_like());
     for mach in [0.3, 1.2] {
         let re = mach * 340.0 / 1.5e-5;
-        let total = a.drag(mach, re, false).total;
-        let comps = a.components(mach, re, false, 0.0);
+        let total = a.drag(mach, re, None).total;
+        let comps = a.components(mach, re, None, 0.0);
         assert_eq!(comps.len(), 4);
         let sum: f64 = comps.iter().map(|c| c.drag.total).sum();
         assert!((sum - total).abs() <= 1e-12 * total, "{sum} vs {total} at M{mach}");
@@ -31,12 +31,12 @@ fn a_drag_override_replaces_the_component() {
     let mut v = alpha_like();
     let (mach, re) = (0.3, 0.3 * 340.0 / 1.5e-5);
     let before = Aero::new(&v);
-    let old = before.drag(mach, re, false);
+    let old = before.drag(mach, re, None);
     v.labels.fin_sets = vec![Label { cd_override: Some(0.2), ..Label::default() }];
     let after = Aero::new(&v);
-    let fins = &after.components(mach, re, false, 0.0)[2];
+    let fins = &after.components(mach, re, None, 0.0)[2];
     assert_eq!((fins.drag.fins, fins.drag.total, fins.drag.friction), (0.2, 0.2, 0.0));
-    let new = after.drag(mach, re, false);
+    let new = after.drag(mach, re, None);
     assert!((new.total - (old.total + 0.2 - old.fins)).abs() < 1e-12);
     assert!(after.has_cd_override() && !before.has_cd_override());
 }
@@ -212,14 +212,14 @@ pub(super) fn typical() -> Vehicle {
 fn drag_levels_and_transonic_peak() {
     let a = Aero::new(&typical());
     let nu = 1.46e-5;
-    let d = a.drag(0.3, 0.3 * 340.0 / nu, false);
+    let d = a.drag(0.3, 0.3 * 340.0 / nu, None);
     assert!((0.3..0.7).contains(&d.total), "{d:?}");
     assert!((d.friction + d.pressure + d.base + d.fins + d.protuberances - d.total).abs() < 1e-12);
-    let cd = |m: f64| a.drag(m, m * 340.0 / nu, false).total;
+    let cd = |m: f64| a.drag(m, m * 340.0 / nu, None).total;
     let peak_m = (50..=300).max_by(|&i, &j| cd(i as f64 / 100.0).total_cmp(&cd(j as f64 / 100.0))).unwrap() as f64 / 100.0;
     assert!((0.95..1.25).contains(&peak_m), "peak at {peak_m}");
     assert!(cd(peak_m) > cd(0.3) * 1.3 && cd(peak_m) > cd(2.5), "peak {} sub {} sup {}", cd(peak_m), cd(0.3), cd(2.5));
-    // Motor exhaust removes base drag.
+    // Motor exhaust lowers the base drag (half the power-off value below Mach 0.9, Moore & Hymer eq. 15).
     let mut v = alpha_like();
     v.stages.push(StageMass {
         dry: MassProps { mass: 0.05, cg: 0.2, i_long: 0.0, i_rot: 0.0 },
@@ -235,7 +235,7 @@ fn drag_levels_and_transonic_peak() {
         separation: Timing::BURNOUT,
     });
     let a2 = Aero::new(&v);
-    assert!(a2.drag(0.3, 1e6, true).base < a2.drag(0.3, 1e6, false).base);
+    assert!(a2.drag(0.3, 1e6, Some(a2.matched_exhaust(101_325.0))).base < a2.drag(0.3, 1e6, None).base);
 }
 
 #[test]
@@ -326,8 +326,8 @@ fn stagnation_and_base_match_hand_calc() {
     assert!((stagnation_cd(0.0) - 0.85).abs() < 1e-12);
     assert!((stagnation_cd(1.0) - 0.85 * 1.275).abs() < 1e-12);
     assert!((stagnation_cd(2.0) - 0.85 * (1.84 - 0.19 + 0.010_375 + 0.000_546_875)).abs() < 1e-9);
-    assert!((base_cd(0.5) - 0.1525).abs() < 1e-12);
-    assert!((base_cd(1.0) - 0.25).abs() < 1e-12 && (base_cd(2.0) - 0.125).abs() < 1e-12);
+    assert!((fleeman_base_cd(0.5) - 0.1525).abs() < 1e-12);
+    assert!((fleeman_base_cd(1.0) - 0.25).abs() < 1e-12 && (fleeman_base_cd(2.0) - 0.125).abs() < 1e-12);
 }
 
 #[test]
@@ -342,12 +342,24 @@ fn skin_friction_matches_flat_plate_theory() {
     // Perfect finish: laminar below Re 5.39e5, turbulent minus 1700/Re above.
     assert!((skin_cf(1e5, 0.0, true) - 1.328 / 1e5f64.sqrt()).abs() < 1e-12);
     assert!((skin_cf(1e6, 0.0, true) - (1.0 / (1.5 * 1e6f64.ln() - 5.6).powi(2) - 1.7e-3)).abs() < 1e-12);
+    // Smooth finish, supersonic: laminar flow takes Barrowman's laminar factor (1 + 0.045 M^2)^-1/4 (4-11), turbulent flow the turbulent one (1 + 0.15 M^2)^-0.58 (4-12), linear in Re
+    // between 1e6 and 3e6 (the laminar factor was applied to the turbulent coefficient above Re 3e6 before the fix).
+    let turbulent = |re: f64| 1.0 / (1.5 * re.ln() - 5.6).powi(2) - 1700.0 / re;
+    assert!((skin_cf(1e5, 2.0, true) - 1.328 / 1e5f64.sqrt() / 1.18f64.powf(0.25)).abs() < 1e-12);
+    assert!((skin_cf(1e7, 2.0, true) - turbulent(1e7) / 1.6f64.powf(0.58)).abs() < 1e-12);
+    assert!((skin_cf(1e7, 3.0, true) - turbulent(1e7) / 2.35f64.powf(0.58)).abs() < 1e-12);
+    let mid = skin_cf(2e6, 2.0, true) / turbulent(2e6);
+    assert!((mid - 0.5 * (1.0 / 1.18f64.powf(0.25) + 1.0 / 1.6f64.powf(0.58))).abs() < 1e-12);
+    // subsonic is as it was: laminar unchanged, turbulent 1 - 0.1 M^2
+    assert!((skin_cf(1e7, 0.5, true) - turbulent(1e7) * 0.975).abs() < 1e-12);
+    // fully turbulent smooth and perfect finish agree on the compressibility factor where the transition term is negligible
+    assert!((skin_cf(1e9, 2.0, true) / skin_cf(1e9, 2.0, false) - 1.0).abs() < 2e-3);
 }
 
 #[test]
 fn nose_pressure_drag_matches_tr_r100_tables() {
     let nu = 1.46e-5;
-    let press = |v: &Vehicle, m: f64| Aero::new(v).drag(m, m * 340.0 / nu, false).pressure;
+    let press = |v: &Vehicle, m: f64| Aero::new(v).drag(m, m * 340.0 / nu, None).pressure;
     // Cone: the exact Taylor-Maccoll surface pressure on the base area (Cp of the 9.46 degree cone: 0.0955 at Mach 2, 0.1191 at
     // 1.4, Sims 1964 / NACA Rep. 1135); the TR R-100 Fig. 12(a) cone is 0.100 at Mach 2 (wind tunnel and flight include
     // viscous displacement) and 0.114 at Mach 1.
@@ -395,7 +407,7 @@ fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     let fins_cd = |cross: FinCrossSection, m: f64| {
         let mut v = typical();
         v.fin_sets[0].cross_section = cross;
-        Aero::new(&v).drag(m, m * 340.0 / nu, false).fins
+        Aero::new(&v).drag(m, m * 340.0 / nu, None).fins
     };
     let v = typical();
     let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
@@ -430,7 +442,7 @@ fn fin_drag_of(cross: FinCrossSection, eps: f64, m: f64, perfect: bool) -> (f64,
     v.fin_sets[0].roughness = eps;
     let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
     let a = Aero::new(&v).perfect_finish(perfect);
-    (a.drag(m, m * 340.0 / 1.46e-5, false).fins, calc, v.reference_area())
+    (a.drag(m, m * 340.0 / 1.46e-5, None).fins, calc, v.reference_area())
 }
 
 #[test]
@@ -455,7 +467,7 @@ fn fin_friction_is_the_flat_plate_of_the_fin_chord() {
     long.body[1].length *= 2.0;
     long.fin_sets[0].cross_section = FinCrossSection::DoubleWedge;
     let (short, _, _) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, false);
-    assert_eq!(Aero::new(&long).drag(m, re_per_m, false).fins, short);
+    assert_eq!(Aero::new(&long).drag(m, re_per_m, None).fins, short);
     // perfect finish: the transition (laminar below Re 5.39e5, and no roughness floor below Re 1e6) is that of the chord, not of the
     // rocket (whose Reynolds number is turbulent here)
     let m = 0.2;
@@ -526,7 +538,7 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
             let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
             let fr = calc.n * 2.0 * calc.area / v.reference_area();
             // fins - friction (Cf is the same at both thicknesses up to the 1 + 2 t/MAC factor): back the factor out
-            let d = a.drag(m, m * 340.0 / nu, false).fins;
+            let d = a.drag(m, m * 340.0 / nu, None).fins;
             let re_c = m * 340.0 / nu * calc.mac;
             let cf = skin_cf(re_c, m, false).max(0.032 * (10e-6 / calc.mac).powf(0.2) * roughness_correction(m));
             d - cf * (1.0 + 2.0 * t / calc.mac) * fr
@@ -692,8 +704,8 @@ fn axial_drag_multiplier_shape() {
 #[test]
 fn perfect_finish_reduces_low_speed_drag() {
     let v = typical();
-    let rough = Aero::new(&v).drag(0.2, 2e6, false).total;
-    let perfect = Aero::new(&v).perfect_finish(true).drag(0.2, 2e6, false).total;
+    let rough = Aero::new(&v).drag(0.2, 2e6, None).total;
+    let perfect = Aero::new(&v).perfect_finish(true).drag(0.2, 2e6, None).total;
     assert!(perfect <= rough);
 }
 
@@ -952,7 +964,7 @@ fn a_blunted_cone_has_the_area_weighted_pressure_drag() {
     assert!(b.sharp_length > blunt.body[0].length && (b.length() - blunt.body[0].length).abs() < 1e-12);
     let sharp = nose_only(NoseShape::Conical, r, b.sharp_length / (2.0 * r));
     let nu = 1.46e-5;
-    let pressure = |v: &Vehicle, m: f64| Aero::new(v).drag(m, m * 340.0 / nu, false).pressure;
+    let pressure = |v: &Vehicle, m: f64| Aero::new(v).drag(m, m * 340.0 / nu, None).pressure;
     let hemisphere = tables::hemisphere_table();
     let k2 = (tip / r) * (tip / r);
     for m in [0.5, 1.5, 2.0, 3.0, 5.0] {
@@ -978,7 +990,7 @@ fn a_vanishing_tip_radius_is_the_sharp_nose() {
             assert!((sharp.body[0].radius_at(x) - tiny.body[0].radius_at(x)).abs() < 5e-4 * r, "{shape:?} {x}");
         }
         for m in [0.3, 1.5, 3.0] {
-            let (a, b) = (Aero::new(&sharp).drag(m, m * 340.0 / nu, false), Aero::new(&tiny).drag(m, m * 340.0 / nu, false));
+            let (a, b) = (Aero::new(&sharp).drag(m, m * 340.0 / nu, None), Aero::new(&tiny).drag(m, m * 340.0 / nu, None));
             assert!((a.total - b.total).abs() < 1e-3 * a.total, "{shape:?} M{m}: {} vs {}", a.total, b.total);
         }
         let (sc, tc) = (Aero::new(&sharp).stability(0.3, re(0.3), 0.0), Aero::new(&tiny).stability(0.3, re(0.3), 0.0));
@@ -995,7 +1007,7 @@ fn the_blunted_profile_drives_the_wetted_area_and_the_nose_cp() {
     let sharp = nose_only(NoseShape::Conical, r, fineness);
     let blunt = blunt_nose_only(NoseShape::Conical, r, fineness, 0.5 * r);
     let (a, b) = (Aero::new(&sharp), Aero::new(&blunt));
-    let friction = |x: &Aero| x.drag(0.3, 0.3 * 340.0 / 1.46e-5, false).friction;
+    let friction = |x: &Aero| x.drag(0.3, 0.3 * 340.0 / 1.46e-5, None).friction;
     assert!(friction(&b) > friction(&a), "the blunted outline wets more area: {} vs {}", friction(&b), friction(&a));
     // CNa is still 2 (A_aft - A_fore)/A_ref
     let (sa, sb) = (a.stability(0.3, re(0.3), 0.0), b.stability(0.3, re(0.3), 0.0));
@@ -1003,8 +1015,9 @@ fn the_blunted_profile_drives_the_wetted_area_and_the_nose_cp() {
     assert!(sb.cp < sa.cp, "more volume: the CP moves towards the tip ({} vs {})", sb.cp, sa.cp);
 }
 
-/// The exhaust covers the nozzle's exit, not the motor case: the base drag while a motor burns loses the exit's share of the base, estimated from the thrust and kept within 0.5-0.8 of
-/// the case diameter (the motor files carry no nozzle).
+/// The exhaust covers the nozzle's exit, not the motor case: the exit is estimated from the thrust and kept within 0.5-0.8 of the case diameter (the motor files carry no nozzle).
+/// With the motor burning the base drag is half the power-off value below Mach 0.9 (Moore & Hymer's no-engine-data rule), and from Mach 1.2 the jet's own base pressure
+/// (Moore & Hymer's modified Brazzel model) on the annulus around the exit.
 #[test]
 fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
     let curve = |thrust: f64, diameter: f64| ThrustCurve {
@@ -1034,15 +1047,26 @@ fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
         separation: Timing::BURNOUT,
     });
     let a = Aero::new(&v);
-    let (on, off) = (a.drag(0.3, 1e6, true).base, a.drag(0.3, 1e6, false).base);
-    let body_d = 2.0 * 0.0093;
-    let want = 1.0 - (0.009f64 / body_d).powi(2);
-    assert!(
-        (on / off - want).abs() < 1e-9,
-        "base with the motor on over off: {} against the nozzle's {want} (the case would leave {})",
-        on / off,
-        1.0 - (0.018f64 / body_d).powi(2)
-    );
+    let burning = Some(a.matched_exhaust(101_325.0));
+    let (on, off) = (a.drag(0.3, 1e6, burning).base, a.drag(0.3, 1e6, None).base);
+    assert!((on / off - 0.5).abs() < 1e-12, "half the power-off base drag below Mach 0.9: {}", on / off);
+    // a booster-strength jet (thrust coefficient 12) at Mach 2 raises the base pressure above ambient: base thrust, a negative drag; a feeble one (coefficient 0.6, the minimum-pressure
+    // regime) leaves the annulus at lower pressure than the power-off base
+    let (p, q) = (26_000.0, 0.7 * 26_000.0 * 4.0);
+    let (on, off) = (a.drag(2.0, 2e6, Some(Exhaust { thrust: 12.0 * q * a.a_ref, pressure: p })).base, a.drag(2.0, 2e6, None).base);
+    assert!(on < 0.0 && off > 0.0, "supersonic base with the jet: {on} against {off} without");
+    assert!(a.drag(2.0, 2e6, Some(Exhaust { thrust: 0.6 * q * a.a_ref, pressure: p })).base > off, "a weak jet aspirates the base");
+    // the two regimes meet through a smooth blend: no jump across Mach 0.9-1.2
+    let mut last = a.drag(0.85, 1e6, burning).base;
+    for i in 0..=45 {
+        let m = 0.85 + 0.01 * i as f64;
+        let b = a.drag(m, 1e6, burning).base;
+        assert!((b - last).abs() < 0.08, "jump at Mach {m}: {last} -> {b}");
+        last = b;
+    }
+    // no motor, no exhaust area: the exhaust changes nothing
+    let plain = Aero::new(&alpha_like());
+    assert_eq!(plain.drag(2.0, 2e6, burning), plain.drag(2.0, 2e6, None));
 }
 
 /// A rail button stands in the turbulent layer: its 1/7 power-law profile gives a button half the layer thick 64 % of the free stream's dynamic pressure (the old linear profile
@@ -1055,19 +1079,24 @@ fn a_rail_button_in_the_turbulent_layer_sees_most_of_the_dynamic_pressure() {
     let unshielded = |mach: f64| {
         let (d, r) = ([0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.6], [1.2, 1.22, 1.25, 1.3, 1.4, 1.5, 1.6, 2.1, 1.5]);
         let i = d.partition_point(|&x| x <= mach).clamp(1, d.len() - 1);
-        (r[i - 1] + (r[i] - r[i - 1]) * (mach - d[i - 1]) / (d[i] - d[i - 1])) * height * diameter / a_ref
+        0.85 * (r[i - 1] + (r[i] - r[i - 1]) * (mach - d[i - 1]) / (d[i] - d[i - 1])) * height * diameter / a_ref
     };
     let del = 0.37 * station / (re_per_m * station).powf(0.2);
     let q = 7.0 / 9.0 * (height / del).powf(2.0 / 7.0);
     assert!((0.4..1.0).contains(&q), "the layer is {del} m thick: q {q}");
-    let low = button_drag(0.1, re_per_m, station, height, diameter, 1.0, a_ref);
+    let low = button_drag(0.1, re_per_m, station, height, diameter, a_ref);
     assert!((low / unshielded(0.1) - q).abs() < 0.02, "at low Mach the button sees the layer's dynamic pressure: {} against {q}", low / unshielded(0.1));
     // the rise: the button's drag rises with the Mach number inside the layer (the old linear profile held it at a quarter of the free stream's: flat to Mach 2)
-    let (m5, m9) = (button_drag(0.5, re_per_m, station, height, diameter, 1.0, a_ref), button_drag(0.9, re_per_m, station, height, diameter, 1.0, a_ref));
+    let (m5, m9) = (button_drag(0.5, re_per_m, station, height, diameter, a_ref), button_drag(0.9, re_per_m, station, height, diameter, a_ref));
     assert!(m9 > 1.2 * m5, "{m5} -> {m9}");
     // a button taller than the layer sees the free stream above it
-    let tall = button_drag(0.3, re_per_m, station, 4.0 * del, diameter, 1.0, a_ref) / (unshielded(0.3) * 4.0 * del / height);
+    let tall = button_drag(0.3, re_per_m, station, 4.0 * del, diameter, a_ref) / (unshielded(0.3) * 4.0 * del / height);
     assert!((0.8..1.0).contains(&tall), "{tall}");
+    // no second compressibility factor: well above the layer, the button's drag at Mach 2 and 3 is the cylinder curve of Gowen & Perkins (1.45 and about 1.4) times the finite-length
+    // 0.85 on h d, not times the stagnation-pressure ratio (1.41 and 1.49 at those Mach numbers)
+    let tall_at = |m: f64, cd: f64| button_drag(m, re_per_m, station, 40.0 * del, diameter, a_ref) / (cd * 0.85 * 40.0 * del * diameter / a_ref);
+    assert!((tall_at(2.0, 1.45) - 1.0).abs() < 0.02, "{}", tall_at(2.0, 1.45));
+    assert!((tall_at(2.8, 1.33) - 1.0).abs() < 0.02, "{}", tall_at(2.8, 1.33));
 }
 
 #[test]
@@ -1080,7 +1109,7 @@ fn every_nose_table_is_finite_smooth_and_positive() {
             let mut last: Option<f64> = None;
             for i in 0..=1000 {
                 let m = 0.01 * f64::from(i);
-                let cd = a.drag(m.max(0.05), m.max(0.05) * 340.0 / nu, false).pressure;
+                let cd = a.drag(m.max(0.05), m.max(0.05) * 340.0 / nu, None).pressure;
                 assert!(cd.is_finite() && cd >= -1e-9, "{shape:?} f {f} Mach {m}: {cd}");
                 // a nose of fineness f can take up to a few tenths of Cd per unit Mach in the drag rise; no step of 0.01 Mach
                 // may be a jump

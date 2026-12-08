@@ -54,7 +54,7 @@ fn nose(shape: NoseShape, fineness: f64) -> Vehicle {
 
 /// Nose pressure drag coefficient on the base area at Mach `m`.
 fn pressure(v: &Vehicle, m: f64) -> f64 {
-    Aero::new(v).drag(m, m * 340.0 / 1.46e-5, false).pressure
+    Aero::new(v).drag(m, m * 340.0 / 1.46e-5, None).pressure
 }
 
 /// The Mach numbers at which the nose table is built from the theory (`aero::tables::THEORY_MACH`): the table is exact there.

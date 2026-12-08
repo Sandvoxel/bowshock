@@ -26,6 +26,10 @@ tools/compare-openrocket/run.sh [workdir]     # full tables land in <workdir>/co
   *SpaceportSubscale Rev 4* (two stages, 8 configurations); and a variant of the simple rocket with a conical nose, which isolates the
   nose-cone effect described below.
 * Differences are Bowshock relative to OpenRocket. "cal" is calibers of the reference diameter.
+* **Finish.** OpenRocket's "regular paint" is 60 µm; since the 2026-12 revision of the finishes (`docs/aero-changelog.md`, step 3) Bowshock's "Regular paint" is the published 20 µm row of Hoerner's table, so the importer
+  gives Bowshock a smoother surface than OpenRocket's for the same name. The tables below are at Bowshock's own finishes (what a user sees); `BOWSHOCK_ROUGHNESS_UM=60 tools/compare-openrocket/run.sh` flies Bowshock at OpenRocket's 60 µm for a
+  like-for-like drag comparison (the item 1 table below quotes that run).
+* **Updated 2026-12-08** for the drag revision of `docs/aero-changelog.md` (base drag, power-on base drag, finish, rail buttons, transonic fin wave drag); before it Bowshock's Cd was +10 .. +16 % above OpenRocket's at Mach 0.3.
 
 ## Results
 
@@ -38,15 +42,15 @@ configuration, rigid-body model, with and without wind (Bowshock minus OpenRocke
 
 | rocket | worst CP Δ (cal), Mach ≤ 0.9 / 1.0-1.4 / ≥ 1.5 | worst CNα Δ | worst Cd Δ | apogee Δ (rigid body, all flights) | max v Δ |
 |---|---|---|---|---|---|
-| A simple model rocket | +0.06 / -0.23 / +0.99 | -1.4 % / +36.4 % / +93.3 % | +11.2 % / +13.6 % / +14.0 % | -4.2 .. -0.6 % | -1.1 .. +0.2 % |
-| simple rocket, conical nose | +0.05 / -0.25 / +0.91 | -1.4 % / +36.4 % / +93.3 % | -13.0 % / -7.7 % / +3.6 % | -4.4 .. -0.8 % | -1.2 .. +0.4 % |
-| Dual parachute deployment | +0.10 / +0.69 / +1.86 | -1.5 % / +46.7 % / +99.5 % | +14.2 % / +22.7 % / +27.7 % | -7.7 .. -1.9 % | -1.9 .. -0.1 % |
-| Two-stage rocket | +0.03 / +0.21 / +1.14 | -0.7 % / +38.2 % / +100.0 % | +14.8 % / +25.8 % / +28.6 % | -5.8 .. -2.4 % | -2.6 .. +1.0 % |
-| **Spaceport final** (user) | +0.06 / +0.71 / +1.67 | -1.1 % / +50.2 % / +112.4 % | +16.9 % / +18.5 % / +26.0 % | -4.3 .. -3.2 % | -2.8 .. -2.0 % |
-| **Spaceport subscale Rev 4** (user) | +0.08 / +1.00 / +2.19 | -1.4 % / +65.3 % / +104.5 % | +11.4 % / +30.0 % / +21.3 % | -2.7 .. -1.3 % | -1.0 .. -0.5 % |
-| Pods, airframes and winglets | +0.03 / +0.28 / +1.20 | -0.7 % / -24.8 % / +114.7 % | +12.3 % / +8.0 % / +10.2 % | -6.2 .. -0.4 % | -2.0 .. +0.8 % |
-| Pods, powered | +6.21 / +21.94 / +39.04 | -0.9 % / +39.1 % / +92.1 % | +15.3 % / +20.2 % / +22.3 % | not comparable (pod motors) |  |
-| Tube fin rocket | +0.74 / +0.74 / +4.32 | -0.5 % / -0.4 % / +3.4 % | +0.6 % / -10.0 % / +26.0 % | +0.3 .. +0.4 % | +0.7 .. +0.7 % |
+| A simple model rocket | +0.06 / -0.23 / +0.99 | -1.4 % / +36.4 % / +93.3 % | -32.2 % / -11.3 % / +8.4 % | +1.6 .. +9.2 % | +0.8 .. +4.0 % |
+| simple rocket, conical nose | +0.05 / -0.25 / +0.91 | -1.4 % / +36.4 % / +93.3 % | -33.6 % / -19.8 % / -2.4 % | +1.8 .. +9.1 % | +0.8 .. +4.5 % |
+| Dual parachute deployment | +0.10 / +0.69 / +1.86 | -1.5 % / +46.7 % / +99.5 % | -14.0 % / +10.5 % / +14.6 % | +1.4 .. +6.6 % | -1.2 .. +0.8 % |
+| Two-stage rocket | +0.03 / +0.21 / +1.14 | -0.7 % / +38.2 % / +100.0 % | -9.8 % / +17.9 % / +20.7 % | +7.2 .. +10.7 % | +3.9 .. +5.6 % |
+| **Spaceport final** (user) | +0.06 / +0.71 / +1.67 | -1.1 % / +50.2 % / +112.4 % | -27.0 % / -9.7 % / +13.5 % | -4.5 .. +0.1 % | -8.0 .. -4.5 % |
+| **Spaceport subscale Rev 4** (user) | +0.08 / +1.00 / +2.19 | -1.4 % / +65.3 % / +104.5 % | -29.5 % / +12.5 % / +13.3 % | +2.1 .. +8.7 % | +0.3 .. +3.0 % |
+| Pods, airframes and winglets | +0.03 / +0.28 / +1.20 | -0.7 % / -24.8 % / +114.7 % | -23.2 % / -4.8 % / +5.0 % | +1.4 .. +5.9 % | +1.0 .. +3.4 % |
+| Pods, powered | +6.21 / +21.94 / +39.04 | -0.9 % / +39.1 % / +92.1 % | -7.2 % / +11.7 % / +13.6 % | not comparable (pod motors) |  |
+| Tube fin rocket | +0.74 / +0.74 / +4.32 | -0.5 % / -0.4 % / +3.4 % | -17.8 % / -18.5 % / +14.9 % | +12.0 .. +12.1 % | +8.5 .. +8.5 % |
 
 (*Pods, powered*: OpenRocket's CP is singular above Mach 0.5, see the fins section; *Tube fin rocket*: OpenRocket 23.09's tube-fin CP and bore drag, see its section.)
 
@@ -64,43 +68,45 @@ Static aerodynamics, alpha 0 (the rockets above, first configuration; CP in m fr
 
 | rocket | Mach | CP OR | CP BS | CNα OR | CNα BS | Cd OR | Cd BS |
 |---|---|---|---|---|---|---|---|
-| simple | 0.3 | 0.3198 | 0.3198 | 11.970 | 11.970 | 0.6339 | 0.6972 (+10.0 %) |
-| simple | 1.2 | 0.3327 | 0.3366 | 13.875 | 18.922 | 0.8798 | 0.9994 (+13.6 %) |
-| simple | 2.0 | 0.3090 | 0.3337 | 8.959 | 15.064 | 0.6821 | 0.7768 (+13.9 %) |
-| simple | 3.0 | 0.2774 | 0.3019 | 6.262 | 12.104 | 0.5583 | 0.6327 (+13.3 %) |
-| simple, conical nose | 1.0 | 0.3316 | 0.3254 | 13.186 | 15.067 | 1.0068 | 0.9291 (-7.7 %) |
-| simple, conical nose | 2.0 | 0.3136 | 0.3364 | 8.959 | 15.064 | 0.7412 | 0.7677 (+3.6 %) |
-| simple, conical nose | 3.0 | 0.2839 | 0.3053 | 6.262 | 12.104 | 0.6067 | 0.6219 (+2.5 %) |
-| dual parachute | 0.3 | 1.2047 | 1.2047 | 14.711 | 14.711 | 0.8148 | 0.9286 (+14.0 %) |
-| dual parachute | 1.2 | 1.2347 | 1.2665 | 16.230 | 23.815 | 0.9030 | 1.1078 (+22.7 %) |
-| dual parachute | 2.0 | 1.1457 | 1.2479 | 10.032 | 18.234 | 0.7008 | 0.8806 (+25.6 %) |
-| two-stage | 0.3 | 1.5423 | 1.5423 | 29.064 | 29.064 | 0.8946 | 1.0215 (+14.2 %) |
-| two-stage | 1.2 | 1.5824 | 1.6006 | 34.995 | 48.145 | 1.0695 | 1.3454 (+25.8 %) |
-| two-stage | 2.0 | 1.3977 | 1.5136 | 11.364 | 22.284 | 0.9115 | 1.1381 (+24.9 %) |
-| Spaceport final | 0.3 | 3.5186 | 3.5188 | 18.626 | 18.626 | 0.6377 | 0.7422 (+16.4 %) |
-| Spaceport final | 1.0 | 3.5736 | 3.5698 | 20.090 | 23.726 | 0.8119 | 0.9546 (+17.6 %) |
-| Spaceport final | 2.0 | 3.3577 | 3.6008 | 13.176 | 25.565 | 0.5849 | 0.7259 (+24.1 %) |
-| Spaceport final | 3.0 | 3.1025 | 3.3465 | 8.844 | 18.783 | 0.4558 | 0.5743 (+26.0 %) |
-| subscale Rev 4 | 0.3 | 1.7074 | 1.7075 | 16.928 | 16.928 | 0.6842 | 0.7572 (+10.7 %) |
-| subscale Rev 4 | 1.2 | 1.7372 | 1.8040 | 18.587 | 30.718 | 0.9348 | 1.1316 (+21.1 %) |
-| subscale Rev 4 | 2.0 | 1.5491 | 1.7160 | 9.119 | 18.090 | 0.7472 | 0.8901 (+19.1 %) |
+| simple | 0.3 | 0.3198 | 0.3198 | 11.970 | 11.970 | 0.6339 | 0.5269 (-16.9 %) |
+| simple | 1.2 | 0.3327 | 0.3366 | 13.875 | 18.922 | 0.8798 | 0.9385 (+6.7 %) |
+| simple | 2.0 | 0.3090 | 0.3337 | 8.959 | 15.064 | 0.6821 | 0.7394 (+8.4 %) |
+| simple | 3.0 | 0.2774 | 0.3019 | 6.262 | 12.104 | 0.5583 | 0.6017 (+7.8 %) |
+| simple, conical nose | 1.0 | 0.3316 | 0.3254 | 13.186 | 15.067 | 1.0068 | 0.8075 (-19.8 %) |
+| simple, conical nose | 2.0 | 0.3136 | 0.3364 | 8.959 | 15.064 | 0.7412 | 0.7321 (-1.2 %) |
+| simple, conical nose | 3.0 | 0.2839 | 0.3053 | 6.262 | 12.104 | 0.6067 | 0.5920 (-2.4 %) |
+| dual parachute | 0.3 | 1.2047 | 1.2047 | 14.711 | 14.711 | 0.8148 | 0.7357 (-9.7 %) |
+| dual parachute | 1.2 | 1.2347 | 1.2665 | 16.230 | 23.815 | 0.9030 | 0.9975 (+10.5 %) |
+| dual parachute | 2.0 | 1.1457 | 1.2479 | 10.032 | 18.234 | 0.7008 | 0.7893 (+12.6 %) |
+| two-stage | 0.3 | 1.5423 | 1.5423 | 29.064 | 29.064 | 0.8946 | 0.8535 (-4.6 %) |
+| two-stage | 1.2 | 1.5824 | 1.6006 | 34.995 | 48.145 | 1.0695 | 1.2605 (+17.9 %) |
+| two-stage | 2.0 | 1.3977 | 1.5136 | 11.364 | 22.284 | 0.9115 | 1.0726 (+17.7 %) |
+| Spaceport final | 0.3 | 3.5186 | 3.5188 | 18.626 | 18.626 | 0.6377 | 0.5471 (-14.2 %) |
+| Spaceport final | 1.0 | 3.5736 | 3.5698 | 20.090 | 23.726 | 0.8119 | 0.7329 (-9.7 %) |
+| Spaceport final | 2.0 | 3.3577 | 3.6008 | 13.176 | 25.565 | 0.5849 | 0.6549 (+12.0 %) |
+| Spaceport final | 3.0 | 3.1025 | 3.3465 | 8.844 | 18.783 | 0.4558 | 0.5173 (+13.5 %) |
+| subscale Rev 4 | 0.3 | 1.7074 | 1.7075 | 16.928 | 16.928 | 0.6842 | 0.5520 (-19.3 %) |
+| subscale Rev 4 | 1.2 | 1.7372 | 1.8040 | 18.587 | 30.718 | 0.9348 | 1.0516 (+12.5 %) |
+| subscale Rev 4 | 2.0 | 1.5491 | 1.7160 | 9.119 | 18.090 | 0.7472 | 0.8387 (+12.3 %) |
 
 Flights without wind (OpenRocket | Bowshock; the point-mass and rigid-body models fly identically without wind, apart from the descent rate
 under a parachute; every simulation of every rocket is in `docs/openrocket-comparison-tables.md`):
 
 | rocket / simulation | apogee (m) | max v (m/s) | rail-exit v (m/s) | stability off rail (cal) | flight time (s) |
 |---|---|---|---|---|---|
-| simple, sim 1 (A8) | 51.1 \| 50.6 (-0.9 %) | 29.3 \| 29.4 (+0.2 %) | 15.27 \| 15.31 (+0.2 %) | 2.99 \| 3.00 (+0.1 %) | 16.0 \| 15.5 (-3.1 %) |
-| dual parachute, sim 1 (H669) | 593.5 \| 565.6 (-4.7 %) | 135.5 \| 135.3 (-0.2 %) | 52.94 \| 53.29 (+0.7 %) | 4.46 \| 4.43 (-0.8 %) | 61.8 \| 63.7 (+3.1 %) |
-| dual parachute, sim 3 (J570) | 2225.0 \| 2053.2 (-7.7 %) | 388.7 \| 381.2 (-1.9 %) | 53.76 \| 54.00 (+0.5 %) | 3.28 \| 3.25 (-0.7 %) | 129.6 \| 124.7 (-3.8 %) |
-| two-stage, sim 1 | 678.7 \| 639.2 (-5.8 %) | 158.9 \| 154.8 (-2.6 %) | 19.89 \| 19.78 (-0.5 %) | 2.19 \| 2.17 (-0.9 %) | 63.4 \| 62.9 (-0.9 %) |
-| **Spaceport final**, sim 1 (M1939 + O5500) | 9087.9 \| 8699.0 (-4.3 %) | 442.0 \| 429.6 (-2.8 %) | 36.42 \| 36.48 (+0.2 %) | 2.51 \| 2.51 (-0.3 %) | 371.2 \| 368.4 (-0.8 %) |
-| **Spaceport final**, sim 2 (N1000 + O5500) | 10718.5 \| 10374.4 (-3.2 %) | 410.0 \| 401.5 (-2.1 %) | 14.64 \| 14.70 (+0.4 %) | 2.87 \| 2.87 (-0.1 %) | 402.5 \| 402.1 (-0.1 %) |
-| **Spaceport final**, sim 4 (M1800 + O5500) | 8045.3 \| 7768.7 (-3.4 %) | 430.1 \| 421.6 (-2.0 %) | 23.17 \| 23.18 (+0.1 %) | 2.64 \| 2.63 (-0.4 %) | 338.2 \| 337.6 (-0.2 %) |
-| **subscale Rev 4**, sim 1 (J425 + K535) | 2219.9 \| 2175.0 (-2.0 %) | 197.2 \| 195.9 (-0.6 %) | 16.94 \| 16.91 (-0.2 %) | 4.90 \| 4.85 (-1.1 %) | 176.8 \| 175.9 (-0.5 %) |
-| **subscale Rev 4**, sim 3 (H550 + J425) | 645.6 \| 636.6 (-1.4 %) | 89.5 \| 89.1 (-0.5 %) | 14.21 \| 14.18 (-0.2 %) | 5.74 \| 5.68 (-1.0 %) | 76.5 \| 76.7 (+0.4 %) |
+| simple, sim 1 (A8) | 51.1 \| 51.9 (+1.6 %) | 29.3 \| 29.6 (+0.8 %) | 15.27 \| 15.31 (+0.3 %) | 2.99 \| 3.00 (+0.1 %) | 16.0 \| 15.8 (-1.4 %) |
+| dual parachute, sim 1 (H669) | 593.5 \| 614.0 (+3.5 %) | 135.5 \| 135.7 (+0.1 %) | 52.94 \| 53.31 (+0.7 %) | 4.46 \| 4.43 (-0.8 %) | 61.8 \| 66.2 (+7.2 %) |
+| dual parachute, sim 3 (J570) | 2225.0 \| 2293.9 (+3.1 %) | 388.7 \| 383.9 (-1.2 %) | 53.76 \| 54.02 (+0.5 %) | 3.28 \| 3.25 (-0.7 %) | 129.6 \| 134.9 (+4.1 %) |
+| two-stage, sim 1 | 678.5 \| 727.5 (+7.2 %) | 159.0 \| 165.1 (+3.9 %) | 19.89 \| 19.79 (-0.5 %) | 2.19 \| 2.17 (-0.9 %) | 63.4 \| 68.4 (+7.8 %) |
+| **Spaceport final**, sim 1 (M1939 + O5500) | 9087.9 \| 8824.9 (-2.9 %) | 442.0 \| 417.1 (-5.6 %) | 36.42 \| 36.48 (+0.2 %) | 2.51 \| 2.51 (-0.3 %) | 371.2 \| 372.3 (+0.3 %) |
+| **Spaceport final**, sim 2 (N1000 + O5500) | 10718.5 \| 10239.4 (-4.5 %) | 410.0 \| 377.3 (-8.0 %) | 14.64 \| 14.70 (+0.4 %) | 2.87 \| 2.87 (-0.1 %) | 402.5 \| 399.2 (-0.8 %) |
+| **Spaceport final**, sim 4 (M1800 + O5500) | 8045.3 \| 8054.0 (+0.1 %) | 430.1 \| 410.8 (-4.5 %) | 23.17 \| 23.18 (+0.1 %) | 2.64 \| 2.63 (-0.4 %) | 338.2 \| 346.8 (+2.5 %) |
+| **subscale Rev 4**, sim 1 (J425 + K535) | 2219.9 \| 2411.3 (+8.6 %) | 197.2 \| 203.0 (+2.9 %) | 16.94 \| 16.91 (-0.2 %) | 4.90 \| 4.85 (-1.1 %) | 176.8 \| 190.6 (+7.8 %) |
+| **subscale Rev 4**, sim 3 (H550 + J425) | 645.6 \| 659.3 (+2.1 %) | 89.5 \| 90.2 (+0.7 %) | 14.21 \| 14.18 (-0.2 %) | 5.74 \| 5.68 (-1.0 %) | 76.5 \| 78.4 (+2.5 %) |
 
-Apogee is 0.6-7.7 % below OpenRocket's in every row and peak speed within 2.8 %: Bowshock's drag is now above OpenRocket's (items 1 and 2), which it was not before the rework (apogee -2.5 .. +3.2 %).
+Apogee is -4.5 .. +8.6 % from OpenRocket's (above it on the model and high-power rockets, +1.6 .. +8.6 %, below it by 2.9 .. 4.5 % on the Spaceport final's M1939 and N1000 flights) and peak speed -8.0 .. +3.9 %: the drag
+revision of 2026-12 moved Bowshock's coast drag below OpenRocket's subsonically (Hoerner's base drag, items 1 and 3) and the Spaceport final's peak speed below it (the power-on base drag at Mach 1.2-1.4, item 3). With OpenRocket's own 60 µm roughness
+the apogee differences are +0.6 / -1.2 / -3.8 / +1.5 / -7.8 / -7.8 / +3.6 % (simple A8, dual parachute H669 and J570, two-stage, Spaceport final sim 1 and 2, subscale sim 1).
 CP and CNα agree to 0.003 cal / 0.2 % below Mach 0.9 (alpha 0). The flight-time differences (up to 3.8 %) are in the descent under the parachute (canopy opening and descent rate), not in the dynamics.
 
 ## Flights with wind: point mass before, rigid body after
@@ -119,41 +125,41 @@ wind without gusts, vertical rod. Cells are OpenRocket \| point mass (Δ) \| rig
 
 | rocket / simulation | apogee (m) | max v (m/s) | flight time (s) |
 |---|---|---|---|
-| simple, sim 1 (A8), 2 m/s | 50.6 \| 50.0 (-1.1 %) \| 50.3 (-0.6 %) | 29.2 \| 29.3 (+0.2 %) \| 29.3 (+0.2 %) | 15.9 \| 15.6 (-1.8 %) \| 15.6 (-1.8 %) |
-| dual parachute, sim 1 (H669), 2 m/s | 592.8 \| 565.0 (-4.7 %) \| 565.4 (-4.6 %) | 135.4 \| 135.2 (-0.1 %) \| 135.3 (-0.1 %) | 63.9 \| 63.7 (-0.2 %) \| 63.7 (-0.3 %) |
-| dual parachute, sim 3 (J570), 2 m/s | 2224.1 \| 2050.8 (-7.8 %) \| 2052.5 (-7.7 %) | 388.6 \| 381.2 (-1.9 %) \| 381.2 (-1.9 %) | 129.3 \| 124.6 (-3.7 %) \| 124.7 (-3.6 %) |
-| two-stage, sim 1, 2 m/s | 652.2 \| 630.1 (-3.4 %) \| 636.7 (-2.4 %) | 153.1 \| 154.6 (+1.0 %) \| 154.7 (+1.0 %) | 61.5 \| 62.5 (+1.5 %) \| 62.9 (+2.2 %) |
-| **Spaceport final**, sim 1 (M1939 + O5500), 2 m/s | 9079.0 \| 8637.4 (-4.9 %) \| 8691.3 (-4.3 %) | 441.9 \| 429.6 (-2.8 %) \| 429.6 (-2.8 %) | 371.7 \| 366.8 (-1.3 %) \| 368.2 (-0.9 %) |
-| **Spaceport final**, sim 2 (N1000 + O5500), 2 m/s | 10702.2 \| 9812.6 (-8.3 %) \| 10360.2 (-3.2 %) | 409.9 \| 401.9 (-2.0 %) \| 401.5 (-2.1 %) | 401.6 \| 388.2 (-3.3 %) \| 401.8 (+0.1 %) |
-| **Spaceport final**, sim 4 (M1800 + O5500), 2 m/s | 8036.6 \| 7649.3 (-4.8 %) \| 7761.4 (-3.4 %) | 430.0 \| 421.6 (-1.9 %) \| 421.6 (-2.0 %) | 338.7 \| 334.3 (-1.3 %) \| 337.4 (-0.4 %) |
-| **subscale Rev 4**, sim 1 (J425 + K535), 2 m/s | 2206.7 \| 2067.8 (-6.3 %) \| 2163.0 (-2.0 %) | 197.2 \| 196.9 (-0.1 %) \| 195.9 (-0.6 %) | 176.3 \| 169.7 (-3.8 %) \| 175.4 (-0.5 %) |
-| **subscale Rev 4**, sim 3 (H550 + J425), 6.7 m/s | 635.6 \| 554.1 (-12.8 %) \| 627.6 (-1.3 %) | 89.5 \| 90.8 (+1.5 %) \| 89.1 (-0.5 %) | 75.8 \| 71.2 (-6.1 %) \| 76.4 (+0.7 %) |
+| simple, sim 1 (A8), 2 m/s | 50.6 \| 51.3 (+1.5 %) \| 51.6 (+2.0 %) | 29.2 \| 29.5 (+0.8 %) \| 29.5 (+0.8 %) | 15.9 \| 16.0 (+0.7 %) \| 16.0 (+0.6 %) |
+| dual parachute, sim 1 (H669), 2 m/s | 592.8 \| 613.4 (+3.5 %) \| 613.8 (+3.6 %) | 135.4 \| 135.6 (+0.2 %) \| 135.6 (+0.2 %) | 63.9 \| 66.3 (+3.8 %) \| 66.3 (+3.8 %) |
+| dual parachute, sim 3 (J570), 2 m/s | 2224.1 \| 2291.1 (+3.0 %) \| 2293.1 (+3.1 %) | 388.6 \| 383.9 (-1.2 %) \| 383.9 (-1.2 %) | 129.5 \| 134.9 (+4.2 %) \| 134.9 (+4.2 %) |
+| two-stage, sim 1, 2 m/s | 675.2 \| 717.0 (+6.2 %) \| 724.6 (+7.3 %) | 158.9 \| 165.0 (+3.9 %) \| 165.0 (+3.9 %) | 63.1 \| 67.9 (+7.6 %) \| 68.3 (+8.3 %) |
+| **Spaceport final**, sim 1 (M1939 + O5500), 2 m/s | 9079.0 \| 8764.5 (-3.5 %) \| 8817.4 (-2.9 %) | 441.9 \| 417.0 (-5.6 %) \| 417.1 (-5.6 %) | 371.7 \| 370.9 (-0.2 %) \| 372.2 (+0.1 %) |
+| **Spaceport final**, sim 2 (N1000 + O5500), 2 m/s | 10702.1 \| 9703.5 (-9.3 %) \| 10226.0 (-4.4 %) | 409.9 \| 377.0 (-8.0 %) \| 377.2 (-8.0 %) | 401.6 \| 385.9 (-3.9 %) \| 399.0 (-0.7 %) |
+| **Spaceport final**, sim 4 (M1800 + O5500), 2 m/s | 8036.6 \| 7929.0 (-1.3 %) \| 8046.4 (+0.1 %) | 430.0 \| 410.7 (-4.5 %) \| 410.8 (-4.5 %) | 338.7 \| 343.4 (+1.4 %) \| 346.6 (+2.3 %) |
+| **subscale Rev 4**, sim 1 (J425 + K535), 2 m/s | 2206.7 \| 2294.0 (+4.0 %) \| 2398.3 (+8.7 %) | 197.2 \| 204.0 (+3.5 %) \| 203.0 (+3.0 %) | 176.3 \| 183.9 (+4.3 %) \| 190.1 (+7.8 %) |
+| **subscale Rev 4**, sim 3 (H550 + J425), 6.7 m/s | 635.6 \| 575.9 (-9.4 %) \| 650.4 (+2.3 %) | 89.5 \| 91.9 (+2.7 %) \| 90.2 (+0.8 %) | 75.8 \| 72.8 (-3.9 %) \| 78.1 (+2.9 %) |
 
 | rocket / simulation | stability off rail (cal) | peak AoA, 2 s after rail exit (°) | landing distance (m) |
 |---|---|---|---|
-| simple, sim 1 (A8), 2 m/s | 2.28 \| 3.00 (+31.1 %) \| 2.41 (+5.4 %) | 7.3 \| 0.0 (-100.0 %) \| 7.4 (+2.0 %) | 19 \| 14 (-29.2 %) \| 18 (-4.8 %) |
-| dual parachute, sim 1 (H669), 2 m/s | 3.92 \| 4.43 (+12.9 %) \| 3.94 (+0.5 %) | 2.1 \| 0.0 (-100.0 %) \| 2.1 (+2.2 %) | 97 \| 78 (-18.8 %) \| 100 (+3.6 %) |
-| dual parachute, sim 3 (J570), 2 m/s | 2.73 \| 3.25 (+19.0 %) \| 2.77 (+1.3 %) | 2.1 \| 0.0 (-100.0 %) \| 2.1 (+1.2 %) | 175 \| 118 (-32.5 %) \| 177 (+1.0 %) |
-| two-stage, sim 1, 2 m/s | 1.84 \| 2.17 (+17.4 %) \| 1.84 (-0.1 %) | 5.5 \| 0.0 (-100.0 %) \| 5.8 (+4.7 %) | 32 \| 23 (-29.0 %) \| 46 (+45.1 %) |
-| **Spaceport final**, sim 1 (M1939 + O5500), 2 m/s | 1.94 \| 2.51 (+29.5 %) \| 1.95 (+0.9 %) | 3.0 \| 0.0 (-100.0 %) \| 3.1 (+2.9 %) | 275 \| 495 (+79.7 %) \| 288 (+4.6 %) |
-| **Spaceport final**, sim 2 (N1000 + O5500), 2 m/s | 1.67 \| 2.87 (+72.1 %) \| 1.68 (+0.9 %) | 7.4 \| 0.0 (-100.0 %) \| 7.7 (+4.1 %) | 117 \| 3030 (+2488.5 %) \| 143 (+22.0 %) |
-| **Spaceport final**, sim 4 (M1800 + O5500), 2 m/s | 1.78 \| 2.63 (+47.2 %) \| 1.80 (+1.1 %) | 4.9 \| 0.0 (-100.0 %) \| 4.9 (+1.4 %) | 237 \| 941 (+297.7 %) \| 257 (+8.5 %) |
-| **subscale Rev 4**, sim 1 (J425 + K535), 2 m/s | 3.63 \| 4.85 (+33.8 %) \| 3.69 (+1.8 %) | 6.6 \| 0.0 (-100.0 %) \| 6.7 (+1.9 %) | 19 \| 559 (+2828.8 %) \| 27 (+39.7 %) |
-| **subscale Rev 4**, sim 3 (H550 + J425), 6.7 m/s | 4.26 \| 5.68 (+33.4 %) \| 4.35 (+2.2 %) | 8.0 \| 0.0 (-100.0 %) \| 8.0 (+0.3 %) | 29 \| 313 (+986.8 %) \| 24 (-18.0 %) |
+| simple, sim 1 (A8), 2 m/s | 2.28 \| 3.00 (+31.1 %) \| 2.41 (+5.4 %) | 7.3 \| 0.0 (-100.0 %) \| 7.4 (+2.0 %) | 19 \| 14 (-27.1 %) \| 19 (-2.7 %) |
+| dual parachute, sim 1 (H669), 2 m/s | 3.92 \| 4.43 (+12.9 %) \| 3.94 (+0.5 %) | 2.1 \| 0.0 (-100.0 %) \| 2.1 (+2.1 %) | 97 \| 79 (-18.4 %) \| 103 (+6.3 %) |
+| dual parachute, sim 3 (J570), 2 m/s | 2.73 \| 3.25 (+19.0 %) \| 2.77 (+1.4 %) | 2.1 \| 0.0 (-100.0 %) \| 2.1 (+1.2 %) | 175 \| 120 (-31.6 %) \| 187 (+6.7 %) |
+| two-stage, sim 1, 2 m/s | 1.84 \| 2.17 (+17.4 %) \| 1.84 (-0.1 %) | 5.5 \| 0.0 (-100.0 %) \| 5.8 (+4.6 %) | 35 \| 33 (-6.6 %) \| 46 (+29.4 %) |
+| **Spaceport final**, sim 1 (M1939 + O5500), 2 m/s | 1.94 \| 2.51 (+29.5 %) \| 1.95 (+0.9 %) | 3.0 \| 0.0 (-100.0 %) \| 3.1 (+2.9 %) | 275 \| 502 (+82.3 %) \| 291 (+5.5 %) |
+| **Spaceport final**, sim 2 (N1000 + O5500), 2 m/s | 1.67 \| 2.87 (+72.1 %) \| 1.68 (+0.9 %) | 7.4 \| 0.0 (-100.0 %) \| 7.7 (+4.1 %) | 117 \| 3006 (+2473.7 %) \| 143 (+22.5 %) |
+| **Spaceport final**, sim 4 (M1800 + O5500), 2 m/s | 1.78 \| 2.63 (+47.3 %) \| 1.80 (+1.1 %) | 4.9 \| 0.0 (-100.0 %) \| 4.9 (+1.4 %) | 237 \| 1016 (+329.2 %) \| 251 (+5.9 %) |
+| **subscale Rev 4**, sim 1 (J425 + K535), 2 m/s | 3.63 \| 4.85 (+33.7 %) \| 3.69 (+1.8 %) | 6.6 \| 0.0 (-100.0 %) \| 6.7 (+1.9 %) | 19 \| 646 (+3288.9 %) \| 15 (-19.5 %) |
+| **subscale Rev 4**, sim 3 (H550 + J425), 6.7 m/s | 4.26 \| 5.68 (+33.4 %) \| 4.35 (+2.2 %) | 8.0 \| 0.0 (-100.0 %) \| 8.0 (+0.3 %) | 29 \| 328 (+1039.7 %) \| 26 (-10.9 %) |
 
 What changed and why:
 
-* **Apogee in wind**: the point mass turns the thrust into the relative wind the instant it leaves the rail, so it tips over early; apogee fell
-  by up to 13 % in the rows above (-12.8 % on the subscale sim 3 at 6.7 m/s; -8.3 % on the Spaceport final N1000). The rigid
-  body has to turn, which takes about a pitch period, and tracks the calm-air difference to OpenRocket (-0.6 .. -7.7 %, the largest being the dual parachute's J570 flight, whose Cd is the furthest above OpenRocket's):
-  the wind itself costs the rigid body 0 .. 1.6 % relative to its calm flight. Peak speed was never affected (it is reached with the axis on the flight path).
+* **Apogee in wind**: the point mass turns the thrust into the relative wind the instant it leaves the rail, so it tips over early; apogee falls
+  by up to 12.7 % relative to its calm flight in the rows above (-12.7 % on the subscale sim 3 at 6.7 m/s; -5.2 % on the Spaceport final N1000). The rigid
+  body has to turn, which takes about a pitch period, and tracks the calm-air difference to OpenRocket (-4.4 .. +8.7 % in the rows above, the same spread as the calm table):
+  the wind itself costs the rigid body 0 .. 1.4 % relative to its calm flight. Peak speed was never affected (it is reached with the axis on the flight path).
 * **Stability off the rail**: OpenRocket evaluates it at the angle of attack the rocket has leaving the rail (the CP moves forward with it: 12-42 % lower than at
   zero angle in these winds). The point mass has none; the rigid body evaluates the margin at its own angle of attack and agrees within
   5.4 % (worst: the simple rocket; Spaceport N1000 on its 5.7 m rod, +0.9 %).
 * **Angle of attack** after the rail: within 4.7 % of OpenRocket's peak in all nine rows (the first sample after the rail, `atan(wind / speed)`).
 * **Landing**: with the axis free, the distance from the pad is within 5 % of OpenRocket's on the simple rocket, dual parachute and
-  Spaceport final sim 1 rows (-4.8 .. +4.6 %), +8.5 % on the Spaceport final M1800, +22 % on its N1000 (143 m against 117 m), -18 % on subscale sim 3, +40 % on subscale sim 1 (27 m against 19 m) and +45 % on the two-stage (46 m
-  against 32 m). The point mass was off by up to a factor of 26 (3030 m against 117 m on the Spaceport final's N1000).
+  Spaceport final sim 1 rows (-2.7 .. +6.7 %), +5.9 % on the Spaceport final M1800, +22.5 % on its N1000 (143 m against 117 m), -10.9 % on subscale sim 3, -19.5 % on subscale sim 1 (15 m against 19 m) and +29 % on the two-stage (46 m
+  against 35 m). The point mass was off by up to a factor of 26 (3006 m against 117 m on the Spaceport final's N1000).
 * **Flight time**: differences are descent under the parachute, which both models fly as a point mass; unchanged from the calm table.
 
 Remaining gaps. Tail-first flight after apogee without a parachute uses the same drag as nose-first (OpenRocket's own flip is more
@@ -165,16 +171,20 @@ the drift.
 
 ## Differences above 5 %, and why
 
-1. **Cd: Bowshock is now above OpenRocket's on every finned rocket, +10 .. +16 % at Mach 0.3 and +14 .. +30 % at Mach 1.2-3 (it was within 1 % subsonically).** Two causes.
-   *Fin drag.* OpenRocket takes one skin-friction coefficient from the rocket's length and finish and applies it to every component; Bowshock now evaluates each fin's friction on its own chord (Reynolds number of the mean chord,
-   roughness limit `0.032 (eps/c)^0.2` on the chord, Hoerner), charges a blunt trailing edge the base drag of Hoerner (subsonic) and of Love, NACA TN 3819 (supersonic), evaluates the leading edge at the Mach number normal to it and gives round-nosed airfoil sections Ackeret wave drag.
-   The fin term of the simple rocket at Mach 0.3 is 0.047 in OpenRocket and 0.203 in Bowshock (full tables, "Drag by category"); RASAero II's is larger still (`docs/rasaero-comparison.md`), and Bowshock's fin increment
+1. **Cd: Bowshock is below OpenRocket's subsonically (-5 .. -19 % at Mach 0.3, -8 .. -34 % at Mach 0.9) and above it from Mach 1.2 (+7 .. +18 % at Mach 1.2, +8 .. +18 % at Mach 2) on the finned rockets (before the 2026-12 revision it was +10 .. +16 % above at Mach 0.3).** Four causes.
+   *Base drag.* OpenRocket (Niskanen eq. 3.94, after Fleeman) uses `0.12 + 0.13 M^2` on the base area whatever the boundary layer; Bowshock uses Hoerner's law, which falls with the friction drag arriving at the base (the simple rocket's base term at Mach 0.3 is 0.132 in OpenRocket and 0.057 in Bowshock;
+   `docs/aero-changelog.md` step 1: the Fleeman form is 65-77 % above Hoerner's for a fineness-37 body and it was the largest error of Bowshock's coast drag against the scorecard flights). From Mach 1.2 Bowshock's base drag is the Aeroprediction mean curve, 8-16 % above Fleeman's.
+   *Finish.* Bowshock's "Regular paint" is 20 µm, OpenRocket's 60 µm: the friction columns below differ by 20 % for that reason alone (simple rocket at Mach 0.3: 0.330 at 60 µm, 0.265 at 20 µm; OpenRocket 0.321). Like-for-like at 60 µm (`BOWSHOCK_ROUGHNESS_UM=60`) the Cd differences are: simple rocket -2.7 % (Mach 0.3) / -23.6 % (0.9) / +15.6 % (1.2) / +16.8 % (2.0);
+   dual parachute +3.3 / -3.0 / +20.5 / +22.1 %; two-stage +5.3 / -1.0 / +25.3 / +24.0 %; Spaceport final +3.0 / -15.3 / +18.3 / +23.5 %; subscale Rev 4 -2.2 / -19.1 / +22.9 / +21.8 %. The Mach 0.9 column is mostly the base term (0.225 in OpenRocket's Fleeman curve against 0.104 in Bowshock's, the simple rocket).
+   *Fin drag.* OpenRocket takes one skin-friction coefficient from the rocket's length and finish and applies it to every component; Bowshock evaluates each fin's friction on its own chord (Reynolds number of the mean chord,
+   roughness limit `0.032 (eps/c)^0.2` on the chord, Hoerner), charges a blunt trailing edge the base drag of Hoerner (subsonic) and of Love, NACA TN 3819 (supersonic), evaluates the leading edge at the Mach number normal to it, gives round-nosed airfoil sections Ackeret wave drag and, since the revision, lets that wave drag rise from Mach 0.88 (unswept 4 % fin) through
+   Mach 1.05 instead of switching on at Mach 1, delayed by the sweep. The fin term of the simple rocket at Mach 0.3 is 0.047 in OpenRocket and 0.172 in Bowshock (full tables, "Drag by category", 20 µm); RASAero II's is larger still (`docs/rasaero-comparison.md`), and Bowshock's fin increment
    against the Arcas data went from 48 % to 31 % low. *Nose.* OpenRocket's technical documentation (Niskanen 2013, appendix B) says "at supersonic velocities the drag of a tangent ogive is approximately the
    same as the drag of a conical nose cone with the same length and diameter". Its code (`SymmetricComponentCalc.calculateNoseInterpolator`) instead
    takes the sine of the surface angle at 99 % of the length, which is about 0 for a tangent ogive: OpenRocket gives the simple rocket's nose
-   Cd_pressure = 0.0012 at Mach 1 and 0.0004 at 2 (Bowshock: 0.063 and 0.061, from the second-order shock-expansion method of Syvertson and Dennis, NACA Rep. 1328, since this rework; before it the same shape had the cone's 0.12 and 0.07).
-   Evidence that this is OpenRocket's code and not the nose model: with the nose changed to conical (the same code path in both programs) the Cd difference is -13.0 % (Mach ≤ 0.9, the Mach 0.9 spike of OpenRocket's own drag), -7.7 % (1.0-1.4) and +3.6 % (≥ 1.5), against
-   +14.0 % for the ogive rocket at Mach ≥ 1.5 (Bowshock's ogive is now below its cone at Mach 1.2 and above it at Mach 3-4, both by theory, where OpenRocket's documentation says they are equal). (A report of the same behaviour in OpenRocket 24.12 exists as upstream issue 3391, not confirmed by its maintainers.) Not copied.
+   Cd_pressure = 0.0012 at Mach 1 and 0.0004 at 2 (Bowshock: 0.050 and 0.061, from the second-order shock-expansion method of Syvertson and Dennis, NACA Rep. 1328, since this rework; before it the same shape had the cone's 0.12 and 0.07).
+   Evidence that this is OpenRocket's code and not the nose model: with the nose changed to conical (the same code path in both programs) the Cd difference is -33.6 % (Mach ≤ 0.9, the Mach 0.9 spike of OpenRocket's own drag), -19.8 % (1.0-1.4) and -2.4 % (≥ 1.5), against
+   -32.2 / -11.3 / +8.4 % for the ogive rocket (Bowshock's ogive is below its cone at Mach 1.2 and above it at Mach 3-4, both by theory, where OpenRocket's documentation says they are equal). (A report of the same behaviour in OpenRocket 24.12 exists as upstream issue 3391, not confirmed by its maintainers.) Not copied.
 2. **CNα and CP above Mach 1: Bowshock's lift is 1.4-2.1 times OpenRocket's (on the six rockets of the first table: +36 .. +65 % at Mach 1.0-1.4, +93 .. +112 % above 1.5) and its CP is aft of OpenRocket's by 0.2-1.0 cal at Mach 1.0-1.4 and 0.9-2.2 cal above (known, deliberate).**
    OpenRocket's supersonic fin lift is Niskanen's eq. 3.49, `A (K1 + K2 α + K3 α²)/A_ref` with one surface's `Cp`, half the slope of the flat plate (Bowshock used to share it, and agreed with OpenRocket to four digits at Mach 2), and its CP the empirical `(AR β - 0.67)/(2 AR β - 1)` of Fleeman.
    Bowshock now solves the finite-span linear-theory problem of the planform (Malvestuto, Margolis and Ribner NACA TN 1860; Harmon and Jeffreys TN 2114; the Mach-box method, `aero/wing_theory.rs`) with the slender-body body-fin interference `(1 + r/(r + s))^2` of Pitts, Nielsen and Kaattari (NACA Rep. 1307), and takes the CP from the chordwise loading of that solution.
@@ -182,8 +192,10 @@ the drift.
    (Mach 2: 8.96 | 15.06 | 16.77 for OpenRocket | Bowshock | RASAero II, simple rocket) (`docs/rasaero-comparison.md`). The CP of OpenRocket is nearer to the nose; Bowshock's is aft of it because the fin carries more of the lift, together with the nose's lift on the cylinder behind it (Syvertson and Dennis, NACA Rep. 1328; Bowshock's nose and boattail potential lift stays at the slender-body 2 per radian, as in OpenRocket).
    OpenRocket's own transonic bridge is also not the documented one: it interpolates the fin CNα between Mach 0.9 and 1.5 with a quartic whose slope at Mach 0.9 is documented as the Diederich slope *at 0.9*; its code evaluates that slope at the current Mach
    number (`FinSetCalc.calculateFinCNa1`, `subD = 2 * mach * ...`), so its curve is not a single polynomial. Bowshock bridges Mach 0.9-1.05 with the documented quartic (test `transonic_fin_cna_is_a_single_quartic_with_the_slope_taken_at_mach_0_9`, aero tests).
-3. **Motor-exhaust base-drag credit.** Bowshock removes the motor's exit area from the base drag while the motor burns; OpenRocket's static and flight
-   drag never do. The columns "BS without the exhaust base-drag credit" of the full tables switch it off: it is worth 0.1-0.6 % of apogee on the small rockets and about 1 % on the Spaceport final (sim 1: -4.3 % with the credit, -5.4 % without). Physically motivated, kept.
+3. **Power-on base drag.** OpenRocket's static and flight drag never change with the motor burning; Bowshock replaced the removal of the nozzle's exit area (Fleeman) by the Moore & Hymer jet model (`docs/aero-changelog.md` step 2: half the power-off base drag below Mach 0.9, the jet's own base pressure from Mach 1.2).
+   The columns "BS without the exhaust base-drag credit" of the full tables switch the jet effect off (exit area 0). Subsonically the two agree to 0.1-0.3 % of apogee (dual parachute sim 1: +3.5 % with, +3.4 % without). Under thrust at Mach 1.2-1.5 the jet model aspirates the base of the
+   large motors of the Spaceport final (thrust coefficient of order 4 [INFERENCE: a hand estimate at Mach 1.2, 3 km, not computed in the harness]; the correlation's measured data in the repo, NASA TP-2005, begin at 5.5): apogee -2.9 / -4.5 / +0.1 % against OpenRocket with the jet effect and +7.4 / +6.4 / +8.0 % without (sims 1, 2, 4), peak speed -5.6 / -8.0 / -4.5 % against +2.4 / +2.6 / +2.9 %.
+   This is the largest single effect of the revision on these rockets and the least validated one (the scorecard flights move by -5 .. +2 points of apogee with it, `docs/aero-changelog.md` step 2); kept because it is the published method that reproduces the measured high-thrust base pressures (mean error 6 % against 55 % for the old rule).
 4. **Rail-exit speed -2 .. -4 % against OpenRocket at its default step**: OpenRocket's 50 ms step overshoots the rail end; against its own 2 ms run
    the difference is within 1 %.
 
@@ -268,17 +280,17 @@ OpenRocket's *Tube fin rocket* (6 tubes of the body's radius, 76.2 mm long, ogiv
 (`RadialKind::Pod`), which the sim flies as tube fins (`crates/bowshock-sim/src/tube_fins.rs`). The importer reads an `auto` tube radius as the
 outer radius of the tube it stands on (checked against OpenRocket: 0.01240 m both). Static aerodynamics, α = 0, ISA sea level:
 
-| Mach | CP OR 23.09 (m) | CP OR, upstream fixes (m) | CP BS (m) | ΔCP vs fixed | Cd OR 23.09 | Cd OR, upstream fixes | Cd BS | ΔCd vs fixed | ΔCd vs fixed, nose excluded |
+| Mach | CP OR 23.09 (m) | CP OR, upstream fixes (m) | CP BS (m) | ΔCP vs fixed | Cd OR 23.09 | Cd OR, upstream fixes | Cd BS (60 µm) | ΔCd vs fixed | ΔCd vs fixed, nose excluded (not re-run) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.3 | 0.4966 | 0.4966 | 0.4966 | 0.00 cal | 1.7811 | 1.7811 | 1.7867 | +0.3 % | +0.4 % |
-| 0.8 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.9104 | 1.9104 | 1.9169 | +0.3 % | |
-| 1.0 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.9860 | 1.9860 | 2.0349 | +2.5 % | +0.4 % |
-| 1.2 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 2.2060 | 1.9680 | 1.9848 | +0.9 % | +0.4 % |
-| 1.5 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.8244 | 1.8738 | 1.9247 | +2.7 % | |
-| 2.0 | 0.3878 | 0.4966 | 0.4966 | 0.00 cal | 1.5839 | 1.7812 | 1.8316 | +2.8 % | +0.4 % |
+| 0.3 | 0.4966 | 0.4966 | 0.4966 | 0.00 cal | 1.7811 | 1.7811 | 1.6994 | -4.6 % | n/a |
+| 0.8 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.9104 | 1.9104 | 1.7836 | -6.6 % | n/a |
+| 1.0 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.9860 | 1.9860 | 1.9783 | -0.4 % | n/a |
+| 1.2 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 2.2060 | 1.9680 | 2.0024 | +1.7 % | n/a |
+| 1.5 | 0.4785 | 0.4966 | 0.4966 | 0.00 cal | 1.8244 | 1.8738 | 1.9459 | +3.8 % | n/a |
+| 2.0 | 0.3878 | 0.4966 | 0.4966 | 0.00 cal | 1.5839 | 1.7812 | 1.8516 | +4.0 % | n/a |
 
 CNα is 39.847 in both up to Mach 1.5, and +0.5 % / +3.3 % at Mach 2 / 3 in Bowshock (the nose's lift on the cylinder behind it, item 2 above; the ring-airfoil lift itself has no Mach dependence). Against OpenRocket 23.09 as shipped the CP
-differs by +0.73 cal from Mach 0.8 to 1.5 and +4.4 cal at Mach 2, and Cd by -10.0 % (Mach 1.2) to +15.6 % (Mach 2); the sweep's worst Cd
+differs by +0.73 cal from Mach 0.8 to 1.5 and +4.4 cal at Mach 2, and Cd by -9.2 % (Mach 1.2) to +16.9 % (Mach 2) at 60 µm; the sweep's worst Cd
 difference, about -30 % (measured before the nose rework on a finer Mach grid), is at Mach 1.05, where 23.09's Cd spikes to 3.02 (item 3). All of that is three behaviours of OpenRocket 23.09 that
 OpenRocket's development branch has since changed:
 
@@ -297,10 +309,8 @@ OpenRocket's development branch has since changed:
 The "upstream fixes" columns are OpenRocket 23.09's own per-component numbers with those three behaviours replaced by hand: the tubes' CNα
 (37.85 of 39.85) moved to the quarter chord, and the bore term `f L/D (A_bore/A_ref)` multiplied back by β for the six tubes and the lug
 (ISA sea level, ν = 1.4607e-5 m²/s, 60 µm roughness, Swamee-Jain f; this reproduces 23.09's per-tube pressure drag to 0.05 % below Mach 1).
-Against them Bowshock's CP agrees to within 0.002 cal and its drag per tube to 0.05 % at every Mach number; the whole-rocket Cd differs
-by +0.3 to +2.8 %, all of which except 0.4 % is the ogive-nose wave-drag difference of item 1 in the previous section (nose pressure drag,
-OpenRocket against Bowshock: 0.0010 vs 0.0422 at Mach 1, 0.0378 vs 0.0470 at Mach 1.2, 0.0003 vs 0.0434 at Mach 2). Without the nose, Cd
-agrees within 0.4 % at Mach 0.3, 0.9, 1.0, 1.2 and 2.0 (the Mach numbers with per-component output).
+Against them Bowshock's CP agrees to within 0.002 cal and its drag per tube to 0.05 % at every Mach number (at OpenRocket's 60 µm roughness: the tube terms use Fleeman's base coefficient as before); the whole-rocket Cd (Bowshock at 60 µm, `BOWSHOCK_ROUGHNESS_UM=60`) differs
+by -6.6 to +4.0 %, which is now the sum of the ogive-nose wave-drag difference and the base-drag difference of items 1 and 3 in the previous section (body base, 0.132 in OpenRocket and 0.044 in Bowshock at Mach 0.3). The columns "nose excluded" of the earlier revision are not re-run. At Bowshock's own 20 µm finish the Cd is -16.6 % (Mach 0.3) to +5.6 % (Mach 2) from OpenRocket 23.09's.
 
 Bowshock's tube-fin model was not changed for this: the gaps are on the reference side. Its low-aspect-ratio CP hold, the 0.7 factor on the
 tube's annular front face and the interstice charge are documented, with their reasoning, in `tube_fins.rs`. Raising the annulus factor
@@ -311,16 +321,18 @@ gives such a body tube a massless inner tube of its bore and length as the mount
 puts it (aft end of the tube plus the 6.35 mm overhang). Liftoff mass 0.076 vs 0.077 kg (+0.2 %), CG 0.4528 vs 0.4529 m; burnout
 0.055 kg both. The stored simulation (1 m rod, no wind, ISA):
 
-| metric | OpenRocket | Bowshock | Δ | Bowshock without the exhaust base-drag credit | Δ |
+| metric | OpenRocket | Bowshock | Δ | Bowshock without the exhaust effect | Δ |
 |---|---|---|---|---|---|
-| apogee (m) | 282.9 | 288.3 | +1.9 % | 282.3 | -0.2 % |
-| max velocity (m/s) | 119.4 | 122.9 | +3.0 % | 119.2 | -0.1 % |
-| max Mach | 0.351 | 0.362 | +3.0 % | | |
-| time to apogee (s) | 5.92 | 5.95 | +0.5 % | | |
+| apogee (m) | 282.9 | 292.1 | +3.2 % | 290.9 | +2.8 % |
+| max velocity (m/s) | 119.4 | 122.5 | +2.6 % | 121.8 | +2.0 % |
+| max Mach | 0.351 | 0.361 | +2.6 % | | |
+| time to apogee (s) | 5.92 | 6.03 | +1.8 % | | |
 | rail-exit velocity (m/s, OR at 2 ms step) | 18.54 | 18.58 | +0.2 % | | |
 | stability off the rail (cal) | 1.883 | 1.865 | -1.0 % | | |
-| ground-hit velocity (m/s) | 3.84 | 3.90 | +1.6 % | | |
-| flight time (s) | 75.5 | 72.9 | -3.5 % | | |
+| ground-hit velocity (m/s) | 3.92 | 3.88 | -0.9 % | | |
+| flight time (s) | 75.5 | 74.5 | -1.3 % | | |
 
-The flight stays below Mach 0.36, where the tube fins agree (table above); the apogee and speed differences are the exhaust base-drag
-credit (item 3 of the previous section), and without it both agree within 0.2 %.
+(Bowshock at OpenRocket's 60 µm roughness; at its own 20 µm finish the apogee is 316.8 m, +12.0 % from OpenRocket's, +11.5 % without the exhaust effect.)
+
+The flight stays below Mach 0.36, where the tube fins agree (table above); the +2.8 .. +3.2 % apogee difference at the same roughness is consistent with the base drag (OpenRocket's Fleeman 0.132 against Bowshock's 0.044 on the tube's base, item 1 of the previous section; not isolated by a run) and
+the rest of the +12 % of the default-finish run is the 20 µm finish. The half base drag of the exhaust effect (item 3) is worth 0.4 % of the apogee.

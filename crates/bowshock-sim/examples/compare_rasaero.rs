@@ -310,8 +310,8 @@ struct Bs {
 
 fn bowshock(aero: &Aero, length: f64, mach: f64, re: f64) -> Bs {
     let re_per_m = re / length;
-    let off = aero.drag(mach, re_per_m, false);
-    let on = aero.drag(mach, re_per_m, true);
+    let off = aero.drag(mach, re_per_m, None);
+    let on = aero.drag(mach, re_per_m, Some(aero.matched_exhaust(101_325.0)) /* sea level */);
     let a4 = 4.0_f64.to_radians();
     let (s0, s4) = (aero.stability(mach, re_per_m, 0.0), aero.stability(mach, re_per_m, a4));
     Bs {

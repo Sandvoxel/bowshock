@@ -281,7 +281,7 @@ pub fn computed_cd(r: &Rocket, motors: &bowshock_motors::MotorDb, id: PartId) ->
     let v = vehicle(r, motors, Phase::Full).ok()?;
     let air = bowshock_sim::Atmosphere::standard().at_msl(0.0);
     let re = MACH * air.speed_of_sound * air.density / air.viscosity;
-    let comps = bowshock_sim::Aero::new(&v).components(MACH, re, false, 0.0);
+    let comps = bowshock_sim::Aero::new(&v).components(MACH, re, None, 0.0);
     let mine: Vec<f64> = comps.iter().filter(|c| c.part.is_some_and(|p| ids.contains(&p))).map(|c| c.drag.total).collect();
     (!mine.is_empty()).then(|| mine.iter().sum())
 }

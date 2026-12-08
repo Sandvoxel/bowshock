@@ -429,6 +429,13 @@ struct Props {
     propellant: f64,
 }
 
+impl Props {
+    /// The exhaust of the burning motors in air of static pressure `pressure` (Pa); `None` when no motor burns.
+    fn exhaust(&self, pressure: f64) -> Option<crate::aero::Exhaust> {
+        self.burning.then_some(crate::aero::Exhaust { thrust: self.thrust, pressure })
+    }
+}
+
 /// The air-relative flow and the mass state at one evaluation.
 struct Flow {
     p: Props,

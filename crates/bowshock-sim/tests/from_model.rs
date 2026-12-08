@@ -109,7 +109,7 @@ fn single_stage_vehicle_maps_geometry() {
     assert_eq!(v.body[0].kind, BodyKind::Nose(SimNose::TangentOgive));
     assert_eq!((v.body[0].station, v.body[0].length), (0.0, NOSE));
     assert!((v.body[2].station - (NOSE + 0.6)).abs() < 1e-12 && v.body[2].kind == BodyKind::Tube);
-    assert_eq!(v.body[1].roughness, 60e-6, "regular paint");
+    assert_eq!(v.body[1].roughness, bowshock_model::Finish::RegularPaint.roughness(), "regular paint");
     let f = &v.fin_sets[0];
     assert_eq!(f.count, 3);
     assert!((f.station - (NOSE + 0.6 + 0.12)).abs() < 1e-12 && (f.body_radius - BODY / 2.0).abs() < 1e-12);

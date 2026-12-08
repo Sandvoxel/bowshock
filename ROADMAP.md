@@ -45,6 +45,7 @@ now.
   GPS apogee within +8.72 %) and Full Metal Jacket Flight 3 (+2.21 %). Wanted: own high-Mach flight data with a known surface finish.
   Decision it settles: whether to keep the fading factor, hold the rough/smooth ratio constant above some Mach, or tie it to the
   surface finish and heating.
+  *Checked 2026-12-08* (`docs/aero-changelog.md` step 8): holding the ratio constant above Mach 1.1, or dropping the fading, worsens the scorecard flights (training mean |e| 4.9 -> 7.4 / 8.4 %; two high-Mach flights swing from +10-13 % to -5 .. -20 %); left as is.
 - **Launch lug and rail guide drag magnitude.** Bowshock's lug is a Darcy-Weisbach bore plus `0.7 (stagnation + base)` on the ring, and its
   rail button a Gowen-Perkins cylinder at boundary-layer Mach. RASAero II charges `5.75 A/Sref` for a lug (about 0.45 Cd on the 25 mm
   example rocket's single 7 mm lug, against Bowshock's 0.033-0.04) and `4.5 ... d h / Sref` for a rail guide (0.197 against Bowshock's
@@ -52,6 +53,8 @@ now.
   wake interference, and RASAero II's lug does not depend on lug length or bore. Wanted: flight or tunnel drag of rockets with and without
   rail buttons or lugs at the same Mach. Decision it settles: which magnitude to use for lug and rail-button drag (and whether lug
   length and bore should enter it).
+  *Checked 2026-12-08* (`docs/aero-changelog.md` steps 5 and 8): the rail-button drag was multiplying the Gowen-Perkins curve by the stagnation factor a second time (fixed); scaling the whole lug-and-button term of the scorecard flights by 0.5-2 moves holdout apogee error from 9.5 to 7.5 % without a
+  published method behind a larger value, 4x is worse: magnitude left as is.
 
 ---
 

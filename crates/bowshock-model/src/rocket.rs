@@ -1537,7 +1537,7 @@ mod tests {
         assert!(!r.set_material(tube_id, MaterialId::MYLAR) && !r.set_material(chute, MaterialId::ALUMINUM) && !r.set_material(fin, MaterialId::KEVLAR_LINE));
         assert!(r.set_material(chute, MaterialId::MYLAR));
         assert!(r.set_finish(tube_id, Finish::Polished) && r.set_finish(fin, Finish::Rough) && !r.set_finish(ring, Finish::Rough));
-        assert_eq!(r.part(tube_id).unwrap().finish.roughness(), 2e-6);
+        assert_eq!(r.part(tube_id).unwrap().finish.roughness(), 0.5e-6);
         assert!(r.set_thickness(tube_id, 0.003) && !r.set_thickness(fin, 0.003));
         assert_eq!(r.part(tube_id).unwrap().thickness, 0.003);
         r.set_thickness(tube_id, -1.0);
