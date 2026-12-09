@@ -430,6 +430,23 @@ pub(super) fn pick_import() -> Task<Message> {
     dialogs::pick_file("Import OpenRocket design", &[("OpenRocket design", &["ork"])], Message::OpenPath)
 }
 
+/// File > Export OpenRocket (.ork)…: asks where, then writes the document as an OpenRocket design ([`bowshock_app_core::ork_export`]). The answer arrives as
+/// [`Message::ExportedOrk`].
+pub(super) fn export_ork(ctx: &Ctx) -> Task<Message> {
+    let rocket = ctx.doc.rocket();
+    if rocket.parts().is_empty() {
+        return Task::done(Message::ExportedOrk(Err("the rocket has no parts".to_string())));
+    }
+    let export = bowshock_app_core::ork_export::export(rocket, ctx.physics.motors());
+    let name = format!("{}.ork", ctx.doc.title());
+    dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket design", name, ("OpenRocket design", &["ork"]), move |path| {
+        Message::ExportedOrk(match path {
+            Some(p) => std::fs::write(&p, &export.bytes).map(|()| Some((p, export.warnings))).map_err(|e| e.to_string()),
+            None => Ok(None),
+        })
+    })
+}
+
 /// The suffix an imported design's name gets, so the top bar says where the untitled document came from.
 const IMPORTED: &str = " (imported)";
 

@@ -44,15 +44,33 @@
 //! Not modelled (reported as warnings): clustered motors beyond the first tube, secant ogives, non-conical transitions,
 //! motor mounts in body tubes, drag overrides on internal components, custom reference lengths, "never" deployment/ignition.
 //!
+//!
+//! # Export
+//!
+//! [`export`] is the inverse: it writes a [`Rocket`] as an OpenRocket 1.9 design (the format of OpenRocket 23.09, which later versions read) in a ZIP's
+//! `rocket.ork`. Stages are cut at the model's separation joints; nose cones, tubes, conical transitions with shoulders, trapezoidal, elliptical and
+//! freeform fin sets (section, cant, fillet, tab), launch lugs and rail buttons (one element per copy around the body), pod sets, inner tubes with the
+//! motors of every configuration (designation, manufacturer, size, delay, ignition), centering rings, bulkheads, couplers, parachutes, streamers, shock
+//! cord and mass components, with materials, finish, mass, CG and drag overrides, the staging and deployment events of each configuration, and the
+//! document's flights as stored simulations (rail, wind, turbulence, site, atmosphere). With [`ExportOptions::pin_masses`] (the default) every component
+//! carries the document's own mass and CG as overrides, so OpenRocket's totals are the document's. What OpenRocket cannot hold is listed in
+//! [`OrkExport::warnings`]: a blunt nose tip, sharp fin sections (written as an airfoil), a roughness other than its nine finishes (the nearest is
+//! written), a bulkhead's cup or step (the disc is written), unevenly spaced fins, per-copy overrides, an ejection charge (a plain mass), a
+//! deployment by speed or tilt, wind profiles and air starts, and the thrust curves themselves (OpenRocket finds a motor by name in its own database).
+//!
 //! References: the OpenRocket file format (`net.sf.openrocket.file.openrocket`), Niskanen (2013) *OpenRocket technical
 //! documentation* for the component definitions.
 
 mod builder;
 mod container;
+mod export;
+#[cfg(test)]
+mod export_tests;
 mod import;
 #[cfg(test)]
 mod tests;
 mod xml;
+mod zip;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -66,6 +84,7 @@ use crate::rocket::Rocket;
 use crate::PartId;
 
 use container::unpack;
+pub use export::{export, ExportOptions, MotorInfo, OrkExport};
 use xml::child;
 
 /// Why a file could not be imported.

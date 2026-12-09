@@ -346,6 +346,12 @@ impl App {
                     return files::pick_import();
                 }
             }
+            Message::ExportOrk => return files::export_ork(ctx),
+            Message::ExportedOrk(result) => match result {
+                Ok(Some((path, warnings))) => ctx.notify(bowshock_app_core::ork_export::notice(&path, &warnings)),
+                Ok(None) => {}
+                Err(e) => ctx.notify(format!("Export failed: {e}")),
+            },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
                     files::open(&mut BuildCtx::new(ctx, carry), &path);
@@ -535,6 +541,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::PrefsShow => Message::Prefs(prefs::Message::Show),
         Request::ScaleOpenWhole => Message::Scale(scale::Message::OpenWhole),
         Request::ExportOpen(kind) => Message::Export(export::Message::Open(kind)),
+        Request::ExportOrk => Message::ExportOrk,
         Request::PrintOpen => Message::Print(print::Message::Open),
         // analyze/ (add here)
 

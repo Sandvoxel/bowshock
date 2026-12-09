@@ -82,6 +82,10 @@ pub enum Message {
     Menu(Option<crate::app::menu::TopMenu>),
     /// File > Import OpenRocket (.ork)…: shows the import dialog.
     ImportOrk,
+    /// File > Export OpenRocket (.ork)…: shows the save dialog.
+    ExportOrk,
+    /// The `.ork` export finished: where it went and what OpenRocket cannot hold (`None` when the dialog was cancelled).
+    ExportedOrk(Result<Option<(PathBuf, Vec<String>)>, String>),
     /// File > a recent file.
     OpenRecent(PathBuf),
     /// A file dropped on the window: opened like a recent file (a rocket, an assembly, an OpenRocket design).

@@ -69,6 +69,8 @@ pub enum Request {
     ScaleOpenWhole,
     /// Open an export dialog.
     ExportOpen(crate::menu::ExportKind),
+    /// Export the rocket as an OpenRocket `.ork` (shows the save dialog).
+    ExportOrk,
     /// Open the print dialog.
     PrintOpen,
 
