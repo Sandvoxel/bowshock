@@ -63,6 +63,7 @@ fn vehicle() -> Vehicle {
                     total_mass: 0.230,
                     length: 0.205,
                     diameter: 0.038,
+                    nozzle_diameter: None,
                 },
                 mount_aft_station: 1.10,
                 ignition: Timing::LAUNCH,
@@ -123,6 +124,21 @@ fn inertia_is_the_parallel_axis_sum_and_the_propellant_part_falls_as_it_burns() 
         let mdot = c.propellant_mass * c.thrust(tau) / c.total_impulse();
         assert!((pm.jet - mdot * (mo.mount_aft_station - pm.cg).powi(2)).abs() < 1e-12, "{} {}", pm.jet, mdot);
         assert!(pm.thrust > 100.0 && pm.i_long < p0.i_long + 1e-3);
+    });
+}
+
+#[test]
+fn the_ambient_pressure_adds_to_the_thrust_through_the_nozzle_exit_area_while_the_motor_burns() {
+    let mut v = vehicle();
+    v.stages[0].motor.as_mut().unwrap().curve.nozzle_diameter = Some(0.03);
+    with_ctx(v, |ctx| {
+        let area = 0.25 * std::f64::consts::PI * 0.03 * 0.03;
+        let extra = ctx.pressure_thrust(0.5, 0, 50_000.0);
+        assert!((extra - (CURVE_PRESSURE - 50_000.0) * area).abs() < 1e-9, "{extra}");
+        // at the pressure the curve was measured at, before ignition and after burnout: nothing
+        assert!(ctx.pressure_thrust(0.5, 0, CURVE_PRESSURE).abs() < 1e-12);
+        assert_eq!(ctx.pressure_thrust(-1.0, 0, 50_000.0), 0.0);
+        assert_eq!(ctx.pressure_thrust(5.0, 0, 50_000.0), 0.0);
     });
 }
 

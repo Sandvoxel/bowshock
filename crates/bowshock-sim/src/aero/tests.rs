@@ -253,7 +253,14 @@ fn drag_levels_and_transonic_peak() {
         fore_station: 0.0,
         aft_station: 0.33,
         motor: Some(StageMotor {
-            curve: ThrustCurve { points: vec![(0.0, 5.0), (1.0, 5.0)], propellant_mass: 0.01, total_mass: 0.02, length: 0.07, diameter: 0.018 },
+            curve: ThrustCurve {
+                points: vec![(0.0, 5.0), (1.0, 5.0)],
+                propellant_mass: 0.01,
+                total_mass: 0.02,
+                length: 0.07,
+                diameter: 0.018,
+                nozzle_diameter: None,
+            },
             mount_aft_station: 0.33,
             ignition: Timing::LAUNCH,
             ejection_delay: None,
@@ -431,6 +438,8 @@ fn rounded_fin_edge_matches_closed_form() {
     assert!((round_edge_cd(2.0) - (1.214 - 0.1255 + 0.1095 / 16.0)).abs() < 1e-12);
 }
 
+/// The wedge sections take the pressures of the exact oblique shock and Prandtl-Meyer expansion (`bowshock_reference::fin_wave::exact_wedge_wave_drag`), which are Ackeret's wave
+/// drag to a percent for the thin wedges of this fin (the bound of a steep one is `a_steeply_bevelled_fin_is_not_charged_the_linear_theorys_wave_drag`); the biconvex section keeps Ackeret's.
 #[test]
 fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     let nu = 1.46e-5;
@@ -452,8 +461,8 @@ fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     );
     assert_eq!(dw, hex_half);
     // the friction is the same for every section, so the differences are the wave drags: S = 4, 8 and 16/3
-    assert!((hex - dw - 4.0 * k).abs() < 1e-12, "{} vs {}", hex - dw, 4.0 * k);
-    assert!((bic - dw - 4.0 / 3.0 * k).abs() < 1e-12, "{} vs {}", bic - dw, 4.0 / 3.0 * k);
+    assert!((hex - dw - 4.0 * k).abs() < 0.01 * 4.0 * k, "{} vs {}", hex - dw, 4.0 * k);
+    assert!((bic - dw - 4.0 / 3.0 * k).abs() < 0.03 * 4.0 / 3.0 * k, "{} vs {}", bic - dw, 4.0 / 3.0 * k);
     // no wave drag and no edge drag below Mach 1: the sharp sections carry friction only
     let sharp = [FinCrossSection::DoubleWedge, FinCrossSection::Hexagonal(0.25), FinCrossSection::Biconvex];
     for m in [0.3, 0.8] {
@@ -464,8 +473,8 @@ fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
     }
 }
 
-/// A wedge leading edge on a blunt trailing edge (`LeWedge`, the Basic Finner's fin) carries the single wedge's Ackeret wave drag, `S = 1/f` (a quarter of the double wedge's at
-/// `f = 1`), and the base drag of the blunt trailing edge that a sharp section lacks.
+/// A wedge leading edge on a blunt trailing edge (`LeWedge`, the Basic Finner's fin) carries the single wedge's wave drag (Ackeret's `S = 1/f` for a thin wedge, a quarter of the
+/// double wedge's at `f = 1`), and the base drag of the blunt trailing edge that a sharp section lacks.
 #[test]
 fn a_wedge_with_a_blunt_trailing_edge_has_the_single_wedge_wave_drag_and_a_trailing_edge_base() {
     let nu = 1.46e-5;
@@ -485,9 +494,42 @@ fn a_wedge_with_a_blunt_trailing_edge_has_the_single_wedge_wave_drag_and_a_trail
     assert!(base > 0.0, "trailing-edge base drag {base}");
     // a shorter wedge has the wave drag 1/f
     let short = fins_cd(FinCrossSection::LeWedge(0.25), 2.0) - fins_cd(FinCrossSection::LeWedge(1.0), 2.0);
-    assert!((short - 3.0 * k).abs() < 1e-12, "{short} vs {}", 3.0 * k);
+    // the compression of a single wedge has no trailing expansion to cancel its second-order term: the exact pressure is a few percent above the linear one at this angle
+    assert!((short - 3.0 * k).abs() < 0.1 * 3.0 * k, "{short} vs {}", 3.0 * k);
     // below Mach 1 only the edge base and friction act, and the wedge has the same friction as a double wedge
     assert!(fins_cd(FinCrossSection::LeWedge(1.0), 0.5) > fins_cd(FinCrossSection::DoubleWedge, 0.5));
+}
+
+/// A fin with steeply bevelled edges (a 1/4 in fin with 1/8 in wedges, Kinsel A-601's, has 45 degrees) is outside the linear theory, which charges `2/f` times `tau^2 / beta` and has no
+/// bound; the pressure on a wedge face is at most the stagnation pressure behind a normal shock, and the suction on the aft face at most the vacuum's. The wave drag of the steep
+/// section stays under that bound (a plate across the stream with a vacuum behind it) and well under the linear theory's.
+#[test]
+fn a_steeply_bevelled_fin_is_not_charged_the_linear_theorys_wave_drag() {
+    let nu = 1.46e-5;
+    let fins_cd = |f: f64, m: f64| {
+        let mut v = typical();
+        v.fin_sets[0].cross_section = FinCrossSection::Hexagonal(f);
+        Aero::new(&v).drag(m, m * 340.0 / nu, None).fins
+    };
+    let v = typical();
+    let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+    let tau = v.fin_sets[0].thickness / calc.mac;
+    for m in [1.5, 2.0, 3.0] {
+        let beta = (m * m - 1.0f64).sqrt();
+        let k = tau * tau / beta * calc.n * calc.area / v.reference_area();
+        // the section with the wedges as long as possible is the thin one; friction is the same, so the difference of the two is the difference of their wave drags
+        let steep = fins_cd(0.01, m) - fins_cd(0.5, m);
+        let cap = tau
+            * (bowshock_reference::fin_wave::wedge_compression_cp(m, std::f64::consts::FRAC_PI_2)
+                - bowshock_reference::fin_wave::wedge_expansion_cp(m, std::f64::consts::FRAC_PI_2))
+            * calc.n
+            * calc.area
+            / v.reference_area();
+        assert!(steep > 0.0 && steep < cap, "Mach {m}: {steep} against the bound {cap}");
+        if m < 2.5 {
+            assert!(steep < 0.7 * (196.0 * k), "Mach {m}: {steep} against the linear {}", 196.0 * k);
+        }
+    }
 }
 
 /// `typical()` with fin section `cross` and fin roughness `eps`: its fin drag at `m` (Reynolds number per metre of sea-level air) and
@@ -1106,6 +1148,7 @@ fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
         total_mass: 0.02,
         length: 0.07,
         diameter,
+        nozzle_diameter: None,
     };
     assert_eq!(curve(0.0, 0.018).nozzle_exit_diameter(), 0.0, "no thrust, no exit");
     assert_eq!(curve(5.0, 0.0).nozzle_exit_diameter(), 0.0, "no case, no exit");
@@ -1435,6 +1478,7 @@ fn the_jet_effect_fades_with_the_thrust_and_the_exit_comes_from_the_aftmost_moto
         total_mass: 0.02,
         length: 0.07,
         diameter,
+        nozzle_diameter: None,
     };
     let stage = |thrust: f64, diameter: f64, aft: f64| StageMass {
         dry: MassProps { mass: 0.05, cg: 0.2, i_long: 0.0, i_rot: 0.0 },

@@ -340,6 +340,7 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         tau: f.body_radius / (span + f.body_radius),
         wb: super::fin_lift::wing_in_body(f.body_radius / (span + f.body_radius)),
         quartic: std::sync::OnceLock::new(),
+        wedge_wave: std::sync::OnceLock::new(),
         root_chord: f.root_chord,
         root_le: f.station,
         wing: LazyWing::new(Planform { cr: f.root_chord, ct: f.tip_chord, sweep: f.sweep, span, elliptical: matches!(f.planform, FinPlanform::Elliptical) }),

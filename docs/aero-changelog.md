@@ -1133,6 +1133,101 @@ The two are the same kind of excess (Moore's curve is read from measured afterbo
 Scored (after B1): larger-of: training CNa 3.910 -> 4.057 (+3.8 %), holdout 2.543 -> 2.563, Xcp training 10.16 -> 9.73; Hoerner faded out over Mach 0.4-0.8: training CNa 4.077 (+4.3 %), holdout 2.514, Xcp training 9.66.
 Both exceed the 3 % bound on a headline, so the sum stays; the doc of `displacement_lift` records both results. The sources do not settle it either way.
 
+## 12. Fin wave drag of the wedge sections: exact wedge pressures instead of Ackeret's linear theory (accepted)
+
+Worktree `/tmp/bs-ss` (detached at 9c9c4a2), patch `/tmp/bs-ss.patch`, diagnosis `/tmp/supersonic-diag.md`. Found while taking apart the four supersonic flights Bowshock and RASAero II disagree on.
+
+**Diagnosis.** On Kinsel A-601 (GPS apogee 42 771 ft, Bowshock -16.6 %) the fin wave drag is 1.18 of a total Cd of 1.84 at Mach 1.2 and 0.71 of 1.28 at Mach 1.5 (56-64 % of the whole rocket's drag, 58 % of its ascent drag energy; the
+fins' friction is 0.07). The fin is 1/4 in thick with 1/8 in wedges (`FX1 = FX3 = 0.125 in` of the `.CDX1`): a 45 degree bevel. Ackeret's `cd_w = S tau^2 / beta`, `S = 2/f`, is the small-angle limit of `tau (Cp_leading + |Cp_trailing|)`
+with `Cp = +-2 theta / beta`; at 45 degrees it gives 1.41 on each face where a wedge face cannot exceed the stagnation pressure coefficient (1.53 at Mach 1.5) and the aft face the vacuum's 0.63. The registry has no fin like this (its hexagonal
+and wedge fins have 2-10 degrees), so no data constrained it. The exact pressures give the Kinsel fin, on `A_ref`:
+
+| Mach | Ackeret | exact wedge | ratio |
+|---|---|---|---|
+| 1.2 | 1.194 | 0.348 | 0.29 |
+| 1.5 | 0.708 | 0.320 | 0.45 |
+| 2.0 | 0.457 | 0.300 | 0.66 |
+| 3.0 | 0.280 | 0.286 | 1.02 |
+
+**Method.** `bowshock_reference::fin_wave::{wedge_compression_cp, wedge_expansion_cp, exact_wedge_wave_drag}`: the weak oblique shock of the leading wedge (NACA Rep. 1135; between the largest attached deflection and a plate across the stream the
+pressure is interpolated linearly in the angle between the two exact ends, **own interpolation**) and the isentropic Prandtl-Meyer expansion of the trailing wedge to the vacuum limit. The plateau of a double wedge, a hexagonal section
+(wedge half-angle `atan(tau / (2 f))` at both edges) and the wedge of a `LeWedge` (no trailing expansion: its blunt edge is the base term) is `tau (Cp_leading + |Cp_trailing|)` held below Mach 1.15 like Ackeret's `beta` floor; the transonic ramp,
+the sweep, the friction and the edge terms are untouched; biconvex and airfoil sections keep Ackeret's. For thin wedges the two are the same to second order (the faces' second-order terms cancel; tests: 0.1-0.2 % at 2.3 degrees,
+4 % at 10 degrees and Mach 3). `FinCalc` makes a table of the plateau on first use (Mach 1.15-12, step 0.05): the direct evaluation made a flight 6 times slower.
+
+**Result.** `scorecard --compare` (never `--sealed`; the local supersonic fixtures flown from `BOWSHOCK_RASP_ENG`):
+
+| headline (rms z) | holdout before | after | training before | after |
+|---|---|---|---|---|
+| CNa, Xcp, CD_nose, Cmq, Clp | unchanged | | unchanged | |
+| CD | 6.290 | **6.260** | 6.728 | **6.683** |
+| flights: apogee mean abs error | 8.48 % (bias +4.1) | **7.86 %** (+5.0) | 6.29 % (+4.0) | 6.29 % (+4.0) |
+
+CD0 by band: no holdout CD0 band moves; training CD0 high 9.699 -> 9.542, supersonic 4.000 -> 3.994; `CA_nobase` holdout transonic 4.729 -> 4.389, supersonic 5.303 -> 5.367 (the one that got worse), training high 5.449 -> 5.369, supersonic 11.988 -> 11.872.
+By configuration (rms z): `arcas-long-fins` 19.54 -> 18.81, `basic-finner-drev9703-table-ix-high-mach` 32.51 -> 31.93, `allen2005-tail-rocket` 4.56 -> 4.42, `aedc-tr-75-125-grm-tests-3-4` 5.55 -> 5.48, `basic-finner` 9.56 -> 9.41; worse:
+`allen2001-finbody-fin8-fin11` 2.30 -> 2.83 (its fin 11 moves by 4.2 % at most). No model value of the registry moves by more than 4.2 %.
+
+| flight (apogee error, % of measured) | before | after |
+|---|---|---|
+| kinsel-a601 | -16.6 | **+3.5** |
+| kline-rogers-l500 | -14.0 | -14.5 |
+| proteus-6 | +13.2 | +13.2 |
+| qu8k | +10.8 | +9.8 |
+| dont-debate-this, fmj-balls-005, fmj-black-rock-6, wildhorn-euroc22 | +3.0, -5.4, +0.7, -7.9 | +2.9, -5.3, +0.7, -8.1 |
+
+Every other flight is unchanged. **Decision: accepted.** Both holdout and training CD rms z improve, no registry configuration gets worse by more than 0.54, and the one flight with a steep bevel moves from -16.6 % to +3.5 % (its instruments span
+-6 % to +5 % of the GPS value: 40 113 ft ARTS II barometric, 42 231 Adept, 44 924 ARTS II accelerometer). Tests: `bowshock_reference::fin_wave` (the oblique-shock and Prandtl-Meyer values of the tables, the thin-wedge limit, the stagnation and vacuum bounds,
+continuity across detachment), `a_steeply_bevelled_fin_is_not_charged_the_linear_theorys_wave_drag`; `sharp_fin_sections_add_ackeret_wave_drag_above_mach_one` and `a_wedge_with_a_blunt_trailing_edge_...` now allow the 1-10 % by which the exact pressures differ from Ackeret's.
+Not changed: the wedge fraction convention of the fixtures (`wedge_fraction = (FX1 + FX3) / 2 / root chord`, where the model's `tau = t / MAC` reads a fraction of the mean aerodynamic chord: the wedge the model sees is `MAC / root chord`
+= 0.67-0.73 of the file's on the four supersonic fixtures, and the thin-wedge wave drag is 13-28 % above what the file's wedge lengths give, `root chord / (span MAC^2 / planform area)` = 1.28, 1.13, 1.28, 1.27 for Kinsel, Kline-Rogers, Proteus 6, Qu8k);
+sweep relief of the amplitude (scored: `wave x cos(sweep)` takes holdout CD 6.26 -> 6.94, so the registry argues against it).
+
+## 13. Thrust rises with altitude: the nozzle's pressure term (accepted)
+
+**Diagnosis.** A motor's thrust is `F = mdot v_e + (p_e - p_amb) A_e` (Sutton and Biblarz, *Rocket Propulsion Elements*, eq. 2-14); the RASP and RockSim curves are static-test (sea-level) curves, so in thinner air the thrust rises by `(p_sl - p_amb) A_e`. RASAero II does it (its manual:
+the exit area from the entered nozzle diameter); Bowshock flew the sea-level curve at every altitude. The flight that tests it is Proteus 6, the one with a measured peak speed above Mach 2.5 (3201 ft/s, integrated accelerometer, Mach 2.94): 3095 ft/s (-3.3 %) before, 3196 ft/s (-0.2 %) with the term
+(its burn ends at 15 kft, where the ambient pressure is 57 % of sea level's).
+
+**Method.** `ThrustCurve::pressure_thrust(p_amb) = (CURVE_PRESSURE - p_amb) A_e` with `CURVE_PRESSURE` = 101 325 Pa (the curve is taken as a sea-level one; a static test at a high site would make the correction smaller, so this is the upper bound, **own assumption**: the files record no test pressure), added in
+`flight/dynamics.rs` to the thrust of every lit motor; the Monte Carlo thrust scale applies to the curve, not to the pressure term. `A_e` comes from `ThrustCurve::nozzle_exit_diameter`: the **stated** nozzle (new field `nozzle_diameter`, set by the fixtures that give `nozzle_diameter_in`, RASAero II's files) or the estimate the
+base-drag jet already used (a hobby nozzle tuned to sea level, exit Mach 2.5, 0.5-0.8 of the case diameter): one nozzle for the thrust and for the jet. The motor database and the app carry no nozzle dimensions, so the app flies the estimate. No registry quantity depends on it.
+
+**Result** (apogee error against the measurement, estimated nozzle, with entry 12 in both columns):
+
+| flight | before | after |
+|---|---|---|
+| kinsel-a601 | +3.5 % | +8.3 % |
+| kline-rogers-l500 | -14.5 | -12.4 |
+| proteus-6 | +13.2 | +22.9 |
+| qu8k | +9.8 | +21.9 |
+| dont-debate-this | +2.9 | +7.0 |
+| fmj-balls-005, fmj-black-rock-6, wildhorn-euroc22 | -5.3, +0.7, -8.1 | -4.2, +1.6, -6.4 |
+
+Flights, holdout 22: mean |e| 6.87 % -> 8.35 % (bias +3.56 -> +5.80); training 20: 6.29 % -> 7.26 % (+3.98 -> +5.62). **Decision: accepted.** It is the physics, RASAero II has it and the one measured peak speed above Mach 2.5 agrees with it; it also takes the flights' bias from +3.6 / +4.0 % to +5.8 / +5.6 %, so the apogees of
+the whole set are too high by about 6 % where the drag was too high by 4 % before: that is a drag deficit the scorecard now shows (`/tmp/supersonic-diag.md` section 8). Tests: `a_wider_nozzle_exit_gains_more_thrust_as_the_air_thins`, `the_ambient_pressure_adds_to_the_thrust_through_the_nozzle_exit_area_while_the_motor_burns`.
+
+## 14. Flight fixtures: the default finish in the headline, RASAero II's setting as a second run (accepted)
+
+**Diagnosis.** The `roughness_in` of a fixture is the `Surface` setting of RASAero II's example file, a program setting: `Smooth (Zero Roughness)` (0) in 34 of the 38 fixtures, `Smooth Paint` 6.35 um in four. Flying it as the rocket's skin (a 0 um fully turbulent skin) takes the 20 training flights from 7.0 % mean |e| (bias +5.5 %) to
+15.4 % (+14.5 %) and the holdout from 8.5 % (+5.8) to 10.6 % (+9.8): the rockets were not smooth, and the file's setting is no observation of them. Only Kline-Rogers improves (-13.0 % -> -4.8 %).
+
+**Method.** The headline flies every rocket at the default finish (20 um); a fixture states the rocket's real skin with `skin_roughness_in` (flown as `Finish::Custom`) only when its source says what the finish was (none does today). The `roughness_in` run is the extra column "at RASAero's setting" (`default` for the fixtures
+whose value is the default's 20 um). Fixtures with `nozzle_diameter_in` fly with it (entry 13). RASAero II's laminar-to-turbulent transition is **not** modelled (fully turbulent; Bowshock's `perfect_finish` is the smooth laminar-to-turbulent skin of `compare_rasaero`): on the two flights RASAero II was given a transition,
+Kline-Rogers goes -4.8 % (0 um turbulent) -> -1.4 % (0 um laminar-to-turbulent) and Proteus 6 +25.4 % -> +27.0 % (exact wedge, altitude thrust, stated nozzle).
+
+**Result.** Apogee error against the measurement, entries 12 and 13 on, stated nozzles:
+
+| flight | headline (20 um) | at RASAero's setting |
+|---|---|---|
+| kinsel-a601 (6.35 um) | +7.3 % | +7.3 (20 um) |
+| kline-rogers-l500 (0) | -13.0 | -4.8 |
+| proteus-6 (0) | +24.1 | +25.4 |
+| qu8k (6.35 um) | +24.1 | +24.1 (20 um) |
+| fmj-balls-005 (0), fmj-black-rock-6 (0) | -4.6, +1.2 | -1.4, +4.2 |
+| dont-debate-this (20 um), wildhorn-euroc22 (20 um) | +3.9, -4.6 | the same |
+
+Holdout 22: 8.48 % (bias +5.75); training 20: 6.99 % (+5.51); at RASAero's setting 10.59 % (+9.75) and 15.36 % (+14.54). **Decision: accepted** (a fixture finish that is a program setting stays out of the headline; both are printed).
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

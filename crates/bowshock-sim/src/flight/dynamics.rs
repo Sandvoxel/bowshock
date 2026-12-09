@@ -103,10 +103,25 @@ impl Ctx<'_> {
         }
     }
 
+    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the burning motors at time `t` (N): [`crate::vehicle::ThrustCurve::pressure_thrust`] of each lit motor
+    /// (every thrust curve is taken as a sea-level one). The Monte Carlo thrust scale applies to the curve, not to this.
+    pub(super) fn pressure_thrust(&self, t: f64, nsep: usize, ambient: f64) -> f64 {
+        let mut extra = 0.0;
+        for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
+            let Some(mo) = &st.motor else { continue };
+            let Some(ign) = self.sched.ignition[k] else { continue };
+            if mo.curve.thrust(t - ign) * self.tw.thrust > 0.0 {
+                extra += mo.curve.pressure_thrust(ambient);
+            }
+        }
+        extra
+    }
+
     /// Equations of motion at `(t, st)`.
     pub(super) fn eval(&self, t: f64, st: &State, gust: [f64; 3], nsep: usize, mode: Mode, chutes: &[Chute], body: Option<&Body>) -> Diag {
-        let p = self.mass_props(t, nsep);
+        let mut p = self.mass_props(t, nsep);
         let air = self.atm.at_agl(st.pos[2].max(0.0));
+        p.thrust = (p.thrust + self.pressure_thrust(t, nsep, air.pressure)).max(0.0);
         let mean = self.wind_at(st.pos[2].max(0.0));
         let wind = [mean[0] + gust[0], mean[1] + gust[1]];
         let rel = [st.vel[0] - wind[0], st.vel[1] - wind[1], st.vel[2] - gust[2]];

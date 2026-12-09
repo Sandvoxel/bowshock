@@ -63,7 +63,22 @@ impl Run {
 /// Mean absolute, signed and worst percent apogee error of the flights of `split` (restricted to a band when given).
 /// `local` includes the flights of the owner's RASP file (flown now or stored); the regression baseline excludes them.
 pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
-    let e: Vec<f64> = rows.iter().filter(|r| r.split == split && (local || !r.local) && band.is_none_or(|b| r.band() == b)).map(|r| r.error_pct()).collect();
+    stats_of(rows, split, band, local, |r| Some(r.error_pct()))
+}
+
+/// [`flight_stats`] of the flights flown with every roughness at RASAero II's setting (the rows that carry one).
+pub fn rasaero_setting_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, band, local, flights::FlightRow::rasaero_setting_error_pct)
+}
+
+fn stats_of(
+    rows: &[flights::FlightRow],
+    split: Split,
+    band: Option<Band>,
+    local: bool,
+    error: impl Fn(&flights::FlightRow) -> Option<f64>,
+) -> Option<(usize, f64, f64, f64)> {
+    let e: Vec<f64> = rows.iter().filter(|r| r.split == split && (local || !r.local) && band.is_none_or(|b| r.band() == b)).filter_map(error).collect();
     if e.is_empty() {
         return None;
     }

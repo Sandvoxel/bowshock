@@ -3,8 +3,7 @@ use super::FinCalc;
 use crate::vehicle::FinCrossSection;
 use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
 use bowshock_reference::fin_wave::{
-    biconvex_slope_integral, double_wedge_slope_integral, hexagonal_slope_integral, le_wedge_slope_integral, round_nosed_slope_integral,
-    transonic_wave_drag_coefficient,
+    biconvex_slope_integral, exact_wedge_wave_drag, round_nosed_slope_integral, transonic_ramp, transonic_wave_drag_coefficient,
 };
 use std::f64::consts::PI;
 /// Roll angle (rad) of the crossflow Bowshock assumes: the lateral wind lies along +Y, the angle
@@ -58,12 +57,14 @@ impl FinCalc {
     ///   two-dimensional base-pressure curve from Mach 1.15 (see [`bowshock_reference::blunt_trailing_edge`]), full for square and for the wedge with a blunt trailing edge (`LeWedge`), half for a
     ///   rounded edge (own estimate: the rear half of a cylinder section; the published data are for flat bases), none for the sharp and
     ///   airfoil sections;
-    /// * Ackeret wave drag on the planform area (`bowshock_reference::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
+    /// * wave drag on the planform area (`bowshock_reference::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
     ///   `0.92 - t/c`) to the plateau at Mach 1.05 instead of switching on at Mach 1 (NACA TN 3501 and the Arcas fin increment: the measured rise), both Mach numbers divided by the cosine
-    ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed): sharp sections (double wedge, hexagonal,
-    ///   biconvex, and the wedge leading edge of `LeWedge`, `S = 1/f`: the slope integral of the section) and the round-nosed airfoil (Hoerner's `K = 6.0`). Square and rounded sections are plates
-    ///   of parallel sides, whose linear-theory slope integral is zero (the edges are the two terms above): Ackeret's theory does not apply to
-    ///   them.
+    ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed). The plateau of the wedge sections (double wedge, hexagonal, and the wedge leading edge of `LeWedge`)
+    ///   is `tau (Cp_leading + |Cp_trailing|)` with the pressure of the exact oblique shock on the leading wedge and the Prandtl-Meyer expansion on the trailing one
+    ///   ([`FinCalc::wedge_wave`], NACA Rep. 1135), which is Ackeret's `S tau^2 / beta` for the thin wedges of a wind-tunnel fin and bounded for the steep bevels of a hobby fin (a
+    ///   1/4 in fin with 1/8 in wedges has 45 degrees, where the linear theory charges `2/f` times `tau^2 / beta`, 2-4 times the stagnation pressure of the edge); biconvex sections take Ackeret's
+    ///   `S = 16/3` and the round-nosed airfoil Hoerner's `K = 6.0`. Square and rounded sections are plates of parallel sides, whose linear-theory slope integral is zero (the edges are
+    ///   the two terms above): Ackeret's theory does not apply to them.
     pub(super) fn drag(&self, mach: f64, cf: f64, a_ref: f64) -> f64 {
         let chord = self.mac.max(1e-9);
         let tau = self.thickness / chord;
@@ -83,16 +84,43 @@ impl FinCalc {
         // Hoerner's C_fB: the section's friction drag on the chord over the trailing-edge height h = t
         let c_fb = 2.0 * cf * (1.0 + 2.0 * tau) * chord / self.thickness.max(1e-12);
         let te_cd = te_share * blunt_trailing_edge_drag(mach, c_fb);
-        let shape_factor = match self.cross {
-            FinCrossSection::DoubleWedge => double_wedge_slope_integral(),
-            FinCrossSection::Hexagonal(f) => hexagonal_slope_integral(f),
-            FinCrossSection::Biconvex => biconvex_slope_integral(),
-            FinCrossSection::LeWedge(f) => le_wedge_slope_integral(f.clamp(0.01, 1.0)),
-            FinCrossSection::Airfoil => round_nosed_slope_integral(),
-            FinCrossSection::Square | FinCrossSection::Rounded => 0.0,
+        let wave_cd = match self.wedge_half_angles(tau) {
+            Some((leading, trailing)) => transonic_ramp(tau, mach, self.cos_mid) * self.wedge_wave(leading, trailing, tau, mach),
+            None => {
+                let shape_factor = match self.cross {
+                    FinCrossSection::Biconvex => biconvex_slope_integral(),
+                    FinCrossSection::Airfoil => round_nosed_slope_integral(),
+                    _ => 0.0,
+                };
+                transonic_wave_drag_coefficient(shape_factor, tau, mach, self.cos_mid)
+            }
         };
-        let wave = transonic_wave_drag_coefficient(shape_factor, tau, mach, self.cos_mid) * self.n * self.area / a_ref;
+        let wave = wave_cd * self.n * self.area / a_ref;
         friction + (le_cd * self.cos_lead * self.cos_lead + te_cd) * a_edge + wave
+    }
+
+    /// The half-angles `(leading, trailing)` (rad) of the wedges of a section made of them: a hexagonal section has a wedge of `f` of the chord at each edge (the half thickness over
+    /// the wedge length, `tau / (2 f)`), a double wedge `f = 1/2`, a `LeWedge` one wedge and a blunt trailing edge (whose drag is the base drag). `None` for the other sections.
+    fn wedge_half_angles(&self, tau: f64) -> Option<(f64, f64)> {
+        let angle = |fraction: f64| (tau / (2.0 * fraction)).atan();
+        match self.cross {
+            FinCrossSection::DoubleWedge => Some((angle(0.5), angle(0.5))),
+            FinCrossSection::Hexagonal(f) => Some((angle(f.clamp(0.01, 0.5)), angle(f.clamp(0.01, 0.5)))),
+            FinCrossSection::LeWedge(f) => Some((angle(f.clamp(0.01, 1.0)), 0.0)),
+            _ => None,
+        }
+    }
+
+    /// The plateau of the wedge wave drag at `mach`, interpolated in a table of [`exact_wedge_wave_drag`] from Mach 1.15 to 12 in steps of 0.05 made on first use: each value costs
+    /// microseconds (a bisection for the wave angle and one for the expanded Mach number) and a flight asks for it thousands of times.
+    fn wedge_wave(&self, leading: f64, trailing: f64, tau: f64, mach: f64) -> f64 {
+        const FIRST: f64 = 1.15;
+        const STEP: f64 = 0.05;
+        const N: usize = 218;
+        let table = self.wedge_wave.get_or_init(|| (0..N).map(|i| exact_wedge_wave_drag(leading, trailing, tau, FIRST + STEP * i as f64)).collect());
+        let x = ((mach - FIRST) / STEP).clamp(0.0, (N - 1) as f64);
+        let i = (x as usize).min(N - 2);
+        table[i] + (table[i + 1] - table[i]) * (x - i as f64)
     }
 }
 

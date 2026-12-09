@@ -333,6 +333,9 @@ pub struct ThrustCurve {
     pub length: f64,
     /// Motor diameter (m).
     pub diameter: f64,
+    /// Diameter of the nozzle exit (m) where it is known (a rocket file that states it, such as RASAero II's `.CDX1`); `None` for the motor files (RASP, RockSim), which carry no
+    /// nozzle dimensions: [`ThrustCurve::nozzle_exit_diameter`] then estimates it.
+    pub nozzle_diameter: Option<f64>,
 }
 
 impl ThrustCurve {
@@ -392,11 +395,16 @@ impl ThrustCurve {
         0.5 * self.length
     }
 
-    /// Estimated diameter of the nozzle exit (m); 0 for a curve without thrust or case diameter. The motor files (RASP, RockSim) carry no nozzle dimensions, so the exit is
+    /// Diameter of the nozzle exit (m): the stated [`nozzle_diameter`](Self::nozzle_diameter) when there is one, else an estimate; 0 for a curve without thrust or case diameter.
+    /// The estimate: the motor files (RASP, RockSim) carry no nozzle dimensions, so the exit is
     /// derived: the static thrust is `F = p_e A_e (1 + gamma M_e^2) - p_sl A_e` and a hobby nozzle is tuned to sea level (`p_e = p_sl`), so
     /// `A_e = F / (gamma M_e^2 p_sl)` at the average thrust (impulse over burn time) and the exit Mach number [`NOZZLE_EXIT_MACH`], kept between [`NOZZLE_EXIT_FRACTION`]
-    /// of the case diameter. This is the area the exhaust covers at the base (the rest of the aft closure is base area the wake acts on, not the whole case).
+    /// of the case diameter. This is the area the exhaust covers at the base (the rest of the aft closure is base area the wake acts on, not the whole case), and the area the
+    /// ambient pressure acts on in [`pressure_thrust`](Self::pressure_thrust): one nozzle for the base-drag jet and the thrust.
     pub fn nozzle_exit_diameter(&self) -> f64 {
+        if let Some(d) = self.nozzle_diameter.filter(|d| d.is_finite() && *d > 0.0) {
+            return d;
+        }
         const P_SEA_LEVEL: f64 = 101_325.0;
         const GAMMA: f64 = 1.4;
         let burn = self.burn_time();
@@ -407,7 +415,24 @@ impl ThrustCurve {
         let matched = (4.0 * thrust / (std::f64::consts::PI * GAMMA * NOZZLE_EXIT_MACH * NOZZLE_EXIT_MACH * P_SEA_LEVEL)).sqrt();
         matched.clamp(NOZZLE_EXIT_FRACTION.0 * self.diameter, NOZZLE_EXIT_FRACTION.1 * self.diameter)
     }
+
+    /// Area of the nozzle exit (m^2), [`nozzle_exit_diameter`](Self::nozzle_exit_diameter) as a circle.
+    pub fn nozzle_exit_area(&self) -> f64 {
+        let d = self.nozzle_exit_diameter();
+        0.25 * std::f64::consts::PI * d * d
+    }
+
+    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the curve (N): `(p_ref - p_amb) A_e`, `p_ref` = [`CURVE_PRESSURE`]. A rocket motor's thrust is
+    /// `F = mdot v_e + (p_e - p_amb) A_e` (Sutton and Biblarz, *Rocket Propulsion Elements*, eq. 2-14), so a curve measured on a stand at `p_ref` gains `(p_ref - p_amb) A_e`
+    /// as the rocket climbs into thinner air (the mass flow and the exhaust velocity do not change). 0 where the exit area is unknown (a curve without thrust).
+    pub fn pressure_thrust(&self, ambient: f64) -> f64 {
+        (CURVE_PRESSURE - ambient) * self.nozzle_exit_area()
+    }
 }
+
+/// The ambient pressure the thrust curves of the motor files were measured at (Pa): sea level of the standard atmosphere. Static tests are fired at a site whose own
+/// pressure the files do not record, so a curve is taken as a sea-level one (a test at an altitude site would make the correction `(p_ref - p_amb)` smaller, not larger).
+pub const CURVE_PRESSURE: f64 = 101_325.0;
 
 /// Mach number of the exhaust at the nozzle exit of a hobby motor: its nozzle expands the exhaust to about 2.5 (expansion ratio 6-8, `gamma` 1.2 in the real gas).
 pub const NOZZLE_EXIT_MACH: f64 = 2.5;
@@ -658,7 +683,14 @@ mod tests {
     use super::*;
 
     fn curve() -> ThrustCurve {
-        ThrustCurve { points: vec![(0.0, 0.0), (0.1, 100.0), (1.1, 100.0), (1.2, 0.0)], propellant_mass: 0.1, total_mass: 0.25, length: 0.2, diameter: 0.029 }
+        ThrustCurve {
+            points: vec![(0.0, 0.0), (0.1, 100.0), (1.1, 100.0), (1.2, 0.0)],
+            propellant_mass: 0.1,
+            total_mass: 0.25,
+            length: 0.2,
+            diameter: 0.029,
+            nozzle_diameter: None,
+        }
     }
 
     #[test]

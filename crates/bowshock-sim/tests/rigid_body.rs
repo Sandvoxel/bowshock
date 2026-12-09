@@ -10,6 +10,7 @@ fn h128() -> ThrustCurve {
         total_mass: 0.230,
         length: 0.205,
         diameter: 0.038,
+        nozzle_diameter: None,
     }
 }
 
