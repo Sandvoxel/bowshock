@@ -798,6 +798,27 @@ fn a_definition_opened_as_a_document_reads_back_unchanged_for_each_kind() {
     assert_eq!(AssemblyDef::from_rocket(def.identity.clone(), def.version, &def.name, &editor).unwrap(), def);
 }
 
+/// A definition whose members use a custom finish (format 1.1) says so in its header; one that does not is readable by a 1.0 build.
+#[test]
+fn a_definition_with_a_custom_finish_requires_format_1_1() {
+    let rig = rig();
+    let requires = |bytes: &[u8]| (u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]]));
+    let mut r = rig.r.clone();
+    r.group(&[rig.fins], "Fins").unwrap();
+    let plain = r.assemblies()[0].clone();
+    assert_eq!(plain.requires(), crate::FORMAT_BASE);
+    assert_eq!(requires(&plain.to_bytes()), (1, 0));
+
+    let mut r = rig.r.clone();
+    assert!(r.set_finish(rig.fins, crate::Finish::Custom(60_000)));
+    r.group(&[rig.fins], "Fins").unwrap();
+    let custom = r.assemblies()[0].clone();
+    assert_eq!(custom.requires(), FormatVersion { major: 1, minor: 1 });
+    let bytes = custom.to_bytes();
+    assert_eq!(requires(&bytes), (1, 1));
+    assert_eq!(AssemblyDef::from_bytes(&bytes).unwrap(), custom);
+}
+
 // ---- files ------------------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -816,7 +837,7 @@ fn a_definition_round_trips_as_a_standalone_file() {
         assert!(matches!(AssemblyDef::from_bytes(&Rocket::default().to_bytes()), Err(FormatError::NotBowshock)));
         // Files that need a newer reader, damage and inconsistency are refused.
         let mut newer = bytes.clone();
-        newer[12..16].copy_from_slice(&[1, 0, 1, 1]);
+        newer[12..16].copy_from_slice(&[1, 0, 2, 0]);
         assert!(matches!(AssemblyDef::from_bytes(&newer), Err(FormatError::NeedsNewer { .. })));
         assert!(matches!(AssemblyDef::from_bytes(&bytes[..bytes.len() / 2]), Err(FormatError::Corrupt(_))));
         let mut broken = def.clone();

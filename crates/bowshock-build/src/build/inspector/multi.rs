@@ -14,7 +14,7 @@ use iced::{Element, Fill, Widget};
 
 use super::edit::Field;
 use super::form::{choose, value_row};
-use super::part::{finish_label, material_label};
+use super::part::{finish_options, material_label};
 use super::silhouette;
 use super::{Message, HEADER_H};
 use bowshock_app_core::{refs, Ctx};
@@ -180,6 +180,7 @@ pub fn handles(message: &Message) -> bool {
         Message::Edit(Field::Dim(_) | Field::MassOverride, ..)
             | Message::Material(_)
             | Message::Finish(_)
+            | Message::Edit(Field::Roughness, ..)
             | Message::ClearOverride(Field::MassOverride)
             | Message::StartOverride(Field::MassOverride)
     )
@@ -223,6 +224,19 @@ pub fn update(ctx: &mut Ctx, message: Message) {
                     r.set_material(*id, material);
                 })
             });
+        }
+        Message::Edit(Field::Roughness, value, live) => {
+            let apply = |r: &mut Rocket| {
+                ids.iter().for_each(|id| {
+                    r.set_finish(*id, Finish::custom(value));
+                })
+            };
+            let label = format!("Set roughness of {n} parts");
+            if live {
+                ctx.doc.edit_merging(&label, "multi:roughness", apply);
+            } else {
+                ctx.doc.edit(&label, apply);
+            }
         }
         Message::Finish(finish) => {
             ctx.doc.edit(&format!("Set finish of {n} parts"), |r| {
@@ -306,8 +320,10 @@ fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<El
         material.push(labeled("Material", select_of(options, shared.value(), Message::Material)));
     }
     if let Some(shared) = shared_finish(rocket, ids) {
-        let options: Vec<(Finish, String)> = Finish::ALL.iter().map(|f| (*f, finish_label(*f))).collect();
-        material.push(labeled("Finish", select_of(options, shared.value(), Message::Finish)));
+        material.push(labeled("Finish", select_of(finish_options(shared.value()), shared.value(), Message::Finish)));
+        if let Some(custom @ Finish::Custom(_)) = shared.value() {
+            material.push(field(units, "Roughness", Shared::Same(custom.roughness()), Quantity::Roughness, Field::Roughness));
+        }
     }
     if !material.is_empty() {
         out.push(Section::new("material", "Material & finish", "", move || material));

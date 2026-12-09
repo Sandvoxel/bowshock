@@ -807,8 +807,10 @@ fn material_rows<'a>(p: &Params<'a>) -> Option<Vec<Element<'a, Message>>> {
         rows.extend(stiffness_rows(p, radial));
     }
     if let Some(finish) = finish {
-        let finishes: Vec<(Finish, String)> = Finish::ALL.iter().map(|f| (*f, finish_label(*f))).collect();
-        rows.push(labeled("Finish", choose(finishes, &finish, Message::Finish)));
+        rows.push(labeled("Finish", choose(finish_options(Some(finish)), &finish, Message::Finish)));
+        if let Finish::Custom(_) = finish {
+            rows.push(p.form.num("Roughness", finish.roughness(), Quantity::Roughness, Field::Roughness));
+        }
         let cd = match p.rocket.kind_of(p.id)? {
             PartRef::Axial(part) => part.cd_override,
             PartRef::Radial(r) => r.cd_override,
@@ -863,8 +865,27 @@ fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Me
     rows
 }
 
-/// `Regular paint · 20 µm`; a roughness under 10 µm keeps its decimal (`Polished · 0.5 µm`).
+/// The finish select's options: the five presets, then the custom one. A part (or selection) with a custom finish lists it as it is
+/// (`Custom (60 µm)`); otherwise the entry is `Custom…`, which starts from the finish the part has now (`current`; with a mixed
+/// selection, `None`, from [`CUSTOM_START`]), so choosing it changes nothing but gives the roughness field to edit.
+pub fn finish_options(current: Option<Finish>) -> Vec<(Finish, String)> {
+    let mut options: Vec<(Finish, String)> = Finish::ALL.iter().map(|f| (*f, finish_label(*f))).collect();
+    options.push(match current {
+        Some(custom @ Finish::Custom(_)) => (custom, finish_label(custom)),
+        Some(preset) => (Finish::custom(preset.roughness()), "Custom…".to_string()),
+        None => (CUSTOM_START, "Custom…".to_string()),
+    });
+    options
+}
+
+/// Where a `Custom…` finish starts for a selection whose parts disagree: 60 µm, OpenRocket's regular paint.
+const CUSTOM_START: Finish = Finish::Custom(60_000);
+
+/// `Regular paint · 20 µm`; a roughness under 10 µm keeps its decimal (`Polished · 0.5 µm`); `Custom (60 µm)`.
 pub fn finish_label(f: Finish) -> String {
+    if let Finish::Custom(_) = f {
+        return f.label();
+    }
     let um = f.roughness() * 1e6;
     if um < 10.0 {
         format!("{} · {:.1} µm", f.name(), um)

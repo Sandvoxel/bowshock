@@ -591,36 +591,39 @@ fn nose_shape(shape: NoseShape, warnings: &mut Vec<String>) -> (&'static str, Op
 
 /// RASAero II's surface finish for the rocket: the finish covering most of the airframe, at the nearest roughness it offers.
 fn surface(rocket: &Rocket, warnings: &mut Vec<String>) -> (&'static str, f64) {
-    let mut area = [0.0_f64; Finish::ALL.len()];
+    // Airframe area under each finish in use (a custom finish is one finish per roughness), roughest first.
+    let mut area: Vec<(Finish, f64)> = Vec::new();
     for p in rocket.parts() {
         let (d0, d1) = (p.kind.fore_diameter(), p.kind.aft_diameter());
-        let a = std::f64::consts::PI * (d0 + d1) / 2.0 * p.kind.length();
-        if let Some(i) = Finish::ALL.iter().position(|f| *f == p.finish) {
-            area[i] += a.max(1e-12);
+        let a = (std::f64::consts::PI * (d0 + d1) / 2.0 * p.kind.length()).max(1e-12);
+        match area.iter_mut().find(|(f, _)| *f == p.finish) {
+            Some((_, total)) => *total += a,
+            None => area.push((p.finish, a)),
         }
     }
-    let mut best = 0;
-    for i in 1..area.len() {
-        if area[i] > area[best] {
-            best = i;
-        }
-    }
-    let used: Vec<Finish> = Finish::ALL.iter().zip(area).filter(|(_, a)| *a > 0.0).map(|(f, _)| *f).collect();
-    let finish = Finish::ALL[best];
-    if used.len() > 1 {
+    area.sort_by(|a, b| b.0.roughness().total_cmp(&a.0.roughness()));
+    // The largest area; of equal areas the roughest.
+    let finish = area
+        .iter()
+        .fold(None::<(Finish, f64)>, |best, &(f, a)| if best.is_none_or(|(_, b)| a > b) { Some((f, a)) } else { best })
+        .map_or(Finish::ALL[0], |(f, _)| f);
+    if area.len() > 1 {
         warnings.push(format!(
             "RASAero II has one surface finish for the whole rocket; {} (most of the airframe) is used, the others ({}) are not",
-            finish.name(),
-            used.iter().filter(|f| **f != finish).map(|f| f.name()).collect::<Vec<_>>().join(", ")
+            finish.label(),
+            area.iter().filter(|(f, _)| *f != finish).map(|(f, _)| f.label()).collect::<Vec<_>>().join(", ")
         ));
     }
     let want = finish.roughness() * IN;
+    if want <= 0.0 {
+        return (FINISHES[0].0, FINISHES[0].1 * M);
+    }
     let (name, rough) = FINISHES.iter().skip(1).min_by(|a, b| (a.1 / want).ln().abs().total_cmp(&(b.1 / want).ln().abs())).copied().unwrap_or(FINISHES[0]);
     let ratio = rough / want;
     if !(0.8..=1.25).contains(&ratio) {
         warnings.push(format!(
             "the {} finish ({:.0} um) is written as RASAero II's {name} ({:.1} um), the nearest roughness it offers",
-            finish.name(),
+            finish.label(),
             finish.roughness() * 1e6,
             rough * 25_400.0
         ));
@@ -935,6 +938,9 @@ mod tests {
         assert_eq!(finish(Finish::Rough), "Cast Iron (Very Rough)");
         assert_eq!(finish(Finish::SmoothPaint), "Sheet Metal");
         assert_eq!(finish(Finish::RegularPaint), "Rough Camouflage Paint");
+        // A custom roughness goes to the nearest one RASAero II offers (30.5 um is its camouflage paint; zero is its smooth surface).
+        assert_eq!(finish(Finish::Custom(30_480)), "Rough Camouflage Paint");
+        assert_eq!(finish(Finish::Custom(0)), "Smooth (Zero Roughness)");
     }
 
     #[test]

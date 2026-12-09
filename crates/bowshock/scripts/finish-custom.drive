@@ -1,0 +1,24 @@
+# The finish select with Custom…: choose it on the fins, type a roughness (60 µm, OpenRocket's regular paint), then the same in Analyze.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/finish-custom.drive out/finish-custom
+viewport 1280x1000
+click lane "Fins"
+click "Birch plywood"
+screenshot 0-fins.png
+click "Regular paint · 20 µm"
+screenshot 1-finish-list.png
+click "Custom…"
+screenshot 2-custom-chosen.png
+# Type 60 µm into the Roughness field; the select now reads `Custom (60 µm)` and lists it.
+click (1174, 369)
+type "60"
+type enter
+screenshot 3-roughness-60.png
+click "Custom (60 µm)"
+screenshot 4-list-with-custom.png
+click "Custom (60 µm)"
+# The same choice in Analyze (As built keeps each part's finish).
+click "Analyze"
+click "As built"
+screenshot 5-analyze-list.png
+click "Custom…"
+screenshot 6-analyze-custom.png

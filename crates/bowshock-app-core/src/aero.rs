@@ -142,10 +142,24 @@ impl FinishChoice {
     ];
 }
 
+impl FinishChoice {
+    /// The custom roughness this choice holds, in whole nanometres.
+    pub fn custom(self) -> Option<u32> {
+        match self {
+            FinishChoice::All(Finish::Custom(nm)) => Some(nm),
+            _ => None,
+        }
+    }
+
+    /// What `Custom…` selects: 60 µm, OpenRocket's regular paint, to be edited in the roughness field.
+    pub const CUSTOM_START: FinishChoice = FinishChoice::All(Finish::Custom(60_000));
+}
+
 impl std::fmt::Display for FinishChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             FinishChoice::AsBuilt => f.write_str("As built"),
+            FinishChoice::All(finish @ Finish::Custom(_)) => f.write_str(&finish.label()),
             FinishChoice::All(finish) => write!(f, "{} · {:.0} µm", finish.name(), finish.roughness() * 1e6),
         }
     }
@@ -1182,6 +1196,11 @@ mod tests {
             }
         };
         assert!(at(FinishChoice::All(Finish::Rough)) > at(FinishChoice::All(Finish::Polished)));
+        // A custom roughness is flown as the roughness it says: 500 µm custom is the Rough preset, and the custom ones are ordered.
+        assert_eq!(at(FinishChoice::All(Finish::Custom(500_000))), at(FinishChoice::All(Finish::Rough)));
+        assert!(at(FinishChoice::All(Finish::Custom(60_000))) > at(FinishChoice::All(Finish::Custom(2_000))));
+        assert_eq!(FinishChoice::All(Finish::Custom(60_000)).to_string(), "Custom (60 µm)");
+        assert_eq!(FinishChoice::All(Finish::RegularPaint).to_string(), "Regular paint · 20 µm");
     }
 
     #[test]

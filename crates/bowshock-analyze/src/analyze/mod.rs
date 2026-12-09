@@ -23,6 +23,7 @@ use bowshock_app_core::checks::Id;
 use bowshock_app_core::{Action, Ctx, Mode, Request};
 #[cfg(feature = "cfd")]
 use bowshock_model::CfdGrid;
+use bowshock_model::Finish;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
@@ -96,6 +97,8 @@ pub enum Message {
     Burnout(bool),
     /// The surface finish.
     Finish(FinishChoice),
+    /// The roughness of the custom finish (m).
+    FinishRoughness(f64),
     /// Monte Carlo runs.
     Runs(usize),
     /// Mean wind of the Monte Carlo (m/s).
@@ -357,6 +360,7 @@ impl State {
             Message::Altitude(h) => self.cond.altitude = h.clamp(0.0, 30_000.0),
             Message::Burnout(b) => self.cond.burnout = b,
             Message::Finish(f) => self.cond.finish = f,
+            Message::FinishRoughness(m) => self.cond.finish = FinishChoice::All(Finish::custom(m)),
             Message::Runs(n) => self.cond.runs = n,
             Message::Wind(w) => self.cond.wind = w.clamp(0.0, 25.0),
             Message::Plot(PlotMessage::Hover(None)) => self.plot.set_hover(self.default_x),

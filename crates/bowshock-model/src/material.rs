@@ -11,7 +11,7 @@
 //! `E / 2(1 + ν)` from typical data-sheet moduli with `ν ≈ 0.35`; the paper and fibre tubes are estimates. A real laminate's
 //! stiffness depends on its layup, so a measured value belongs in the fin's own override.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::sync::RwLock;
 
@@ -344,7 +344,10 @@ impl<'de> Deserialize<'de> for MaterialId {
 /// smooth matte paint carefully applied 6.4 µm, standard camouflage paint 10.2 µm and mass-production camouflage spray 30.5 µm, which brackets the 20 µm of ordinary paint.
 /// Until the 2026-12 revision the default was 60 µm (OpenRocket's "regular paint"), a value that is in none of those tables; the old 20 µm "smooth paint", 2 µm "polished" and
 /// 60 µm "regular paint" are now 5, 0.5 and 20 µm. No table has a row for an unsanded body tube: "unfinished" is an own estimate at the nearest row of a coarse surface.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+///
+/// [`Finish::Custom`] holds any other roughness, in whole nanometres so the type stays `Eq + Hash`: OpenRocket's own 60 µm "regular paint" (the `.ork` importer keeps
+/// OpenRocket's values exactly, see [`Finish::from_roughness`]), a measured surface, a coating a table does not list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum Finish {
     /// 500 µm: raw wooden boards.
     Rough,
@@ -357,11 +360,61 @@ pub enum Finish {
     SmoothPaint,
     /// 0.5 µm: finished and polished surface.
     Polished,
+    /// The user's own roughness, in nanometres (at most [`Finish::MAX_CUSTOM_NM`]). Added in file format 1.1: a document that uses it
+    /// needs a 1.1 reader ([`Rocket::requires`](crate::Rocket::requires)).
+    Custom(u32),
+}
+
+// By hand, not derived: the file format needs to know whether a document uses `Custom` ([`sees_custom_finish`]). The encoding is the derived one.
+impl Serialize for Finish {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        const NAME: &str = "Finish";
+        match self {
+            Finish::Rough => s.serialize_unit_variant(NAME, 0, "Rough"),
+            Finish::Unfinished => s.serialize_unit_variant(NAME, 1, "Unfinished"),
+            Finish::RegularPaint => s.serialize_unit_variant(NAME, 2, "RegularPaint"),
+            Finish::SmoothPaint => s.serialize_unit_variant(NAME, 3, "SmoothPaint"),
+            Finish::Polished => s.serialize_unit_variant(NAME, 4, "Polished"),
+            Finish::Custom(nm) => {
+                CUSTOM_FINISH_SEEN.with(|seen| seen.set(true));
+                s.serialize_newtype_variant(NAME, 5, "Custom", nm)
+            }
+        }
+    }
+}
+
+thread_local! {
+    /// Whether a `Finish::Custom` was serialised since [`sees_custom_finish`] started.
+    static CUSTOM_FINISH_SEEN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f` (which serialises a document) and tells whether it wrote a [`Finish::Custom`].
+pub(crate) fn sees_custom_finish<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    let outer = CUSTOM_FINISH_SEEN.with(|seen| seen.replace(false));
+    let out = f();
+    (out, CUSTOM_FINISH_SEEN.with(|seen| seen.replace(outer)))
 }
 
 impl Finish {
-    /// Every finish, roughest first.
+    /// Every preset finish, roughest first ([`Custom`](Finish::Custom) is not one).
     pub const ALL: [Finish; 5] = [Finish::Rough, Finish::Unfinished, Finish::RegularPaint, Finish::SmoothPaint, Finish::Polished];
+
+    /// The largest custom roughness, in nanometres (10 mm: past that a surface is geometry, not roughness).
+    pub const MAX_CUSTOM_NM: u32 = 10_000_000;
+
+    /// A custom finish of `metres` (rounded to a nanometre, kept in `0 ..= 10 mm`; not finite counts as 0). Always [`Custom`](Finish::Custom), even
+    /// where a preset has the same roughness: this is what a field the user is typing into makes.
+    pub fn custom(metres: f64) -> Finish {
+        let nm = if metres.is_finite() { (metres * 1e9).round().clamp(0.0, f64::from(Finish::MAX_CUSTOM_NM)) } else { 0.0 };
+        Finish::Custom(nm as u32)
+    }
+
+    /// The finish of a roughness read from elsewhere (an OpenRocket file): the preset that has exactly this roughness (to a nanometre), else a
+    /// [`Custom`](Finish::Custom) one.
+    pub fn from_roughness(metres: f64) -> Finish {
+        let custom = Finish::custom(metres);
+        Finish::ALL.into_iter().find(|f| (f.roughness() - custom.roughness()).abs() < 0.5e-9).unwrap_or(custom)
+    }
 
     /// Equivalent sand-grain roughness height in metres.
     pub fn roughness(self) -> f64 {
@@ -371,10 +424,11 @@ impl Finish {
             Finish::RegularPaint => 20e-6,
             Finish::SmoothPaint => 5e-6,
             Finish::Polished => 0.5e-6,
+            Finish::Custom(nm) => f64::from(nm.min(Finish::MAX_CUSTOM_NM)) / 1e9,
         }
     }
 
-    /// Display name.
+    /// Display name (`Custom` for any custom roughness; [`label`](Self::label) has its value).
     pub fn name(self) -> &'static str {
         match self {
             Finish::Rough => "Rough",
@@ -382,6 +436,15 @@ impl Finish {
             Finish::RegularPaint => "Regular paint",
             Finish::SmoothPaint => "Smooth paint",
             Finish::Polished => "Polished",
+            Finish::Custom(_) => "Custom",
+        }
+    }
+
+    /// [`name`](Self::name), and for a custom finish its roughness: `Custom (60 µm)`, `Custom (0.8 µm)`.
+    pub fn label(self) -> String {
+        match self {
+            Finish::Custom(nm) => format!("Custom ({} µm)", f64::from(nm) / 1000.0),
+            other => other.name().to_string(),
         }
     }
 }
@@ -438,5 +501,35 @@ mod tests {
         assert!(r.windows(2).all(|w| w[0] > w[1]));
         assert_eq!(Finish::default().roughness(), 20e-6);
         assert_eq!(Finish::Polished.name(), "Polished");
+    }
+
+    #[test]
+    fn a_custom_finish_is_whole_nanometres_in_range_and_labelled() {
+        assert_eq!(Finish::custom(60e-6), Finish::Custom(60_000));
+        assert_eq!(Finish::custom(60e-6).roughness(), 60e-6, "the same double as the literal, so a custom 60 um flies exactly what OpenRocket flies");
+        assert_eq!(Finish::custom(-1.0), Finish::Custom(0));
+        assert_eq!(Finish::custom(f64::NAN), Finish::Custom(0));
+        assert_eq!(Finish::custom(1.0), Finish::Custom(Finish::MAX_CUSTOM_NM));
+        assert_eq!(Finish::custom(20e-6), Finish::Custom(20_000), "typing 20 um stays custom");
+        assert_eq!(Finish::Custom(60_000).label(), "Custom (60 µm)");
+        assert_eq!(Finish::Custom(800).label(), "Custom (0.8 µm)");
+        assert_eq!(Finish::Custom(12_345).label(), "Custom (12.345 µm)");
+        assert_eq!(Finish::Rough.label(), "Rough");
+        // A roughness read from a file is a preset when a preset has it, so it is not an unneeded Custom.
+        for f in Finish::ALL {
+            assert_eq!(Finish::from_roughness(f.roughness()), f);
+        }
+        assert_eq!(Finish::from_roughness(60e-6), Finish::Custom(60_000));
+        assert_eq!(Finish::from_roughness(2e-6), Finish::Custom(2_000));
+    }
+
+    #[test]
+    fn finishes_serialise_as_the_derived_encoding_and_custom_is_detected() {
+        let (json, seen) = sees_custom_finish(|| serde_json::to_string(&[Finish::Rough, Finish::Polished]).unwrap());
+        assert_eq!((json.as_str(), seen), ("[\"Rough\",\"Polished\"]", false));
+        let (json, seen) = sees_custom_finish(|| serde_json::to_string(&[Finish::Rough, Finish::Custom(60_000)]).unwrap());
+        assert_eq!((json.as_str(), seen), ("[\"Rough\",{\"Custom\":60000}]", true));
+        assert_eq!(serde_json::from_str::<Finish>("{\"Custom\":60000}").unwrap(), Finish::Custom(60_000));
+        assert_eq!(serde_json::from_str::<Finish>("\"SmoothPaint\"").unwrap(), Finish::SmoothPaint);
     }
 }

@@ -122,3 +122,23 @@ fn the_view_builds_for_a_multi_selection() {
     assert!(app.ctx().is_multi() && matches!(app.ctx().selection, Selection::Part(_)));
     let _ = state.view(app.ctx());
 }
+
+#[test]
+fn a_custom_finish_applies_to_all_and_its_roughness_edits_all() {
+    let (mut app, mut state, ids) = app();
+    // Mixed finishes: `Custom…` starts at 60 µm.
+    send(&mut app, &mut state, Message::Finish(Finish::ALL[0]));
+    app.ctx_mut().doc.edit("Differ", |r| {
+        r.set_finish(ids[1], Finish::Polished);
+    });
+    app.sync();
+    assert_eq!(shared_finish(app.ctx().doc.rocket(), &ids), Some(Shared::Mixed));
+    let options = bowshock_build::build::inspector::part::finish_options(None);
+    assert_eq!((options[5].0, options[5].1.as_str()), (Finish::Custom(60_000), "Custom…"));
+    send(&mut app, &mut state, Message::Finish(options[5].0));
+    assert_eq!(shared_finish(app.ctx().doc.rocket(), &ids), Some(Shared::Same(Finish::Custom(60_000))));
+    send(&mut app, &mut state, Message::Edit(Field::Roughness, 12.5e-6, false));
+    assert_eq!(shared_finish(app.ctx().doc.rocket(), &ids), Some(Shared::Same(Finish::Custom(12_500))));
+    let _ = app.update(AppMessage::Undo);
+    assert_eq!(shared_finish(app.ctx().doc.rocket(), &ids), Some(Shared::Same(Finish::Custom(60_000))));
+}

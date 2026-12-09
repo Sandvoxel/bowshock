@@ -27,7 +27,14 @@
 //!
 //! # Versions
 //!
-//! The format is at version **1.0** ([`FORMAT`]); `tests/data/v1_0_example.bowshock` is its golden file.
+//! The format is at version **1.1** ([`FORMAT`]); `tests/data/v1_0_example.bowshock` is the golden file of 1.0 and of the major (a 1.1 build
+//! must keep loading it). A document needs at least [`FORMAT_BASE`] (1.0) and more only when it uses one of the additions below
+//! ([`Rocket::requires`]), so a document that does not use them still opens in a 1.0 build.
+//!
+//! | version | added | raises `requires` to it when |
+//! |---------|-------|------------------------------|
+//! | 1.0 | the container, metadata, thumbnail, carried materials, motors and products | (the base) |
+//! | 1.1 | [`Finish::Custom`](crate::Finish::Custom): a surface roughness of the user's own | a part has a custom finish |
 //!
 //! # Changing the format
 //!
@@ -58,7 +65,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Configuration;
 use crate::geometry::{PartKind, MAX_COUNT};
-use crate::material::{collect_used, register_carried, MaterialCopy};
+use crate::material::{collect_used, register_carried, sees_custom_finish, MaterialCopy};
 use crate::meta::{DocInfo, Meta, SaveInfo};
 use crate::rocket::Rocket;
 use crate::PartId;
@@ -79,7 +86,10 @@ impl fmt::Display for FormatVersion {
 }
 
 /// The version this build writes, and the newest it reads.
-pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 0 };
+pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 1 };
+
+/// The version every document needs at least: what a document that uses none of the later additions (see the module docs) requires.
+pub const FORMAT_BASE: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 /// The first eight bytes of every `.bowshock` file.
 pub const MAGIC: &[u8; 8] = b"BOWSHOCK";
@@ -263,6 +273,21 @@ pub fn peek(bytes: &[u8]) -> Result<Peek, FormatError> {
     Ok(Peek { assembly, version: h.version, requires: h.requires, meta: h.meta, thumbnail: h.thumbnail })
 }
 
+/// The version a reader needs for `document` (the rule of [`Rocket::requires`]): [`FORMAT_BASE`], raised to the minor of each addition the
+/// document, as it is written, uses. Found by writing the document out and watching what it contains, so nothing hides in a nested
+/// definition.
+pub(crate) fn required_by<T: Serialize>(document: &T) -> FormatVersion {
+    let ((), custom_finish) = sees_custom_finish(|| {
+        ciborium::into_writer(document, std::io::sink()).expect("documents always serialise");
+    });
+    let mut needs = FORMAT_BASE;
+    if custom_finish {
+        // 1.1: `Finish::Custom`.
+        needs = needs.max(FormatVersion { major: 1, minor: 1 });
+    }
+    needs
+}
+
 /// The body map `{key: value, "materials": [...]}` of `value`, with a copy of every material it uses.
 pub(crate) fn body_with_materials<T: Serialize>(key: &str, value: &T) -> Vec<u8> {
     let (value, materials) = collect_used(|| Value::serialized(value).expect("documents always serialise"));
@@ -304,8 +329,11 @@ impl Rocket {
     ///
     /// Each feature an older 1.x reader would misread (a new enum variant, a field that changes a computed result) raises the
     /// result to the minor that introduced it, only when this document uses it; fields older readers can skip don't.
+    ///
+    /// Today: 1.1 when any part (also in a pod or an assembly definition the document carries) has a [`Finish::Custom`](crate::Finish::Custom),
+    /// else 1.0 ([`FORMAT_BASE`]).
     pub fn requires(&self) -> FormatVersion {
-        FORMAT
+        required_by(self)
     }
 
     /// The document as a `.bowshock` file (see the module docs for the layout), with what `save` adds to its metadata. A plugged
@@ -502,11 +530,11 @@ mod tests {
     fn a_file_that_requires_a_newer_reader_is_refused_with_who_wrote_it() {
         let meta = Meta { written_with: "2.7.1".to_string(), ..Meta::default() };
         let body = to_cbor(&Value::Map(Vec::new()));
-        let bytes = header(FormatVersion { major: 1, minor: 1 }, FormatVersion { major: 1, minor: 1 }, &to_cbor(&meta), None, &body);
+        let bytes = header(FormatVersion { major: 1, minor: 2 }, FormatVersion { major: 1, minor: 2 }, &to_cbor(&meta), None, &body);
         let e = Rocket::from_bytes(&bytes).unwrap_err();
-        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 1 }));
+        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 2 }));
         assert!(e.to_string().contains("2.7.1"), "{e}");
-        assert!(e.to_string().contains("1.1"), "{e}");
+        assert!(e.to_string().contains("1.2"), "{e}");
         let anonymous = header(FormatVersion { major: 2, minor: 0 }, FormatVersion { major: 2, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
         assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 2.0)");
         // Peeking still works on it.
@@ -862,6 +890,43 @@ mod tests {
         let mut broken = r;
         broken.parts[0].kind = PartKind::NoseCone { shape: NoseShape::PowerSeries(0.3), length: 0.25, diameter: 0.0762, tip_radius: 0.01 };
         assert!(matches!(Rocket::from_bytes(&broken.to_bytes()), Err(FormatError::Invalid(_))));
+    }
+
+    /// 1.1 added `Finish::Custom`: a document raises its `requires` to 1.1 only when it uses one, so a 1.0 build still opens every other file this build
+    /// writes, and refuses (does not misread) the one that has a custom finish.
+    #[test]
+    fn a_custom_finish_raises_requires_to_1_1_only_when_the_document_uses_it() {
+        let requires_of = |bytes: &[u8]| (u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]]));
+        let mut r = full_rocket();
+        assert_eq!(r.requires(), FORMAT_BASE);
+        assert_eq!(requires_of(&r.to_bytes()), (1, 0), "no custom finish: a 1.0 build opens it");
+        assert_eq!(FORMAT, FormatVersion { major: 1, minor: 1 });
+        assert_eq!(read_container(&r.to_bytes(), MAGIC).unwrap().version, FORMAT, "every file records the version that wrote it");
+
+        // On an airframe part.
+        let tube = r.parts()[1].id;
+        assert!(r.set_finish(tube, Finish::Custom(60_000)));
+        assert_eq!(r.requires(), FormatVersion { major: 1, minor: 1 });
+        let bytes = r.to_bytes();
+        assert_eq!(requires_of(&bytes), (1, 1));
+        let back = Rocket::from_bytes(&bytes).unwrap();
+        assert_eq!(back, r);
+        assert_eq!(back.part(tube).unwrap().finish, Finish::Custom(60_000));
+        assert_eq!(back.part(tube).unwrap().finish.roughness(), 60e-6);
+        // A 1.0 reader (simulated: a file whose `requires` is past this build) is refused, and peeking still shows what it needs.
+        assert_eq!(peek(&bytes).unwrap().requires, FormatVersion { major: 1, minor: 1 });
+        assert!(r.requires() <= FORMAT);
+
+        // Back to a preset: 1.0 again.
+        r.set_finish(tube, Finish::Polished);
+        assert_eq!(r.requires(), FORMAT_BASE);
+        assert_eq!(requires_of(&r.to_bytes()), (1, 0));
+
+        // On a fin.
+        let fin = r.radials()[0].id;
+        r.set_finish(fin, Finish::Custom(2_000));
+        assert_eq!(r.requires(), FormatVersion { major: 1, minor: 1 });
+        assert_eq!(Rocket::from_bytes(&r.to_bytes()).unwrap().radial(fin).unwrap().finish, Finish::Custom(2_000));
     }
 
     /// The golden file has no chosen separation joints, and an automatic rocket writes none.
