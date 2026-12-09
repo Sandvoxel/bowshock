@@ -61,9 +61,9 @@ const FIXED: &[Entry] = &[
 /// Words that find a check, by the group of its page.
 fn check_keywords(id: Id) -> &'static [&'static str] {
     match id.group() {
-        Group::Build => &["warning", "warnings", "check", "status strip", "build", "error"],
-        Group::Flight => &["warning", "warnings", "check", "flight", "inspector", "threshold", "error"],
-        Group::Simulate => &["warning", "warnings", "check", "simulate", "result", "verdict", "threshold"],
+        Group::Build => &["warning", "warnings", "check", "status strip", "build", "error", "this rocket", "override"],
+        Group::Flight => &["warning", "warnings", "check", "flight", "inspector", "threshold", "error", "this rocket", "override"],
+        Group::Simulate => &["warning", "warnings", "check", "simulate", "result", "verdict", "threshold", "this rocket", "override"],
     }
 }
 

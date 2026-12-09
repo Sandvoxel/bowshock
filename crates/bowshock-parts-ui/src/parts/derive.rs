@@ -584,7 +584,7 @@ fn descent_context(inputs: &Inputs, needs: &[Need]) -> (Context, BTreeMap<PartId
     for need in needs {
         let NeedKind::Chute { diameter, cd, drogue, .. } = need.kind else { continue };
         let band = inputs.targets.get(&need.part).copied();
-        let default = descent::default_target(drogue, ctx.checks.landing_speed());
+        let default = descent::default_target(drogue, ctx.effective_checks().landing_speed());
         targets.insert(need.part, Target { band: band.unwrap_or(default), custom: band.is_some() });
         let rate = flight.as_ref().and_then(|f| f.descent_rates.iter().find(|(name, _)| *name == need.label).map(|r| r.1));
         if rate.is_none() && fallback.is_none() {

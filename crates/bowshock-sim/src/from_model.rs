@@ -1026,6 +1026,11 @@ pub enum Check {
     FinTab,
     /// Thrust-to-weight below [`Limits::min_thrust_to_weight`].
     ThrustToWeight,
+    /// A fin set whose flutter margin is below the minimum. Not judged by [`warnings_with`]: the app raises it from the flight and
+    /// tags the line, so the line can be traced to its check.
+    Flutter,
+    /// An ejection delay too far from the optimum. Raised by the app from the flight, like [`Check::Flutter`].
+    EjectionDelay,
 }
 
 /// Which checks of [`warnings_with`] run and the thresholds they judge by.

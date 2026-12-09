@@ -4,6 +4,7 @@ mod assemblies;
 mod assembly_library;
 mod carry;
 mod cfd_flag;
+mod check_overrides;
 mod commands;
 mod edit;
 mod placing;

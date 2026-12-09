@@ -23,10 +23,11 @@ click "mm"
 click "g"
 click "Checks"
 screenshot checks-dark.png
-# Switch Fin flutter off and raise the rail-exit minimum: each row gains a Reset, and the page can reset them all.
-click (903, 396)
-click (790, 574)
-type "20"
+# Switch Fin flutter off and widen the ejection-delay tolerance: each row gains a Reset, and the page can reset them all. (Each card
+# has a "This rocket" line under it, so the rows are taller than they were.)
+click (903, 447)
+click (790, 555)
+type "2"
 type enter
 screenshot checks-changed-dark.png
 click "Reset all to default"

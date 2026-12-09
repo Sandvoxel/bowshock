@@ -34,8 +34,8 @@ pub struct Check {
 /// the cheapest fix: the thickness that reaches the flutter minimum (`V_f` grows with `t^1.5`). `None` while the flutter check is
 /// off.
 pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
-    let min = ctx.checks.flutter_min();
-    ctx.checks.on(Id::Flutter).then_some(())?;
+    let min = ctx.effective_checks().flutter_min();
+    ctx.effective_checks().on(Id::Flutter).then_some(())?;
     rocket.radial(id).filter(|r| r.kind.is_fin())?;
     let group = flight.flutter.as_ref()?.for_group(id)?;
     let worst = group.trace.worst();
@@ -60,12 +60,12 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
 
 /// The descent-rate check of recovery device `id`, against the landing speed limit; `None` while that check is off.
 pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
-    ctx.checks.on(Id::LandingSpeed).then_some(())?;
+    ctx.effective_checks().on(Id::LandingSpeed).then_some(())?;
     let part = rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. }))?;
     let name = part.display_name();
     let (_, rate) = flight.descent_rates.iter().find(|(n, _)| *n == name)?;
     let rate_text = ui::with_unit(*rate, Quantity::Velocity, ctx.units);
-    let (ok, warn) = (ctx.checks.landing_speed(), ctx.checks.descent_error());
+    let (ok, warn) = (ctx.effective_checks().landing_speed(), ctx.effective_checks().descent_error());
     let limit = ui::bare(ok, Quantity::Velocity, ctx.units);
     let text = format!("{rate_text} (max {limit})");
     let severity = if *rate <= ok {
@@ -81,7 +81,7 @@ pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
 /// Whether recovery device `id` packs in its tube: its packed bundle must be no wider than the bore and lie within the tube's
 /// length. `None` while the packing check is off.
 pub fn packing(rocket: &Rocket, id: PartId, ctx: &Ctx) -> Option<Check> {
-    ctx.checks.on(Id::Packing).then_some(())?;
+    ctx.effective_checks().on(Id::Packing).then_some(())?;
     let part =
         rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. } | InternalKind::ShockCord { .. }))?;
     let parent = rocket.part(part.parent)?;

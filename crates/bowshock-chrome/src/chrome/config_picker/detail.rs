@@ -143,11 +143,11 @@ fn columns<'a>(p: &Picker, ctx: &Ctx, shown: &[usize]) -> Element<'a, Message> {
 
 /// A chip for a rail-exit speed that is too low, `None` when it is fine.
 fn rail_chip<'a>(ctx: &Ctx, rail: f64) -> Option<Element<'a, Message>> {
-    if !ctx.checks.on(Id::RailExit) {
+    if !ctx.effective_checks().on(Id::RailExit) {
         None
     } else if rail <= 0.0 {
         Some(chip(Severity::Err, "never leaves the rail").into())
-    } else if rail < ctx.checks.rail_exit() {
+    } else if rail < ctx.effective_checks().rail_exit() {
         Some(chip(Severity::Warn, "slow off the rail").into())
     } else {
         None
@@ -157,7 +157,7 @@ fn rail_chip<'a>(ctx: &Ctx, rail: f64) -> Option<Element<'a, Message>> {
 /// A chip for a margin outside the document's bands, `None` when it is inside.
 fn margin_chip<'a>(ctx: &Ctx, margin: f64) -> Option<Element<'a, Message>> {
     let bands = ctx.doc.rocket().stability_bands();
-    if !ctx.checks.on(Id::Stability) {
+    if !ctx.effective_checks().on(Id::Stability) {
         None
     } else if margin < bands.marginal {
         Some(chip(Severity::Err, "unstable").into())
@@ -193,7 +193,10 @@ fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
             vec![
                 kv("Apogee", value(with(coarse(q.apogee, Quantity::Altitude, units), Quantity::Altitude))),
                 kv("Max velocity", value(with(coarse(q.max_velocity, Quantity::Velocity, units), Quantity::Velocity))),
-                kv("Rail exit", with_chip(with(rail_speed(q.rail_exit, units, ctx.checks.rail_exit()), Quantity::Velocity), rail_chip(ctx, q.rail_exit))),
+                kv(
+                    "Rail exit",
+                    with_chip(with(rail_speed(q.rail_exit, units, ctx.effective_checks().rail_exit()), Quantity::Velocity), rail_chip(ctx, q.rail_exit)),
+                ),
                 kv("Off the rail", with_chip(format!("{} cal", number(q.stability, 1)), margin_chip(ctx, q.stability))),
             ]
         }
@@ -307,7 +310,7 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
         };
         quick("Apogee", Quantity::Altitude, &|q| coarse(q.apogee, Quantity::Altitude, units));
         quick("Max velocity", Quantity::Velocity, &|q| coarse(q.max_velocity, Quantity::Velocity, units));
-        quick("Rail exit", Quantity::Velocity, &|q| rail_speed(q.rail_exit, units, ctx.checks.rail_exit()));
+        quick("Rail exit", Quantity::Velocity, &|q| rail_speed(q.rail_exit, units, ctx.effective_checks().rail_exit()));
         quick("Off the rail", Quantity::Calibers, &|q| number(q.stability, 1));
         quick("Optimum delay", Quantity::Time, &|q| if q.optimum_delay.is_finite() { number(q.optimum_delay, 1) } else { "—".to_string() });
     } else if let Some(info) = db[motors[0]].thrustcurve.as_ref() {

@@ -167,6 +167,10 @@ pub struct Rocket {
     /// (see [`crate::format`]).
     #[serde(skip)]
     pub info: crate::meta::DocInfo,
+    /// This document's overrides of the app's checks, by check id (see [`crate::CheckOverride`]). Not written while there are none;
+    /// an older reader skips the field.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) check_overrides: std::collections::BTreeMap<String, crate::check_override::CheckOverride>,
 }
 
 impl Default for Rocket {
@@ -196,6 +200,7 @@ impl Default for Rocket {
             stand_in: None,
             carried: crate::carried::Carried::default(),
             info: crate::meta::DocInfo::default(),
+            check_overrides: std::collections::BTreeMap::new(),
         }
     }
 }

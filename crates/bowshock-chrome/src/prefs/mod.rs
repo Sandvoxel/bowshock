@@ -94,6 +94,10 @@ pub enum Message {
     CheckValue(Id, f64),
     /// Checks: one check back to its default.
     CheckReset(Id),
+    /// Checks, This rocket: the open rocket follows the settings for a check, or forces it on or off (one undo step).
+    RocketCheck(Id, bowshock_app_core::checks::Stance),
+    /// Checks, This rocket: the open rocket's own threshold for a check, SI; `None` follows the settings again.
+    RocketCheckValue(Id, Option<f64>),
     /// Checks: every check back to its default.
     CheckResetAll,
     /// Checks: close Preferences and show the rocket's stability limits.
@@ -233,6 +237,8 @@ impl State {
                 checks.reset(id);
                 ctx.set_checks(checks);
             }
+            Message::RocketCheck(id, stance) => ctx.set_check_stance(id, stance),
+            Message::RocketCheckValue(id, value) => ctx.set_check_threshold(id, value),
             Message::CheckResetAll => {
                 let mut checks = ctx.checks.clone();
                 checks.reset_all();
@@ -290,9 +296,13 @@ impl State {
             .style(theme::scroll);
         let body = row![list, content].spacing(SPACE_3 + 4.0).height(BODY_H).boxed();
         let done: Element<'_, Message> = push("Done", Weight::Primary).key("Esc").on_press(Message::Close).into();
-        let buttons = row![text("Changes apply at once and are kept for every rocket.").size(TEXT_BODY).style(theme::faint), Space::new().width(Fill), done]
-            .align_y(iced::Center)
-            .boxed();
+        let buttons = row![
+            text("Settings apply to every rocket at once; \"This rocket\" overrides are saved in the rocket file.").size(TEXT_BODY).style(theme::faint),
+            Space::new().width(Fill),
+            done
+        ]
+        .align_y(iced::Center)
+        .boxed();
         Some(modal("Preferences", body, buttons, CARD_W, Message::Nothing, Message::Close))
     }
 

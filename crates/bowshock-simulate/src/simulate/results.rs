@@ -124,7 +124,7 @@ pub(super) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messa
         return Space::new().height(0).boxed();
     };
     let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
-    let cells = key_cells(run, ctx.units, &ctx.checks);
+    let cells = key_cells(run, ctx.units, &ctx.effective_checks());
     let suffix = state.shown.compare.then(|| format!("· {} (reference)", flight.name));
     strip(
         iced::widget::responsive(move |size| {
@@ -275,7 +275,8 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
     let s = &run.result.summary;
     let sys = ctx.units;
     let off = run.delay - s.optimum_delay;
-    let (checks, tolerance) = (&ctx.checks, ctx.checks.delay_tolerance());
+    let checks = ctx.effective_checks();
+    let tolerance = checks.delay_tolerance();
     let tone = if checks.on(Id::EjectionDelay) && run.delay.is_finite() && off.abs() > tolerance { Tone::Warn } else { Tone::Faint };
     let summary = units::with_unit_scaled(s.apogee, Quantity::Altitude, sys, 0);
     Section::new("apogee", "Apogee", summary, move || {
@@ -310,7 +311,7 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
 fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
-    let checks = &ctx.checks;
+    let checks = ctx.effective_checks();
     let stable = !checks.on(Id::OffRail) || s.stability_off_rail_cal >= checks.value(Id::OffRail);
     let rail_ok = !checks.on(Id::RailExit) || s.rail_exit_velocity >= checks.rail_exit();
     let tone = if !stable {
@@ -360,7 +361,7 @@ fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
 fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
-    let checks = &ctx.checks;
+    let checks = ctx.effective_checks();
     let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !run.in_field()) {
         Tone::Warn
     } else {
@@ -370,7 +371,7 @@ fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, 
         format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
-        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, checks);
+        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks);
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
         let lands = checks
             .on(Id::OutsideField)
@@ -511,7 +512,7 @@ struct BodyRow<'a> {
 /// plots' crosshair to its landing.
 pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
-    let checks = &ctx.checks;
+    let checks = &ctx.effective_checks();
     let s = &run.result.summary;
     let mut bodies = vec![BodyRow {
         name: &s.body,
@@ -581,7 +582,7 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
             let in_field = s.landing.0 <= run.spec.field_radius;
             let summary =
                 format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
-            let checks = &ctx.checks;
+            let checks = &ctx.effective_checks();
             let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !in_field) {
                 Tone::Warn
             } else {
@@ -595,7 +596,16 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
                 let mut rows: Vec<Element<'a, Message>> = vec![line("Separation", None, format!("{:.1}", b.start), "s", stale, Some(b.start))];
                 let (max_v, v_unit) = vel(s.max_velocity, 0);
                 rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
-                rows.extend(descent_rows(&s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, sys, stale, &ctx.checks));
+                rows.extend(descent_rows(
+                    &s.descent_rates,
+                    Some(s.descent_rate),
+                    s.ground_hit_velocity,
+                    deploy,
+                    landing_t,
+                    sys,
+                    stale,
+                    &ctx.effective_checks(),
+                ));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
                 let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
                 rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
@@ -725,7 +735,7 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let lands_cell = {
             // A landing outside the field gets a `!` after the number: the number worth a second look, without a colour that
             // is some flight's.
-            let outside = ctx.checks.on(Id::OutsideField) && !run.in_field();
+            let outside = ctx.effective_checks().on(Id::OutsideField) && !run.in_field();
             let style = if faded {
                 theme::faint
             } else if lands_diff {
@@ -767,7 +777,7 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         .height(ROW_H);
         rows.push(cells.boxed());
     }
-    if flights.iter().any(|f| f.run.as_ref().is_some_and(|r| ctx.checks.on(Id::OutsideField) && !r.in_field())) {
+    if flights.iter().any(|f| f.run.as_ref().is_some_and(|r| ctx.effective_checks().on(Id::OutsideField) && !r.in_field())) {
         rows.push(text("! lands outside the field radius").size(TEXT_LABEL).style(theme::faint).boxed());
     }
     if stale {

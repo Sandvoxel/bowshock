@@ -658,7 +658,7 @@ impl State {
             self.readout = None;
             return;
         };
-        let flutter_min = ctx.checks.on(Id::Flutter).then(|| ctx.checks.flutter_min());
+        let flutter_min = ctx.effective_checks().on(Id::Flutter).then(|| ctx.effective_checks().flutter_min());
         let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg, flutter_min.map(f64::to_bits));
         if self.built_for != Some(stamp) {
             let active = ctx.doc.rocket().active_config_id();

@@ -209,7 +209,8 @@ pub struct Physics {
     /// What the flight (default launch, whole stack) says is wrong: a fin set flutters, an ejection delay is off. Counted by
     /// [`issues`](Physics::issues) beside `warnings`, and kept while a previewed list is shown.
     flight_issues: Vec<Warning>,
-    /// The checks that are on and their thresholds (Preferences > Checks), as the health list and the flight issues are judged by.
+    /// The checks that are on and their thresholds (Preferences > Checks): the user's, which the open rocket's own overrides are
+    /// applied to ([`Checks::with_overrides`]) wherever the health list and the flight issues are judged.
     checks: Checks,
     /// `checks` changed since the flight issues were last made.
     checks_changed: bool,
@@ -398,7 +399,8 @@ impl Physics {
             self.flight_for = Some(revision);
         }
         if fly || self.checks_changed {
-            self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &self.checks)).unwrap_or_default();
+            self.flight_issues =
+                self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &self.checks.with_overrides(rocket))).unwrap_or_default();
             self.checks_changed = false;
         }
         #[cfg(feature = "cfd")]
@@ -476,7 +478,7 @@ impl Physics {
     /// The health list of `rocket` with its liftoff `balance` (`None`: it has none, judged as weightless).
     pub fn warnings_for(&self, rocket: &Rocket, balance: Option<&Balance>) -> Vec<Warning> {
         let none = Balance { mass: 0.0, length: 0.0, reference_diameter: 0.0, cg: 0.0, cp: 0.0, margin_cal: 0.0, cn_alpha: 0.0, motor_mass: 0.0 };
-        from_model::warnings_with(rocket, &self.motors, balance.unwrap_or(&none), &self.checks.limits())
+        from_model::warnings_with(rocket, &self.motors, balance.unwrap_or(&none), &self.checks.with_overrides(rocket).limits())
     }
 
     /// Judges by `checks` from the next [`sync`](Self::sync) on: the health list and the flight's issues are made again.

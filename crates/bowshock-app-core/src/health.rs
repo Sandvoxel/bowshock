@@ -5,7 +5,7 @@
 
 use bowshock_model::Rocket;
 use bowshock_motors::MotorDb;
-use bowshock_sim::from_model::{self, Level, Phase, Warning};
+use bowshock_sim::from_model::{self, Check, Level, Phase, Warning};
 use bowshock_sim::{simulate, Launch};
 
 use crate::checks::{Checks, Id};
@@ -85,7 +85,7 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight, checks: &Check
         let name = rocket.radial(stock.source).map_or_else(|| stock.name.clone(), |r| r.display_name());
         let (level, verb) = if margin < 1.0 { (Level::Err, "flutters") } else { (Level::Warn, "has a thin flutter margin") };
         let message = format!("{name} {verb}: {margin:.2}\u{00D7}, below {min:.2}\u{00D7}");
-        out.push(Warning { level, message, part: Some(stock.source), field: None, check: None });
+        out.push(Warning { level, message, part: Some(stock.source), field: None, check: Some(Check::Flutter) });
     }
     let Some(optimum) = flight.optimum_delay.filter(|_| checks.on(Id::EjectionDelay)) else { return out };
     let last = rocket.stages().len();
@@ -104,7 +104,7 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight, checks: &Check
         };
         let name = rocket.internal(mount.id).map_or_else(|| "Motor mount".to_string(), |p| p.display_name());
         let message = format!("{name}: ejection delay {:.1} s is {label} (optimum {optimum:.1} s)", slot.delay);
-        out.push(Warning { level, message, part: Some(mount.id), field: None, check: None });
+        out.push(Warning { level, message, part: Some(mount.id), field: None, check: Some(Check::EjectionDelay) });
     }
     out
 }
