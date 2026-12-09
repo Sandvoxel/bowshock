@@ -570,13 +570,10 @@ fn with_table(input: &SimInput, table: DragTable) -> SimInput {
     i
 }
 
+/// The jet model's base-drag credit off; the thrust, including its rise with altitude (`ThrustCurve::pressure_thrust`), is unchanged.
 fn without_exhaust_credit(input: &SimInput) -> SimInput {
     let mut i = input.clone();
-    for stage in &mut i.vehicle.stages {
-        if let Some(m) = &mut stage.motor {
-            m.curve.diameter = 0.0;
-        }
-    }
+    i.jet_base_drag = false;
     i
 }
 
@@ -714,7 +711,7 @@ fn decompose(cases: &[Case]) {
     }
 
     println!("\n# Where Bowshock's apogee differs from OpenRocket's\n");
-    println!("Telescoping, in this order, from Bowshock like-for-like to OpenRocket (wind variant): take OpenRocket's base drag; then the rest of its static Cd (friction, pressure, fins, lugs); then remove Bowshock's exhaust-area credit (OpenRocket has none); what is left is not drag (mass, thrust, atmosphere, integration, attitude). Percent of OpenRocket's apogee, the sign is Bowshock's excess carried by the term.\n");
+    println!("Telescoping, in this order, from Bowshock like-for-like to OpenRocket (wind variant): take OpenRocket's base drag; then the rest of its static Cd (friction, pressure, fins, lugs); then remove Bowshock's exhaust-area credit (OpenRocket has none); what is left is not drag (mass, thrust, atmosphere, integration, attitude; Bowshock's rise of thrust with altitude is in it, OpenRocket has none). Percent of OpenRocket's apogee, the sign is Bowshock's excess carried by the term.\n");
     println!("| flight | BS − OR (%) | base drag | friction, pressure, fins, lugs | exhaust credit | not drag |");
     println!("|---|---|---|---|---|---|");
     for (id, or, bs, a_base, a_all, a_closure) in sequence {

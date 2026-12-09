@@ -431,7 +431,8 @@ Everything the app bundles is text you can edit and diff; no `.bin` is committed
 * `data/presets/*.json`: the built-in presets, every file in the folder (`bowshock-build/build.rs` lists them).
 
 A build script reruns when anything in its folder changes, so editing a file rebuilds only that crate; a malformed file fails the
-build with its path and line. Commands: `tc_catalog` (refreshes `data/motors` from ThrustCurve.org, keeping the offers),
+build with its path and line. Commands: `tc_catalog` (refreshes `data/motors` from ThrustCurve.org, keeping the offers), the `catalogue_audit`
+example of `bowshock-motors` (which curves disagree with their listing, written to `data/motors/AUDIT.md`),
 `split_catalog <catalog.json> data` (the parts pipeline's output → `data/parts` and the motor offers), `pack_motors` /
 `pack_parts` (write the packed `.bin` to a path). See `data/README.md`.
 

@@ -2,14 +2,14 @@
   "flight_slack_pct": 0.75,
   "flights": {
     "holdout": {
-      "bias_pct": 5.463207222725731,
-      "mean_abs_pct": 7.012698267568144,
+      "bias_pct": 8.393242759282783,
+      "mean_abs_pct": 9.56527665263647,
       "n": 16,
-      "worst_abs_pct": 21.245568534798576
+      "worst_abs_pct": 27.209754778793105
     },
     "training": {
-      "bias_pct": 5.505763746985207,
-      "mean_abs_pct": 6.988356079172978,
+      "bias_pct": 5.759884662399434,
+      "mean_abs_pct": 7.062773644805889,
       "n": 20,
       "worst_abs_pct": 20.02890456721589
     }
@@ -122,7 +122,22 @@
       }
     }
   },
-  "note": "Written by `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`. tests/scorecard_regression.rs fails when a headline rms_z exceeds its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points.",
+  "note": "Written by `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`. tests/scorecard_regression.rs fails when a headline rms_z exceeds its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points, or a peak-speed mean_abs_pct by more than `peak_speed_slack_pct` percentage points.",
+  "peak_speed": {
+    "holdout": {
+      "bias_pct": 5.588429734202032,
+      "mean_abs_pct": 10.350830898869164,
+      "n": 7,
+      "worst_abs_pct": 17.33768441357757
+    },
+    "training": {
+      "bias_pct": 3.086561452364279,
+      "mean_abs_pct": 4.640081277918793,
+      "n": 7,
+      "worst_abs_pct": 11.652154955919848
+    }
+  },
+  "peak_speed_slack_pct": 1.5,
   "rms_z_slack_abs": 0.02,
   "rms_z_slack_rel": 0.03
 }

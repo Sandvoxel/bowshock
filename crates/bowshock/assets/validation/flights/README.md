@@ -36,9 +36,13 @@ Public rockets with a measured apogee, full geometry and a motor curve, flown by
 * Don't Debate This: the file's fin leading-edge radius (0.025 in) is not in the fixture.
 * The motors are the same as RASAero II's motor file (`J570W`, `M1297W`, `N5800-CS`, `K550W`, `L730`, `M1850GG`): same total impulse within 0.2 % and same burn time, except Torrent's, where the fixture's file (the thrust curve of ThrustCurve.org simfile 5f4294d20002e9000000010a) burns 3.30 s against 3.20 s, has the same propellant mass (3.375 kg) and a lighter case (4.5 kg total against 5.851 kg), which does not change the flight (the dry mass follows from the launch weight less the motor, so the burnout mass is the launch weight less the propellant either way).
 
+## What is not validated
+
+The fixtures are compared on apogee, peak speed (`measured.max_velocity_ft_s`) and time to apogee only. Descent rate, drift and landing position, parachute deployment and ejection timing, and everything after apogee have no validation yet: no fixture compares them.
+
 ## Surface finish and the stored tables
 
-**The validation flies every rocket at the default finish** (`Finish::default`, regular paint, 20 um). A fixture's `roughness_in` is the `Surface` setting of RASAero II's file, a program setting and not the rocket's skin (`Smooth (Zero Roughness)`, 0, in 34 of 38 files, including Byrum, Cancer Descending, Ion Drive, Rabia and Torrent; `Smooth Paint`, 6.35 um in RASAero II, with `Turbulence` True in four, including Don't Debate This), so it is flown only as the extra "at RASAero's setting" column (`rasaero_setting_ft` of the scorecard rows; every roughness at that value, 0 being a smooth turbulent skin). A fixture states the rocket's real skin with `skin_roughness_in` (inches) only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. The headline statistics are the default-finish flights, with the at-RASAero's-setting statistics as an extra line. **Known difference:** RASAero II's laminar-to-turbulent transition is not modelled; Bowshock flies the skin fully turbulent, so a smooth setting is a 0 um turbulent skin, not a laminar run.
+**The validation flies every rocket at the default finish** (`Finish::default`, regular paint, 20 um), `.ork` fixtures included: the headline run of an `.ork` flight is the imported vehicle with every body segment, fin set and tube-fin set at the default (launch-lug bores keep the model's own 60 um), and the design's own finishes (e.g. Custom 60 um) are the extra column, the same one as RASAero II's setting. A fixture's `roughness_in` is the `Surface` setting of RASAero II's file, a program setting and not the rocket's skin (`Smooth (Zero Roughness)`, 0, in 34 of 38 files, including Byrum, Cancer Descending, Ion Drive, Rabia and Torrent; `Smooth Paint`, 6.35 um in RASAero II, with `Turbulence` True in four, including Don't Debate This), so it is flown only as the extra "at the design program's setting" column (`design_setting_ft` of the scorecard rows; every roughness at that value, 0 being a smooth turbulent skin). A fixture states the rocket's real skin with `skin_roughness_in` (inches) only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. The headline statistics are the default-finish flights, with the at-RASAero's-setting statistics as an extra line. **Known difference:** RASAero II's laminar-to-turbulent transition is not modelled; Bowshock flies the skin fully turbulent, so a smooth setting is a 0 um turbulent skin, not a laminar run.
 
 * `tables/<id>.3d.json`, `tables/<id>.legacy.json`: solved at 60 um (headline). `tables/<id>.3d-file.json`, `tables/<id>.legacy-file.json`: solved at the files' finish; fly them with `FLIGHTVAL_ROUGH_UM=file` (the sensitivity row).
 * `FLIGHTVAL_ROUGH_UM=<um>` gives every rocket that roughness; `FLIGHTVAL_SOLVE=1` then writes `<id>.<engine>.json` (`-file` for `file`, `-<tag>` with `FLIGHTVAL_TAG=<tag>`). The legacy engine is `BOWSHOCK_ENGINE=legacy` (an unset one is the 3D engine).
@@ -80,7 +84,34 @@ root/tip/span/sweep/thickness, fin station, launch weight, site altitude, and th
 * **Fin can.** The can is the last part of the airframe (RASAero manual Fig. 38), as in `rabia-short-fin-can`: tube, shoulder cone of the file's `ShoulderLength`, straight can wall. When the
   fin root starts further from the base than the can's straight wall is long (Blister by 0.125 in; Kinsel A-601 by 0.5 in) the shoulder cone is moved forward by that much so the fin keeps
   the file's station and the mesher never sees a root across the cone. The airframe length is unchanged.
-* **Hexagonal fins** carry `wedge_fraction` = (`FX1` + `FX3`) / 2 / root chord, the convention of `ion-drive` and `dont-debate-this`.
+* **Hexagonal fins** carry `wedge_fraction` = `l_w` / MAC, with `l_w` = 2 `FX1` `FX3` / (`FX1` + `FX3`) (the harmonic mean of the file's leading- and trailing-edge diamond lengths) and
+  MAC = 2/3 (`c_r` + `c_t` - `c_r c_t` / (`c_r` + `c_t`)) the fin's mean aerodynamic chord, which is what the model reads: `FinCrossSection::Hexagonal(f)` is a wedge of length `f` MAC at both
+  edges (`tau = t / MAC`, wedge half-angle `atan(tau / (2 f))`; `crates/bowshock-sim/src/aero/fin.rs`, and the `.CDX1` exporter, which writes `FX1 = FX3 = f` MAC). Until 2026-12-09 the fixtures
+  divided the arithmetic mean (`FX1` + `FX3`) / 2 by the **root** chord (the convention of `ion-drive` and `dont-debate-this`); read against the mean chord that is a wedge `MAC / c_r` = 0.67-0.73 of the
+  file's, and at Mach 1.5-3 the model's wave drag exceeded the span integral of the file's own fin by 13-40 % (Kinsel, whose 0.0074 the model's lower bound of 0.01 raised, was 7 % low; FMJ's 14 / 27
+  degree wedges 64-71 % high above Mach 2; the table below). Why this is the file's wedge: RASAero II's manual (p. 14, 16-17, Figs. 14-15) defines
+  `FX1`/`FX3` as lengths **measured parallel to the body tube** that are **the same along the whole span** (the value at half-span when a real fin's bevels vary), i.e. fixed lengths, not fractions of
+  each chord; the wave drag of a wedge depends on its angle `atan(t / (2 l))`, so a fixed length `l` is a fixed `f = l / MAC` in the model, whatever the fin's taper. The wave drag of a thin
+  wedge section is proportional to `1/FX1 + 1/FX3` (Ackeret: `Cp = 2 theta / beta` on the leading wedge and on the trailing one), which is why the lengths are averaged harmonically: the
+  arithmetic mean under-charges unequal bevels by 1-14 % (Kline-Rogers 0.66 / 0.30 in 14 %, Proteus 6 2 / 1 in and FMJ 1/4 / 1/8 in 11 %, Caliber Isp 7/16 / 1/4 in 7 %). Evidence and the span-integrated
+  check (`exact_wedge_wave_drag` over the fin, constant bevel lengths, against the model at one MAC): `docs/research/aero/wedge-convention.md`. Per fixture (lengths in inches; apogee of the
+  scorecard's headline run before and after the change, `flight_comparison rasaero`, geometric ft):
+
+  | fixture | `FX1` / `FX3` | MAC | `wedge_fraction` before | after | apogee before | after |
+  |---|---|---|---|---|---|---|
+  | `kinsel-a601` | 0.125 / 0.125 | 12.377 | 0.007353 (limited to 0.01 by the model's lower bound) | 0.0101 | 45 879 | 45 907 |
+  | `kline-rogers-l500` | 0.66 / 0.30 | 7.333 | 0.043636 | 0.05625 | 21 540 | 22 223 |
+  | `proteus-6` | 2 / 1 | 7.205 | 0.148515 | 0.185058 | 105 607 | 106 716 |
+  | `qu8k` | 0.75 / 0.6 | 15.284 | 0.030682 | 0.043619 | 150 728 | 157 879 |
+  | `fmj-balls-005`, `fmj-black-rock-6` | 0.25 / 0.125 | 8.980 | 0.015 | 0.01856 | 36 241, 30 412 | 36 790, 30 776 |
+  | `dont-debate-this` | 1 / 1 | 8.237 | 0.083333 | 0.121406 | 63 105 | 65 120 |
+  | `ion-drive` | 0.75 / 0.5 | 6.579 | 0.065789 | 0.091205 | 7 956 | 7 956 (peak Mach 0.8) |
+  | the five `caliber-isp-*` | 0.4375 / 0.25 | 5.707 | 0.040441 | 0.055751 | unchanged | unchanged (peak Mach 0.65-0.88) |
+  | `wildhorn-euroc22` | 0.9843 / 0.9843 (the `.CDX1` is not in the repository: its old value times the root chord) | 8.062 | 0.083338 | 0.1221 | not in that table | |
+
+  Not corrected: the model's wave drag on the planform is `t / MAC` times the section pressure, where the span integral of a constant-thickness fin gives `t` over the planform's mean chord
+  `S / b` = (`c_r` + `c_t`) / 2, so the model under-charges the wave drag of a tapered fin by `(c_r + c_t) / (2 MAC)` = 0.93 (Kinsel), 0.75 (Kline-Rogers), 0.91 (Proteus 6), 0.88 (Qu8k),
+  0.92 (FMJ), 0.87 (Don't Debate This), 0.88 (Ion Drive), 0.81 (Caliber Isp), 0.85 (Wildhorn) after this change. That is a property of the model, not of the fixture, and is not folded into `wedge_fraction`.
 * **Rail guide**: the file's guide (a rail button of that diameter and height; the harnesses fly it as two buttons at 55 % and 85 % of the length). A rocket with only a `LaunchShoeArea`
   has no guide in the fixture (noted in its `notes` where it applies).
 * **Motors.** `motor.designation` and `manufacturer` find the catalogue motor by common name prefix and maker. The catalogue holds the same thrust curves as RASAero II's own `rasp.eng` for J570W,

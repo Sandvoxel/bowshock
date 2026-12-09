@@ -1135,7 +1135,7 @@ Both exceed the 3 % bound on a headline, so the sum stays; the doc of `displacem
 
 ## 12. Fin wave drag of the wedge sections: exact wedge pressures instead of Ackeret's linear theory (accepted)
 
-Worktree `/tmp/bs-ss` (detached at 9c9c4a2), patch `/tmp/bs-ss.patch`, diagnosis `/tmp/supersonic-diag.md`. Found while taking apart the four supersonic flights Bowshock and RASAero II disagree on.
+Diagnosis: `docs/research/supersonic-flight-diagnosis.md` (scratch worktree at 9c9c4a2, not kept). Found while taking apart the four supersonic flights Bowshock and RASAero II disagree on.
 
 **Diagnosis.** On Kinsel A-601 (GPS apogee 42 771 ft, Bowshock -16.6 %) the fin wave drag is 1.18 of a total Cd of 1.84 at Mach 1.2 and 0.71 of 1.28 at Mach 1.5 (56-64 % of the whole rocket's drag, 58 % of its ascent drag energy; the
 fins' friction is 0.07). The fin is 1/4 in thick with 1/8 in wedges (`FX1 = FX3 = 0.125 in` of the `.CDX1`): a 45 degree bevel. Ackeret's `cd_w = S tau^2 / beta`, `S = 2/f`, is the small-angle limit of `tau (Cp_leading + |Cp_trailing|)`
@@ -1204,7 +1204,7 @@ base-drag jet already used (a hobby nozzle tuned to sea level, exit Mach 2.5, 0.
 | fmj-balls-005, fmj-black-rock-6, wildhorn-euroc22 | -5.3, +0.7, -8.1 | -4.2, +1.6, -6.4 |
 
 Flights, holdout 22: mean |e| 6.87 % -> 8.35 % (bias +3.56 -> +5.80); training 20: 6.29 % -> 7.26 % (+3.98 -> +5.62). **Decision: accepted.** It is the physics, RASAero II has it and the one measured peak speed above Mach 2.5 agrees with it; it also takes the flights' bias from +3.6 / +4.0 % to +5.8 / +5.6 %, so the apogees of
-the whole set are too high by about 6 % where the drag was too high by 4 % before: that is a drag deficit the scorecard now shows (`/tmp/supersonic-diag.md` section 8). Tests: `a_wider_nozzle_exit_gains_more_thrust_as_the_air_thins`, `the_ambient_pressure_adds_to_the_thrust_through_the_nozzle_exit_area_while_the_motor_burns`.
+the whole set are too high by about 6 % where the drag was too high by 4 % before: that is a drag deficit the scorecard now shows (`docs/research/supersonic-flight-diagnosis.md` section 8). Tests: `a_wider_nozzle_exit_gains_more_thrust_as_the_air_thins`, `the_ambient_pressure_adds_to_the_thrust_through_the_nozzle_exit_area_while_the_motor_burns`.
 
 ## 14. Flight fixtures: the default finish in the headline, RASAero II's setting as a second run (accepted)
 
@@ -1227,6 +1227,105 @@ Kline-Rogers goes -4.8 % (0 um turbulent) -> -1.4 % (0 um laminar-to-turbulent) 
 | dont-debate-this (20 um), wildhorn-euroc22 (20 um) | +3.9, -4.6 | the same |
 
 Holdout 22: 8.48 % (bias +5.75); training 20: 6.99 % (+5.51); at RASAero's setting 10.59 % (+9.75) and 15.36 % (+14.54). **Decision: accepted** (a fixture finish that is a program setting stays out of the headline; both are printed).
+
+## 15. The hexagonal fixtures' wedge convention: lengths over the mean chord, harmonic mean of the two bevels (accepted; fixture data only)
+
+Evidence note: `docs/research/aero/wedge-convention.md`. Fixtures: 14 files under `crates/bowshock/assets/validation/flights/` (`wedge_fraction` only) and the README's convention paragraph.
+
+**Diagnosis.** The hexagonal fin fixtures carried `wedge_fraction = (FX1 + FX3) / 2 / root chord`. The model reads `FinCrossSection::Hexagonal(f)` as a wedge of length `f x MAC` at both edges
+(`tau = t / MAC`, half-angle `atan(tau / (2 f))`, `aero/fin.rs`; the `.CDX1` exporter writes `FX1 = FX3 = f x MAC`), so the model saw a wedge `MAC / c_r` = 0.67-0.73 of the file's (steeper, more wave
+drag). RASAero II's manual (Users Manual 1.0.2.0, p. 14, 16-17, Figs. 14-15) defines `FX1`/`FX3` as lengths "measured parallel to the body tube", the same along the whole span ("measured at
+half-span": the average when a real fin's bevels vary): fixed lengths in inches, not fractions of a chord. A wedge's drag depends on its angle `atan(t / (2 l))`, so a fixed length is a fixed
+`f = l / MAC` whatever the taper: the model's semantics (fraction of the mean chord, a constant length over the span) are right, the fixture divisor was wrong. Barrowman, Niskanen and Hoerner give no
+hexagonal-fraction convention of their own (Hoerner's chord fractions are those of a two-dimensional section). A second error sat in the same number: the thin-wedge wave drag is proportional to
+`1/FX1 + 1/FX3`, so one length for both edges is their harmonic mean; the arithmetic mean under-charged unequal bevels by 14 % (Kline-Rogers 0.66 / 0.30 in), 11 % (Proteus 6, FMJ), 7 % (Caliber Isp), 4 % (Ion Drive), 1 % (Qu8k).
+
+**Method.** For every hexagonal fixture the wave drag on the planform of the file's fin with the file's lengths (the `.CDX1` examples of the RASAero II download), integrated over the span with constant bevels and
+thickness and the exact pressures of `bowshock_reference::fin_wave` (`t (Cp_c(atan(t/(2 FX1))) - |Cp_e(atan(t/(2 FX3)))|) / ((c_r + c_t)/2)`), against the model's single-MAC evaluation with the old and the new
+value, Mach 1.2-3. Then the 14 fixtures were changed and `flight_comparison -- rasaero` (scorecard headline run) was run before and after, same tree, same session.
+
+**Result.** The model's wave drag against the file's own fin, Mach 1.5-3, before: Kline-Rogers +13..+21 %, Proteus 6 +21..+24 %, Qu8k +35..+39 %, Don't Debate This +27..+29 %, Ion Drive +27..+30 %, Caliber Isp +31..+38 %,
+Wildhorn +27..+40 %, FMJ 0 % at Mach 1.5 and +64..+71 % above 2, Kinsel -7 % (its 0.00735 was raised to the model's lower bound 0.01, 45.3 degrees against the file's 45). After: -1..-15 % on all but FMJ (+27..+33 %
+above Mach 2; the exact pressures of a 14 / 27 degree pair are not smooth there); what is left of the -1..-15 % is `(c_r + c_t)/(2 MAC)` = 0.75-0.93, which is the model's `t/MAC` planform normalisation, not the fixture
+(not changed, below). Model wave-drag ratio new/old at Mach 1.5 / 2 / 3: Kline-Rogers 0.73 / 0.77 / 0.76, Proteus 6 0.80 / 0.80 / 0.80, Qu8k 0.71 / 0.69 / 0.68, FMJ 0.92 / 0.76 / 0.78, Don't Debate This 0.67 / 0.68 / 0.68,
+Ion Drive 0.71 / 0.72 / 0.72, Caliber Isp 0.75 / 0.71 / 0.71, Wildhorn 0.61 / 0.67 / 0.67, Kinsel 1.00.
+
+| fixture | `wedge_fraction` before | after | apogee ft before | after | error vs measured before | after |
+|---|---|---|---|---|---|---|
+| `kinsel-a601` (FX 0.125 / 0.125, MAC 12.377) | 0.007353 | 0.0101 | 45 879 | 45 907 | +7.3 % | +7.3 % |
+| `kline-rogers-l500` (0.66 / 0.30, MAC 7.333) | 0.043636 | 0.05625 | 21 540 | 22 223 | -13.0 % | -10.3 % |
+| `proteus-6` (2 / 1, MAC 7.205) | 0.148515 | 0.185058 | 105 607 | 106 716 | +24.1 % | +25.4 % |
+| `qu8k` (0.75 / 0.6, MAC 15.284) | 0.030682 | 0.043619 | 150 728 | 157 879 | +24.1 % | +30.0 % |
+| `fmj-balls-005`, `fmj-black-rock-6` (0.25 / 0.125, MAC 8.980) | 0.015 | 0.01856 | 36 241, 30 412 | 36 790, 30 776 | -4.6 %, +1.2 % | -3.1 %, +2.5 % |
+| `dont-debate-this` (1 / 1, MAC 8.237; as read: 58 753 -> 60 611) | 0.083333 | 0.121406 | 63 105 | 65 120 | +3.9 % | +7.1 % |
+| `ion-drive` (0.75 / 0.5, MAC 6.579) | 0.065789 | 0.091205 | 7 956 | 7 956 | -9.8 % | -9.8 % |
+| five `caliber-isp-*` (0.4375 / 0.25, MAC 5.707) | 0.040441 | 0.055751 | unchanged | unchanged | | |
+| `wildhorn-euroc22` (0.9843 / 0.9843, MAC 8.062; `.CDX1` not available: old value x root chord) | 0.083338 | 0.1221 | not in that table | | | |
+
+Ion Drive, the Caliber Isp flights and every flight with a square or rounded section (all HMC fixtures, Byrum, Rabia, Blister, ...) do not move at all: the wave drag is ramped on at
+`M cos(sweep) = clamp(0.92 - tau, 0.80, 0.95)`, above the peak Mach of those flights (0.65-0.88), and the apogees are identical to the foot. (The earlier "13-28 %" of entry 12 was the thin-wedge ratio
+`c_r c_avg / MAC^2` with equal bevels; the span-integrated exact check above gives 13-40 % at Mach 1.5-3 on the same fins because it includes the unequal bevels and the nonlinear pressures.)
+
+**Decision: accepted, fixture data only.** The convention is the file's, so the drag the model now charges is the file's fin's (up to the planform normalisation below), not a tuning. It lowers the fin wave drag
+on every supersonic hexagonal flight and raises the apogees: it improves Kline-Rogers (-13.0 -> -10.3 %) and FMJ balls (-4.6 -> -3.1 %), and worsens Qu8k (+24.1 -> +30.0 %), Proteus 6 (+24.1 -> +25.4 %), Don't
+Debate This (+3.9 -> +7.1 %), Kinsel (unchanged, +7.3 %) and FMJ black rock (+1.2 -> +2.5 %). The remaining gap on Proteus 6 and Qu8k is therefore larger than entry 12 and `/tmp/supersonic-diag.md`
+say, and is not a wedge convention (thrust with altitude, base drag, atmosphere, finish). `[INFERENCE]` that RASAero II uses the lengths as stated: its manual gives no formula for the hexagonal drag.
+
+**Not changed, for the parent to decide (source and training data are outside this change):**
+
+* Planform normalisation of the model's fin wave drag. For a constant-thickness fin the span integral is `t Cp / (S/b)` with `S/b = (c_r + c_t)/2`; `aero/fin.rs` uses `tau = t / MAC` (line ~70, `let tau = self.thickness / chord;`
+  with `chord = self.mac`), which is low by `(c_r + c_t)/(2 MAC)` = 0.93 (Kinsel), 0.75 (Kline-Rogers), 0.91 (Proteus 6), 0.88 (Qu8k), 0.92 (FMJ), 0.87 (Don't Debate This), 0.88 (Ion Drive), 0.81 (Caliber Isp), 0.85 (Wildhorn).
+  The exact change would be a separate `tau_wave = self.thickness * self.span / self.area` (per-fin exposed span and planform area; check that `area` is per fin) for the wave-drag line only (`wedge_half_angles(tau)` keeps the
+  `f MAC` length: `theta = atan(thickness / (2 f MAC))`, so the angle is not changed, only the `tau` factor on the pressure), leaving friction and the transonic ramp on `t/MAC`. It raises the wave drag of these fins by 7-33 % and moves registry
+  configurations with tapered wedge fins, so it needs a scorecard comparison on both splits first.
+* `FinSection::MIN_WEDGE_FRACTION = 0.01` (`geometry.rs`; `clamp(0.01, 0.5)` in `scorecard/flights.rs:201`, `fin.rs:108`, `bowshock-analyze .../flights.rs:257`): the reason for the bound (Ackeret's unbounded `1/f`) is gone since entry 12;
+  the old Kinsel value was silently raised to it. The new Kinsel value 0.0101 sits just above it (a bevel under 0.8 % of the MAC, 0.1 in on Kinsel's fin, is still limited).
+* The registry writes `hexagonal_fraction = (A + B)/2/CR` for AEDC-TR-75-125 F34 and F35 (0.286, 0.183; tapered fins, MAC 4.34 / 5.85 in, bevels 1.6 in: 0.37 / 0.27 of MAC; its thin-wedge wave drag is 29 % / 50 % above the file's) and
+  `fin_gates/rockets.rs:172` divides by the root chord (training data; `tests/data/validation/aedc-tr-75-125-grm-tests-3-4/geometry.toml`). The Aerobee fin there is over the mean chord (33.5 against MAC 33.8, fine).
+* The 3D engine reads `Hexagonal(f)` as a fraction of the local chord (`grid3.rs`); the stored `tables/dont-debate-this.*.json` and `tables/ion-drive.*.json` were solved with the old values (`FLIGHTVAL_SOLVE=1` regenerates them).
+  The scorecard and the model's flights read the fixture, not the tables' fin profile.
+
+Tests: none added (fixture data); the check is `docs/research/aero/wedge-convention.md` section 3-4. Run: `scorecard --compare old.json` (never `--sealed`), `flight_comparison -- rasaero`; the apogees of the fixtures above move as in the table (`BOWSHOCK_RASP_ENG` set).
+
+## 16. One finish rule for every headline flight; peak speed in the scorecard
+
+**Diagnosis.** The 7 `.ork` holdout flights flew the design program's own finishes (e.g. Custom 60 um) in the headline while the RASAero II flights flew Bowshock's default (20 um): two rules in one table. The scorecard also logged peak speed (15 flights) and time to apogee (11) only as "Other logged values", with no aggregate and no gate, and nothing said what the flights do not check.
+
+**Method.** One rule: the headline flies `Finish::default` (every body segment, fin set and tube-fin set; launch-lug bores keep the model's constant 60 um, they are not a part finish) unless the fixture states the rocket's real skin (`skin_roughness_in`). The design program's own setting (RASAero II's `roughness_in`; an `.ork`'s own per-part finishes, flown exactly as before) is the single extra column, renamed "at the design program's setting" (`design_setting_ft`, `design_setting_error_pct`, `flight_summary.<split>.design_setting`, and in the report, console and `--compare`). The extra flight is skipped when its input equals the headline's. New: `peak_speed_error_pct` and `time_to_apogee_error_pct` per flight; aggregates (mean |e|, bias, worst; per split and per `Band::of` of the peak Mach) in the "Peak speed" section of `docs/validation.md`, `flight_summary.<split>.peak_speed` (`all`, `live`, `by_band`) and `.time_to_apogee` of `target/scorecard.json`, console and `--compare`. `scorecard_regression.rs` gates the live peak-speed mean per split against `baseline.json` (`peak_speed.<split>.mean_abs_pct` + `peak_speed_slack_pct` = 1.5 percentage points, own choice, no data behind the width yet); a baseline without the key skips the gate until `--write-baseline` rewrites it. Time to apogee: report only. `docs/validation.md` and the fixtures README now state that descent rate, drift/landing position, parachute timing and anything after apogee are not validated.
+
+**Result.** The seven `.ork` holdout flights, headline at the app's default finish instead of the `.ork`'s own (apogee error): hyperion-ii +10.9 -> +17.2 %, itzamna-lonestar-2026 +6.9 -> +23.1, und-2023-03-05 -3.0 -> +3.0, und-2023-04-02 +7.5 -> +13.0, und-2024-fullscale +21.2 -> +27.2, und-2024-scale +7.0 -> +9.0, wert-prometheus-2022 +0.5 -> +5.3 (the design setting stays as the extra column). All 42 flights (with entries 15-18 and the wedge fixtures): apogee holdout 22: mean |e| 10.5 %, bias +8.5 % (subsonic 9: 8.9 / +8.3, transonic 7: 10.4 / +8.5, supersonic 4: 5.8 / -0.9, Mach >= 2.5 2: 27.7 / +27.7); training 20: 7.1 % / +5.8 (subsonic 3: 4.8 / -1.7, transonic 8: 8.1 / +8.0, supersonic 8: 6.8 / +6.1, Mach >= 2.5 1: 7.1 / +7.1). Peak speed (15 flights): holdout 8: 9.1 % / +4.9 (worst 17.3), training 7: 4.6 % / +3.1; by class subsonic 4: 9.2 / +1.7, transonic 9: 7.0 / +6.6, supersonic 1: 5.4 / -5.4, Mach >= 2.5 1: 0.4 / +0.4. Time to apogee (11 training flights): 2.0 % / +0.1.
+
+**Decision.** Keep the one rule; the design setting stays an extra column only. The peak-speed gate slack is [INFERENCE] until a few re-runs show its noise.
+
+## 17. Bundled motor catalogue against ThrustCurve's listings (9 Dec 2026, tag `motors`)
+
+**Diagnosis.** The bundled J570W curve integrates to 1033.8 N s as the app flies it (1011.4 N s from its first sample) against the 973.1 N s ThrustCurve lists, +6.2 %; four validation flights fly it (Raven +19.2 %, `hmc-e190-j570w` +20.0 %, Adventurer J570W +8.8 %, Byrum +4.1 %). The question was whether our copy was wrong, whether the same fault was in other motors, and whether the flights should be read with that error in them.
+
+**Method.** For all 1071 motors: trapezoid impulse of the curve as `from_model.rs::thrust_curve` hands it to the sim (a `(0, 0)` point in front of a first sample later than 0), against the sidecar's listed impulse; burn time and average thrust against the listing; propellant against loaded mass and specific impulse; first-sample time; repeated times, negative or NaN values, a last sample above zero. For every motor more than 3 % off: ThrustCurve's API (`search.json` for listings and peak thrust, `download.json` for every data file of the motor, all formats) to see which file the catalogue holds, what other files exist and how each integrates; and a full `tc_catalog` regeneration into an empty folder, compared with `data/motors` (curve and sidecar fields). AeroTech's master motor matrix of 2023-04-02 for the AeroTech listings. The scan is kept as `cargo run -p bowshock-motors --example catalogue_audit` (writes `data/motors/AUDIT.md`).
+
+**Result.**
+* Every catalogue curve is the numbers of the ThrustCurve data file its sidecar names: **no copy was corrupted**; a regeneration reproduced all 1071 motors except seven (five fixed below, two same-curve ties that change nothing).
+* Integrated against listed impulse: 746 motors within 1 %, 947 within 3 %, 1045 within 10 %, 124 more than 3 % off (88 above, 36 below), 26 more than 10 %, 5 more than 20 %. 53 of the 530 certified curves, 30 of the 201 manufacturer curves, 41 of the 340 user-submitted ones. The `(0, 0)` start agrees better with the listings than the raw first sample (947 motors within 3 % against 923).
+* **J570W**: the curve is ThrustCurve's Tripoli certification file "converted from TMT test stand data 1998" (547.9 g propellant, 886.1 g loaded). The listing (973.1 N s, 509.3 N, 1.9 s, 535.8 g, 902 g, updated 2019-04-17) equals AeroTech's current matrix. ThrustCurve's second J570W file is the same data in RockSim format. So the file is the motor as tested in 1998 and the listing is today's nominal; nothing newer exists to regenerate. The measured boost speed of the Adventurer flight (305 m/s) scales the fixture's own boost check to about 956 N s, plus or minus 30 N s (own estimate; the 55 m/s gravity and drag loss it uses is an estimate): nearer the nominal than the file's 1011 or 1034 N s. **K550W** (Ion Drive) is the same case: 1998 TMT run, 1624.9 N s against 1539.1 N s listed and in AeroTech's matrix, +5.6 %. Of the 97 certified curves whose upstream header says Tripoli Motor Testing stand data of 1997 to 2002, 30 are more than 3 % off, against 23 of the other 433.
+* **Five motors were wrong by our choice of file**: ThrustCurve holds several equal-ranking RASP files and the catalogue took the one with the most samples. E15W +14.0 % to -0.9 % (curve burn 2.62 s to 1.76 s, listed 1.6 s), G8ST +6.3 % to -0.1 %, N2700W-PS -6.1 % to -3.0 %, Estes A8 -14.0 % to -7.2 %, G71R +2.4 % to -0.1 %. `tc_catalog` now ranks RASP, cert before manufacturer before user, then the file nearest the listed impulse (0.1 %), then more samples. No validation flight uses any of them.
+* Four curves are not the motor they are listed for (RATT K600TR-P -71.7 %: 22 points ending at 1.12 s against a 3.67 s burn; Hypertek J295FX -34.4 %; SkyR J263G -32.5 %, same listing as J261G; Gorilla H225BL +38.7 %); ThrustCurve holds no other file. Left in, flagged in `AUDIT.md`; no validation flight uses one.
+* Other findings: 54 curves start later than 0.1 s (largest ramp share of the impulse 5.6 %, E16W); 15 repeat a time (a thrust step, integrated correctly); 6 end on a few newtons; none has a negative or non-finite value or propellant above the loaded mass; 52 motors give a specific impulse above 300 s from their propellant mass (50 of them Contrail's), so their propellant mass cannot be what the curve burns (this moves burnout mass only). The listed burn time is not the last curve point (664 of 1071 curves are longer, median +1.7 %), and the listing's own average x burn differs from its impulse by more than 3 % for 176 motors, so those two are not checks. The local-only Loki P9381 (Proteus 6) first sample is 0.25 s at 12 185 N: `thrust_curve` adds a linear rise from `(0, 0)`, 1523 N s of 76 427 (2.0 %); there is no listing to check it against.
+
+**Decision.** Fixed the five file picks in `data/motors` (submodule, separate repo; snapshot 2026-12-09) and `tc_catalog`'s rank; kept the audit as an example plus generated `data/motors/AUDIT.md`; documented the discrepancy classes in `data/README.md` ("Listing against curve") and a pin test for the J570W facts; wrote the provenance into the notes of the five fixtures that fly the two 1998 curves. **J570W is not rescaled and no fixture was changed to fly 973 N s**: the file is a faithful copy of the only curve that exists, and scaling it to the nominal would be a modelling choice, not data (the owner may decide to). **Effect:** none on any scorecard number (no validation flight uses a motor whose data changed; the notes enter no number). [INFERENCE, own] with the J570W at its nominal impulse the four flights that use it would predict several per cent lower apogee (apogee grows faster than impulse in a drag-limited coast), which would lower Raven and `hmc-e190-j570w` (+19 to +20 %) and move Byrum (+4.1 %) and the Adventurer (+8.8 %) toward or below zero; and the Ion Drive (-9.8 %) with its K550W at nominal would be lower still. Not run. Without the J570W flights the 42-flight bias was +4.9 % instead of +5.6 % (V review), so the motor file explains part of the bias, not all of it.
+
+## 18. Reference pressure of the thrust at altitude (follow-up to entry 13)
+
+**Diagnosis.** `ThrustCurve::pressure_thrust` adds `(CURVE_PRESSURE - p_amb) A_e` with `CURVE_PRESSURE` = 101 325 Pa, "own assumption, an upper bound". The motor files (RASP, RockSim) record no test site, so the assumption could not be checked from the data. A curve fired at the pressure `p_site` and not corrected to sea level would need `(p_site - p_amb) A_e`; the model's term is then too large by `(101 325 - p_site) A_e` at every height, the pad included.
+
+**Method.** Read what the certifiers require and what is published about where motors were fired (sources in `docs/aero-references.md`, "Thrust at altitude"): NFPA 1125 (static tests "at or corrected to sea level and 20 C +- 5 C", A2021 first revision FR-8), the NAR Motor Testing Manual v1.5 section 1.5, the CAR Motor Test Manual r20181121 section 7.6.3, the Tripoli TMT Policies and Procedures (2020), the Estes L2350 NAR sheet; for TMT's firing places, a secondary write-up (nrdptel/fusionspace-eridanus `tmt-test-sites.md`, most of it its own inference: not verified here against Tripoli's own pages). Size: the 98 mm P arithmetic (own estimate `A_e` 0.0085 m^2, 5000 N average thrust, site 81.3 kPa = 5800 ft) and two runs of the scorecard (`--no-docs`, `BOWSHOCK_RASP_ENG` set), `CURVE_PRESSURE` 101 325 Pa against 81 300 Pa, same code, per-flight predicted apogees compared (`flights-local.json` restored afterwards).
+
+**Result.**
+- Sea level is what the standards ask for, and it is what NAR does: NAR keeps sites within 500 ft of sea level (about 99-101 kPa), its sheets state 20-500 ft, the Estes L2350 (2021) states a test at 5276 ft "corrected to sea level" (method not given). CAR allows an elevation correction case by case.
+- Not established: no Tripoli letter states its site; TMT's procedures never mention pressure, altitude or sea level. Per the secondary source TMT fired in North Carolina (about 99.6 kPa) in 2017-2024 and near Denver (83.6-85 kPa, `[INFERENCE]` from the letterhead and forum posts) from 2025; earlier sites were not found. AeroTech's factory is in Cedar City (5800 ft, about 81 kPa), whether it corrects is not published; Loki and Cesaroni publish no site. The share of curves that are uncorrected is unknown.
+- Size of the worst case (every curve uncorrected from 81.3 kPa): 98 mm P motor, `(101 325 - 81 300) * 0.0085` = 170 N, 3.4 % of its average thrust (own). On the flight fixtures the predicted apogee falls by 0.7 to 6.9 %, median about 2.1 % (own runs); the four RASAero supersonic fixtures: `fmj-balls-005` -0.9 %, `fmj-black-rock-6` -0.7 %, `kinsel-a601` -2.7 %, `kline-rogers-l500` -1.9 %; `proteus-6` -5.9 %, `qu8k` -6.9 %. The scorecard apogee bias would fall about 2-3 points (flights, 22 holdout: mean |e| 10.3 % -> 8.1 %, bias +7.9 % -> +4.9 %; training 7.0 % -> 5.7 %, +5.5 % -> +3.1 %); this is not a better model, it moves a bias that is not explained.
+- For a NAR curve fired within 500 ft (at most 2.3 kPa below sea level) the error is at most about 0.4 % of thrust (own arithmetic).
+
+**Decision.** Keep `CURVE_PRESSURE` = 101 325 Pa: it is what NFPA 1125 and NAR's manual specify, and no better single value exists (TMT's two eras are 99.6 and 84 kPa, makers' sites unpublished). It stays documented as an upper bound with its size (3.4 % of thrust, 1-7 % of apogee for the worst site), in the doc comments of `CURVE_PRESSURE` and `pressure_thrust` and the references row. Not tuned to the flights: a 2-3 point apogee shift from lowering it would be a fit to the fixtures, not a measurement. Open: a per-motor test pressure (needs the certifier's site, not published) would remove the ambiguity; if the sea-level bias is ever reduced by it, that is a finding, not a calibration.
 
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.

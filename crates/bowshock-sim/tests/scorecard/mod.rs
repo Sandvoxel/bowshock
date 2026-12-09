@@ -66,9 +66,19 @@ pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band
     stats_of(rows, split, band, local, |r| Some(r.error_pct()))
 }
 
-/// [`flight_stats`] of the flights flown with every roughness at RASAero II's setting (the rows that carry one).
-pub fn rasaero_setting_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
-    stats_of(rows, split, band, local, flights::FlightRow::rasaero_setting_error_pct)
+/// [`flight_stats`] of the flights flown at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes; the rows that carry one).
+pub fn design_setting_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, band, local, flights::FlightRow::design_setting_error_pct)
+}
+
+/// [`flight_stats`] of the peak speed (percent of the measured one) of the flights whose fixture has one.
+pub fn peak_speed_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, band, local, flights::FlightRow::peak_speed_error_pct)
+}
+
+/// [`flight_stats`] of the time to apogee (report only, no gate) of the flights whose fixture has one.
+pub fn time_to_apogee_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, band, local, flights::FlightRow::time_to_apogee_error_pct)
 }
 
 fn stats_of(

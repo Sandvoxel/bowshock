@@ -6,7 +6,7 @@
 mod scorecard;
 
 use scorecard::registry::{self, Split};
-use scorecard::{flight_stats, report, stats::HEADLINES, Run};
+use scorecard::{flight_stats, peak_speed_stats, report, stats::HEADLINES, Run};
 
 #[test]
 fn registry_loads_and_the_holdout_keeps_its_coverage() {
@@ -47,6 +47,16 @@ fn no_headline_is_worse_than_the_baseline() {
                     failures.push(format!("{} flights: mean |apogee error| {now:.2} % against the baseline {was:.2} %", split.name()))
                 }
                 None => failures.push(format!("{} flights: none flown any more (baseline {was:.2} %)", split.name())),
+                _ => {}
+            }
+        }
+        // a baseline written before the peak-speed gate has no `peak_speed` key: skipped until `--write-baseline` rewrites it
+        if let (Some(was), Some(slack)) = (base["peak_speed"][split.name()]["mean_abs_pct"].as_f64(), base["peak_speed_slack_pct"].as_f64()) {
+            match peak_speed_stats(&run.flights, split, None, false) {
+                Some((_, now, _, _)) if now > was + slack => {
+                    failures.push(format!("{} flights: mean |peak speed error| {now:.2} % against the baseline {was:.2} %", split.name()))
+                }
+                None => failures.push(format!("{} flights: no peak speed compared any more (baseline {was:.2} %)", split.name())),
                 _ => {}
             }
         }

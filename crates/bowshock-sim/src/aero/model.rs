@@ -491,6 +491,13 @@ impl Aero {
         self.labels.any_cd_override()
     }
 
+    /// This model without the motor exhaust's effect on the base drag: the base keeps its power-off value while a motor burns (a diagnostic, see
+    /// [`crate::flight::SimInput::jet_base_drag`]; the thrust is untouched).
+    pub fn without_jet(mut self) -> Aero {
+        self.motor_exit_area = 0.0;
+        self
+    }
+
     /// This model flying on `table`: its parts at the table's Reynolds number, corrected by the build-up for the
     /// Reynolds number and motor exhaust of the actual condition. The table is the whole vehicle's drag, so the components'
     /// drag overrides no longer apply.

@@ -126,8 +126,9 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
         drag_tables: Vec::new(),
         descent: parent.descent.as_ref().and_then(|d| stage_descent(d, k, &devices)),
         terrain: parent.terrain.clone(),
+        jet_base_drag: parent.jet_base_drag,
     };
-    let aeros = vec![Aero::new(&input.vehicle)];
+    let aeros = vec![if input.jet_base_drag { Aero::new(&input.vehicle) } else { Aero::new(&input.vehicle).without_jet() }];
 
     let th = launch.angle_from_vertical;
     let axis = [th.sin() * launch.direction.sin(), th.sin() * launch.direction.cos(), th.cos()];

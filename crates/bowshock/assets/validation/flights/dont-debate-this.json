@@ -32,7 +32,7 @@
   "tip_chord": 2.25,
   "thickness": 0.189,
   "section": "hexagonal",
-  "wedge_fraction": 0.08333333333333333,
+  "wedge_fraction": 0.121406,
   "te_to_base": 1.12
  },
  "roughness_in": 0.000787402,

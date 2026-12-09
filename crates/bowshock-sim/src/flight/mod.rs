@@ -194,6 +194,7 @@ pub(crate) fn build_aeros(input: &SimInput) -> Vec<Aero> {
     (0..n)
         .map(|k| {
             let aero = if k == 0 { Aero::new(v) } else { Aero::new(&v.truncated(v.stages[k].aft_station)) };
+            let aero = if input.jet_base_drag { aero } else { aero.without_jet() };
             match input.drag_tables.get(k) {
                 Some(Some(table)) => aero.with_table(table.clone()),
                 _ => aero,
