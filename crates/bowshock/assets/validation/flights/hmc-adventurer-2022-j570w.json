@@ -1,0 +1,72 @@
+{
+ "id": "hmc-adventurer-2022-j570w",
+ "name": "HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake",
+ "nose": {
+  "shape": "von-karman",
+  "length": 13.2,
+  "diameter": 2.2638,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 52,
+   "fore_diameter": 2.2638,
+   "aft_diameter": 2.2638
+  },
+  {
+   "length": 1.5,
+   "fore_diameter": 2.2638,
+   "aft_diameter": 1.844
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 9.0625,
+  "span": 3.0695,
+  "sweep": 6.1697,
+  "tip_chord": 1.845,
+  "thickness": 0.093,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 2.6875
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 6.4509,
+ "cg_in": 42.616,
+ "motor": {
+  "designation": "J570W",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2838,
+  "temperature_f": 78,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 1,
+  "temperature_source": "lower of the two calibrated external thermistors of the course's Teensy logger (ADC T1, T2) averaged over the 30 s before liftoff (the sunlit one reads higher on the pad): T1 26.6 C, T2 25.4 C (77.7 F); ERA5 reanalysis for the hour: 80 F. The course table leaves T, RH and wind blank; wind 1 mph is the reanalysis, not a measurement",
+  "altitude_source": "on-board Featherweight GPS on the pad"
+ },
+ "measured": {
+  "apogee_ft": 9359,
+  "data": "GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad)",
+  "time_to_apogee_s": 22.4,
+  "max_velocity_ft_s": 1002,
+  "max_mach": 0.89,
+  "peak_mach_method": "axial acceleration of the Teensy logger (ICM-20948 to 15 g, H3LIS above, zero offset -0.43 g from the pad) integrated from liftoff: 305.3 m/s at 2.07 s; the integral reaches zero speed at 22.2 s and 9,464 ft, 1.1 % above the GPS apogee. Mach with the pad temperature and a 6.5 K/km lapse",
+  "apogee_note": "max GPS altitude 12,197 ft MSL less the pad's 2,838 ft; the ground-station log gives 12,191 ft. 308 m downrange at apogee. The table's launch time (8:20 am) is 49 min after the GPS time (14:31 UTC)",
+  "other_instruments_ft": {
+   "Teensy logger MS5611 barometer (standard-atmosphere height of the pressure, above the pad)": 8736,
+   "integrated accelerometer (to zero speed)": 9464
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "notes": "airframe as `hmc-adventurer-j530` (the course's OpenRocket file ClassAdventurer.ork: 2.264 in fibreglass, 13.2 in Haack/Von Karman nose, 1.5 in tail cone to 1.844 in as a cone, the freeform fins as the trapezoid of the same root, tip, area and leading-edge angle; no rail button); dry mass 2.04 kg and CG 36.25 in are the course table's measured values 'mass (no motor)' (one entry for the 2021 and 2022 flights), launch weight = that plus the catalogue motor's total mass; the table's 'J570' is the AeroTech J570W of the page's motor list; MOTOR FILE, written down before the flight is flown: the bundled J570W curve (data/motors/AeroTech/J570W.eng) starts at (0.039 s, 1149.8 N) and both harnesses put (0, 0) in front of it, so it is flown as 1033.8 N s (1011.4 N s without that first triangle), 6 % above the 973.1 N s ThrustCurve lists for the motor (J825R: 962 flown against 975 listed; J530: 1115 / 1116). Boost check: 1011.4 N s and 0.548 kg propellant on 2.926 kg give 381 m/s less gravity and drag (about 55 m/s) = 326 m/s against the 305 m/s measured (-6 %; -9 % with the 1033.8 N s the harness flies). Expect this flight above the measurement by about that much from the motor file alone; `byrum`, `raven` and `hmc-e190-j570w` fly the same file; rod 10 ft vertical as the 2021 fixtures (not stated). The page: 'The 9 June 2022 through 11 June 2022 flights were quite successful. The thermistors had been calibrated so the temperatures should be quite accurate'",
+ "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html; Teensy logger file FlightData/Adventurer/20220610_ADV_J570_Trimmed.TXT (read in full), on-board GPS FlightData/Adventurer/2022-06-10_Adventurere_J570_14-31-04.xlsx, ground log 2022-06-10-Log.xlsx; dimensions as `hmc-adventurer-j530` (OpenRocket file ClassAdventurer.ork read for the dimensions, not redistributed; no licence stated: facts only); weather cross-check: Open-Meteo archive API (ERA5), https://archive-api.open-meteo.com/"
+}

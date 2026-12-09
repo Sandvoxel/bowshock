@@ -1,0 +1,37 @@
+# Violent Agreement (Adrian Adamson / Featherweight Altimeters), 38 mm minimum-diameter rockets flown on 28 and 30 May 2010 (Northern Colorado Rocketry records, https://ncrocketry.club/flight/altitude-records); the coast-phase drag coefficient
+# measured in flight is on the RASAero II flight-comparison pages. Inches. Every dimension below is a number printed as text on the pages' images (the scale drawing and
+# the input screen shown for each rocket); no RASAero file was read and none is stored here.
+# i216 (page comp-flight-ViolentAgreement.htm): Von Karman ogive nose 9.5, tip radius 0; maximum diameter 1.6; body tube 17.0; boattail 0.4 long to 1.4 (base); nozzle exit 0.8
+#   (not represented: the data are power-off); 3 fins: root chord 3.7, tip chord 0.8, sweep distance 2.7, span 1.53 (root to tip), leading edge of the root 22.8 from the nose tip
+#   (the trailing edge of the root is then at 26.5 = the end of the body tube, the boattail behind it), biconvex section, thickness 0.07, leading-edge radius 0.02 (no field for it);
+#   no launch lug or rail guide (all zero). Length 26.9. The drawing gives the loaded weight 2.83 lb with a CTI I216-CL and the input screen the CG 16.40 from the nose tip.
+# ss_j530 (page comp-flight-ViolentAgreementSS.htm), the sustainer of a two-stage design flown alone: same nose, 1.6 diameter, body tube 23.0, boattail 0.4 to 1.4; 3 fins: root 5.8,
+#   tip 0.8, sweep 4.3, span 1.7, leading edge at 23.5 (the fins sit 3.2 ahead of the end of the tube: "mounted farther up on the body tube than normal"), biconvex 0.07. Length 32.9.
+#   Loaded weight 3.9 lb with a CTI J530-IM, CG 17.90. REFERENCE ONLY (see source.md).
+# Surface finish: not published (the screens show the "Smooth (zero roughness)" setting of the prediction, which is an input of that program and not a measurement); the registry default
+#   (hydraulically smooth) is used.
+name = "violent-agreement-i216-coast"
+split = "training"
+units = "in"
+reference_diameter = 1.6
+description = "Violent Agreement (Adamson, 2010): 38 mm minimum-diameter rocket, Von Karman nose, 0.4 in boattail, three thin biconvex fins; in-flight measured coast CD0, Mach 0.55 to 1.47 (I216); the J530 sustainer is reference only"
+
+[variant.i216]
+body = [
+  { kind = "nose", shape = "von_karman", length = 9.5, diameter = 1.6 },
+  { kind = "tube", length = 17.0, diameter = 1.6 },
+  { kind = "transition", length = 0.4, diameter = 1.4 },
+]
+fins = [
+  { count = 3, root_chord = 3.7, tip_chord = 0.8, span = 1.53, sweep = 2.7, thickness = 0.07, section = "biconvex", station = 22.8 },
+]
+
+[variant.ss_j530]
+body = [
+  { kind = "nose", shape = "von_karman", length = 9.5, diameter = 1.6 },
+  { kind = "tube", length = 23.0, diameter = 1.6 },
+  { kind = "transition", length = 0.4, diameter = 1.4 },
+]
+fins = [
+  { count = 3, root_chord = 5.8, tip_chord = 0.8, span = 1.7, sweep = 4.3, thickness = 0.07, section = "biconvex", station = 23.5 },
+]

@@ -1,0 +1,65 @@
+{
+ "id": "hmc-e190-j394",
+ "name": "HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave)",
+ "nose": {
+  "shape": "von-karman",
+  "length": 9.5,
+  "diameter": 1.6024,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 57.81,
+   "fore_diameter": 1.6024,
+   "aft_diameter": 1.6024
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 7.938,
+  "span": 1.858,
+  "sweep": 5.0775,
+  "tip_chord": 1.95,
+  "thickness": 0.062,
+  "section": "square",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.562
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 4.4542,
+ "cg_in": 45.441,
+ "motor": {
+  "designation": "J394",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 2059,
+  "temperature_f": 66,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 5,
+  "temperature_source": "the course page's table for this flight (T 66 F, RH 18 %, wind 5 mph). The table gives no time for the entry, and the launch was at 17:35:37 UTC (GPS time of week): the ERA5 reanalysis for the place is 66.0 F at 16:00 UTC, 72.4 F at 17:00 and 77.2 F at 18:00, i.e. about 75 F at launch (its surface pressure, 943.5 hPa, matches the pad's 943.2 hPa), so the table value looks like a reading taken an hour and a half before the flight. The fixture keeps the table's 66 F, the only measurement; 75 F changes the as-read apogee by under 1 %",
+  "altitude_source": "first GPS samples of the AIM XTRA/BASE logs on the pad: 627.6 m MSL at 35.34775 N 117.80879 W (the Friends of Amateur Rocketry site north of Mojave, not Lucerne Dry Lake)"
+ },
+ "measured": {
+  "apogee_ft": 12040,
+  "data": "barometric altimeter (Featherweight Raven, baro altitude above the pad)",
+  "time_to_apogee_s": 25.6,
+  "apogee_note": "the Raven baro altitude channel ([Altitude (Baro-Ft-AGL)], 4462 samples at 20 Hz to 223 s) read in full with a per-channel parser: the Raven CSV writes every channel as (time, value, flag) and writes an exhausted channel as TWO empty fields instead of three, so the columns shift where the first channel ends (row 369 of this file, 18.4 s); maximum 12040.5 ft at 25.795 s of the log, liftoff (axial acceleration above 3 g) at 0.148 s. No peak speed is stored: neither accelerometer integral closes on the apogee (AIM XTRA: 1418 ft/s at burnout, 10,376 ft integrated; Raven: 1194 ft/s, 8,720 ft)",
+  "other_instruments_ft": {
+   "AIM XTRA barometric (Pressure AGL, 11,880 samples)": 12070,
+   "AIM BASE telemetry barometric (270 samples)": 12051,
+   "AIM XTRA GPS (max GPS MSL 4237.9 m less the pad's 627.6 m; 1038 fixes, satellites down to 4 in the boost)": 11845
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "notes": "airframe as the other six `hmc-e190-*` fixtures (the course's OpenRocket file ClassGoDevil38WAvionics.ork: 1.602 in fibreglass, 9.5 in Haack/Von Karman nose, three 0.062 in square-section fins; the file's two small 'thermistor mount' fins and the motor retainer are not modelled; no rail button in the file); dry mass 1081.5 g and CG 35 in from the nose tip are the course table's measured values, the launch weight is that plus the catalogue motor's total mass (970J394-13A: 0.9389 kg; the case question of the other E190 fixtures applies); launch time from the logs' GPS time of week (17:35:37 UTC = 10:35 PDT; the table gives none); pad pressure 94,325 Pa (AIM XTRA); the avionics bay read 90 F (Raven) and 33 C (AIM) on the pad, which is not the air temperature; rod 10 ft vertical as the other E190 fixtures (not stated). This is the seventh flight of the airframe. It was flown at 66 F by the table and about 75 F by the reanalysis at the launch hour, i.e. at the low edge of the four warm flights (75-97 F) and well above the two of 9 Dec 2017 (52 F): if it scores like the warm flights it supports a day- or cold-specific cause for the two December flights, but it is one more warm-side flight, not a flight between the two groups, and it flew from a different site (770 ft lower)",
+ "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html; Raven log FlightData/E190_Prototype/J394/E190_7OCT2017_J394_1_Raven.csv and the AIM logs E190_7OCT2017_J394_1_XTRA.csv, _BASE.csv of the same folder; dimensions as `hmc-e190-j150` (OpenRocket file of the course read for the dimensions, not redistributed; no licence stated: facts only)"
+}

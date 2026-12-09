@@ -1,0 +1,38 @@
+# NASA TM X-653 (Jorgensen, Spahr & Hill 1962): low-fineness-ratio bodies with flared afterbodies, Ames 2- by 2-foot transonic and 1- by 3-foot supersonic wind tunnels.
+# Calibres of the cylinder diameter d = 1.25 in (Fig 1), stations from the REAL nose tip (the front of the spherical tip).
+# Nose N_B (Fig 1(a)): cone of 14 deg 2 min semiapex angle, spherically blunted with radius 0.25 d ("Rad. = 0.25 d"; the text's bluntness ratio is 2 r/d = 0.50), 1.22 d long
+#   as printed. A nose with `tip_radius` is given by its BUILT length, sphere front to base (`BodySegment::tip_radius`): `length = 1.22`, and the loader finds the 14 deg cone
+#   itself (the unblunted cone N_S is 2 d long, 0.5 d / tan 14 deg 2 min, and the sphere takes 0.25/sin(14.03 deg) - 0.25 = 0.78 d off its tip: 1.22 d). The centre of pressure
+#   (measured in the report from the nose-cylinder juncture) is therefore the report's x_cp/d + 1.22. (Giving the 2 d of the unblunted cone as the length would build an 8 deg
+#   sphere-cone 2 d long on a 5.37 d body.)
+# Cylinder C: 2 d. Aftersections, all 1.37 d long (1.373 in the text): Fl0 a cylinder (the body N_B C_L: 3.37 d of cylinder, 4.59 d overall as printed), Fl10 a 10 deg flare to a
+#   base of 1.48 d, Fl20 a 20 deg flare to a base of 2 d (both printed; 1 + 2 x 1.373 tan(delta) = 1.484 and 1.999).
+# Not represented: the boundary-layer trip rings on the nose (Fig 1(d): wire of 0.008 in at Mach 0.60-1.40, 0.014 in at 1.37-2.94, two rings of 0.020 in at 4.06-5.82), the sting
+#   from the rear and the base of the flare (hollow or solid: not stated; it does not enter CNa or the centre of pressure).
+# The sharp-nosed N_S C Fl20 and the long-cylinder N_B C_L Fl20 of Fig 1(b), the finned bodies of Fig 1(c) and the drag of Fig 6(c) are not registered (see source.md).
+name = "tmx653-flared-bodies"
+split = "training"
+units = "cal"
+caliber_m = 0.03175
+reference_diameter = 1.0
+description = "NASA TM X-653: blunted 14 deg cone, 2 d cylinder and a 1.37 d aftersection (cylinder, 10 deg flare, 20 deg flare), Ames tunnels, CNa and centre of pressure at M 0.6 to 4.06"
+
+[variant.fl0]
+body = [
+  { kind = "nose", shape = "conical", length = 1.22, diameter = 1.0, tip_radius = 0.25 },
+  { kind = "tube", length = 3.37, diameter = 1.0 },
+]
+
+[variant.fl10]
+body = [
+  { kind = "nose", shape = "conical", length = 1.22, diameter = 1.0, tip_radius = 0.25 },
+  { kind = "tube", length = 2.0, diameter = 1.0 },
+  { kind = "transition", length = 1.37, diameter = 1.48 },
+]
+
+[variant.fl20]
+body = [
+  { kind = "nose", shape = "conical", length = 1.22, diameter = 1.0, tip_radius = 0.25 },
+  { kind = "tube", length = 2.0, diameter = 1.0 },
+  { kind = "transition", length = 1.37, diameter = 2.0 },
+]
