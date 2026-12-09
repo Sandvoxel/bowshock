@@ -3,17 +3,19 @@
 //!
 //! # Methods
 //!
-//! * **Barrowman** is the linear theory of Barrowman (1967): normal force slope and centre of pressure at zero angle of
-//!   attack, whatever angle is set (the angle field is ignored; drag is the zero-angle build-up).
-//! * **Extended** is Barrowman plus the body lift and induced drag `bowshock-sim` adds at an angle of attack: the
-//!   margin, CP, `CNα` and drag follow the angle the Conditions set.
+//! * **Barrowman** is the true Barrowman (1967) method, for comparison only: `bowshock_sim::barrowman`, a self-contained
+//!   function of the vehicle that no flight uses. Its normal force and CP are Barrowman's equations; its drag is Niskanen's
+//!   (2009, section 3.4 and appendix B) transcription of the Barrowman-lineage build-up, because the thesis' own drag method is not available.
+//!   Zero angle of attack; the angle field is ignored.
+//! * **Extended** is Bowshock's full build-up at the set angle of attack (published component methods checked against
+//!   wind-tunnel and flight data, `docs/validation.md`): the margin, CP, `CNα` and drag follow the angle the Conditions set.
 //! * **CFD table** is the drag at zero incidence solved by `bowshock-core` (the `analyze::cfd` module) on a table of Mach numbers and,
 //!   unless left out, the margin, CP and `CNα` from its 3D solve at an angle of attack; Extended's change of drag with the angle
 //!   is added to the solved drag, and Extended gives whatever the solve did not (what the screens say about it is [`crate::cfd_wording`]).
 //!
 //! # References
 //!
-//! Barrowman (1967); Niskanen, *Development of an Open Source model rocket simulation software* (2009); NACA TN 4197 (Martin, 1958) for the fin flutter
+//! Barrowman, J. S., *The Practical Calculation of the Aerodynamic Characteristics of Slender Finned Vehicles*, M.S. thesis (1967), and the 1966 NARAM-8 CP report; Niskanen, *Development of an Open Source model rocket simulation software* (2009); NACA TN 4197 (Martin, 1958) for the fin flutter
 //! velocity.
 
 #[cfg(feature = "cfd")]
@@ -86,9 +88,9 @@ impl Analysis {
 /// How the coefficients are obtained; see the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
-    /// Linear Barrowman theory at zero angle of attack.
+    /// True Barrowman (1967), for comparison; never flown.
     Barrowman,
-    /// Barrowman plus body lift and induced drag at the set angle.
+    /// Bowshock's full build-up at the set angle.
     Extended,
     /// A solved CFD table (drag from `bowshock-core`, with its 3D angles when it has them; Extended gives the rest). Only with the `cfd` feature.
     #[cfg(feature = "cfd")]
@@ -99,8 +101,8 @@ impl Method {
     /// Segment label.
     pub fn name(self) -> &'static str {
         match self {
-            Method::Barrowman => "Barrowman",
             Method::Extended => "Extended",
+            Method::Barrowman => "Barrowman",
             #[cfg(feature = "cfd")]
             Method::CfdTable => "CFD table",
         }
@@ -109,8 +111,10 @@ impl Method {
     /// What the method means, for its tooltip.
     pub fn tip(self) -> &'static str {
         match self {
-            Method::Barrowman => "Barrowman (1967): linear normal force and CP at zero angle of attack; the angle of attack is ignored",
-            Method::Extended => "Barrowman plus body lift and induced drag at the set angle of attack",
+            Method::Extended => {
+                "Bowshock's full build-up at the set angle of attack: published component methods checked against wind-tunnel and flight data (docs/validation.md)"
+            }
+            Method::Barrowman => "Barrowman (1967) as published, for comparison: his normal force and CP, Niskanen's Barrowman-lineage drag; the angle is ignored",
             #[cfg(feature = "cfd")]
             Method::CfdTable => crate::cfd_wording::method_tip(),
         }
@@ -605,13 +609,11 @@ fn run_of(job: &ConfigJob, vehicle: &Vehicle, data: Data) -> Run {
     }
 }
 
-/// The Barrowman method drops everything that depends on the angle: the sweep keeps its first (zero-angle) values' slopes.
-fn linearise(points: Vec<AlphaPoint>) -> Vec<AlphaPoint> {
-    let Some(zero) = points.first().cloned() else { return points };
-    points
-        .into_iter()
-        .map(|p| AlphaPoint { margin_cal: zero.margin_cal, cp: zero.cp, cn_alpha: zero.cn_alpha, cn: zero.cn_alpha * p.alpha, drag: zero.drag, ..p })
-        .collect()
+/// Barrowman's numbers at each angle of the sweep (his theory is linear): `points` supplies the angles.
+fn barrowman_alpha(points: Vec<AlphaPoint>, vehicle: &Vehicle, cg: f64, mach: f64) -> Vec<AlphaPoint> {
+    let air = Atmosphere::standard().at_agl(0.0);
+    let b = bowshock_sim::barrowman::point(vehicle, cg, mach, mach * air.speed_of_sound / air.kinematic_viscosity());
+    points.into_iter().map(|p| AlphaPoint { margin_cal: b.margin_cal, cp: b.cp, cn_alpha: b.cn_alpha, cn: b.cn_alpha * p.alpha, drag: b.drag, ..p }).collect()
 }
 
 fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
@@ -674,7 +676,15 @@ pub fn compute(request: &Request) -> Output {
                 Analysis::Aerodynamics | Analysis::Drag => {
                     let alpha = if request.method == Method::Barrowman { 0.0 } else { cond.alpha };
                     let cg = if cond.burnout { job.cg_burnout } else { job.cg_liftoff };
+                    let barrowman = request.method == Method::Barrowman;
                     let sweep = |alpha: f64| -> Vec<MachPoint> {
+                        if barrowman {
+                            let air = Atmosphere::standard().at_agl(cond.altitude);
+                            return mach_grid(cond.mach)
+                                .into_iter()
+                                .map(|m| bowshock_sim::barrowman::point(&vehicle, cg, m, m * air.speed_of_sound / air.kinematic_viscosity()))
+                                .collect();
+                        }
                         mach_grid(cond.mach).into_iter().flat_map(|m| vs_mach(&vehicle, cg, (m, m), 1, alpha, &Atmosphere::standard(), cond.altitude)).collect()
                     };
                     #[cfg(feature = "cfd")]
@@ -715,11 +725,14 @@ pub fn compute(request: &Request) -> Output {
                                 None => points,
                             }
                         }
-                        None if request.method == Method::Barrowman => linearise(points),
+                        None if request.method == Method::Barrowman => barrowman_alpha(points, &vehicle, cg, cond.mach_fixed),
                         None => points,
                     };
                     #[cfg(not(feature = "cfd"))]
-                    let points = if request.method == Method::Barrowman { linearise(points) } else { points };
+                    let points = match request.method {
+                        Method::Barrowman => barrowman_alpha(points, &vehicle, cg, cond.mach_fixed),
+                        _ => points,
+                    };
                     Data::Alpha(points)
                 }
                 Analysis::Flutter => Data::Flutter(flutter(job)),
@@ -1115,25 +1128,20 @@ mod tests {
     }
 
     #[test]
-    fn barrowman_ignores_the_angle_and_extended_follows_it() {
+    fn true_barrowman_is_its_own_method_at_zero_angle() {
         let cond = Conditions { alpha: 8f64.to_radians(), mach: (0.3, 0.3), ..Conditions::default() };
-        let barrowman = run(Analysis::Aerodynamics, Method::Barrowman, cond);
-        let zero = run(Analysis::Aerodynamics, Method::Extended, Conditions { alpha: 0.0, ..cond });
-        let extended = run(Analysis::Aerodynamics, Method::Extended, cond);
-        let first = |o: &Output| match &o.runs[0].data {
+        let at = |m: Method, c: Conditions| match &run(Analysis::Aerodynamics, m, c).runs[0].data {
             Data::Mach(p) => p[0].clone(),
             _ => panic!(),
         };
-        assert_eq!(first(&barrowman).margin_cal, first(&zero).margin_cal);
-        assert!(first(&extended).drag.total > first(&barrowman).drag.total, "induced drag at 8 degrees");
-    }
-
-    #[test]
-    fn barrowman_aoa_sweep_is_linear_in_normal_force() {
-        let out = run(Analysis::Stability, Method::Barrowman, Conditions::default());
-        let Data::Alpha(points) = &out.runs[0].data else { panic!() };
-        let k = points[1].cn / points[1].alpha;
-        assert!(points.iter().skip(1).all(|p| (p.cn / p.alpha - k).abs() < 1e-9) && points.iter().all(|p| p.margin_cal == points[0].margin_cal));
+        let (b, ext) = (at(Method::Barrowman, cond), at(Method::Extended, Conditions { alpha: 0.0, ..cond }));
+        assert_eq!(b, at(Method::Barrowman, Conditions { alpha: 0.0, ..cond }), "the angle is ignored");
+        assert_ne!(b.cn_alpha, ext.cn_alpha);
+        assert!(b.cn_alpha > 0.0 && b.drag.total > 0.0);
+        eprintln!(
+            "M0.3 example: Barrowman CNa {:.3} CP {:.4} CD {:.4}; Extended CNa {:.3} CP {:.4} CD {:.4}",
+            b.cn_alpha, b.cp, b.drag.total, ext.cn_alpha, ext.cp, ext.drag.total
+        );
     }
 
     #[test]

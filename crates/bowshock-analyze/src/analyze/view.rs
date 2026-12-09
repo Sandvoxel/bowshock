@@ -199,13 +199,18 @@ fn bubble<'a>(tip: &'a str) -> Element<'a, Message> {
 }
 
 /// The methods the analysis offers (the Monte Carlo flies on Extended, or on the CFD table).
-#[cfg(feature = "cfd")]
-fn methods_for(analysis: Analysis, cfd: bool) -> Vec<Method> {
-    match (analysis, cfd) {
-        (Analysis::Dispersion, _) => vec![Method::Extended, Method::CfdTable],
-        (_, true) => vec![Method::Barrowman, Method::Extended, Method::CfdTable],
-        (_, false) => vec![Method::Barrowman, Method::Extended],
+pub(crate) fn methods_for(analysis: Analysis, cfd: bool) -> Vec<Method> {
+    let mut methods = vec![Method::Barrowman, Method::Extended];
+    if analysis == Analysis::Dispersion {
+        methods = vec![Method::Extended];
     }
+    #[cfg(feature = "cfd")]
+    if cfd {
+        methods.push(Method::CfdTable);
+    }
+    #[cfg(not(feature = "cfd"))]
+    let _ = cfd;
+    methods
 }
 
 fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element<'a, Message> {
@@ -213,7 +218,7 @@ fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element
     #[cfg(feature = "cfd")]
     let methods = methods_for(state.analysis, ctx.cfd_enabled());
     #[cfg(not(feature = "cfd"))]
-    let methods = [Method::Barrowman, Method::Extended];
+    let methods = methods_for(state.analysis, false);
     // Barrowman is not a choice of the Monte Carlo: Extended is what it flies on without a table.
     let current = if state.analysis == Analysis::Dispersion && state.method == Method::Barrowman { Method::Extended } else { state.method };
     for (i, m) in methods.iter().copied().enumerate() {
@@ -711,4 +716,17 @@ fn section<'a>(index: usize, title: &str, ruled: bool, rows: Vec<Element<'a, Mes
     body.push(container(field::section_head(index, title)).padding([SPACE_2, 0.0]).boxed());
     body.extend(rows);
     container(column(body)).padding([SPACE_1, SPACE_3]).width(Fill).boxed()
+}
+
+#[cfg(test)]
+mod method_tests {
+    use super::*;
+
+    #[test]
+    fn the_curves_offer_barrowman_and_extended() {
+        for a in [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag] {
+            assert_eq!(&methods_for(a, false)[..], &[Method::Barrowman, Method::Extended]);
+        }
+        assert_eq!(methods_for(Analysis::Dispersion, false), vec![Method::Extended], "the Monte Carlo flies on Extended");
+    }
 }
