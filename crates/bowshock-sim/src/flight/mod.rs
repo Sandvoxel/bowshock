@@ -75,6 +75,7 @@ use crate::atmosphere::{AirState, Atmosphere};
 use crate::attitude::{normalize, rate, Quat, Vec3};
 use crate::staging::Timeline;
 use crate::vehicle::{ThrustCurve, Vehicle};
+use std::cell::Cell;
 
 /// Perturbations used by Monte Carlo (all 1.0 = nominal).
 #[derive(Clone, Copy, Debug)]
@@ -308,6 +309,9 @@ struct Ctx<'a> {
     omega: Option<[f64; 3]>,
     /// The cumulative impulse of each stage's motor ([`Burn`]), by stage.
     burns: Vec<Burn>,
+    /// The last crossflow strip sum asked for, as `(aero index, CG bits, sum)`: the CG only moves while a motor burns, and the stages of a
+    /// Runge-Kutta step share half of their evaluations.
+    cross: Cell<Option<(usize, u64, f64)>>,
 }
 
 impl<'a> Ctx<'a> {
@@ -331,6 +335,7 @@ impl<'a> Ctx<'a> {
             g_surface,
             omega,
             burns: Burn::of_stages(&input.vehicle),
+            cross: Cell::new(None),
         }
     }
 }

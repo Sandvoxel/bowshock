@@ -242,7 +242,7 @@ struct BodyCalc {
     /// Cross-section area (m^2) the base stands behind: the segment's own fore section for a boat-tail ending the rocket, else `back_face`.
     base_ahead: f64,
     is_last: bool,
-    /// `(station of strip centre, planform area of strip)` over the segment, for the crossflow damping.
+    /// `(station of strip centre, planform area of strip)` over the segment, for the crossflow damping (moved to [`Aero::strips`] by [`Aero::new`]).
     strips: Vec<(f64, f64)>,
     /// Normal force induced on a cylinder behind a nose (supersonic), see [`CarryOver`].
     carry: Option<CarryOver>,
@@ -261,6 +261,8 @@ struct CarryOver {
     /// Start and end of the segment behind the shoulder, in nose base diameters.
     s0: f64,
     s1: f64,
+    /// `exp(-s0)` and `exp(-s1)`: the ends of the segment in the subsonic increment's decay.
+    e: (f64, f64),
 }
 
 impl CarryOver {
@@ -279,7 +281,7 @@ impl CarryOver {
     /// long one; own fit of that figure). The two are blended by a smootherstep over Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     fn lift(&self, mach: f64) -> (f64, f64) {
         let w = self.closed_form_weight(mach);
-        let (e0, e1) = ((-self.s0).exp(), (-self.s1).exp());
+        let (e0, e1) = self.e;
         let (mut lift, mut moment) = (0.0, 0.0);
         if w < 1.0 {
             // the subsonic increment: loading `delta exp(-s)` per caliber behind the shoulder
@@ -363,6 +365,13 @@ struct FinCalc {
     unit_lift: f64,
     /// `r/(r + s)`: body radius over the semispan of the whole wing-body, the parameter of the body-fin interference.
     tau: f64,
+    /// `K_W(B)` and `K_B(W)` of slender-body theory at `tau` ([`fin_lift::wing_in_body`]), worked out once.
+    wb: (f64, f64),
+    /// The plateau of the subsonic carry-over centre ([`FinCalc::carry_plateau`]).
+    plateau: f64,
+    /// The coefficients of the quartic of the transonic band of the lift slope, with the `A_ref` they were made for, solved on first use
+    /// ([`FinCalc::cna1_linear`]).
+    quartic: std::sync::OnceLock<(u64, [f64; 4])>,
     /// Root chord (m) and the station of its leading edge (m from the tip), for the centre of pressure of the lifting-surface theory.
     root_chord: f64,
     root_le: f64,
@@ -414,6 +423,10 @@ pub struct Aero {
     exit_offset: f64,
     perfect_finish: bool,
     bodies: Vec<BodyCalc>,
+    /// Every body's `(station of strip centre, planform area of strip)` in order, for the crossflow damping ([`Aero::crossflow_sum`]).
+    strips: Vec<(f64, f64)>,
+    /// The body's `eta Cd_n` for the crossflow of a turning body, as far as it does not depend on the Mach number.
+    rotation: crossflow::RotationCd,
     fins: Vec<FinCalc>,
     tube_fins: Vec<TubeFinCalc>,
     prots: Vec<ProtCalc>,

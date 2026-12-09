@@ -41,9 +41,37 @@
 //! * The combination of figure 4 (`L/D`) and figure 6 (`M_n`) into `eta(L/D, M_n)` and its blend into the supersonic 1 between free-stream
 //!   Mach 1.0 and 1.4 are this module's ([`finite_cylinder_ratio`]).
 
+/// Tangent at node `k` of the monotone C1 piecewise-cubic (Fritsch & Butland 1984) interpolant of the table `(xs, ys)`: the weighted harmonic mean of
+/// the neighbouring secants (zero at a turning point and at both ends, so the table's end values continue flat with a continuous slope).
+fn tangent(xs: &[f64], ys: &[f64], k: usize) -> f64 {
+    let n = xs.len();
+    let secant = |k: usize| (ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]);
+    if k == 0 || k == n - 1 {
+        return 0.0;
+    }
+    let (d0, d1) = (secant(k - 1), secant(k));
+    if d0 * d1 <= 0.0 {
+        return 0.0;
+    }
+    let (h0, h1) = (xs[k] - xs[k - 1], xs[k + 1] - xs[k]);
+    let (w0, w1) = (2.0 * h1 + h0, h1 + 2.0 * h0);
+    (w0 + w1) / (w0 / d0 + w1 / d1)
+}
+
+/// The tangents of every node of the table `(xs, ys)`, for [`interpolate_with`].
+fn tangents(xs: &[f64], ys: &[f64]) -> Vec<f64> {
+    (0..xs.len()).map(|k| tangent(xs, ys, k)).collect()
+}
+
 /// Monotone C1 piecewise-cubic (Fritsch & Butland 1984) interpolation of the table `(xs, ys)` at `x`, held at the end values
 /// outside the table; no allocation, so the flight model can call it every step.
+#[cfg(test)]
 fn interpolate(xs: &[f64], ys: &[f64], x: f64) -> f64 {
+    interpolate_with(xs, ys, |k| tangent(xs, ys, k), x)
+}
+
+/// [`interpolate`] with the tangent of node `k` given by `tan(k)` (precomputed, see [`tangents`]).
+fn interpolate_with(xs: &[f64], ys: &[f64], tan: impl Fn(usize) -> f64, x: f64) -> f64 {
     let n = xs.len();
     if x <= xs[0] {
         return ys[0];
@@ -52,25 +80,18 @@ fn interpolate(xs: &[f64], ys: &[f64], x: f64) -> f64 {
         return ys[n - 1];
     }
     let i = xs.partition_point(|&v| v <= x) - 1;
-    let secant = |k: usize| (ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]);
-    // Tangent at node `k`: the weighted harmonic mean of the neighbouring secants (zero at a turning point and at both ends, so the
-    // table's end values continue flat with a continuous slope).
-    let tangent = |k: usize| {
-        if k == 0 || k == n - 1 {
-            return 0.0;
-        }
-        let (d0, d1) = (secant(k - 1), secant(k));
-        if d0 * d1 <= 0.0 {
-            return 0.0;
-        }
-        let (h0, h1) = (xs[k] - xs[k - 1], xs[k + 1] - xs[k]);
-        let (w0, w1) = (2.0 * h1 + h0, h1 + 2.0 * h0);
-        (w0 + w1) / (w0 / d0 + w1 / d1)
-    };
     let h = xs[i + 1] - xs[i];
     let t = (x - xs[i]) / h;
     let (t2, t3) = (t * t, t * t * t);
-    (2.0 * t3 - 3.0 * t2 + 1.0) * ys[i] + (t3 - 2.0 * t2 + t) * h * tangent(i) + (-2.0 * t3 + 3.0 * t2) * ys[i + 1] + (t3 - t2) * h * tangent(i + 1)
+    (2.0 * t3 - 3.0 * t2 + 1.0) * ys[i] + (t3 - 2.0 * t2 + t) * h * tan(i) + (-2.0 * t3 + 3.0 * t2) * ys[i + 1] + (t3 - t2) * h * tan(i + 1)
+}
+
+/// `interpolate(&$xs, &$ys, $x)` with the table's tangents worked out once.
+macro_rules! lookup {
+    ($xs:expr, $ys:expr, $x:expr) => {{
+        static TANGENTS: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| tangents(&$xs, &$ys));
+        interpolate_with(&$xs, &$ys, |k| TANGENTS[k], $x)
+    }};
 }
 
 /// Crossflow Mach number of the table [`CD_N_MACH`] (NASA TR R-474, figure 1; the abscissa is `M_n`, 0 to 4.8 plus the inset to 8).
@@ -139,12 +160,12 @@ const CD_N_PLATEAU: f64 = 1.222;
 /// by the ratio of figure 2's `Cd_n(Re_n)` to its subcritical plateau. At `re_n` below the critical range, or above `M_n` 0.5, the result is the
 /// curve of figure 1.
 pub(crate) fn crossflow_drag(mach_n: f64, re_n: f64) -> f64 {
-    let base = interpolate(&MACH_N, &CD_N_MACH, mach_n.max(0.0));
-    let kept = interpolate(&MACH_RECOVERY, &CRISIS_KEPT, mach_n.max(0.0));
+    let base = lookup!(MACH_N, CD_N_MACH, mach_n.max(0.0));
+    let kept = lookup!(MACH_RECOVERY, CRISIS_KEPT, mach_n.max(0.0));
     if kept <= 0.0 {
         return base;
     }
-    let at_re = interpolate(&LOG_RE_N, &CD_N_RE, re_n.max(1.0).log10());
+    let at_re = lookup!(LOG_RE_N, CD_N_RE, re_n.max(1.0).log10());
     base * (1.0 + kept * (at_re / CD_N_PLATEAU - 1.0))
 }
 
@@ -181,8 +202,8 @@ const ETA_MACH_ZERO: f64 = 0.700;
 /// `M_n` is `(1 - eta_6(M_n)) / (1 - eta_6(0))`, applied to the reduction `1 - eta_4(L/D)` of the body in question (this module's own scaling,
 /// exact for the bodies of figure 6; the report gives `eta` for other fineness only at low Mach number).
 fn finite_cylinder_ratio_in_crossflow(fineness: f64, mach_n: f64) -> f64 {
-    let eta_low = interpolate(&ETA_LD, &ETA_FINENESS, fineness);
-    let left = (1.0 - interpolate(&ETA_MN, &ETA_MACH, mach_n.max(0.0))) / (1.0 - ETA_MACH_ZERO);
+    let eta_low = lookup!(ETA_LD, ETA_FINENESS, fineness);
+    let left = (1.0 - lookup!(ETA_MN, ETA_MACH, mach_n.max(0.0))) / (1.0 - ETA_MACH_ZERO);
     1.0 - (1.0 - eta_low) * left.max(0.0)
 }
 
@@ -215,8 +236,32 @@ const ROTATION_RE_N: f64 = 1e5;
 /// and, at body diameters of the rockets here, `Re_n` well below the critical 1.8e5, so `Cd_n` is the subcritical 1.2 of figures 1 and 2 and `eta` that of
 /// [`finite_cylinder_ratio`] at crossflow Mach number 0. (A faster turn or a very large body would enter the drag crisis, where the report's data show a
 /// decrease of `Cd_n` to 0.3; the model does not follow it, which keeps the damping an upper estimate.)
+#[cfg(test)]
 pub(crate) fn rotation_crossflow_cd(fineness: f64, mach: f64) -> f64 {
-    finite_cylinder_ratio(fineness, 0.0, mach) * crossflow_drag(0.0, ROTATION_RE_N)
+    RotationCd::new(fineness).at(mach)
+}
+
+/// [`rotation_crossflow_cd`] of one body: everything in it but the Mach blend to the supersonic `eta` of 1 is a constant of the body's fineness, so it is
+/// worked out once.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RotationCd {
+    /// `eta` of the finite body at crossflow Mach number 0 ([`finite_cylinder_ratio_in_crossflow`]).
+    eta: f64,
+    /// `Cd_n` of the infinite cylinder at the crossflow of a turning body.
+    cd_n: f64,
+}
+
+impl RotationCd {
+    pub(crate) fn new(fineness: f64) -> Self {
+        Self { eta: finite_cylinder_ratio_in_crossflow(fineness, 0.0), cd_n: crossflow_drag(0.0, ROTATION_RE_N) }
+    }
+
+    /// `eta Cd_n` at free-stream Mach number `mach`: [`finite_cylinder_ratio`] at crossflow Mach number 0 times `Cd_n`.
+    pub(crate) fn at(&self, mach: f64) -> f64 {
+        let t = ((mach - ETA_SUPERSONIC_FROM) / (ETA_SUPERSONIC_TO - ETA_SUPERSONIC_FROM)).clamp(0.0, 1.0);
+        let supersonic = t * t * (3.0 - 2.0 * t);
+        (1.0 - (1.0 - self.eta) * (1.0 - supersonic)) * self.cd_n
+    }
 }
 
 /// `eta Cd_n` of the body lift of a body of fineness `fineness` at free-stream Mach number `mach`, Reynolds number based on the body diameter

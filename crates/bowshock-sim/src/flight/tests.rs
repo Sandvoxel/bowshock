@@ -92,6 +92,7 @@ fn with_ctx<R>(v: Vehicle, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
         g_surface: G0,
         omega: None,
         burns: Burn::of_stages(&input.vehicle),
+        cross: std::cell::Cell::new(None),
     };
     f(&ctx)
 }

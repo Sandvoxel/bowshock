@@ -1,7 +1,7 @@
 use super::descent::Body;
 use super::input::wind_in;
 use super::{Chute, Ctx, Diag, Flow, Mode, Props, State};
-use crate::aero::{axial_drag_multiplier, DragBreakdown};
+use crate::aero::{axial_drag_multiplier, DragBreakdown, RollAero};
 use crate::attitude::{dot, from_axis, rotate, rotate_inv};
 use crate::roll::pitch_frequency;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -270,9 +270,18 @@ impl Ctx<'_> {
         let arm = p.cg - nf.cp;
         let wl = st.w[1].hypot(st.w[2]);
         let linear = 0.5 * rho * s * self.a_ref * nf.damping_sum(p.cg) + p.jet;
-        let crossflow = 0.5 * rho * aero.crossflow_damping(p.cg, f.mach);
+        let cross_sum = match self.cross.get() {
+            Some((k, bits, sum)) if k == nsep.min(self.aeros.len() - 1) && bits == p.cg.to_bits() => sum,
+            _ => {
+                let sum = aero.crossflow_sum(p.cg);
+                self.cross.set(Some((nsep.min(self.aeros.len() - 1), p.cg.to_bits(), sum)));
+                sum
+            }
+        };
+        let crossflow = 0.5 * rho * aero.crossflow_damping_of(cross_sum, f.mach);
         let damp = linear + crossflow * wl;
-        let roll = aero.roll(f.mach);
+        // Nothing rolls a body whose fins are not canted while it is not rolling: no forcing, no rate to damp (and no Mach-box roll table to build).
+        let roll = if st.w[0] == 0.0 && !aero.can_roll() { RollAero::default() } else { aero.roll(f.mach) };
         // Roll moment about the nose direction (right-handed, so clockwise seen from behind, the way a fin's angle increases).
         let roll_moment = if s > 1e-9 { q * (roll.forcing + roll.damping * st.w[0] / s) } else { 0.0 };
         let (mx, my, mz) = (roll_moment, -arm * fz - damp * st.w[1], arm * fy - damp * st.w[2]);

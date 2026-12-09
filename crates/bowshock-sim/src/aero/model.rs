@@ -1,8 +1,8 @@
 use super::base::body_base_drag;
-use super::crossflow::{body_lift_cd, rotation_crossflow_cd};
+use super::crossflow::{body_lift_cd, RotationCd};
 use super::drag::{boat_tail_cd, body_calc, button_drag, fin_calc};
 use super::jet::power_on_base_drag;
-use super::tables::{blunt_nose_cd, cap_cd, fleeman_base_cd, roughness_correction, skin_cf, stagnation_cd};
+use super::tables::{blunt_nose_cd, cap_cd, fleeman_base_cd, roughness_correction, stagnation_cd, SkinMach};
 use super::{
     axial_drag_multiplier, fin_fin_factor, lug_drag, Aero, CarryOver, Comp, ComponentAero, DragBreakdown, Exhaust, FinCalc, NormalForce, Pressure, ProtCalc,
     RollAero, Stability, LUG_ROUGHNESS,
@@ -103,14 +103,16 @@ impl Aero {
                 if !(matches!(t.kind, BodyKind::Tube) && (t.fore_radius - r).abs() < 1e-9 && (t.aft_radius - r).abs() < 1e-9) {
                     break;
                 }
+                let (s0, s1) = ((t.station - end) / (2.0 * r), (t.station + t.length - end) / (2.0 * r));
                 bodies[j].carry = Some(CarryOver {
                     table: table.clone(),
                     fineness: s.sharp_length() / (2.0 * r),
                     area_ratio: PI * r * r / a_ref,
                     diameter: 2.0 * r,
                     vertex: s.station - (s.sharp_length() - s.length),
-                    s0: (t.station - end) / (2.0 * r),
-                    s1: (t.station + t.length - end) / (2.0 * r),
+                    s0,
+                    s1,
+                    e: ((-s0).exp(), (-s1).exp()),
                 });
                 j += 1;
             }
@@ -187,6 +189,7 @@ impl Aero {
             .chain(tube_fins.iter().map(|t| limit(t.roughness(), length)))
             .collect();
         let (displacement, displacement_slope) = displacement_lift(v, max_r);
+        let strips = bodies.iter_mut().flat_map(|b| std::mem::take(&mut b.strips)).collect();
         Self {
             displacement,
             displacement_slope,
@@ -199,6 +202,8 @@ impl Aero {
             exit_offset,
             perfect_finish: false,
             bodies,
+            strips,
+            rotation: RotationCd::new(body_length / (2.0 * max_r).max(1e-9)),
             fins,
             tube_fins,
             prots,
@@ -312,7 +317,13 @@ impl Aero {
         }
         for (i, fin) in self.fins.iter().enumerate() {
             let (k, shift) = lift.map_or((1.0, 0.0), |k| (k.fin_cna, k.fin_cp * fin.mac));
-            f(Comp::Fin(i), &|| fin.name.clone(), fin.cna(mach, alpha, self.a_ref) * self.wake_factor(i, mach, alpha) * k, fin.set_cp(mach) + shift);
+            let carry = fin.carry_at(mach);
+            f(
+                Comp::Fin(i),
+                &|| fin.name.clone(),
+                fin.cna_at(mach, alpha, self.a_ref, carry) * self.wake_factor(i, mach, alpha) * k,
+                fin.set_cp_at(mach, carry) + shift,
+            );
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
@@ -391,17 +402,32 @@ impl Aero {
     /// Body crossflow damping factor about a centre of gravity at station `cg`: `eta Cd_n sum A_strip |x - cg|^3` (m^5) over strips of
     /// the body planform. A body turning at rate `w` about its CG meets a crossflow `w (x - cg)` at each station and the crossflow drag of
     /// Jorgensen's viscous crossflow method (NASA TR R-474, the same `eta Cd_n` as the body lift of [`Aero::stability`], at the low crossflow Mach
-    /// and Reynolds numbers of a turning body: [`rotation_crossflow_cd`]) gives the restoring moment `-1/2 rho K w |w|` (Zipfel 2014, *Modeling
+    /// and Reynolds numbers of a turning body: [`RotationCd`]) gives the restoring moment `-1/2 rho K w |w|` (Zipfel 2014, *Modeling
     /// and Simulation of Aerospace Vehicle Dynamics*, the strip-theory damping of slender bodies). `mach` is the free-stream Mach number (the finite-length
     /// factor `eta` is 1 in a supersonic stream, see the `crossflow` module).
     pub fn crossflow_damping(&self, cg: f64, mach: f64) -> f64 {
-        rotation_crossflow_cd(self.fineness(), mach)
-            * self.bodies.iter().flat_map(|b| b.strips.iter()).map(|&(x, area)| area * (x - cg).abs().powi(3)).sum::<f64>()
+        self.crossflow_damping_of(self.crossflow_sum(cg), mach)
+    }
+
+    /// The strip sum `sum A_strip |x - cg|^3` (m^5) of [`Aero::crossflow_damping`]: it depends on the centre of gravity alone, so a flight that is not
+    /// burning (its CG fixed) works it out once.
+    pub fn crossflow_sum(&self, cg: f64) -> f64 {
+        self.strips.iter().map(|&(x, area)| area * (x - cg).abs().powi(3)).sum::<f64>()
+    }
+
+    /// [`Aero::crossflow_damping`] from the strip sum `sum` of [`Aero::crossflow_sum`].
+    pub fn crossflow_damping_of(&self, sum: f64, mach: f64) -> f64 {
+        self.rotation.at(mach) * sum
     }
 
     /// Fineness ratio (body length over largest diameter) the finite-length correction of the crossflow drag is read at.
     fn fineness(&self) -> f64 {
         self.body_length / self.max_diameter.max(1e-9)
+    }
+
+    /// Whether any fin of the core body is canted: only then is there a roll moment to start a roll from rest.
+    pub fn can_roll(&self) -> bool {
+        self.fins.iter().any(|f| f.on_core && f.cant != 0.0)
     }
 
     /// Fin roll forcing and damping at `mach` (see [`RollAero`]): the fins of the core body only.
@@ -545,7 +571,8 @@ impl Aero {
         // Skin friction: a flat-plate Cf at the Reynolds number `re` of the component's reference length (the whole rocket for the bodies
         // and tube fins, each fin set's own mean aerodynamic chord), floored per finish by the roughness-limited value 0.032 (eps/L)^0.2
         // on that same length (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
-        let cf = skin_cf(re_len, m, self.perfect_finish);
+        let skin = SkinMach::new(m, self.perfect_finish);
+        let cf = skin.cf(re_len);
         let rough_corr = roughness_correction(m);
         let comp_cf = |k: usize, re: f64, cf: f64| {
             let limited = self.rough_limits[k] * rough_corr;
@@ -594,7 +621,7 @@ impl Aero {
         let nb = self.bodies.len();
         for (i, fin) in self.fins.iter().enumerate() {
             let re_c = (re_per_m * fin.mac).max(1.0);
-            let cf_fin = comp_cf(nb + i, re_c, skin_cf(re_c, m, self.perfect_finish));
+            let cf_fin = comp_cf(nb + i, re_c, skin.cf(re_c));
             emit(Comp::Fin(i), DragBreakdown { fins: fin.drag(m, cf_fin, ar), ..DragBreakdown::default() });
         }
         // Tube fins: friction on the outer surface and the through-flow pressure drag, no base drag (`crate::tube_fins`).

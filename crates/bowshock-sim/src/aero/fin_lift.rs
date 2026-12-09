@@ -23,7 +23,7 @@
 //!   `CN = CN_alpha alpha (1 + (K3/K1) alpha^2)`, blended in over Mach 1.2 to 1.7 (the series is valid from about Mach 1.5),
 //!   and the fin stalls at 20 degrees.
 
-use super::interference::{afterbody_weight, carry_centre_subsonic, carry_centre_supersonic, carry_over_ordinate};
+use super::interference::{afterbody_weight, carry_centre_subsonic, carry_centre_supersonic, carry_over_ordinate, carry_plateau};
 use super::FinCalc;
 use crate::tube_fins::fin_cp_fraction;
 use std::f64::consts::{FRAC_PI_4, PI};
@@ -103,12 +103,25 @@ impl FinCalc {
     /// supersonic interference is counted here): Diederich with `K_fb` up to Mach 0.9, the finite-span linear theory with
     /// `(1 + tau)^2` from Mach 1.05, and between them a quartic through value and slope at both ends (zero curvature at 0.9).
     /// The Busemann third-order term makes it grow with the angle of attack, which is limited to the stall angle.
+    #[cfg(test)]
     pub(super) fn cna1(&self, mach: f64, alpha: f64, a_ref: f64) -> f64 {
+        self.cna1_at(mach, alpha, a_ref, self.carry_at(mach))
+    }
+
+    /// The supersonic carry-over `(K_B(W), station)` that [`FinCalc::cna1_at`], [`FinCalc::set_cp_at`] and the rest use at `mach`, `None` up to Mach 0.9
+    /// where they use the subsonic one. Above Mach 0.9 it is the value of Mach `mach` held at its Mach 1.05 value below that: worked out once per evaluation
+    /// and handed to each of them, instead of five times.
+    pub(super) fn carry_at(&self, mach: f64) -> Option<(f64, f64)> {
+        (mach > M_SUB).then(|| self.carry_over_supersonic(mach.max(M_SUP)))
+    }
+
+    /// [`FinCalc::cna1`] with the carry-over `carry` of [`FinCalc::carry_at`] already worked out.
+    pub(super) fn cna1_at(&self, mach: f64, alpha: f64, a_ref: f64, carry: Option<(f64, f64)>) -> f64 {
         if self.area < 1e-12 || self.span < 1e-9 || self.cos_mid < 1e-9 {
             return 0.0;
         }
         let alpha = alpha.abs().min(PI - alpha.abs()).min(FIN_STALL);
-        let lin = self.cna1_linear(mach, a_ref);
+        let lin = self.cna1_linear(mach, a_ref, carry);
         let nonlinear = {
             let (k1, k3) = supersonic_k(mach);
             1.0 + smooth(M_NONLINEAR.0, M_NONLINEAR.1, mach) * (k3 / k1) * alpha * alpha
@@ -118,7 +131,7 @@ impl FinCalc {
 
     /// The supersonic body-fin interference factor `K_W(B) + K_B(W)` of one fin and its Mach derivative ([`FinCalc::carry_over_supersonic`]).
     pub(super) fn k_supersonic(&self, mach: f64) -> (f64, f64) {
-        let total = |m: f64| wing_in_body(self.tau).0 + self.carry_over_supersonic(m).0;
+        let total = |m: f64| self.wb.0 + self.carry_over_supersonic(m).0;
         let h = 1e-4;
         (total(mach), (total(mach + h) - total(mach - h)) / (2.0 * h))
     }
@@ -127,7 +140,7 @@ impl FinCalc {
     /// constant radius: NACA Rep. 1307 treats "uniform-diameter sections", and over a boattail or flare the lift carried onto the body is not
     /// predicted by the method (the fin keeps `K_W(B)` alone).
     fn k_slender(&self) -> f64 {
-        wing_in_body(self.tau).1 * self.cylinder
+        self.wb.1 * self.cylinder
     }
 
     /// The carry-over `K_B(W)` at supersonic speeds and the station (m) it acts at: NACA Rep. 1307's planar model. With `A` the aspect ratio of
@@ -169,6 +182,11 @@ impl FinCalc {
         ((1.0 - w) * k_slender + w * k_planar, self.root_le + cr * centre)
     }
 
+    /// The plateau of the subsonic carry-over centre of this fin ([`carry_plateau`]).
+    pub(super) fn carry_plateau(&self) -> f64 {
+        carry_plateau(self.taper(), self.tau)
+    }
+
     /// Taper ratio `c_t/c_r` of the planform, from its area.
     fn taper(&self) -> f64 {
         ((2.0 * self.area / self.span - self.root_chord).max(0.0) / self.root_chord.max(1e-12)).min(1.0)
@@ -193,68 +211,101 @@ impl FinCalc {
 
     /// `K_B(W)` at `mach`: the subsonic value up to Mach 0.9, the supersonic value ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep
     /// between (the supersonic value of Mach 1.05 is held below it).
+    #[cfg(test)]
     pub(super) fn k_carry(&self, mach: f64) -> f64 {
+        self.k_carry_at(mach, self.carry_at(mach))
+    }
+
+    fn k_carry_at(&self, mach: f64, carry: Option<(f64, f64)>) -> f64 {
         let sub = self.k_carry_subsonic();
-        if mach <= M_SUB {
-            return sub;
+        match carry {
+            None => sub,
+            Some(c) => sub + smooth(M_SUB, M_SUP, mach) * (c.0 - sub),
         }
-        sub + smooth(M_SUB, M_SUP, mach) * (self.carry_over_supersonic(mach.max(M_SUP)).0 - sub)
     }
 
     /// Fraction of the fin set's normal force carried by the fins themselves, `K_W(B)` over `K_W(B) + K_B(W)`; the rest is the lift the fins induce on
     /// the body, acting at [`FinCalc::carry_station`].
+    #[cfg(test)]
     pub(super) fn fin_share(&self, mach: f64) -> f64 {
-        let _ = mach;
-        let k_wb = wing_in_body(self.tau).0;
-        k_wb / (k_wb + self.k_carry(mach))
+        self.fin_share_at(mach, self.carry_at(mach))
+    }
+
+    fn fin_share_at(&self, mach: f64, carry: Option<(f64, f64)>) -> f64 {
+        let k_wb = self.wb.0;
+        k_wb / (k_wb + self.k_carry_at(mach, carry))
     }
 
     /// Station (m) of the lift the fins induce on the body: the centre of Rep. 1307 Chart 16 (lifting-line image vortices) below Mach 0.9, that of
     /// Chart 14 ([`FinCalc::carry_over_supersonic`]) from Mach 1.05, a smootherstep between.
+    #[cfg(test)]
     pub(super) fn carry_station(&self, mach: f64) -> f64 {
-        let beta = (1.0 - mach.min(M_SUB).powi(2)).sqrt();
-        let sub = self.root_le + self.root_chord * carry_centre_subsonic(self.ar * beta, self.taper(), self.tau);
-        if mach <= M_SUB {
-            return sub;
-        }
-        sub + smooth(M_SUB, M_SUP, mach) * (self.carry_over_supersonic(mach.max(M_SUP)).1 - sub)
+        self.carry_station_at(mach, self.carry_at(mach))
     }
 
-    /// [`FinCalc::cna1`] at zero angle of attack.
-    fn cna1_linear(&self, mach: f64, a_ref: f64) -> f64 {
+    fn carry_station_at(&self, mach: f64, carry: Option<(f64, f64)>) -> f64 {
+        let beta = (1.0 - mach.min(M_SUB).powi(2)).sqrt();
+        let sub = self.root_le + self.root_chord * carry_centre_subsonic(self.ar * beta, self.plateau);
+        match carry {
+            None => sub,
+            Some(c) => sub + smooth(M_SUB, M_SUP, mach) * (c.1 - sub),
+        }
+    }
+
+    /// [`FinCalc::cna1`] at zero angle of attack; `carry` is [`FinCalc::carry_at`] of `mach`.
+    fn cna1_linear(&self, mach: f64, a_ref: f64, carry: Option<(f64, f64)>) -> f64 {
         let p = self.span * self.span / self.area;
         let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
-        let k_sub = wing_in_body(self.tau).0 + self.k_slender();
         let denom = |m: f64| (1.0 + p * p * (1.0 - m * m + t2)).sqrt();
-        let sub = |m: f64| k_sub * 2.0 * PI * self.span * self.span / (1.0 + denom(m)) / a_ref;
+        let sub = |m: f64| (self.wb.0 + self.k_slender()) * 2.0 * PI * self.span * self.span / (1.0 + denom(m)) / a_ref;
         if mach <= M_SUB {
             return sub(mach);
         }
         let table = self.wing.table();
-        let sup = |m: f64| table.cl_alpha(m).0 * self.area * self.k_supersonic(m).0 / a_ref;
         if mach >= M_SUP {
-            return sup(mach);
+            // `carry` is the one of `mach` itself here
+            let k = self.wb.0 + carry.unwrap_or_else(|| self.carry_over_supersonic(mach)).0;
+            return table.cl_alpha(mach).0 * self.area * k / a_ref;
         }
+        // Quartic p(t), t = M - 0.9: p(0) = sub_v, p'(0) = sub_d, p''(0) = 0, p(h) = sup_v, p'(h) = sup_d. Its coefficients are constants of the fin.
+        let q = self.quartic.get_or_init(|| (a_ref.to_bits(), self.quartic_of(a_ref)));
+        let [sub_v, sub_d, a3, a4] = if q.0 == a_ref.to_bits() { q.1 } else { self.quartic_of(a_ref) };
+        let t = mach - M_SUB;
+        sub_v + sub_d * t + a3 * t.powi(3) + a4 * t.powi(4)
+    }
+
+    /// `[p(0), p'(0), a3, a4]` of the quartic of the transonic band of [`FinCalc::cna1_linear`].
+    fn quartic_of(&self, a_ref: f64) -> [f64; 4] {
+        let p = self.span * self.span / self.area;
+        let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
+        let k_sub = self.wb.0 + self.k_slender();
+        let denom = |m: f64| (1.0 + p * p * (1.0 - m * m + t2)).sqrt();
+        let sub = |m: f64| k_sub * 2.0 * PI * self.span * self.span / (1.0 + denom(m)) / a_ref;
+        let table = self.wing.table();
+        let sup = |m: f64| table.cl_alpha(m).0 * self.area * self.k_supersonic(m).0 / a_ref;
         let sq = denom(M_SUB);
         let sub_v = sub(M_SUB);
         let sub_d = k_sub * 2.0 * M_SUB * PI * self.span * self.span * p * p / (a_ref * sq * (1.0 + sq).powi(2));
         let sup_v = sup(M_SUP);
         let (k_v, k_d) = self.k_supersonic(M_SUP);
         let sup_d = (table.cl_alpha(M_SUP).1 * k_v + table.cl_alpha(M_SUP).0 * k_d) * self.area / a_ref;
-        // Quartic p(t), t = M - 0.9: p(0) = sub_v, p'(0) = sub_d, p''(0) = 0, p(h) = sup_v, p'(h) = sup_d.
         let h = M_SUP - M_SUB;
-        let t = mach - M_SUB;
         let r1 = sup_v - sub_v - sub_d * h;
         let r2 = sup_d - sub_d;
         let a4 = (r2 - 3.0 * r1 / h) / h.powi(3);
         let a3 = (r1 - a4 * h.powi(4)) / h.powi(3);
-        sub_v + sub_d * t + a3 * t.powi(3) + a4 * t.powi(4)
+        [sub_v, sub_d, a3, a4]
     }
 
     /// Total CN slope of the fin set: one fin's slope times the set's lift multiplier (roll dependence and fin-fin
     /// interference).
     pub(super) fn cna(&self, mach: f64, alpha: f64, a_ref: f64) -> f64 {
-        self.cna1(mach, alpha, a_ref) * self.lift
+        self.cna_at(mach, alpha, a_ref, self.carry_at(mach))
+    }
+
+    /// [`FinCalc::cna`] with the carry-over `carry` of [`FinCalc::carry_at`] already worked out.
+    pub(super) fn cna_at(&self, mach: f64, alpha: f64, a_ref: f64, carry: Option<(f64, f64)>) -> f64 {
+        self.cna1_at(mach, alpha, a_ref, carry) * self.lift
     }
 
     /// Roll forcing per radian of cant `(m^3)` and roll damping `-L_p/(q p/V)` `(m^4)` of one fin: the moments about the rocket's axis of the
@@ -276,7 +327,7 @@ impl FinCalc {
         if self.area < 1e-12 || self.span < 1e-9 || self.cos_mid < 1e-9 {
             return (0.0, 0.0);
         }
-        let k_wb = wing_in_body(self.tau).0;
+        let k_wb = self.wb.0;
         let p = self.span * self.span / self.area;
         let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
         let sub = |m: f64| {
@@ -387,9 +438,15 @@ impl FinCalc {
 
     /// CP station of the whole fin set including the lift it induces on the body: the fins' [`FinCalc::cp`] and the carry-over at
     /// [`FinCalc::carry_station`], weighted by [`FinCalc::fin_share`].
+    #[cfg(test)]
     pub(super) fn set_cp(&self, mach: f64) -> f64 {
-        let share = self.fin_share(mach);
-        share * self.cp(mach) + (1.0 - share) * self.carry_station(mach)
+        self.set_cp_at(mach, self.carry_at(mach))
+    }
+
+    /// [`FinCalc::set_cp`] with the carry-over `carry` of [`FinCalc::carry_at`] already worked out.
+    pub(super) fn set_cp_at(&self, mach: f64, carry: Option<(f64, f64)>) -> f64 {
+        let share = self.fin_share_at(mach, carry);
+        share * self.cp(mach) + (1.0 - share) * self.carry_station_at(mach, carry)
     }
 }
 

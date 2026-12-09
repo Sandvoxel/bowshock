@@ -25,7 +25,7 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: 
             let speed = dot(r.vel, r.vel).sqrt();
             let horizontal = r.vel[0].hypot(r.vel[1]);
             let aero = &aeros[r.nsep.min(aeros.len() - 1)];
-            let cp = aero.stability(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0).cp;
+            let cp = aero.normal_force(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0).cp;
             let recovery = d.open / a_ref;
             Sample {
                 t: r.t,

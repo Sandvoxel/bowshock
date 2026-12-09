@@ -101,6 +101,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         g_surface,
         omega,
         burns: Burn::of_stages(v),
+        cross: std::cell::Cell::new(None),
     };
 
     // Altitude triggers that have fired (the time they fired, before their delay), and which staging events are on record.

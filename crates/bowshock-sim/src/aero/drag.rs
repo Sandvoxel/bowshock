@@ -232,7 +232,7 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         (c0, c1, c2) = (c0 + c, c1 + c * r, c2 + c * r * r);
     }
     let (roll_arm, roll_arm2) = if c0 > 0.0 { (c1 / c0, c2 / c0) } else { (f.body_radius + 0.5 * span, (f.body_radius + 0.5 * span).powi(2)) };
-    FinCalc {
+    let mut calc = FinCalc {
         name,
         n: f64::from(f.count),
         area,
@@ -244,6 +244,8 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         lift: roll_factor(&f.angles, f.count),
         unit_lift: 1.0,
         tau: f.body_radius / (span + f.body_radius),
+        wb: super::fin_lift::wing_in_body(f.body_radius / (span + f.body_radius)),
+        quartic: std::sync::OnceLock::new(),
         root_chord: f.root_chord,
         root_le: f.station,
         wing: LazyWing::new(Planform { cr: f.root_chord, ct: f.tip_chord, sweep: f.sweep, span, elliptical: matches!(f.planform, FinPlanform::Elliptical) }),
@@ -265,5 +267,8 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         thickness: f.thickness,
         roughness: f.roughness,
         cross: f.cross_section,
-    }
+        plateau: 0.0,
+    };
+    calc.plateau = calc.carry_plateau();
+    calc
 }
