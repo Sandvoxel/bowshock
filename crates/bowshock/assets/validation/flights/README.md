@@ -159,18 +159,18 @@ These are the owner's own flights; which design flew is not recorded, so no fixt
 
 Nine more single-stage flights whose design is public and whose apogee comes from a logged flight computer; sources, licences and every deviation are in each fixture's `source` and `notes`. Altitudes
 are feet above the pad. Peak Mach here **is measured** (the flight computer's own speed channel; the Mach number is computed from it with the ground temperature and a 6.5 K/km lapse), so `measured.max_velocity_ft_s` and
-`measured.max_mach` are filled for all nine (the scorecard compares them). Both airframes below are scored on a barometric apogee where the instrument is barometric (the harness converts the model's geometric apogee to what the
+`measured.max_mach` were filled for all nine (the six `hmc-e190-*` fixtures no longer have them: see the correction below) (the scorecard compares them). Both airframes below are scored on a barometric apogee where the instrument is barometric (the harness converts the model's geometric apogee to what the
 altimeter reads; the data string says so), on GPS where a good GPS log exists (`hmc-adventurer-*`).
 
 | id | motor (catalogue) | peak Mach (measured) | instrument | apogee (ft AGL) | confidence | split |
 |---|---|---|---|---|---|---|
-| `wildhorn-euroc22` | Cesaroni N1560 | 1.61 (AltiMAX speed channel; team states 1.6, its own sim 1.47) | barometric (AltiMAX) | 31,323 | medium | sealed |
-| `hmc-e190-j510w` | AeroTech J510W | 1.14 | barometric (Raven) | 13,092 | medium | sealed |
-| `hmc-e190-j825r` | AeroTech J825R | 1.08 | barometric (Raven) | 10,740 | medium | sealed |
-| `hmc-e190-j570w` | AeroTech J570W | 1.00 | barometric (Raven) | 10,418 | medium | sealed |
-| `hmc-e190-j354` | Cesaroni J354 | 0.90 | barometric (Raven) | 9,838 | medium | sealed |
-| `hmc-e190-j500g` | AeroTech J500G | 0.88 | barometric (Raven) | 8,810 | medium | sealed |
-| `hmc-e190-j150` | Cesaroni J150 | 0.79 | barometric (Raven) | 10,626 | medium | sealed |
+| `wildhorn-euroc22` | Cesaroni N1560 | 1.61 (AltiMAX speed channel; team states 1.6, its own sim 1.47) | barometric (AltiMAX) | 31,323 | medium | training |
+| `hmc-e190-j510w` | AeroTech J510W | - (accelerometer integral removed, see below) | barometric (Raven) | 13,821 | medium | training |
+| `hmc-e190-j825r` | AeroTech J825R | - (accelerometer integral removed, see below) | barometric (Raven) | 11,433 | medium | training |
+| `hmc-e190-j570w` | AeroTech J570W | - (accelerometer integral removed, see below) | barometric (Raven) | 11,057 | medium | training |
+| `hmc-e190-j354` | Cesaroni J354 | - (accelerometer integral removed, see below) | barometric (Raven) | 10,560 | medium | training |
+| `hmc-e190-j500g` | AeroTech J500G | - (accelerometer integral removed, see below) | barometric (Raven) | 9,279 | medium | training |
+| `hmc-e190-j150` | Cesaroni J150 | - (accelerometer integral removed, see below) | barometric (Raven) | 11,190 | medium | training |
 | `hmc-adventurer-j510w` | AeroTech J510W | 1.06 | GPS | 10,668 | medium | training |
 | `hmc-adventurer-j530` | Cesaroni J530 | 1.01 | GPS | 9,059 | medium | training |
 
@@ -187,7 +187,7 @@ All motors are in the bundled catalogue (no `motors/` file, no `BOWSHOCK_RASP_EN
 * `wildhorn-euroc22`: the 20.9 in nose is a power-law 0.5 shape, which the five nose shapes of the harness cannot express; `elliptical` is the one the app's own model-to-sim bridge picks for it (parabolic is as near within 0.01 % of the profile error), so its nose drag is approximate. The file's tiny steps are merged
   (a 0.0787 in cone, a 55.87 in tube). The `.CDX1` fin is 0.315 in thick with 0.98 in wedges and the `.ork` a 3 mm airfoil; the `.CDX1` is used. The launch conditions (a 1 m rod at 5 degrees, 10 mph wind) are the `.CDX1`'s assumptions; the mass (26.8 kg) is the file's and agrees with the logged boost
   acceleration to a few percent, the team's pre-event 24 kg does not. The file is "the one closest to the actual apogee" (the repository's note), so it may have been revised after the flight. The telemetry GPS apogee is 3.9 % higher than the AltiMAX.
-* `hmc-e190-*`: all six are one airframe (1.602 in, 67.3 in, Von Karman nose, three 0.062 in square fins). The launch weight is the table's measured 1081.5 g (no motor) plus the catalogue motor's total mass; whether a reloadable motor's case is inside the 1081.5 g is not stated (up to 5 % of the mass). Rail length and wind are the table's or assumed. The on-board GPS maxima (where
+* `hmc-e190-*` **(corrected 2026-12-08)**: the first version of these six fixtures stored the *last Raven baro sample before the Featherweight CSV changes its column order* (row 387, about 19 s after liftoff) as the apogee, 5.3-7.3 % below the real one. The CSV's later rows are (value, flag, time) instead of (time, value, flag) for the same columns; read in full, the baro altitude peaks at 13,821 / 9,279 / 10,560 / 11,433 / 11,057 / 11,190 ft AGL (J510W / J500G / J354 / J825R / J570W / J150) at 26.5 / 22.2 / 23.3 / 23.5 / 24.4 / 25.7 s after liftoff, and those are now the fixtures' `apogee_ft` and `time_to_apogee_s`. The peak speeds first stored (1306 ... 880 ft/s, Mach 0.79-1.14) were the Raven's accelerometer integral; it falls 33-40 % below the baro-derived coast velocity at 12-16 s and is removed. The Adventurer fixtures are GPS-based and their Raven baro maxima (10,490 / 8,959 ft) agree with the stored `other_instruments_ft`; they are not affected. All six are one airframe (1.602 in, 67.3 in, Von Karman nose, three 0.062 in square fins). The launch weight is the table's measured 1081.5 g (no motor) plus the catalogue motor's total mass; whether a reloadable motor's case is inside the 1081.5 g is not stated (up to 5 % of the mass). Rail length and wind are the table's or assumed. The on-board GPS maxima (where
   parseable) disagree with the Raven baro by -4 % to +21 % and fall 10-30 s after the baro apogee (offset time axes), so the baro is the reference and the GPS only a weak check; the table's 65 F for the J150 flight is 13 F above the 52 F of the flight seven minutes earlier.
 * `hmc-adventurer-*`: the file's freeform fin is flown as the trapezoid of the same root, tip chord, area and leading-edge angle; the 1.5 in ogive tail cone is a cone; the HMC page says both flights "weathercocked a fair amount", which a vertical-flight model cannot reproduce.
 
@@ -195,6 +195,7 @@ All motors are in the bundled catalogue (no `motors/` file, no `BOWSHOCK_RASP_EN
 
 Rule: a rocket is never split across the two sides. Airframes are taken in order of decreasing peak Mach (the logged one) and each goes whole to the side with fewer flights (the six first fixtures and `rabia` count as seven training flights), a tie going to training; `confidence: low` would have forced training (none is low).
 Wildhorn (1.61): sealed 0 against training 7, so sealed. The HMC E190 airframe (1.14, six flights): sealed 1 against 7, so sealed (7). The HMC Adventurer (1.06, two flights): 7 against 7, so training. The ids are in `crates/bowshock-sim/tests/data/validation/flights.toml` (`training`, `sealed`).
+**Update, 2026-12-08:** the sealed flights (Wildhorn and the six E190 flights) were flown once by `scorecard --sealed` at commit 53c9fa6 (`sealed-log.json`; the evaluation is at the end of `docs/aero-changelog.md`). The sealed set is spent: with the owner's approval the seven flights are **training** from this change on (`flights.toml`). The six sealed registry configurations are unchanged.
 The 11 RASAero-example fixtures and the 7 `ork/` flights of the earlier batches were already flown in normal runs: they stay holdout (they cannot be sealed any more). The sealed set therefore has a supersonic flight with a boattail (Wildhorn) and a transonic airframe with six motors; training gets the transonic boattail airframe.
 
 ### Rejected in this round, with the reason

@@ -26,7 +26,7 @@ number on the configurations the model was developed against, for comparison; th
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.623 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.5 %, bias +4.1 %; training 8 flights, mean |e| 6.1 %, bias +2.4 %.
+Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 8.5 %, bias +4.1 %; training 15 flights, mean |e| 7.1 %, bias +3.9 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -115,6 +115,7 @@ the datasets added together with this split (the registry folders listed below);
    sorted by the NTRS id of the report (DTIC accession after the numeric ids) and alternate **sealed, training, sealed, ...**, starting with sealed (an odd count gives sealed the extra unit).
 4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the second batch"): `sealed = [...]` in `flights.toml`.
 5. A sealed configuration is moved to training or holdout only after its one look, in a change that records it in its `source.md` ("Split history").
+6. *Flights spent.* The seven sealed flights (EPFL Wildhorn and the six HMC E190 flights) were evaluated once, at commit 53c9fa6 (`sealed-log.json`), and moved to `training` with the owner's approval (`flights.toml`; the fixtures README). The sealed set now holds the six registry configurations only.
 
 The assignment of the registry folders added with the sealed split:
 
@@ -500,11 +501,18 @@ Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` 
 | Gibb, LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3913 | barometric altimeter | 4133 | 4543 | +5.6 % | 0.55 | subsonic | 4310 | high |
 | HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10896 | 10896 | +2.1 % | 1.06 | transonic | - | medium |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | Cesaroni J530 | 9059 | GPS (Featherweight GPS tracker, altitude above the pad) | 10492 | 10492 | +15.8 % | 1.04 | transonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | training | Cesaroni J150 | 11190 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12951 | 13349 | +15.7 % | 1.05 | transonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | training | Cesaroni J354 | 10560 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 10802 | 11348 | +2.3 % | 1.21 | supersonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | training | AeroTech J500 | 9279 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 9827 | 10381 | +5.9 % | 1.20 | transonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | training | AeroTech J510 | 13821 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13995 | 15305 | +1.3 % | 1.53 | supersonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | training | AeroTech J570 | 11057 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13085 | 13153 | +18.3 % | 1.50 | supersonic | - | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | training | AeroTech J825 | 11433 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12031 | 12708 | +5.2 % | 1.51 | supersonic | - | medium |
 | Ion Drive (Steve Sawyer), LDRS 26, Jean Dry Lake | training | AeroTech K550 | 8027 | barometric altimeters: AltAcc2 8302 ft and Perfect Flight 7752 ft, averaged | 7121 | 7827 | -11.3 % | 0.79 | subsonic | 8642 | - |
 | Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10355 | 11125 | -2.2 % | 0.89 | transonic | 10376 | - |
 | Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10387 | 11415 | +17.8 % | 1.13 | transonic | 9288 | high |
 | Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3577 | barometric altimeter (MissileWorks) | 3924 | 4314 | +9.7 % | 0.54 | subsonic | 3989 | high |
 | Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 14118 | 14923 | +10.2 % | 1.26 | supersonic | 13852 | - |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 28596 | 28670 | -8.7 % | 1.46 | supersonic | - | medium |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 10867 | 11694 | +16.2 % | 0.91 | transonic | - | low |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 10280 | 10509 | +7.6 % | 0.94 | transonic | - | medium |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | AeroTech L1420R | 7182 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 7353 | 7240 | +2.4 % | 0.73 | subsonic | - | low |
@@ -531,10 +539,10 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | holdout | high | 2 | 12.0 | +12.0 | 13.2 |
 | holdout | **all** | 22 | 8.5 | +4.1 | 26.2 |
 | training | subsonic | 3 | 5.2 | -3.4 | 11.3 |
-| training | transonic | 3 | 6.7 | +5.3 | 15.8 |
-| training | supersonic | 1 | 10.2 | +10.2 | 10.2 |
+| training | transonic | 5 | 8.3 | +7.5 | 15.8 |
+| training | supersonic | 6 | 7.7 | +4.8 | 18.3 |
 | training | high | 1 | 3.0 | +3.0 | 3.0 |
-| training | **all** | 8 | 6.1 | +2.4 | 15.8 |
+| training | **all** | 15 | 7.1 | +3.9 | 18.3 |
 
 Other logged values:
 
@@ -544,6 +552,14 @@ Other logged values:
 | HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max Mach  | 1.06 | 1.06 | -0.2 % |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max velocity ft/s | 1136.00 | 1170.33 | +3.0 % |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max Mach  | 1.01 | 1.04 | +3.1 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | time to apogee s | 25.70 | 26.49 | +3.1 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.30 | 23.29 | -0.1 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | time to apogee s | 22.20 | 22.10 | -0.5 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | time to apogee s | 26.50 | 26.18 | -1.2 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | time to apogee s | 24.40 | 24.01 | -1.6 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.50 | 23.84 | +1.4 % |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1576.78 | -9.2 % |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max Mach  | 1.61 | 1.46 | -9.6 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1045.12 | +16.5 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.91 | +16.9 % |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1039.09 | -5.1 % |
@@ -575,32 +591,32 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
-| CD0 | M < 0.6 | 0.183 | loco | 84 / 89 (n 17) | - |
-| CD0 | 0.6-0.9 | 0.161 | loco | 65 / 96 (n 142) | - |
-| CD0 | 0.9-1.3 | 0.252 | loco | 71 / 83 (n 351) | - |
-| CD0 | 1.3-2.5 | 0.138 | loco | 69 / 94 (n 61) | - |
-| CD0 | 2.5-4 | 0.120 | prior | 64 / 100 (n 30) | - |
+| CD0 | M < 0.6 | 0.183 | loco | 84 / 89 (n 17) | 93 / 100 (n 33) |
+| CD0 | 0.6-0.9 | 0.161 | loco | 65 / 96 (n 142) | 86 / 92 (n 50) |
+| CD0 | 0.9-1.3 | 0.252 | loco | 71 / 83 (n 351) | 95 / 99 (n 126) |
+| CD0 | 1.3-2.5 | 0.138 | loco | 69 / 94 (n 61) | 79 / 99 (n 110) |
+| CD0 | 2.5-4 | 0.120 | prior | 64 / 100 (n 30) | 91 / 100 (n 56) |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
-| CNa | M < 0.6 | 0.080 | prior | 79 / 88 (n 14) | - |
-| CNa | 0.6-0.9 | 0.120 | loco | 84 / 90 (n 66) | - |
-| CNa | 0.9-1.3 | 0.080 | loco | 76 / 87 (n 63) | - |
-| CNa | 1.3-2.5 | 0.078 | loco | 74 / 96 (n 64) | - |
-| CNa | 2.5-4 | 0.045 | loco | 67 / 92 (n 34) | - |
+| CNa | M < 0.6 | 0.080 | prior | 79 / 88 (n 14) | 75 / 99 (n 36) |
+| CNa | 0.6-0.9 | 0.120 | loco | 84 / 90 (n 66) | 94 / 98 (n 28) |
+| CNa | 0.9-1.3 | 0.080 | loco | 76 / 87 (n 63) | 94 / 99 (n 36) |
+| CNa | 1.3-2.5 | 0.078 | loco | 74 / 96 (n 64) | 83 / 100 (n 62) |
+| CNa | 2.5-4 | 0.045 | loco | 67 / 92 (n 34) | 61 / 94 (n 91) |
 | CNa | > 4 | 0.150 | prior | 100 / 100 (n 12) | - |
-| Xcp (cal) | M < 0.6 | 0.593 | loco | 93 / 93 (n 18) | - |
-| Xcp (cal) | 0.6-0.9 | 0.556 | loco | 90 / 94 (n 70) | - |
-| Xcp (cal) | 0.9-1.3 | 0.791 | loco | 82 / 89 (n 67) | - |
-| Xcp (cal) | 1.3-2.5 | 0.373 | loco | 78 / 93 (n 73) | - |
-| Xcp (cal) | 2.5-4 | 0.388 | loco | 63 / 92 (n 31) | - |
+| Xcp (cal) | M < 0.6 | 0.593 | loco | 93 / 93 (n 18) | 68 / 91 (n 47) |
+| Xcp (cal) | 0.6-0.9 | 0.556 | loco | 90 / 94 (n 70) | 63 / 98 (n 28) |
+| Xcp (cal) | 0.9-1.3 | 0.791 | loco | 82 / 89 (n 67) | 90 / 91 (n 36) |
+| Xcp (cal) | 1.3-2.5 | 0.373 | loco | 78 / 93 (n 73) | 73 / 97 (n 62) |
+| Xcp (cal) | 2.5-4 | 0.388 | loco | 63 / 92 (n 31) | 66 / 94 (n 95) |
 | Xcp (cal) | > 4 | 0.600 | prior | 100 / 100 (n 10) | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee.
 
 | dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |
 |---|---|---|---|---|---|
-| thrust + mass | 24 | 0.38 | 0.58 | 0.62 / 0.62 (n 8) | 0.25 / 0.56 (n 16) |
-| + scalar drag 5 % | 24 | 0.46 | 0.58 | 0.62 / 0.62 (n 8) | 0.38 / 0.56 (n 16) |
-| + aero model form | 24 | 0.83 | 0.96 | 1.00 / 1.00 (n 8) | 0.75 / 0.94 (n 16) |
+| thrust + mass | 31 | 0.35 | 0.52 | 0.47 / 0.47 (n 15) | 0.25 / 0.56 (n 16) |
+| + scalar drag 5 % | 31 | 0.42 | 0.58 | 0.47 / 0.60 (n 15) | 0.38 / 0.56 (n 16) |
+| + aero model form | 31 | 0.87 | 0.97 | 1.00 / 1.00 (n 15) | 0.75 / 0.94 (n 16) |
 
 
 ## The registry

@@ -985,3 +985,43 @@ The sealed set (6 registry configurations, 7 flights; split fixed before any mod
 * **Flights over-predict**: 7 flights mean |e| 13.8 %, bias +11.3 %. Six are one airframe (Harvey Mudd E190, +7 to +26 %), with the predicted peak Mach 0.2-0.3 above the logged one, so the drag or mass of that airframe is too low in the model (the fixture's mass may exclude the reusable case, up to 5 %; the default 20 um finish). Wildhorn (EuRoC 2022) is -8.7 %.
 
 The sealed set is now spent. Its findings are open items: the transonic/supersonic CNa of planforms like the Tri-Service fins, the supersonic base/wave drag of wing-body shapes, and hobby-rocket flight drag (the E190 airframe and the development flights' +4 % bias both point at too little drag at the default finish).
+
+## The spent sealed flights: a truncated apogee in six fixtures, the E190 mass and the finish (2026-12-08)
+
+**Split.** The seven sealed flights (EPFL Wildhorn and the six HMC E190 flights) were scored once, at commit 53c9fa6 (`sealed-log.json`; the sealed evaluation above). With the owner's approval they are `training` from here on (`flights.toml`; the fixtures README and `validation_template.md` say so). The six sealed registry configurations stay sealed; nothing was fitted to the flights in this change.
+
+### Fixture bug: the E190 apogees were truncated (fixed)
+
+The Raven CSVs of the course page are written in blocks of three columns per channel whose order changes after row 387 (`time, value, flag` -> `value, flag, time`). The first reading of the baro column stopped there, 19 s after liftoff, and took its last sample (13,092 ft for the J510W) as the apogee while the rocket was still climbing at about 200 ft/s. Read in full (every channel; liftoff = accelerometer), the six apogees are 5.3-7.3 % higher and their times to apogee agree with the model's to 1-3 %; the on-board GPS maxima that disagreed by +4 to +21 % with the "baro" now disagree by about +5 %:
+
+| flight | measured apogee, first fixture -> corrected (ft AGL) | predicted (ft) | error before | error after | time to apogee, logged / model (s) |
+|---|---|---|---|---|---|
+| hmc-e190-j510w | 13092 -> 13821 | 13995 | +6.9 % | +1.3 % | 26.5 / 26.2 |
+| hmc-e190-j500g | 8810 -> 9279 | 9827 | +11.5 % | +5.9 % | 22.2 / 22.1 |
+| hmc-e190-j354 | 9838 -> 10560 | 10802 | +9.8 % | +2.3 % | 23.3 / 23.3 |
+| hmc-e190-j825r | 10740 -> 11433 | 12031 | +12.0 % | +5.2 % | 23.5 / 23.8 |
+| hmc-e190-j570w | 10418 -> 11057 | 13085 | +25.6 % | +18.3 % | 24.4 / 24.0 |
+| hmc-e190-j150 | 10626 -> 11190 | 12951 | +21.9 % | +15.7 % | 25.7 / 26.5 |
+| wildhorn-euroc22 | 31323 -> 31323 | 28596 | -8.7 % | -8.7 % | 41.6 / 40.8 |
+
+Flights, all fifteen training: mean |e| 9.7 % -> 7.1 %, bias +6.5 -> +3.9 % (the seven sealed ones: 13.8 % / +11.3 -> 8.2 % / +5.7). Holdout flights and every static headline are unchanged (CNa 2.545 / 3.989, Xcp 5.932 / 10.226, CD 7.230 / 6.953, CD_nose 1.084 / 0.489, Cmq 3.623, Clp 5.061). The Adventurer fixtures were checked: they are GPS-based and their Raven baro maxima (10,490 / 8,959 ft) equal the stored cross-checks, so they were never truncated.
+The peak speeds of the first fixtures (Mach 0.79-1.14, predicted "0.2-0.4 high") were the Raven's accelerometer integral. That integral falls 33-40 % below the baro-derived coast velocity at 12-16 s (J510W: 337 against 504 ft/s at 12 s, the model 537), so it is not a measurement of the peak; `max_velocity_ft_s` and `max_mach` are removed from the six fixtures (the Adventurer's, which the model matches to 3 %, are kept).
+
+### Mass: nothing wrong with the fixtures
+
+* **Source**: the HMC page lists "Mass (no motor) 1081.5 g, centre of mass 35 in from the tip" for the E178 38 mm prototype and does not say whether a reloadable motor's case is inside it. The course's OpenRocket file (`ClassGoDevil38WAvionics.ork`) overrides the stage mass to 1.0815 kg and the CG to 0.889 m (35.0 in) and adds the motor from OpenRocket's database; the catalogue masses here are the loaded motors including the case (J510W 1080 g, of which 662 g propellant; J500G 654/363; J354 778/458; J825R 875/500; J570W 886/548; J150 951/568). The fixture's treatment (airframe 1081.5 g + catalogue total mass) is the course's own; the fixtures' loaded CG 45.4 in is that 35 in with the motor's mass at its centre (55.8 in), as it should be. No sign of a double count.
+* **It is also not the lever**: the dry mass of the E190 +30 % lowers the apogee by only 3-5 % (J510W 15,305 -> 14,798 ft geometric, J570W -3.0 %, J150 -5.1 %), while the apogees are +1.3 ... +18.3 % off; Wildhorn with the team's pre-event 24 kg instead of the design file's 26.8 kg rises only +1.6 %.
+* **Boost check (Wildhorn)**: the AltiMAX acceleration at 0.3 s is 102.6 m/s^2 against the model's 106.8 (4 %: mass or thrust, the sign cannot be told apart); the log's integral of (T - D)/m over 0-12 s is 15 % larger than the model's because the real burn lasts to about 10.3 s (33.6 m/s^2 at 8 s against the model's 10.7), i.e. a thrust-curve tail difference of the catalogue N1560, not a mass. The design file's 26.8 kg and its CG stand.
+* **Boost check (E190)**: the accelerometer-implied impulses are 17-27 % below the catalogue's for all six motors, but the same accelerometer integrates 33-40 % low in the coast, so it under-reads and cannot size the mass.
+
+### Mass or drag? The coast logs
+
+The baro altitude alone (20 Hz, the second derivative over 3 s windows: no accelerometer) gives the drag per mass in the subsonic coast: `C_D A/m` of the logs over the model's at the same Mach number is 0.85-0.95 (J510W, Mach 0.3-0.5) and 0.94-1.03 (J570W); the model's coast speeds are 3-6 % above the baro-derived ones at 12 s for four flights, 11 % (J570W) and 15 % (J150). So the subsonic drag is not too low. What remains in the two December flights (+18 and +16 %) is not mass (see above), not coast drag, and has the apogee time right: it sits in the boost and the supersonic stretch (thrust actually delivered, a launch that is not vertical, or drag above Mach 1), none of which the logs separate. Wildhorn's supersonic coast, from its accelerometer, has about 14 % less drag per mass than the model at Mach 1.1 (a rough figure: the accelerometer integral drifts), the same sign as its -8.7 % apogee. No drag term can be named from this, so none is changed.
+
+### Finish: published measurements do not support a rougher default
+
+Searching for measured hobby finishes gives (stylus Ra in micrometres; equivalent sand-grain k_s at the 2-6 Ra of the published conversions, Adams et al. 2012, Flack and Schultz): factory automotive paint Ra 1.06-1.74, hand-sprayed refinish 1.15-2.05, gel coat 1.44, degreased glass-fibre laminate 0.56, sanded laminate 0.6-2.3, wind-tunnel model paint 0.7 (AFIT, Gebbie 2005); so k_s of about 1-12 for painted or sanded glass-fibre; bare FDM walls Ra 5-33 (k_s 11-197) and kraft/linerboard Ra 3.8-4.3 (a floor: 1 mm stylus). A 20 um default (Hoerner's mass-production aircraft paint) is already at the rough end of every painted and sanded row; a default taken from the measurements would be smoother (5-10 um), which raises these flights' predicted apogees (the E190 J570W 13,153 -> 14,634 ft geometric from 20 to 5 um, +11 %), the wrong way. The conversion spans a factor of three and no k_s of any hobby finish was found. **Default unchanged** (20 um); nothing in the flight fixtures contradicts it: only `dont-debate-this` and `wildhorn-euroc22` state a finish (both 20 um, the default), the HMC files say "polished" (the course's OpenRocket default, a choice, not a measurement) and the others none, so no fixture is flown at a different finish.
+
+### Files
+
+`flights.toml` (split), the six `hmc-e190-*.json` (apogee, time to apogee, speeds removed, notes), the fixtures README, `validation_template.md`; regenerated `docs/validation.md`, `baseline.json`, `level3.json` (all 31 flights: aero model-form interval covers 0.97 at 90 %, training 1.00, holdout 0.94) and `aero-calibration.json` (refit with `BOWSHOCK_NEW_CALIBRATION_VERSION=1`, `--calibrate-holdout` once with the same override: no factor accepted, the calibrated headlines equal the physics-only ones). No model code changed.

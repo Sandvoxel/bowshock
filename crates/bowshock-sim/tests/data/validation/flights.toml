@@ -9,7 +9,10 @@ training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabi
   # another flight of an airframe above (same rocket, other motor): a rocket is not split across the two sides
   "rabia",
   # HMC Madcow Adventurer (two flights, one airframe), added with the second batch of fixtures: split decided by the rule in the fixtures README before any flight was run
-  "hmc-adventurer-j510w", "hmc-adventurer-j530"]
-# the second batch of fixtures (README of crates/bowshock/assets/validation/flights, "Split of the second batch"): EPFL Wildhorn and the six HMC E190 flights (one airframe)
-sealed = ["wildhorn-euroc22",
+  "hmc-adventurer-j510w", "hmc-adventurer-j530",
+  # EPFL Wildhorn (EuRoC 2022) and the six HMC E190 flights (one airframe): sealed until 53c9fa6, spent there (see below)
+  "wildhorn-euroc22",
   "hmc-e190-j500g", "hmc-e190-j510w", "hmc-e190-j354", "hmc-e190-j825r", "hmc-e190-j570w", "hmc-e190-j150"]
+# The sealed flights of the second batch (EPFL Wildhorn and the six HMC E190 flights, one airframe) were sealed and flown once by `scorecard --sealed` at 53c9fa6 (sealed-log.json; the
+# evaluation is at the end of docs/aero-changelog.md). The sealed set is spent: with the owner's approval they are training from here on, i.e. the model may be developed against them.
+sealed = []

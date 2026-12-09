@@ -105,6 +105,7 @@ the datasets added together with this split (the registry folders listed below);
    sorted by the NTRS id of the report (DTIC accession after the numeric ids) and alternate **sealed, training, sealed, ...**, starting with sealed (an odd count gives sealed the extra unit).
 4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the second batch"): `sealed = [...]` in `flights.toml`.
 5. A sealed configuration is moved to training or holdout only after its one look, in a change that records it in its `source.md` ("Split history").
+6. *Flights spent.* The seven sealed flights (EPFL Wildhorn and the six HMC E190 flights) were evaluated once, at commit 53c9fa6 (`sealed-log.json`), and moved to `training` with the owner's approval (`flights.toml`; the fixtures README). The sealed set now holds the six registry configurations only.
 
 The assignment of the registry folders added with the sealed split:
 

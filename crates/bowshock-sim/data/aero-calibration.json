@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Own calibration of the published terms, fitted by `scorecard --calibrate` on 26 training configurations (1149 observations); no factor accepted: physics-only model with the model-form uncertainty.",
+  "description": "Own calibration run: no factor survived the acceptance rules (leave-one-configuration-out ELPD by two standard errors, no posterior mass at a bound, holdout headline not worse). The physics-only model ships, with the model-form uncertainty layer.",
   "enabled_by_default": false,
   "split": {
     "training": [
@@ -2943,7 +2943,153 @@
     }
   },
   "evidence": {
-    "holdout_evaluated": false,
+    "holdout": {
+      "coverage": {
+        "cd0": {
+          "bands": [
+            {
+              "c68": 0.929,
+              "c90": 1.0,
+              "points": 33
+            },
+            {
+              "c68": 0.861,
+              "c90": 0.917,
+              "points": 50
+            },
+            {
+              "c68": 0.954,
+              "c90": 0.99,
+              "points": 126
+            },
+            {
+              "c68": 0.792,
+              "c90": 0.986,
+              "points": 110
+            },
+            {
+              "c68": 0.913,
+              "c90": 1.0,
+              "points": 56
+            },
+            {
+              "c68": 1.0,
+              "c90": 1.0,
+              "points": 2
+            }
+          ],
+          "c68": 0.873,
+          "c90": 0.971,
+          "points": 377,
+          "rms_residual": 0.17063
+        },
+        "cna": {
+          "bands": [
+            {
+              "c68": 0.748,
+              "c90": 0.991,
+              "points": 36
+            },
+            {
+              "c68": 0.935,
+              "c90": 0.978,
+              "points": 28
+            },
+            {
+              "c68": 0.942,
+              "c90": 0.99,
+              "points": 36
+            },
+            {
+              "c68": 0.828,
+              "c90": 1.0,
+              "points": 62
+            },
+            {
+              "c68": 0.613,
+              "c90": 0.945,
+              "points": 91
+            },
+            {
+              "c68": 1.0,
+              "c90": 1.0,
+              "points": 2
+            }
+          ],
+          "c68": 0.778,
+          "c90": 0.966,
+          "points": 255,
+          "rms_residual": 0.11127
+        },
+        "cp": {
+          "bands": [
+            {
+              "c68": 0.678,
+              "c90": 0.913,
+              "points": 47
+            },
+            {
+              "c68": 0.63,
+              "c90": 0.978,
+              "points": 28
+            },
+            {
+              "c68": 0.904,
+              "c90": 0.913,
+              "points": 36
+            },
+            {
+              "c68": 0.733,
+              "c90": 0.969,
+              "points": 62
+            },
+            {
+              "c68": 0.662,
+              "c90": 0.938,
+              "points": 95
+            },
+            {
+              "c68": 0.5,
+              "c90": 1.0,
+              "points": 2
+            }
+          ],
+          "c68": 0.794,
+          "c90": 0.963,
+          "points": 270,
+          "rms_residual": 0.79171
+        }
+      },
+      "headlines": [
+        {
+          "headline": "CD",
+          "holdout_calibrated": 7.2304,
+          "holdout_physics": 7.2304,
+          "training_calibrated": 6.9529,
+          "training_physics": 6.9529
+        },
+        {
+          "headline": "CNa",
+          "holdout_calibrated": 2.5445,
+          "holdout_physics": 2.5445,
+          "training_calibrated": 3.9892,
+          "training_physics": 3.9892
+        },
+        {
+          "headline": "Xcp_cal",
+          "holdout_calibrated": 5.9325,
+          "holdout_physics": 5.9325,
+          "training_calibrated": 10.2265,
+          "training_physics": 10.2265
+        }
+      ],
+      "reverted": [
+        false,
+        false,
+        false
+      ]
+    },
+    "holdout_evaluated": true,
     "inflation_loco": {
       "feature_sd": [
         0.344,
@@ -3607,6 +3753,6 @@
         0.05
       ]
     },
-    "stage": "training fit"
+    "stage": "final: holdout evaluated once"
   }
 }
