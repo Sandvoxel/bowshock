@@ -62,6 +62,7 @@
   "table_ft": 10376,
   "file_ft": 10225.2
  },
+ "mass_provenance": "launch_weight",
  "notes": "12.5 in fin can, 3.19 in, behind a 1 in conical shoulder; the can is the last 12.5 in of the 97.25 in airframe (RASAero manual Fig. 38)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Rabia-ShortFinCan.CDX1)"
 }

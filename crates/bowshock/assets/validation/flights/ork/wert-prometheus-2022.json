@@ -67,6 +67,10 @@
    }
   ]
  },
+ "flown": {
+  "dry_mass_kg": 13.93,
+  "source": "RocketPy's flight simulation of this flight, made with the team's data ('Permission to use flight data given by Giorgio Chassikos, 2024'): `Rocket(mass=13.93)`, the mass without the motor, in docs/examples/prometheus_2022_flight_sim.ipynb at RocketPy-Team/RocketPy d703905; with the M1520's 6.718 kg the launch mass is 20.65 kg against the .ork's 18.47 kg. The flight logs agree: the TeleMetrum's axial accelerometer gives 0.87 of the acceleration the .ork's mass predicts through the burn (18.47/20.65 = 0.89) and 0.79-0.90 of its drag deceleration in the coast"
+ },
  "design_sim": {
   "apogee_ft": 12453,
   "peak_mach": 1.007,
@@ -75,6 +79,7 @@
  "confidence": "low",
  "confidence_reason": "The .ork is a RocketSerializer example conversion ('Blue Streak Mk.2' with a stage still named 'Blue Streak Mk.1', five alternative motor configurations, overridden part masses, comment 'The best goddamn rocket this side of Saugeen'), not documented as the as-flown vehicle: the survey of public designs (TestRockets, citing a third-party audit in nrdptel/fusionspace-eridanus) says the RocketSerializer .ork files are not the rockets as flown, a statement I could not verify; the flown mass and CG are not recorded in the sources; the design predicts Mach 1.007 against the logged 0.91 and apogee that differs from the barometer by 2.6% and from GPS by 8.1%; the barometric and GPS apogees differ by 6.1% on a 93 F day at 4,600 ft.",
  "mach_source": "measured",
+ "mass_provenance": "design_file",
  "notes": "Single stage, 5.5 in (0.1397 m), Von Karman nose, Cesaroni 98 mm M1520 (7,579 N-s, 4.97 s; the RocketSerializer example's thrust_source.csv integrates to 7,609 N-s over 4.90 s); the default configuration 0 is the M1520 ('Blue Streak'); the other configurations (White Thunder M2505, White M1290, Classic M1060, Vmax M4770) are other motors. The motor is identified by the 4.9 s burnout; the sources do not name the flown motor except through the RocketPy fixtures, which use an M1520. The RocketPy test fixture for this rocket uses 13.93 kg dry mass and a drag curve (Cd 0.422 at Mach 0.15 falling to 0.30 at Mach 0.82-0.88), neither read here. Both altimeters report the same main-deploy (157.97 s) and landing (237.94 s) times, so the two logs are the same flight. Date: the TeleMetrum GPS clock (2022-06-24 15:17:16 UTC at the pad).",
  "source": "https://github.com/RocketPy-Team/RocketPy @ d703905 (data/rockets/prometheus/*.csv; MIT, Copyright (c) 2018 Giovani Hidalgo Ceotto); https://github.com/RocketPy-Team/RocketSerializer @ 66d8ca8 (examples/WERT--Prometheus--2022/rocket.ork and parameters.json; MIT, Copyright (c) RocketPy Team); rocket and data by the Western Engineering Rocket Team"
 }

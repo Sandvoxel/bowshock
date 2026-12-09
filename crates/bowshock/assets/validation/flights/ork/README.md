@@ -45,10 +45,14 @@ measured.data        how the number was computed, with the raw column maximum an
 measured.datum       "AGL (above the pad)"
 measured.barometric_note   what the harness must do for a pressure altitude
 measured.peak_velocity_fps, peak_velocity_instrument, peak_mach, peak_mach_method, burnout_s, burnout_source
+measured.peak_velocity_unscored   optional: the reason the logged peak speed is not a measurement of the peak. The scorecard then lists the speed and its Mach number
+                     for reference and does not score them (the four UND flights: a barometer's time derivative, taken while the barometer lags)
 measured.log         path of the raw CSV in its source repository and the columns used
 measured.source_stated_ft   an apogee stated by the source itself (summary file, PF2 header, spreadsheet), else null
 measured.discrepancy        how the stated value, the raw maximum and the other instruments differ from apogee_ft
 measured.other_instruments[]  {instrument, apogee_ft, log}: the cross-checks (second altimeter, GPS, logger-stated)
+flown                {dry_mass_kg, source}: optional; the mass without the motor the rocket flew at, when a source states it. The headline flight flies it instead of the .ork's own mass (the design-setting flight keeps the .ork's)
+mass_provenance      "design_file" for all seven (see the folder's README): the mass is the .ork's, or a source's simulation input (`flown`), not a weighing on the pad
 design_sim           {apogee_ft, peak_mach, note}: the .ork's own simulation of this flight and how far it is from the measurement
 confidence           "high" | "medium" | "low", with confidence_reason
 mach_source          "measured" | "source sim" | "estimated"
@@ -95,5 +99,7 @@ The GPL and CC BY 4.0 material in the survey of public flights (OpenRocket's exa
 * The Itzamna Blue Raven LR CSV in the source repository is not the flight (3196 rows that repeat a short segment; maximum AGL 868 ft); the apogee comes from the SRAD flight computer's pressure log and the Blue Raven summary agrees (9543 against 9550 ft). Its date is unresolved (29 or 30 March 2026).
 * The Itzamna `.eng` integrates to 9,056 N-s over 3.90 s; ThrustCurve lists the certified M2500T at 9,671 N-s over 3.85 s.
 * UND's own demonstration altitude for 2023-03-05 (7303 ft) is a spike; the plateau is about 7182 ft.
-* The Prometheus `.ork` is a RocketSerializer example; the survey that found it says such files are not as flown (a third-party audit I could not read).
+* The Prometheus `.ork` is a RocketSerializer example; the survey that found it says such files are not as flown (a third-party audit I could not read). Its mass without motor is 11.75 kg where RocketPy's simulation of the flight, made with the team's data, has 13.93 kg; the headline flies the latter (`flown.dry_mass_kg`), and the TeleMetrum's accelerometer agrees with it (0.87 of the acceleration the `.ork`'s mass predicts; 18.47/20.65 = 0.89).
+* The peak speeds of the four UND flights are the StratoLoggers' barometric derivative and are not scored (`measured.peak_velocity_unscored`).
+* The site temperatures of Hyperion-II and Prometheus are sun-heated bay sensors: the barometric conversion made with them is 4-5 % too large against the GPS and the inertial height (Hyperion 3,076 m converted, 2,940 m GPS, 2,912 m inertial; Prometheus 4,304 / 4,132 / 4,121 m), so the scorecard's errors on these two flights are too small by that much. Not corrected: no air temperature was logged.
 * Both 2023 altimeter PF2 headers read `Apogee: PWRLOSS` for 2023-03-05.

@@ -275,6 +275,11 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
             format!("{class} · {}", coarse(m.total_impulse(), Quantity::Impulse, units))
         }
     });
+    // The numbers above and below are the motor as it flies (`Motor::certified_scale`); where the data file's own impulse reads differently it is shown too.
+    let file_differs = |m: &Motor| differs(m.file_impulse(), m.total_impulse());
+    if several && motors.iter().any(|&m| file_differs(&db[m])) {
+        add("Curve file", Some(Quantity::Impulse), &|m| if file_differs(m) { coarse(m.file_impulse(), Quantity::Impulse, units) } else { "—".to_string() });
+    }
     add("Average thrust", Some(Quantity::Force), &|m| coarse(m.average_thrust(), Quantity::Force, units));
     add("Peak thrust", Some(Quantity::Force), &|m| coarse(m.max_thrust(), Quantity::Force, units));
     add("Burn time", Some(Quantity::Time), &|m| fine(m.burn_time(), Quantity::Time, units));
@@ -339,8 +344,30 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
                 other => other.to_string(),
             },
         );
+        let m = &db[motors[0]];
+        let unit = symbol(Quantity::Impulse, units);
+        if differs(m.file_impulse(), m.total_impulse()) {
+            // the file was scaled to the certified impulse
+            extra(
+                "Curve file",
+                format!(
+                    "{} {unit}, flown at the certified {}",
+                    coarse(m.file_impulse(), Quantity::Impulse, units),
+                    coarse(m.total_impulse(), Quantity::Impulse, units)
+                ),
+            );
+        } else if info.listed_impulse > 0.0 && differs(info.listed_impulse, m.total_impulse()) {
+            // file and listing are too far apart to be the same motor's tests: the file is flown as it is
+            extra("Listed", format!("{} {unit}; the curve file is flown as it is", coarse(info.listed_impulse, Quantity::Impulse, units)));
+        }
     }
     lines
+}
+
+/// Whether two impulses of one motor (its data file's, its listing's, the one it flies) are worth telling apart: more than 1 % (most files are within that of
+/// their listing, and the motor flies the listing).
+fn differs(a: f64, b: f64) -> bool {
+    (a - b).abs() > 0.01 * b.abs()
 }
 
 /// A certifying organisation in a word or two.

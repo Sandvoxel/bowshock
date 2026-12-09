@@ -41,6 +41,7 @@
   "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 203 ft/s at 1.25 s (134 ft AGL)",
   "peak_mach": 0.19,
   "peak_mach_method": "203 ft/s over the speed of sound at 134 ft AGL (pad 34.7 F, -6.5 K/km) = 1,091 ft/s; barometric-derived speed, no wind correction. Below the validation set's Mach 0.3 floor",
+  "peak_velocity_unscored": "reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 1.25 s, at the end of the 1.2 s burn, at Mach 0.19. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09)",
   "burnout_s": 1.2,
   "burnout_source": "analysis sheet 'Burn Time' 1.2 s and the HP-H182R's 1.2 s burn; the log's motor cutoff mark is at 1.4 s (row 30 of the sheet's data)",
   "log": "UND-ARC/Nasa-SLI-2024:Data/Scale/Scale_Stratologger.csv, columns Altitude (ft), Velocity (ft/s), Temperature (F)",
@@ -56,6 +57,7 @@
  "confidence": "medium",
  "confidence_reason": "The .ork is the team's own post-flight analysis model of this flight with the flown motor (HP-H182R, 5 ft rail and 9 mph wind match their analysis sheet), and the design lands within 2% of the measured apogee; but it was adjusted after the flight, so the agreement is not independent, the original pre-flight file (2024_NASA_L1420_Scale.ork, H268R/H219T only, sim 421.5 m) does not match the flight at all, the flown motor is inferred from the analysis files rather than stated in the flight record, and the flight date and site are unrecorded. Peak Mach 0.19 is below the set's range; use it as a low-speed check only.",
  "mach_source": "measured",
+ "mass_provenance": "design_file",
  "notes": "Subscale NASA SL vehicle (about half scale: 3.1 in against 6.2 in), 6.29 lb with the H182R (analysis sheet: airframe 5.5 lb, loaded motor 0.789 lb, burn 1.2 s). The ork file has five motor configurations (index 4 = HP-H182R is the default). Included because the team's analysis matches it; skip it if the validation set is limited to Mach >= 0.3.",
  "source": "https://github.com/UND-ARC/Nasa-SLI-2024 @ 97bee76 (Data/Scale/Scale_Stratologger.csv and .pf2 header, commit 0bb7459; OpenRocket/2024_NASA_Scale_Post_Analysis_New_Motor.ork, commit bf13790; Data/Scale/NASA Scale Flight Analysis 2024(From Google Sheets).xlsx); MIT, Copyright (c) 2023 University of North Dakota Advanced Rocketry Club"
 }

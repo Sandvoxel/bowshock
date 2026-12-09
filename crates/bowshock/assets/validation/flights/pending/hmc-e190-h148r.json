@@ -59,6 +59,7 @@
   "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
  },
  "confidence": "low",
+ "mass_provenance": "dry_weighed",
  "notes": "airframe as the other six `hmc-e190-*` fixtures (the course's OpenRocket file ClassGoDevil38WAvionics.ork: 1.602 in fibreglass, 9.5 in Haack/Von Karman nose, three 0.062 in square-section fins; the file's two small 'thermistor mount' fins and the motor retainer are not modelled; no rail button in the file); PENDING, LAUNCH MASS NOT KNOWN (see `status` and `table_mass`): either the rocket was heavier than the course table or the motor under-delivered; the logs cannot tell which. CG 35 in dry as the table. Launch time 16:57 UTC = 09:57 PDT from the AIM GPS time of week; the AIM BASE telemetry log has dropouts (peak 174 m) and is not used; rod 10 ft vertical as the other E190 fixtures (not stated)",
  "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html; Raven log FlightData/E190_Prototype/H148R/E190_1JUL2017_H148R_1_Raven.csv and AIM log E190_1JUL2017_H148R_1_XTRA.csv; course simulation table ExcelModels/E190PrototypeSimResults.xlsx (quoted in the notes only); dimensions as `hmc-e190-j150`; weather: Open-Meteo archive API (ERA5), https://archive-api.open-meteo.com/",
  "table_mass": {

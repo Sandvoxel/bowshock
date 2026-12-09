@@ -462,14 +462,16 @@ pub fn motor_copy(m: &Motor) -> model::MotorCopy {
         total_mass: m.total_mass,
         points: m.points.clone(),
         approximated: m.approximated,
+        listed_impulse: m.thrustcurve.as_ref().map_or(0.0, |i| i.listed_impulse),
     }
 }
 
-/// The motor a carried copy describes: no ThrustCurve metadata, comments or offers.
+/// The motor a carried copy describes: no comments or offers, and of the ThrustCurve metadata only the certified impulse the curve is flown at
+/// (so the copy flies as the original did).
 pub fn motor_from_copy(c: &model::MotorCopy) -> Motor {
     Motor {
         id: c.id.clone(),
-        thrustcurve: None,
+        thrustcurve: (c.listed_impulse > 0.0).then(|| bowshock_motors::ThrustCurveInfo { listed_impulse: c.listed_impulse, ..Default::default() }),
         designation: c.designation.clone(),
         manufacturer: c.manufacturer.clone(),
         common_name: c.common_name.clone(),
@@ -499,14 +501,26 @@ mod motor_copy_tests {
         assert_eq!(back.delays, m.delays);
         assert_eq!(back.content_hash(), m.content_hash());
     }
+
+    /// A catalogue motor's copy flies the certified impulse, as the motor does: the J570W file holds 1033.8 N·s and the motor is certified at 973.1.
+    #[test]
+    fn a_copy_of_a_listed_motor_flies_the_certified_impulse() {
+        let db = MotorDb::bundled();
+        let m = db.find("J570W").unwrap();
+        let back = motor_from_copy(&motor_copy(m));
+        assert!((m.certified_scale() - 0.9413).abs() < 1e-4 && back.certified_scale() == m.certified_scale());
+        assert_eq!(back.flown_points(), m.flown_points());
+        assert!((back.total_impulse() - 973.1).abs() < 1e-3);
+        // and the flight's curve is the motor's own figures: what the motor picker shows is what flies
+        let curve = thrust_curve(m);
+        assert!((curve.total_impulse() - m.total_impulse()).abs() < 1e-9 && (curve.thrust(0.5) - m.thrust(0.5)).abs() < 1e-9);
+        assert_eq!(curve.points, thrust_curve(&back).points);
+    }
 }
 
 fn thrust_curve(m: &Motor) -> ThrustCurve {
-    let mut points = m.points.clone();
-    // RASP tables start at the first thrust sample; the thrust is zero before it.
-    if points.first().is_some_and(|p| p.0 > 0.0) {
-        points.insert(0, (0.0, 0.0));
-    }
+    // The file's shape at the certified total impulse, from zero thrust at ignition (`Motor::flown_points`).
+    let points = m.flown_points();
     ThrustCurve { points, propellant_mass: m.propellant_mass, total_mass: m.total_mass, length: m.length, diameter: m.diameter, nozzle_diameter: None }
 }
 

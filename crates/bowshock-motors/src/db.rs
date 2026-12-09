@@ -268,9 +268,9 @@ mod tests {
             assert!(m.points.len() >= 2, "{name}");
             assert!(m.points.windows(2).all(|w| w[1].0 >= w[0].0), "{name}: time not monotonic");
             assert!(m.points.iter().all(|p| p.0 >= 0.0 && p.1 >= 0.0 && p.0.is_finite() && p.1.is_finite()), "{name}");
-            assert!(m.total_impulse() > 0.0 && m.burn_time() > 0.0, "{name}");
+            assert!(m.file_impulse() > 0.0 && m.burn_time() > 0.0, "{name}");
             assert!(m.diameter > 0.0 && m.length > 0.0 && m.total_mass >= m.propellant_mass, "{name}");
-            if info.listed_impulse > 0.0 && (m.total_impulse() - info.listed_impulse).abs() / info.listed_impulse < 0.15 {
+            if info.listed_impulse > 0.0 && (m.file_impulse() - info.listed_impulse).abs() / info.listed_impulse < 0.15 {
                 near_listing += 1;
             }
         }
@@ -316,9 +316,33 @@ mod tests {
         let info = m.thrustcurve.as_ref().unwrap();
         assert_eq!((info.data_source.as_str(), info.simfile_id.as_str()), ("cert", "5f4294d20002e9000000005d"));
         assert!((info.listed_impulse - 973.1).abs() < 1e-3, "{}", info.listed_impulse);
-        assert!((m.total_impulse() - 1033.83).abs() < 0.01, "{}", m.total_impulse());
+        assert!((m.file_impulse() - 1033.83).abs() < 0.01, "{}", m.file_impulse());
         assert!((m.points[0].0 - 0.039).abs() < 1e-6);
         assert!((m.propellant_mass - 0.547904).abs() < 1e-6);
+    }
+
+    /// The flight flies the certified impulse: the J570W file (1998 test) is scaled to the 2003 certification; a motor from a user's file, and a file
+    /// that is off its listing by more than a test can be, are flown as they are.
+    #[test]
+    fn the_certified_scale_brings_a_file_to_its_listed_impulse() {
+        let db = MotorDb::bundled();
+        let j570 = db.find("J570W").unwrap();
+        assert!((j570.total_impulse() - 973.1).abs() < 1e-3 && (j570.file_impulse() - 1033.83).abs() < 0.01);
+        assert!((j570.max_thrust() - j570.certified_scale() * 1149.795).abs() < 1e-3, "{}", j570.max_thrust());
+        assert!((j570.thrust(j570.points[0].0) - j570.max_thrust()).abs() < 1e-9 && (j570.impulse_to(f64::INFINITY) - j570.total_impulse()).abs() < 1e-9);
+        let flown = j570.flown_points();
+        assert_eq!((flown[0], flown.len()), ((0.0, 0.0), j570.points.len() + 1));
+        assert!((flown[1].1 - j570.max_thrust()).abs() < 1e-9);
+        assert!((j570.certified_scale() - 0.9413).abs() < 1e-4, "{}", j570.certified_scale());
+        let mut own = j570.clone();
+        own.thrustcurve = None;
+        assert_eq!(own.certified_scale(), 1.0);
+        // RATT K600: the file holds 614 N·s of a 2170 N·s motor (data/motors/AUDIT.md): not a test-to-test difference
+        let broken = db.motors.iter().find(|m| m.manufacturer == "RATT" && m.designation.starts_with("K600")).unwrap();
+        assert_eq!(broken.certified_scale(), 1.0);
+        for m in &db.motors {
+            assert!((m.certified_scale() - 1.0).abs() <= crate::motor::CERTIFIED_SCALE_LIMIT, "{}", m.designation);
+        }
     }
 
     #[test]
@@ -368,7 +392,7 @@ mod tests {
         assert_eq!(db.resolve("tc:gone", "O5500X-PS", "aerotech").unwrap().id, catalogue_id, "an unknown id falls back to the name");
         assert_eq!(db.resolve_position(&other.id, "", ""), Some(i));
         let (a, b) = (db.get(&catalogue_id).unwrap(), db.get(&other.id).unwrap());
-        assert!((b.total_impulse() / a.total_impulse() - 0.9).abs() < 1e-9);
+        assert!((b.file_impulse() / a.file_impulse() - 0.9).abs() < 1e-9);
         // Adding the same curve again replaces it in place; so does a cached copy of a catalogue motor.
         assert_eq!(db.upsert(other), i);
         let mut cached = db.get(&catalogue_id).unwrap().clone();

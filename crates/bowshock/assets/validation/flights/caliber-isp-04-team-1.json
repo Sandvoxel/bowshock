@@ -55,6 +55,7 @@
   "peak_mach_approx": 0.66
  },
  "confidence": "high",
+ "mass_provenance": "launch_weight",
  "notes": "one of five flights of the same 3.1 in airframe (the ARO-414 student rockets; only weight, motor, site and temperature differ between them); the catalogue's Cesaroni I205 is the same curve as RASAero II's I205 (374 Ns, 1.88 s)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/CalIsp2.CDX1)"
 }

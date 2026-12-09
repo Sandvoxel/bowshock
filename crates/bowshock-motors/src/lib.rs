@@ -47,7 +47,7 @@ mod store;
 pub mod thrustcurve;
 
 pub use db::{same_motor_base_name, same_motor_name, CatalogueInfo, MotorDb, MotorError};
-pub use motor::{Motor, Offer, ThrustCurveInfo, FILE_ID_PREFIX, THRUSTCURVE_ID_PREFIX};
+pub use motor::{Motor, Offer, ThrustCurveInfo, CERTIFIED_SCALE_LIMIT, FILE_ID_PREFIX, THRUSTCURVE_ID_PREFIX};
 pub use rasp::{parse_eng, ParseError};
 pub use rse::{parse_rse, RseError, PLUGGED_DELAY};
 pub use store::{

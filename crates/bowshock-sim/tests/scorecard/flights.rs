@@ -29,6 +29,14 @@ const FT: f64 = 0.3048;
 const LB: f64 = 0.453_592_37;
 const MPH: f64 = 0.447_04;
 
+/// `mass_provenance` of a fixture: where the mass the flight is flown at comes from.
+/// * `launch_weight`: the launch weight of this flight as its flyer gave it (the RASAero II comparison flights);
+/// * `dry_weighed`: the mass without motor weighed by the source, the launch weight being that plus the catalogue motor's loaded mass (the HMC course rockets);
+/// * `design_file`: the mass of a design or simulation file; what the rocket weighed on the pad is not recorded (the `.ork` flights, Wildhorn).
+pub const MASS_PROVENANCES: [&str; 3] = [LAUNCH_WEIGHT, "dry_weighed", "design_file"];
+/// The provenance of the flights the second flight headline is computed on ([`FlightRow::recorded_launch_weight`]).
+pub const LAUNCH_WEIGHT: &str = "launch_weight";
+
 /// The names of the optional measured values in [`FlightRow::extras`].
 const MAX_VELOCITY: &str = "max velocity";
 const TIME_TO_APOGEE: &str = "time to apogee";
@@ -60,6 +68,10 @@ pub struct FlightRow {
     pub confidence: String,
     /// `(name, unit, measured, predicted)` of the optional measured values.
     pub extras: Vec<(String, String, f64, f64)>,
+    /// The fixture's `mass_provenance` (one of [`MASS_PROVENANCES`]; empty in a stored local row from before this field).
+    pub mass_provenance: String,
+    /// `(name, unit, logged, predicted, reason)` of the logged values that are shown for reference and not scored (`measured.peak_velocity_unscored`).
+    pub reference: Vec<(String, String, f64, f64, String)>,
 }
 
 impl FlightRow {
@@ -89,6 +101,11 @@ impl FlightRow {
 
     pub fn band(&self) -> Band {
         Band::of(self.peak_mach)
+    }
+
+    /// Whether the launch weight of this flight was recorded for the flight (`mass_provenance: launch_weight`): the flights of the second headline.
+    pub fn recorded_launch_weight(&self) -> bool {
+        self.mass_provenance == LAUNCH_WEIGHT
     }
 }
 
@@ -229,10 +246,8 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Setting) -> Res
         }
         None => find_motor(db, designation, manufacturer)?,
     };
-    let mut points = motor.points.clone();
-    if points.first().is_some_and(|p| p.0 > 0.0) {
-        points.insert(0, (0.0, 0.0));
-    }
+    // the file's shape at the certified total impulse, as the app flies it (`Motor::flown_points`; the file as it is for a motor from a fixture's own file or the local RASP file)
+    let points = motor.flown_points();
     let nozzle_diameter = num(f, "nozzle_diameter_in").filter(|&d| d > 0.0).map(|d| d * IN);
     let curve = ThrustCurve {
         points,
@@ -370,6 +385,13 @@ fn ork_input(f: &Value, launch: &Launch, setting: Setting) -> Result<SimInput, S
     db.motors.extend(MotorDb::bundled().motors);
     let mut input = sim_input(&rocket, &db, Phase::Full, launch.clone()).map_err(|e| format!("{file}: {e}"))?;
     if setting == Setting::Headline {
+        // the mass the rocket flew at, when a source states it (`flown.dry_mass_kg`: everything but the motor); the design's own mass stays in the design-setting flight
+        if let Some(dry) = num(&f["flown"], "dry_mass_kg") {
+            match input.vehicle.stages.as_mut_slice() {
+                [stage] => stage.dry.mass = dry,
+                _ => return Err(format!("{file}: `flown.dry_mass_kg` needs a single-stage rocket")),
+            }
+        }
         // every surface at the headline finish: body segments, fins and tube fins carry one; launch-lug bores keep the model's own constant (not a finish of the part)
         let r = headline_roughness(f);
         input.vehicle.body.iter_mut().for_each(|b| b.roughness = r);
@@ -409,12 +431,23 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
     // a fixture whose design program setting gives the same vehicle is the same flight: not flown twice
     let design_input = input_of(f, &launch, db, rasp, Setting::Design)?;
     let design_indicated = if design_input == input { indicated } else { read(simulate(&design_input).summary.apogee) };
-    let mut extras = Vec::new();
+    let mass_provenance = f["mass_provenance"]
+        .as_str()
+        .filter(|p| MASS_PROVENANCES.contains(p))
+        .ok_or_else(|| format!("missing or unknown `mass_provenance` (one of {})", MASS_PROVENANCES.join(", ")))?
+        .to_string();
+    let (mut extras, mut reference) = (Vec::new(), Vec::new());
+    // a logged peak speed that is not a measurement of the peak (`peak_velocity_unscored`: the reason) is kept for reference, with its Mach number, and not scored
+    let unscored = measured["peak_velocity_unscored"].as_str().filter(|r| !r.is_empty());
+    let mut speed = |name: &str, unit: &str, logged: f64, predicted: f64| match unscored {
+        Some(reason) => reference.push((name.to_string(), unit.to_string(), logged, predicted, reason.to_string())),
+        None => extras.push((name.to_string(), unit.to_string(), logged, predicted)),
+    };
     if let Some(m) = num(measured, "max_velocity_ft_s").or_else(|| num(measured, "peak_velocity_fps")) {
-        extras.push((MAX_VELOCITY.to_string(), "ft/s".to_string(), m, summary.max_velocity / FT));
+        speed(MAX_VELOCITY, "ft/s", m, summary.max_velocity / FT);
     }
     if let Some(m) = num(measured, "max_mach").or_else(|| num(measured, "peak_mach")) {
-        extras.push(("max Mach".to_string(), "".to_string(), m, summary.max_mach));
+        speed("max Mach", "", m, summary.max_mach);
     }
     if let Some(m) = num(measured, "time_to_apogee_s") {
         extras.push((TIME_TO_APOGEE.to_string(), "s".to_string(), m, summary.time_to_apogee));
@@ -438,6 +471,8 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
         // `table_ft: 0` is the fixtures' placeholder for "RASAero II made no prediction"
         rasaero_ft: f.get("rasaero").and_then(|r| num(r, "table_ft")).filter(|&t| t > 0.0),
         extras,
+        mass_provenance,
+        reference,
     })
 }
 
@@ -534,6 +569,8 @@ fn stored_local() -> Vec<FlightRow> {
                     )
                 })
                 .collect(),
+            mass_provenance: r["mass_provenance"].as_str().unwrap_or("").to_string(),
+            reference: Vec::new(),
         })
         .collect()
 }
@@ -545,7 +582,7 @@ pub fn local_json(rows: &[FlightRow]) -> Value {
         "flights": rows.iter().filter(|r| r.local).map(|r| serde_json::json!({
             "id": r.id, "name": r.name, "split": r.split.name(), "motor": r.motor, "instrument": r.instrument, "measured_ft": r.measured_ft, "predicted_ft": r.predicted_ft,
             "design_setting_ft": r.design_setting_ft,
-            "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "rasaero_ft": r.rasaero_ft, "confidence": r.confidence,
+            "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "rasaero_ft": r.rasaero_ft, "confidence": r.confidence, "mass_provenance": r.mass_provenance,
             "extras": r.extras.iter().map(|(n, u, m, p)| serde_json::json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })

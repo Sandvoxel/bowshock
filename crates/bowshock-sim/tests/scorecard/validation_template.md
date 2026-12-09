@@ -200,13 +200,25 @@ Three kinds of fixture are flown (see the `README.md` files of the folder and of
 * the OpenRocket flights (`ork/*.json`, `kind: "ork"`): the published `.ork` is imported (`bowshock_model::ork`), the flight's motor configuration selected, the motor from the catalogue or
   the `.eng` the fixture carries, the site from the logs. Their confidence is `low` or `medium` (none records the flown mass), so they are trend checks.
 
-Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` (`peak_velocity_fps`), `max_mach` (`peak_mach`), `time_to_apogee_s`.
+Optional `measured` keys, compared when a fixture has them: `max_velocity_ft_s` (`peak_velocity_fps`), `max_mach` (`peak_mach`), `time_to_apogee_s`. A fixture whose logged
+peak speed is not a measurement of the peak says so in `measured.peak_velocity_unscored` (the reason): its speed and Mach number are then listed for reference and not scored
+(the four UND flights: a barometer's time derivative, taken while the barometer lags).
+
+**Two flight headlines.** Every fixture states where the mass it is flown at comes from (`mass_provenance`): `launch_weight` (the launch weight of that flight as its flyer
+recorded it: the RASAero II comparison flights), `dry_weighed` (the source weighed the rocket without its motor; the catalogue motor's loaded mass is added: the Harvey Mudd
+course rockets) or `design_file` (the mass of a design or simulation file; what the rocket weighed on the pad is not recorded: the `.ork` flights and Wildhorn). The apogee
+error is reported on **all flights** and on **the flights with a recorded launch weight**; the table "by where the flown mass comes from" has the three groups. The flight
+logs put most of the over-prediction of the other two groups in the boost, where a rocket heavier than its file, or a motor below its file, shows
+(`docs/aero-changelog.md`, entry 19). The regression gate (`scorecard_regression.rs`) stays on all flights.
+
+**Motor.** A catalogue motor is flown as the app flies it: the data file's curve scaled to the certified total impulse (`Motor::certified_scale`; the file as it is when the
+two differ by more than 15 %, or for a motor from a fixture's own file or the local RASP file).
 
 <!--FLIGHTS-->
 
 ### Peak speed and time to apogee
 
-Fifteen fixtures log a peak speed (`measured.max_velocity_ft_s`) and eleven a time to apogee. The peak-speed error is in the flights table above and in the "Other logged values" table; the aggregates by split and by the flight's peak-Mach band (`Band::of`) are below. The peak-speed mean is gated by `scorecard_regression.rs` against `baseline.json` like the apogee mean; the time to apogee is reported only.
+Eleven fixtures have a scored peak speed (`measured.max_velocity_ft_s`; four more log one that is reference only, see above) and eleven a time to apogee. The peak-speed error is in the flights table above and in the "Other logged values" table; the aggregates by split and by the flight's peak-Mach band (`Band::of`) are below. The peak-speed mean is gated by `scorecard_regression.rs` against `baseline.json` like the apogee mean; the time to apogee is reported only.
 
 <!--PEAKSPEED-->
 ### What is not validated

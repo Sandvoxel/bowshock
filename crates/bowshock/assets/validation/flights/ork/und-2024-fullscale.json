@@ -41,6 +41,7 @@
   "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 553 ft/s at 3.30 s (primary, 901 ft AGL), 565 ft/s at 3.25 s (secondary)",
   "peak_mach": 0.51,
   "peak_mach_method": "559 ft/s over the speed of sound at 900 ft AGL (pad 43.8 F, -6.5 K/km), 0.50 primary and 0.51 secondary; barometric-derived speed, no wind correction (a 17 mph wind is 25 ft/s)",
+  "peak_velocity_unscored": "reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.25-3.30 s, at the end of the L1420R's 3.24 s burn, and the two loggers differ by 12 ft/s. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09)",
   "burnout_s": null,
   "burnout_source": "not logged (L1420R burns 3.24 s nominal)",
   "log": "UND-ARC/Nasa-SLI-2024:Data/Full Scale Launch 1/Primary_Data.csv (and 'Secondary Data.csv'), columns Altitude (ft), Velocity (ft/s), Temperature (F)",
@@ -67,6 +68,7 @@
  "confidence": "low",
  "confidence_reason": "This is UND's own file for the flight (it carries a simulation named for the launch conditions of 3/2/24 and was committed with the flight data), but it first appears on 2024-03-03, the day after the flight, with a new fin design (commit 6cc120a 'New fin design to accommodate available materials': 4 fins, 12 in root chord, against 15 in in the earlier 2024_NASA_L1420.ork, sha256 ada77961c3f8ad64..., sim 1632 m = 5355 ft), and the sources do not say which fins flew [INFERENCE: the Emergency file is the as-built record]; further, the design over-predicts the flown apogee by 14% and the peak speed by 13%, so the as-flown mass, ballast or fin geometry differs from the file by an unrecorded amount (the pre-flight file would over-predict by 23%); the file was changed again on 2024-03-04, 2024-03-30 and 2024-04-01; payload and ballast mass are unrecorded; the pad temperature is an in-bay sensor; the wind is UND's value, not a measurement.",
  "mach_source": "measured",
+ "mass_provenance": "design_file",
  "notes": "Same 6 in-class vehicle family as the 2023 flights (body radius 78.4 mm in this design, 4 fins of 12 in root chord, against 15 in in the earlier 2024_NASA_L1420.ork). The repo's other 2024 file 2024_NASA_L1420.ork (2024-01-07, sha256 ada77961c3f8ad64..., sim 1632 m) is the design before the emergency fin change and is not copied.",
  "source": "https://github.com/UND-ARC/Nasa-SLI-2024 @ 97bee76 (Data/Full Scale Launch 1/*.csv and *.pf2 headers, commit c14ddeb; OpenRocket/2024_NASA_L1420_Emergency.ork at c14ddeb); MIT, Copyright (c) 2023 University of North Dakota Advanced Rocketry Club"
 }

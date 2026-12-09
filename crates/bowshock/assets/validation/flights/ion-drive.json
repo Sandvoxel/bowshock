@@ -57,6 +57,7 @@
   "table_ft": 8642,
   "file_ft": 8642.3
  },
- "notes": "1.5 in boattail from 4.0 to 2.5 in; motor: the catalogue's AeroTech K550W, a Tripoli certification file of 1998 (TMT test stand data, 919.7 g of propellant, burn 3.36 s) that integrates to 1624.9 N s as flown against the 1539.1 N s (3.88 s) AeroTech lists today (ThrustCurve.org's API, 2026-12-09; data/motors/AUDIT.md): 5.6 % above the nominal, the same case as the J570W. [INFERENCE] the nominal impulse would lower the predicted apogee further (not run)",
+ "mass_provenance": "launch_weight",
+ "notes": "1.5 in boattail from 4.0 to 2.5 in; motor: the catalogue's AeroTech K550W, a Tripoli certification file of 1998 (TMT test stand data, 919.7 g of propellant, burn 3.36 s) that integrates to 1624.9 N s as flown against the 1539.1 N s (3.88 s) AeroTech lists today (ThrustCurve.org's API, 2026-12-09; data/motors/AUDIT.md): 5.6 % above the nominal, the same case as the J570W. [INFERENCE] the nominal impulse would lower the predicted apogee further (not run) UPDATE 2026-12-09: the app and both harnesses now fly a catalogue motor's file at its certified total impulse (`Motor::certified_scale`): this flight flies the K550W file's shape at 1539.1 N s (thrust x 0.947), which lowers its predicted apogee from -9.8 % to about -15 % of the measured one; no log of this flight exists to check the motor (docs/aero-changelog.md, entry 19)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/IonDrive.CDX1)"
 }

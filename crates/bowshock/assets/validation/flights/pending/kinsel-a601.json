@@ -71,6 +71,7 @@
   "peak_mach_approx": 1.83
  },
  "confidence": "high",
+ "mass_provenance": "launch_weight",
  "notes": "the fin root starts 20 in ahead of the base but the file's 20 in fin can has only 19.5 in of straight wall behind its 0.5 in shoulder cone, so the cone is moved 0.5 in forward (the can's straight wall is 20 in, the tube 113.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed 2 miles from the launch site (a very vertical flight)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 8; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Kinsel_P4935_A-601_Rocket.CDX1)",
  "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"

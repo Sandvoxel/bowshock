@@ -41,6 +41,7 @@
   "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 890 ft/s at 3.90 s (primary, 1,381 ft AGL), 896 ft/s at 3.95 s (secondary)",
   "peak_mach": 0.81,
   "peak_mach_method": "893 ft/s over the speed of sound at 1,381 ft AGL (pad 48.6 F, -6.5 K/km), 0.81 primary and 0.82 secondary; barometric-derived speed, no wind correction",
+  "peak_velocity_unscored": "reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.90-3.95 s, 0.65 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09)",
   "burnout_s": null,
   "burnout_source": "not logged (the L1420R burns 3.24 s nominal; the barometric velocity peaks at 3.9 s because it lags)",
   "log": "UND-ARC/RocketModels-2023:NASA/Flight Data/Full Scale/2023_3_5_FRR/Primary.csv (and Secondary.csv), columns Altitude (ft), Velocity (ft/s), Temperature (F)",
@@ -62,6 +63,7 @@
  "confidence": "low",
  "confidence_reason": "The .ork revision that flew is unrecorded. The file used here is dated four days after the flight (2023-03-09, 'edited openrocket again'), it is the file UND itself compared with this flight, and the file in the repo on the flight day was an earlier NASA_Rocket_V2_L1420.ork (commit f03730a of 2023-02-18, sha256 c72d5ae4eedb7971..., sim apogee 1676-1731 m), which I did not copy. The design under-predicts the apogee by 11% and the peak speed by 12%, so the as-flown mass distribution differs from this file by an unrecorded amount; payload and ballast mass are unrecorded; both altimeters flagged a power loss; launch site, wind and rod are unrecorded.",
  "mach_source": "measured",
+ "mass_provenance": "design_file",
  "notes": "Single stage, 6 in class (body tube outer radius 76.2 mm) NASA Student Launch vehicle with an AeroTech L1420R (4,603 N-s); the file also holds other motors (M685W, L1390G, ...) as separate configurations; configuration 0 is the L1420R. Which motor flew is stated by the .ork's default configuration and UND's L1420 simulations, not by a flight record. Pad pressure and temperature profile were not logged.",
  "source": "https://github.com/UND-ARC/RocketModels-2023 @ 922c084 (NASA/Flight Data/Full Scale/2023_3_5_FRR/*.csv and *.pf2 headers; NASA/OpenRocket/NASA_Rocket_FRR_L1420_Nose_Shift.ork at 154b08e); MIT, Copyright (c) 2022 University of North Dakota Advanced Rocketry Club"
 }

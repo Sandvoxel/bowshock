@@ -35,6 +35,7 @@
 //! |---------|-------|------------------------------|
 //! | 1.0 | the container, metadata, thumbnail, carried materials, motors and products | (the base) |
 //! | 1.1 | [`Finish::Custom`](crate::Finish::Custom): a surface roughness of the user's own | a part has a custom finish |
+//! | 1.1 | [`MotorCopy::listed_impulse`](crate::MotorCopy::listed_impulse): the certified impulse a carried motor's curve is flown at | a carried motor copy has one (a 1.0 reader would fly the curve file as it is) |
 //!
 //! # Changing the format
 //!
@@ -331,9 +332,15 @@ impl Rocket {
     /// result to the minor that introduced it, only when this document uses it; fields older readers can skip don't.
     ///
     /// Today: 1.1 when any part (also in a pod or an assembly definition the document carries) has a [`Finish::Custom`](crate::Finish::Custom),
-    /// else 1.0 ([`FORMAT_BASE`]).
+    /// or when a motor copy the document carries has a certified impulse ([`MotorCopy::listed_impulse`](crate::MotorCopy::listed_impulse): a 1.0
+    /// reader would drop it and fly the copy's curve file unscaled); else 1.0 ([`FORMAT_BASE`]).
     pub fn requires(&self) -> FormatVersion {
-        required_by(self)
+        let mut needs = required_by(self);
+        if self.carried().motors.iter().any(|m| m.listed_impulse > 0.0) {
+            // 1.1: `MotorCopy::listed_impulse`.
+            needs = needs.max(FormatVersion { major: 1, minor: 1 });
+        }
+        needs
     }
 
     /// The document as a `.bowshock` file (see the module docs for the layout), with what `save` adds to its metadata. A plugged
@@ -890,6 +897,43 @@ mod tests {
         let mut broken = r;
         broken.parts[0].kind = PartKind::NoseCone { shape: NoseShape::PowerSeries(0.3), length: 0.25, diameter: 0.0762, tip_radius: 0.01 };
         assert!(matches!(Rocket::from_bytes(&broken.to_bytes()), Err(FormatError::Invalid(_))));
+    }
+
+    /// 1.1 added the certified impulse of a carried motor copy: a 1.0 build would drop the field and fly the copy's curve file as it is (the J570W
+    /// file holds 1033.8 N·s, the motor flies its certified 973.1), so a document whose copies have one requires 1.1; a copy without (a user's file) does not.
+    #[test]
+    fn a_carried_motors_certified_impulse_raises_requires_to_1_1() {
+        let requires_of = |bytes: &[u8]| (u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]]));
+        let copy = |listed_impulse: f64| crate::MotorCopy {
+            id: "tc:5f4294d20002310000000126".to_string(),
+            designation: "J570W".to_string(),
+            manufacturer: "AeroTech".to_string(),
+            common_name: "J570".to_string(),
+            diameter: 0.038,
+            length: 0.479,
+            delays: vec![4.0, 6.0, 8.0, 10.0],
+            propellant_mass: 0.5479,
+            total_mass: 0.8861,
+            points: vec![(0.039, 1149.795), (1.0, 550.0), (2.052, 0.0)],
+            approximated: false,
+            listed_impulse,
+        };
+        let mut r = full_rocket();
+        // a copy of a user's own file: no certified impulse, nothing a 1.0 reader would misread
+        r.set_carried(crate::Carried { motors: vec![copy(0.0)], products: Vec::new() });
+        assert_eq!(r.requires(), FORMAT_BASE);
+        let bytes = r.to_bytes();
+        assert_eq!(requires_of(&bytes), (1, 0));
+        assert_eq!(Rocket::from_bytes(&bytes).unwrap().carried().motors[0].listed_impulse, 0.0);
+        // a copy of a catalogue motor
+        r.set_carried(crate::Carried { motors: vec![copy(0.0), copy(973.1)], products: Vec::new() });
+        assert_eq!(r.requires(), FormatVersion { major: 1, minor: 1 });
+        let bytes = r.to_bytes();
+        assert_eq!(requires_of(&bytes), (1, 1));
+        assert_eq!(peek(&bytes).unwrap().requires, FormatVersion { major: 1, minor: 1 });
+        let back = Rocket::from_bytes(&bytes).unwrap();
+        assert_eq!(back.carried().motors.iter().map(|m| m.listed_impulse).collect::<Vec<_>>(), [0.0, 973.1]);
+        assert!(r.requires() <= FORMAT);
     }
 
     /// 1.1 added `Finish::Custom`: a document raises its `requires` to 1.1 only when it uses one, so a 1.0 build still opens every other file this build

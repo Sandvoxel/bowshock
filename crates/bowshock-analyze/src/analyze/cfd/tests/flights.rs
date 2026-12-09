@@ -277,12 +277,9 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
         }
         None => find_motor(db, &f.motor)?,
     };
-    let mut points = motor.points.clone();
-    if points.first().is_some_and(|p| p.0 > 0.0) {
-        points.insert(0, (0.0, 0.0));
-    }
     let curve = ThrustCurve {
-        points,
+        // the file's shape at the certified impulse, as the app and the scorecard fly it
+        points: motor.flown_points(),
         propellant_mass: motor.propellant_mass,
         total_mass: motor.total_mass,
         length: motor.length,

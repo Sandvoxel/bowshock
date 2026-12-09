@@ -1,5 +1,6 @@
-//! Audits the bundled catalogue against ThrustCurve.org's own listing and prints the result as Markdown: every motor whose curve, as the
-//! app flies it, integrates more than 3 % away from the listed total impulse, and the curves and masses that look wrong. No network:
+//! Audits the bundled catalogue against ThrustCurve.org's own listing and prints the result as Markdown: every motor whose data file
+//! integrates more than 3 % away from the listed total impulse (the app flies the file's shape at the listed impulse when the two are within
+//! `CERTIFIED_SCALE_LIMIT`, the file as it is beyond), and the curves and masses that look wrong. No network:
 //! it reads the packed catalogue (`data/motors`, the `bowshock-data` submodule).
 //!
 //! ```text
@@ -11,7 +12,7 @@
 
 use std::fmt::Write as _;
 
-use bowshock_motors::{Motor, MotorDb};
+use bowshock_motors::{Motor, MotorDb, CERTIFIED_SCALE_LIMIT};
 
 /// The impulse error, per cent, beyond which a motor is listed.
 const TOLERANCE_PCT: f64 = 3.0;
@@ -32,7 +33,7 @@ fn main() {
     let mut off = Vec::new();
     for m in &db.motors {
         let i = m.thrustcurve.as_ref().expect("every bundled motor carries its listing");
-        let error = (m.total_impulse() / i.listed_impulse - 1.0) * 100.0;
+        let error = (m.file_impulse() / i.listed_impulse - 1.0) * 100.0;
         if error.abs() > TOLERANCE_PCT {
             off.push((error, m));
         }
@@ -40,7 +41,7 @@ fn main() {
     off.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
 
     let within = |pct: f64| {
-        db.motors.iter().filter(|m| (m.total_impulse() / m.thrustcurve.as_ref().map_or(f64::NAN, |i| i.listed_impulse) - 1.0).abs() * 100.0 <= pct).count()
+        db.motors.iter().filter(|m| (m.file_impulse() / m.thrustcurve.as_ref().map_or(f64::NAN, |i| i.listed_impulse) - 1.0).abs() * 100.0 <= pct).count()
     };
     let _ = writeln!(out, "# Bundled catalogue against ThrustCurve.org's listing\n");
     let _ = writeln!(
@@ -50,7 +51,7 @@ fn main() {
     );
     let _ = writeln!(
         out,
-        "{} motors. Integrated impulse is the curve as the app flies it (trapezoids from `t = 0`, zero thrust before the first sample), listed impulse ThrustCurve's `totImpulseNs` for the motor. \
+        "{} motors. Integrated impulse is the data file's own (trapezoids from `t = 0`, zero thrust before the first sample), listed impulse ThrustCurve's `totImpulseNs` for the motor, the certifier's measured mean. \
          Within 1 %: {}; within 3 %: {}; within 10 %: {}; off by more than {TOLERANCE_PCT} %: {}.\n",
         db.motors.len(),
         within(1.0),
@@ -58,17 +59,26 @@ fn main() {
         within(10.0),
         off.len()
     );
+    let _ = writeln!(
+        out,
+        "**What the app flies** (`Motor::certified_scale`): the file's curve scaled to the listed impulse when the two are within {:.0} % of each other ({} of the motors below), \
+         so a file that is a trace of an older or a single test does not change the impulse; the file as it is when they differ by more ({}: one of the two is a data error, column `flown as`).\n",
+        CERTIFIED_SCALE_LIMIT * 100.0,
+        off.iter().filter(|(_, m)| m.certified_scale() != 1.0).count(),
+        off.iter().filter(|(_, m)| m.certified_scale() == 1.0).count()
+    );
     let _ = writeln!(out, "## Motors more than {TOLERANCE_PCT} % off the listed impulse\n");
-    let _ = writeln!(out, "| motor | listed N s | integrated N s | error | burn s (curve / listed) | data file is | motor certified by | ThrustCurve motor | data file | listing updated |");
-    let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(out, "| motor | listed N s | integrated N s | error | flown as | burn s (curve / listed) | data file is | motor certified by | ThrustCurve motor | data file | listing updated |");
+    let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|---|");
     for (error, m) in &off {
         let i = m.thrustcurve.as_ref().expect("checked above");
         let _ = writeln!(
             out,
-            "| {} | {:.1} | {:.1} | {error:+.1} % | {:.2} / {:.2} | {} | {} | {} | {} | {} |",
+            "| {} | {:.1} | {:.1} | {error:+.1} % | {} | {:.2} / {:.2} | {} | {} | {} | {} | {} |",
             name(m),
             i.listed_impulse,
-            m.total_impulse(),
+            m.file_impulse(),
+            if m.certified_scale() == 1.0 { "the file" } else { "listed" },
             m.burn_time(),
             i.listed_burn_time,
             i.data_source,
@@ -88,7 +98,7 @@ fn main() {
     );
     for m in late {
         let (t0, f0) = m.points[0];
-        let _ = writeln!(out, "* {}: first sample {t0:.3} s at {f0:.1} N, ramp {:.1} N s of {:.1}", name(m), 0.5 * t0 * f0, m.total_impulse());
+        let _ = writeln!(out, "* {}: first sample {t0:.3} s at {f0:.1} N, ramp {:.1} N s of {:.1}", name(m), 0.5 * t0 * f0, m.file_impulse());
     }
 
     let _ = writeln!(out, "\n## Curve shape\n");
@@ -127,9 +137,9 @@ fn main() {
             // Too common to list (reloads carry their case, hybrids their oxidiser tank): counted, not listed.
             masses += 1;
         }
-        let isp = m.total_impulse() / (m.propellant_mass * G0);
+        let isp = m.file_impulse() / (m.propellant_mass * G0);
         if m.propellant_mass > 0.0 && isp > MAX_ISP {
-            why.push(format!("{:.0} s specific impulse from {:.1} g of propellant and {:.1} N s", isp, m.propellant_mass * 1000.0, m.total_impulse()));
+            why.push(format!("{:.0} s specific impulse from {:.1} g of propellant and {:.1} N s", isp, m.propellant_mass * 1000.0, m.file_impulse()));
         }
         if !why.is_empty() {
             let _ = writeln!(out, "* {}: {}", name(m), why.join("; "));
