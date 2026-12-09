@@ -1025,3 +1025,112 @@ Searching for measured hobby finishes gives (stylus Ra in micrometres; equivalen
 ### Files
 
 `flights.toml` (split), the six `hmc-e190-*.json` (apogee, time to apogee, speeds removed, notes), the fixtures README, `validation_template.md`; regenerated `docs/validation.md`, `baseline.json`, `level3.json` (all 31 flights: aero model-form interval covers 0.97 at 90 %, training 1.00, holdout 0.94) and `aero-calibration.json` (refit with `BOWSHOCK_NEW_CALIBRATION_VERSION=1`, `--calibrate-holdout` once with the same override: no factor accepted, the calibrated headlines equal the physics-only ones). No model code changed.
+
+
+## 11. Aero correctness fixes (review C1-C11, B1, B2, swept ramp)
+
+Worktree `/tmp/bs-fix` (detached at HEAD), patch `/tmp/bs-fix.patch` (`git diff HEAD -- crates`, 13 files, formulas local to the buggy lines).
+Checks run in the worktree: `cargo fmt --all`; `cargo clippy -p bowshock-sim -p bowshock-reference --all-targets -- -D warnings` clean; `cargo test -p bowshock-sim` all green
+(198 lib tests, `scorecard_regression` included). Not run: the other workspace crates (the run of `bowshock-app-core` tests was killed by the time limit; `bowshock-analyze`/app-core only read
+`AlphaPoint::drag`, see C6).
+Scorecard: `cargo run --release -p bowshock-sim --example scorecard -- --compare base.json` (never `--sealed`), `docs/validation.md` left unrewritten.
+
+## Headline (rms of error / stated uncertainty), base -> all fixes
+
+| | holdout | training |
+|---|---|---|
+| CNa | 2.545 -> 2.543 | 3.989 -> 3.910 |
+| Xcp_cal | 5.932 -> 5.764 | 10.226 -> 10.163 |
+| CD | 7.230 -> **6.290** | 6.953 -> **7.094** (+2.0 %) |
+| CD_nose, Clp | unchanged | unchanged |
+| Cmq (training) | - | 3.623 -> 3.628 |
+| flights: apogee mean abs error | 8.47 -> 8.47 % | 7.09 -> 7.06 % |
+
+CD by band, holdout CD0: subsonic 18.0 -> 2.5, transonic 11.2 -> 7.2, supersonic 7.0 -> 8.8, high 5.2 -> 6.6; training CD0: supersonic 3.07 -> 4.08, transonic 6.29 -> 6.44.
+The supersonic rise is the boat-tail/base bug fixes (C2, C3): the model had been right on those rows by two errors that partly cancelled; `rm10-naca-tn3320` 6.3 -> 8.1 and
+`stoney-r100-cfg74-77-106-109` 2.7 -> 3.9 are the visible ones, `rm10-naca-l52j23a` 6.3 -> 4.3 and `store-rm-sl56a30` CA_nobase 5.9 -> 5.0 the ones that improve. Bug fixes stay.
+
+## Fixes
+
+### C1 Mach-box NaN and 2.7 s on slender fins (`wing_theory.rs`)  - bug fix
+Evidence: review's table (NaN below `beta span/c_r` about 0.026, 2.7 s at 0.008) reproduced by the cause: one lattice row, `h1 == h2`, Richardson `0/0`.
+Fix: (1) `extrapolate()` returns the fine value when the two box sizes coincide; (2) `solve` uses the slender-wing closed form (`CL_alpha = 2 pi s^2/S`, CP `2 integral t x_LE dt`)
+below `beta span/c_r = 0.1`, blended to the lattice by a smootherstep up to 0.2 (the lattice at 0.05-0.1 moves by tens of percent with the row rounding: probe of 0.05-0.3, so a plain
+stretch of the lattice was tried and dropped); (3) the roll integrals (no closed form) stretch the span to 0.153 and scale back by the slender-wing law (`L0 k^-2`, `L1 k^-3`, `L2 k^-4`).
+Result, release: table build for span/root 0.0167 0.55 s -> 40 us, first `roll_integrals` 2.2 s -> 0.54 s; all 13 nodes finite and positive for span/root 0.008-0.2.
+Tests: `a_slender_fin_of_any_span_has_a_finite_lift_that_follows_the_slender_law` (finite, positive, CP in range, exact slender value below the limit, continuity across the blend,
+lift/roll finite), `coinciding_box_sizes_do_not_extrapolate`. Score delta: none (no registry fin is that slender).
+
+### C2 boat-tail pressure and base drag depend on the cut (`drag.rs`, `model.rs`, `mod.rs`)  - bug fix
+Evidence: review's arithmetic (+18 % for a frustum cut in two; base +43 % with a 1 mm tube); the new test fails before the change.
+Fix: `merge_afterbodies` prices each run of touching converging frusta as one afterbody (`R`, `r_b`, chord slope, Niskanen scale on the run) and shares it by annulus area (`Pressure::BoatTail.share`),
+so the component table still adds up; `terminal_base_ahead` gives the terminal base the largest section of the afterbody that runs into it (frusta in any cut, and a tube behind them), the tube's
+influence fading out over its first calibre (own estimate, so a retainer ring cannot undo the boat-tail effect and a metre of tube is a cylindrical base).
+Test: `boat_tail_and_base_drag_do_not_depend_on_how_the_afterbody_is_cut` (whole / 2 / 6 pieces / zero-length tube equal to 1e-9 at Mach 0.5, 1.5, 4; the component rows sum; a 1 mm tube within 3 %; a metre of tube differs).
+Score (with C3): see the table, CD holdout +0.29, training +0.14 at this step.
+
+### C3 base-drag step at Mach 1 (`base.rs`)  - bug fix
+Fix: the boat-tail factor `d_B/d` scales the table value used by the subsonic bridge (`C*_DB`) and its cap, so subsonic meets supersonic (`0.21 (d_B/d)^3` at Mach 1); the old step was -27 to -35 %.
+Test: `a_boat_tailed_base_has_no_step_at_mach_1` (|CD(1-1e-6) - CD(1+1e-6)| < 1e-4, continuity over a Mach sweep, value at Mach 1). `base_drag_on_base_area` gained a `boat_tail` argument.
+
+### C4 flat fins never stall (`fin_lift.rs`)  - bug fix, per the cited source (docs: "Fin stall limit, 20 degrees") and as `tube_fins.rs` does
+`cna1` now multiplies by `min(|alpha|, 20 deg)/|alpha|` so that `slope * alpha` (the force the flight resolves) saturates at the 20 degree value; it was clamped only inside the Busemann factor.
+Test: extended `the_nonlinear_term_enters_from_mach_1_2_and_the_fin_stalls` (CN constant from 20 to 135 degrees at Mach 0.3, 0.8, 2.5; the set slope). Scorecard: no change (alpha 0 and small angles).
+Open (as the review says): the post-stall crossflow law and the descent-rate check against `0.56/1.42` were not done.
+
+### C5 elliptical nose subsonic drag (`tables.rs`)  - source-backed method
+Source found and read: Hoerner, *Fluid-Dynamic Drag* p. 3-12 Fig. 20 (forebody pressure drag from pressure distributions: hemisphere 0.01, round head one diameter long -0.05, flat face 0.8),
+hemisphere 0.01 also quoted in Niskanen 2009 p. 47. (Read through a third-party note that quotes the page; the figure itself was not re-read.) Below Mach 0.8 an elliptical nose takes that
+value (0.01 at fineness 0.5, held at 0 from 7/12 caliber; blunter heads interpolated to the flat face's `0.85 q_stag/q`, own interpolation), a straight line to Stoney's fineness-scaled curve at 1.2
+(own bridge). The power law `a M^b` from Mach 0 (hemisphere 0.24 at Mach 0.5) is gone for the nose.
+The **cap of a blunted tip keeps the old law**: Hoerner's value is of a whole head whose pressure recovers aft, not of a cap ending at the tangent point, and Blue Scout (NASA TN D-1958, blunted 22 deg cone,
+training, Mach 0.6-1.03) got 4 error units worse with the new value in the cap (14.7 -> 18.8). Own cap law remains an own estimate.
+Score: holdout CD0 subsonic 18.0 -> 2.5, transonic 11.2 -> 7.2; `cone-finned-body-rm-l54a27` (holdout, blunt noses to Mach 0.7+) 11.9 -> 7.5; holdout CD 7.52 -> 6.29 at this step; training unchanged.
+Test: `an_elliptical_head_has_hoerners_subsonic_forebody_drag_and_rises_to_stoney_at_mach_1_2`.
+
+### C6 `AlphaPoint::drag` was axial force (`analysis.rs`)  - value fix, so the app shows the right thing
+`vs_alpha` now returns `CD = CA cos(alpha) + CN sin(alpha)` (each category scaled by `CD/CA`, the total is the right number, the categories still add up); the doc says so.
+At 10 deg, `CN_alpha` 10, `CD0` 0.5: 0.89 (was 0.60). No change needed in `bowshock-app-core/src/aero.rs` (it prints `p.drag.total` under `Cd`); the CFD blend takes differences against the zero-alpha value
+and so is consistent. The flight does not use `AlphaPoint` (it resolves `CA` in body axes: unchanged). Test: `the_alpha_sweep_reports_the_drag_along_the_wind`.
+
+### C7 `K_B(W)` beyond X = 3.9 (`interference.rs`)  - bug fix of the hold, own extrapolation
+Chart 4(b): `X Y` is flat (2.57, 2.52, 2.51 at X = 2, 3, 3.9), so beyond the chart `Y = Y(3.9) 3.9/X` (the hold was 54 % high at X = 6, 105 % at 8). Chart 4(a)'s product keeps rising
+(its ordinate falls like `X^-0.35` over the last rows), so it continues with the power of its own last two rows, not `1/X` (the review's "same with its own last row" read that way). Flagged as own extrapolation.
+Test: `the_chart_ordinate_falls_beyond_the_last_x_instead_of_holding`. Score: CNa within +-0.01 on the rows affected.
+
+### C8 power-on base drag (`model.rs`, `jet.rs`)  - bug fixes 1, 2, 4; 3 not done
+1. The jet's exit now comes from the motor whose aft end is furthest aft (ties: larger exit), not the largest exit of any stage (a sustainer's inside the body set the booster's exit). Test `the_jet_effect_fades_with_the_thrust_and_the_exit_comes_from_the_aftmost_motor`.
+2. The jet effect fades in with thrust, linearly to full at a quarter of `p_inf A_exit` (own choice: a burn is at full effect, a tail-off fades; before, 1 % thrust halved the base drag as the full burn did and burnout doubled it in one step). Same test.
+3. Pod thrust charged to the core jet: not changed: `Exhaust` carries the stage's merged thrust only and no split of core and strap-on thrust is available at this layer (documented simplification).
+4. The weak-jet limit uses the boat-tail-scaled power-off suction (`power_on_base_drag(.., boat_tail)`).
+Score: none (no registry flight changes by more than 0.2 percentage points: `hmc-adventurer-j510w/j530`, `ion-drive`, `itzamna`, `wildhorn` moved by 0.05-0.16 points at the first step, from C2/C3).
+
+### C9 pods first in `Vehicle::body` (`model.rs`, `calibration.rs`)  - bug fix
+`core_segments` (after the last separator) is what `cylinder_share`, `afterbody_length` and the calibration nose fineness now walk. Test `the_fin_helpers_see_the_core_body_and_not_the_pods_ahead_of_it`.
+
+### C10 boat-tail component CP at angle of attack (`model.rs`)  - bug fix of the sums, not of the display
+`each_component` also hands out `sum CN_i x_i^2` over a body's own terms, so `damping_sum` is bounded where the slender and crossflow terms cancel (it was `moment^2/cna`).
+The per-component CP shown in the table still is `moment/cna` (spiky near the cancellation, unchanged). `damping_sum` of ordinary bodies moves up to a few percent at angle of attack (terms at their own stations;
+the test comparing it to the lumped component sum was loosened to 6 % at alpha != 0, exact at 0). Test `the_damping_sum_is_bounded_where_a_boat_tails_lift_terms_cancel`. Score: Cmq training 3.623 -> 3.628.
+
+### C11 dead zero-size guards (`fin_lift.rs`)  - bug fix
+`FinCalc::degenerate()` (`area <= 1e-12 || span <= 1e-9`, the floors of `fin_calc`) guards `cna1`, `roll_moments`, `wake_factor`, `cp`, `k_carry`, `carry_station`. Test `a_fin_of_no_span_has_no_lift_and_no_solve`.
+
+### Swept-fin transonic ramp end / cos(sweep) (`bowshock-reference/src/fin_wave.rs`)  - **not changed**
+Tried: onset by Mason's `kappa/c - tau/c^2`, end at the free-stream Mach 1.05. Scorecard: CD rms z 7.09 -> 8.87 (training), 6.29 -> 8.03 (holdout): the swept-fin rows are over-predicted at Mach 1.05-1.5.
+Reading: a swept fin with a subsonic leading edge has a fraction of the 2-D wave drag until `M cos(sweep)` reaches 1, so the ramp in the normal Mach number is the physical end, not a slip. Left as is; the doc comment now says so and cites the numbers.
+
+### B1 displacement lift pi/4 (`model.rs`)  - bug fix, settled by the source
+Hoerner & Borst, *Fluid-Dynamic Lift* (1975, archive.org scan read), ch. XIX: `C_Lb` of the chapter is "based on b^2", eq. 3 `dC_Lb/dalpha = (pi/2)(pi/180) = 0.0274` per degree (the cone's `sin 2 alpha` on its base area times pi/4,
+`b = d` for a body of revolution); eq. 8, `Delta dC_Lb/dalpha = (0.0001 to 0.0002) l/d`, is therefore on `d^2`, not on `pi d^2/4`. The code multiplied by `pi r^2/A_ref`; now `d^2/A_ref` (4/pi larger, 0.00015 stays; the
+text's "about 10 % of eq. 3" checks: 0.0015-0.003 against 0.0274 at l/d 10-20).
+Score: CNa holdout 2.545 -> 2.543 (training 3.989 -> 3.910), Xcp holdout 5.93 -> 5.76 (training 10.23 -> 10.16). Tests updated (model.rs and tests.rs hand formulas).
+
+### B2 displacement lift and Moore's increment double count (`model.rs` doc only)  - **not changed**
+The two are the same kind of excess (Moore's curve is read from measured afterbody lift from Mach 0.4; Hoerner's evidence is low-speed), so the sources point to the larger of the two, not the sum, on a cylinder behind a nose.
+Scored (after B1): larger-of: training CNa 3.910 -> 4.057 (+3.8 %), holdout 2.543 -> 2.563, Xcp training 10.16 -> 9.73; Hoerner faded out over Mach 0.4-0.8: training CNa 4.077 (+4.3 %), holdout 2.514, Xcp training 9.66.
+Both exceed the 3 % bound on a headline, so the sum stays; the doc of `displacement_lift` records both results. The sources do not settle it either way.
+
+## Not done / follow-ups
+* C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
+* The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

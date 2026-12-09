@@ -112,21 +112,29 @@ impl FinCalc {
     /// where they use the subsonic one. Above Mach 0.9 it is the value of Mach `mach` held at its Mach 1.05 value below that: worked out once per evaluation
     /// and handed to each of them, instead of five times.
     pub(super) fn carry_at(&self, mach: f64) -> Option<(f64, f64)> {
-        (mach > M_SUB).then(|| self.carry_over_supersonic(mach.max(M_SUP)))
+        (mach > M_SUB && !self.degenerate()).then(|| self.carry_over_supersonic(mach.max(M_SUP)))
     }
 
     /// [`FinCalc::cna1`] with the carry-over `carry` of [`FinCalc::carry_at`] already worked out.
     pub(super) fn cna1_at(&self, mach: f64, alpha: f64, a_ref: f64, carry: Option<(f64, f64)>) -> f64 {
-        if self.area < 1e-12 || self.span < 1e-9 || self.cos_mid < 1e-9 {
+        if self.degenerate() || self.cos_mid < 1e-9 {
             return 0.0;
         }
-        let alpha = alpha.abs().min(PI - alpha.abs()).min(FIN_STALL);
+        let raw = alpha.abs();
+        let alpha = raw.min(PI - raw).min(FIN_STALL);
         let lin = self.cna1_linear(mach, a_ref, carry);
         let nonlinear = {
             let (k1, k3) = supersonic_k(mach);
             1.0 + smooth(M_NONLINEAR.0, M_NONLINEAR.1, mach) * (k3 / k1) * alpha * alpha
         };
-        lin * nonlinear
+        // the stall: beyond the stall angle `slope * alpha` stays the lift at that angle, as for the tube fins (`TubeFinCalc::cna`)
+        let stall = if raw > 1e-9 { raw.min(FIN_STALL) / raw } else { 1.0 };
+        lin * nonlinear * stall
+    }
+
+    /// A fin of no area or no span (the floors of `fin_calc` make these `1e-12` and `1e-9`, never less): no lift, and no lifting-surface solve.
+    pub(super) fn degenerate(&self) -> bool {
+        self.area <= 1e-12 || self.span <= 1e-9
     }
 
     /// The supersonic body-fin interference factor `K_W(B) + K_B(W)` of one fin and its Mach derivative ([`FinCalc::carry_over_supersonic`]).
@@ -324,7 +332,7 @@ impl FinCalc {
     ///   tip, root and Mach-cone losses included, where the strip theory has none.
     /// * Between: a smootherstep.
     pub(super) fn roll_moments(&self, mach: f64, a_ref: f64) -> (f64, f64) {
-        if self.area < 1e-12 || self.span < 1e-9 || self.cos_mid < 1e-9 {
+        if self.degenerate() || self.cos_mid < 1e-9 {
             return (0.0, 0.0);
         }
         let k_wb = self.wb.0;
@@ -377,7 +385,7 @@ impl FinCalc {
     /// radii.
     pub(super) fn wake_factor<'a>(&self, shed: impl Iterator<Item = (&'a FinCalc, f64)>, mach: f64, alpha: f64, a_ref: f64) -> f64 {
         let _ = mach;
-        if self.area < 1e-12 || self.span < 1e-9 {
+        if self.degenerate() {
             return 1.0;
         }
         let alpha = alpha.abs().min(PI - alpha.abs()).min(FIN_STALL);
@@ -429,7 +437,7 @@ impl FinCalc {
     /// ([`super::wing_theory`]) from Mach 1.05, a smootherstep between.
     pub(super) fn cp(&self, mach: f64) -> f64 {
         let sub = self.mac_lead + fin_cp_fraction(mach, self.ar) * self.mac;
-        if mach <= M_SUB || self.area < 1e-12 {
+        if mach <= M_SUB || self.degenerate() {
             return sub;
         }
         let sup = self.root_le + self.wing.table().x_cp(mach) * self.root_chord;
@@ -687,7 +695,33 @@ mod tests {
         // above Mach 1.7 it grows by 1 + K3/K1 alpha^2
         let (k1, k3) = supersonic_k(2.5);
         assert!((fin.cna1(2.5, a10, a_ref) / fin.cna1(2.5, 0.0, a_ref) - (1.0 + k3 / k1 * a10 * a10)).abs() < 1e-12);
-        // and saturates at the stall angle
-        assert_eq!(fin.cna1(2.5, 25f64.to_radians(), a_ref), fin.cna1(2.5, FIN_STALL, a_ref));
+        // and stalls at 20 degrees: `slope * alpha`, the normal force, stops growing there (C4; it kept growing linearly to 90 degrees), as for the tube fins
+        for mach in [0.3, 0.8, 2.5] {
+            let cn = |deg: f64| fin.cna1(mach, deg.to_radians(), a_ref) * deg.to_radians();
+            let stalled = cn(20.0);
+            assert!(stalled > cn(10.0), "Mach {mach}");
+            for deg in [25.0, 45.0, 90.0, 135.0] {
+                assert!((cn(deg) - stalled).abs() < 1e-12 * stalled, "Mach {mach}, {deg} deg: {} vs {stalled}", cn(deg));
+            }
+            assert!((fin.cna(mach, 60f64.to_radians(), a_ref) * 60f64.to_radians() - fin.lift * stalled).abs() < 1e-12 * stalled);
+        }
+    }
+
+    #[test]
+    fn a_fin_of_no_span_has_no_lift_and_no_solve() {
+        // C11: the floors of `fin_calc` (area 1e-12, span 1e-9) made the `<` guards unreachable and a zero-span fin reached the Mach-box solver
+        let mut v = crate::aero::tests::typical();
+        v.fin_sets[0].span = 0.0;
+        let a_ref = v.reference_area();
+        let aero = crate::aero::Aero::new(&v);
+        for mach in [0.3, 0.95, 1.1, 2.0] {
+            let fin = &aero.fins[0];
+            assert!(fin.degenerate());
+            assert_eq!(fin.cna(mach, 0.0, a_ref), 0.0);
+            assert_eq!(fin.roll_moments(mach, a_ref), (0.0, 0.0));
+            assert_eq!(fin.wake_factor(std::iter::empty(), mach, 0.1, a_ref), 1.0);
+            assert!(fin.set_cp(mach).is_finite() && fin.cp(mach).is_finite());
+            assert!(aero.stability(mach, super::super::tests::re_for_tests(mach), 0.05).cn_alpha.is_finite());
+        }
     }
 }

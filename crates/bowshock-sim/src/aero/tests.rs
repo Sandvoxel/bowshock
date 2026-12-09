@@ -10,6 +10,10 @@ fn re(mach: f64) -> f64 {
     mach * 340.0 / 1.5e-5
 }
 
+pub(super) fn re_for_tests(mach: f64) -> f64 {
+    re(mach)
+}
+
 #[test]
 fn component_drags_sum_to_the_total() {
     let a = Aero::new(&alpha_like());
@@ -623,7 +627,10 @@ fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
         assert!((nf.cn_alpha - st.cn_alpha).abs() < 1e-12 && (nf.cp - st.cp).abs() < 1e-12);
         for cg in [0.3, 0.55, 0.8] {
             let hand: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
-            assert!((nf.damping_sum(cg) - hand).abs() < 1e-9 * hand.max(1.0), "M {mach} cg {cg}: {} vs {hand}", nf.damping_sum(cg));
+            // the sum over components at their one CP each; a body's crossflow, carry-over and slender terms are summed at their own stations (C10), so the two
+            // agree exactly only where the body has one term
+            let tolerance = if alpha == 0.0 { 1e-9 } else { 6e-2 };
+            assert!((nf.damping_sum(cg) - hand).abs() < tolerance * hand.max(1.0), "M {mach} cg {cg}: {} vs {hand}", nf.damping_sum(cg));
         }
     }
     // Damping about the CG is smallest when the lifting components cluster at the CG and grows with the lever arm.
@@ -695,8 +702,8 @@ fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
     // inside the plateau.
     let a = 10f64.to_radians();
     let st = aero.stability(0.1, 7e6, a);
-    // plus Hoerner's boundary-layer displacement lift of a body of this fineness: 0.00015 (l/d) per degree on the area of its diameter
-    let displacement = 0.00015 * (l / (2.0 * r)) * (180.0 / PI) * (a.sin() / a);
+    // plus Hoerner's boundary-layer displacement lift of a body of this fineness: 0.00015 (l/d) per degree on the square of its diameter (C_Lb on b^2, `4/pi` of the reference area here)
+    let displacement = 0.00015 * (l / (2.0 * r)) * (180.0 / PI) * (4.0 / PI) * (a.sin() / a);
     let hand = 1.2 * 0.7155 * plan_ratio * a.sin().powi(2) / a + displacement;
     assert!((st.cn_alpha - hand).abs() < 0.06 * hand, "{} vs {hand}", st.cn_alpha);
     assert!((st.cp - 0.5 * l).abs() < 1e-9, "the planform centroid of a tube is its mid-point: {}", st.cp);
@@ -1335,4 +1342,202 @@ fn the_hollow_of_a_part_that_something_follows_is_not_a_base() {
     let mut closed = v.clone();
     closed.body[2].aft_bore_radius = 0.0;
     assert_eq!(Aero::new(&v).drag(0.5, re(0.5), None), Aero::new(&closed).drag(0.5, re(0.5), None));
+}
+
+/// A body of a nose and a tube with the afterbody `profile` (`(length, aft radius)` pieces from radius `r`) and `tube` metres of tube behind it.
+fn afterbody_rocket(r: f64, profile: &[(f64, f64)], tube: f64) -> Vehicle {
+    let mut v = alpha_like();
+    v.fin_sets.clear();
+    v.reference_diameter = 2.0 * r;
+    let seg = |station: f64, length: f64, fore: f64, aft: f64, kind: BodyKind| BodySegment {
+        station,
+        length,
+        fore_radius: fore,
+        aft_radius: aft,
+        kind,
+        tip_radius: 0.0,
+        roughness: 20e-6,
+        aft_bore_radius: 0.0,
+    };
+    v.body = vec![seg(0.0, 0.4, 0.0, r, BodyKind::Nose(NoseShape::TangentOgive)), seg(0.4, 0.6, r, r, BodyKind::Tube)];
+    let (mut station, mut radius) = (1.0, r);
+    for &(length, aft) in profile {
+        v.body.push(seg(station, length, radius, aft, BodyKind::Transition));
+        station += length;
+        radius = aft;
+    }
+    if tube >= 0.0 {
+        v.body.push(seg(station, tube, radius, radius, BodyKind::Tube));
+    }
+    v
+}
+
+#[test]
+fn boat_tail_and_base_drag_do_not_depend_on_how_the_afterbody_is_cut() {
+    // C2: one frustum R 0.05 -> 0.03 over 0.1 m (11.3 degrees), cut in two and in six, with and without a zero-length tube behind it
+    let r = 0.05;
+    let whole = [(0.1, 0.03)];
+    let two = [(0.05, 0.04), (0.05, 0.03)];
+    let six: Vec<(f64, f64)> = (1..=6).map(|k| (0.1 / 6.0, 0.05 - 0.02 * f64::from(k) / 6.0)).collect();
+    for mach in [0.5, 1.5, 4.0] {
+        let cd = |p: &[(f64, f64)], tube: f64| {
+            let v = afterbody_rocket(r, p, tube);
+            Aero::new(&v).drag(mach, re(mach), None)
+        };
+        let reference = cd(&whole, -1.0);
+        for other in [cd(&two, -1.0), cd(&six, -1.0), cd(&whole, 0.0)] {
+            assert!((other.total - reference.total).abs() < 1e-9, "Mach {mach}: {} vs {}", other.total, reference.total);
+            assert!((other.pressure - reference.pressure).abs() < 1e-9 && (other.base - reference.base).abs() < 1e-9, "Mach {mach}");
+        }
+        // the frusta's component rows still add up to the whole
+        let comps = Aero::new(&afterbody_rocket(r, &six, -1.0)).components(mach, re(mach), None, 0.0);
+        let sum: f64 = comps.iter().map(|c| c.drag.pressure).sum();
+        assert!((sum - reference.pressure).abs() < 1e-9, "{sum}");
+    }
+    // a millimetre of tube behind the boat-tail does not undo its effect; a long tube is a cylindrical base of its own
+    let base = |tube: f64| Aero::new(&afterbody_rocket(r, &whole, tube)).drag(1.5, re(1.5), None).base;
+    assert!((base(0.001) / base(-1.0) - 1.0).abs() < 0.03, "{} vs {}", base(0.001), base(-1.0));
+    assert!(base(1.0) > 1.5 * base(-1.0), "{} vs {}", base(1.0), base(-1.0));
+}
+
+#[test]
+fn an_elliptical_head_has_hoerners_subsonic_forebody_drag_and_rises_to_stoney_at_mach_1_2() {
+    // C5: the power law fitted to Stoney's ellipsoid (first datum Mach 1.2) gave a hemisphere 0.24 at Mach 0.5. Hoerner (Fluid-Dynamic Drag, p. 3-12, Fig. 20):
+    // hemisphere 0.01, round head one diameter long -0.05 (held at 0 here), flat face 0.8-0.85
+    let at = |f: f64, m: f64| tables::pressure_table(Some(NoseShape::Elliptical), f, 0.0).at(m);
+    for m in [0.0, 0.3, 0.5, 0.8] {
+        assert!((at(0.5, m) - 0.01).abs() < 1e-9, "hemisphere, Mach {m}: {}", at(0.5, m));
+        assert_eq!(at(1.0, m), 0.0);
+        assert_eq!(at(3.0, m), 0.0);
+    }
+    assert!((at(0.0, 0.3) - 0.85).abs() < 1e-9, "a flat face: {}", at(0.0, 0.3));
+    assert!(at(0.25, 0.3) > 0.01 && at(0.25, 0.3) < 0.85);
+    // from Mach 0.8 a straight line to the datum of Mach 1.2 (scaled to the fineness), which is unchanged
+    let (a, b) = (at(0.5, 0.8), at(0.5, 1.2));
+    assert!((b - 0.602).abs() < 0.01, "{b}");
+    assert!((at(0.5, 1.0) - 0.5 * (a + b)).abs() < 1e-9);
+    // a hemisphere-nosed body (nose base area = reference area) has 0.01 of nose pressure drag in the subsonic flight
+    let mut v = alpha_like();
+    v.body[0].kind = BodyKind::Nose(NoseShape::Elliptical);
+    v.body[0].length = 0.5 * 2.0 * 0.0093;
+    let nose = |m: f64| Aero::new(&v).drag(m, re(m), None).pressure;
+    assert!((nose(0.5) - 0.01).abs() < 1e-6, "{}", nose(0.5));
+    // the cap of a blunted tip is not a whole head on a cylinder: it keeps its own law
+    assert!(tables::hemisphere_table().at(0.5) > 0.2);
+}
+
+#[test]
+fn the_jet_effect_fades_with_the_thrust_and_the_exit_comes_from_the_aftmost_motor() {
+    // C8.2: any thrust above zero halved the base drag below Mach 0.9, so a tail-off at 1 % of the thrust halved it as much as the burn
+    let curve = |thrust: f64, diameter: f64| ThrustCurve {
+        points: vec![(0.0, thrust), (2.0, thrust)],
+        propellant_mass: 0.01,
+        total_mass: 0.02,
+        length: 0.07,
+        diameter,
+    };
+    let stage = |thrust: f64, diameter: f64, aft: f64| StageMass {
+        dry: MassProps { mass: 0.05, cg: 0.2, i_long: 0.0, i_rot: 0.0 },
+        fore_station: 0.0,
+        aft_station: aft,
+        motor: Some(StageMotor { curve: curve(thrust, diameter), mount_aft_station: aft, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+        separation: Timing::BURNOUT,
+    };
+    let mut v = alpha_like();
+    v.stages.push(stage(5.0, 0.018, 0.33));
+    let a = Aero::new(&v);
+    let off = a.drag(0.3, 1e6, None).base;
+    let at = |thrust: f64| a.drag(0.3, 1e6, Some(Exhaust { thrust, pressure: 101_325.0 })).base / off;
+    assert!((at(5.0) - 0.5).abs() < 1e-12);
+    assert!(at(0.0) == 1.0 && at(0.05) > 0.9 && at(0.05) < at(0.0), "a 1 % tail-off is almost power-off: {}", at(0.05));
+    let mut last = at(0.0);
+    for k in 1..=100 {
+        let r = at(0.05 * f64::from(k));
+        assert!(r <= last + 1e-12 && last - r < 0.2, "monotone and gradual: {last} -> {r}");
+        last = r;
+    }
+    // C8.1: a booster (aft end at the base) and a sustainer inside the body whose motor has a bigger exit: the booster's exit sets the jet
+    let mut stack = alpha_like();
+    stack.stages.push(stage(5.0, 0.018, 0.33));
+    stack.stages.push(stage(5000.0, 0.018, 0.2));
+    let booster = Aero::new(&{
+        let mut b = alpha_like();
+        b.stages.push(stage(5.0, 0.018, 0.33));
+        b
+    });
+    let stacked = Aero::new(&stack);
+    assert_eq!(stacked.motor_exit_area, booster.motor_exit_area);
+    assert_eq!(stacked.exit_offset, booster.exit_offset);
+}
+
+#[test]
+fn the_fin_helpers_see_the_core_body_and_not_the_pods_ahead_of_it() {
+    // C9: `Vehicle::body` has every pod copy ahead of the core's segments, closed by a zero-size tube. A core fin over a boat-tail kept the full carry-over of a
+    // pod tube beside it, and its afterbody length stopped at the pod's end
+    let r = 0.05;
+    let mut plain = afterbody_rocket(r, &[(0.1, 0.03)], 0.2);
+    plain.fin_sets = alpha_like().fin_sets;
+    plain.fin_sets[0].station = 0.95;
+    plain.fin_sets[0].root_chord = 0.1;
+    plain.fin_sets[0].body_radius = r;
+    let mut podded = plain.clone();
+    let seg = |station: f64, length: f64, radius: f64, kind: BodyKind| BodySegment {
+        station,
+        length,
+        fore_radius: radius,
+        aft_radius: radius,
+        kind,
+        tip_radius: 0.0,
+        roughness: 0.0,
+        aft_bore_radius: 0.0,
+    };
+    // a pod tube beside the core's boat-tail (stations 0.9 to 1.2) and its separator
+    podded.body.splice(0..0, [seg(0.9, 0.3, 0.04, BodyKind::Tube), seg(1.2, 0.0, 0.0, BodyKind::Tube)]);
+    let (a, b) = (Aero::new(&plain), Aero::new(&podded));
+    assert!(a.fins[0].cylinder < 1.0 && a.fins[0].afterbody > 0.0, "the fin stands over the boat-tail: {} {}", a.fins[0].cylinder, a.fins[0].afterbody);
+    assert_eq!(a.fins[0].cylinder, b.fins[0].cylinder);
+    assert_eq!(a.fins[0].afterbody, b.fins[0].afterbody);
+    // the nose fineness of the calibration features is the core's, not a short pod nose's
+    let mut with_nose = podded.clone();
+    with_nose.body.splice(0..0, [seg(0.0, 0.05, 0.0, BodyKind::Tube)]);
+    with_nose.body[0] = BodySegment {
+        station: 0.0,
+        length: 0.05,
+        fore_radius: 0.0,
+        aft_radius: 0.04,
+        kind: BodyKind::Nose(NoseShape::Conical),
+        tip_radius: 0.0,
+        roughness: 0.0,
+        aft_bore_radius: 0.0,
+    };
+    with_nose.body.insert(1, seg(0.05, 0.0, 0.0, BodyKind::Tube));
+    assert_eq!(calibration::features(&plain, 1.5, 0.0)[1], calibration::features(&with_nose, 1.5, 0.0)[1]);
+}
+
+#[test]
+fn the_damping_sum_is_bounded_where_a_boat_tails_lift_terms_cancel() {
+    // C10: a boat-tail's negative slender term and positive crossflow term cancel at some angle of attack; the second moment was `moment^2/cna`, unbounded there
+    let r = 0.05;
+    for mach in [1.6, 2.5] {
+        let v = afterbody_rocket(r, &[(0.1, 0.03)], -1.0);
+        let a = Aero::new(&v);
+        let mut worst: f64 = 0.0;
+        let mut prev = a.normal_force(mach, re(mach), 0.0001).damping_sum(0.6);
+        let mut crossing = false;
+        let mut last_cna = f64::NAN;
+        for k in 1..=3000 {
+            let alpha = (0.01 * f64::from(k)).to_radians();
+            let st = a.normal_force(mach, re(mach), alpha);
+            let comps = a.stability(mach, re(mach), alpha).components;
+            if let Some(boat) = comps.iter().find(|c| c.0 == "Transition") {
+                crossing |= last_cna * boat.1 < 0.0;
+                last_cna = boat.1;
+            }
+            let sum = st.damping_sum(0.6);
+            assert!(sum.is_finite() && sum >= 0.0, "alpha {k}");
+            worst = worst.max((sum - prev).abs() / sum.max(1e-3));
+            prev = sum;
+        }
+        assert!(worst < 0.2, "Mach {mach}: a relative jump of {worst} between steps of 0.01 degree (crossing seen: {crossing})");
+    }
 }

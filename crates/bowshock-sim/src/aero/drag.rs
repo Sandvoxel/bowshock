@@ -150,7 +150,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         };
         let slope_deg = ((r0 - r1) / l).atan().to_degrees();
         if slope_deg <= BOAT_TAIL_MAX_ANGLE {
-            Pressure::BoatTail { area_max: a_fore, radius_ratio: r1 / r0, slope_deg, annulus: frontal, scale }
+            Pressure::BoatTail { area_max: a_fore, radius_ratio: r1 / r0, slope_deg, annulus: frontal, scale, share: 1.0 }
         } else if scale > 0.0 {
             Pressure::Base { area: frontal, scale }
         } else {
@@ -189,6 +189,100 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         strips,
         carry: None,
     }
+}
+
+/// Whether `s` is a converging frustum with its own boat-tail drag (the branch of [`body_calc`]'s `r1 < r0` with a length of a millimetre or more).
+fn converges(s: &BodySegment) -> bool {
+    !matches!(s.kind, BodyKind::Tube) && s.length >= 0.001 && s.fore_radius - s.aft_radius >= 1e-9
+}
+
+/// Pressure drag of afterbodies made of several converging frusta, which must not depend on how the afterbody is cut. [`body_calc`] prices each
+/// frustum alone; Stoney's term summed over the pieces of one cone is `f(theta) sum (r_i^4 - r_{i+1}^4)/r_i^2`, more than `f(theta) (R^4 - r_b^4)/R^2` of
+/// the cone described whole (+18 % for a frustum split in two at Mach 2). Each run of consecutive converging frusta (touching, each starting at the
+/// radius the last ended at) is therefore priced as one afterbody: `R` where it starts, `r_b` where it ends, the slope of its chord, Niskanen's
+/// fineness scale on the whole run; the result is shared out between the frusta in proportion to their annulus area `Delta A` (`share`), which keeps the component table.
+/// For a curved (parabolic) afterbody the chord cone is an **own estimate**.
+pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
+    let mut i = 0;
+    while i < body.len() {
+        if !converges(&body[i]) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < body.len()
+            && converges(&body[j])
+            && (body[j].fore_radius - body[j - 1].aft_radius).abs() < 1e-9
+            && (body[j].station - body[j - 1].aft_station()).abs() < 1e-6
+        {
+            j += 1;
+        }
+        if j - i >= 2 {
+            let (r0, r1) = (body[i].fore_radius, body[j - 1].aft_radius);
+            let length = body[j - 1].aft_station() - body[i].station;
+            let annulus = PI * (r0 * r0 - r1 * r1);
+            let fineness = length / (2.0 * (r0 - r1));
+            let scale = if fineness >= 3.0 {
+                0.0
+            } else if fineness <= 1.0 {
+                1.0
+            } else {
+                (3.0 - fineness) / 2.0
+            };
+            let slope_deg = ((r0 - r1) / length).atan().to_degrees();
+            for k in i..j {
+                let share = PI * (body[k].fore_radius.powi(2) - body[k].aft_radius.powi(2)) / annulus;
+                calcs[k].pressure = if slope_deg <= BOAT_TAIL_MAX_ANGLE {
+                    Pressure::BoatTail { area_max: PI * r0 * r0, radius_ratio: r1 / r0, slope_deg, annulus, scale, share }
+                } else if scale > 0.0 {
+                    Pressure::Base { area: annulus * share, scale }
+                } else {
+                    Pressure::None
+                };
+            }
+        }
+        i = j;
+    }
+}
+
+/// Cross-section area (m^2) the base at the aft end of segment `i` stands behind, when that end closes a body (nothing follows it): the largest section of
+/// the afterbody, i.e. of the chain of non-growing segments that run into it (a boat-tail, however it is cut, and the tube behind it). Moore and Hymer's
+/// `(d_B/d)^3` is on the diameter of the section ahead of the afterbody; it was taken from the last segment alone, so a boat-tail followed by a millimetre
+/// of tube, or cut in two, changed the base drag (a long tube behind it fades the effect out, see the end of the function). `None` where the base is not terminal or the last segment grows (a flare ends in its own section).
+pub(super) fn terminal_base_ahead(body: &[BodySegment], i: usize) -> Option<f64> {
+    let last = &body[i];
+    if body.get(i + 1).is_some_and(|n| n.fore_radius >= 1e-9) || last.aft_radius < 1e-9 || last.aft_radius > last.fore_radius + 1e-9 {
+        return None;
+    }
+    let mut r_max = last.fore_radius;
+    let mut j = i;
+    // length of the constant-radius run that ends the body (the tube behind the boat-tail)
+    let mut tube = 0.0;
+    let mut in_tube = true;
+    if (last.aft_radius - last.fore_radius).abs() < 1e-9 {
+        tube = last.length;
+    } else {
+        in_tube = false;
+    }
+    while j > 0 {
+        let (prev, here) = (&body[j - 1], &body[j]);
+        let touching = (prev.aft_radius - here.fore_radius).abs() < 1e-9 && (prev.aft_station() - here.station).abs() < 1e-6;
+        if !touching || matches!(prev.kind, BodyKind::Nose(_)) || prev.fore_radius < 1e-9 || prev.aft_radius > prev.fore_radius + 1e-9 {
+            break;
+        }
+        r_max = r_max.max(prev.fore_radius);
+        if in_tube && (prev.aft_radius - prev.fore_radius).abs() < 1e-9 {
+            tube += prev.length;
+        } else {
+            in_tube = false;
+        }
+        j -= 1;
+    }
+    // A short tube behind the boat-tail is still in its wake; a long one is a cylindrical base of its own: the boat-tail's section is felt over the first
+    // calibre of tube and fades to nothing there (**own estimate**: a retainer ring or a millimetre of tube must not undo the boat-tail effect, a metre of tube must).
+    let fade = (1.0 - tube / (2.0 * last.aft_radius)).clamp(0.0, 1.0);
+    let own = PI * last.aft_radius * last.aft_radius;
+    Some(own + fade * (PI * r_max * r_max - own))
 }
 
 pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {

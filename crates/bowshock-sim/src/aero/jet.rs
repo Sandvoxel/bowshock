@@ -96,11 +96,10 @@ const MAX_SUCTION_RATIO: f64 = 1.5;
 
 /// Moves the base pressure ratio `pb` of the correlation inside what the data support, at Mach `mach` and momentum-flux ratio `r_mf`: (1) below [`R_MF_DATA_MIN`] it goes linearly to the
 /// power-off base pressure as the jet's momentum flux goes to zero (a jet with no momentum is no jet; **own choice**); (2) the suction `-Cp` on the annulus is at most [`MAX_SUCTION_RATIO`] times
-/// the power-off value ([`super::base::mean_base_drag`]), which is also below the vacuum limit `2/(gamma M^2)` (a base pressure of zero) at every Mach number where the table value is under 0.66 of it
+/// the power-off value (`suction_off`, [`super::base::mean_base_drag`] times the boat-tail factor `d_B/d` of the base: the power-off value of the base it is), which is also below the vacuum limit `2/(gamma M^2)` (a base pressure of zero) at every Mach number where the table value is under 0.66 of it
 /// (all of them above Mach 1.2). Base thrust (`pb` above 1) is not touched: that is the measured regime.
-pub(super) fn bounded_base_pressure(mach: f64, pb: f64, r_mf: f64) -> f64 {
+pub(super) fn bounded_base_pressure(mach: f64, pb: f64, r_mf: f64, suction_off: f64) -> f64 {
     let q = 0.5 * GAMMA * mach * mach;
-    let suction_off = super::base::mean_base_drag(mach);
     let pb_off = 1.0 - suction_off * q;
     let w = (r_mf / R_MF_DATA_MIN).clamp(0.0, 1.0);
     let pb = pb_off + w * (pb - pb_off);
@@ -118,7 +117,7 @@ fn jet_temperature_ratio(mach: f64, gamma_j: f64, mach_j: f64) -> f64 {
 /// Base drag coefficient on `a_ref` of the annulus of the terminal base (area `base_area`, nozzle exit area `exit_area`, exit `x_j` metres aft of the base plane) with the
 /// exhaust `exhaust` at Mach `mach`: `C_AB = -Cp_B (A_B - A_j)/A_ref`, `Cp_B = 2/(gamma M^2) (p_B/p_inf - 1)`; negative when the jet raises the base pressure above ambient ("base thrust").
 /// The correlation divides the force by the dynamic pressure, so it is not meaningful at Mach numbers where that vanishes: the caller uses it from Mach 0.9.
-pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_area: f64, exit_area: f64, x_j: f64) -> f64 {
+pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_area: f64, exit_area: f64, x_j: f64, boat_tail: f64) -> f64 {
     if exit_area <= 0.0 || base_area <= 0.0 || exhaust.pressure <= 0.0 || mach <= 0.0 {
         return 0.0;
     }
@@ -132,7 +131,7 @@ pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_a
     let d_b_ratio = (base_area / a_ref).sqrt();
     let d_b = 2.0 * (base_area / std::f64::consts::PI).sqrt();
     let pb = base_pressure_ratio(mach, c_t, r_mf, d_b_ratio, x_j / d_b.max(1e-9), jet_temperature_ratio(mach, gamma_j, mach_j));
-    let pb = bounded_base_pressure(mach, pb, r_mf);
+    let pb = bounded_base_pressure(mach, pb, r_mf, super::base::mean_base_drag(mach) * boat_tail);
     let cp_b = 2.0 / (GAMMA * m2) * (pb - 1.0);
     -cp_b * (base_area - exit_area).max(0.0) / a_ref
 }
@@ -174,15 +173,15 @@ mod tests {
             let r_mf = pj * dj * dj * mach_e * mach_e / (mach * mach);
             let c_t = 2.0 * r_mf + dj * dj * (2.0 / (GAMMA * mach * mach)) * (pj - 1.0);
             let pb = base_pressure_ratio(mach, c_t, r_mf, 1.0, 0.0, 1.2 / (1.0 + 0.2 * mach_e * mach_e));
-            assert_eq!(bounded_base_pressure(mach, pb, r_mf), pb, "Mach {mach}");
+            assert_eq!(bounded_base_pressure(mach, pb, r_mf, super::super::base::mean_base_drag(mach)), pb, "Mach {mach}");
         }
         for mach in [1.2, 1.5, 2.0, 3.0] {
             let q = 0.5 * GAMMA * mach * mach;
             let off = super::super::base::mean_base_drag(mach);
             // the correlation's zero-thrust intercept (0.13 at Mach 1.2) becomes the power-off pressure as the momentum flux goes to zero
-            assert!((bounded_base_pressure(mach, 0.13, 0.0) - (1.0 - off * q)).abs() < 1e-12);
+            assert!((bounded_base_pressure(mach, 0.13, 0.0, off) - (1.0 - off * q)).abs() < 1e-12);
             // a very low base pressure at a high momentum flux is held to 1.5 times the power-off suction, never below the vacuum limit
-            let floor = bounded_base_pressure(mach, 0.0, 5.0);
+            let floor = bounded_base_pressure(mach, 0.0, 5.0, off);
             assert!((floor - (1.0 - 1.5 * off * q)).abs() < 1e-12 && floor > 0.0, "Mach {mach}: {floor}");
         }
     }
@@ -192,7 +191,7 @@ mod tests {
         // sea-level air, Mach 1.2, a nozzle of a tenth of the base area at thrust coefficient 0.5: the correlation alone gave a base drag of 0.61 (3 times the power-off annulus)
         let (p, mach) = (101_325.0, 1.2);
         let thrust = 0.5 * 0.5 * GAMMA * p * mach * mach;
-        let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, 1.0, 1.0, 0.1, 0.0);
+        let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, 1.0, 1.0, 0.1, 0.0, 1.0);
         let limit = 1.5 * super::super::base::mean_base_drag(mach) * 0.9;
         assert!(cd > 0.0 && cd <= limit + 1e-12, "{cd} against {limit}");
     }
@@ -204,10 +203,10 @@ mod tests {
         // thrust coefficient 12 at Mach 2 on sea-level air
         let (p, mach) = (101_325.0, 2.0);
         let thrust = 12.0 * 0.5 * GAMMA * p * mach * mach * a_ref;
-        let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, a_ref, a_ref, a_j, 0.0);
+        let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, a_ref, a_ref, a_j, 0.0, 1.0);
         assert!(cd < 0.0, "{cd}");
         // no exhaust area, no jet effect
-        assert_eq!(power_on_base_drag(mach, Exhaust { thrust, pressure: p }, a_ref, a_ref, 0.0, 0.0), 0.0);
+        assert_eq!(power_on_base_drag(mach, Exhaust { thrust, pressure: p }, a_ref, a_ref, 0.0, 0.0, 1.0), 0.0);
     }
 
     #[test]

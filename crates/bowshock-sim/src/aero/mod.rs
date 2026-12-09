@@ -206,6 +206,8 @@ enum Pressure {
         /// Niskanen's annulus area and scale.
         annulus: f64,
         scale: f64,
+        /// This segment's part of the afterbody's drag: 1 for a frustum alone, its annulus area over that of the whole run of frusta ([`drag::merge_afterbodies`]).
+        share: f64,
     },
     /// `table(M) * area / A_ref`.
     Table {
@@ -239,7 +241,7 @@ struct BodyCalc {
     back_face: f64,
     /// Part of `back_face` that is the floor of the hollow of an open aft end (m^2): 0 for a closed base ([`base`]'s open-end rule).
     bore_area: f64,
-    /// Cross-section area (m^2) the base stands behind: the segment's own fore section for a boat-tail ending the rocket, else `back_face`.
+    /// Cross-section area (m^2) the base stands behind: the largest section of the afterbody that ends in it ([`drag::terminal_base_ahead`]), else `back_face`.
     base_ahead: f64,
     is_last: bool,
     /// `(station of strip centre, planform area of strip)` over the segment, for the crossflow damping (moved to [`Aero::strips`] by [`Aero::new`]).
