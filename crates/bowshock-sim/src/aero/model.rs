@@ -480,6 +480,38 @@ impl Aero {
         }
     }
 
+    /// The skin friction coefficient of component `k` of `rough_limits`: the flat-plate `cf` at its Reynolds number `re`, floored by the roughness-limited value on its
+    /// length (times `rough_corr`, [`roughness_correction`] at the Mach number); a perfect finish takes the floor only where the flow is turbulent.
+    fn rough_cf(&self, k: usize, re: f64, cf: f64, rough_corr: f64) -> f64 {
+        let limited = self.rough_limits[k] * rough_corr;
+        if self.perfect_finish {
+            if re > 1e6 && limited > cf {
+                limited
+            } else {
+                cf
+            }
+        } else {
+            cf.max(limited)
+        }
+    }
+
+    /// The build-up's fin drag at zero angle of attack by term, summed over the fin sets: `[friction, leading edge, trailing edge, wave]` (see [`FinCalc::drag`]). A diagnostic:
+    /// no calibration factor, drag override or table is applied, so the sum is [`DragBreakdown::fins`] of the plain build-up without tube fins.
+    pub fn fin_drag_parts(&self, mach: f64, re_per_m: f64) -> [f64; 4] {
+        let m = mach.max(0.0);
+        let skin = SkinMach::new(m, self.perfect_finish);
+        let rough_corr = roughness_correction(m);
+        let mut parts = [0.0; 4];
+        for (i, fin) in self.fins.iter().enumerate() {
+            let re_c = (re_per_m.max(0.0) * fin.mac).max(1.0);
+            let cf = self.rough_cf(self.bodies.len() + i, re_c, skin.cf(re_c), rough_corr);
+            for (sum, part) in parts.iter_mut().zip(fin.drag_parts(m, cf, self.a_ref)) {
+                *sum += part;
+            }
+        }
+        parts
+    }
+
     /// The exhaust of the largest motor's nozzle (exit area estimated from its thrust, see [`crate::vehicle::ThrustCurve::nozzle_exit_diameter`]) expanded to the ambient
     /// static pressure `pressure` (Pa): `F = p A_e gamma_j M_e^2` (own estimate; for comparisons and tests that have no thrust curve at hand).
     pub fn matched_exhaust(&self, pressure: f64) -> Exhaust {
@@ -618,18 +650,7 @@ impl Aero {
         let skin = SkinMach::new(m, self.perfect_finish);
         let cf = skin.cf(re_len);
         let rough_corr = roughness_correction(m);
-        let comp_cf = |k: usize, re: f64, cf: f64| {
-            let limited = self.rough_limits[k] * rough_corr;
-            if self.perfect_finish {
-                if re > 1e6 && limited > cf {
-                    limited
-                } else {
-                    cf
-                }
-            } else {
-                cf.max(limited)
-            }
-        };
+        let comp_cf = |k: usize, re: f64, cf: f64| self.rough_cf(k, re, cf, rough_corr);
         // Cylindrical-body correction 1 + 1/(2 fB), fB = body length / max diameter (tech doc eq. 3.85).
         let f_b = self.body_length / self.max_diameter.max(1e-9);
         let body_friction = (1.0 + 1.0 / (2.0 * f_b.max(1e-9))) / ar;

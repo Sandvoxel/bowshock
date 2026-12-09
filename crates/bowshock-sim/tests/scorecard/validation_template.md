@@ -154,6 +154,10 @@ are a first look.
 In the same change, `bluescout-tn-d1958` (training) had its nose corrected: a blunted nose is given by its built length (1.80 in, not the 2.56 in to the theoretical apex), with the fin station, `cg_cal` and all
 72 `Xcp_cal` rows moved by -0.76 in (-0.285 cal).
 
+**One folder added outside the sequence** (2026-12-09, `docs/aero-changelog.md` entry 21): `unswept-wing-nose-shape-rm-a54a04` (NACA RM A54A04, NTRS 19930088084; 13 scored `CA_nobase` rows at Mach 1.2
+to 1.9, 12 reference rows) is **training by decision, not by the alternation**: it was looked for and registered to decide whether an airfoil fin's leading edge is its nose circle above the drag
+rise too, and the model was judged against it, so it cannot be holdout.
+
 **Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). The plan's training and development tiers
 are both *training* here (leave-one-configuration-out over the training configurations is the plan's development protocol). Its sealed candidates were the NACA RM A53D02 body family, the
 Aerobee 150A drag summary and 30 % of the NACA Report 1307 configurations: by the rule above A53D02 is *training* (its stratum's second unit), Aerobee 150A and the Report 1307 source RM L9L28a are sealed,

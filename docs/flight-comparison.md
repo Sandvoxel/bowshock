@@ -1,6 +1,6 @@
 # Like-for-like flight comparison: measured, Bowshock, OpenRocket, RASAero II
 
-State: commit `4b449fa`; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
+State: commit `58229dc` plus uncommitted changes; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
 the sentences around the tables cite the table they read. `docs/accuracy.md` is the plain-language summary. Regeneration is in §7.
 
 **What is compared.**
@@ -20,17 +20,17 @@ Every one of the seven measured apogees is a barometric altimeter's pressure alt
 
 | flight | measured ft (as the altimeter reads) | OpenRocket (stored) | Bowshock like-for-like | Bowshock, scorecard headline | RASAero II, 30.5 µm | RASAero II, 10.2 µm |
 |---|---|---|---|---|---|---|
-| hyperion-ii | 9353 | +5.4 % | +16.3 % | +18.2 % | +7.2 % | +13.5 % |
-| itzamna-lonestar-2026 | 9550 | +1.2 % | +8.9 % | +23.3 % | +12.7 % | +16.9 % |
+| hyperion-ii | 9353 | +5.4 % | +19.4 % | +21.4 % | +7.2 % | +13.5 % |
+| itzamna-lonestar-2026 | 9550 | +1.4 % | +8.9 % | +23.3 % | +12.7 % | +16.9 % |
 | und-2023-03-05 | 7182 | -11.1 % | -6.2 % | +1.3 % | -6.1 % | -3.1 % |
 | und-2023-04-02 | 5651 | +7.9 % | +11.4 % | +10.9 % | +4.1 % | +6.5 % |
-| und-2024-fullscale | 4370 | +14.5 % | +18.3 % | +25.3 % | +19.2 % | +22.4 % |
+| und-2024-fullscale | 4370 | +14.4 % | +18.3 % | +25.3 % | +19.2 % | +22.4 % |
 | und-2024-scale | 740 | +1.7 % | +1.8 % | +10.3 % | +6.1 % | +6.5 % |
-| wert-prometheus-2022 | 12780 | -11.0 % | +0.4 % | -0.2 % | -7.1 % | -2.3 % |
-| **mean \|e\| / bias** | | 7.5 / +1.2 | 9.0 / +7.3 | 12.8 / +12.7 | 8.9 / +5.2 | 10.2 / +8.6 |
+| wert-prometheus-2022 | 12780 | -11.0 % | +4.8 % | +3.4 % | -7.1 % | -2.3 % |
+| **mean \|e\| / bias** | | 7.5 / +1.2 | 10.1 / +8.3 | 13.7 / +13.7 | 8.9 / +5.2 | 10.2 / +8.6 |
 
 Errors are against the measured apogee as the altimeter reads it (the error table below). "Bowshock like-for-like" flies OpenRocket's inputs: the `.ork`'s own finishes and OpenRocket's exported thrust curve. "Bowshock, scorecard headline" is the flight as the scorecard flies it
-(one finish rule: the app's default 20 µm; the catalogue motor at its certified impulse; the flight's logged site; Prometheus at its sourced mass, entry 19). **Bowshock is the furthest of the three programs from the measured apogee on these seven flights**: headline 12.8 % / +12.7 %, like-for-like 9.0 % / +7.3 %, against OpenRocket 7.5 % / +1.2 % and RASAero II 8.9 % / +5.2 % (30.5 µm; 10.2 % / +8.6 % at 10.2 µm, §2.2). At the same inputs Bowshock flies about 6 % above OpenRocket and 3.4-8.0 % above RASAero II, and the gap is made in the coast (§3). Unreliable fixtures do not explain this: the three programs fly the same fixtures at the same masses. **The scored errors of Hyperion, Prometheus and Itzamna are understated by about 4 points for every program** (§1, sun-heated bay temperature). OpenRocket's figure above is the stored simulation, which flies Prometheus at the `.ork`'s 18.47 kg; Bowshock and RASAero II fly the sourced 20.65 kg (§2.2).
+(one finish rule: the app's default 20 µm; the catalogue motor at its certified impulse; the flight's logged site; Prometheus at its sourced mass, entry 19). **Bowshock is the furthest of the three programs from the measured apogee on these seven flights**: headline 13.7 % / +13.7 %, like-for-like 10.1 % / +8.3 %, against OpenRocket 7.5 % / +1.2 % and RASAero II 8.9 % / +5.2 % (30.5 µm; 10.2 % / +8.6 % at 10.2 µm, §2.2). At the same inputs Bowshock flies 7.2 % above OpenRocket on average and 3.4-10.9 % above RASAero II. **§3.5 explains that gap term by term**: OpenRocket has about twice Bowshock's base drag; RASAero II has one and a half to two times its fin drag and about ten times its launch-lug drag (and less base drag); most of the difference is made in the coast. Where a term has been measured the measurement is nearer Bowshock's (free-flight base pressures, plate fins, the coast of the two rockets whose mass is known); thin-fin friction and rail guides are undecided. The other two programs are nearer the measured apogees because all three leave burnout too fast on the flights that have a log and those two then lose more of the excess in the coast [INFERENCE, §3.5]. Unreliable fixtures do not explain the order: the three programs fly the same fixtures at the same masses. **The scored errors of Hyperion, Prometheus and Itzamna are understated by about 4 points for every program** (§1, sun-heated bay temperature). OpenRocket's figure above is the stored simulation, which flies Prometheus at the `.ork`'s 18.47 kg; Bowshock and RASAero II fly the sourced 20.65 kg (§2.2).
 
 ### Inputs
 
@@ -54,13 +54,13 @@ OpenRocket stored (with its random gusts) and wind (the same mean wind, no gusts
 
 | flight | measured | OR stored | OR wind | BS like-for-like | BS finish table | BS 60 um | BS 20 um | BS fixture |
 |---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 9353 | 9853 | 9853 | 10873 | 11490 | 10873 | 11490 | 11892 |
-| itzamna-lonestar-2026 | 9550 | 9560 | 9567 | 10286 | 10286 | 11450 | 12234 | 12038 |
+| hyperion-ii | 9353 | 9852 | 9853 | 11158 | 11828 | 11158 | 11828 | 12222 |
+| itzamna-lonestar-2026 | 9550 | 9577 | 9567 | 10286 | 10286 | 11450 | 12234 | 12038 |
 | und-2023-03-05 | 7182 | 6386 | 6386 | 6737 | 7138 | 6737 | 7138 | 7162 |
 | und-2023-04-02 | 5651 | 6094 | 6094 | 6291 | 6375 | 6012 | 6288 | 6419 |
-| und-2024-fullscale | 4370 | 5003 | 4998 | 5169 | 5410 | 5169 | 5410 | 5347 |
+| und-2024-fullscale | 4370 | 4996 | 4998 | 5169 | 5410 | 5169 | 5410 | 5347 |
 | und-2024-scale | 740 | 752 | 752 | 753 | 766 | 753 | 766 | 782 |
-| wert-prometheus-2022 | 12780 | 12457 | 12463 | 14056 | 14726 | 14056 | 14726 | 14023 |
+| wert-prometheus-2022 | 12780 | 12461 | 12463 | 14668 | 15443 | 14668 | 15443 | 14536 |
 
 ### Error against the measured apogee (%), as the altimeter reads it
 
@@ -68,34 +68,34 @@ Every flight here was measured by a barometric altimeter; each model's geometric
 
 | flight | OR stored | OR wind | BS like-for-like | BS finish table | BS 60 um | BS 20 um | BS fixture | OR stored raw |
 |---|---|---|---|---|---|---|---|---|
-| hyperion-ii | +5.4 | +5.4 | +16.3 | +22.9 | +16.3 | +22.9 | +18.2 | +5.3 |
-| itzamna-lonestar-2026 | +1.2 | +1.3 | +8.9 | +8.9 | +21.3 | +29.6 | +23.3 | +0.1 |
+| hyperion-ii | +5.4 | +5.4 | +19.4 | +26.5 | +19.4 | +26.5 | +21.4 | +5.3 |
+| itzamna-lonestar-2026 | +1.4 | +1.3 | +8.9 | +8.9 | +21.3 | +29.6 | +23.3 | +0.3 |
 | und-2023-03-05 | -11.1 | -11.1 | -6.2 | -0.6 | -6.2 | -0.6 | +1.3 | -11.1 |
 | und-2023-04-02 | +7.9 | +7.9 | +11.4 | +12.8 | +6.4 | +11.3 | +10.9 | +7.8 |
-| und-2024-fullscale | +14.5 | +14.4 | +18.3 | +23.8 | +18.3 | +23.8 | +25.3 | +14.5 |
+| und-2024-fullscale | +14.4 | +14.4 | +18.3 | +23.8 | +18.3 | +23.8 | +25.3 | +14.3 |
 | und-2024-scale | +1.7 | +1.7 | +1.8 | +3.6 | +1.8 | +3.6 | +10.3 | +1.7 |
-| wert-prometheus-2022 | -11.0 | -10.9 | +0.4 | +5.2 | +0.4 | +5.2 | -0.2 | -2.5 |
-| **mean \|e\|** | 7.5 | 7.5 | 9.0 | 11.1 | 10.1 | 13.9 | 12.8 | 6.2 |
-| **bias** | +1.2 | +1.2 | +7.3 | +11.0 | +8.3 | +13.7 | +12.7 | +2.3 |
+| wert-prometheus-2022 | -11.0 | -10.9 | +4.8 | +10.4 | +4.8 | +10.4 | +3.4 | -2.5 |
+| **mean \|e\|** | 7.5 | 7.5 | 10.1 | 12.4 | 11.2 | 15.1 | 13.7 | 6.2 |
+| **bias** | +1.2 | +1.2 | +8.3 | +12.2 | +9.4 | +14.9 | +13.7 | +2.3 |
 
-* OpenRocket's stored simulations: **7.5 % mean error, +1.2 % bias**. Bowshock on OpenRocket's inputs: **9.0 % / +7.3 %**. The headline Bowshock flight (20 µm everywhere): 12.8 % / +12.7 %; the difference to the like-for-like column is the finish (the `.ork`s' 60 µm against 20 µm), the catalogue motor against OpenRocket's exported curve, the logged site, and Prometheus's mass. The columns "BS finish table", "BS 60 µm" and "BS 20 µm" are the like-for-like flight at other finishes: **20 µm everywhere gives +13.7 % bias, 60 µm everywhere +8.3 %, the `.ork`'s own finishes +7.3 %**, so on these seven flights the rougher skin is nearer the measurements.
-* The two finish rules pull the same way and should be read together: the RASAero II setting is not used in the headline because it is "a program setting, not an observation of the rocket", and OpenRocket's own 60 µm is a program default too; flying it lowers the seven-flight bias from +12.7 % to +7.3 %.
+* OpenRocket's stored simulations: **7.5 % mean error, +1.2 % bias**. Bowshock on OpenRocket's inputs: **10.1 % / +8.3 %**. The headline Bowshock flight (20 µm everywhere): 13.7 % / +13.7 %; the difference to the like-for-like column is the finish (the `.ork`s' 60 µm against 20 µm), the catalogue motor against OpenRocket's exported curve, the logged site, and Prometheus's mass. The columns "BS finish table", "BS 60 µm" and "BS 20 µm" are the like-for-like flight at other finishes: **20 µm everywhere gives +14.9 % bias, 60 µm everywhere +9.4 %, the `.ork`'s own finishes +8.3 %**, so on these seven flights the rougher skin is nearer the measurements.
+* The two finish rules pull the same way and should be read together: the RASAero II setting is not used in the headline because it is "a program setting, not an observation of the rocket", and OpenRocket's own 60 µm is a program default too; flying it lowers the seven-flight bias from +13.7 % to +8.3 %.
 
 ### Bowshock against OpenRocket, same inputs (geometric apogee, %)
 
 | flight | like-for-like vs OR wind | like-for-like vs OR stored | 60 um vs OR wind | 20 um vs OR wind | finish table vs OR wind | peak speed, LfL vs OR (%) | peak Mach OR \| BS | measured peak speed m/s |
 |---|---|---|---|---|---|---|---|---|
-| hyperion-ii | +10.3 | +10.3 | +10.3 | +16.6 | +16.6 | +3.0 | 0.909 \| 0.936 | 273 |
-| itzamna-lonestar-2026 | +7.5 | +7.6 | +19.7 | +27.9 | +7.5 | +2.6 | 0.966 \| 0.991 | 334 |
+| hyperion-ii | +13.2 | +13.3 | +13.2 | +20.0 | +20.0 | +3.5 | 0.909 \| 0.941 | 273 |
+| itzamna-lonestar-2026 | +7.5 | +7.4 | +19.7 | +27.9 | +7.5 | +2.6 | 0.966 \| 0.991 | 334 |
 | und-2023-03-05 | +5.5 | +5.5 | +5.5 | +11.8 | +11.8 | +2.0 | 0.704 \| 0.718 | 272 |
 | und-2023-04-02 | +3.2 | +3.2 | -1.3 | +3.2 | +4.6 | +1.3 | 0.625 \| 0.634 | 230 |
-| und-2024-fullscale | +3.4 | +3.3 | +3.4 | +8.2 | +8.2 | +1.6 | 0.571 \| 0.581 | 170 |
+| und-2024-fullscale | +3.4 | +3.5 | +3.4 | +8.2 | +8.2 | +1.6 | 0.571 \| 0.581 | 170 |
 | und-2024-scale | +0.1 | +0.1 | +0.1 | +1.9 | +1.9 | +0.2 | 0.194 \| 0.194 | 62 |
-| wert-prometheus-2022 | +12.8 | +12.8 | +12.8 | +18.2 | +18.2 | +5.0 | 1.007 \| 1.054 | 318 |
+| wert-prometheus-2022 | +17.7 | +17.7 | +17.7 | +23.9 | +23.9 | +6.4 | 1.007 \| 1.069 | 318 |
 
-Like-for-like Bowshock minus OpenRocket wind: mean +6.1 %, mean |difference| 6.1 %, range +0.1 .. +12.8 %.
+Like-for-like Bowshock minus OpenRocket wind: mean +7.2 %, mean |difference| 7.2 %, range +0.1 .. +17.7 %.
 
-Bowshock minus OpenRocket on identical inputs: **mean +6.1 %**, range +0.1 to +12.8 %, peak speed +0.2 to +5.0 %.
+Bowshock minus OpenRocket on identical inputs: **mean +7.2 %**, range +0.1 to +17.7 %, peak speed +0.2 to +6.4 %.
 
 ### Walk from the scorecard fixture to the like-for-like run (geometric apogee, ft)
 
@@ -103,13 +103,13 @@ Each column changes one input of the one before it: 1 the fixture; 2 OpenRocket'
 
 | flight | 1 fixture | 2 + OR conditions | 3 + OR motor curve | OR wind | step 1→2 | 2→3 | remaining vs OR | like-for-like with Bowshock's finish table | its effect |
 |---|---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 11892 | 11605 | 10873 | 9853 | -2.4 | -6.3 | +10.3 | 11490 | +5.7 |
+| hyperion-ii | 12222 | 11953 | 11158 | 9853 | -2.2 | -6.7 | +13.2 | 11828 | +6.0 |
 | itzamna-lonestar-2026 | 12038 | 11616 | 10286 | 9567 | -3.5 | -11.5 | +7.5 | 10286 | +0.0 |
 | und-2023-03-05 | 7162 | 7111 | 6737 | 6386 | -0.7 | -5.3 | +5.5 | 7138 | +6.0 |
 | und-2023-04-02 | 6419 | 6261 | 6291 | 6094 | -2.5 | +0.5 | +3.2 | 6375 | +1.3 |
 | und-2024-fullscale | 5347 | 5386 | 5169 | 4998 | +0.7 | -4.0 | +3.4 | 5410 | +4.7 |
 | und-2024-scale | 782 | 779 | 753 | 752 | -0.4 | -3.3 | +0.1 | 766 | +1.7 |
-| wert-prometheus-2022 | 14023 | 13954 | 14056 | 12463 | -0.5 | +0.7 | +12.8 | 14726 | +4.8 |
+| wert-prometheus-2022 | 14536 | 14465 | 14668 | 12463 | -0.5 | +1.4 | +17.7 | 15443 | +5.3 |
 
 Step 1→2 (OpenRocket's launch conditions) is −3.5 to +0.7 %; step 2→3 changes the thrust curve and the finish (header above).
 
@@ -119,13 +119,13 @@ OpenRocket re-run with the fixture's own altitude, temperature, wind, rod (the s
 
 | flight | measured | OR fixture-day | BS fixture | BS − OR (%) | OR error | BS error | OR peak v m/s | BS peak v m/s |
 |---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 9353 | 9351 | 11051 | +18.2 | -0.0 | +18.2 | 309.1 | 323.3 |
+| hyperion-ii | 9353 | 9351 | 11357 | +21.5 | -0.0 | +21.4 | 309.1 | 324.8 |
 | itzamna-lonestar-2026 | 9550 | 9660 | 11777 | +21.9 | +1.1 | +23.3 | 326.6 | 328.4 |
 | und-2023-03-05 | 7182 | 6510 | 7274 | +11.7 | -9.4 | +1.3 | 238.7 | 246.4 |
 | und-2023-04-02 | 5651 | 6054 | 6270 | +3.6 | +7.1 | +10.9 | 212.6 | 215.6 |
 | und-2024-fullscale | 4370 | 5083 | 5476 | +7.7 | +16.3 | +25.3 | 191.8 | 196.0 |
 | und-2024-scale | 740 | 784 | 817 | +4.1 | +6.0 | +10.3 | 65.2 | 66.4 |
-| wert-prometheus-2022 | 12780 | 11400 | 12753 | +11.9 | -10.8 | -0.2 | 349.3 | 337.7 |
+| wert-prometheus-2022 | 12780 | 11400 | 13219 | +16.0 | -10.8 | +3.4 | 349.3 | 340.6 |
 
 
 ### 2.1 What the measured apogee and peak speed imply
@@ -135,19 +135,19 @@ OpenRocket's thrust curve and finishes, the fixture's site (the scorecard's `lau
 
 | flight | measured apogee ft | BS apogee as read (k = 1, m = 1) | k Cd | peak v at k Cd | m | peak v at m | peak v at k = 1, m = 1 | measured peak v | OR fixture-day peak v |
 |---|---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 9353 | 10348 | 1.28 | 313 | 1.15 | 286 | 318 | 273 | 309 |
+| hyperion-ii | 9353 | 10597 | 1.35 | 314 | 1.17 | 283 | 319 | 273 | 309 |
 | itzamna-lonestar-2026 | 9550 | 10472 | 1.20 | 329 | 1.18 | 300 | 336 | 334 | 327 |
 | und-2023-03-05 | 7182 | 6891 | 0.90 | 246 | 0.93 | 257 | 244 | 272 | 239 |
 | und-2023-04-02 | 5651 | 6294 | 1.38 | 213 | 1.11 | 197 | 216 | 230 | 213 |
 | und-2024-fullscale | 4370 | 5253 | 1.65 | 187 | 1.19 | 167 | 195 | 170 | 192 |
 | und-2024-scale | 740 | 789 | 1.56 | 65 | 1.04 | 63 | 66 | 62 | 65 |
-| wert-prometheus-2022 | 12780 | 12857 | 1.01 | 366 | 1.03 | 362 | 367 | 318 | 349 |
+| wert-prometheus-2022 | 12780 | 13419 | 1.12 | 368 | 1.15 | 343 | 372 | 318 | 349 |
 
 `k Cd` is the factor on every Bowshock drag term, and `m` the factor on the dry mass, that would each alone reproduce the measured apogee. Either closes every apogee, so the seven flights cannot say which is wrong. The peak speed separates them only where the logged speed is a measurement of the peak (the four UND speeds are barometer derivatives taken while the barometer lags, so they are reference only, `docs/validation.md`):
 
-* **Hyperion**: the mass hypothesis gives 286 m/s, the drag hypothesis 313, measured 273: *mass is nearer* (the vehicle also has air brakes whose state was not logged, fixture `confidence_reason`).
+* **Hyperion**: the mass hypothesis gives 283 m/s, the drag hypothesis 314, measured 273: *mass is nearer* (the vehicle also has air brakes whose state was not logged, fixture `confidence_reason`).
 * **Itzamna**: 300 against 329, measured 334: *drag is nearer*, but that flight tilted 38° at burnout against the model's 13° (entry 19), which neither factor represents.
-* **Prometheus**: 362 and 366 against 318: neither; the sourced launch mass (13.93 kg dry, RocketPy's simulation of the flight) takes the scorecard run to +6.1 % in peak speed (entry 19).
+* **Prometheus**: 343 and 368 against 318: neither; the sourced launch mass (13.93 kg dry, RocketPy's simulation of the flight) takes the scorecard run to +7.1 % in peak speed (entry 19; +6.2 % before entry 21).
 
 ### 2.2 RASAero II on the seven `.ork` flights
 
@@ -157,13 +157,13 @@ The scorecard's flight of each fixture (its site, rail, wind; launch mass and CG
 
 | flight | measured | Bowshock 20 um | OpenRocket | RASAero II 30.5 um | RASAero II 10.2 um | Bowshock error | OpenRocket error | RASAero II error (30.5 um) | (10.2 um) |
 |---|---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 9353 | 11051 | 9351 | 10029 | 10613 | +18.2 | -0.0 | +7.2 | +13.5 |
+| hyperion-ii | 9353 | 11357 | 9351 | 10029 | 10613 | +21.4 | -0.0 | +7.2 | +13.5 |
 | itzamna-lonestar-2026 | 9550 | 11777 | 9660 | 10761 | 11163 | +23.3 | +1.1 | +12.7 | +16.9 |
 | und-2023-03-05 | 7182 | 7274 | 6510 | 6741 | 6959 | +1.3 | -9.4 | -6.1 | -3.1 |
 | und-2023-04-02 | 5651 | 6270 | 6054 | 5883 | 6018 | +10.9 | +7.1 | +4.1 | +6.5 |
 | und-2024-fullscale | 4370 | 5476 | 5083 | 5209 | 5349 | +25.3 | +16.3 | +19.2 | +22.4 |
 | und-2024-scale | 740 | 817 | 784 | 785 | 788 | +10.3 | +6.0 | +6.1 | +6.5 |
-| wert-prometheus-2022 | 12780 | 12753 | 11400 | 11867 | 12491 | -0.2 | -10.8 | -7.1 | -2.3 |
+| wert-prometheus-2022 | 12780 | 13219 | 11400 | 11867 | 12491 | +3.4 | -10.8 | -7.1 | -2.3 |
 
 ### The same flights: geometric apogee (ft) and peak speed (ft/s), program against program
 
@@ -171,30 +171,30 @@ The scorecard's flight of each fixture (its site, rail, wind; launch mass and CG
 
 | flight | BS 20 um | BS at 30.5 um | RASAero II 30.5 um | BS − RASAero II (%) | RASAero II 10.2 um | BS design | RASAero II design (finish) | peak speed: measured | BS | OpenRocket | RASAero II | BS − RASAero II (%) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| hyperion-ii | 11892 | 11660 | 10793 | +8.0 | 11421 | 11260 | 10793 (Rough Camouflage Paint) | 897 | 1061 | 1014 | 1036 | +2.0 |
+| hyperion-ii | 12222 | 11970 | 10793 | +10.9 | 11421 | 11538 | 10793 (Rough Camouflage Paint) | 897 | 1066 | 1014 | 1036 | +2.5 |
 | itzamna-lonestar-2026 | 12038 | 11756 | 11000 | +6.9 | 11411 | 10139 | 9945 (Cast Iron (Very Rough)) | 1095 | 1077 | 1071 | 1116 | -3.9 |
 | und-2023-03-05 | 7162 | 7014 | 6638 | +5.7 | 6852 | 6761 | 6638 (Rough Camouflage Paint) | 893 | 808 | 783 | 796 | +1.1 |
 | und-2023-04-02 | 6419 | 6319 | 6023 | +4.9 | 6162 | 6416 | 6023 (Rough Camouflage Paint) | 755 | 707 | 698 | 699 | +0.9 |
 | und-2024-fullscale | 5347 | 5259 | 5086 | +3.4 | 5223 | 5107 | 5086 (Rough Camouflage Paint) | 559 | 643 | 629 | 642 | -0.1 |
 | und-2024-scale | 782 | 777 | 752 | +3.4 | 755 | 768 | 752 (Rough Camouflage Paint) | 203 | 218 | 214 | 216 | +0.8 |
-| wert-prometheus-2022 | 14023 | 13797 | 13050 | +5.7 | 13735 | 14138 | 13901 (Rough Camouflage Paint) | 1043 | 1108 | 1146 | 1085 | +1.7 |
+| wert-prometheus-2022 | 14536 | 14285 | 13050 | +9.5 | 13735 | 14755 | 13901 (Rough Camouflage Paint) | 1043 | 1117 | 1146 | 1085 | +2.6 |
 
-Apogee, mean |error| / bias over the seven flights (percent, as the altimeter reads): **OpenRocket 7.2 / +1.5**, RASAero II at 30.5 µm 8.9 / +5.2, at 10.2 µm 10.2 / +8.6, Bowshock at 20 µm 12.8 / +12.7 (the OpenRocket figure is its flight of the fixture's day, which differs a little from its stored simulation's 7.5 % / +1.2 %).
+Apogee, mean |error| / bias over the seven flights (percent, as the altimeter reads): **OpenRocket 7.2 / +1.5**, RASAero II at 30.5 µm 8.9 / +5.2, at 10.2 µm 10.2 / +8.6, Bowshock at 20 µm 13.7 / +13.7 (the OpenRocket figure is its flight of the fixture's day, which differs a little from its stored simulation's 7.5 % / +1.2 %).
 
-* **Apogee: OpenRocket is nearer the measured apogee on average and on Hyperion, Itzamna and UND 2024 full-scale**; Bowshock is nearest on UND 2023-03-05 (+1.3 %) and Prometheus (−0.2 %); RASAero II (30.5 µm) on UND 2023-04-02 (+4.1 %); UND 2024 subscale is a tie (OpenRocket +6.0 %, RASAero II +6.1 %).
+* **Apogee: OpenRocket is nearer the measured apogee on average and on Hyperion, Itzamna and UND 2024 full-scale**; Bowshock is nearest on UND 2023-03-05 (+1.3 %) and, against OpenRocket and RASAero II at 30.5 µm, on Prometheus (+3.4 % against −10.8 % and −7.1 %; RASAero II at 10.2 µm reads −2.3 %); RASAero II (30.5 µm) on UND 2023-04-02 (+4.1 %); UND 2024 subscale is a tie (OpenRocket +6.0 %, RASAero II +6.1 %).
 * **Peak speed**, where the logged speed is a measurement (Hyperion, Itzamna, Prometheus; the four UND speeds are barometer derivatives and are reference only), error against measured:
 
 | flight | measured ft/s | Bowshock | OpenRocket | RASAero II (30.5 µm) |
 |---|---|---|---|---|
-| hyperion-ii | 897 | 1061 (+18.3 %) | 1014 (+13.0 %) | 1036 (+15.5 %) |
+| hyperion-ii | 897 | 1066 (+18.8 %) | 1014 (+13.0 %) | 1036 (+15.5 %) |
 | itzamna-lonestar-2026 | 1095 | 1077 (-1.6 %) | 1071 (-2.2 %) | 1116 (+1.9 %) |
-| wert-prometheus-2022 | 1043 | 1108 (+6.2 %) | 1146 (+9.9 %) | 1085 (+4.0 %) |
-| **mean \|e\| / bias** | | 8.7 / +7.6 | 8.4 / +6.9 | 7.1 / +7.1 |
+| wert-prometheus-2022 | 1043 | 1117 (+7.1 %) | 1146 (+9.9 %) | 1085 (+4.0 %) |
+| **mean \|e\| / bias** | | 9.2 / +8.1 | 8.4 / +6.9 | 7.1 / +7.1 |
 
-  **RASAero II is nearest on peak speed on average** (7.1 %), OpenRocket and Bowshock about equal (8.4 % and 8.7 %); per flight OpenRocket is nearest on Hyperion, Bowshock on Itzamna (−1.6 %), RASAero II on Prometheus.
-* **Same finish, same flight:** at RASAero II's 30.5 µm Bowshock's apogee is 3.4-8.0 % above RASAero II's on every flight (`BS − RASAero II`), and its peak speed within −3.9 … +2.0 %. RASAero II's smoother finish raises its apogee by 0.4-5.8 % (30.5 → 10.2 µm). The two finishes bracket Bowshock's *roughness*, not its apogee: Bowshock's 20 µm apogee is above RASAero II's at **both** finishes on all seven flights, +4.0 to +10.2 % above the 30.5 µm run and +2.1 to +5.5 % above the 10.2 µm run, which is smoother than Bowshock's.
-* **The cause is not found.** Mass is the same in all three programs (the design file's; for Prometheus the sourced 20.65 kg in Bowshock and RASAero II, OpenRocket's stored run 18.47 kg), so a wrong flown mass moves them together and **cannot explain why Bowshock flies 3.4-8.0 % above RASAero II and about 6 % above OpenRocket at the same inputs**. That gap is made after burnout (peak speeds agree with RASAero II within −3.9 … +2.0 %), in the coast, where Bowshock's drag is lower than either program's [INFERENCE from the two columns]. All three read +13 … +18 % above Hyperion's measured peak speed (1061, 1014 and 1036 ft/s against 897), which a shared heavy flown mass would explain, but no flown mass is recorded: whether the rockets flew 13-20 % heavier (then OpenRocket under-predicts these flights by about 6 % [INFERENCE: its error less Bowshock's like-for-like error]) or the file masses are right and the programs lack drag is not decided by any measurement here. Candidates for Bowshock's part, each an open issue with its size in `docs/accuracy.md` §7: unmodelled excrescences (2-4 % of Cd), Itzamna's real finish, the fin leading-edge compressibility slope (Prometheus), Hyperion's friction-like +10 %. A base raised to OpenRocket's level is contradicted by free-flight base pressures and by the weighed Adventurer coast (`docs/research/base-drag.md`).
-* **Design variants** (the `.ork`'s own finishes and mass, in the second table): RASAero II's nearest finish is Rough Camouflage Paint on six flights and Cast Iron (Very Rough, 254 µm) on Itzamna, whose parts are mostly 500 µm and 150 µm. Bowshock's design apogee is +0.4 … +6.5 % above RASAero II's design apogee on all seven flights (Hyperion +4.3, Itzamna +2.0, UND 2023-03-05 +1.9, UND 2023-04-02 +6.5, UND 2024 full-scale +0.4, UND 2024 subscale +2.1, Prometheus +1.7 %, computed from the `BS design` and `RASAero II design` columns); these are program-to-program, not measured.
+  **RASAero II is nearest on peak speed on average** (7.1 %), then OpenRocket (8.4 %) and Bowshock (9.2 %); per flight OpenRocket is nearest on Hyperion, Bowshock on Itzamna (−1.6 %), RASAero II on Prometheus.
+* **Same finish, same flight:** at RASAero II's 30.5 µm Bowshock's apogee is 3.4-10.9 % above RASAero II's on every flight (`BS − RASAero II`), and its peak speed within −3.9 … +2.6 %. RASAero II's smoother finish raises its apogee by 0.4-5.8 % (30.5 → 10.2 µm). The two finishes bracket Bowshock's *roughness*, not its apogee: Bowshock's 20 µm apogee is above RASAero II's at **both** finishes on all seven flights, +4.0 to +13.2 % above the 30.5 µm run and +2.4 to +7.0 % above the 10.2 µm run, which is smoother than Bowshock's.
+* **Why Bowshock is above both programs is §3.5.** Mass is the same in all three programs (the design file's; for Prometheus the sourced 20.65 kg in Bowshock and RASAero II, OpenRocket's stored run 18.47 kg), so a wrong flown mass moves them together and cannot make the difference between them. Against RASAero II at the same finish the difference is its fin drag (+5.0 % of apogee on average) and its launch lug (+1.7 %, three flights), its base drag being below Bowshock's (−1.3 %); it is made mostly after burnout (peak speeds agree with RASAero II within −3.9 … +2.6 %). All three read +13 … +19 % above Hyperion's measured peak speed (1066, 1014 and 1036 ft/s against 897): the excess at burnout is shared, and a program with more coast drag loses more of it again [INFERENCE]. No flown mass is recorded for six of the seven; on the two rockets whose mass is known (Prometheus, sourced; the weighed Adventurer, a training flight) the logged coast drag is at or above Bowshock's and below RASAero II's and OpenRocket's (§3.5).
+* **Design variants** (the `.ork`'s own finishes and mass, in the second table): RASAero II's nearest finish is Rough Camouflage Paint on six flights and Cast Iron (Very Rough, 254 µm) on Itzamna, whose parts are mostly 500 µm and 150 µm. Bowshock's design apogee is +0.4 … +6.9 % above RASAero II's design apogee on all seven flights (hyperion-ii +6.9, itzamna-lonestar-2026 +2.0, und-2023-03-05 +1.9, und-2023-04-02 +6.5, und-2024-fullscale +0.4, und-2024-scale +2.1, wert-prometheus-2022 +6.1 %, computed from the `BS design` and `RASAero II design` columns); these are program-to-program, not measured.
 
 ## 3. Where the Bowshock and OpenRocket apogees differ: the drag-term walk
 
@@ -204,38 +204,38 @@ Telescoping, in this order, from Bowshock like-for-like to OpenRocket (wind vari
 
 | flight | BS − OR (%) | base drag | friction, pressure, fins, lugs | exhaust credit | not drag |
 |---|---|---|---|---|---|
-| hyperion-ii | +10.3 | +8.6 | -0.3 | +1.4 | +0.6 |
+| hyperion-ii | +13.2 | +9.4 | +1.9 | +1.4 | +0.6 |
 | itzamna-lonestar-2026 | +7.5 | +6.4 | -0.5 | +1.7 | -0.0 |
 | und-2023-03-05 | +5.5 | +6.3 | -2.9 | +1.8 | +0.2 |
 | und-2023-04-02 | +3.2 | +4.0 | -2.6 | +1.6 | +0.3 |
 | und-2024-fullscale | +3.4 | +4.0 | -2.2 | +1.3 | +0.4 |
 | und-2024-scale | +0.1 | +1.0 | -1.2 | +0.3 | +0.0 |
-| wert-prometheus-2022 | +12.8 | +7.9 | -1.0 | +2.0 | +3.8 |
+| wert-prometheus-2022 | +17.7 | +8.8 | +3.0 | +2.0 | +3.8 |
 
-* **Base drag carries most of the difference: +5.5 % on average (+1.0 to +8.6 %).** OpenRocket (Niskanen eq. 3.94 after Fleeman) takes `0.12 + 0.13 M²` on the base area: 0.132 at Mach 0.3 and 0.225 at 0.9 on Hyperion; Bowshock's law (entry 20: `0.040/√C_fB`, level to Mach 0.9) gives 0.076 and 0.079 (static table below). The measurements do not favour OpenRocket's level (`docs/research/base-drag.md`: free-flight base pressures, the weighed Adventurer coast), so this is the term that explains the difference, not the one to change.
-* **Friction, pressure, fins and lugs together: −1.5 % on average (−2.9 to −0.3 %).** They cancel inside: at Mach 0.3 Bowshock's friction + fins + lugs is above OpenRocket's friction on all seven flights (Hyperion 0.360 against 0.319), the fin term alone four to six times OpenRocket's fin sets (Hyperion 0.083 against 0.018). The pressure term is larger in OpenRocket at Mach 0.9 (Hyperion 0.145 against 0.0025): that is the drag rise from Mach 0.8 to 1.0, as large a part of the −30 % total difference at Mach 0.9 as the base term (0.143 against 0.146 of Cd, static table).
+* **Base drag carries most of the difference: +5.7 % on average (+1.0 to +9.4 %).** OpenRocket (Niskanen eq. 3.94 after Fleeman) takes `0.12 + 0.13 M²` on the base area: 0.132 at Mach 0.3 and 0.225 at 0.9 on Hyperion; Bowshock's law (entry 20: `0.040/√C_fB`, level to Mach 0.9) gives 0.076 and 0.079 (static table below). The measurements do not favour OpenRocket's level (`docs/research/base-drag.md`: free-flight base pressures, the weighed Adventurer coast; §3.5), so this is the term that explains the difference, not the one to change.
+* **Friction, pressure, fins and lugs together: −0.6 % on average (−2.9 to +3.0 %).** They cancel inside (§3.5 splits them): OpenRocket's fin friction, at the rocket-length Reynolds number, is below Bowshock's on the chord; its fin leading-edge term, the cylinder rule on the fin's full thickness at the free-stream Mach number, is above Bowshock's, most on the two rockets with airfoil fins (Hyperion, Prometheus), whose leading edge Bowshock charges on the section's nose circle since entry 21. At Mach 0.3 Bowshock's friction + fins + lugs is above OpenRocket's friction on all seven flights (Hyperion 0.357 against 0.319) and its fin term is 1.4-1.6 times OpenRocket's fins (Hyperion 0.079 against 0.054; the last column of the static table is every fin of the sets, where an earlier version of this page read one fin's row as the set and said four to six times). At Mach 0.9 OpenRocket's fins are 0.186 against Bowshock's 0.078 on Hyperion: its pressure term there (0.145 against 0.0025) is that leading-edge term of the three fins (0.140), and it is as large a part of the −37 % total difference as the base term (0.143 against 0.146 of Cd, static table).
 * **The exhaust-area credit: +1.4 % on average (+0.3 to +2.0 %)**: the base drag the jet model removes while a motor burns; OpenRocket has none.
-* **"Not drag" is small except on Prometheus**: +0.6, −0.0, +0.2, +0.3, +0.4, +0.0 and +3.8 %. It is not the mass: both programs fly the same one. It holds everything that is not drag, including **Bowshock's rise of thrust with altitude, which OpenRocket does not have** (entry 13), and the atmosphere (Prometheus, 306.5 K at 1401 m, cools faster in OpenRocket's atmosphere than the standard lapse Bowshock uses; [INFERENCE: not isolated by a run]). The altitude thrust is therefore worth less than a few percent on these flights, but it is **not** separated from the rest by this table.
+* **"Not drag" is small except on Prometheus**: +0.6, −0.0, +0.2, +0.3, +0.4, +0.0, +3.8 %. It is not the mass: both programs fly the same one. It holds everything that is not drag, including **Bowshock's rise of thrust with altitude, which OpenRocket does not have** (entry 13), and the atmosphere (Prometheus, 306.5 K at 1401 m, cools faster in OpenRocket's atmosphere than the standard lapse Bowshock uses; [INFERENCE: not isolated by a run]). The altitude thrust is therefore worth less than a few percent on these flights, but it is **not** separated from the rest by this table.
 
 ### 3.1 Apogee carried by each drag term, per flight
 
 **hyperion-ii**
 | flight run | apogee m | vs BS like-for-like (m) | vs OR (%) |
 |---|---|---|---|
-| Bowshock like-for-like | 3314.0 | +0.0 | +10.3 |
-| Bowshock, no exhaust credit | 3292.3 | -21.7 | +9.6 |
-| OR base drag | 3055.6 | -258.3 | +1.7 |
-| OR everything but base (friction, pressure, fins, lugs) | 3315.7 | +1.8 | +10.4 |
-| OR whole static Cd | 3064.2 | -249.8 | +2.0 |
-| OR whole static Cd, no exhaust credit (the closure: what is not drag) | 3021.1 | -292.9 | +0.6 |
-| BS friction ×0.9 | 3392.6 | +78.6 | +13.0 |
-| BS pressure ×0.9 | 3311.4 | -2.5 | +10.3 |
-| BS base ×0.9 | 3333.3 | +19.3 | +11.0 |
-| BS fins ×0.9 | 3343.7 | +29.7 | +11.3 |
-| BS lugs ×0.9 | 3312.4 | -1.5 | +10.3 |
-| BS every term ×0.9 | 3452.7 | +138.8 | +15.0 |
-| BS every finish 20 um | 3502.1 | +188.1 | +16.6 |
-| BS every finish 60 um | 3314.0 | +0.0 | +10.3 |
+| Bowshock like-for-like | 3401.1 | +0.0 | +13.2 |
+| Bowshock, no exhaust credit | 3377.2 | -23.8 | +12.5 |
+| OR base drag | 3120.1 | -280.9 | +3.9 |
+| OR everything but base (friction, pressure, fins, lugs) | 3315.7 | -85.3 | +10.4 |
+| OR whole static Cd | 3064.2 | -336.9 | +2.0 |
+| OR whole static Cd, no exhaust credit (the closure: what is not drag) | 3021.1 | -380.0 | +0.6 |
+| BS friction ×0.9 | 3486.2 | +85.2 | +16.1 |
+| BS pressure ×0.9 | 3398.3 | -2.7 | +13.2 |
+| BS base ×0.9 | 3422.1 | +21.0 | +13.9 |
+| BS fins ×0.9 | 3424.2 | +23.2 | +14.0 |
+| BS lugs ×0.9 | 3399.4 | -1.7 | +13.2 |
+| BS every term ×0.9 | 3541.9 | +140.8 | +17.9 |
+| BS every finish 20 um | 3605.3 | +204.2 | +20.0 |
+| BS every finish 60 um | 3401.1 | +0.0 | +13.2 |
 
 **itzamna-lonestar-2026**
 | flight run | apogee m | vs BS like-for-like (m) | vs OR (%) |
@@ -330,41 +330,41 @@ Telescoping, in this order, from Bowshock like-for-like to OpenRocket (wind vari
 **wert-prometheus-2022**
 | flight run | apogee m | vs BS like-for-like (m) | vs OR (%) |
 |---|---|---|---|
-| Bowshock like-for-like | 4284.2 | +0.0 | +12.8 |
-| Bowshock, no exhaust credit | 4249.4 | -34.8 | +11.9 |
-| OR base drag | 3983.9 | -300.3 | +4.9 |
-| OR everything but base (friction, pressure, fins, lugs) | 4319.5 | +35.4 | +13.7 |
-| OR whole static Cd | 4020.8 | -263.3 | +5.8 |
-| OR whole static Cd, no exhaust credit (the closure: what is not drag) | 3943.7 | -340.5 | +3.8 |
-| BS friction ×0.9 | 4365.5 | +81.4 | +14.9 |
-| BS pressure ×0.9 | 4280.8 | -3.4 | +12.7 |
-| BS base ×0.9 | 4320.8 | +36.7 | +13.7 |
-| BS fins ×0.9 | 4334.9 | +50.7 | +14.1 |
-| BS lugs ×0.9 | 4281.9 | -2.3 | +12.7 |
-| BS every term ×0.9 | 4470.3 | +186.1 | +17.7 |
-| BS every finish 20 um | 4488.6 | +204.4 | +18.2 |
-| BS every finish 60 um | 4284.2 | +0.0 | +12.8 |
+| Bowshock like-for-like | 4470.9 | +0.0 | +17.7 |
+| Bowshock, no exhaust credit | 4433.7 | -37.2 | +16.7 |
+| OR base drag | 4135.7 | -335.2 | +8.9 |
+| OR everything but base (friction, pressure, fins, lugs) | 4319.5 | -151.4 | +13.7 |
+| OR whole static Cd | 4020.8 | -450.1 | +5.8 |
+| OR whole static Cd, no exhaust credit (the closure: what is not drag) | 3943.7 | -527.2 | +3.8 |
+| BS friction ×0.9 | 4564.4 | +93.5 | +20.2 |
+| BS pressure ×0.9 | 4467.9 | -3.0 | +17.6 |
+| BS base ×0.9 | 4516.1 | +45.2 | +18.9 |
+| BS fins ×0.9 | 4510.8 | +39.9 | +18.7 |
+| BS lugs ×0.9 | 4469.0 | -1.9 | +17.6 |
+| BS every term ×0.9 | 4667.5 | +196.6 | +22.9 |
+| BS every finish 20 um | 4707.1 | +236.2 | +23.9 |
+| BS every finish 60 um | 4470.9 | +0.0 | +17.7 |
 
 ### 3.2 Static Cd against Mach, Hyperion-II
 
 
 OpenRocket: its calculator's rocket-level friction (body and fins), pressure and base. Bowshock: friction | pressure | base | fins | lugs, then friction + fins + lugs (the friction-type terms) for the comparison, and the power-on total at the matched exhaust of this site (thrust = the nozzle's ambient pressure force at Mach 2.5 flow).
 
-| Mach | OR total | BS total | Δ | OR friction | BS friction+fins+lugs | Δ | OR pressure | BS pressure | OR base | BS base | Δ | BS power-on total | BS friction \| fins \| lugs | OR fin sets (components) |
+| Mach | OR total | BS total | Δ | OR friction | BS friction+fins+lugs | Δ | OR pressure | BS pressure | OR base | BS base | Δ | BS power-on total | BS friction \| fins \| lugs | OR fins (every fin of the sets) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0.1 | 0.4481 | 0.4357 | -2.8 | – | 0.3596 | – | – | 0.0000 | 0.1213 | 0.0761 | -37.2 | 0.3976 | 0.2761 \| 0.0800 \| 0.0034 | – |
-| 0.3 | 0.4610 | 0.4364 | -5.3 | 0.3193 | 0.3600 | +12.8 | 0.0100 | 0.0000 | 0.1317 | 0.0764 | -42.0 | 0.3982 | 0.2739 \| 0.0827 \| 0.0035 | 0.0181 |
-| 0.5 | 0.4890 | 0.4389 | -10.2 | – | 0.3618 | – | – | 0.0000 | 0.1525 | 0.0771 | -49.5 | 0.4004 | 0.2695 \| 0.0888 \| 0.0036 | – |
-| 0.6 | 0.5107 | 0.4414 | -13.6 | – | 0.3640 | – | – | 0.0000 | 0.1668 | 0.0775 | -53.5 | 0.4027 | 0.2664 \| 0.0939 \| 0.0037 | – |
-| 0.7 | 0.5403 | 0.4456 | -17.5 | – | 0.3676 | – | – | 0.0000 | 0.1837 | 0.0780 | -57.5 | 0.4066 | 0.2628 \| 0.1010 \| 0.0038 | – |
-| 0.8 | 0.5841 | 0.4525 | -22.5 | – | 0.3738 | – | – | 0.0000 | 0.2032 | 0.0786 | -61.3 | 0.4132 | 0.2587 \| 0.1112 \| 0.0039 | – |
-| 0.9 | 0.6667 | 0.4679 | -29.8 | 0.2961 | 0.3861 | +30.4 | 0.1453 | 0.0025 | 0.2253 | 0.0794 | -64.8 | 0.4282 | 0.2540 \| 0.1280 \| 0.0041 | 0.0618 |
-| 1.0 | 0.6508 | 0.6781 | +4.2 | 0.2803 | 0.4481 | +59.9 | 0.1205 | 0.0200 | 0.2500 | 0.2100 | -16.0 | 0.6053 | 0.2405 \| 0.2034 \| 0.0043 | 0.0527 |
-| 1.1 | 0.6947 | 0.7633 | +9.9 | – | 0.5027 | – | – | 0.0407 | 0.2273 | 0.2200 | -3.2 | 0.7801 | 0.2269 \| 0.2714 \| 0.0044 | – |
-| 1.2 | 0.6356 | 0.7307 | +15.0 | 0.2558 | 0.4658 | +82.0 | 0.1714 | 0.0399 | 0.2083 | 0.2250 | +8.0 | 0.7823 | 0.2195 \| 0.2418 \| 0.0045 | 0.0560 |
-| 1.5 | 0.5430 | 0.6469 | +19.1 | – | 0.4228 | – | – | 0.0367 | 0.1667 | 0.1875 | +12.5 | 0.6900 | 0.1967 \| 0.2214 \| 0.0046 | – |
-| 2.0 | 0.4707 | 0.5611 | +19.2 | 0.1873 | 0.3802 | +103.0 | 0.1584 | 0.0359 | 0.1250 | 0.1450 | +16.0 | 0.5690 | 0.1607 \| 0.2147 \| 0.0048 | 0.0608 |
-| 3.0 | 0.3735 | 0.4371 | +17.0 | 0.1230 | 0.3134 | +154.9 | 0.1672 | 0.0337 | 0.0833 | 0.0900 | +8.0 | 0.4260 | 0.1055 \| 0.2031 \| 0.0049 | 0.0605 |
+| 0.1 | 0.4481 | 0.4353 | -2.9 | 0.3218 | 0.3592 | +11.6 | 0.0050 | 0.0000 | 0.1213 | 0.0761 | -37.2 | 0.3973 | 0.2761 \| 0.0797 \| 0.0034 | 0.0497 |
+| 0.3 | 0.4610 | 0.4330 | -6.1 | 0.3193 | 0.3566 | +11.7 | 0.0100 | 0.0000 | 0.1317 | 0.0764 | -42.0 | 0.3948 | 0.2739 \| 0.0793 \| 0.0035 | 0.0544 |
+| 0.5 | 0.4890 | 0.4286 | -12.4 | 0.3141 | 0.3516 | +11.9 | 0.0224 | 0.0000 | 0.1525 | 0.0771 | -49.5 | 0.3901 | 0.2695 \| 0.0785 \| 0.0036 | 0.0658 |
+| 0.6 | 0.5107 | 0.4257 | -16.6 | 0.3106 | 0.3482 | +12.1 | 0.0333 | 0.0000 | 0.1668 | 0.0775 | -53.5 | 0.3869 | 0.2664 \| 0.0781 \| 0.0037 | 0.0761 |
+| 0.7 | 0.5403 | 0.4222 | -21.8 | 0.3064 | 0.3442 | +12.4 | 0.0502 | 0.0000 | 0.1837 | 0.0780 | -57.5 | 0.3832 | 0.2628 \| 0.0776 \| 0.0038 | 0.0923 |
+| 0.8 | 0.5841 | 0.4185 | -28.4 | 0.3015 | 0.3398 | +12.7 | 0.0794 | 0.0000 | 0.2032 | 0.0786 | -61.3 | 0.3792 | 0.2587 \| 0.0772 \| 0.0039 | 0.1206 |
+| 0.9 | 0.6667 | 0.4181 | -37.3 | 0.2961 | 0.3363 | +13.6 | 0.1453 | 0.0025 | 0.2253 | 0.0794 | -64.8 | 0.3784 | 0.2540 \| 0.0782 \| 0.0041 | 0.1855 |
+| 1.0 | 0.6508 | 0.6025 | -7.4 | 0.2803 | 0.3725 | +32.9 | 0.1205 | 0.0200 | 0.2500 | 0.2100 | -16.0 | 0.5296 | 0.2405 \| 0.1277 \| 0.0043 | 0.1580 |
+| 1.1 | 0.6947 | 0.6352 | -8.6 | 0.2645 | 0.3745 | +41.6 | 0.2029 | 0.0407 | 0.2273 | 0.2200 | -3.2 | 0.6520 | 0.2269 \| 0.1432 \| 0.0044 | 0.1630 |
+| 1.2 | 0.6356 | 0.6189 | -2.6 | 0.2558 | 0.3540 | +38.4 | 0.1714 | 0.0399 | 0.2083 | 0.2250 | +8.0 | 0.6705 | 0.2195 \| 0.1300 \| 0.0045 | 0.1679 |
+| 1.5 | 0.5430 | 0.5260 | -3.1 | 0.2293 | 0.3019 | +31.6 | 0.1470 | 0.0367 | 0.1667 | 0.1875 | +12.5 | 0.5690 | 0.1967 \| 0.1005 \| 0.0046 | 0.1770 |
+| 2.0 | 0.4707 | 0.4254 | -9.6 | 0.1873 | 0.2445 | +30.5 | 0.1584 | 0.0359 | 0.1250 | 0.1450 | +16.0 | 0.4333 | 0.1607 \| 0.0790 \| 0.0048 | 0.1823 |
+| 3.0 | 0.3735 | 0.2894 | -22.5 | 0.1230 | 0.1658 | +34.8 | 0.1672 | 0.0337 | 0.0833 | 0.0900 | +8.0 | 0.2783 | 0.1055 \| 0.0554 \| 0.0049 | 0.1814 |
 
 The other six flights are in `<workdir>/decompose.md`. The base columns cross at Mach 1.0-1.2: Bowshock's base term is 37-65 % below OpenRocket's from Mach 0.1 to 0.9 on Hyperion and 8-16 % above it from Mach 1.2 to 2 (the Aeroprediction mean curve against Fleeman's `0.25/M`).
 
@@ -375,27 +375,211 @@ The coast-phase Cd the flight logs imply, `D/m = −dV/dt − g sin γ` after bu
 
 | flight | Mach | measured Cd_eff | OpenRocket | Bowshock | measured / OR | measured / BS |
 |---|---|---|---|---|---|---|
-| Hyperion-II | 0.2-0.3 | 0.390 | 0.457 | 0.436 | 0.85 | 0.89 |
-| Hyperion-II | 0.4-0.5 | 0.393 | 0.481 | 0.438 | 0.82 | 0.90 |
-| Hyperion-II | 0.6-0.7 | 0.404 | 0.524 | 0.443 | 0.77 | 0.91 |
-| Prometheus | 0.2-0.3 | 0.362 | 0.409 | 0.397 | 0.89 | 0.91 |
-| Prometheus | 0.4-0.5 | 0.311 | 0.434 | 0.400 | 0.71 | 0.78 |
-| Prometheus | 0.6-0.7 | 0.312 | 0.481 | 0.407 | 0.65 | 0.77 |
-| Prometheus | 0.8-0.9 | 0.315 | 0.581 | 0.427 | 0.54 | 0.74 |
+| Hyperion-II | 0.2-0.3 | 0.390 | 0.457 | 0.433 | 0.85 | 0.90 |
+| Hyperion-II | 0.4-0.5 | 0.393 | 0.481 | 0.430 | 0.82 | 0.91 |
+| Hyperion-II | 0.6-0.7 | 0.404 | 0.524 | 0.424 | 0.77 | 0.95 |
+| Prometheus | 0.2-0.3 | 0.362 | 0.409 | 0.395 | 0.89 | 0.92 |
+| Prometheus | 0.4-0.5 | 0.311 | 0.434 | 0.392 | 0.71 | 0.79 |
+| Prometheus | 0.6-0.7 | 0.312 | 0.481 | 0.387 | 0.65 | 0.81 |
+| Prometheus | 0.8-0.9 | 0.315 | 0.581 | 0.381 | 0.54 | 0.83 |
 | Itzamna | 0.2-0.3 | 0.416 | 0.585 | 0.565 | 0.71 | 0.74 |
 | Itzamna | 0.4-0.5 | 0.473 | 0.601 | 0.562 | 0.79 | 0.84 |
 | Itzamna | 0.6-0.7 | 0.485 | 0.625 | 0.560 | 0.78 | 0.87 |
 | Itzamna | 0.8-0.9 | 0.524 | 0.668 | 0.556 | 0.78 | 0.94 |
 
-* **Which Bowshock this is.** The Bowshock column is the like-for-like flight at the `.ork`'s own finishes (60 µm on most parts), at OpenRocket's burnout mass, not the 20 µm headline of §2. Against the **headline model at the fixture's mass** the measured coast `CdA/m` is 1.10 on Hyperion, 1.28 on Itzamna and 0.83 on Prometheus (0.95 at its sourced mass), and 1.05, 1.28 and 1.02 after the base law of entry 20 (`docs/research/flight-bias-cause.md` §4, `docs/research/base-drag.md` §4.2). Itzamna's 1.28 is the 20 µm default on a rocket whose file says 150-500 µm: 0.75-0.93 at the file's finishes.
-* **Level:** at OpenRocket's burnout mass the measured coast Cd is below both programs on these three flights (Bowshock's: 9-11 % below on Hyperion, 9-26 % on Prometheus, 6-26 % on Itzamna, from the table). Cd scales with the flown mass, which no flight records. This page argues for 13-21 % more mass than the files on several of these rockets (§2.1; Prometheus's sourced mass is 12 % above OpenRocket's 18.47 kg): with it the measured values rise by that factor, to about 1.0-1.1 of Bowshock's on Hyperion, and the table says nothing against Bowshock's drag. The bin-to-bin scatter of the measured Cd is 5-10 % (`coast_hyperion-ii.md`), so single bins are not firm.
-* **Mach dependence:** from Mach 0.2-0.3 to 0.6-0.7 OpenRocket's coast Cd rises +15 % (Hyperion), +18 % (Prometheus) and +7 % (Itzamna); Bowshock's +2 %, +3 % and −1 %; the measured one +4 %, −14 % and +17 %. Hyperion is nearer Bowshock; Prometheus fits neither program; Itzamna's rise (GPS ground speed in a 6.7 m/s wind) is beyond OpenRocket's.
-* So the logs do **not** show that Bowshock's coast drag is too low, and they do not show it is right: against the headline model the measured drag is 1-2 % high on the weighed airframe, 5-10 % high on Hyperion, high on Itzamna at 20 µm and 5-17 % low on Prometheus, and Bowshock's coast drag is below RASAero II's and OpenRocket's on all seven flights (§2.2). They do not choose between the base-drag laws of the programs on level; the weighed airframe and the free-flight base pressures do (`docs/research/base-drag.md`).
+* **Which Bowshock this is.** The Bowshock column is the like-for-like flight at the `.ork`'s own finishes (60 µm on most parts), at OpenRocket's burnout mass, not the 20 µm headline of §2. Against the **headline model at the fixture's mass** the measured coast `CdA/m` was 1.10 on Hyperion, 1.28 on Itzamna and 0.83 on Prometheus (0.95 at its sourced mass) before entry 20, and 1.05, 1.28 and 1.02 with its base law (`docs/research/flight-bias-cause.md` §4, `docs/research/base-drag.md` §4.2); by bin, with entry 21, it is 1.06-1.11 on Hyperion, 1.04-1.08 on Prometheus above Mach 0.4 and 1.20-1.24 on Itzamna (§3.5). Itzamna's is the 20 µm default on a rocket whose file says 150-500 µm: 0.75-0.93 at the file's finishes.
+* **Level:** at OpenRocket's burnout mass the measured coast Cd is below both programs on these three flights (Bowshock's: 5-10 % below on Hyperion, 8-21 % on Prometheus, 6-26 % on Itzamna, from the table). Cd scales with the flown mass, which no flight records. This page argues for 13-21 % more mass than the files on several of these rockets (§2.1; Prometheus's sourced mass is 12 % above OpenRocket's 18.47 kg): with it the measured values rise by that factor, to about 1.0-1.15 of Bowshock's on Hyperion, and the table says nothing against Bowshock's drag. The bin-to-bin scatter of the measured Cd is 5-10 % (`coast_hyperion-ii.md`), so single bins are not firm.
+* **Mach dependence:** from Mach 0.2-0.3 to 0.6-0.7 OpenRocket's coast Cd rises +15 % (Hyperion), +18 % (Prometheus) and +7 % (Itzamna); Bowshock's changes by −2 %, −2 % and −1 %; the measured one by +4 %, −14 % and +17 %. Hyperion's is level, as Bowshock's is; Prometheus's is level from Mach 0.4 to 0.9 (0.311-0.315, its lowest bin apart), as Bowshock's is (0.392 to 0.381) and OpenRocket's is not (0.434 to 0.581); Itzamna's rise (GPS ground speed in a 6.7 m/s wind) is beyond OpenRocket's.
+* So the logs do **not** show that Bowshock's coast drag is too low: against the headline model the measured drag is 1-2 % high on the weighed airframe, 6-11 % high on Hyperion at the file's mass, 4-8 % high on Prometheus at its sourced mass above Mach 0.4, and high on Itzamna at 20 µm; where the mass is known it is further below RASAero II's and OpenRocket's than it is above Bowshock's (§3.5). They do not choose between the base-drag laws of the programs on level; the weighed airframe and the free-flight base pressures do (`docs/research/base-drag.md`).
 
-### 3.4 Where the +7.3 % is made
+### 3.4 Where the +8.3 % is made
 
 The flights with a flight log were split into boost and coast (`docs/aero-changelog.md` entry 19; the per-flight table is in `docs/research/flight-bias-cause.md`). **That split is weak and not reproducible from the repository** (scratch scripts). Over the 21 flights with a log, at commit `5384615`: total +8.8 % = **+10.9 % made before burnout** and **−1.9 % in the coast**; the seven holdout flights +13.3 % = +17.8 % − 3.9 %. On the **six rows with unadjusted inertial data** (four 2022 Adventurer flights, Hyperion, Prometheus) it is **+8.8 / −1.4**; eight rows use an accelerometer closed with a fitted offset (±5 % in impulse per unit mass), four are UND barometer rows (the least reliable), and on 9 of the 18 rows with both numbers the coast part and the measured coast drag disagree in sign. The measured burnout speed is 8-26 % below Bowshock's on the rockets whose flown mass is unrecorded or doubtful (1-5 % on the one airframe that was weighed).
-What this supports: the boost is short of impulse per unit mass on most logged flights (mass or delivered impulse; one flight has a sourced mass, Prometheus), the obsolete J570W file (not an `.ork` flight, fixed in entry 19) and trajectories the scorecard does not fly (Itzamna's 38° tilt at burnout). What it does **not** support is "the drag is right": a mass error is shared by all three programs and cannot explain why Bowshock flies above the other two at the same inputs (§2.2, §3).
+What this supports: the boost is short of impulse per unit mass on most logged flights (mass or delivered impulse; one flight has a sourced mass, Prometheus), the obsolete J570W file (not an `.ork` flight, fixed in entry 19) and trajectories the scorecard does not fly (Itzamna's 38° tilt at burnout). What it does **not** decide is the drag: a mass error is shared by all three programs and cannot make the difference between them. That difference is §3.5.
+
+### 3.5 The gap to OpenRocket and to RASAero II, term by term
+
+`flight_comparison gap` puts each drag term of the other program into Bowshock's table in turn and flies it (`<workdir>/gap.md` has all seven flights with their Cd by term at Mach 0.3 to 0.9). OpenRocket's terms are its calculator's per-component forces (a component's row is one instance, one fin of a fin set: the harness writes the count). RASAero II writes no drag by component, so its terms are differences of its Aero Plots tables of each rocket as flown, without the lug, with 0.1 mm fins, without fins, and with a nozzle exit as wide as the base, whose power-off less power-on Cd is its base drag (`tools/flight-comparison/rasaero-aero.csv`, exported in the VM; its rules were inferred from those outputs, its code was not read). OpenRocket is compared with Bowshock at the `.ork`'s finishes (the like-for-like flight), RASAero II with Bowshock at 30.5 µm on the scorecard's flight. The evidence for each term, its sources and its limits are in `docs/research/ork-gap.md`.
+
+**Static Cd by term, mean of the seven rockets** (alpha 0, sea level; means of the per-flight tables of `gap.md`):
+
+| Mach | program | body (friction and pressure) | base | fins | lugs | total |
+|---|---|---|---|---|---|---|
+| 0.3 | OpenRocket | 0.285 | 0.125 | 0.079 | 0.003 | 0.493 |
+| 0.3 | Bowshock, the file's finishes | 0.288 | 0.073 | 0.113 | 0.002 | 0.476 |
+| 0.3 | RASAero II, 30.5 µm | 0.253 | 0.052 | 0.193 | 0.017 | 0.516 |
+| 0.3 | Bowshock, 30.5 µm | 0.246 | 0.077 | 0.101 | 0.002 | 0.425 |
+| 0.3 | Bowshock, 20 µm (headline) | 0.226 | 0.080 | 0.095 | 0.002 | 0.403 |
+| 0.5 | OpenRocket | 0.280 | 0.145 | 0.085 | 0.003 | 0.513 |
+| 0.5 | Bowshock, the file's finishes | 0.283 | 0.074 | 0.112 | 0.002 | 0.471 |
+| 0.5 | RASAero II, 30.5 µm | 0.252 | 0.052 | 0.151 | 0.017 | 0.472 |
+| 0.5 | Bowshock, 30.5 µm | 0.243 | 0.077 | 0.100 | 0.002 | 0.422 |
+| 0.5 | Bowshock, 20 µm (headline) | 0.223 | 0.081 | 0.094 | 0.002 | 0.400 |
+| 0.7 | OpenRocket | 0.273 | 0.175 | 0.096 | 0.004 | 0.547 |
+| 0.7 | Bowshock, the file's finishes | 0.276 | 0.075 | 0.111 | 0.002 | 0.464 |
+| 0.7 | RASAero II, 30.5 µm | 0.237 | 0.065 | 0.144 | 0.017 | 0.464 |
+| 0.7 | Bowshock, 30.5 µm | 0.238 | 0.078 | 0.099 | 0.002 | 0.417 |
+| 0.7 | Bowshock, 20 µm (headline) | 0.219 | 0.082 | 0.093 | 0.002 | 0.396 |
+| 0.9 | OpenRocket | 0.265 | 0.215 | 0.130 | 0.004 | 0.613 |
+| 0.9 | Bowshock, the file's finishes | 0.272 | 0.076 | 0.110 | 0.002 | 0.460 |
+| 0.9 | RASAero II, 30.5 µm | 0.215 | 0.086 | 0.151 | 0.017 | 0.469 |
+| 0.9 | Bowshock, 30.5 µm | 0.235 | 0.080 | 0.098 | 0.002 | 0.415 |
+| 0.9 | Bowshock, 20 µm (headline) | 0.217 | 0.083 | 0.093 | 0.002 | 0.395 |
+
+**The apogee each term carries** (`gap.md`, unchanged):
+
+| flight | BS − OR | base | body pressure | fin edges | fin friction | body friction | lugs | not the static Cd (exhaust credit, thrust, atmosphere) | BS − RASAero II | lugs | fins | base | body (friction and pressure) | not the static Cd |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hyperion-ii | +13.2 | +9.3 | +0.0 | +4.4 | -2.3 | -0.3 | +0.0 | +2.0 | +10.9 | +2.7 | +7.3 | -1.2 | +0.3 | +1.7 |
+| itzamna-lonestar-2026 | +7.5 | +6.4 | +0.0 | +1.4 | -2.6 | -0.3 | +1.0 | +1.7 | +6.9 | +6.0 | +5.5 | +0.2 | -2.8 | -2.1 |
+| und-2023-03-05 | +5.5 | +6.3 | +0.1 | +0.2 | -2.8 | -0.4 | +0.0 | +2.1 | +5.7 | +0.0 | +5.0 | -2.2 | +1.2 | +1.7 |
+| und-2023-04-02 | +3.2 | +4.0 | +0.0 | +0.2 | -2.5 | -0.2 | +0.0 | +1.8 | +4.9 | +0.0 | +4.4 | -2.2 | +1.1 | +1.6 |
+| und-2024-fullscale | +3.4 | +4.0 | +0.0 | +0.1 | -2.2 | -0.2 | +0.0 | +1.7 | +3.4 | +0.0 | +2.6 | -1.3 | +1.0 | +1.1 |
+| und-2024-scale | +0.1 | +1.0 | +0.0 | -0.0 | -1.1 | -0.1 | +0.0 | +0.3 | +3.4 | +0.0 | +3.0 | -0.4 | +0.1 | +0.6 |
+| wert-prometheus-2022 | +17.7 | +8.7 | +0.1 | +5.7 | -2.4 | -0.3 | +0.0 | +5.9 | +9.5 | +2.8 | +7.5 | -1.7 | +0.6 | +0.3 |
+| **mean** | +7.2 | +5.7 | +0.0 | +1.7 | -2.3 | -0.3 | +0.1 | +2.2 | +6.4 | +1.7 | +5.0 | -1.3 | +0.2 | +0.7 |
+
+* **Against OpenRocket (+7.2 % on average) the gap is its base drag (+5.7 %).** Its fins cancel inside: its fin friction, taken at the rocket-length Reynolds number, is 35-43 % below Bowshock's on the chord (−2.3 %), and its leading-edge term, the cylinder rule on the fin's full thickness at the free-stream Mach number, is above Bowshock's (+1.7 %; +4.4 and +5.7 % on Hyperion and Prometheus, whose airfoil leading edge Bowshock charges on the section's nose circle since entry 21). "Not the static Cd" (+2.2 %) is Bowshock's exhaust credit, its rise of thrust with altitude and the atmosphere.
+* **Against RASAero II at the same finish (+6.4 %) the gap is its fin drag (+5.0 %) and its launch lug (+1.7 %: Hyperion +2.7, Itzamna +6.0, Prometheus +2.8, the three files that model their rail guides as a lug), while its base drag is *below* Bowshock's (−1.3 %).** Bowshock flown on RASAero II's whole static table lands within −2.2 to +1.7 % of RASAero II's own apogee, so the static table is the difference.
+* **The two other programs agree with each other on apogee and on no single term**: their base terms differ by a factor of 2.4-2.8 and their fin terms by 1.2-2.4 (Mach 0.3-0.9, the mean table).
+* **Most of it is made in the coast**: the drag work of the differences along Bowshock's flight is 57-80 % after burnout against OpenRocket and 66-81 % against RASAero II (the `drag work` column of `gap.md`).
+
+**Each term against measured data.** `flight_comparison gap-data` (`<workdir>/gap-data.md`, unchanged) runs both programs on three training geometries with measured drag:
+
+#### Hart, NACA RM L52E06: free-flight total CD0, finless and with four square-edged fins (training)
+
+Fin increment = fins on less fins off, on the body's frontal area. Bowshock at the flight's Reynolds number, RASAero II at sea level with its Polished finish; its fin section is `Square` as the registry's (`Rounded` beside it: the fins have a rounded leading edge and a square trailing edge).
+
+| Mach | measured finless | finned | increment | Bowshock finless | finned | increment | RASAero II finless | finned | increment (Square) | increment (Rounded) | increment (0.1 mm fins) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.70 | 0.230 | 0.334 | 0.104 | 0.228 | 0.361 | 0.133 | 0.199 | 0.438 | 0.239 | 0.111 | 0.006 |
+| 0.75 | 0.225 | 0.334 | 0.108 | 0.227 | 0.359 | 0.133 | 0.198 | 0.426 | 0.228 | 0.106 | 0.006 |
+| 0.80 | 0.227 | 0.334 | 0.107 | 0.226 | 0.358 | 0.133 | 0.197 | 0.413 | 0.215 | 0.102 | 0.006 |
+| 0.85 | 0.230 | 0.336 | 0.106 | 0.228 | 0.360 | 0.132 | 0.197 | 0.399 | 0.202 | 0.097 | 0.005 |
+| 0.90 | 0.231 | 0.347 | 0.116 | 0.231 | 0.363 | 0.132 | 0.196 | 0.387 | 0.191 | 0.093 | 0.005 |
+
+Base drag of that body on its base area: Mach 0.7: Bowshock 0.125, RASAero II 0.068; Mach 0.8: Bowshock 0.127, RASAero II 0.079; Mach 0.9: Bowshock 0.127, RASAero II 0.090; Mach 0.95: Bowshock 0.148, RASAero II 0.107.
+
+#### Arcas half-scale tunnel models, NASA TN D-4013: axial force without the base, fins off and on (training)
+
+Four double-wedge fins. RASAero II at sea level, Polished, the fins at the end of the tube (it has none on a boat-tail); its base drag is the same with and without fins, so the increment needs no base correction.
+
+| model | Mach | measured fins off | on | increment | Bowshock off | on | increment | RASAero II increment |
+|---|---|---|---|---|---|---|---|---|
+| short | 0.6 | 0.222 | 0.300 | 0.078 | 0.222 | 0.279 | 0.058 | 0.106 |
+| short | 0.8 | 0.233 | 0.332 | 0.099 | 0.223 | 0.279 | 0.056 | 0.112 |
+| short | 0.9 | 0.264 | 0.420 | 0.156 | 0.234 | 0.289 | 0.055 | 0.115 |
+| long | 0.6 | 0.250 | 0.347 | 0.097 | 0.273 | 0.331 | 0.058 | 0.106 |
+| long | 0.8 | 0.253 | 0.371 | 0.118 | 0.273 | 0.330 | 0.056 | 0.112 |
+| long | 0.9 | 0.272 | 0.453 | 0.181 | 0.284 | 0.339 | 0.055 | 0.115 |
+
+#### HMC Madcow Adventurer, the weighed airframe: coast Cd of two straight flights of June 2022 (training)
+
+Measured: `coast-logs/coast_hmc-adventurer-2022-*.csv` (axial accelerometer, the weighed mass). Bowshock: the scorecard's flight of the fixture (20 um), its Cd in the same Mach bins. RASAero II: its sea-level table at the middle of the bin, the same airframe at five of its finishes (roughness in um); at the flight's Reynolds number its friction is a few percent higher.
+
+| flight | Mach | measured | Bowshock 20 um | RASAero II 0 | 1.3 | 6.4 | 10.2 | 30.5 | measured / Bowshock | / RASAero II 0 | / 6.4 | / 10.2 | / 30.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| j530-a | 0.3-0.4 | 0.556 | 0.551 | 0.568 | 0.568 | 0.568 | 0.574 | 0.644 | 1.01 | 0.98 | 0.98 | 0.97 | 0.86 |
+| j530-a | 0.4-0.5 | 0.541 | 0.547 | 0.541 | 0.541 | 0.541 | 0.559 | 0.628 | 0.99 | 1.00 | 1.00 | 0.97 | 0.86 |
+| j530-a | 0.5-0.6 | 0.539 | 0.543 | 0.516 | 0.516 | 0.519 | 0.543 | 0.612 | 0.99 | 1.04 | 1.04 | 0.99 | 0.88 |
+| j530-a | 0.6-0.7 | 0.534 | 0.538 | 0.495 | 0.495 | 0.503 | 0.527 | 0.596 | 0.99 | 1.08 | 1.06 | 1.01 | 0.90 |
+| j530-a | 0.7-0.8 | 0.530 | 0.532 | 0.474 | 0.474 | 0.488 | 0.512 | 0.581 | 1.00 | 1.12 | 1.09 | 1.04 | 0.91 |
+| j530-a | 0.8-0.9 | 0.527 | 0.526 | 0.463 | 0.463 | 0.482 | 0.506 | 0.574 | 1.00 | 1.14 | 1.09 | 1.04 | 0.92 |
+| j825r | 0.3-0.4 | 0.539 | 0.551 | 0.568 | 0.568 | 0.568 | 0.574 | 0.644 | 0.98 | 0.95 | 0.95 | 0.94 | 0.84 |
+| j825r | 0.4-0.5 | 0.542 | 0.547 | 0.541 | 0.541 | 0.541 | 0.559 | 0.628 | 0.99 | 1.00 | 1.00 | 0.97 | 0.86 |
+| j825r | 0.5-0.6 | 0.538 | 0.543 | 0.516 | 0.516 | 0.519 | 0.543 | 0.612 | 0.99 | 1.04 | 1.04 | 0.99 | 0.88 |
+| j825r | 0.6-0.7 | 0.537 | 0.538 | 0.495 | 0.495 | 0.503 | 0.527 | 0.596 | 1.00 | 1.09 | 1.07 | 1.02 | 0.90 |
+| j825r | 0.7-0.8 | 0.539 | 0.532 | 0.474 | 0.474 | 0.488 | 0.512 | 0.581 | 1.01 | 1.14 | 1.10 | 1.05 | 0.93 |
+| j825r | 0.8-0.9 | 0.542 | 0.526 | 0.463 | 0.463 | 0.482 | 0.506 | 0.574 | 1.03 | 1.17 | 1.13 | 1.07 | 0.95 |
+
+RASAero II's Adventurer by term at Mach 0.5 (bare body \| fins of 0.1 mm \| fins): zero roughness 0.347 \| 0.008 \| 0.181; 10.2 um 0.369 \| 0.008 \| 0.181; 30.5 um 0.439 \| 0.008 \| 0.181; its base drag 0.036.
+Bowshock's at Mach 0.5, sea level, 20 um: body 0.359, base 0.036, fins 0.150 (friction 0.133).
+
+| what the other program has more of | apogee it carries | which side the measurements favour |
+|---|---|---|
+| OpenRocket: base drag `0.12 + 0.13 M²` | +5.7 % | **Bowshock**: free-flight base pressures of finned bodies (Hart, Peck: OpenRocket's law is 33-82 % above them at Mach 0.7-0.9, Bowshock within 10 %; `docs/research/base-drag.md` §3); the weighed Adventurer; Prometheus's coast at its sourced mass (measured over OpenRocket's 0.54-0.82; −8.8 % of apogee from the logged state, below); the level Mach shape of Hyperion and Prometheus; RASAero II's own base term is lower than Bowshock's |
+| OpenRocket: the fins' leading edge as a cylinder of the fin's whole thickness | +1.7 % | **Bowshock** for airfoil fins: two tunnel reports (Graham, ARC R&M 3465; Wilby, ARC CP 921) measure a rise 3-10 times smaller even on the nose circle below Mach 1, and a third (Heitmeyer, NACA RM A54A04, in the registry) a sixth to a twentieth of the full-thickness cylinder at Mach 1.3-1.9 (`docs/aero-changelog.md` entry 21). Not measured for a plate with rounded edges, where the two programs differ only in the Mach number they take |
+| OpenRocket: *less* fin friction (one coefficient at the rocket's length) | −2.3 % | **undecided**: Hart's fin increment is 14-28 % below Bowshock's, the Arcas increments are above it |
+| RASAero II: square and rounded fins charged by the frontal area of their edges (five flights) | +2.6 to +5.5 % | **Bowshock** against its `Square` (65-130 % above Hart's free-flight fin increment, Bowshock 14-28 % above it); the weighed Adventurer (rounded fins) reads 5-16 % below RASAero II at 30.5 µm |
+| RASAero II: airfoil and wedge fins at about twice flat-plate friction (Hyperion, Prometheus) | +7.3, +7.5 % | **undecided**: the Arcas tunnel increments are nearer RASAero II (+36 to −5 % below Mach 0.9; Bowshock −26 to −53 %), Prometheus's coast at its sourced mass is nearer Bowshock (measured over RASAero II's 0.80-0.92, over Bowshock's 1.04-1.15) |
+| RASAero II: a launch lug at 5.7 times its frontal disc (three flights) | +2.7 to +6.0 % | **none measured**: a blunt cylinder in axial flow is 0.8-1.0 on its frontal area (Hoerner), a third of it; Bowshock charges 0.34. The real rail guides are probably between the two programs [INFERENCE] |
+| RASAero II: *less* base drag (0.055-0.09 on the base area) | −1.3 % | **Bowshock**: RASAero II is 26-51 % below the free-flight base pressures |
+
+**The coast against the logs.** Measured coast deceleration by drag over each model's at the same speed and density (`gap.md`; bins of 0.1 of Mach; Prometheus: RASAero II and Bowshock at 30.5 and 20 µm fly the sourced mass, OpenRocket and "file finishes" the `.ork`'s):
+
+| flight | Mach | measured Cd_eff | / OpenRocket | / Bowshock, file finishes | / RASAero II 30.5 µm | / Bowshock 30.5 µm | / Bowshock 20 µm |
+|---|---|---|---|---|---|---|---|
+| Hyperion-II | 0.3-0.4 | 0.401 | 0.86 | 0.93 | 0.86 | 1.02 | 1.08 |
+| Hyperion-II | 0.4-0.5 | 0.393 | 0.82 | 0.91 | 0.84 | 1.00 | 1.06 |
+| Hyperion-II | 0.5-0.6 | 0.407 | 0.81 | 0.95 | 0.87 | 1.05 | 1.10 |
+| Hyperion-II | 0.6-0.7 | 0.404 | 0.77 | 0.95 | 0.85 | 1.05 | 1.10 |
+| Hyperion-II | 0.7-0.8 | 0.402 | 0.72 | 0.96 | 0.84 | 1.05 | 1.11 |
+| Prometheus | 0.3-0.4 | 0.342 | 0.82 | 0.87 | 0.92 | 1.09 | 1.15 |
+| Prometheus | 0.4-0.5 | 0.311 | 0.72 | 0.79 | 0.83 | 0.99 | 1.04 |
+| Prometheus | 0.5-0.6 | 0.316 | 0.70 | 0.81 | 0.84 | 1.02 | 1.07 |
+| Prometheus | 0.6-0.7 | 0.312 | 0.65 | 0.81 | 0.82 | 1.01 | 1.06 |
+| Prometheus | 0.7-0.8 | 0.311 | 0.60 | 0.81 | 0.81 | 1.01 | 1.06 |
+| Prometheus | 0.8-0.9 | 0.315 | 0.54 | 0.83 | 0.80 | 1.03 | 1.08 |
+| Itzamna | 0.3-0.4 | 0.458 | 0.77 | 0.81 | 0.85 | 1.13 | 1.20 |
+| Itzamna | 0.4-0.5 | 0.473 | 0.79 | 0.84 | 0.91 | 1.17 | 1.24 |
+| Itzamna | 0.5-0.6 | 0.470 | 0.77 | 0.84 | 0.94 | 1.16 | 1.23 |
+
+Each program's coast flown from the **logged** state half a second after burnout, so that the boost is out of it (`coast-logs/coast_from_state.md`, written by `coast_from_state.py`, unchanged):
+
+#### Hyperion-II
+
+Blue Raven inertial velocity and height. State at 3.5 s: 589 m above the pad, 260.8 m/s, 88.0 deg above the horizon; logged apogee 2912 m (9554 ft).
+
+| drag used for the coast | mass kg | apogee m | against the logged apogee | Cd factor that reaches it |
+|---|---|---|---|---|
+| OpenRocket (file finishes) | 18.61 | 2744 | -5.8 % | 0.79 |
+| RASAero II 30.5 um | 18.61 | 2796 | -4.0 % | 0.85 |
+| RASAero II 10.2 um | 18.61 | 2898 | -0.5 % | 0.98 |
+| Bowshock file finishes | 18.61 | 2868 | -1.5 % | 0.94 |
+| Bowshock 30.5 um | 18.61 | 2934 | +0.8 % | 1.03 |
+| Bowshock 20 um (headline) | 18.61 | 2972 | +2.1 % | 1.09 |
+| no drag | | 4053 | +39.2 % | |
+
+Every program's drag at one mass, apogee against the logged one:
+
+| mass after burnout | OpenRocket (file finishes) | RASAero II 30.5 um | RASAero II 10.2 um | Bowshock file finishes | Bowshock 30.5 um | Bowshock 20 um (headline) |
+|---|---|---|---|---|---|---|
+| 18.61 kg (the scorecard's) | -5.8 % | -4.0 % | -0.5 % | -1.5 % | +0.8 % | +2.1 % |
+| 21.77 kg (+17 %) | -1.9 % | -0.1 % | +3.2 % | +2.3 % | +4.4 % | +5.7 % |
+| 22.51 kg (+21 %) | -1.1 % | +0.7 % | +4.0 % | +3.1 % | +5.2 % | +6.4 % |
+
+Bowshock's own flight (the .ork finishes and mass) at 3.5 s: 657 m, 302.2 m/s (+15.9 % against the log).
+Bowshock's own flight (headline) at 3.5 s: 665 m, 311.7 m/s (+19.5 % against the log).
+
+#### Prometheus
+
+TeleMetrum vertical speed; the start height is the barometric apogee less the integral of that speed; flight path 6 deg off the vertical (the rail). State at 5.4 s: 1156 m above the pad, 305.6 m/s, 84.0 deg above the horizon; logged apogee 4280 m (14042 ft).
+
+| drag used for the coast | mass kg | apogee m | against the logged apogee | Cd factor that reaches it |
+|---|---|---|---|---|
+| OpenRocket (file finishes) | 14.74 | 3764 | -12.1 % | 0.59 |
+| RASAero II 30.5 um | 16.91 | 4022 | -6.0 % | 0.77 |
+| RASAero II 10.2 um | 16.91 | 4159 | -2.8 % | 0.88 |
+| Bowshock file finishes | 14.73 | 4012 | -6.3 % | 0.77 |
+| Bowshock 30.5 um | 16.91 | 4236 | -1.0 % | 0.96 |
+| Bowshock 20 um (headline) | 16.91 | 4283 | +0.1 % | 1.00 |
+| no drag | | 5872 | +37.2 % | |
+
+Every program's drag at one mass, apogee against the logged one:
+
+| mass after burnout | OpenRocket (file finishes) | RASAero II 30.5 um | RASAero II 10.2 um | Bowshock file finishes | Bowshock 30.5 um | Bowshock 20 um (headline) |
+|---|---|---|---|---|---|---|
+| 16.91 kg (the scorecard's) | -8.8 % | -6.0 % | -2.8 % | -3.0 % | -1.0 % | +0.1 % |
+
+Bowshock's own flight (the .ork finishes and mass) at 5.4 s: 1195 m, 343.4 m/s (+12.4 % against the log).
+Bowshock's own flight (headline) at 5.4 s: 1062 m, 325.5 m/s (+6.5 % against the log).
+
+* **Prometheus is the one `.ork` flight with a sourced mass, and its log sides with Bowshock**: the measured coast drag is 1.04-1.08 of the headline model's above Mach 0.4 (1.15 in the lowest bin), 0.80-0.92 of RASAero II's and 0.54-0.82 of OpenRocket's; from the logged state at that mass Bowshock's drag reaches the logged apogee within +0.1 %, RASAero II's ends −6.0 % low (−2.8 % at 10.2 µm) and OpenRocket's −8.8 %.
+* **The weighed Adventurer** (training) agrees with Bowshock in level and Mach shape (0.98-1.03) and reads 5-16 % below RASAero II at the finish used for the seven flights (0.84-0.95; 0.94-1.07 at 10.2 µm).
+* **Hyperion cannot rank the programs on level**: the coast measures `CdA/m`, its mass is unknown and it carries air brakes whose state was not logged. Bowshock's coast fits at the file's mass (+2.1 %), RASAero II's if the rocket flew 17 % heavy (−0.1 %). Whatever it weighed, from the file's mass to 21 % more, Bowshock's coast from the logged state ends +2.1 to +6.4 % high, of a scored error of +21.4 %. Its level Mach shape is against OpenRocket's rise (ratio 0.86 falling to 0.72).
+* **Itzamna** decides nothing: its file says 150-500 µm and its log is a GPS speed at 23-75° of tilt. The UND logs are noise.
+* **Why the other two programs are nearer these apogees: a cancellation** [INFERENCE from the two logs with unadjusted inertial data]. Half a second after burnout the headline model is 19.5 % (Hyperion) and 6.5 % (Prometheus) faster than the log, and the three programs leave burnout at nearly the same speed (Hyperion: measured 897 ft/s; OpenRocket 1014, RASAero II 1036, Bowshock 1066; Bowshock against RASAero II −3.9 … +2.6 % over the seven). The two programs with more coast drag then lose more of that shared excess and land nearer the measured apogee. On the evidence above their extra drag is not there, so the agreement is two errors that offset, and the open question on these flights is the boost (mass or delivered impulse, §3.4), not a drag term.
+* **Undecided, with the measurement that would settle each**: the friction-like level of thin sharp or airfoil fins on a body (fins-on less fins-off axial force of a second small-fin configuration on a cylinder, chord Reynolds number 1e6-3e6, Mach 0.3-0.9); rail guides and lugs, 0.5-6 % of apogee between the programs (a rail button and a lug on a plate in a turbulent boundary layer, or two coasts of one weighed rocket with buttons and with fly-away guides); the leading edge of a plate with semicircular edges at Mach 0.5-1 (its section drag at `t/c` 2-5 %); the real section of the WERT fins (a drawing with the nose radius); Hyperion's and the UND rockets' level (the weighed launch mass, Hyperion's air-brake log).
 
 ## 4. The twenty-one RASAero II flights: measured, RASAero II, OpenRocket, Bowshock
 
@@ -534,14 +718,16 @@ Where a peak speed is stored for RASAero II (12 of the flights above), the facto
 ## 5. Caveats
 
 * The seven `.ork` flights are bracket checks (`low` or `medium` confidence; none records the flown mass: Hyperion's payload ballast is "subject to change", Prometheus' `.ork` is "not as flown", the UND revisions are unrecorded).
-* OpenRocket 23.09's results come from the harness (`tools/openrocket-harness`). The seven-flight OpenRocket side was not re-run for this regeneration (`SKIP_OPENROCKET=1`); the Bowshock side was re-flown. OpenRocket varies about 1 % run to run on staged rockets (`docs/openrocket-comparison.md`).
+* OpenRocket 23.09's results come from the harness (`tools/openrocket-harness`): the seven-flight side is `<workdir>/ref`, re-run unless `SKIP_OPENROCKET=1`. Its stored simulations fly gusts and move by up to 0.2 % from run to run on these files (about 1 % on staged rockets, `docs/openrocket-comparison.md`).
+* RASAero II's drag by term (§3.5) is differences of its sea-level Aero Plots tables, and its rules are inferred from those outputs; the limits of the measured comparisons are in `docs/research/ork-gap.md` §7.
 * RASAero II was not re-run for the 21-flight tables of §4: those numbers are its stored outputs (apogees and speeds of its example files and its comparison page). The seven `.ork` flights of §2.2 were flown in RASAero II 1.0.2.0 in a Windows VM.
 * Three RASAero II fixtures were not flown: `ezi-65-j450st` (no motor J450) and `rabia` (no motor L1080) are missing from the local `rasp.eng`; `hmc-e190-h148r` is not a RASAero II fixture and its launch mass is unknown (17-22 % above the stated one by the accelerometer integral, `docs/aero-changelog.md` entry 19). `docs/validation.md` still lists the third with the RASP reason.
 * Six of the 21 flights are "local": their motor curves exist only in RASAero II's own `rasp.eng` (not redistributable); they reproduce only with `BOWSHOCK_RASP_ENG`. (`docs/validation.md` and `run.sh` speak of "Mach 1.8-3.3" for them; Qu8k reaches Mach 3.6.)
 
 ## 6. What would complete this page
 
-* The weighed launch mass of Hyperion and of the UND flights, which would decide mass against drag (§2.1).
+* The weighed launch mass of Hyperion and of the UND flights, and Hyperion's air-brake log, which would decide mass against drag (§2.1).
+* The measurements of the last bullet of §3.5 (thin-fin friction, rail guides, the leading edge of a rounded plate, the WERT fin section).
 
 ## 7. How to regenerate this document
 
@@ -552,6 +738,8 @@ WRITE_DOCS=1 BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng" tools/fligh
 SKIP_OPENROCKET=1 WRITE_DOCS=1 BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng" tools/flight-comparison/run.sh <workdir>
 # the 21 RASAero II fixtures flown in OpenRocket through the .ork exporter -> tools/flight-comparison/openrocket-on-rasaero.csv (needs the OpenRocket jar and java)
 BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng" tools/flight-comparison/openrocket-on-rasaero.sh
+# the coasts from the logged state of §3.5 -> coast-logs/coast_from_state.md (the raw logs: coast-logs/fetch-logs.sh <dir>)
+(cd tools/flight-comparison/coast-logs && LFL_LOGS=<dir> LFL_REF=<workdir>/ref GAP_DUMP=<workdir>/dump python3 coast_from_state.py > coast_from_state.md)
 ```
 
-`run.sh` writes `table.md` (§2), `implied.md` (§2.1), `decompose.md` (§3), `rasaero.md` (§4) and `rasaero-ork.md` (§2.2; `flight_comparison rasaero-ork tools/flight-comparison/rasaero-on-ork.csv <workdir>/ref`, the CSV being RASAero II's own, from the VM run), and `tools/flight-comparison/make_flight_comparison.py <workdir>` assembles this page from them. Every table is copied from those files, the CSV or `coast-logs/`; the mean and range lines under the tables, the three-way tables of §2 and §4 and the grouped statistics of §4 are computed by the script. The sentences around the tables quote numbers typed into the script: after a regeneration that moves them, read the prose beside each table (`git diff docs/flight-comparison.md` shows what moved).
+`run.sh` writes `table.md` (§2), `implied.md` (§2.1), `decompose.md` (§3), `rasaero.md` (§4), `rasaero-ork.md` (§2.2; `flight_comparison rasaero-ork tools/flight-comparison/rasaero-on-ork.csv <workdir>/ref`, the CSV being RASAero II's own, from the VM run), and `gap.md` and `gap-data.md` (§3.5; RASAero II's terms from `tools/flight-comparison/rasaero-aero.csv`, its Aero Plots tables exported in the VM: `tools/compare-rasaero/vm/README.md`), and `tools/flight-comparison/make_flight_comparison.py <workdir>` assembles this page from them. Every table is copied from those files, the CSV or `coast-logs/`; the mean and range lines under the tables, the three-way tables of §2 and §4, the grouped statistics of §4, the mean table of §3.5 and the means and ranges quoted beside the tables of §2 and §3 are computed by the script. The other sentences quote numbers typed into the script: after a regeneration that moves them, read the prose beside each table (`git diff docs/flight-comparison.md` shows what moved).

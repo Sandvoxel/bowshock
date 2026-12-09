@@ -282,7 +282,8 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                             }
                         }
                     }
-                    // Drag by category at alpha = 0: OpenRocket's per-component figures grouped like Bowshock's breakdown.
+                    // Drag by category at alpha = 0: OpenRocket's per-component figures grouped like Bowshock's breakdown. A component's row is one instance of it
+                    // (one fin, one rail button, one pod): `instances` is how many the rocket has.
                     if let Some(rows) = cfg["aero_components"].as_array() {
                         println!("\n## Drag by category, α = 0° (OR | BS)\n");
                         println!("| Mach | body friction | body pressure | base | fins | lugs/buttons | total |");
@@ -293,16 +294,17 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                             let (mut fr, mut pr, mut ba, mut fi, mut lu) = (0.0, 0.0, 0.0, 0.0, 0.0);
                             for r in rows.iter().filter(|r| (f(r, "mach") - mach).abs() < 1e-9) {
                                 let t = r["type"].as_str().unwrap_or("");
+                                let n = f(r, "instances");
                                 if t.contains("Fin") {
-                                    fi += f(r, "cd");
+                                    fi += n * f(r, "cd");
                                 } else if t == "Launch Lug" || t == "Rail Button" {
-                                    lu += f(r, "cd");
+                                    lu += n * f(r, "cd");
                                 } else if t == "Rocket" || t == "Stage" {
                                     continue;
                                 } else {
-                                    fr += f(r, "cd_friction");
-                                    pr += f(r, "cd_pressure");
-                                    ba += f(r, "cd_base");
+                                    fr += n * f(r, "cd_friction");
+                                    pr += n * f(r, "cd_pressure");
+                                    ba += n * f(r, "cd_base");
                                 }
                             }
                             let re = mach * air.speed_of_sound / air.kinematic_viscosity();

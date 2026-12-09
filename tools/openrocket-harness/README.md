@@ -16,7 +16,8 @@ JSON contents, per flight configuration:
 * `launch_mass_kg`, `launch_cg_x`, `burnout_*`, `structure_*`: `MassCalculator`, CG from the nose tip.
 * `aero`: `BarrowmanCalculator` at alpha = 0 and 2 deg, Mach 0.1, 0.15 .. 4.0 (ISA sea level): `cp_x`, `cna`, `cn`, `cd`, `cd_axial`
   (what the flight simulation uses off axis), `cd_friction`/`cd_pressure`/`cd_base`.
-* `aero_components`: the same per component at a few Mach numbers.
+* `aero_components`: the same per component at Mach 0.1 to 1.2 by 0.1, 1.5, 2 and 3. A component's row is **one instance** of it (one fin of a fin set, one rail button, one pod);
+  `instances` is how many the rocket has (the component's count times its parents'), and the `Rocket` row is the sum over all of them.
 * `motors`: designation, mount, ignition, delay, and `eng_file`, the thrust curve exported as RASP `.eng` from OpenRocket's
   database (so Bowshock flies the identical curve; the file name carries the database digest because two database entries
   can share a designation).

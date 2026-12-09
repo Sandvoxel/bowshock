@@ -11,6 +11,8 @@
 //! cargo run --release -p bowshock-sim --example flight_comparison -- rasaero                   # the RASAero II fixtures (BOWSHOCK_RASP_ENG for the local supersonic ones)
 //! cargo run --release -p bowshock-sim --example flight_comparison -- rasaero-export <workdir>  # the seven .ork flights as RASAero II files, <workdir>/cdx1/ and manifest.tsv
 //! cargo run --release -p bowshock-sim --example flight_comparison -- rasaero-ork <csv> [harness-dir]  # measured / Bowshock / OpenRocket / RASAero II on those flights
+//! cargo run --release -p bowshock-sim --example flight_comparison -- gap <harness-dir> <aero-csv> <csv>  # Cd by term of the three programs, and the apogee each term carries
+//! cargo run --release -p bowshock-sim --example flight_comparison -- gap-data <aero-csv>               # RASAero II and Bowshock against measured fin increments and coast Cd
 //! ```
 //!
 //! **The seven `.ork` flights** (`crates/bowshock/assets/validation/flights/ork/`). Each is flown by OpenRocket 23.09 (the harness of `tools/openrocket-harness`, whose
@@ -36,6 +38,18 @@
 //!
 //! **`rasaero`**: the RASAero II fixtures. RASAero II's own outputs exist only as the stored apogee (and peak speed); the table gives Bowshock's apogee against them, and for
 //! the flights that differ by more than 5 % the apogee carried by each Bowshock drag term and the factor on each term that would reach RASAero II's apogee.
+//!
+//! **`gap`**: the drag of the three programs term by term on the seven `.ork` flights. OpenRocket's terms are its calculator's per-component forces (the harness's
+//! `aero_components`; a fin set's row is one fin). RASAero II has no drag by component: `<aero-csv>` (`tools/flight-comparison/rasaero-aero.csv`, made by
+//! `tools/flight-comparison/rasaero_aero.py` from the tables `tools/compare-rasaero/vm/drive.py --aero` exports) holds its Aero Plots table of each headline file `<id>` and of
+//! variants of it: `<id>-noprot` (no lugs or rail guides; absent when the file has none), `<id>-thin` (also fins 0.1 mm thick), `<id>-bare` (also no fins) and
+//! `<id>-barefullnozzle` (the bare body with a nozzle exit as wide as the base, whose power-on Cd is the body without base drag). Their differences are its terms; only the
+//! sum of the two fin terms is its fin drag (its 0.1 mm fins of a square or rounded section cost nothing, those of its NACA section about twice a flat plate's friction).
+//! Each term of the other program is then put in Bowshock's drag table in turn and the flight flown: the apogee the term carries. With `GAP_DUMP=<dir>` the coast Cd
+//! of Bowshock's flights is written there for `tools/flight-comparison/coast-logs/coast_from_state.py`.
+//!
+//! **`gap-data`**: the same two programs against measured drag where the training data have it (the `reg-*` and `adv-*` tables of `<aero-csv>`): the fin increment of
+//! Hart's free-flight body and of the Arcas tunnel models, the coast Cd of Violent Agreement and of the weighed HMC Adventurer.
 //!
 //! **`rasaero-export`** and **`rasaero-ork`**: RASAero II's own prediction of the seven `.ork` flights. `rasaero-export` writes each flight as a `.CDX1` ([`bowshock_model::cdx1`])
 //! that holds the scorecard's flight of the fixture: the imported airframe, the fixture's site, rail and wind, and one simulation with RASAero II's own motor of the same name
@@ -87,8 +101,13 @@ fn main() {
         (Some("rasaero"), _) => rasaero(),
         (Some("rasaero-export"), Some(dir)) => rasaero_export(Path::new(dir)),
         (Some("rasaero-ork"), Some(csv)) => rasaero_ork(Path::new(csv), arg(2).map(Path::new)),
+        (Some("gap-data"), Some(dir)) => gap_data(Path::new(dir)),
+        (Some("gap"), Some(dir)) => match (arg(2), arg(3)) {
+            (Some(aero), Some(csv)) => gap(Path::new(dir), Path::new(aero), Path::new(csv), &args[4..]),
+            _ => Err("usage: flight_comparison gap <harness-dir> <rasaero-aero.csv> <rasaero-on-ork.csv> [id ...]".to_string()),
+        },
         _ => Err("usage: flight_comparison (ids | harness-site <id> | table <harness-dir> | decompose <harness-dir> | implied <harness-dir> | rasaero | \
-                      rasaero-export <workdir> | rasaero-ork <csv> [harness-dir])"
+                      rasaero-export <workdir> | rasaero-ork <csv> [harness-dir] | gap <harness-dir> <rasaero-aero.csv> <csv> | gap-data <rasaero-aero.csv>)"
             .to_string()),
     };
     if let Err(e) = result {
@@ -905,7 +924,7 @@ fn decompose(cases: &[Case]) {
         // ---- static Cd ----
         println!("## Static Cd against Mach (alpha 0, ISA sea level, OpenRocket's finishes)\n");
         println!("OpenRocket: its calculator's rocket-level friction (body and fins), pressure and base. Bowshock: friction | pressure | base | fins | lugs, then friction + fins + lugs (the friction-type terms) for the comparison, and the power-on total at the matched exhaust of this site (thrust = the nozzle's ambient pressure force at Mach 2.5 flow).\n");
-        println!("| Mach | OR total | BS total | Δ | OR friction | BS friction+fins+lugs | Δ | OR pressure | BS pressure | OR base | BS base | Δ | BS power-on total | BS friction \\| fins \\| lugs | OR fin sets (components) |");
+        println!("| Mach | OR total | BS total | Δ | OR friction | BS friction+fins+lugs | Δ | OR pressure | BS pressure | OR base | BS base | Δ | BS power-on total | BS friction \\| fins \\| lugs | OR fins (every fin of the sets) |");
         println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
         let comps = c.config["aero_components"].as_array().cloned().unwrap_or_default();
         for m in [0.1, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 3.0] {
@@ -916,8 +935,12 @@ fn decompose(cases: &[Case]) {
             // OpenRocket's rocket-level split at the Mach numbers of its component table, otherwise only its total and base
             let row = comps.iter().find(|r| (f(r, "mach") - m).abs() < 1e-9 && r["type"] == "Rocket");
             let (fr, pr) = row.map_or((f64::NAN, f64::NAN), |r| (f(r, "cd_friction"), f(r, "cd_pressure")));
-            let or_fins: f64 =
-                comps.iter().filter(|r| (f(r, "mach") - m).abs() < 1e-9 && r["type"].as_str().is_some_and(|t| t.contains("Fin"))).map(|r| f(r, "cd")).sum();
+            // a fin set's row is one fin: `instances` of them
+            let or_fins: f64 = comps
+                .iter()
+                .filter(|r| (f(r, "mach") - m).abs() < 1e-9 && r["type"].as_str().is_some_and(|t| t.contains("Fin")))
+                .map(|r| f(r, "instances") * f(r, "cd"))
+                .sum();
             let (cd, base) = (or[i].1, or[i].2);
             println!(
                 "| {m:.1} | {cd:.4} | {:.4} | {} | {} | {:.4} | {} | {} | {:.4} | {base:.4} | {:.4} | {} | {:.4} | {:.4} \\| {:.4} \\| {:.4} | {} |",
@@ -1021,6 +1044,582 @@ fn decompose(cases: &[Case]) {
         let p = |x: f64| sgn(100.0 * x / or);
         println!("| {id} | {} | {} | {} | {} | {} |", sgn(pct(bs, or)), p(bs - a_base), p(a_base - a_all), p(a_all - a_closure), p(a_closure - or));
     }
+}
+
+// ---- the three programs term by term -------------------------------------------------------------------------------------------
+
+/// A zero-lift drag coefficient by term (reference area of the rocket).
+#[derive(Clone, Copy, Debug, Default)]
+struct Terms {
+    /// Friction of the nose and body tubes.
+    body_friction: f64,
+    /// Pressure drag of the nose, shoulders and boat-tail.
+    body_pressure: f64,
+    base: f64,
+    /// Friction of the fins (for RASAero II: the increment of fins 0.1 mm thick over the bare body, so its interference is in it).
+    fin_friction: f64,
+    /// Leading and trailing edges and thickness of the fins.
+    fin_edges: f64,
+    lugs: f64,
+}
+
+/// The terms in the order of the tables.
+const TERM_NAMES: [&str; 6] = ["body friction", "body pressure", "base", "fin friction", "fin edges", "lugs"];
+
+impl Terms {
+    fn list(&self) -> [f64; 6] {
+        [self.body_friction, self.body_pressure, self.base, self.fin_friction, self.fin_edges, self.lugs]
+    }
+
+    fn total(&self) -> f64 {
+        self.list().iter().sum()
+    }
+
+    /// `self` with term `i` (of [`TERM_NAMES`]) taken from `other`.
+    fn with(mut self, i: usize, other: &Terms) -> Terms {
+        match i {
+            0 => self.body_friction = other.body_friction,
+            1 => self.body_pressure = other.body_pressure,
+            2 => self.base = other.base,
+            3 => self.fin_friction = other.fin_friction,
+            4 => self.fin_edges = other.fin_edges,
+            _ => self.lugs = other.lugs,
+        }
+        self
+    }
+
+    fn point(&self, mach: f64) -> DragTablePoint {
+        DragTablePoint {
+            mach,
+            friction: self.body_friction,
+            pressure: self.body_pressure,
+            base: self.base,
+            fins: self.fin_friction + self.fin_edges,
+            other: self.lugs,
+        }
+    }
+
+    /// Bowshock's build-up at ISA sea level.
+    fn bowshock(aero: &Aero, mach: f64) -> Terms {
+        let air = Atmosphere::standard().at_msl(0.0);
+        let re = mach * air.speed_of_sound / air.kinematic_viscosity();
+        let b = aero.drag(mach, re, None);
+        let fin_friction = aero.fin_drag_parts(mach, re)[0];
+        Terms { body_friction: b.friction, body_pressure: b.pressure, base: b.base, fin_friction, fin_edges: b.fins - fin_friction, lugs: b.protuberances }
+    }
+
+    /// OpenRocket's per-component forces at `mach` (a node of the harness's `aero_components`). A component's row is one instance of it (one fin of a fin set, one lug):
+    /// `instances` is how many the rocket has, and the sum over all of them is the rocket's row.
+    fn openrocket(config: &Value, mach: f64) -> Option<Terms> {
+        let rows: Vec<&Value> = config["aero_components"].as_array()?.iter().filter(|r| (f(r, "mach") - mach).abs() < 1e-9).collect();
+        let rocket = rows.iter().find(|r| r["type"] == "Rocket")?;
+        let is = |r: &Value, names: &[&str]| r["type"].as_str().is_some_and(|t| names.iter().any(|n| t.contains(n)));
+        let sum = |names: &[&str], key: &str| rows.iter().filter(|r| is(r, names)).map(|r| f(r, "instances") * f(r, key)).sum::<f64>();
+        let body = ["Nose Cone", "Body Tube", "Transition"];
+        let t = Terms {
+            body_friction: sum(&body, "cd_friction"),
+            body_pressure: sum(&body, "cd_pressure"),
+            base: f(rocket, "cd_base"),
+            fin_friction: sum(&["Fin"], "cd_friction"),
+            fin_edges: sum(&["Fin"], "cd_pressure"),
+            lugs: sum(&["Launch Lug", "Rail Button"], "cd"),
+        };
+        ((t.total() - f(rocket, "cd")).abs() < 1e-6).then_some(t)
+    }
+}
+
+/// RASAero II's Aero Plots tables (`tools/flight-comparison/rasaero-aero.csv`: label, Mach, Cd power-off, Cd power-on at alpha 0), by label.
+struct RasaeroTables(std::collections::BTreeMap<String, Vec<(f64, f64, f64)>>);
+
+impl RasaeroTables {
+    fn load(path: &Path) -> Result<RasaeroTables, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut tables = std::collections::BTreeMap::<String, Vec<(f64, f64, f64)>>::new();
+        for line in text.lines().skip(1) {
+            let c: Vec<&str> = line.split(',').collect();
+            if let (Some(label), [Ok(mach), Ok(off), Ok(on)]) =
+                (c.first(), [1, 2, 3].map(|i| c.get(i).map_or(Err(()), |x| x.trim().parse::<f64>().map_err(|_| ()))))
+            {
+                tables.entry((*label).to_string()).or_default().push((mach, off, on));
+            }
+        }
+        if tables.is_empty() {
+            return Err(format!("{}: no rows", path.display()));
+        }
+        Ok(RasaeroTables(tables))
+    }
+
+    fn get(&self, label: &str) -> Result<&[(f64, f64, f64)], String> {
+        self.0.get(label).map(Vec::as_slice).ok_or_else(|| format!("no RASAero II table `{label}`"))
+    }
+}
+
+/// `(Cd power-off, Cd power-on)` of a table at `mach`, linear between its rows.
+fn rasaero_at(rows: &[(f64, f64, f64)], mach: f64) -> (f64, f64) {
+    let i = rows.partition_point(|r| r.0 < mach - 1e-9).min(rows.len() - 1);
+    if i == 0 || (rows[i].0 - mach).abs() < 1e-9 {
+        return (rows[i].1, rows[i].2);
+    }
+    let (a, b) = (rows[i - 1], rows[i]);
+    let t = (mach - a.0) / (b.0 - a.0);
+    (a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+}
+
+/// RASAero II's drag by term from the variants of a flight's file (module docs), a function of the Mach number.
+struct RasaeroTerms<'a> {
+    full: &'a [(f64, f64, f64)],
+    noprot: &'a [(f64, f64, f64)],
+    thin: &'a [(f64, f64, f64)],
+    bare: &'a [(f64, f64, f64)],
+    nozzle: &'a [(f64, f64, f64)],
+}
+
+impl<'a> RasaeroTerms<'a> {
+    fn load(tables: &'a RasaeroTables, id: &str) -> Result<RasaeroTerms<'a>, String> {
+        let get = |suffix: &str| tables.get(&format!("{id}{suffix}"));
+        let full = get("")?;
+        Ok(RasaeroTerms { full, noprot: get("-noprot").unwrap_or(full), thin: get("-thin")?, bare: get("-bare")?, nozzle: get("-barefullnozzle")? })
+    }
+
+    fn at(&self, mach: f64) -> Terms {
+        let off = |rows: &[(f64, f64, f64)]| rasaero_at(rows, mach).0;
+        let (full, noprot, thin, bare) = (off(self.full), off(self.noprot), off(self.thin), off(self.bare));
+        let nozzle = rasaero_at(self.nozzle, mach);
+        let base = nozzle.0 - nozzle.1;
+        Terms { body_friction: bare - base, body_pressure: 0.0, base, fin_friction: thin - bare, fin_edges: noprot - thin, lugs: full - noprot }
+    }
+}
+
+/// The measured coast `Cd_eff` of `tools/flight-comparison/coast-logs/coast_<id>.csv`: `(mach_lo, mach_hi, samples, Cd_eff)` of the bins that have one.
+fn coast_log(id: &str) -> Vec<(f64, f64, f64, f64)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/flight-comparison/coast-logs").join(format!("coast_{id}.csv"));
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let c: Vec<f64> = l.split(',').map(|x| x.trim().parse().unwrap_or(f64::NAN)).collect();
+            (c.len() >= 4 && c[2] > 0.0 && c[3].is_finite()).then(|| (c[0], c[1], c[2], c[3]))
+        })
+        .collect()
+}
+
+/// A flight of `input` on the table `terms(mach)` gives at `nodes`.
+fn fly_terms(input: &SimInput, nodes: &[f64], terms: &dyn Fn(f64) -> Terms) -> bowshock_sim::Summary {
+    simulate(&with_table(input, DragTable { points: nodes.iter().map(|&m| terms(m).point(m)).collect(), altitude: 0.0, power_on: Vec::new() })).summary
+}
+
+/// The walk from Bowshock's drag to `other`'s, one group of terms at a time (`groups`: a name and its indices of [`TERM_NAMES`]), and the drag work of each group's
+/// difference along Bowshock's own flight. Prints one table; returns `(apogee on Bowshock's terms, apogee on the other program's, the apogee each group carries)`.
+fn walk(
+    input: &SimInput,
+    nodes: &[f64],
+    bowshock: &dyn Fn(f64) -> Terms,
+    other: &dyn Fn(f64) -> Terms,
+    groups: &[(&str, &[usize])],
+    name: &str,
+) -> (f64, f64, Vec<f64>) {
+    let res = simulate(input);
+    let a_ref = input.vehicle.reference_area();
+    // drag work of (other - Bowshock) per term, burning | coasting, as the height it is worth at the mass and gravity of the moment (J / (m g) = m)
+    let mut work = [[0.0_f64; 2]; 6];
+    for w in res.trajectory.samples.windows(2) {
+        let (s, dt) = (&w[0], w[1].t - w[0].t);
+        if s.t >= res.summary.time_to_apogee {
+            break;
+        }
+        let phase = usize::from(s.thrust <= 0.0);
+        let (b, o) = (bowshock(s.mach).list(), other(s.mach).list());
+        for i in 0..6 {
+            work[i][phase] += (o[i] - b[i]) * s.dynamic_pressure * a_ref * s.air_speed * dt / (s.mass * 9.80665);
+        }
+    }
+    let start = fly_terms(input, nodes, bowshock);
+    let mut carried = Vec::new();
+    let mut taken: Vec<usize> = Vec::new();
+    let mut last = start.apogee;
+    println!("| step ({name}'s term taken, cumulative) | apogee m | step m | step % | drag work of the difference, burning \\| coasting (m of height) | peak speed m/s |");
+    println!("|---|---|---|---|---|---|");
+    println!("| Bowshock's own terms | {:.1} | | | | {:.1} |", start.apogee, start.max_velocity);
+    for (group, indices) in groups {
+        taken.extend_from_slice(indices);
+        let run = fly_terms(input, nodes, &|m| taken.iter().fold(bowshock(m), |t, &k| t.with(k, &other(m))));
+        carried.push(last - run.apogee);
+        let (burn, coast) = indices.iter().fold((0.0, 0.0), |a, &i| (a.0 + work[i][0], a.1 + work[i][1]));
+        println!(
+            "| + {group} | {:.1} | {:+.1} | {} | {:+.1} \\| {:+.1} | {:.1} |",
+            run.apogee,
+            run.apogee - last,
+            sgn(pct(run.apogee, last)),
+            -burn,
+            -coast,
+            run.max_velocity
+        );
+        last = run.apogee;
+    }
+    (start.apogee, last, carried)
+}
+
+/// The groups of the walk to OpenRocket (its components give every term) and to RASAero II (whose variants give the body, the base, the fins and the lugs).
+const OR_GROUPS: [(&str, &[usize]); 6] =
+    [("base", &[2]), ("body pressure", &[1]), ("fin edges", &[4]), ("fin friction", &[3]), ("body friction", &[0]), ("lugs", &[5])];
+const RAS_GROUPS: [(&str, &[usize]); 4] = [("lugs", &[5]), ("fins", &[3, 4]), ("base", &[2]), ("body (friction and pressure)", &[0, 1])];
+
+fn gap(harness: &Path, aero: &Path, csv: &Path, only: &[String]) -> Result<(), String> {
+    let tables = RasaeroTables::load(aero)?;
+    const MACH: [f64; 4] = [0.3, 0.5, 0.7, 0.9];
+    let text = std::fs::read_to_string(csv).map_err(|e| format!("{}: {e}", csv.display()))?;
+    let rasaero_flight = |id: &str| -> Option<(f64, f64)> {
+        let r: Vec<&str> = text.lines().find(|l| l.starts_with(&format!("{id},headline,")))?.split(',').collect();
+        Some((r.get(7)?.parse::<f64>().ok()? * FT, r.get(8)?.parse::<f64>().ok()? * FT))
+    };
+    let cell = |t: &Terms| t.list().iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>().join(" | ");
+    let stale = "the harness output has no per-component forces with `instances` at every 0.1 of Mach: run tools/openrocket-harness again";
+    // (id, BS - OR %, carried by term; BS - RASAero %, carried by term, not drag)
+    let mut summary: Vec<(&str, f64, Vec<f64>, f64, Vec<f64>, f64)> = Vec::new();
+    for c in load_all(harness, only)? {
+        let id = c.id;
+        let motor = RASAERO_MOTORS.iter().find(|m| m.0 == id).map_or("", |m| m.1);
+        let flight = RasFlight::load(id, motor)?;
+        let ras = RasaeroTerms::load(&tables, id)?;
+        println!("\n# {id}\n");
+
+        // ---- static Cd by term ----
+        let lfl = c.input(Case::or_launch(&c.wind), Surface::OpenRocket);
+        let mut same = flight.headline.clone();
+        apply_surface(&mut same.vehicle, Surface::Uniform(30.5));
+        let (aero_or, aero_ras, aero_head) = (Aero::new(&lfl.vehicle), Aero::new(&same.vehicle), Aero::new(&flight.headline.vehicle));
+        println!("## Static power-off Cd by term (alpha 0, ISA sea level)\n");
+        println!("OpenRocket and `Bowshock (file)` at the `.ork`'s own finishes; RASAero II and `Bowshock (30.5 um)` at RASAero II's Rough Camouflage Paint; `Bowshock (20 um)` is the scorecard's headline. RASAero II's body friction holds its body pressure drag; its `fin friction` is the increment of 0.1 mm fins over the bare body and its `fin edges` the rest of the fins: only their sum is its fin drag.\n");
+        println!("| Mach | program | {} | total |", TERM_NAMES.join(" | "));
+        println!("|---|---|---|---|---|---|---|---|---|");
+        for m in MACH {
+            let o = Terms::openrocket(&c.config, m).ok_or(stale)?;
+            println!("| {m:.1} | OpenRocket | {} | {:.4} |", cell(&o), o.total());
+            for (name, t) in [
+                ("Bowshock (file)", Terms::bowshock(&aero_or, m)),
+                ("RASAero II", ras.at(m)),
+                ("Bowshock (30.5 um)", Terms::bowshock(&aero_ras, m)),
+                ("Bowshock (20 um)", Terms::bowshock(&aero_head, m)),
+            ] {
+                println!("| {m:.1} | {name} | {} | {:.4} |", cell(&t), t.total());
+            }
+        }
+        let parts = |aero: &Aero, m: f64| {
+            let air = Atmosphere::standard().at_msl(0.0);
+            aero.fin_drag_parts(m, m * air.speed_of_sound / air.kinematic_viscosity())
+        };
+        println!(
+            "\nBowshock's fin term at 30.5 um: friction \\| leading edge \\| trailing edge \\| wave: {}.",
+            MACH.map(|m| {
+                let p = parts(&aero_ras, m);
+                format!("Mach {m:.1}: {:.4} \\| {:.4} \\| {:.4} \\| {:.4}", p[0], p[1], p[2], p[3])
+            })
+            .join("; ")
+        );
+
+        // ---- the apogee each term carries ----
+        let nodes: Vec<f64> = (1..=40).map(|i| 0.05 * f64::from(i)).collect();
+        println!("\n## Bowshock to OpenRocket (like-for-like inputs): the apogee each term carries\n");
+        let or_nodes: Vec<(f64, Terms)> = c.config["aero_components"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| r["type"] == "Rocket")
+            .map(|r| f(r, "mach"))
+            .map(|m| Terms::openrocket(&c.config, m).map(|t| (m, t)).ok_or_else(|| stale.to_string()))
+            .collect::<Result<_, _>>()?;
+        if or_nodes.len() < 2 {
+            return Err(stale.to_string());
+        }
+        let or_at = |m: f64| -> Terms {
+            // linear between the harness's component nodes
+            let i = or_nodes.partition_point(|x| x.0 < m - 1e-9).clamp(1, or_nodes.len() - 1);
+            let ((a, ta), (b, tb)) = (or_nodes[i - 1], or_nodes[i]);
+            let t = ((m - a) / (b - a)).clamp(0.0, 1.0);
+            let (la, lb) = (ta.list(), tb.list());
+            let l = |k: usize| la[k] + (lb[k] - la[k]) * t;
+            Terms { body_friction: l(0), body_pressure: l(1), base: l(2), fin_friction: l(3), fin_edges: l(4), lugs: l(5) }
+        };
+        let or_apogee = f(&c.wind["results"], "apogee_m");
+        let lfl_own = simulate(&lfl).summary.apogee;
+        let (bs_or, end_or, carried_or) = walk(&lfl, &nodes, &|m| Terms::bowshock(&aero_or, m), &or_at, &OR_GROUPS, "OpenRocket");
+        let closure_or = simulate(&with_table(
+            &without_exhaust_credit(&lfl),
+            DragTable { points: nodes.iter().map(|&m| or_at(m).point(m)).collect(), altitude: 0.0, power_on: Vec::new() },
+        ))
+        .summary
+        .apogee;
+        println!("\nBowshock's own flight {lfl_own:.1} m (on its table {bs_or:.1} m); on OpenRocket's terms {end_or:.1} m; without the exhaust credit {closure_or:.1} m; OpenRocket {or_apogee:.1} m.");
+
+        println!("\n## Bowshock to RASAero II (the fixture's flight at 30.5 um): the apogee each term carries\n");
+        let same_own = simulate(&same).summary;
+        let (bs_ras, end_ras, carried_ras) = walk(&same, &nodes, &|m| Terms::bowshock(&aero_ras, m), &|m| ras.at(m), &RAS_GROUPS, "RASAero II");
+        let (ras_apogee, ras_peak) = rasaero_flight(id).unwrap_or((f64::NAN, f64::NAN));
+        println!("\nBowshock's own flight {:.1} m, peak {:.1} m/s (on its table {bs_ras:.1} m); on RASAero II's terms {end_ras:.1} m; RASAero II's flight {ras_apogee:.1} m, peak {ras_peak:.1} m/s.", same_own.apogee, same_own.max_velocity);
+        summary.push((
+            id,
+            pct(lfl_own, or_apogee),
+            carried_or.iter().map(|x| 100.0 * x / or_apogee).collect(),
+            pct(same_own.apogee, ras_apogee),
+            carried_ras.iter().map(|x| 100.0 * x / ras_apogee).collect(),
+            100.0 * (end_ras - ras_apogee + same_own.apogee - bs_ras) / ras_apogee,
+        ));
+
+        // ---- the coast against the log ----
+        let log = coast_log(id);
+        if !log.is_empty() {
+            println!("\n## Coast Cd against the flight log\n");
+            let burnout_or = f(&c.config, "burnout_mass_kg");
+            let coast = |input: &SimInput| -> (Vec<(f64, f64)>, f64) {
+                let r = simulate(input);
+                let s: Vec<(f64, f64)> =
+                    r.trajectory.samples.iter().filter(|s| s.thrust <= 0.0 && s.t > 0.5 && s.t < r.summary.time_to_apogee).map(|s| (s.mach, s.cd)).collect();
+                let mass = r.trajectory.samples.iter().find(|s| s.thrust <= 0.0 && s.t > 0.5).map_or(f64::NAN, |s| s.mass);
+                (s, mass)
+            };
+            let (bs_lfl, m_lfl) = coast(&lfl);
+            let (bs_head, m_head) = coast(&flight.headline);
+            let (bs_same, _) = coast(&same);
+            if let Ok(dump) = std::env::var("GAP_DUMP") {
+                // the coast Cd of each Bowshock flight in Mach bins of 0.02 (for scripts that coast from a logged state): mach, file finishes, 30.5 um, 20 um
+                let bin = |v: &[(f64, f64)], lo: f64| mean(&v.iter().filter(|s| s.0 >= lo && s.0 < lo + 0.02).map(|s| s.1).collect::<Vec<_>>());
+                let mut text = format!("# burnout mass kg: openrocket {burnout_or} bowshock_file {m_lfl} headline {m_head}\nmach\tbs_file\tbs_30\tbs_20\n");
+                for k in 0..60 {
+                    let lo = 0.02 * f64::from(k);
+                    text.push_str(&format!("{:.2}\t{:.5}\t{:.5}\t{:.5}\n", lo + 0.01, bin(&bs_lfl, lo), bin(&bs_same, lo), bin(&bs_head, lo)));
+                }
+                std::fs::write(Path::new(&dump).join(format!("{id}.tsv")), text).map_err(|e| format!("{dump}: {e}"))?;
+                // the ascent of the like-for-like and the headline flights: t, altitude above the pad, speed, vertical speed
+                for (name, input) in [("file", &lfl), ("head", &flight.headline)] {
+                    let r = simulate(input);
+                    let rows: String = r
+                        .trajectory
+                        .samples
+                        .iter()
+                        .filter(|s| s.t <= r.summary.time_to_apogee)
+                        .map(|s| format!("{:.3}\t{:.2}\t{:.3}\t{:.3}\t{:.4}\n", s.t, s.altitude, s.speed, s.vertical_velocity, s.thrust))
+                        .collect();
+                    std::fs::write(Path::new(&dump).join(format!("{id}.{name}.traj.tsv")), format!("t\th\tv\tvz\tthrust\n{rows}"))
+                        .map_err(|e| format!("{dump}: {e}"))?;
+                }
+            }
+            let series = c.wind["results"]["series"].as_array().cloned().unwrap_or_default();
+            let t_apo = f(&c.wind["results"], "time_to_apogee_s");
+            let or_coast: Vec<(f64, f64)> =
+                series.iter().filter(|s| f(s, "t") < t_apo && f(s, "thrust") <= 0.0 && f(s, "t") > 0.5).map(|s| (f(s, "mach"), f(s, "cd"))).collect();
+            println!("`measured` is the log's `Cd_eff` at OpenRocket's burnout mass ({burnout_or:.2} kg; coast-logs/coast_{id}.md); every ratio is the measured coast deceleration by drag over the model's at the same speed and density, `Cd_eff / Cd_model × m_model / m_OR` (Bowshock like-for-like {m_lfl:.2} kg, the headline and RASAero II {m_head:.2} kg). RASAero II's Cd is its sea-level table at the bin's Mach number. Bins of 0.1 from Mach 0.3; bins with fewer than 20 samples are left out.\n");
+            println!("| Mach | measured Cd_eff | OpenRocket | Bowshock (file finishes) | RASAero II 30.5 um | Bowshock 30.5 um | Bowshock 20 um | measured / OR | / BS file | / RASAero II | / BS 30.5 | / BS 20 |");
+            println!("|---|---|---|---|---|---|---|---|---|---|---|---|");
+            for k in 3..10 {
+                let (lo, hi) = (0.1 * f64::from(k), 0.1 * f64::from(k + 1));
+                let bins: Vec<&(f64, f64, f64, f64)> = log.iter().filter(|b| b.0 >= lo - 1e-9 && b.1 <= hi + 1e-9).collect();
+                let n: f64 = bins.iter().map(|b| b.2).sum();
+                if n < 20.0 {
+                    continue;
+                }
+                let measured = bins.iter().map(|b| b.2 * b.3).sum::<f64>() / n;
+                let bin = |v: &[(f64, f64)]| mean(&v.iter().filter(|s| s.0 >= lo && s.0 < hi).map(|s| s.1).collect::<Vec<_>>());
+                let ras_cd = 0.5 * (ras.at(lo + 0.025).total() + ras.at(lo + 0.075).total());
+                let (o, bl, bsame, bh) = (bin(&or_coast), bin(&bs_lfl), bin(&bs_same), bin(&bs_head));
+                let k_head = m_head / burnout_or;
+                println!(
+                    "| {lo:.1}-{hi:.1} | {measured:.3} | {o:.3} | {bl:.3} | {ras_cd:.3} | {bsame:.3} | {bh:.3} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+                    measured / o,
+                    measured / bl * m_lfl / burnout_or,
+                    measured / ras_cd * k_head,
+                    measured / bsame * k_head,
+                    measured / bh * k_head
+                );
+            }
+        }
+    }
+
+    println!("\n# Summary: the apogee each term carries (percent of the other program's apogee; + = Bowshock higher because of the term)\n");
+    let names = |g: &[(&str, &[usize])]| g.iter().map(|x| x.0).collect::<Vec<_>>().join(" | ");
+    println!(
+        "| flight | BS − OR | {} | not the static Cd (exhaust credit, thrust, atmosphere) | BS − RASAero II | {} | not the static Cd |",
+        names(&OR_GROUPS),
+        names(&RAS_GROUPS)
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let cells = |v: &[f64]| v.iter().map(|x| sgn(*x)).collect::<Vec<_>>().join(" | ");
+    for (id, d_or, c_or, d_ras, c_ras, rest_ras) in &summary {
+        println!(
+            "| {id} | {} | {} | {} | {} | {} | {} |",
+            sgn(*d_or),
+            cells(c_or),
+            sgn(d_or - c_or.iter().sum::<f64>()),
+            sgn(*d_ras),
+            cells(c_ras),
+            sgn(*rest_ras)
+        );
+    }
+    let n = summary.len() as f64;
+    let avg = |get: &dyn Fn(&(&str, f64, Vec<f64>, f64, Vec<f64>, f64)) -> f64| summary.iter().map(get).sum::<f64>() / n;
+    println!(
+        "| **mean** | {} | {} | {} | {} | {} | {} |",
+        sgn(avg(&|r| r.1)),
+        cells(&(0..OR_GROUPS.len()).map(|i| avg(&|r| r.2[i])).collect::<Vec<_>>()),
+        sgn(avg(&|r| r.1 - r.2.iter().sum::<f64>())),
+        sgn(avg(&|r| r.3)),
+        cells(&(0..RAS_GROUPS.len()).map(|i| avg(&|r| r.4[i])).collect::<Vec<_>>()),
+        sgn(avg(&|r| r.5))
+    );
+    Ok(())
+}
+
+/// RASAero II and Bowshock against measured drag where the registry and the weighed airframe have it: the fin increment (fins on less fins off) of Hart's free-flight
+/// body and of the Arcas tunnel models, the coast Cd of Violent Agreement, and the coast Cd of the weighed HMC Adventurer. `aero` holds RASAero II's Aero Plots tables of
+/// those geometries (`reg-hart-*`, `reg-arcas-*`, `reg-va-*`, `adv-*`; all training data).
+fn gap_data(aero: &Path) -> Result<(), String> {
+    use scorecard::registry::{self, Quantity};
+    let tables = RasaeroTables::load(aero)?;
+    let ras = |name: &str| tables.get(name);
+    let at = rasaero_at;
+    let config = |name: &str| registry::load_config(&registry::root().join(name));
+    // the mean of the scored points of `quantity` on `vehicle` within 0.026 of `mach`, and their Reynolds number per metre
+    let measured = |c: &registry::Config, vehicle: &str, quantity: Quantity, mach: f64| -> Option<(f64, f64)> {
+        let p: Vec<&registry::Point> =
+            c.points.iter().filter(|p| p.quantity == quantity && p.vehicle == vehicle && !p.reference_only && (p.mach - mach).abs() < 0.026).collect();
+        (!p.is_empty()).then(|| (mean(&p.iter().map(|p| p.value).collect::<Vec<_>>()), mean(&p.iter().filter_map(|p| p.reynolds).collect::<Vec<_>>())))
+    };
+
+    println!("## Hart, NACA RM L52E06: free-flight total CD0, finless and with four square-edged fins (training)\n");
+    println!("Fin increment = fins on less fins off, on the body's frontal area. Bowshock at the flight's Reynolds number, RASAero II at sea level with its Polished finish; its fin section is `Square` as the registry's (`Rounded` beside it: the fins have a rounded leading edge and a square trailing edge).\n");
+    println!("| Mach | measured finless | finned | increment | Bowshock finless | finned | increment | RASAero II finless | finned | increment (Square) | increment (Rounded) | increment (0.1 mm fins) |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let hart = config("hart-rm-l52e06-finned-body")?;
+    let (h0, h1, h2, h3) = (ras("reg-hart-finless")?, ras("reg-hart-finned")?, ras("reg-hart-finned-rounded")?, ras("reg-hart-finned-thin")?);
+    for m in [0.70, 0.75, 0.80, 0.85, 0.90] {
+        let (Some((a, re)), Some((e, _))) = (measured(&hart, "finless", Quantity::Cd0, m), measured(&hart, "finned", Quantity::Cd0, m)) else { continue };
+        let b = |v: &str| Aero::new(&hart.vehicles[v]).drag(m, re, None).total;
+        let r = |rows: &[(f64, f64, f64)]| at(rows, m).0;
+        println!(
+            "| {m:.2} | {a:.3} | {e:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} |",
+            e - a,
+            b("finless"),
+            b("finned"),
+            b("finned") - b("finless"),
+            r(h0),
+            r(h1),
+            r(h1) - r(h0),
+            r(h2) - r(h0),
+            r(h3) - r(h0)
+        );
+    }
+
+    {
+        // the base drag of the finless body on its base area (= the reference area): the free-flight base pressures of this body are in docs/research/base-drag.md section 3
+        let nozzle = ras("reg-hart-finless-fullnozzle")?;
+        let aero = Aero::new(&hart.vehicles["finless"]);
+        let cells: Vec<String> = [0.7, 0.8, 0.9, 0.95]
+            .iter()
+            .map(|&m| {
+                let re = measured(&hart, "finless", Quantity::Cd0, m).map_or(f64::NAN, |x| x.1);
+                let n = at(nozzle, m);
+                format!("Mach {m}: Bowshock {:.3}, RASAero II {:.3}", aero.drag(m, re, None).base, n.0 - n.1)
+            })
+            .collect();
+        println!("\nBase drag of that body on its base area: {}.", cells.join("; "));
+    }
+
+    println!("\n## Arcas half-scale tunnel models, NASA TN D-4013: axial force without the base, fins off and on (training)\n");
+    println!("Four double-wedge fins. RASAero II at sea level, Polished, the fins at the end of the tube (it has none on a boat-tail); its base drag is the same with and without fins, so the increment needs no base correction.\n");
+    println!("| model | Mach | measured fins off | on | increment | Bowshock off | on | increment | RASAero II increment |");
+    println!("|---|---|---|---|---|---|---|---|---|");
+    for model in ["short", "long"] {
+        let (on, off) = (config(&format!("arcas-{model}-fins"))?, config(&format!("arcas-{model}-nofins"))?);
+        let (r_on, r_off) = (ras(&format!("reg-arcas-{model}-fins"))?, ras(&format!("reg-arcas-{model}-nofins"))?);
+        for m in [0.6, 0.8, 0.9] {
+            let (Some((a, re)), Some((e, _))) = (measured(&off, "", Quantity::CaNoBase, m), measured(&on, "", Quantity::CaNoBase, m)) else { continue };
+            let b = |c: &registry::Config| {
+                let d = Aero::new(&c.vehicles[""]).drag(m, re, None);
+                d.total - d.base
+            };
+            println!(
+                "| {model} | {m:.1} | {a:.3} | {e:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} |",
+                e - a,
+                b(&off),
+                b(&on),
+                b(&on) - b(&off),
+                at(r_on, m).0 - at(r_off, m).0
+            );
+        }
+    }
+
+    println!("\n## Violent Agreement (I216), coast Cd measured in flight (training; the curve is on RASAero II's own comparison page)\n");
+    println!("| Mach | measured CD0 | Bowshock | RASAero II (zero roughness) | Bowshock fins | RASAero II fins |");
+    println!("|---|---|---|---|---|---|");
+    let va = config("violent-agreement-i216-coast")?;
+    let (v_on, v_off) = (ras("reg-va-fins")?, ras("reg-va-nofins")?);
+    for m in [0.55, 0.65, 0.75, 0.85] {
+        let Some((a, re)) = measured(&va, "i216", Quantity::Cd0, m) else { continue };
+        let d = Aero::new(&va.vehicles["i216"]).drag(m, re, None);
+        println!("| {m:.2} | {a:.3} | {:.3} | {:.3} | {:.3} | {:.3} |", d.total, at(v_on, m).0, d.fins, at(v_on, m).0 - at(v_off, m).0);
+    }
+
+    println!("\n## HMC Madcow Adventurer, the weighed airframe: coast Cd of two straight flights of June 2022 (training)\n");
+    println!("Measured: `coast-logs/coast_hmc-adventurer-2022-*.csv` (axial accelerometer, the weighed mass). Bowshock: the scorecard's flight of the fixture (20 um), its Cd in the same Mach bins. RASAero II: its sea-level table at the middle of the bin, the same airframe at five of its finishes (roughness in um); at the flight's Reynolds number its friction is a few percent higher.\n");
+    println!("| flight | Mach | measured | Bowshock 20 um | RASAero II 0 | 1.3 | 6.4 | 10.2 | 30.5 | measured / Bowshock | / RASAero II 0 | / 6.4 | / 10.2 | / 30.5 |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let finishes = [ras("adv-s0")?, ras("adv-pol")?, ras("adv-sp")?, ras("adv-cp")?, ras("adv-rcp")?];
+    for id in ["hmc-adventurer-2022-j530-a", "hmc-adventurer-2022-j825r"] {
+        let fixture = read_json(&flights::dir().join(format!("{id}.json")))?;
+        let input = flights::input_for(&fixture, &MotorDb::bundled(), None)?;
+        let res = simulate(&input);
+        let log = coast_log(id);
+        for k in 3..9 {
+            let (lo, hi) = (0.1 * f64::from(k), 0.1 * f64::from(k + 1));
+            let bins: Vec<&(f64, f64, f64, f64)> = log.iter().filter(|b| b.0 >= lo - 1e-9 && b.1 <= hi + 1e-9).collect();
+            let n: f64 = bins.iter().map(|b| b.2).sum();
+            if n < 20.0 {
+                continue;
+            }
+            let meas = bins.iter().map(|b| b.2 * b.3).sum::<f64>() / n;
+            let bs = mean(
+                &res.trajectory
+                    .samples
+                    .iter()
+                    .filter(|s| s.thrust <= 0.0 && s.t > 0.5 && s.t < res.summary.time_to_apogee && s.mach >= lo && s.mach < hi)
+                    .map(|s| s.cd)
+                    .collect::<Vec<_>>(),
+            );
+            let r: Vec<f64> = finishes.iter().map(|rows| 0.5 * (at(rows, lo + 0.025).0 + at(rows, lo + 0.075).0)).collect();
+            println!(
+                "| {} | {lo:.1}-{hi:.1} | {meas:.3} | {bs:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+                id.trim_start_matches("hmc-adventurer-2022-"),
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                r[4],
+                meas / bs,
+                meas / r[0],
+                meas / r[2],
+                meas / r[3],
+                meas / r[4]
+            );
+        }
+    }
+    println!("\nRASAero II's Adventurer by term at Mach 0.5 (bare body \\| fins of 0.1 mm \\| fins): zero roughness {:.3} \\| {:.3} \\| {:.3}; 10.2 um {:.3} \\| {:.3} \\| {:.3}; 30.5 um {:.3} \\| {:.3} \\| {:.3}; its base drag {:.3}.",
+        at(ras("adv-s0-bare")?, 0.5).0, at(ras("adv-s0-thin")?, 0.5).0 - at(ras("adv-s0-bare")?, 0.5).0, at(ras("adv-s0")?, 0.5).0 - at(ras("adv-s0-bare")?, 0.5).0,
+        at(ras("adv-cp-bare")?, 0.5).0, at(ras("adv-cp-thin")?, 0.5).0 - at(ras("adv-cp-bare")?, 0.5).0, at(ras("adv-cp")?, 0.5).0 - at(ras("adv-cp-bare")?, 0.5).0,
+        at(ras("adv-rcp-bare")?, 0.5).0, at(ras("adv-rcp-thin")?, 0.5).0 - at(ras("adv-rcp-bare")?, 0.5).0, at(ras("adv-rcp")?, 0.5).0 - at(ras("adv-rcp-bare")?, 0.5).0,
+        { let n = at(ras("adv-rcp-bare-fullnozzle")?, 0.5); n.0 - n.1 });
+    {
+        let fixture = read_json(&flights::dir().join("hmc-adventurer-2022-j530-a.json"))?;
+        let input = flights::input_for(&fixture, &MotorDb::bundled(), None)?;
+        let t = Terms::bowshock(&Aero::new(&input.vehicle), 0.5);
+        println!(
+            "Bowshock's at Mach 0.5, sea level, 20 um: body {:.3}, base {:.3}, fins {:.3} (friction {:.3}).",
+            t.body_friction + t.body_pressure,
+            t.base,
+            t.fin_friction + t.fin_edges,
+            t.fin_friction
+        );
+    }
+    Ok(())
 }
 
 // ---- what the measurements imply -----------------------------------------------------------------------------------------------

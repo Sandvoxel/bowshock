@@ -1,10 +1,14 @@
-"""Drive RASAero II (WinForms, UIA) over a set of CDX1 files and record the Flight Simulation results.
+"""Drive RASAero II (WinForms, UIA) over a set of CDX1 files and record the Flight Simulation results, or export the Aero Plots table.
 
-Runs in the interactive desktop session (see irun.ps1). Usage: drive.py <workdir> [label...]  (no labels: every CDX1 in <workdir>\\cdx1)
+Runs in the interactive desktop session (see irun.ps1). Usage: drive.py <workdir> [--aero] [label...]  (no labels: every CDX1 in <workdir>\\cdx1)
 For each label: <workdir>\\cdx1\\<label>.CDX1 is opened by command line, screenshots of the design (motor, loaded weight)
 and the Launch Site dialog are taken, the simulation is rerun, the Flight grid (Max Alt, Max Vel, Time to Apogee) is read
 and a screenshot of the results is taken. One TSV row per label goes to
 <workdir>\\out\\results.tsv; screenshots go to <workdir>\\out\\<label>_{design,launch,results}.png.
+
+With --aero no flight is run: for each label the Aero Plots window is opened and its table (Mach 0.01 to 25, alpha 0 / 2 / 4 degrees; CD power-off and power-on,
+CN, CP, Reynolds number at sea level) is written with File > Export > To CSV File to <workdir>\\out\\aero\\<label>.csv, with a screenshot <label>_aero.png.
+RASAero II has no drag by component: export variants of a file (no fins, thin fins, no lugs) and difference them.
 """
 import os, subprocess, sys, time, traceback
 from pywinauto import Application
@@ -79,7 +83,60 @@ def run_one(label):
     return row
 
 
-labels = sys.argv[2:] or sorted(f[:-5] for f in os.listdir(os.path.join(work, "cdx1")) if f.endswith(".CDX1"))
+def run_aero(label):
+    """The Aero Plots table as a CSV. Only direct children are walked: a descendant search would enumerate the 37 500 cells of the table and take minutes."""
+    from pywinauto.keyboard import send_keys
+
+    path = os.path.join(work, "cdx1", label + ".CDX1")
+    csv = os.path.join(out, "aero", label + ".csv")
+    os.makedirs(os.path.dirname(csv), exist_ok=True)
+    if os.path.exists(csv):
+        os.remove(csv)
+    subprocess.run(["taskkill", "/IM", "RASAero II.exe", "/F"], capture_output=True)
+    time.sleep(1)
+    subprocess.Popen([EXE, path])
+    time.sleep(7)
+    app = Application(backend="uia").connect(path=EXE)
+    main = app.top_window()
+    main.child_window(title="Aero Plots", control_type="Button").click_input()
+    plots = None
+    for _ in range(60):
+        time.sleep(1)
+        plots = next((c for c in main.wrapper_object().children() if c.window_text() == "Aero Plots" and c.element_info.control_type == "Window"), None)
+        if plots is not None:
+            break
+    if plots is None:
+        raise RuntimeError("Aero Plots never opened")
+    time.sleep(3)
+    shot(label + "_aero")
+    bar = next(c for c in plots.children() if c.element_info.control_type == "MenuBar")
+    file_menu = next(c for c in bar.children() if c.window_text() == "File")
+    file_menu.click_input()
+    time.sleep(1)
+    export = next(c for c in file_menu.children() if c.window_text().strip() == "Export")
+    export.click_input()
+    time.sleep(1)
+    next(c for c in export.children() if c.window_text() == "To CSV File").click_input()
+    time.sleep(2)
+    send_keys(csv + "{ENTER}", with_spaces=True)
+    for _ in range(60):
+        time.sleep(1)
+        if os.path.exists(csv) and os.path.getsize(csv) > 0:
+            break
+    else:
+        raise RuntimeError("the CSV was not written")
+    time.sleep(2)
+    app.kill()
+    with open(csv) as f:
+        return {"label": label, "rows": sum(1 for _ in f) - 1}
+
+
+args = sys.argv[2:]
+aero = "--aero" in args
+args = [a for a in args if a != "--aero"]
+if aero:
+    run_one = run_aero
+labels = args or sorted(f[:-5] for f in os.listdir(os.path.join(work, "cdx1")) if f.endswith(".CDX1"))
 for label in labels:
     try:
         row = run_one(label)
@@ -88,6 +145,6 @@ for label in labels:
         shot(label + "_error")
         subprocess.run(["taskkill", "/IM", "RASAero II.exe", "/F"], capture_output=True)
         open(os.path.join(out, label + ".trace"), "w").write(traceback.format_exc())
-    with open(os.path.join(out, "results.tsv"), "a") as f:
+    with open(os.path.join(out, "aero.tsv" if aero else "results.tsv"), "a") as f:
         f.write("\t".join(f"{k}={v}" for k, v in row.items()) + "\n")
     print(row, flush=True)

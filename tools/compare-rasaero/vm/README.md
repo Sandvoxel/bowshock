@@ -26,3 +26,16 @@ scp -r rasaero-vm:C:/ras/work/out/* /tmp/rasflights/vm/           # results.tsv 
 `results.tsv` has, per file, the Launch Site fields read back from the dialog, the motor cell, and the Flight grid's `ui_alt` (ft), `ui_vel` (ft/s), `ui_tta` (s). Screenshots: `<label>_design.png` (motor, loaded weight, CP), `_launch.png`, `_results.png`. Look at them; the design and launch shots are the input check.
 
 Notes: RASAero's Save menu is not reachable by UIA, so results come from the grid, not the saved XML. The launch-site pressure stays blank (exported as 0).
+
+## Aero Plots tables (drag against Mach)
+`drive.py <workdir> --aero [label ...]` runs no flight: it opens each file's Aero Plots window and writes its table (File > Export > To CSV File: Mach 0.01 to 25 at
+alpha 0, 2 and 4 degrees; CD power-off and power-on, CN, CP, Reynolds number at sea level) to `<workdir>\out\aero\<label>.csv`, with a screenshot `<label>_aero.png`.
+About 45 s per file. A task's command line holds 261 characters, so run a long list as the whole directory (no labels).
+
+```sh
+python3 tools/flight-comparison/rasaero_aero.py variants /tmp/rasflights/cdx1 /tmp/gap/cdx1   # the files and their variants (RASAero II prints no drag by component)
+scp /tmp/gap/cdx1/*.CDX1 rasaero-vm:C:/ras/gap/cdx1/
+ssh rasaero-vm 'C:\ras\irun.ps1 C:\ras\drive.py C:\ras\gap --aero'
+scp 'rasaero-vm:C:/ras/gap/out/aero/*.csv' /tmp/gap/aero/
+python3 tools/flight-comparison/rasaero_aero.py collect /tmp/gap/aero > tools/flight-comparison/rasaero-aero.csv
+```

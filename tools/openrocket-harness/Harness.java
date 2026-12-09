@@ -362,7 +362,7 @@ public class Harness {
         m.put("aero", aero);
         // Per-component forces (alpha = 0) at a few Mach numbers, to see where a total comes from.
         List<Object> byComp = new ArrayList<>();
-        for (double mach : new double[] {0.3, 0.9, 1.0, 1.2, 2.0, 3.0}) {
+        for (double mach : new double[] {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 3.0}) {
             FlightConditions fcond = new FlightConditions(fc);
             fcond.setAtmosphericConditions(new AtmosphericConditions());
             fcond.setMach(mach);
@@ -375,6 +375,12 @@ public class Harness {
                 a.put("mach", mach);
                 a.put("type", e.getKey().getComponentName());
                 a.put("name", e.getKey().getName());
+                // the forces of a component are those of one instance: a fin of a fin set, one rail button, one pod of a pod set
+                int instances = 1;
+                for (RocketComponent c = e.getKey(); c != null; c = c.getParent()) {
+                    instances *= Math.max(1, c.getInstanceCount());
+                }
+                a.put("instances", instances);
                 a.put("cna", f.getCNa());
                 a.put("cp_x", f.getCP() == null ? null : f.getCP().x);
                 a.put("cd", f.getCD());
