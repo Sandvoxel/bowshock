@@ -71,6 +71,7 @@
   "peak_mach_approx": 3.3
  },
  "confidence": "high",
+ "mass_provenance": "launch_weight",
  "notes": "the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed only 3 miles from the launch site; no weight table exists in the file beyond the launch weight; the 1.1 in boattail is taken to sit behind the fin can (the file gives it the can's Location, 166 in)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 4; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Qu8k.CDX1)",
  "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"

@@ -41,6 +41,7 @@
   "peak_velocity_instrument": "StratoLogger Velocity column (barometric-derived): 750 ft/s at 3.50 s (primary, 1,248 ft AGL), 759 ft/s at 3.55 s (secondary)",
   "peak_mach": 0.67,
   "peak_mach_method": "755 ft/s over the speed of sound at 1,250 ft AGL (pad 67.5 F, -6.5 K/km), 0.67 primary and 0.68 secondary; barometric-derived speed, no wind correction",
+  "peak_velocity_unscored": "reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.50-3.55 s, 0.3 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09)",
   "burnout_s": null,
   "burnout_source": "not logged (L1420R burns 3.24 s nominal)",
   "log": "UND-ARC/RocketModels-2023:NASA/Flight Data/Full Scale 2; 4-2-2023/Primary.csv (and Secondary.csv), columns Altitude (ft), Velocity (ft/s), Temperature (F)",
@@ -67,6 +68,7 @@
  "confidence": "low",
  "confidence_reason": "The .ork revision that flew is unrecorded: this is the file as committed on 2023-03-22, the last commit before the flight, but the design was edited again on 2023-04-03 (V4) and 2023-04-24 (V3), probably with real masses, and those sims differ from this one by 2-5% in apogee; payload mass and ballast on the flight are unrecorded; design apogee is 8% above the measured and its peak speed 8% below, so the design's energy balance is off; the apogee itself is uncertain by about 2% (the logger's own 5776 ft against the pre-event 5650 ft); launch site, wind and rod are unrecorded.",
  "mach_source": "measured",
+ "mass_provenance": "design_file",
  "notes": "Second full-scale flight of the same vehicle as und-2023-03-05 (L1420R). Same file structure; the default configuration (0) is the L1420R.",
  "source": "https://github.com/UND-ARC/RocketModels-2023 @ 922c084 (NASA/Flight Data/Full Scale 2; 4-2-2023/*.csv and *.pf2 headers, commit 490731c; NASA/OpenRocket/NASA_Rocket_V3_L1420.ork at a80a6f2); MIT, Copyright (c) 2022 University of North Dakota Advanced Rocketry Club"
 }

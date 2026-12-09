@@ -66,6 +66,17 @@ pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band
     stats_of(rows, split, band, local, |r| Some(r.error_pct()))
 }
 
+/// [`flight_stats`] of the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`, [`flights::FlightRow::recorded_launch_weight`]):
+/// the second flight headline. The regression gate stays on [`flight_stats`], every flight.
+pub fn recorded_weight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, band, local, |r| r.recorded_launch_weight().then(|| r.error_pct()))
+}
+
+/// [`flight_stats`] of the flights of one `mass_provenance` ([`flights::MASS_PROVENANCES`]).
+pub fn provenance_stats(rows: &[flights::FlightRow], split: Split, provenance: &str) -> Option<(usize, f64, f64, f64)> {
+    stats_of(rows, split, None, true, |r| (r.mass_provenance == provenance).then(|| r.error_pct()))
+}
+
 /// [`flight_stats`] of the flights flown at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes; the rows that carry one).
 pub fn design_setting_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
     stats_of(rows, split, band, local, flights::FlightRow::design_setting_error_pct)

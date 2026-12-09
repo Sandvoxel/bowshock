@@ -53,6 +53,7 @@
   "peak_mach_approx": 1.96
  },
  "confidence": "high",
+ "mass_provenance": "launch_weight",
  "notes": "",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/L500Roc.CDX1)",
  "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"

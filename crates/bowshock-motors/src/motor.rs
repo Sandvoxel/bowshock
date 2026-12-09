@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 /// Impulse-class upper bounds start at 2.5 N·s (class A) and double per letter, up to class O.
 const CLASS_A_MAX_NS: f64 = 2.5;
 
+/// Largest difference between a data file's integrated impulse and the listed (certified) total impulse that [`Motor::certified_scale`] treats as a
+/// test-to-test difference: 15 %, a little over twice the 6.7 % standard deviation NFPA 1125 allows among the firings of one certification.
+pub const CERTIFIED_SCALE_LIMIT: f64 = 0.15;
+
 /// Prefix of [`Motor::id`] for motors that came from ThrustCurve.org (the catalogue or a download): `tc:` + its motorId.
 pub const THRUSTCURVE_ID_PREFIX: &str = "tc:";
 /// Prefix of [`Motor::id`] for motors read from a RASP file of unknown origin: `eng:` + [`Motor::content_hash`] in hex.
@@ -40,7 +44,8 @@ pub struct ThrustCurveInfo {
     pub delay_adjustable: bool,
     /// Propellant, e.g. `White Lightning`.
     pub propellant: String,
-    /// Listed total impulse, N·s (the integrated curve can differ slightly; see [`Motor::total_impulse`]).
+    /// Listed (certified) total impulse, N·s. The data file's own integral can differ ([`Motor::file_impulse`]); the motor flies this one
+    /// ([`Motor::certified_scale`]).
     pub listed_impulse: f64,
     /// Listed average thrust, N.
     pub listed_average_thrust: f64,
@@ -211,9 +216,49 @@ impl Motor {
         self.delay_adjustable().then(|| self.delays.iter().copied().fold(f64::NEG_INFINITY, f64::max)).filter(|d| d.is_finite())
     }
 
-    /// Total impulse, N·s: the trapezoidal integral of the thrust curve from `t = 0`.
+    /// Impulse of the data file as it is, N·s: the trapezoidal integral of [`points`](Self::points) from `t = 0`. What the motor delivers in a flight is
+    /// [`total_impulse`](Self::total_impulse).
+    pub fn file_impulse(&self) -> f64 {
+        self.file_impulse_to(f64::INFINITY)
+    }
+
+    /// The factor on the file's thrust that makes the motor deliver its certified total impulse: `listed_impulse / file_impulse()`.
+    ///
+    /// The listing is the certifier's measured mean (NFPA 1125: the printed total impulse is the mean measured value); the data file is one trace, and for
+    /// some motors a trace of an older test (the bundled AeroTech J570W file is Tripoli's 1998 test, 1033.8 N·s; the motor was re-tested in 2003 at
+    /// 973.1 N·s with 3.5 % less propellant, and that is what has been sold since). The motor is therefore the file's shape at the certified impulse:
+    /// every figure of this type but [`points`](Self::points) and [`file_impulse`](Self::file_impulse) is scaled by it, so what is shown is what flies.
+    /// `1.0` when the motor has no listing (a motor read from a user's file), or when file and listing differ by more than [`CERTIFIED_SCALE_LIMIT`]:
+    /// beyond that one of the two is a data error (`data/motors/AUDIT.md`), not a test-to-test difference, and the file is flown as it is.
+    pub fn certified_scale(&self) -> f64 {
+        let (listed, file) = (self.thrustcurve.as_ref().map_or(0.0, |i| i.listed_impulse), self.file_impulse());
+        if listed <= 0.0 || file <= 0.0 {
+            return 1.0;
+        }
+        let k = listed / file;
+        if (k - 1.0).abs() <= CERTIFIED_SCALE_LIMIT {
+            k
+        } else {
+            1.0
+        }
+    }
+
+    /// The thrust curve the motor flies, `(s since ignition, N)`: the file's samples at the certified impulse ([`certified_scale`](Self::certified_scale)),
+    /// from `(0, 0)` (a RASP table starts at its first thrust sample; the thrust is zero before it).
+    pub fn flown_points(&self) -> Vec<(f64, f64)> {
+        let k = self.certified_scale();
+        let mut points = Vec::with_capacity(self.points.len() + 1);
+        if self.points.first().is_some_and(|p| p.0 > 0.0) {
+            points.push((0.0, 0.0));
+        }
+        points.extend(self.points.iter().map(|&(t, f)| (t, f * k)));
+        points
+    }
+
+    /// Total impulse the motor delivers, N·s: the certified impulse where the motor has one ([`certified_scale`](Self::certified_scale)), else the
+    /// integral of the file.
     pub fn total_impulse(&self) -> f64 {
-        self.impulse_to(f64::INFINITY)
+        self.certified_scale() * self.file_impulse()
     }
 
     /// Average thrust over the burn, N (`total_impulse / burn_time`).
@@ -228,7 +273,7 @@ impl Motor {
 
     /// Peak thrust, N.
     pub fn max_thrust(&self) -> f64 {
-        self.points.iter().map(|p| p.1).fold(0.0, f64::max)
+        self.certified_scale() * self.points.iter().map(|p| p.1).fold(0.0, f64::max)
     }
 
     /// NAR/Tripoli impulse class letter, `'A'` (≤ 2.5 N·s, including the fractional A classes) through `'O'`.
@@ -253,14 +298,17 @@ impl Motor {
         let idx = self.points.partition_point(|p| p.0 < t);
         let (t0, f0) = if idx == 0 { (0.0, 0.0) } else { self.points[idx - 1] };
         let (t1, f1) = self.points[idx];
-        if t1 <= t0 {
-            return f1;
-        }
-        f0 + (f1 - f0) * (t - t0) / (t1 - t0)
+        let file = if t1 <= t0 { f1 } else { f0 + (f1 - f0) * (t - t0) / (t1 - t0) };
+        self.certified_scale() * file
     }
 
     /// Impulse delivered between ignition and time `t`, N·s (piecewise-quadratic, exact for the linear thrust model).
     pub fn impulse_to(&self, t: f64) -> f64 {
+        self.certified_scale() * self.file_impulse_to(t)
+    }
+
+    /// The file's own impulse between ignition and time `t`, N·s.
+    fn file_impulse_to(&self, t: f64) -> f64 {
         let mut total = 0.0;
         let (mut t0, mut f0) = (0.0, 0.0);
         for &(t1, f1) in &self.points {
@@ -279,11 +327,11 @@ impl Motor {
 
     /// Propellant mass still in the motor at time `t`, kg. Burn-off is proportional to impulse delivered.
     pub fn propellant_remaining(&self, t: f64) -> f64 {
-        let total = self.total_impulse();
+        let total = self.file_impulse();
         if total <= 0.0 {
             return self.propellant_mass;
         }
-        let burned = (self.impulse_to(t) / total).clamp(0.0, 1.0);
+        let burned = (self.file_impulse_to(t) / total).clamp(0.0, 1.0);
         self.propellant_mass * (1.0 - burned)
     }
 

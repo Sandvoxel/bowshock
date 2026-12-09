@@ -52,6 +52,7 @@
   "peak_mach_approx": 0.55
  },
  "confidence": "high",
+ "mass_provenance": "launch_weight",
  "notes": "the file's launch shoe area 0.075 in^2 is not in the fixture; the catalogue's I284W (591 Ns, 2.16 s, 0.310 kg propellant) differs from RASAero II's I284W file (585 Ns, 1.80 s, 0.314 kg): 1.1 % more impulse with a longer tail",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Gibb.CDX1)"
 }

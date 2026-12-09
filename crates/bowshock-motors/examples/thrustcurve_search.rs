@@ -48,7 +48,7 @@ fn main() {
                     start.elapsed().as_secs_f64(),
                     m.id,
                     m.points.len(),
-                    m.total_impulse(),
+                    m.file_impulse(),
                     info.listed_impulse,
                     m.burn_time(),
                     m.total_mass * 1000.0,

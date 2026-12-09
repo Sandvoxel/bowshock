@@ -166,6 +166,12 @@ fn headline(run: &scorecard::Run) -> String {
         if let Some((n, mean, bias, worst)) = scorecard::flight_stats(&run.flights, split, None, true) {
             s += &format!("  flights  {:<8} {n} flights: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n", split.name());
         }
+        if let Some((n, mean, bias, worst)) = scorecard::recorded_weight_stats(&run.flights, split, None, true) {
+            s += &format!(
+                "  flights  {:<8} {n} flights with a recorded launch weight: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n",
+                split.name()
+            );
+        }
         if let Some((n, mean, bias, worst)) = scorecard::design_setting_stats(&run.flights, split, None, true) {
             s += &format!(
                 "  flights  {:<8} {n} flights at the design program's setting: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n",

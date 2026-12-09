@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::registry::{Quantity, Split};
 use super::stats::{Band, Summary, HEADLINES};
-use super::{design_setting_stats, flight_stats, peak_speed_stats, time_to_apogee_stats, Run};
+use super::{design_setting_stats, flight_stats, peak_speed_stats, provenance_stats, recorded_weight_stats, time_to_apogee_stats, Run};
 
 const TEMPLATE: &str = include_str!("validation_template.md");
 
@@ -90,8 +90,9 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
         .map(|f| {
             json!({
                 "id": f.id, "split": f.split.name(), "measured_ft": f.measured_ft, "predicted_ft": f.predicted_ft, "design_setting_ft": f.design_setting_ft, "geometric_ft": f.geometric_ft,
-                "error_pct": f.error_pct(), "design_setting_error_pct": f.design_setting_error_pct(), "peak_speed_error_pct": f.peak_speed_error_pct(), "time_to_apogee_error_pct": f.time_to_apogee_error_pct(), "peak_mach": f.peak_mach, "band": f.band().name(),
+                "error_pct": f.error_pct(), "design_setting_error_pct": f.design_setting_error_pct(), "peak_speed_error_pct": f.peak_speed_error_pct(), "time_to_apogee_error_pct": f.time_to_apogee_error_pct(), "peak_mach": f.peak_mach, "band": f.band().name(), "mass_provenance": f.mass_provenance,
                 "extras": f.extras.iter().map(|(n, u, m, p)| json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
+                "reference": f.reference.iter().map(|(n, u, m, p, why)| json!({ "name": n, "unit": u, "logged": m, "predicted": p, "reason": why })).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -113,6 +114,11 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
             json!({
                 "all": one(flight_stats(&run.flights, split, None, true)),
                 "live": one(flight_stats(&run.flights, split, None, false)),
+                "recorded_launch_weight": {
+                    "all": one(recorded_weight_stats(&run.flights, split, None, true)),
+                    "live": one(recorded_weight_stats(&run.flights, split, None, false)),
+                },
+                "by_mass_provenance": super::flights::MASS_PROVENANCES.iter().map(|p| ((*p).to_string(), one(provenance_stats(&run.flights, split, p)))).collect::<serde_json::Map<_, _>>(),
                 "by_band": by_band,
                 "design_setting": one(design_setting_stats(&run.flights, split, None, true)),
                 "peak_speed": {
@@ -221,6 +227,13 @@ fn headline_table(run: &Run) -> String {
         "\nApogee of the flights (percent of the measured apogee): holdout {}; training {}.",
         fcell(flights(Split::Holdout)),
         fcell(flights(Split::Training))
+    );
+    let recorded = |split| recorded_weight_stats(&run.flights, split, None, true);
+    let _ = writeln!(
+        s,
+        "Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout {}; training {}.",
+        fcell(recorded(Split::Holdout)),
+        fcell(recorded(Split::Training))
     );
     let default_flights = |split| design_setting_stats(&run.flights, split, None, true);
     let _ = writeln!(
@@ -346,11 +359,11 @@ fn flights_section(run: &Run) -> String {
     if run.flights.is_empty() {
         s.push_str("No flight fixture could be flown.\n");
     } else {
-        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | mass | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for f in &run.flights {
             let _ = writeln!(
                 s,
-                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {} | {:.2} | {} | {} | {} |",
+                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {} | {:.2} | {} | {} | {} | {} |",
                 if f.local { format!("{} (local)", f.name) } else { f.name.clone() },
                 f.split.name(),
                 f.motor,
@@ -365,6 +378,7 @@ fn flights_section(run: &Run) -> String {
                 f.peak_mach,
                 f.band().name(),
                 f.rasaero_ft.map_or("-".to_string(), |r| format!("{r:.0}")),
+                if f.mass_provenance.is_empty() { "-".to_string() } else { f.mass_provenance.replace('_', " ") },
                 if f.confidence.is_empty() { "-" } else { &f.confidence }
             );
         }
@@ -384,11 +398,37 @@ fn flights_section(run: &Run) -> String {
                 }
             }
         }
+        s.push_str(
+            "\nApogee error by where the flown mass comes from (`mass_provenance`; percent of the measured apogee). `launch weight`: recorded for the flight by its flyer; \
+             `dry weighed`: the source weighed the rocket without its motor and the catalogue motor's mass is added; `design file`: the mass of a design or simulation file, the mass on the pad is not recorded:\n\n\
+             | split | mass | n | mean \\|e\\| % | bias % | worst \\|e\\| % |\n|---|---|---|---|---|---|\n",
+        );
+        for split in [Split::Holdout, Split::Training] {
+            for p in super::flights::MASS_PROVENANCES {
+                if let Some((n, mean, bias, worst)) = provenance_stats(&run.flights, split, p) {
+                    let _ = writeln!(s, "| {} | {} | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name(), p.replace('_', " "));
+                }
+            }
+            if let Some((n, mean, bias, worst)) = flight_stats(&run.flights, split, None, true) {
+                let _ = writeln!(s, "| {} | **all** | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name());
+            }
+        }
         let extras: Vec<_> = run.flights.iter().flat_map(|f| f.extras.iter().map(move |e| (f, e))).collect();
         if !extras.is_empty() {
             s.push_str("\nOther logged values:\n\n| rocket | quantity | measured | Bowshock | error |\n|---|---|---|---|---|\n");
             for (f, (name, unit, m, p)) in extras {
                 let _ = writeln!(s, "| {} | {name} {unit} | {m:.2} | {p:.2} | {:+.1} % |", f.name, 100.0 * (p / m - 1.0));
+            }
+        }
+        let reference: Vec<_> = run.flights.iter().flat_map(|f| f.reference.iter().map(move |e| (f, e))).collect();
+        if !reference.is_empty() {
+            s.push_str("\nLogged values shown for reference and **not scored** (no aggregate, no gate; `measured.peak_velocity_unscored` in the fixture gives the reason):\n\n| rocket | quantity | logged | Bowshock | difference | why it is not scored |\n|---|---|---|---|---|---|\n");
+            let mut last = None;
+            for (f, (name, unit, m, p, why)) in reference {
+                // the reason once per flight
+                let reason = if last == Some((&f.id, why)) { "as above".to_string() } else { why.replace('|', "/") };
+                last = Some((&f.id, why));
+                let _ = writeln!(s, "| {} | {name} {unit} | {m:.2} | {p:.2} | {:+.1} % | {reason} |", f.name, 100.0 * (p / m - 1.0));
             }
         }
     }
@@ -543,6 +583,8 @@ pub fn compare(old: &Value, new: &Value) -> String {
     for split in ["holdout", "training"] {
         let g = |v: &Value| v["flight_summary"][split]["all"]["mean_abs_pct"].as_f64();
         let _ = writeln!(out, "  mean |error| {split:<31} {}", delta(g(old), g(new)));
+        let r = |v: &Value| v["flight_summary"][split]["recorded_launch_weight"]["all"]["mean_abs_pct"].as_f64();
+        let _ = writeln!(out, "  mean |error|, recorded launch weight {split:<8} {}", delta(r(old), r(new)));
         let d = |v: &Value| v["flight_summary"][split]["design_setting"]["mean_abs_pct"].as_f64();
         let _ = writeln!(out, "  mean |error| at the design program's setting {split:<2} {}", delta(d(old), d(new)));
         let p = |v: &Value| v["flight_summary"][split]["peak_speed"]["all"]["mean_abs_pct"].as_f64();

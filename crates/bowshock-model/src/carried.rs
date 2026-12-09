@@ -30,6 +30,16 @@ pub struct MotorCopy {
     /// Whether the curve was approximated from the motor's listed numbers.
     #[serde(default)]
     pub approximated: bool,
+    /// The motor's certified total impulse, N·s, which the curve is flown at (`bowshock_motors::Motor::certified_scale`); `0` for a motor with no
+    /// listing (a user's file), whose curve is flown as it is. Carried so the copy flies as the original did. Format 1.1: a document whose
+    /// copies have one requires it ([`crate::Rocket::requires`]), because a 1.0 reader would drop the field and fly the file unscaled.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub listed_impulse: f64,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// A catalogue product the document's sourcing chose: the catalogue's row as CBOR (a `bowshock-parts` `CatalogPart`).
