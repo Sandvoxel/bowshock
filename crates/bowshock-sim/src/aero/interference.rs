@@ -74,8 +74,11 @@ fn locate(n: usize, node: impl Fn(usize) -> f64, x: f64) -> (usize, f64) {
 }
 
 /// Bilinear value of a chart at `x` and `beta_m`, in the curve variable `beta m/(1 + beta m)` (0 to 1, so the unswept edge is a finite
-/// node); constant beyond the `X` of the chart, and below the lowest curve proportional to `beta m` (the curves are, at the left edge).
-fn chart<const N: usize, const C: usize>(xs: &[f64; N], bms: &[f64; C], y: &[[f64; C]; N], x: f64, beta_m: f64) -> f64 {
+/// node); below the lowest curve proportional to `beta m` (the curves are, at the left edge). Beyond the last `X` of the chart (**own extrapolation**; the
+/// value was held constant, 54 % above the asymptote at `X = 6`) it falls as `(X_last/X)^p`: `p = 1` where given (Chart 4(b): the product `X Y` of its unswept curve is 2.57,
+/// 2.52, 2.51 at `X` = 2, 3, 3.9, the planar model's carried lift tending to a constant), else the power the chart's own last two rows fall with (Chart 4(a), whose
+/// product keeps rising: its ordinate falls like `X^-0.35` over the last rows).
+fn chart<const N: usize, const C: usize>(xs: &[f64; N], bms: &[f64; C], y: &[[f64; C]; N], x: f64, beta_m: f64, power: Option<f64>) -> f64 {
     let u = |b: f64| if b.is_finite() { b / (1.0 + b) } else { 1.0 };
     let (i, fx) = locate(N, |k| xs[k], x);
     let at = |row: &[f64; C]| {
@@ -86,15 +89,28 @@ fn chart<const N: usize, const C: usize>(xs: &[f64; N], bms: &[f64; C], y: &[[f6
         row[j] + (row[j + 1] - row[j]) * fu
     };
     let (a, b) = (at(&y[i]), at(&y[i + 1]));
-    a + (b - a) * fx
+    let value = a + (b - a) * fx;
+    let last = xs[N - 1];
+    if x <= last {
+        return value;
+    }
+    let p = power.unwrap_or_else(|| {
+        let (prev, now) = (at(&y[N - 2]), at(&y[N - 1]));
+        if prev > now && now > 0.0 {
+            (prev / now).ln() / (last / xs[N - 2]).ln()
+        } else {
+            0.0
+        }
+    });
+    value * (last / x).powf(p)
 }
 
 /// `Y` of Chart 4(b) (`afterbody` false) or 4(a) (true) at `X = 2 beta r/c_r` and `beta m`.
 pub(super) fn carry_over_ordinate(afterbody: bool, x: f64, beta_m: f64) -> f64 {
     if afterbody {
-        chart(&AFTERBODY_X, &AFTERBODY_BM, &AFTERBODY_Y, x, beta_m)
+        chart(&AFTERBODY_X, &AFTERBODY_BM, &AFTERBODY_Y, x, beta_m, None)
     } else {
-        chart(&NO_AFTERBODY_X, &NO_AFTERBODY_BM, &NO_AFTERBODY_Y, x, beta_m)
+        chart(&NO_AFTERBODY_X, &NO_AFTERBODY_BM, &NO_AFTERBODY_Y, x, beta_m, Some(1.0))
     }
 }
 
@@ -217,6 +233,20 @@ mod tests {
             assert!(carry_over_ordinate(true, x, f64::INFINITY) > carry_over_ordinate(false, x, f64::INFINITY));
         }
         assert!(carry_over_ordinate(true, 0.2, f64::INFINITY) < 1.06 * carry_over_ordinate(false, 0.2, f64::INFINITY));
+    }
+
+    #[test]
+    fn the_chart_ordinate_falls_beyond_the_last_x_instead_of_holding() {
+        // C7: Chart 4(b), unswept edge: X Y is flat (2.57, 2.52, 2.51) so Y(X) = Y(3.9) 3.9/X beyond the chart
+        let y39 = carry_over_ordinate(false, 3.9, f64::INFINITY);
+        assert!((y39 - 0.643).abs() < 1e-12);
+        for x in [4.0, 6.0, 8.0] {
+            assert!((carry_over_ordinate(false, x, f64::INFINITY) - y39 * 3.9 / x).abs() < 1e-12, "X {x}");
+        }
+        // 4(a) continues with its own last slope and keeps falling, continuously
+        let (a39, a6, a8) = (carry_over_ordinate(true, 3.9, 2.0), carry_over_ordinate(true, 6.0, 2.0), carry_over_ordinate(true, 8.0, 2.0));
+        assert!(a39 > a6 && a6 > a8 && a8 > 0.0);
+        assert!((carry_over_ordinate(true, 3.9 + 1e-9, 2.0) - a39).abs() < 1e-6);
     }
 
     #[test]

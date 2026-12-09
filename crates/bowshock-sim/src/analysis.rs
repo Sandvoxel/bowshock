@@ -67,8 +67,18 @@ pub struct AlphaPoint {
     pub cn_alpha: f64,
     /// Normal force coefficient `CN = cn_alpha * alpha`.
     pub cn: f64,
-    /// Drag including the induced term.
+    /// Drag coefficient `CD = CA cos(alpha) + CN sin(alpha)` (along the wind), each category scaled by the same factor `CD/CA` from the
+    /// zero-alpha build-up times [`crate::aero::axial_drag_multiplier`] (`CA`, the axial force the flight resolves in body axes). It was `CA` itself,
+    /// labelled drag in the sweep: at 10 degrees with `CN_alpha` 10 and `CD0` 0.5, 0.60 shown against 0.89.
     pub drag: DragBreakdown,
+}
+
+/// The drag along the wind: `CA cos(alpha) + CN sin(alpha)` for the axial-force build-up `axial` and normal force `cn`, with the categories scaled in proportion.
+fn wind_axis_drag(axial: DragBreakdown, cn: f64, alpha: f64) -> DragBreakdown {
+    if axial.total.abs() < 1e-12 {
+        return axial;
+    }
+    axial.scaled((axial.total * alpha.cos() + cn * alpha.sin()) / axial.total)
 }
 
 /// Aerodynamics against angle of attack at fixed `mach`: `n` points over `alpha_range` (rad),
@@ -81,13 +91,14 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
         .map(|i| {
             let alpha = lerp_range(alpha_range, i, n);
             let st = aero.stability(mach, re, alpha);
+            let cn = st.cn_alpha * alpha;
             AlphaPoint {
                 alpha,
                 margin_cal: (st.cp - cg) / aero.reference_diameter(),
                 cp: st.cp,
                 cn_alpha: st.cn_alpha,
-                cn: st.cn_alpha * alpha,
-                drag: aero.drag_at_alpha(mach, re, None, alpha),
+                cn,
+                drag: wind_axis_drag(aero.drag_at_alpha(mach, re, None, alpha), cn, alpha),
             }
         })
         .collect()
@@ -303,6 +314,25 @@ fn statistics(runs: &[MonteCarloRun]) -> MonteCarloStats {
 mod tests {
     use super::*;
     use crate::vehicle::*;
+
+    #[test]
+    fn the_alpha_sweep_reports_the_drag_along_the_wind() {
+        // C6: CD = CA cos(alpha) + CN sin(alpha); the sweep reported CA
+        let v = simple();
+        let (mach, alpha) = (0.5, 10f64.to_radians());
+        let pts = vs_alpha(&v, 0.2, mach, (0.0, alpha), 2);
+        let aero = Aero::new(&v);
+        let air = Atmosphere::standard().at_agl(0.0);
+        let re = mach * air.speed_of_sound / air.kinematic_viscosity();
+        let ca = aero.drag_at_alpha(mach, re, None, alpha);
+        let st = aero.stability(mach, re, alpha);
+        let cd = ca.total * alpha.cos() + st.cn_alpha * alpha * alpha.sin();
+        assert!((pts[1].drag.total - cd).abs() < 1e-12 && cd > ca.total * alpha.cos());
+        let sum = pts[1].drag.friction + pts[1].drag.pressure + pts[1].drag.base + pts[1].drag.fins + pts[1].drag.protuberances;
+        assert!((sum - cd).abs() < 1e-12, "categories add up to the total");
+        // at zero angle nothing changes
+        assert!((pts[0].drag.total - aero.drag(mach, re, None).total).abs() < 1e-12);
+    }
 
     fn simple() -> Vehicle {
         let r = 0.03;

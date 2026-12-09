@@ -295,25 +295,79 @@ fn lattice(plan: &Planform, beta: f64) -> (usize, usize) {
     (fine / 2, fine)
 }
 
-/// The two Mach-box solutions of `plan` at `mach` that [`extrapolate_load`] combines: `(coarse, fine)`, each `(L, M, h)`.
+/// Scaled semispans `beta span/c_r` between which the lattice solution of [`solve`] gives way to the slender-wing closed form (a smootherstep). The lattice
+/// needs rows across the span: at about `0.05` it has two or three, its two box sizes can coincide (the Richardson extrapolation is then `0/0`: NaN, the
+/// cost growing like `1/h^4`) and between `0.05` and `0.1` its result moves by tens of percent with the rounding of the row count; from `0.1` it follows
+/// the slender-wing value within about 5 % (`zz` tests). Below `0.1` the slender-wing theory (Jones; Ward, *Linearized Theory of Steady High-Speed
+/// Flow*) is the limit the linear theory tends to as `beta span/c_r` goes to 0, and is used alone.
+const SLENDER_BLEND: (f64, f64) = (0.1, 0.2);
+
+/// The slender-wing limit of the lifting-surface solution: `CL_alpha = 2 pi s^2/S` on the area of the pair (`pi A/2`), with the lift of each cross section
+/// generated where the span grows, so the centre of pressure is `2 integral t x_LE(t) dt` (the leading edge at spanwise fraction `t`, in units of `c_r`).
+fn slender(plan: &Planform) -> WingLoad {
+    const N: usize = 256;
+    let s = plan.span / plan.cr;
+    let x_cp = (0..N)
+        .map(|k| {
+            let t = (k as f64 + 0.5) / N as f64;
+            2.0 * t * plan.edges(t * plan.span).0 / N as f64
+        })
+        .sum();
+    WingLoad { cl_alpha: 2.0 * std::f64::consts::PI * s * s / plan.pair_area(), x_cp }
+}
+
+/// Smallest scaled semispan the roll integrals are solved at ([`solve_roll`]); a planform below it is solved with its span stretched to it and the result
+/// scaled back by the slender-wing law: the loading depends on the span only through `b(x)`, so stretching `y` by `k` multiplies the lift by `k^2` and the
+/// first and second moments about the root line by `k^3`, `k^4`.
+const SLENDER_ROLL_SP: f64 = 0.153;
+
+/// Richardson extrapolation of `f(h)` from two box sizes, first order in `h` (`f(h) = f0 + c h`); the finer value when the sizes coincide.
+fn extrapolate(h1: f64, f1: f64, h2: f64, f2: f64) -> f64 {
+    if (h1 - h2).abs() <= 1e-12 * h1.abs().max(h2.abs()) {
+        f2
+    } else {
+        (h1 * f2 - h2 * f1) / (h1 - h2)
+    }
+}
+
+/// Weight of the lattice against the slender-wing form at `mach` (a smootherstep over [`SLENDER_BLEND`] of `beta span/c_r`).
+fn lattice_weight(plan: &Planform, mach: f64) -> f64 {
+    let beta = (mach * mach - 1.0).sqrt();
+    let w = ((beta * plan.span / plan.cr - SLENDER_BLEND.0) / (SLENDER_BLEND.1 - SLENDER_BLEND.0)).clamp(0.0, 1.0);
+    w * w * w * (10.0 + w * (6.0 * w - 15.0))
+}
+
+/// The two Mach-box solutions of `plan` at `mach` that [`extrapolate_load`] combines: `(coarse, fine)`, each `(L, M, h)`. None is run where the slender-wing
+/// form alone is used ([`SLENDER_BLEND`]: the lattice there has one row across the span, the cost of its solve grows like `1/h^4`).
 fn load_solutions(plan: &Planform, mach: f64, fine: bool) -> (f64, f64, f64) {
+    if lattice_weight(plan, mach) <= 0.0 {
+        return (0.0, 0.0, 1.0);
+    }
     let beta = (mach * mach - 1.0).sqrt();
     let (coarse_n, fine_n) = lattice(plan, beta);
     mach_box(plan, beta, if fine { fine_n } else { coarse_n })
 }
 
-/// `CL_alpha` and the centre of pressure from the coarse and the fine solution (first order in the box size: `f(h) = f0 + c h`).
-fn extrapolate_load(plan: &Planform, coarse: (f64, f64, f64), fine: (f64, f64, f64)) -> WingLoad {
+/// `CL_alpha` and the centre of pressure at `mach` from the coarse and the fine solution (first order in the box size: `f(h) = f0 + c h`), joined to the
+/// slender-wing limit ([`slender`]) below a scaled semispan of 0.2 (see [`SLENDER_BLEND`]).
+fn extrapolate_load(plan: &Planform, mach: f64, coarse: (f64, f64, f64), fine: (f64, f64, f64)) -> WingLoad {
+    let w = lattice_weight(plan, mach);
+    if w <= 0.0 {
+        return slender(plan);
+    }
     let ((l1, m1, h1), (l2, m2, h2)) = (coarse, fine);
-    let extrapolate = |f1: f64, f2: f64| (h1 * f2 - h2 * f1) / (h1 - h2);
-    let (l, m) = (extrapolate(l1, l2), extrapolate(m1, m2));
-    WingLoad { cl_alpha: l / plan.pair_area(), x_cp: m / l }
+    let (l, m) = (extrapolate(h1, l1, h2, l2), extrapolate(h1, m1, h2, m2));
+    let lattice = WingLoad { cl_alpha: l / plan.pair_area(), x_cp: m / l };
+    if w >= 1.0 {
+        return lattice;
+    }
+    let sl = slender(plan);
+    WingLoad { cl_alpha: sl.cl_alpha + w * (lattice.cl_alpha - sl.cl_alpha), x_cp: sl.x_cp + w * (lattice.x_cp - sl.x_cp) }
 }
-
 /// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
 #[cfg(test)]
 pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
-    extrapolate_load(plan, load_solutions(plan, mach, false), load_solutions(plan, mach, true))
+    extrapolate_load(plan, mach, load_solutions(plan, mach, false), load_solutions(plan, mach, true))
 }
 
 /// The roll integrals of one panel standing alone (free root edge) at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`:
@@ -325,12 +379,13 @@ pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
 #[cfg(test)]
 fn solve_roll(plan: &Planform, mach: f64) -> [f64; 3] {
     let run = |fine: bool| roll_runs(std::array::from_fn(|k| roll_variant(plan, mach, fine, k)));
-    combine_roll(run(false), run(true))
+    combine_roll(plan, mach, run(false), run(true))
 }
 
 /// The four Mach-box solutions of the roll integrals on one lattice, by `k`: the symmetric and the antisymmetric loading under a uniform upwash, then under
 /// an upwash growing like `y`. Returns `([L0, L1], h)`.
 fn roll_variant(plan: &Planform, mach: f64, fine: bool, k: usize) -> ([f64; 2], f64) {
+    let plan = &roll_plan(plan, mach).0;
     let beta = (mach * mach - 1.0).sqrt();
     let (coarse_n, fine_n) = lattice(plan, beta);
     let (sigma, arm) = [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)][k];
@@ -347,10 +402,24 @@ fn roll_runs(v: [([f64; 2], f64); 4]) -> ([f64; 3], f64) {
     ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
 }
 
-/// The coarse and the fine lattice's integrals, extrapolated to a vanishing box size.
-fn combine_roll(coarse: ([f64; 3], f64), fine: ([f64; 3], f64)) -> [f64; 3] {
+/// The planform the roll integrals are solved on at `mach` and the factor `k >= 1` it was stretched by: a panel of a scaled semispan under [`SLENDER_ROLL_SP`]
+/// has its span stretched to it (the lattice of a slender one has one row across the span and is NaN and slow), and the result is scaled back by the
+/// slender-wing law ([`combine_roll`]).
+fn roll_plan(plan: &Planform, mach: f64) -> (Planform, f64) {
+    let sp = (mach * mach - 1.0).sqrt() * plan.span / plan.cr;
+    if sp < SLENDER_ROLL_SP {
+        let k = SLENDER_ROLL_SP / sp.max(1e-12);
+        (Planform { span: plan.span * k, ..*plan }, k)
+    } else {
+        (*plan, 1.0)
+    }
+}
+
+/// The coarse and the fine lattice's integrals, extrapolated to a vanishing box size, scaled back from a stretched planform (`L0 k^-2`, `L1 k^-3`, `L2 k^-4`).
+fn combine_roll(plan: &Planform, mach: f64, coarse: ([f64; 3], f64), fine: ([f64; 3], f64)) -> [f64; 3] {
     let ((a, h1), (b, h2)) = (coarse, fine);
-    [0, 1, 2].map(|k| (h1 * b[k] - h2 * a[k]) / (h1 - h2))
+    let k = roll_plan(plan, mach).1;
+    [0, 1, 2].map(|i| extrapolate(h1, a[i], h2, b[i]) / k.powi(2 + i as i32))
 }
 
 /// A monotone piecewise-cubic (Fritsch-Carlson) interpolant of values at the [`NODE_MACH`] nodes, with the slope at each node worked out once.
@@ -449,7 +518,7 @@ impl WingTable {
         // one job per node and lattice, the finest nodes (the dearest) first
         let n = NODE_MACH.len();
         let runs = par_map(2 * n, |i| load_solutions(plan, NODE_MACH[n - 1 - i / 2], i % 2 == 1));
-        let sol: Vec<WingLoad> = (0..n).map(|k| extrapolate_load(plan, runs[2 * (n - 1 - k)], runs[2 * (n - 1 - k) + 1])).collect();
+        let sol: Vec<WingLoad> = (0..n).map(|k| extrapolate_load(plan, NODE_MACH[k], runs[2 * (n - 1 - k)], runs[2 * (n - 1 - k) + 1])).collect();
         let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
         Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: OnceLock::new() }
     }
@@ -465,7 +534,7 @@ impl WingTable {
                 .map(|k| {
                     let at = 8 * (n - 1 - k);
                     let run = |fine: usize| roll_runs(std::array::from_fn(|v| runs[at + 4 * fine + v]));
-                    combine_roll(run(0), run(1))
+                    combine_roll(&self.plan, NODE_MACH[k], run(0), run(1))
                 })
                 .collect();
             [0, 1, 2].map(|k| Curve::new(solved.iter().map(|n| n[k]).collect()))
@@ -631,6 +700,54 @@ mod tests {
             assert!((l.cl_alpha / slender - 1.0).abs() < 0.04, "{} vs {slender}", l.cl_alpha);
             assert!(l.x_cp < 0.05, "centre of pressure {}", l.x_cp);
         }
+    }
+
+    #[test]
+    fn a_slender_fin_of_any_span_has_a_finite_lift_that_follows_the_slender_law() {
+        // C1: below `beta span/c_r` of about 0.026 the lattice had one row, the Richardson extrapolation was 0/0 and the table build took seconds.
+        // Rectangular, swept and elliptical panels from 0.8 % to 20 % of the root chord at every node; slender-wing theory: CL_alpha = pi A/2 = 2 pi s^2/S
+        let start = std::time::Instant::now();
+        for ratio in [0.008, 0.026, 0.05, 0.2] {
+            for plan in [
+                Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: ratio, elliptical: false },
+                Planform { cr: 1.0, ct: 0.4, sweep: 0.5, span: ratio, elliptical: false },
+                Planform { cr: 1.0, ct: 0.0, sweep: 0.0, span: ratio, elliptical: true },
+            ] {
+                for m in NODE_MACH {
+                    let l = solve(&plan, m);
+                    let slender = 2.0 * PI * plan.span * plan.span / plan.pair_area();
+                    assert!(l.cl_alpha.is_finite() && l.cl_alpha > 0.0 && l.x_cp.is_finite(), "{ratio} {m} {l:?} {plan:?}");
+                    assert!(l.x_cp > -0.05 && l.x_cp < 1.5, "{ratio} {m} {l:?} {plan:?}");
+                    if ratio * (m * m - 1.0f64).sqrt() < 0.1 {
+                        assert!((l.cl_alpha / slender - 1.0).abs() < 1e-9, "{ratio} {m}");
+                    }
+                    if ratio <= 0.05 {
+                        let r = solve_roll(&plan, m);
+                        assert!(r.iter().all(|v| v.is_finite() && *v > 0.0), "{ratio} {m} {r:?}");
+                    }
+                }
+            }
+        }
+        assert!(start.elapsed().as_secs_f64() < 30.0, "{:?}", start.elapsed());
+        // the centre of pressure of the slender limit: leading edge for a rectangle, 2/3 of the sweep, 1/6 of the chord for the ellipse
+        let (rect, swept, ell) = (
+            solve(&Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: 0.01, elliptical: false }, 2.0),
+            solve(&Planform { cr: 1.0, ct: 0.4, sweep: 0.5, span: 0.01, elliptical: false }, 2.0),
+            solve(&Planform { cr: 1.0, ct: 0.0, sweep: 0.0, span: 0.01, elliptical: true }, 2.0),
+        );
+        assert!(rect.x_cp.abs() < 1e-3 && (swept.x_cp - 1.0 / 3.0).abs() < 1e-3 && (ell.x_cp - 1.0 / 6.0).abs() < 1e-3, "{rect:?} {swept:?} {ell:?}");
+        // and joins the lattice without a jump across the blend
+        let at = |sp: f64| solve(&Planform { cr: 1.0, ct: 0.4, sweep: 0.5, span: sp, elliptical: false }, mach_of(1.0));
+        for sp in [0.1, 0.15, 0.2] {
+            let (a, b) = (at(sp * 0.999), at(sp * 1.001));
+            assert!((a.cl_alpha / b.cl_alpha - 1.0).abs() < 0.02 && (a.x_cp - b.x_cp).abs() < 0.02, "{sp}: {a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn coinciding_box_sizes_do_not_extrapolate() {
+        assert_eq!(extrapolate(0.02, 1.5, 0.02, 1.7), 1.7);
+        assert!((extrapolate(0.04, 1.2, 0.02, 1.1) - 1.0).abs() < 1e-12);
     }
 
     #[test]

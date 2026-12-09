@@ -1,6 +1,6 @@
 use super::base::body_base_drag;
 use super::crossflow::{body_lift_cd, RotationCd};
-use super::drag::{boat_tail_cd, body_calc, button_drag, fin_calc};
+use super::drag::{boat_tail_cd, body_calc, button_drag, fin_calc, merge_afterbodies, terminal_base_ahead};
 use super::jet::power_on_base_drag;
 use super::tables::{blunt_nose_cd, cap_cd, fleeman_base_cd, roughness_correction, stagnation_cd, SkinMach};
 use super::{
@@ -13,6 +13,15 @@ use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{BodyKind, Protuberance, Vehicle};
 use std::f64::consts::PI;
 use std::sync::Arc;
+/// The segments of the core body: those after the last separator (a zero-size tube) of the body list, which has every pod copy ahead of the core's segments
+/// (`from_model::add_pods`). The helpers that walk the list as one stack ([`cylinder_share`], [`afterbody_length`], the nose of the calibration features)
+/// must see the core alone: with pods they stopped at a pod's nose or a separator, or counted a pod's tube as the core's.
+pub(super) fn core_segments(body: &[crate::vehicle::BodySegment]) -> &[crate::vehicle::BodySegment] {
+    let separator = |s: &crate::vehicle::BodySegment| s.length == 0.0 && s.fore_radius == 0.0 && s.aft_radius == 0.0 && matches!(s.kind, BodyKind::Tube);
+    let start = body.iter().rposition(separator).map_or(0, |i| i + 1);
+    &body[start..]
+}
+
 /// Share of the span `root` (root chord, stations in m) that lies over body segments of constant radius.
 pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f64)) -> f64 {
     let length = (root.1 - root.0).max(1e-12);
@@ -46,11 +55,14 @@ fn boattail_slope(cna: f64, mach: f64) -> f64 {
 /// theoretically not expected to produce any lift ... There is consistent evidence, however, to the effect that such bodies have linear lift derivatives larger
 /// than indicated by [slender-body theory]. An explanation may be found in the growth of the boundary layer (displacement) ... The effect seems to be in the
 /// order of `(0.0001 to 0.0002) l/d` [per degree, on the square of the body diameter]" (S. F. Hoerner and H. V. Borst, *Fluid-Dynamic Lift*, 1975, ch. XIX
-/// eq. 8); the middle of the range, 0.00015, is taken. The growth of the displacement thickness is uniform along the body, so the lift is spread over the
+/// eq. 8); the middle of the range, 0.00015, is taken. Hoerner's `C_Lb` of that chapter is on `b^2`, the square of the span (`b = d` for a body of revolution: eq. 3, `dC_Lb/dalpha = (pi/2)(pi/180)` per degree, is the cone's `sin(2 alpha)` on its base area `pi d^2/4` times `pi/4`), so the lift is `0.00015 (l/d) d^2/A_ref` per degree: the code had `pi d^2/4` for `d^2` (a quarter of the way to Hoerner's middle, 21 % low). The growth of the displacement thickness is uniform along the body, so the lift is spread over the
 /// constant-radius segments in proportion to their planform and acts at their middles. Hoerner's evidence is low-speed; it is applied at every Mach number
 /// (**own extension**: the displacement thickness of a turbulent boundary layer grows with Mach number, and the closed-form carry-over of the nose theory is
 /// inviscid, so nothing is counted twice). Returns the share and the station of each body segment and the total
 /// slope per radian on the reference area.
+/// Moore's afterbody increment ([`afterbody_increment`], [`CarryOver::lift`]) is an empirical excess of the same kind, so on a cylinder behind a nose the two add. Taking the larger
+/// of the two there, or fading this one out over Mach 0.4-0.8, was scored and not kept: training `CNa` rms z 3.91 to 4.06 and 4.08 (+3.8 and +4.3 %, over the 3 % allowed), with
+/// `Xcp` better by 4-5 % and the holdout `CNa` within 1.2 %.
 fn displacement_lift(v: &Vehicle, max_r: f64) -> (Vec<(f64, f64)>, f64) {
     const PER_DEGREE_PER_FINENESS: f64 = 0.00015;
     let flat = |s: &crate::vehicle::BodySegment| s.fore_radius > 0.0 && (s.fore_radius - s.aft_radius).abs() <= 1e-6 * s.fore_radius;
@@ -61,7 +73,7 @@ fn displacement_lift(v: &Vehicle, max_r: f64) -> (Vec<(f64, f64)>, f64) {
     let (first, last) = v.body.iter().fold((f64::INFINITY, 0.0f64), |(a, b), s| (a.min(s.station), b.max(s.station + s.length)));
     let fineness = (last - first) / (2.0 * max_r);
     let a_ref = v.reference_area().max(1e-12);
-    let slope = PER_DEGREE_PER_FINENESS * fineness * (180.0 / PI) * (PI * max_r * max_r) / a_ref;
+    let slope = PER_DEGREE_PER_FINENESS * fineness * (180.0 / PI) * (2.0 * max_r).powi(2) / a_ref;
     (v.body.iter().map(|s| if flat(s) { (s.length * s.aft_radius / plan, s.station + 0.5 * s.length) } else { (0.0, 0.0) }).collect(), slope)
 }
 
@@ -88,6 +100,12 @@ impl Aero {
             let prev_aft = if i == 0 { 0.0 } else { v.body[i - 1].aft_radius };
             let next_fore = v.body.get(i + 1).map(|n| n.fore_radius);
             bodies.push(body_calc(s, prev_aft, next_fore, a_ref));
+        }
+        merge_afterbodies(&v.body, &mut bodies);
+        for (i, b) in bodies.iter_mut().enumerate() {
+            if let Some(area) = terminal_base_ahead(&v.body, i) {
+                b.base_ahead = area;
+            }
         }
         // The nose induces lift on the cylinder behind it: attach it to the tube segments that follow a nose and have its radius.
         for (i, s) in v.body.iter().enumerate() {
@@ -153,8 +171,8 @@ impl Aero {
             f.ahead = a;
         }
         for f in fins.iter_mut().filter(|f| f.on_core) {
-            f.cylinder = cylinder_share(&v.body, f.root);
-            f.afterbody = afterbody_length(&v.body, f.root.1);
+            f.cylinder = cylinder_share(core_segments(&v.body), f.root);
+            f.afterbody = afterbody_length(core_segments(&v.body), f.root.1);
         }
         let prots = v
             .protuberances
@@ -170,14 +188,15 @@ impl Aero {
                 Protuberance::RailButton { station, height, diameter } => ProtCalc::Button { station, height, diameter },
             })
             .collect();
-        // the exhaust covers the nozzle exit, not the motor case; the motor with the largest exit sets the exit area and its position
-        let (motor_d, exit_offset) = v
+        // the exhaust covers the nozzle exit, not the motor case; the jet that leaves at the base is the one of the motor whose aft end is furthest aft (the booster's
+        // of a stack: the sustainer's nozzle is inside the body and its size must not set the exit), the larger exit on a tie
+        let (_, motor_d, exit_offset) = v
             .stages
             .iter()
             .filter_map(|s| s.motor.as_ref())
             .filter(|m| m.mount_aft_station - m.curve.length < length)
-            .map(|m| (m.curve.nozzle_exit_diameter(), m.mount_aft_station - length))
-            .fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a });
+            .map(|m| (m.mount_aft_station, m.curve.nozzle_exit_diameter(), m.mount_aft_station - length))
+            .fold((f64::NEG_INFINITY, 0.0, 0.0), |a, b| if b.0 > a.0 + 1e-9 || (b.0 > a.0 - 1e-9 && b.1 > a.1) { b } else { a });
         let tube_fins: Vec<TubeFinCalc> = v.tube_fins.iter().map(TubeFinCalc::new).collect();
         // roughness-limited friction `0.032 (eps/L)^0.2` of each body segment (L the rocket length), fin set (L its mean aerodynamic
         // chord: Hoerner treats a fin as a flat plate of its chord) and tube fin set (rocket length), in that order
@@ -270,7 +289,7 @@ impl Aero {
     /// at `alpha != 0` (and only at crossflow Mach numbers up to 0.5, see [`crossflow`]).
     pub fn stability(&self, mach: f64, re_per_m: f64, alpha: f64) -> Stability {
         let mut comps: Vec<(String, f64, f64)> = Vec::new();
-        self.each_component(mach, re_per_m, alpha, |_, name, cna, cp| comps.push((name(), cna, cp)));
+        self.each_component(mach, re_per_m, alpha, |_, name, cna, cp, _| comps.push((name(), cna, cp)));
         let cn_alpha: f64 = comps.iter().map(|c| c.1).sum();
         let cp = if cn_alpha.abs() > 1e-9 { comps.iter().map(|c| c.1 * c.2).sum::<f64>() / cn_alpha } else { 0.5 * self.length };
         Stability { cn_alpha, cp, components: comps }
@@ -278,7 +297,7 @@ impl Aero {
 
     /// Calls `f(component, name, CN_alpha per rad, CP station)` for every component with lift at `mach`, `re_per_m` and `alpha`; the name
     /// is only built when `f` asks for it, so the flight code can sum the components without allocating.
-    fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64)) {
+    fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64, f64)) {
         let sin_a = alpha.abs().sin();
         let sinc = if alpha.abs() > 1e-9 { sin_a / alpha.abs() } else { 1.0 };
         let lift = self.factors.as_deref().map(|f| f.lift(mach));
@@ -287,48 +306,59 @@ impl Aero {
         for (i, b) in self.bodies.iter().enumerate() {
             let mut cna = boattail_slope(b.cna, mach) * sinc;
             let mut moment = cna * b.cp;
+            // `sum CN_i x_i^2` over the terms of the body, each at its own station: `moment^2/cna` is unbounded where a boat-tail's negative slender term
+            // and its positive crossflow term cancel (`cna` through zero with the moment not)
+            let mut second = cna * b.cp * b.cp;
             if alpha.abs() > 1e-9 {
                 // viscous crossflow lift: CN = eta Cd_n A_plan / A_ref sin^2(alpha), at the planform centroid.
                 let extra = crossflow_cd * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();
                 cna += extra;
                 moment += extra * b.plan_cp;
+                second += extra * b.plan_cp * b.plan_cp;
             }
             let (share, at) = self.displacement[i];
             if share > 0.0 {
                 let extra = share * self.displacement_slope * sinc;
                 cna += extra;
                 moment += extra * at;
+                second += extra * at * at;
             }
             if let Some(c) = &b.carry {
                 let (extra, arm) = c.lift(mach);
                 if extra != 0.0 {
                     cna += extra * sinc;
                     moment += extra * sinc * arm;
+                    second += extra * sinc * arm * arm;
                 }
             }
             if cna.abs() > 1e-12 {
                 let mut cp = moment / cna;
                 if let Some(k) = &lift {
+                    // every term moves by `d` and scales by `k`
+                    let d = k.body_cp * self.d_ref;
+                    second = k.body_cna * (second + 2.0 * d * moment + d * d * cna);
                     cna *= k.body_cna;
-                    cp += k.body_cp * self.d_ref;
+                    cp += d;
                 }
-                f(Comp::Body(i), &|| b.name.clone(), cna, cp);
+                f(Comp::Body(i), &|| b.name.clone(), cna, cp, second);
             }
         }
         for (i, fin) in self.fins.iter().enumerate() {
             let (k, shift) = lift.map_or((1.0, 0.0), |k| (k.fin_cna, k.fin_cp * fin.mac));
             let carry = fin.carry_at(mach);
-            f(
-                Comp::Fin(i),
-                &|| fin.name.clone(),
-                fin.cna_at(mach, alpha, self.a_ref, carry) * self.wake_factor(i, mach, alpha) * k,
-                fin.set_cp_at(mach, carry) + shift,
-            );
+            let (cna, cp) = (fin.cna_at(mach, alpha, self.a_ref, carry) * self.wake_factor(i, mach, alpha) * k, fin.set_cp_at(mach, carry) + shift);
+            f(Comp::Fin(i), &|| fin.name.clone(), cna, cp, cna * cp * cp);
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
             if cna.abs() > 1e-12 {
-                f(Comp::TubeFin(i), &|| if self.tube_fins.len() > 1 { format!("Tube fins {}", i + 1) } else { "Tube fins".to_string() }, cna, t.cp(mach));
+                f(
+                    Comp::TubeFin(i),
+                    &|| if self.tube_fins.len() > 1 { format!("Tube fins {}", i + 1) } else { "Tube fins".to_string() },
+                    cna,
+                    t.cp(mach),
+                    cna * t.cp(mach) * t.cp(mach),
+                );
             }
         }
     }
@@ -373,7 +403,7 @@ impl Aero {
             let overridden = label.cd_override.is_some();
             out.push(ComponentAero { name: label.name, part: label.part, cn_alpha: 0.0, cp: f64::NAN, drag: d.scaled(k), overridden });
         });
-        self.each_component(mach, re_per_m, alpha, |c, _, cna, cp| {
+        self.each_component(mach, re_per_m, alpha, |c, _, cna, cp, _| {
             let i = self.flat_index(c);
             out[i].cn_alpha = cna;
             out[i].cp = cp;
@@ -386,10 +416,10 @@ impl Aero {
     /// rigid-body flight model evaluates every step.
     pub fn normal_force(&self, mach: f64, re_per_m: f64, alpha: f64) -> NormalForce {
         let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
-        self.each_component(mach, re_per_m, alpha, |_, _, cna, cp| {
+        self.each_component(mach, re_per_m, alpha, |_, _, cna, cp, second| {
             s0 += cna;
             s1 += cna * cp;
-            s2 += cna * cp * cp;
+            s2 += second;
         });
         NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2 }
     }
@@ -514,18 +544,25 @@ impl Aero {
     ///
     /// From Mach 1.2 the jet's own base pressure: Moore & Hymer's modified Brazzel correlation on the annulus around the nozzle exit ([`super::jet`]), which is negative (base thrust)
     /// at the thrust levels of boosters; below Mach 0.9 half the power-off drag of the whole base (Moore & Hymer's no-engine-data option, eq. 15, a published rule for moderate
-    /// thrust; replaces Fleeman's removal of the exit area); a smoothstep between (own estimate).
-    fn power_on_base(&self, mach: f64, e: Exhaust, off: f64, base_area: f64) -> f64 {
+    /// thrust; replaces Fleeman's removal of the exit area); a smoothstep between (own estimate). The whole jet effect fades in with the thrust, linearly from none at zero to
+    /// full from a quarter of the ambient pressure force on the nozzle exit area (**own choice**: low enough that a burn is at full effect except for its tail-off, high enough that a nozzle whose thrust is below it, not flowing as designed, is not counted as a jet): a tail-off to 1 % of the thrust
+    /// halved the base drag as much as the full thrust did, so the base drag doubled in one step at burnout. `ahead_area` is the section the base stands behind
+    /// ([`super::base::body_base_drag`]), for the boat-tail factor of the power-off suction the weak-jet limit relaxes to.
+    fn power_on_base(&self, mach: f64, e: Exhaust, off: f64, base_area: f64, ahead_area: f64) -> f64 {
         if self.motor_exit_area <= 0.0 || base_area <= 0.0 {
             return off;
         }
         let w = super::nose::smootherstep(0.9, 1.2, mach);
         let low = 0.5 * off;
-        if w <= 0.0 {
-            return low;
-        }
-        let jet = power_on_base_drag(mach, e, self.a_ref, base_area, self.motor_exit_area, self.exit_offset);
-        (1.0 - w) * low + w * jet
+        let on = if w <= 0.0 {
+            low
+        } else {
+            let boat_tail = (base_area / ahead_area.max(base_area)).sqrt();
+            let jet = power_on_base_drag(mach, e, self.a_ref, base_area, self.motor_exit_area, self.exit_offset, boat_tail);
+            (1.0 - w) * low + w * jet
+        };
+        let strength = if e.pressure > 0.0 { (e.thrust / (0.25 * e.pressure * self.motor_exit_area)).clamp(0.0, 1.0) } else { 1.0 };
+        off + strength * (on - off)
     }
 
     /// The Barrowman build-up: the sum of [`Aero::each_drag`] over the components; `calibrated` applies the calibration factors (a CFD table
@@ -600,8 +637,8 @@ impl Aero {
                 Pressure::None => 0.0,
                 Pressure::Stagnation { area } => stag * area / ar,
                 Pressure::Base { area, scale } => base * area * scale / ar,
-                Pressure::BoatTail { area_max, radius_ratio, slope_deg, annulus, scale } => {
-                    boat_tail_cd(m, *area_max, *radius_ratio, *slope_deg, base * annulus * scale / ar, ar)
+                Pressure::BoatTail { area_max, radius_ratio, slope_deg, annulus, scale, share } => {
+                    share * boat_tail_cd(m, *area_max, *radius_ratio, *slope_deg, base * annulus * scale / ar, ar)
                 }
                 Pressure::Table { table, area } => table.at(m) * area / ar,
                 Pressure::BluntTable { table, hemisphere, tip_ratio, area } => blunt_nose_cd(table.at(m), cap_cd(m, hemisphere), *tip_ratio) * area / ar,
@@ -610,7 +647,7 @@ impl Aero {
             friction_ahead += friction;
             let mut base_cd = body_base_drag(m, friction_ahead, b.back_face, b.bore_area, b.base_ahead, ar);
             if let (Some(e), true) = (exhaust, b.is_last) {
-                base_cd = self.power_on_base(m, e, base_cd, b.back_face);
+                base_cd = self.power_on_base(m, e, base_cd, b.back_face, b.base_ahead);
             }
             if b.wet_area < 1e-12 {
                 friction_ahead = 0.0;
@@ -700,8 +737,8 @@ mod body_lift_tests {
             labels: Default::default(),
         };
         let (parts, slope) = displacement_lift(&v, r);
-        // fineness 0.6/0.04 = 15: 0.00015 x 15 per degree on the area of the diameter (the reference area here), 57.3 degrees per radian
-        assert!((slope - 0.00015 * 15.0 * (180.0 / PI)).abs() < 1e-12, "{slope}");
+        // fineness 0.6/0.04 = 15: 0.00015 x 15 per degree on the square of the diameter (Hoerner's `b^2`; `4/pi` of the reference area here), 57.3 degrees per radian
+        assert!((slope - 0.00015 * 15.0 * (180.0 / PI) * 4.0 / PI).abs() < 1e-12, "{slope}");
         // spread over the two tubes by their length, none on the nose or the boattail, at their middles
         assert_eq!((parts[0].0, parts[3].0), (0.0, 0.0));
         assert!((parts[1].0 - 0.75).abs() < 1e-12 && (parts[2].0 - 0.25).abs() < 1e-12);

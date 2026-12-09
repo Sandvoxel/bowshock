@@ -395,7 +395,10 @@ pub const FEATURES: [&str; 8] = ["ln body fineness", "nose fineness", "fin AR be
 pub fn features(v: &Vehicle, mach: f64, re_per_m: f64) -> [f64; 8] {
     let length = v.length().max(1e-9);
     let max_r = v.body.iter().map(|s| s.fore_radius.max(s.aft_radius)).fold(0.0, f64::max).max(1e-9);
-    let nose = v.body.iter().find_map(|s| matches!(s.kind, BodyKind::Nose(_)).then(|| s.sharp_length() / (2.0 * s.aft_radius.max(1e-9)))).unwrap_or(0.0);
+    let nose = super::model::core_segments(&v.body)
+        .iter()
+        .find_map(|s| matches!(s.kind, BodyKind::Nose(_)).then(|| s.sharp_length() / (2.0 * s.aft_radius.max(1e-9))))
+        .unwrap_or(0.0);
     let aft = v.body.last().map_or(max_r, |s| s.aft_radius);
     let (mut ar_beta, mut span_d, mut sweep) = (0.0, 0.0, 0.0);
     if let Some(f) = v.fin_sets.iter().max_by(|a, b| (a.span * a.root_chord).total_cmp(&(b.span * b.root_chord))) {

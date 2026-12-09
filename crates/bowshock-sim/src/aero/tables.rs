@@ -87,6 +87,26 @@ const STONEY_VON_KARMAN: Pts = &[
     (3.20, 0.082),
     (3.60, 0.082),
 ];
+/// Mach number up to which an ellipsoid keeps its low-speed pressure drag ([`ellipsoid_subsonic_cd`]), the critical Mach number of a round head being
+/// 0.65-0.7: from there to the first datum of [`STONEY_ELLIPSOID`] (Mach 1.2) the drag rises in a straight line (**own bridge**, like the ramps of the other noses).
+const ELLIPSOID_SUBSONIC_TOP: f64 = 0.8;
+
+/// Subsonic forebody pressure drag of an elliptical head of fineness `f` (length over diameter) on its cylinder, on the cylinder's area, friction not included:
+/// S. F. Hoerner, *Fluid-Dynamic Drag* (1965), p. 3-12 and Fig. 20, "evaluated from pressure distribution": a hemisphere 0.01 (Niskanen 2009 p. 47 quotes it), a round head
+/// about one diameter long -0.05, a flat face 0.8 ("the phenomenon of zero or negative forebody drag is also found to some extent in real and viscous fluid flow"). From the hemisphere
+/// (`f = 1/2`) the straight line through 0.01 and -0.05 at `f = 1`, held at 0 where it reaches it (`f = 7/12`; the coefficient is not allowed below 0, as a tangent joint is
+/// charged nothing by Niskanen's eq. 3.86). Blunter than a hemisphere Fig. 20 measures no ellipsoid, and `C0 (0.01/C0)^(ln(f + 1)/ln 1.5)` interpolates, in the form of Niskanen's eq. B.9,
+/// between the flat face's `0.85 q_stag/q` (`C0`, Mach 0) and the hemisphere (**own interpolation**). Hoerner's figure gives no Reynolds number and is low-speed: the value is
+/// held to [`ELLIPSOID_SUBSONIC_TOP`].
+fn ellipsoid_subsonic_cd(f: f64) -> f64 {
+    if f >= 0.5 {
+        (0.01 - 0.12 * (f - 0.5)).max(0.0)
+    } else {
+        let flat = stagnation_cd(0.0);
+        flat * (0.01 / flat).powf((f.max(0.0) + 1.0).ln() / 1.5f64.ln())
+    }
+}
+
 /// Ellipsoid (half ellipse, rounded tip): Fig. 12(b), wind tunnel; no data below Mach 1.2.
 const STONEY_ELLIPSOID: Pts = &[(1.2, 0.115), (1.3, 0.140), (1.4, 0.148), (1.5, 0.150), (1.6, 0.153), (1.8, 0.158), (2.0, 0.160), (2.4, 0.162), (3.6, 0.162)];
 
@@ -171,15 +191,23 @@ const MIN_MACH_OVER_FINENESS: f64 = 0.4;
 ///
 /// `shape = None` is a conical transition; `sinphi` the sine of the cone half angle.
 pub(super) fn pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) -> Table {
+    memoised_table(shape, fineness, sinphi, false)
+}
+
+/// [`pressure_table`], or with `cap` the table of the cap of a blunted tip ([`hemisphere_table`]), which keeps the power law below Mach 1.2: Hoerner's low-speed
+/// forebody drag of an ellipsoid ([`ellipsoid_subsonic_cd`]) is that of a whole head on a cylinder, whose pressure recovers over the rear of the head, and not of the
+/// cap of a cone that ends at its tangent point (the blunted 22 degree cone of NASA TN D-1958 is flown below Mach 1.03 in the scorecard and its axial force is 4 error
+/// units worse with Hoerner's value in the cap).
+fn memoised_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64, cap: bool) -> Table {
     // The table is a pure function of its three inputs and costs a millisecond or so (a few hundred cone flows); a sweep or Monte
     // Carlo run that rebuilds the same nose gets it from the memo.
     static MEMO: OnceLock<Mutex<HashMap<(u8, u64, u64), Table>>> = OnceLock::new();
-    let key = (shape.map_or(u8::MAX, |s| s as u8), fineness.to_bits(), sinphi.to_bits());
+    let key = (if cap { u8::MAX - 1 } else { shape.map_or(u8::MAX, |s| s as u8) }, fineness.to_bits(), sinphi.to_bits());
     let memo = MEMO.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(t) = memo.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
         return t.clone();
     }
-    let table = build_pressure_table(shape, fineness, sinphi);
+    let table = build_pressure_table(shape, fineness, sinphi, cap);
     let mut m = memo.lock().unwrap_or_else(PoisonError::into_inner);
     if m.len() >= MEMO_LIMIT {
         m.clear();
@@ -191,7 +219,7 @@ pub(super) fn pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f6
 /// Noses kept in the memo of [`pressure_table`] (a table is about a kilobyte).
 const MEMO_LIMIT: usize = 512;
 
-fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) -> Table {
+fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64, cap: bool) -> Table {
     let extrapolate = |t: Table| {
         let log4 = (fineness + 1.0).ln() / 4f64.ln();
         Table(
@@ -236,6 +264,15 @@ fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) ->
         }
         None => extrapolate(static_table(rise)),
     };
+    if shape == Some(NoseShape::Elliptical) && !cap {
+        // An ellipsoid has no data below Mach 1.2 and the power law fitted to it ran from Mach 0 (`a M^b`, 0.24 at Mach 0.5 for a hemisphere, 0.02-0.1 for
+        // the commonest plastic noses): the subsonic value is Hoerner's measurement instead, a straight line to Stoney's curve at Mach 1.2.
+        let first = table.0[0];
+        let c0 = ellipsoid_subsonic_cd(fineness).max(0.8 * sinphi * sinphi);
+        let mut pts = vec![(0.0, c0), (ELLIPSOID_SUBSONIC_TOP, c0)];
+        pts.extend(table.0.into_iter().filter(|p| p.0 >= first.0));
+        return Table(pts);
+    }
     // Subsonic region: Cd = a M^b + Cd(0) when the first tabulated value is not ~0.
     let (min, min_v) = table.0[0];
     if min_v >= 0.001 {
@@ -281,7 +318,7 @@ pub(super) fn hemisphere_table() -> Table {
     // `body_calc`'s sin(phi) for an elliptical nose at 0.99 L, in units of R = L.
     let r = (1.0 - (1.0 - 0.99f64).powi(2)).sqrt();
     let sinphi = (1.0 - r) / (1.0 - r).hypot(0.01);
-    pressure_table(Some(NoseShape::Elliptical), 0.5, sinphi)
+    memoised_table(Some(NoseShape::Elliptical), 0.5, sinphi, true)
 }
 
 /// Drag coefficient of a hemispherical cap on its own frontal area at Mach `m`. At `M >= 1` the modified Newtonian value

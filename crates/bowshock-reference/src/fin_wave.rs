@@ -77,6 +77,11 @@ pub fn transonic_ramp_start(tau: f64) -> f64 {
     (0.92 - tau).clamp(0.80, 0.95)
 }
 
+/// **The end of the ramp is divided by the sweep on purpose** (a review asked for it at the free-stream Mach 1.05, with only the onset moved by Mason's eq. 7-4):
+/// a swept fin whose leading edge is subsonic (`M cos(sweep) < 1`) has a fraction of the two-dimensional wave drag, which is what the ramp in the normal Mach number
+/// gives (the leading edge turns supersonic, so the unswept value is reached, at `M cos(sweep) = 1.05`). With the end at the free-stream Mach 1.05 the scorecard's
+/// CD rms z went 7.09 to 8.87 (training) and 6.29 to 8.03 (holdout): the swept-fin configurations are over-predicted from Mach 1.05 to 1.5.
+///
 /// Fraction of the supersonic plateau of the wave drag that a fin section of thickness ratio `tau` and sweep `cos_sweep` (cosine of the sweep of its mid-chord line) carries at Mach `mach`:
 /// 0 below [`transonic_ramp_start`], 1 from 1.05 (a cubic smoothstep between, zero slope at both ends), in terms of the Mach number normal to the sweep line `M cos(sweep)`: the drag
 /// rise of a swept wing is delayed to `M_DD = kappa/cos(sweep) - (t/c)/cos^2(sweep)` (Mason eq. 7-4; the simple-sweep independence principle, Hoerner ch. III, which `bowshock-sim`'s fin

@@ -63,14 +63,16 @@ pub(super) fn mean_base_drag(mach: f64) -> f64 {
 }
 
 /// Base drag coefficient on the base area at `mach`, for a body whose viscous drag ahead of the base is `c_fb` on the base area
-/// (`C_fB = D_f / (q A_B)`): Hoerner / Barrowman below Mach 1, the mean body-alone curve from Mach 1.
-pub(super) fn base_drag_on_base_area(mach: f64, c_fb: f64) -> f64 {
-    let table = mean_base_drag(mach);
+/// (`C_fB = D_f / (q A_B)`): Hoerner / Barrowman below Mach 1, the mean body-alone curve from Mach 1. `boat_tail` is `d_B/d` (1 for a cylindrical base): Moore
+/// and Hymer's `(d_B/d)^3` factor of a boat-tailed base scales the table here (the Mach 1 value `C*_DB` that closes the bridge, and the cap) so that the
+/// subsonic curve meets the supersonic one at Mach 1 (the factor was applied above Mach 1 only: the drag fell 27-35 % in one step at Mach 1).
+pub(super) fn base_drag_on_base_area(mach: f64, c_fb: f64, boat_tail: f64) -> f64 {
+    let table = mean_base_drag(mach) * boat_tail;
     if mach >= 1.0 {
         return table;
     }
     let c_fb = c_fb.max(1e-6);
-    let c_star = mean_base_drag(1.0);
+    let c_star = mean_base_drag(1.0) * boat_tail;
     let k = 1.0 + (0.029 / c_star).powi(2) / c_fb;
     (0.029 / (c_fb * (k - mach * mach)).sqrt()).min(table)
 }
@@ -87,9 +89,9 @@ pub(super) fn body_base_drag(mach: f64, friction_cd: f64, base_area: f64, bore_a
         return 0.0;
     }
     let c_fb = friction_cd * a_ref / base_area;
-    let boat_tail = if mach >= 1.0 { (base_area / ahead_area.max(base_area)).sqrt() } else { 1.0 };
+    let boat_tail = (base_area / ahead_area.max(base_area)).sqrt();
     let pulled = base_area - (1.0 - HOLLOW_SUCTION) * bore_area.clamp(0.0, base_area);
-    base_drag_on_base_area(mach, c_fb) * boat_tail * pulled / a_ref
+    base_drag_on_base_area(mach, c_fb, boat_tail) * pulled / a_ref
 }
 
 #[cfg(test)]
@@ -109,16 +111,16 @@ mod tests {
         // Hoerner eq. 34 at Mach 0 with K = 1 + (0.029/0.21)^2 / C_fB (Barrowman 4-52, squared form).
         let c_fb: f64 = 0.4;
         let want = 0.029 / (c_fb + (0.029f64 / 0.21).powi(2)).sqrt();
-        assert!((base_drag_on_base_area(0.0, c_fb) - want).abs() < 1e-12);
+        assert!((base_drag_on_base_area(0.0, c_fb, 1.0) - want).abs() < 1e-12);
         // within 3 % of the plain 0.029/sqrt(C_fB) at Mach 0
-        assert!((base_drag_on_base_area(0.0, c_fb) / (0.029 / c_fb.sqrt()) - 1.0).abs() < 0.03);
+        assert!((base_drag_on_base_area(0.0, c_fb, 1.0) / (0.029 / c_fb.sqrt()) - 1.0).abs() < 0.03);
         // a thicker boundary layer arriving at the base (more friction drag on the base area) leaves less base drag
-        assert!(base_drag_on_base_area(0.5, 0.8) < base_drag_on_base_area(0.5, 0.2));
+        assert!(base_drag_on_base_area(0.5, 0.8, 1.0) < base_drag_on_base_area(0.5, 0.2, 1.0));
         // the bridge meets the Mach 1 value and rises steeply toward it
-        assert!((base_drag_on_base_area(1.0 - 1e-9, c_fb) - 0.210).abs() < 1e-6);
-        assert!(base_drag_on_base_area(0.99, c_fb) > 1.5 * base_drag_on_base_area(0.9, c_fb));
+        assert!((base_drag_on_base_area(1.0 - 1e-9, c_fb, 1.0) - 0.210).abs() < 1e-6);
+        assert!(base_drag_on_base_area(0.99, c_fb, 1.0) > 1.5 * base_drag_on_base_area(0.9, c_fb, 1.0));
         // a very short body is capped at the mean curve
-        assert!((base_drag_on_base_area(0.0, 1e-4) - 0.127).abs() < 1e-12);
+        assert!((base_drag_on_base_area(0.0, 1e-4, 1.0) - 0.127).abs() < 1e-12);
     }
 
     #[test]
@@ -132,6 +134,24 @@ mod tests {
         let sup = body_base_drag(2.0, cdf, ratio * ratio * a_ref, 0.0, a_ref, a_ref);
         assert!((sup - 0.145 * ratio.powi(3)).abs() < 1e-12);
         assert_eq!(body_base_drag(2.0, cdf, 0.0, 0.0, a_ref, a_ref), 0.0);
+    }
+
+    #[test]
+    fn a_boat_tailed_base_has_no_step_at_mach_1() {
+        // C3: d_B/d = 0.7, friction 0.2 on A_ref: the drag went 0.0862 (M 0.99), 0.1008 (0.999), 0.0720 (1.000)
+        let (a_ref, cdf) = (1.0, 0.2);
+        let (ratio, base) = (0.7f64, 0.49);
+        let cd = |m: f64| body_base_drag(m, cdf, base, 0.0, a_ref, a_ref);
+        assert!((cd(1.0 - 1e-6) - cd(1.0 + 1e-6)).abs() < 1e-4, "{} vs {}", cd(1.0 - 1e-6), cd(1.0 + 1e-6));
+        assert!((cd(1.0) - 0.21 * ratio.powi(3)).abs() < 1e-9);
+        // continuous over a fine Mach sweep: no step larger than the steepest slope of the table lets through
+        let mut prev = cd(0.5);
+        for k in 1..=300 {
+            let m = 0.5 + 0.005 * f64::from(k);
+            let c = cd(m);
+            assert!((c - prev).abs() < 0.02, "step at Mach {m}: {prev} -> {c}");
+            prev = c;
+        }
     }
 
     #[test]
