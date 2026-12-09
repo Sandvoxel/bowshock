@@ -25,6 +25,7 @@ pub mod aero;
 pub mod analysis;
 pub mod atmosphere;
 mod attitude;
+pub mod barrowman;
 pub mod bay_pressure;
 pub mod drag_table;
 pub mod flight;

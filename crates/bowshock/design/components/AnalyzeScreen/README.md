@@ -4,7 +4,7 @@ Analyze mode: the vehicle's aerodynamics across the speed range. This is where B
 
 **Left: what and how**
 - **Analyses** list: Aerodynamics (vs Mach), Stability (vs angle of attack), Drag breakdown, Fin flutter, Dispersion (Monte Carlo). The selected one has `bg-300` with an `accent` inside edge.
-- **Method**: Barrowman · Extended (RASAero-style) · **CFD table**, shown only for the analyses it applies to (not Dispersion or Fin flutter), with a provenance line ("42 Mach × 9 AoA points · solved on GPU (Luma) · coarse grid · 6 min ago"), **Re-solve** and **Refine** (re-solves on the medium grid, shown while the table is coarse). **Compare ▾** is one dropdown (*With Barrowman*, *With Extended*, *With the CFD table*); its trigger reads `Comparing with <X> ▾` while active. Imports of OpenRocket or RASAero results are in File > Import.
+- **Method**: Barrowman (the 1967 method, for comparison) · Extended · **CFD table**, shown only for the analyses it applies to (not Dispersion or Fin flutter), with a provenance line ("42 Mach × 9 AoA points · solved on GPU (Luma) · coarse grid · 6 min ago"), **Re-solve** and **Refine** (re-solves on the medium grid, shown while the table is coarse). **Compare ▾** is one dropdown (*With Barrowman*, *With Extended*, *With the CFD table*); its trigger reads `Comparing with <X> ▾` while active. Imports of OpenRocket or RASAero results are in File > Import.
 - **Conditions**: Mach range, angle of attack, altitude (sets Reynolds number), which CG the margin uses (liftoff / burnout), surface finish.
 
 **Centre: linked plots vs Mach** (shared x, so PlotZoom works across all three; the transonic region is the usual place to drag in on)
