@@ -230,7 +230,7 @@ fn launch(f: &Value) -> Result<Launch, String> {
 
 /// The altitude a barometric altimeter reads (above the pressure at the pad) when the rocket is `z` metres above the pad in the atmosphere of the site: the ISA
 /// height of the pressure ratio of the site's own hydrostatic column.
-fn indicated_above_pad(launch: &Launch, z: f64) -> f64 {
+pub fn indicated_above_pad(launch: &Launch, z: f64) -> f64 {
     let atm = Atmosphere::new(launch.site_altitude, launch.ground_temperature);
     let site = launch.site_altitude;
     let n = 2000;
@@ -317,6 +317,13 @@ fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>) -> Res
     } else {
         Ok(SimInput::new(vehicle(f, db, rasp)?, launch.clone(), Vec::new()))
     }
+}
+
+/// The flight input of a fixture as the scorecard flies it, its launch in `SimInput::launch` (`examples/flight_comparison.rs` flies fixtures with its own
+/// variations of both). `rasp` is the text of the local RASP file for a `pending/` fixture.
+pub fn input_for(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<SimInput, String> {
+    let launch = launch(f)?;
+    input_of(f, &launch, db, rasp)
 }
 
 fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Result<FlightRow, String> {

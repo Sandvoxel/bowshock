@@ -1054,3 +1054,47 @@ fn a_motor_mount_can_be_typed_out_of_the_back_and_up_out_of_the_front_of_its_tub
     fx.undo();
     assert!((fx.rocket().part_span(mount).unwrap().1 - was_aft).abs() < 1e-9);
 }
+
+/// The finish select offers `Custom…` (starting from the part's own roughness) and, once chosen, the part's `Custom (60 µm)`; the roughness
+/// field edits it, and every step is undoable.
+#[test]
+fn a_custom_finish_is_chosen_edited_and_undone() {
+    use bowshock_model::Finish;
+    let mut fx = Fx::new();
+    let fin = fx.fins();
+    fx.select(fin);
+    let finish_of = |fx: &Fx| fx.rocket().radial(fin).unwrap().finish;
+    let preset = finish_of(&fx);
+    assert!(!matches!(preset, Finish::Custom(_)));
+
+    let options = part::finish_options(Some(preset));
+    let labels: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
+    assert_eq!(options.len(), 6);
+    assert_eq!(labels[5], "Custom…");
+    assert_eq!(options[5].0.roughness(), preset.roughness(), "Custom… starts from the part's own roughness");
+
+    // Choose it, then type 60 µm.
+    fx.send(Message::Finish(options[5].0));
+    assert!(matches!(finish_of(&fx), Finish::Custom(_)));
+    fx.send(Message::Edit(Field::Roughness, 60e-6, false));
+    assert_eq!(finish_of(&fx), Finish::Custom(60_000));
+    assert_eq!(part::finish_options(Some(finish_of(&fx)))[5].1, "Custom (60 µm)");
+    assert_eq!(fx.rocket().requires(), bowshock_model::FormatVersion { major: 1, minor: 1 }, "a document that uses it needs a 1.1 reader");
+
+    // Scrubbing is one step; the undo labels say what changed.
+    for um in [61e-6, 63e-6, 66e-6] {
+        fx.send(Message::Edit(Field::Roughness, um, true));
+    }
+    fx.send(Message::Edit(Field::Roughness, 66e-6, false));
+    assert_eq!(finish_of(&fx), Finish::Custom(66_000));
+    assert_eq!(fx.app.ctx().doc.undo_label(), Some("Edit roughness"));
+    fx.undo();
+    assert_eq!(finish_of(&fx), Finish::Custom(60_000), "the scrub is one step");
+    fx.undo();
+    assert!(matches!(finish_of(&fx), Finish::Custom(_)));
+    fx.undo();
+    assert_eq!(finish_of(&fx), preset, "back to the preset");
+    assert_eq!(fx.rocket().requires(), bowshock_model::FORMAT_BASE, "and a 1.0 reader opens it again");
+    fx.redo();
+    assert!(matches!(finish_of(&fx), Finish::Custom(_)));
+}

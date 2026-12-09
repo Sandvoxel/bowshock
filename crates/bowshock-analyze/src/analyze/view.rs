@@ -43,6 +43,22 @@ const LONG_VALUE: usize = 16;
 
 static FINISHES: [FinishChoice; 6] = FinishChoice::ALL;
 
+/// A finish select entry: the choice it makes and the words it shows (equal when the choice is).
+#[derive(Clone, Debug)]
+struct FinishItem(FinishChoice, String);
+
+impl PartialEq for FinishItem {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl std::fmt::Display for FinishItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+
 #[cfg(feature = "cfd")]
 mod cfd;
 
@@ -347,7 +363,23 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let c = &state.cond;
     let units = &ctx.units;
     let burnout = row_of("CG for margin", bowshock_ui::widgets::segmented::segmented(&[(false, "Liftoff"), (true, "Burnout")], c.burnout, Message::Burnout));
-    let finish = row_of("Finish", field::select(&FINISHES[..], Some(c.finish), Message::Finish));
+    // The presets, then the custom roughness: as it is when one is chosen (`Custom (60 µm)`), else `Custom…`, which starts at 60 µm.
+    let mut finishes: Vec<FinishItem> = FINISHES.iter().map(|f| FinishItem(*f, f.to_string())).collect();
+    finishes.push(match c.finish.custom() {
+        Some(_) => FinishItem(c.finish, c.finish.to_string()),
+        None => FinishItem(FinishChoice::CUSTOM_START, "Custom…".to_string()),
+    });
+    let mut finish =
+        vec![row_of("Finish", field::select(finishes, Some(FinishItem(c.finish, c.finish.to_string())), |item: FinishItem| Message::Finish(item.0)))];
+    if let Some(nm) = c.finish.custom() {
+        finish.push(
+            unit_input("Roughness", f64::from(nm) * 1e-9, Quantity::Roughness, units)
+                .label_width(LABEL_W)
+                .on_commit(Message::FinishRoughness)
+                .on_scrub(Message::FinishRoughness)
+                .into(),
+        );
+    }
     let input = |label: &'static str, value: f64, quantity: Quantity, on: fn(f64) -> Message| -> Element<'a, Message> {
         unit_input(label, value, quantity, units).label_width(LABEL_W).on_commit(on).on_scrub(on).into()
     };
@@ -372,7 +404,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             #[cfg(feature = "cfd")]
             rows.extend(cfd::angles_row(state));
             rows.push(burnout);
-            rows.push(finish);
+            rows.extend(finish);
         }
         Analysis::Stability => {
             rows.push(row_of("Mach", mach_input(state, MachField::Fixed)));
@@ -380,7 +412,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.extend(cfd::angles_row(state));
             rows.push(input("Largest angle", c.alpha_max, Quantity::Angle, Message::AlphaMax));
             rows.push(burnout);
-            rows.push(finish);
+            rows.extend(finish);
         }
         Analysis::Dispersion => {
             rows.push(row_of("Runs", bowshock_ui::widgets::segmented::segmented(&[(50, "50"), (100, "100"), (200, "200")], c.runs, Message::Runs)));

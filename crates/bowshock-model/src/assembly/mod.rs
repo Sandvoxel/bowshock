@@ -175,7 +175,7 @@ impl AssemblyDef {
 
     /// The least format version that reads this definition (the rule of [`Rocket::requires`](crate::Rocket::requires)).
     pub fn requires(&self) -> FormatVersion {
-        crate::FORMAT
+        crate::format::required_by(self)
     }
 
     /// The definition as a standalone file (the container of [`crate::format`] with the magic `BOWSHASM`; the body is

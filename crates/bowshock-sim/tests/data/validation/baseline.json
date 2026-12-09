@@ -2,10 +2,10 @@
   "flight_slack_pct": 0.75,
   "flights": {
     "holdout": {
-      "bias_pct": 6.392320365923777,
-      "mean_abs_pct": 7.867923640455161,
+      "bias_pct": 4.423477048521593,
+      "mean_abs_pct": 6.5122879330563626,
       "n": 16,
-      "worst_abs_pct": 26.219808027320358
+      "worst_abs_pct": 20.333611556905673
     },
     "training": {
       "bias_pct": 3.9957778857257082,

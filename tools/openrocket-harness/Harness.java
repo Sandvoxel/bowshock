@@ -118,10 +118,13 @@ public class Harness {
                 toRun.add(s);
             }
         }
+        Map<String, String> site = parseSite(System.getenv("HARNESS_SITE"));
         for (Simulation sim : toRun) {
             for (String variant : new String[] {"stored", "wind", "calm", "calm_fine"}) {
-                sims.add(runSim(rocket, sim, variant));
+                sims.add(runSim(rocket, sim, variant, null));
             }
+            // The flight's own day instead of the simulation's assumptions (see the flight_comparison example of bowshock-sim).
+            if (site != null && sim.getName().equals(site.get("sim"))) sims.add(runSim(rocket, sim, "fixture", site));
         }
         root.put("simulations", sims);
 
@@ -306,12 +309,24 @@ public class Harness {
         return name;
     }
 
+    /** The `HARNESS_SITE` environment variable: `key=value;key=value` (sim, altitude_m, temperature_K, pressure_Pa, wind_ms, rod_length_m, rod_angle_deg). */
+    static Map<String, String> parseSite(String s) {
+        if (s == null || s.isBlank()) return null;
+        Map<String, String> m = new LinkedHashMap<>();
+        for (String kv : s.split(";")) {
+            int i = kv.indexOf('=');
+            if (i > 0) m.put(kv.substring(0, i).trim(), kv.substring(i + 1).trim());
+        }
+        return m;
+    }
+
     /**
      * Runs one simulation. Variants: "stored" (the file's conditions), "wind" (the stored mean wind without the random gusts),
-     * "calm" (no wind or turbulence) and "calm_fine" (calm with a
-     * 2 ms time step instead of OpenRocket's 50 ms, which removes the step-size error from the rail-exit velocity).
+     * "calm" (no wind or turbulence), "calm_fine" (calm with a
+     * 2 ms time step instead of OpenRocket's 50 ms, which removes the step-size error from the rail-exit velocity) and "fixture"
+     * (the stored simulation flown in the conditions of `site`: altitude, temperature, pressure, wind without gusts, rod).
      */
-    static Map<String, Object> runSim(Rocket rocket, Simulation sim, String variant) {
+    static Map<String, Object> runSim(Rocket rocket, Simulation sim, String variant, Map<String, String> site) {
         boolean calm = variant.startsWith("calm");
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("name", sim.getName());
@@ -322,6 +337,22 @@ public class Harness {
         double savedTurb = o.getWindTurbulenceIntensity();
         double savedDev = o.getWindSpeedDeviation();
         double savedStep = o.getTimeStep();
+        boolean savedIsa = o.isISAAtmosphere();
+        double savedAlt = o.getLaunchAltitude();
+        double savedTemp = o.getLaunchTemperature();
+        double savedPres = o.getLaunchPressure();
+        double savedRodLen = o.getLaunchRodLength();
+        double savedRodAng = o.getLaunchRodAngle();
+        if (site != null) {
+            o.setISAAtmosphere(false);
+            o.setLaunchAltitude(Double.parseDouble(site.get("altitude_m")));
+            o.setLaunchTemperature(Double.parseDouble(site.get("temperature_K")));
+            o.setLaunchPressure(Double.parseDouble(site.get("pressure_Pa")));
+            o.setWindSpeedAverage(Double.parseDouble(site.get("wind_ms")));
+            o.setWindTurbulenceIntensity(0);
+            o.setLaunchRodLength(Double.parseDouble(site.get("rod_length_m")));
+            o.setLaunchRodAngle(Double.parseDouble(site.get("rod_angle_deg")) * DEG);
+        }
         if (calm) {
             o.setWindSpeedAverage(0);
             o.setWindTurbulenceIntensity(0);
@@ -420,9 +451,10 @@ public class Harness {
                     FlightDataType.TYPE_MACH_NUMBER, FlightDataType.TYPE_THRUST_FORCE,
                     FlightDataType.TYPE_DRAG_COEFF, FlightDataType.TYPE_CP_LOCATION,
                     FlightDataType.TYPE_CG_LOCATION, FlightDataType.TYPE_STABILITY, FlightDataType.TYPE_AOA,
-                    FlightDataType.TYPE_MASS, FlightDataType.TYPE_ACCELERATION_TOTAL};
+                    FlightDataType.TYPE_MASS, FlightDataType.TYPE_ACCELERATION_TOTAL,
+                    FlightDataType.TYPE_AIR_TEMPERATURE, FlightDataType.TYPE_AIR_PRESSURE};
             String[] keys = {"t", "alt", "vz", "v", "mach", "thrust", "cd", "cp", "cg", "stab", "aoa", "mass",
-                    "acc"};
+                    "acc", "temp", "pres"};
             int len = b.getLength();
             int stride = Math.max(1, len / 400);
             List<Object> series = new ArrayList<>();
@@ -443,6 +475,12 @@ public class Harness {
         o.setWindTurbulenceIntensity(savedTurb);
         o.setWindSpeedDeviation(savedDev);
         o.setTimeStep(savedStep);
+        o.setLaunchAltitude(savedAlt);
+        o.setLaunchTemperature(savedTemp);
+        o.setLaunchPressure(savedPres);
+        o.setISAAtmosphere(savedIsa);
+        o.setLaunchRodLength(savedRodLen);
+        o.setLaunchRodAngle(savedRodAng);
         return m;
     }
 

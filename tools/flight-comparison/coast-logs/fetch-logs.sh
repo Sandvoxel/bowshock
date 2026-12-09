@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Downloads the raw flight logs the coast-drag scripts read into one directory (the names the scripts and the tables use).
+#
+#   tools/flight-comparison/coast-logs/fetch-logs.sh <log-dir>
+#
+# Then run the scripts from this directory with LFL_LOGS=<log-dir> and LFL_REF=<workdir>/ref (README.md). The logs belong to their teams and are not copied into
+# the repository; each URL is pinned to the commit the tables were made from.
+set -euo pipefail
+DIR="${1:?usage: fetch-logs.sh <log-dir>}"
+mkdir -p "$DIR"
+UND=https://raw.githubusercontent.com/UND-ARC
+WER=https://raw.githubusercontent.com/werocketry/Hyperion-II/efda132/flight-data
+RP=https://raw.githubusercontent.com/RocketPy-Team/RocketPy/d703905/data/rockets/prometheus
+ITZ=https://raw.githubusercontent.com/Lmx154/RL-RocketPy-Notebook/80c9cd6/data/Lonestar_2026_Itzamina
+get() { curl -fsSL "$2" -o "$DIR/$1" && echo "$1"; }
+get m0305_P.csv "$UND/RocketModels-2023/922c084/NASA/Flight%20Data/Full%20Scale/2023_3_5_FRR/Primary.csv"
+get m0305_S.csv "$UND/RocketModels-2023/922c084/NASA/Flight%20Data/Full%20Scale/2023_3_5_FRR/Secondary.csv"
+get m0402_P.csv "$UND/RocketModels-2023/922c084/NASA/Flight%20Data/Full%20Scale%202;%204-2-2023/Primary.csv"
+get m0402_S.csv "$UND/RocketModels-2023/922c084/NASA/Flight%20Data/Full%20Scale%202;%204-2-2023/Secondary.csv"
+get f24_P.csv "$UND/Nasa-SLI-2024/97bee76/Data/Full%20Scale%20Launch%201/Primary_Data.csv"
+get f24_S.csv "$UND/Nasa-SLI-2024/97bee76/Data/Full%20Scale%20Launch%201/Secondary%20Data.csv"
+get s24.csv "$UND/Nasa-SLI-2024/97bee76/Data/Scale/Scale_Stratologger.csv"
+get hyp_br.csv "$WER/2025-08-21_primary_blueraven_lr.csv"
+get hyp_tm.csv "$WER/2025-08-21_redundant_telemega.csv"
+get 2022-06-24-serial-5115-flight-0001-TeleMetrum.csv "$RP/2022-06-24-serial-5115-flight-0001-TeleMetrum.csv"
+get 2022-06-24-serial-6583-flight-0003-TeleMega.csv "$RP/2022-06-24-serial-6583-flight-0003-TeleMega.csv"
+get itz_gps.csv "$ITZ/UTRGV%20GPS%20_03-29-2026_08_47_14.csv"
+get itz_baro.csv "$ITZ/FLGT0023_TRIMMED.CSV"

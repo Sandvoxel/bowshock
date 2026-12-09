@@ -6,7 +6,7 @@
 //! parachute's numbers, mass overrides) are the [`Field`] variants beside [`Field::Dim`].
 
 use bowshock_model::{
-    Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger,
+    Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Finish, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger,
 };
 
 /// Most a shroud-line count may be.
@@ -68,6 +68,8 @@ pub enum Field {
     CdOverride,
     /// The CG override, metres behind the part's fore face.
     CgOverride,
+    /// The roughness of a part's custom finish (SI: metres; shown in µm, or mil in an inch system).
+    Roughness,
     /// A fin group's own shear modulus for the flutter estimate, in GPa (a plain number: the document keeps it in Pa).
     ShearModulus,
     /// A fin group's through-the-wall tab: how deep it reaches below the root.
@@ -116,6 +118,7 @@ impl Field {
             Field::TiltLockout(_) => "tilt lockout".into(),
             Field::CgOverride => "CG".into(),
             Field::ShearModulus => "shear modulus".into(),
+            Field::Roughness => "roughness".into(),
             Field::TabHeight => "tab height".into(),
             Field::TabLength => "tab length".into(),
             Field::TabPosition => "tab position".into(),
@@ -219,6 +222,7 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
         Field::CdOverride => Applied::flag(r.set_cd_override(id, Some(value))),
         Field::CgOverride => Applied::flag(r.set_cg_override(id, Some(value))),
         Field::ShearModulus => Applied::flag(r.set_fin_shear_modulus(id, Some(value * 1.0e9))),
+        Field::Roughness => Applied::flag(r.set_finish(id, Finish::custom(value))),
         Field::TabHeight | Field::TabLength | Field::TabPosition => {
             let Some(tab) = r.radial(id).and_then(|fin| fin.tab) else {
                 return Applied::no();

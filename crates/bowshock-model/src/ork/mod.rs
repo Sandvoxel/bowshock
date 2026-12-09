@@ -12,8 +12,9 @@
 //!   *separation* and motor *ignition* events become the configurations' [`StageEvent`]s: `burnout` / `ejection` (burnout plus
 //!   the motor's ejection delay) / `launch` / `automatic`; `upperignition` separation is approximated by burnout.
 //! * **Body.** Nose cones (ogive with parameter 1, conical, ellipsoid, power, parabolic, Haack), body tubes, conical
-//!   transitions, with wall thickness (`filled` is solid), shoulders and finish (`normal` is regular paint, `rough`, `unfinished`,
-//!   `smooth`, `polished`).
+//!   transitions, with wall thickness (`filled` is solid), shoulders and finish. The finish keeps OpenRocket's own roughness
+//!   exactly: `rough` 500 µm, `unfinished` 150 µm and `smooth` 20 µm are Bowshock's Rough, Unfinished and Regular paint (same values), `normal` (regular
+//!   paint, 60 µm) and `polished` (2 µm) have no Bowshock preset with that value and become a [`Finish::Custom`](crate::Finish::Custom) of it.
 //! * **Radial parts.** Trapezoidal, elliptical and freeform fin sets (count, cant, cross-section, thickness, fillet, through-the-wall
 //!   tab, position),
 //!   launch lugs and rail buttons (linear `instancecount`/`instanceseparation` instances become one group each), pod sets and

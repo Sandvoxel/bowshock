@@ -67,14 +67,23 @@ pub(super) fn axial_offset(n: Node) -> (String, f64) {
     ("top".to_string(), 0.0)
 }
 
-pub(super) fn finish_of(n: Node) -> Finish {
-    match text(n, "finish") {
-        Some("rough") => Finish::Rough,
-        Some("unfinished") => Finish::Unfinished,
-        Some("smooth") => Finish::SmoothPaint,
-        Some("polished") => Finish::Polished,
-        _ => Finish::RegularPaint,
+/// OpenRocket's surface roughness (m) of each finish name of a `.ork` file (its `Finish` enum, in the file as `<finish>`): rough 500 µm, unfinished 150,
+/// regular paint (`normal`, also the default of a file without the element) 60, smooth paint 20, polished 2.
+fn openrocket_roughness(finish: Option<&str>) -> f64 {
+    match finish {
+        Some("rough") => 500e-6,
+        Some("unfinished") => 150e-6,
+        Some("smooth") => 20e-6,
+        Some("polished") => 2e-6,
+        _ => 60e-6,
     }
+}
+
+/// The finish of an OpenRocket component: OpenRocket's own roughness, exactly, as the preset that has the same value (rough 500 µm, unfinished 150 µm and
+/// smooth paint 20 µm are Bowshock's Rough, Unfinished and Regular paint) or else a custom finish (regular paint 60 µm, polished 2 µm), so an imported
+/// rocket flies the skin friction its OpenRocket design flies.
+pub(super) fn finish_of(n: Node) -> Finish {
+    Finish::from_roughness(openrocket_roughness(text(n, "finish")))
 }
 
 pub(super) fn deg(v: f64) -> f64 {
