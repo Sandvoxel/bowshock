@@ -100,6 +100,7 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         item("Import assemblies…", "", Message::Request(Request::ImportPick)),
         item("Export 3D model…", "", Message::Request(Request::ExportOpen(ExportKind::Model))),
         item("Export image…", "", Message::Request(Request::ExportOpen(ExportKind::Image))),
+        item("Export OpenRocket (.ork)…", "", Message::Request(Request::ExportOrk)),
         item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
         Row::Separator,
         Row::Section("RECENT"),
@@ -264,6 +265,7 @@ mod tests {
                 "Import assemblies…",
                 "Export 3D model…",
                 "Export image…",
+                "Export OpenRocket (.ork)…",
                 "Print / export PDF…",
                 "|",
                 "RECENT",
@@ -279,6 +281,7 @@ mod tests {
         assert!(matches!(message(&rows, "Import assemblies…"), Some(Message::Request(Request::ImportPick))));
         assert!(matches!(message(&rows, "Export 3D model…"), Some(Message::Request(Request::ExportOpen(ExportKind::Model)))));
         assert!(matches!(message(&rows, "Export image…"), Some(Message::Request(Request::ExportOpen(ExportKind::Image)))));
+        assert!(matches!(message(&rows, "Export OpenRocket (.ork)…"), Some(Message::Request(Request::ExportOrk))));
         assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Request(Request::PrintOpen))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));

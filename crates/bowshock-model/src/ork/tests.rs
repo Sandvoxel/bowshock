@@ -663,6 +663,8 @@ fn finishes_keep_openrocket_roughness() {
     assert_eq!(um("smooth"), (RegularPaint, 20.0));
     assert_eq!(um("normal"), (Custom(60_000), 60.0));
     assert_eq!(um("polished"), (Custom(2_000), 2.0));
+    assert_eq!(um("optimum"), (crate::Finish::SmoothPaint, 5.0));
+    assert_eq!(um("roughunfinished"), (Custom(250_000), 250.0));
     // A file with no `<finish>` is OpenRocket's default, regular paint.
     assert_eq!(doc(NOSE).rocket.parts()[0].finish, Custom(60_000));
 }

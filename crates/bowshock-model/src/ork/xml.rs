@@ -67,14 +67,19 @@ pub(super) fn axial_offset(n: Node) -> (String, f64) {
     ("top".to_string(), 0.0)
 }
 
-/// OpenRocket's surface roughness (m) of each finish name of a `.ork` file (its `Finish` enum, in the file as `<finish>`): rough 500 µm, unfinished 150,
-/// regular paint (`normal`, also the default of a file without the element) 60, smooth paint 20, polished 2.
+/// OpenRocket's surface roughness (m) of each finish name of a `.ork` file (the names of its `Finish` enum, read at run time from OpenRocket 23.09): rough 500 µm,
+/// roughunfinished 250, unfinished 150, regular paint (`normal`, also the default of a file without the element) 60, smooth paint 20, optimum 5, polished 2,
+/// finishpolished 0.5, mirror 0.
 fn openrocket_roughness(finish: Option<&str>) -> f64 {
     match finish {
         Some("rough") => 500e-6,
+        Some("roughunfinished") => 250e-6,
         Some("unfinished") => 150e-6,
         Some("smooth") => 20e-6,
+        Some("optimum") => 5e-6,
         Some("polished") => 2e-6,
+        Some("finishpolished") => 0.5e-6,
+        Some("mirror") => 0.0,
         _ => 60e-6,
     }
 }
@@ -101,13 +106,13 @@ pub(super) fn family_of(name: &str) -> Option<&'static [MaterialId]> {
         (&["balsa"], &[MaterialId::BALSA]),
         (&["basswood"], &[MaterialId::BASSWOOD]),
         (&["fiberglass", "fibreglass", "g10", "fr4", "glass"], &[MaterialId::FIBERGLASS]),
+        (&["polycarbonate"], &[MaterialId::POLYCARBONATE]),
         (&["carbon"], &[MaterialId::CARBON_FIBER]),
         (&["aluminum", "aluminium"], &[MaterialId::ALUMINUM]),
         (&["steel"], &[MaterialId::STEEL]),
         (&["brass"], &[MaterialId::BRASS]),
         (&["lead"], &[MaterialId::LEAD]),
         (&["epoxy"], &[MaterialId::EPOXY]),
-        (&["polycarbonate"], &[MaterialId::POLYCARBONATE]),
         (&["polystyrene"], &[MaterialId::POLYSTYRENE]),
         (&["blue tube", "quantum"], &[MaterialId::BLUE_TUBE]),
         (&["phenolic"], &[MaterialId::KRAFT_PHENOLIC]),

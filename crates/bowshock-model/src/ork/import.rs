@@ -234,7 +234,9 @@ impl<'w> Import<'w> {
             let altitude = num(c, "launchaltitude").unwrap_or(0.0);
             let atmosphere = child(c, "atmosphere");
             let isa = atmosphere.and_then(|a| a.attribute("model")).is_none_or(|m| m == "isa");
-            let temperature = match (isa, atmosphere.and_then(|a| a.attribute("temperature")).and_then(|t| t.parse::<f64>().ok())) {
+            // OpenRocket writes the extended atmosphere's base conditions as child elements (older writers used attributes).
+            let base = |attr: &str, tag: &str| atmosphere.and_then(|a| a.attribute(attr).and_then(|t| t.parse::<f64>().ok()).or_else(|| num(a, tag)));
+            let temperature = match (isa, base("temperature", "basetemperature")) {
                 (false, Some(t)) => t,
                 _ => 288.15 - 0.0065 * altitude,
             };
@@ -251,7 +253,7 @@ impl<'w> Import<'w> {
                 latitude: num(c, "launchlatitude").unwrap_or(45.0),
                 isa,
                 temperature,
-                pressure: atmosphere.and_then(|a| a.attribute("pressure")).and_then(|t| t.parse().ok()),
+                pressure: base("pressure", "basepressure"),
                 time_step: num(c, "timestep").unwrap_or(0.05),
                 stored: child(s, "flightdata").map(stored),
             };
