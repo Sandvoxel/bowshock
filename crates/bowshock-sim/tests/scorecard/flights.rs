@@ -44,6 +44,9 @@ pub struct FlightRow {
     /// Measured apogee above the pad (ft) and the model's, as the instrument would read it (`predicted_ft`) and geometric.
     pub measured_ft: f64,
     pub predicted_ft: f64,
+    /// The same flight with every roughness at RASAero II's own `Surface` setting of the fixture (`roughness_in`), read like `predicted_ft`; equal to it when the fixture has none
+    /// or it equals the headline's. `None` in a stored local row from before this field.
+    pub rasaero_setting_ft: Option<f64>,
     pub geometric_ft: f64,
     pub peak_mach: f64,
     pub rasaero_ft: Option<f64>,
@@ -59,6 +62,11 @@ impl FlightRow {
     /// Model against the measured apogee, percent.
     pub fn error_pct(&self) -> f64 {
         100.0 * (self.predicted_ft / self.measured_ft - 1.0)
+    }
+
+    /// The flight at RASAero II's setting against the measured apogee, percent.
+    pub fn rasaero_setting_error_pct(&self) -> Option<f64> {
+        self.rasaero_setting_ft.map(|p| 100.0 * (p / self.measured_ft - 1.0))
     }
 
     pub fn band(&self) -> Band {
@@ -100,11 +108,29 @@ fn find_motor<'a>(db: &'a MotorDb, designation: &str, manufacturer: &str) -> Res
         .ok_or_else(|| format!("no motor {manufacturer} {designation} in the catalogue"))
 }
 
+/// The roughness of the headline flight, metres: the default finish, or the rocket's real skin when the fixture's source states it (`skin_roughness_in`, a
+/// `Finish::Custom`). An `ork` fixture's design carries its own finishes.
+fn headline_roughness(f: &Value) -> f64 {
+    match num(f, "skin_roughness_in") {
+        Some(r) => bowshock_model::Finish::custom(r * IN).roughness(),
+        None => bowshock_model::Finish::default().roughness(),
+    }
+}
+
+/// The roughness of RASAero II's own `Surface` setting (`roughness_in`, a program setting, 0 for "Smooth (Zero Roughness)"), metres, when the fixture has one that
+/// differs from the headline's; `None` otherwise (and for an `ork` fixture): the extra flight is then the headline flight.
+fn rasaero_roughness(f: &Value) -> Option<f64> {
+    if f["kind"] == "ork" {
+        return None;
+    }
+    let r = bowshock_model::Finish::custom(num(f, "roughness_in")? * IN).roughness();
+    (r != headline_roughness(f)).then_some(r)
+}
+
 /// The vehicle of a fixture: nose, sections in order, one fin set, the motor at the base, dry mass and balance from the launch weight and CG, the rail guide as two
-/// buttons at 55 % and 85 % of the length (RASAero II's convention).
-fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<Vehicle, String> {
-    // the validation flies every rocket at the app's default finish, one rule for all: the files' own `Surface` (`roughness_in`) says what RASAero II was told
-    let rough = bowshock_model::Finish::default().roughness();
+/// buttons at 55 % and 85 % of the length (RASAero II's convention). It flies at the headline finish, or at every roughness `rasaero` (RASAero II's setting) when set.
+fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, rasaero: Option<f64>) -> Result<Vehicle, String> {
+    let rough = rasaero.unwrap_or_else(|| headline_roughness(f));
     let nose = &f["nose"];
     let nose_len = need(nose, "length", "nose")? * IN;
     let mut body = vec![BodySegment {
@@ -180,7 +206,15 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<Vehicle, Strin
     if points.first().is_some_and(|p| p.0 > 0.0) {
         points.insert(0, (0.0, 0.0));
     }
-    let curve = ThrustCurve { points, propellant_mass: motor.propellant_mass, total_mass: motor.total_mass, length: motor.length, diameter: motor.diameter };
+    let nozzle_diameter = num(f, "nozzle_diameter_in").filter(|&d| d > 0.0).map(|d| d * IN);
+    let curve = ThrustCurve {
+        points,
+        propellant_mass: motor.propellant_mass,
+        total_mass: motor.total_mass,
+        length: motor.length,
+        diameter: motor.diameter,
+        nozzle_diameter,
+    };
     let (launch_mass, cg) = (need(f, "launch_weight_lb", "fixture")? * LB, need(f, "cg_in", "fixture")? * IN);
     let dry = launch_mass - motor.total_mass;
     if dry <= 0.0 {
@@ -310,12 +344,12 @@ fn ork_input(f: &Value, launch: &Launch) -> Result<SimInput, String> {
     sim_input(&rocket, &db, Phase::Full, launch.clone()).map_err(|e| format!("{file}: {e}"))
 }
 
-/// The flight input of a fixture.
-fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>) -> Result<SimInput, String> {
+/// The flight input of a fixture, at every roughness `rasaero` when set (see [`vehicle`]).
+fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>, rasaero: Option<f64>) -> Result<SimInput, String> {
     if f["kind"] == "ork" {
         ork_input(f, launch)
     } else {
-        Ok(SimInput::new(vehicle(f, db, rasp)?, launch.clone(), Vec::new()))
+        Ok(SimInput::new(vehicle(f, db, rasp, rasaero)?, launch.clone(), Vec::new()))
     }
 }
 
@@ -323,18 +357,25 @@ fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>) -> Res
 /// variations of both). `rasp` is the text of the local RASP file for a `pending/` fixture.
 pub fn input_for(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<SimInput, String> {
     let launch = launch(f)?;
-    input_of(f, &launch, db, rasp)
+    input_of(f, &launch, db, rasp, None)
 }
 
 fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Result<FlightRow, String> {
     let id = f["id"].as_str().ok_or("missing `id`")?.to_string();
     let launch = launch(f)?;
-    let input = input_of(f, &launch, db, rasp)?;
+    let input = input_of(f, &launch, db, rasp, None)?;
     let summary = simulate(&input).summary;
     let geometric = summary.apogee;
     let measured = &f["measured"];
     let instrument = measured["instrument"].as_str().or_else(|| measured["data"].as_str()).unwrap_or("").to_string();
-    let indicated = if instrument.to_lowercase().contains("barometric") { indicated_above_pad(&launch, geometric) } else { geometric };
+    let barometric = instrument.to_lowercase().contains("barometric");
+    let read = |z: f64| if barometric { indicated_above_pad(&launch, z) } else { z };
+    let indicated = read(geometric);
+    // a fixture without a different RASAero II setting is the same flight: not flown twice
+    let rasaero_indicated = match rasaero_roughness(f) {
+        Some(r) => read(simulate(&input_of(f, &launch, db, rasp, Some(r))?).summary.apogee),
+        None => indicated,
+    };
     let mut extras = Vec::new();
     if let Some(m) = num(measured, "max_velocity_ft_s").or_else(|| num(measured, "peak_velocity_fps")) {
         extras.push(("max velocity".to_string(), "ft/s".to_string(), m, summary.max_velocity / FT));
@@ -356,6 +397,7 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
         instrument,
         measured_ft: need(measured, "apogee_ft", "measured")?,
         predicted_ft: indicated / FT,
+        rasaero_setting_ft: Some(rasaero_indicated / FT),
         geometric_ft: geometric / FT,
         peak_mach: summary.max_mach,
         local: rasp.is_some(),
@@ -440,6 +482,7 @@ fn stored_local() -> Vec<FlightRow> {
             instrument: r["instrument"].as_str().unwrap_or("").to_string(),
             measured_ft: r["measured_ft"].as_f64().unwrap_or(f64::NAN),
             predicted_ft: r["predicted_ft"].as_f64().unwrap_or(f64::NAN),
+            rasaero_setting_ft: r["rasaero_setting_ft"].as_f64(),
             geometric_ft: r["geometric_ft"].as_f64().unwrap_or(f64::NAN),
             peak_mach: r["peak_mach"].as_f64().unwrap_or(f64::NAN),
             rasaero_ft: r["rasaero_ft"].as_f64().filter(|&t| t > 0.0),
@@ -468,6 +511,7 @@ pub fn local_json(rows: &[FlightRow]) -> Value {
         "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install.",
         "flights": rows.iter().filter(|r| r.local).map(|r| serde_json::json!({
             "id": r.id, "name": r.name, "split": r.split.name(), "motor": r.motor, "instrument": r.instrument, "measured_ft": r.measured_ft, "predicted_ft": r.predicted_ft,
+            "rasaero_setting_ft": r.rasaero_setting_ft,
             "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "rasaero_ft": r.rasaero_ft, "confidence": r.confidence,
             "extras": r.extras.iter().map(|(n, u, m, p)| serde_json::json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
@@ -582,7 +626,7 @@ pub fn level3(runs: usize) -> Vec<Level3Row> {
             continue;
         }
         let Ok(launch) = launch(&f) else { continue };
-        let Ok(input) = input_of(&f, &launch, &db, None) else { continue };
+        let Ok(input) = input_of(&f, &launch, &db, None, None) else { continue };
         let Ok(measured) = need(&f["measured"], "apogee_ft", "measured") else { continue };
         let barometric = f["measured"]["instrument"].as_str().or_else(|| f["measured"]["data"].as_str()).unwrap_or("").to_lowercase().contains("barometric");
         let read = |z: f64| (if barometric { indicated_above_pad(&launch, z) } else { z }) / FT;

@@ -507,7 +507,7 @@ fn thrust_curve(m: &Motor) -> ThrustCurve {
     if points.first().is_some_and(|p| p.0 > 0.0) {
         points.insert(0, (0.0, 0.0));
     }
-    ThrustCurve { points, propellant_mass: m.propellant_mass, total_mass: m.total_mass, length: m.length, diameter: m.diameter }
+    ThrustCurve { points, propellant_mass: m.propellant_mass, total_mass: m.total_mass, length: m.length, diameter: m.diameter, nozzle_diameter: None }
 }
 
 /// The sim's [`Timing`] of the model's staging event of `kind` of `stage` in `config`. A separation that waits for a separation
@@ -614,7 +614,7 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
     let length = first.motor.length;
     let diameter = if first.mount.pod.is_none() { first.motor.diameter } else { 0.0 };
     Some(StageMotor {
-        curve: ThrustCurve { points, propellant_mass, total_mass, length, diameter },
+        curve: ThrustCurve { points, propellant_mass, total_mass, length, diameter, nozzle_diameter: None },
         mount_aft_station: cg + 0.5 * length,
         ignition,
         ejection_delay,

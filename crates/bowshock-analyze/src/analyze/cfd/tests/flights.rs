@@ -281,7 +281,14 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
     if points.first().is_some_and(|p| p.0 > 0.0) {
         points.insert(0, (0.0, 0.0));
     }
-    let curve = ThrustCurve { points, propellant_mass: motor.propellant_mass, total_mass: motor.total_mass, length: motor.length, diameter: motor.diameter };
+    let curve = ThrustCurve {
+        points,
+        propellant_mass: motor.propellant_mass,
+        total_mass: motor.total_mass,
+        length: motor.length,
+        diameter: motor.diameter,
+        nozzle_diameter: None,
+    };
     let (launch_mass, cg) = (f.launch_weight_lb * LB, f.cg_in * IN);
     let dry = launch_mass - motor.total_mass;
     if dry <= 0.0 {

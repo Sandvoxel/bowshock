@@ -10,10 +10,102 @@
 //! With the half thickness `z_u = (t / 2) zeta(xi)`, `xi = x / c`, normalised so that the maximum of `zeta` is 1, and
 //! `tau = t / c`, this is `cd_w = S tau^2 / beta` with the shape factor `S = integral over 0..1 of (d zeta / d xi)^2 d xi`
 //! (the `2 / beta` times the two surfaces `2` times `(tau / 2)^2`).
+//!
+//! The linear theory holds for wedge half-angles of a few degrees; a fin whose edges are bevelled steeply (a 1/4 in fin with 1/8 in wedges has 45 degrees) is outside it, and it has
+//! no bound: it keeps growing as `1 / f` while the pressure on a wedge face cannot exceed the stagnation pressure behind a normal shock. [`exact_wedge_wave_drag`] takes the same
+//! `cd_w = tau (Cp_leading + |Cp_trailing|)` (which is the Ackeret formula for `Cp = +-2 theta / beta`) with the pressure of the exact oblique shock on the leading wedge
+//! ([`wedge_compression_cp`]) and the isentropic Prandtl-Meyer expansion on the trailing wedge ([`wedge_expansion_cp`]).
+
+use crate::shock_expansion::prandtl_meyer;
+use crate::taylor_maccoll::oblique_deflection;
+use crate::GAMMA;
 
 /// The Mach number below which `beta = sqrt(M^2 - 1)` is floored: `beta^2` is held at 0.3225 (the value at Mach 1.15), so the
 /// `1 / beta` of the linear theory stays finite towards Mach 1. The same treatment serves every section.
 const BETA_SQUARED_FLOOR: f64 = 0.3225;
+
+/// The Mach number below which the exact wedge pressures are held at their value there: the same Mach 1.15 as [`BETA_SQUARED_FLOOR`] (the attached oblique shock is limited
+/// to wedges of a few degrees at Mach 1.15, and the pressure stays bounded by the stagnation pressure).
+const EXACT_MACH_FLOOR: f64 = 1.15;
+
+/// Stagnation pressure behind a normal shock over the free-stream static pressure (the Rayleigh pitot formula) at Mach `mach` > 1.
+fn pitot_ratio(mach: f64) -> f64 {
+    let g = GAMMA;
+    let m2 = mach * mach;
+    ((g + 1.0).powi(2) * m2 / (4.0 * g * m2 - 2.0 * (g - 1.0))).powf(g / (g - 1.0)) * (1.0 - g + 2.0 * g * m2) / (g + 1.0)
+}
+
+/// Pressure coefficient `(p - p_inf) / q_inf` on the face of a wedge of half-angle `theta` (rad) in flow at Mach `mach`: the weak oblique shock where it is attached (NACA Rep. 1135,
+/// Ames Research Staff 1953), `2 theta / beta` for small angles. Beyond the largest attached deflection the shock is detached and the pressure runs from the one at that deflection
+/// to the stagnation pressure coefficient behind a normal shock at `theta = pi / 2` (the plate across the stream), linearly in `theta` (**own interpolation**: no closed form of a
+/// detached wedge exists; the two ends are exact). Zero at or below Mach 1.
+pub fn wedge_compression_cp(mach: f64, theta: f64) -> f64 {
+    if mach <= 1.0 || theta <= 0.0 {
+        return 0.0;
+    }
+    let g = GAMMA;
+    let m2 = mach * mach;
+    let cp_of = |beta: f64| 4.0 / (g + 1.0) * (m2 * beta.sin().powi(2) - 1.0) / m2;
+    // the wave angle of the largest deflection (Anderson, *Modern Compressible Flow*, the detachment condition in closed form)
+    let s2 = (((g + 1.0) * m2 / 4.0 - 1.0) + ((g + 1.0) * ((g + 1.0) * m2 * m2 / 16.0 + (g - 1.0) * m2 / 2.0 + 1.0)).sqrt()) / (g * m2);
+    let beta_max = s2.clamp(0.0, 1.0).sqrt().asin();
+    let theta_max = oblique_deflection(mach, beta_max);
+    if theta <= theta_max {
+        let (mut lo, mut hi) = ((1.0 / mach).asin(), beta_max);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if oblique_deflection(mach, mid) < theta {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        cp_of(0.5 * (lo + hi))
+    } else {
+        let cp_attached = cp_of(beta_max);
+        let cp_stagnation = 2.0 * (pitot_ratio(mach) - 1.0) / (g * m2);
+        let w = ((theta - theta_max) / (std::f64::consts::FRAC_PI_2 - theta_max)).clamp(0.0, 1.0);
+        cp_attached + w * (cp_stagnation - cp_attached)
+    }
+}
+
+/// Pressure coefficient (negative) on the face of a wedge that turns the flow away by `theta` (rad): the isentropic Prandtl-Meyer expansion, `-2 theta / beta` for small
+/// angles and the vacuum limit `-2 / (gamma M^2)` when the turning exhausts the flow's Prandtl-Meyer angle. Zero at or below Mach 1.
+pub fn wedge_expansion_cp(mach: f64, theta: f64) -> f64 {
+    if mach <= 1.0 || theta <= 0.0 {
+        return 0.0;
+    }
+    let g = GAMMA;
+    let m2 = mach * mach;
+    let nu = prandtl_meyer(mach) + theta;
+    let nu_max = 0.5 * std::f64::consts::PI * (((g + 1.0) / (g - 1.0)).sqrt() - 1.0);
+    let ratio = if nu >= nu_max {
+        0.0
+    } else {
+        // Mach number with Prandtl-Meyer angle `nu`, by bisection (the function is monotone; 1000 is far beyond any pressure that matters)
+        let (mut lo, mut hi) = (mach, 1000.0f64);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            if prandtl_meyer(mid) < nu {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let m_after = 0.5 * (lo + hi);
+        ((1.0 + 0.5 * (g - 1.0) * m2) / (1.0 + 0.5 * (g - 1.0) * m_after * m_after)).powf(g / (g - 1.0))
+    };
+    2.0 * (ratio - 1.0) / (g * m2)
+}
+
+/// Wave drag coefficient on the planform area of a fin section of thickness ratio `tau` whose leading wedge has the half-angle `theta_le` and whose trailing wedge has `theta_te`
+/// (rad; zero for a blunt trailing edge, whose drag is the base drag), at Mach `mach`: `tau (Cp_leading + |Cp_trailing|)` from the exact pressures of
+/// [`wedge_compression_cp`] and [`wedge_expansion_cp`], held at their value at Mach 1.15 below it. Equal to Ackeret's `S tau^2 / beta` ([`wave_drag_coefficient`]) for thin wedges
+/// (the second-order terms of the two faces cancel, so the difference is of third order: 4 % at 10 degrees and Mach 3) and bounded for steep ones.
+pub fn exact_wedge_wave_drag(theta_le: f64, theta_te: f64, tau: f64, mach: f64) -> f64 {
+    let m = mach.max(EXACT_MACH_FLOOR);
+    tau * (wedge_compression_cp(m, theta_le) - wedge_expansion_cp(m, theta_te))
+}
 
 /// Shape factor `S` of a double wedge: `zeta = 2 xi` forward of mid-chord and `2 (1 - xi)` aft, so `S = 2 * 2^2 * (1/2) = 4`.
 pub fn double_wedge_slope_integral() -> f64 {
@@ -186,5 +278,68 @@ mod tests {
             assert_eq!(wave_drag_coefficient(4.0, 0.05, m), 0.0);
         }
         assert!(wave_drag_coefficient(4.0, 0.05, 1.0).is_finite());
+    }
+
+    #[test]
+    fn the_wedge_pressures_are_the_oblique_shock_and_prandtl_meyer_values() {
+        // Mach 2 over a 10 degree wedge: wave angle 39.31 degrees, p2/p1 = 1.7066 (NACA Rep. 1135 tables)
+        let cp = wedge_compression_cp(2.0, 10f64.to_radians());
+        assert!((cp - 2.0 * 0.7066 / (GAMMA * 4.0)).abs() < 1e-4, "{cp}");
+        // the same flow turned away by 10 degrees: Prandtl-Meyer angle 26.38 -> 36.38 degrees, Mach 2.385, p2/p1 = 0.5480
+        let cp = wedge_expansion_cp(2.0, 10f64.to_radians());
+        assert!((cp - 2.0 * (0.5480 - 1.0) / (GAMMA * 4.0)).abs() < 2e-4, "{cp}");
+        // nothing at or below Mach 1, none without a wedge
+        assert_eq!((wedge_compression_cp(1.0, 0.1), wedge_expansion_cp(0.9, 0.1), wedge_compression_cp(2.0, 0.0)), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn thin_wedges_have_ackerets_wave_drag_and_the_difference_is_third_order() {
+        // equal wedges at the two edges: tau (Cp_f - Cp_r) against S tau^2 / beta, S = 2/f, theta = atan(tau / (2 f))
+        for (m, theta_deg, bound) in [(1.5, 2.3, 0.005), (2.0, 2.3, 0.005), (3.0, 2.3, 0.005), (3.0, 5.0, 0.012), (3.0, 10.0, 0.05), (1.5, 5.4, 0.03)] {
+            let theta = f64::to_radians(theta_deg);
+            let tau = 0.02;
+            let f = tau / (2.0 * theta.tan());
+            let linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, m);
+            let exact = exact_wedge_wave_drag(theta, theta, tau, m);
+            assert!((exact / linear - 1.0).abs() < bound, "Mach {m}, {theta_deg} degrees: exact {exact} against linear {linear}");
+        }
+    }
+
+    #[test]
+    fn a_steep_wedge_is_bounded_by_the_stagnation_pressure_and_the_vacuum() {
+        for m in [1.2, 1.5, 2.0, 3.0, 5.0] {
+            let stagnation = 2.0 * (pitot_ratio(m) - 1.0) / (GAMMA * m * m);
+            let vacuum = 2.0 / (GAMMA * m * m);
+            let mut last = 0.0;
+            for deg in 1..=89 {
+                let theta = f64::from(deg).to_radians();
+                let (c, e) = (wedge_compression_cp(m, theta), wedge_expansion_cp(m, theta));
+                assert!(c >= last - 1e-12 && c <= stagnation + 1e-12, "Mach {m}, {deg} degrees: compression {c} (stagnation {stagnation})");
+                assert!(e < 0.0 && e >= -vacuum - 1e-12, "Mach {m}, {deg} degrees: expansion {e} (vacuum {vacuum})");
+                last = c;
+            }
+            assert!((wedge_compression_cp(m, std::f64::consts::FRAC_PI_2) - stagnation).abs() < 1e-12);
+        }
+        // the linear theory's pressure on a 45 degree wedge at Mach 1.5 is 2 theta / beta = 1.41 (and -1.41 behind), beyond the vacuum's 0.63 on the one side; the exact drag is less
+        // than half of Ackeret's for the fin it was found on (Kinsel A-601: tau 0.0202, f 0.01)
+        let (tau, f): (f64, f64) = (0.0202, 0.01);
+        let theta = (tau / (2.0 * f)).atan();
+        let exact = exact_wedge_wave_drag(theta, theta, tau, 1.5);
+        let linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, 1.5);
+        assert!(exact < 0.5 * linear, "{exact} against {linear}");
+    }
+
+    #[test]
+    fn the_wedge_pressure_is_continuous_across_detachment() {
+        // the slope is steep where the weak shock reaches its largest deflection (the wave angle has a square-root singularity there), but there is no jump: a jump would be the
+        // difference of the two ends, 0.3 and more
+        for m in [1.3, 2.0, 3.0] {
+            let mut last = wedge_compression_cp(m, 0.001);
+            for i in 2..=1500 {
+                let c = wedge_compression_cp(m, f64::from(i) * 0.001);
+                assert!((c - last).abs() < 0.1, "Mach {m}: jumps {last} -> {c} at {} rad", f64::from(i) * 0.001);
+                last = c;
+            }
+        }
     }
 }

@@ -182,10 +182,15 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 Real flights with a logged altitude, flown with the build-up (`Extended`) drag (no CFD table) through the point of the flight simulator the app uses
 (`bowshock_sim::simulate`, rigid body). The fixtures are the JSON files of `crates/bowshock/assets/validation/flights/` (read its `README.md`: units, the
 barometric conversion, the rail guide flown as two buttons, where the fixtures differ from the example files); the same files feed the CFD flight harness
-`bowshock-analyze/src/analyze/cfd/tests/flights.rs` and `bowshock-validate/examples/finned_table.rs`. Each rocket is flown at the app's default finish with its
+`bowshock-analyze/src/analyze/cfd/tests/flights.rs` and `bowshock-validate/examples/finned_table.rs`. Each rocket is flown at the default finish (20 um) and, as an extra result, with every roughness at RASAero II's own setting, with its
 launch weight, centre of gravity, catalogue motor, rod and site (altitude, temperature, mean wind); a barometric apogee is compared with the model's apogee
 read as a barometric altimeter would (the pressure altitude of the site's own temperature profile). The split of a flight is its listing in
 `crates/bowshock-sim/tests/data/validation/flights.toml` (`training`; everything else is holdout). The Mach band is the band of the flight's peak Mach number.
+For a new fixture: the validation flies every rocket at the default finish (20 um). `roughness_in` is the Surface setting of RASAero II's file (a program setting:
+"Smooth (Zero Roughness)" in 34 of 38 files, Smooth Paint 6.35 um in four), not the rocket's skin, so it is flown only as the extra "at RASAero's setting" column. State the
+rocket's real skin with `skin_roughness_in` only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. RASAero II's
+laminar-to-turbulent transition is not modelled (the skin is fully turbulent). `nozzle_diameter_in`, when present and above 0, is flown as the nozzle exit (jet model,
+altitude thrust); without it the exit is estimated from the motor.
 
 Three kinds of fixture are flown (see the `README.md` files of the folder and of `ork/`):
 

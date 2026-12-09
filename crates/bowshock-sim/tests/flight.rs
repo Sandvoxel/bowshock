@@ -10,6 +10,7 @@ fn h128() -> ThrustCurve {
         total_mass: 0.230,
         length: 0.205,
         diameter: 0.038,
+        nozzle_diameter: None,
     }
 }
 
@@ -154,6 +155,21 @@ fn h128_flight_is_plausible_and_ordered() {
     assert!(r.trajectory.samples.windows(2).all(|w| w[0].t < w[1].t));
     // Wind from direction 1 rad (NNE-ish) pushes the rocket downwind (south-west).
     assert!(s.landing.0 > 5.0);
+}
+
+/// A motor's thrust is `mdot v_e + (p_e - p_amb) A_e`: a curve measured at sea level gains `(p_sl - p_amb) A_e` in thinner air, so the same motor with a wider nozzle exit
+/// climbs higher (Sutton and Biblarz, eq. 2-14). Nothing changes at the curve's own pressure.
+#[test]
+fn a_wider_nozzle_exit_gains_more_thrust_as_the_air_thins() {
+    let fly = |d: f64| {
+        let mut v = rocket();
+        v.stages[0].motor.as_mut().unwrap().curve.nozzle_diameter = Some(d);
+        let launch = Launch { rail_length: 1.5, wind_speed: 0.0, ..Launch::default() };
+        simulate(&SimInput::new(v, launch, vec![])).summary.apogee
+    };
+    let (tiny, wide) = (fly(0.001), fly(0.030));
+    // 0.03 m: 7e-4 m^2 of exit, 0-3 kPa less pressure over the 1.4 s burn below 200 m: about 1 N of a 150 N motor, 1.7 m of 514
+    assert!(wide > tiny + 0.5 && wide < tiny + 10.0, "{tiny} -> {wide}");
 }
 
 #[test]
