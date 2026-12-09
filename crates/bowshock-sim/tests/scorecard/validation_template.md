@@ -103,7 +103,7 @@ the datasets added together with this split (the registry folders listed below);
    Mach regimes.
 3. *Units and order.* The unit is a whole configuration folder; the folders of reports whose models share one body and tail (RM L50E19a and RM L50F01) are one unit, so a body is never on both sides. Within a stratum the units are
    sorted by the NTRS id of the report (DTIC accession after the numeric ids) and alternate **sealed, training, sealed, ...**, starting with sealed (an odd count gives sealed the extra unit).
-4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the second batch"): `sealed = [...]` in `flights.toml`.
+4. *Flights* follow the fixtures README (`crates/bowshock/assets/validation/flights/README.md`, "Split of the third batch" and "Split of the fourth batch"): `sealed = [...]` in `flights.toml`.
 5. A sealed configuration is moved to training or holdout only after its one look, in a change that records it in its `source.md` ("Split history").
 6. *Flights spent.* The seven sealed flights (EPFL Wildhorn and the six HMC E190 flights) were evaluated once, at commit 53c9fa6 (`sealed-log.json`), and moved to `training` with the owner's approval (`flights.toml`; the fixtures README). The sealed set now holds the six registry configurations only.
 
@@ -124,6 +124,35 @@ The assignment of the registry folders added with the sealed split:
 | stability / transonic | 1. NASA/TM-2001-210652, Tri-Service fins 1-7, 9, 10, 12 (20010020654) | `trisvc-allen2001-tm210652-other-fins` | 160 (CNa, Xcp_cal) + 79 CA_nobase, Mach 0.6-3.95 | sealed |
 
 Of the 12 folders added, 6 are sealed (517 scored rows) and 6 are training (384 scored rows); the sealed flights are listed in `flights.toml`. The sealed configurations are not in the registry tables of this file by design; the list above is the only place they are named.
+
+### Batch of 2026-12-09
+
+Three registry folders and five flights (a sixth is in `pending/`). The assignment was fixed and written here before any of them was compared with the model; the sealed folder has only been through
+`--check-geometry`; its values rest on independent readings of the figures, never on the model.
+
+1. *Registry folders* continue the strata of rule 2 and the sequence of each stratum (rule 3: sealed, training, sealed, ...) after the last unit assigned above. A source without a report number (a web page)
+   takes the next place of its stratum in the order it is registered.
+2. *Flights: a rocket is never split across the sides* (fixtures README, third batch; rule 3 of "The split": "every other dataset of a vehicle that is already training" goes with it). Both airframes of this batch
+   are training, so the new E190 flight (`hmc-e190-j394`) and the four 2022 flights of the HMC Madcow Adventurer are **training**. Two of the four Adventurer fixtures have the geometry, mass and motor of the training
+   fixture `hmc-adventurer-j530` and differ only in the day, so they could not be sealed in any case. No flight of this batch is sealed.
+3. *Not flown:* `hmc-e190-h148r` is in `pending/` (its launch mass is not known: the logs need 17-22 % more than the only stated mass) and is in no list.
+
+| stratum (kind / regime) | unit | folder or flights | scored rows | split |
+|---|---|---|---|---|
+| drag / transonic | 4. Violent Agreement I216, in-flight coast CD (RASAero II comparison page, no report number) | `violent-agreement-i216-coast` | 25 CD0, Mach 0.55-1.47 (25 reference rows: Mach 0.30-0.50, where a force that does not scale with dynamic pressure is in the curve, and the J530 sustainer) | training |
+| stability / supersonic | 5. NASA TM X-2774 (19730018268) | `tmx2774-aft-fin-planforms` | 24 (CNa, Xcp_cal), Mach 1.60-2.86 (12 reference rows: CA_nobase, which carries two external fairings the geometry does not have) | sealed |
+| stability / transonic | 2. NASA TM X-653 (19720065133) | `tmx653-flared-bodies` | 64 (CNa, Xcp_cal), Mach 0.60-4.06 (10 reference rows: separated flow ahead of the 20 deg flare at Mach 1.10-1.30, and the runs without trip rings) | training |
+| flights (rule 2) | HMC E190 prototype, 7 Oct 2017 | `hmc-e190-j394` | 1 flight | training |
+| flights (rule 2) | HMC Madcow Adventurer, 9-11 Jun 2022 (peak Mach 0.89-1.02, GPS apogees) | `hmc-adventurer-2022-j825r`, `hmc-adventurer-2022-j570w`, `hmc-adventurer-2022-j530-a`, `hmc-adventurer-2022-j530-b` | 4 flights | training |
+
+Of the three registry units one is sealed (24 scored rows at Mach 1.6 to 2.86: normal force and centre of pressure) and two are training (89 scored rows: transonic flight drag,
+transonic and supersonic flare stability). Reference rows of this batch follow one rule: where a known, unmodelled bias exceeds a row's stated uncertainty, the row is `use=reference`
+(the fairings in the TM X-2774 axial force, the low-speed end of the Violent Agreement curve, the separated flow ahead of the TM X-653 20 deg flare). The sealed set now holds seven registry configurations and no flight. It is a **new set** for `scorecard --sealed` (the gate hashes the members and their files): the
+next `--sealed` run evaluates `tmx2774-aft-fin-planforms` for the first time and the six configurations of the 2026-12-08 look for the second time, logged without the rerun flag; only the new folder's numbers
+are a first look.
+
+In the same change, `bluescout-tn-d1958` (training) had its nose corrected: a blunted nose is given by its built length (1.80 in, not the 2.56 in to the theoretical apex), with the fin station, `cg_cal` and all
+72 `Xcp_cal` rows moved by -0.76 in (-0.285 cal).
 
 **Reconciliation with the literature plan** (`docs/research/aero/lit-codes-and-algo.md`, section 6.3: training / development / sealed). The plan's training and development tiers
 are both *training* here (leave-one-configuration-out over the training configurations is the plan's development protocol). Its sealed candidates were the NACA RM A53D02 body family, the

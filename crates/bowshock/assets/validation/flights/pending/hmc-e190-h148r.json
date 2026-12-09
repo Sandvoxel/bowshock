@@ -1,0 +1,70 @@
+{
+ "id": "hmc-e190-h148r",
+ "name": "HMC E190 class prototype (modified GoDevil 38), AeroTech H148R, 1 Jul 2017 09:57 PDT, first flight, FAR site (Mojave)",
+ "nose": {
+  "shape": "von-karman",
+  "length": 9.5,
+  "diameter": 1.6024,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 57.81,
+   "fore_diameter": 1.6024,
+   "aft_diameter": 1.6024
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 7.938,
+  "span": 1.858,
+  "sweep": 5.0775,
+  "tip_chord": 1.95,
+  "thickness": 0.062,
+  "section": "square",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.562
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": null,
+ "cg_in": null,
+ "motor": {
+  "designation": "H148R",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2059,
+  "temperature_f": 88,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 10,
+  "wind_mph": 5,
+  "temperature_source": "NOT MEASURED: the course table leaves T, RH and wind blank for this flight. 88 F is the ERA5 reanalysis 2 m temperature (Open-Meteo archive API) at 35.3477 N 117.8088 W for 17:00 UTC on 2017-07-01 (83.8 F at 16:00, 88.6 F at 17:00); the same source is 9 F above the table for the 7 Oct 2017 flight and within 2 F for 17 Apr 2021, so take +-9 F. The avionics bay read 111 F (Raven) and 41 C (AIM) on the pad. Wind 5 mph is the same reanalysis",
+  "altitude_source": "no GPS position in this flight's logs; the pad pressure (93,833 Pa, AIM XTRA) and the 7 Oct 2017 flight of the same course at 94,325 Pa on the FAR pad (627.6 m by GPS) put it on the same site, not on Lucerne Dry Lake (about 91,700 Pa); 2059 ft is that GPS altitude"
+ },
+ "measured": {
+  "apogee_ft": 2096,
+  "data": "barometric altimeter (Featherweight Raven, baro altitude above the pad)",
+  "time_to_apogee_s": 12.1,
+  "apogee_note": "Raven baro altitude channel read in full (1381 samples at 20 Hz to 69 s; the column shift of the Raven CSV is at row 185 here): maximum 2096.4 ft at 12.245 s of the log, liftoff at 0.138 s",
+  "other_instruments_ft": {
+   "AIM XTRA barometric (Pressure AGL, 4231 samples)": 2111
+  },
+  "boost_speed_note": "AIM XTRA axial accelerometer (100 Hz) integrated from liftoff: 379 ft/s (115.5 m/s) 1.5 s after liftoff, specific-force integral over the burn 131 m/s. NOT stored as a measured peak speed: the same integral carried to zero speed gives 2,005 ft of geometric height, and the barometric 2,111 ft is a standard-atmosphere pressure altitude that on this hot day (88 F estimated, pad 2,059 ft) corresponds to about 2,260 ft geometric, so the integral is 11 % short; the speed is probably about 5 % low. The J394 flight's integral, 14-16 % short, was not stored for the same reason. The Raven's integral (317 ft/s, 1,421 ft) is worse"
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "low",
+ "notes": "airframe as the other six `hmc-e190-*` fixtures (the course's OpenRocket file ClassGoDevil38WAvionics.ork: 1.602 in fibreglass, 9.5 in Haack/Von Karman nose, three 0.062 in square-section fins; the file's two small 'thermistor mount' fins and the motor retainer are not modelled; no rail button in the file); PENDING, LAUNCH MASS NOT KNOWN (see `status` and `table_mass`): either the rocket was heavier than the course table or the motor under-delivered; the logs cannot tell which. CG 35 in dry as the table. Launch time 16:57 UTC = 09:57 PDT from the AIM GPS time of week; the AIM BASE telemetry log has dropouts (peak 174 m) and is not used; rod 10 ft vertical as the other E190 fixtures (not stated)",
+ "source": "Harvey Mudd College E178 'High-Power Rocketry' (R. Erik Spjut), flight-data page https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html; Raven log FlightData/E190_Prototype/H148R/E190_1JUL2017_H148R_1_Raven.csv and AIM log E190_1JUL2017_H148R_1_XTRA.csv; course simulation table ExcelModels/E190PrototypeSimResults.xlsx (quoted in the notes only); dimensions as `hmc-e190-j150`; weather: Open-Meteo archive API (ERA5), https://archive-api.open-meteo.com/",
+ "table_mass": {
+  "launch_weight_lb": 3.0657,
+  "cg_in": 41.517,
+  "note": "the course table's dry mass 1081.5 g at 35 in plus the catalogue H148R (0.3091 kg) at the base: what the other E190 fixtures do. NOT the flown mass (see status); kept here so the fixture can be completed, not flown"
+ },
+ "status": "pending: the launch mass is not known. The only stated mass (course table: 1081.5 g without motor, measured for the later flights) gives 1.391 kg with the catalogue H148R; the flight's own logs need 1.63-1.70 kg (17-22 % more): the specific-force integral over the burn is 131 m/s and the bundled H148R delivers 215 N s with 0.148 kg of propellant, so the mean mass over the burn is 1.55-1.63 kg. This was the airframe's first flight, a month before the table's other flights, with a different avionics fit (the Raven ran from an 8.26 V battery against 3.9-4.1 V on every later flight). The course's own simulation table has 2,848 ft for the H148R at the table mass against the 2,096 ft flown (+36 %). Flown at the table mass the fixture would add a mass error of that size to the flight statistics, so `launch_weight_lb` and `cg_in` are null (the harness skips a fixture without them) and the id is in no list of flights.toml. To enable: a weighed launch mass and CG for 1 Jul 2017 (ask the course), then move the file up a folder. Flying it at the boost-derived 1.7 kg would fit the mass to the same flight and leave the apogee a weak check"
+}

@@ -12,7 +12,13 @@ training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabi
   "hmc-adventurer-j510w", "hmc-adventurer-j530",
   # EPFL Wildhorn (EuRoC 2022) and the six HMC E190 flights (one airframe): sealed until 53c9fa6, spent there (see below)
   "wildhorn-euroc22",
-  "hmc-e190-j500g", "hmc-e190-j510w", "hmc-e190-j354", "hmc-e190-j825r", "hmc-e190-j570w", "hmc-e190-j150"]
+  "hmc-e190-j500g", "hmc-e190-j510w", "hmc-e190-j354", "hmc-e190-j825r", "hmc-e190-j570w", "hmc-e190-j150",
+  # batch of 2026-12-09 (fixtures README, "Split of the fourth batch"): new flights of two airframes that are training; a rocket is not split across the two sides, so they are training.
+  # One more flight of the E190 airframe (J394, 7 Oct 2017; the H148R flight of 1 Jul 2017 is in pending/: its launch mass is not known)
+  "hmc-e190-j394",
+  # the four 2022 flights of the HMC Madcow Adventurer (two of them repeat `hmc-adventurer-j530` except for the day)
+  "hmc-adventurer-2022-j825r", "hmc-adventurer-2022-j570w", "hmc-adventurer-2022-j530-a", "hmc-adventurer-2022-j530-b"]
 # The sealed flights of the second batch (EPFL Wildhorn and the six HMC E190 flights, one airframe) were sealed and flown once by `scorecard --sealed` at 53c9fa6 (sealed-log.json; the
 # evaluation is at the end of docs/aero-changelog.md). The sealed set is spent: with the owner's approval they are training from here on, i.e. the model may be developed against them.
+# No flight is sealed at present. The CFD flight harness (bowshock-analyze, `fixtures()`) reads this list too and never flies a sealed id.
 sealed = []

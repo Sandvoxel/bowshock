@@ -5,6 +5,8 @@
 //! stored drag tables are `assets/validation/flights/tables/<id>.<engine>.json`: the `CfdTable` the app's `solve` made for the rocket, with the whole app path (the plan,
 //! the full Coarse solve with its angle-of-attack points, the build-up for what the solver does not model).
 //!
+//! The ids of the `sealed` list of `bowshock-sim/tests/data/validation/flights.toml` are skipped by every test here (`fixtures`): they are flown only by `scorecard --sealed`.
+//!
 //! * `flight_fixtures_build_and_fly` (CPU, every run) checks that every rocket builds a vehicle, a plan and a flight.
 //! * `flight_validation` (ignored) prints the table. `FLIGHTVAL_SOLVE=1` solves the tables first (GPU; the engine is `BOWSHOCK_ENGINE`: `3d`, or unset for the legacy
 //!   engine) for the rockets of `FLIGHTVAL_CASES` (comma separated ids, default all) and stores them:
@@ -127,12 +129,25 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bowshock/assets/validation/flights")
 }
 
+/// The ids of the `sealed` list of `bowshock-sim/tests/data/validation/flights.toml`: flights flown only by `scorecard --sealed`, once, and never by this harness.
+/// A list that cannot be read is an error, not an empty list (fail closed).
+fn sealed_ids() -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bowshock-sim/tests/data/validation/flights.toml");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let list = table.get("sealed").and_then(toml::Value::as_array).unwrap_or_else(|| panic!("{}: no `sealed` list", path.display()));
+    list.iter().map(|v| v.as_str().unwrap_or_else(|| panic!("{}: a `sealed` entry is not a string", path.display())).to_string()).collect()
+}
+
 fn fixtures() -> Vec<Fixture> {
     let mut paths: Vec<_> =
         std::fs::read_dir(dir()).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
     paths.sort();
     let mut all: Vec<Fixture> =
         paths.iter().map(|p| serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).collect();
+    // sealed flights are dropped before anything else reads the list: naming one in `FLIGHTVAL_CASES` yields nothing, and no table is solved or stored for it
+    let sealed = sealed_ids();
+    all.retain(|f| !sealed.contains(&f.id));
     // probes: `FLIGHTVAL_TIP_IN=0.5` gives every fin that tip chord, `FLIGHTVAL_BLUNT_IN=0` every nose that tip radius (in)
     if let Some(tip) = std::env::var("FLIGHTVAL_TIP_IN").ok().and_then(|v| v.parse().ok()) {
         all.iter_mut().for_each(|f| f.fins.tip_chord = tip);
@@ -375,6 +390,22 @@ pub(super) fn plan_and_altitude(id: &str) -> (Plan, f64) {
     let f = fixtures().into_iter().find(|f| f.id == id).unwrap_or_else(|| panic!("no fixture {id}"));
     let v = vehicle(&f, &MotorDb::bundled()).unwrap();
     (plan_of(&v).unwrap(), f.site.altitude_ft * FT)
+}
+
+/// No fixture this harness flies is sealed, and every sealed id names a fixture file whose `id` is that id (a typo in the list must not unseal a flight).
+#[test]
+fn sealed_flights_are_not_flown_here() {
+    let sealed = sealed_ids();
+    let flown = fixtures();
+    for f in &flown {
+        assert!(!sealed.contains(&f.id), "the sealed flight `{}` is among the fixtures of the CFD flight harness", f.id);
+    }
+    for id in &sealed {
+        let path = dir().join(format!("{id}.json"));
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("sealed id `{id}`: {}: {e}", path.display()));
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(json["id"].as_str(), Some(id.as_str()), "{}: the fixture's `id` is not the sealed id", path.display());
+    }
 }
 
 #[test]

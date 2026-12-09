@@ -1,0 +1,67 @@
+# NASA TM X-2774 (Trescot, Foster & Babb 1973): wingless missile body with four alternate sets of cruciform, all-movable aft fins, Langley Unitary Plan wind tunnel,
+# Mach 1.60, 2.36, 2.86. Centimetres. The report's model stations (Fig 1(a)) start at the theoretical apex; the real tip (apex radius 0.030) is at station 0.058, and the
+# registry measures from the real tip: every station below is the report's less 0.058 (a nose with `tip_radius` is given by its built length, sphere front to base).
+# Body (text and Fig 1(a)): fineness ratio 13.06, diameter 7.620; 3-calibre nose to station 22.860, built length 22.802 (a tangent ogive is assumed: the report says only "3-caliber nose" and the
+#   drawing shows an ogive; a tangent ogive of fineness 3 with a 0.030 tip loses 0.06, as the printed 0.058), apex radius 0.030; cylinder to station 95.468; 4 deg boattail to the base at station 99.535, base diameter 7.026 (printed; (7.620 - 7.026)/2 over 4.067
+#   is 4.18 deg).
+# Fins (Fig 1(b) and Table I): four panels in the horizontal and vertical planes (roll 0), hinge line at station 92.667; each fin has the same exposed area 43.097 cm^2 and the
+#   maximum thickness 1.016. Printed per fin: exposed root chord / tip chord / exposed semispan / leading-edge sweep / distance of the hinge point behind the root leading edge:
+#     T9   14.303 /  6.007 / 4.244 / 62.90 deg /  7.958   (taper 0.42, unswept trailing edge)
+#     T10  12.695 /  7.617 / 4.244 / 50.10 deg /  6.693   (taper 0.60, unswept trailing edge)
+#     T11  14.303 /  6.007 / 4.244 / 57.23 deg /  7.445   (taper 0.42, trailing edge swept FORWARD: the trapezoid of these four numbers reproduces it)
+#     T12  10.620 /  4.460 / 5.715 / 47.15 deg /  6.012   (taper 0.42, aspect ratio 0.758 against 0.418)
+#   `station` = 92.667 - 0.058 - hinge distance; `sweep` = semispan x tan(leading-edge sweep) (T9 8.296 = 14.303 - 6.007, T12 6.160 = 10.620 - 4.460: checks). The root of each fin runs
+#   over the start of the boattail (95.468) and follows it (the drawing gives the semispan at the trailing edge as 4.473 for T9 and T10, 4.572 for T11, 5.832 for T12): the registry
+#   fin stands on the cylinder radius.
+#   Section: the edge views show a double wedge (diamond) with its ridge on the hinge line (56 % of the root chord for T9), 0.038 leading- and trailing-edge radii, and a second,
+#   smaller diamond for the tip: the thickness tapers towards the tip. The tip thickness is NOT printed. [JUDGEMENT] a constant thickness ratio along the span is assumed
+#   (1.016 at the root: 7.1 % for T9 and T11, 8.0 % for T10, 9.6 % for T12, consistent with the report's remark that T12 has "the greater thickness ratio"), and `thickness` is
+#   that ratio times the mean aerodynamic chord (0.7495 of the root chord at taper 0.42, 0.8167 at 0.60), because the build-up forms t/c with the mean aerodynamic chord.
+#   With the root value 1.016 instead the fin wave drag would be about 1.5 to 1.8 times larger.
+# Not represented: the two external body fairings 180 deg apart between the fins (about 1.0 wide and 0.28 high, from station 38.811 to the base; their drag is in the data), the
+#   fin-root gaps of the all-movable fins, the sting, the 0.16 cm transition strips of No. 50 sand (3.05 cm behind the nose and 1.02 cm behind the fin leading edges).
+name = "tmx2774-aft-fin-planforms"
+split = "sealed"
+units = "cm"
+reference_diameter = 7.62
+description = "NASA TM X-2774: fineness-13 ogive-cylinder with a 4 deg boattail and four alternate cruciform aft fin planforms of equal area (T9 to T12), Langley Unitary Plan tunnel, M 1.60, 2.36, 2.86"
+
+[variant.t9]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 22.802, diameter = 7.62, tip_radius = 0.030 },
+  { kind = "tube", length = 72.608, diameter = 7.62 },
+  { kind = "transition", length = 4.067, diameter = 7.026 },
+]
+fins = [
+  { count = 4, root_chord = 14.303, tip_chord = 6.007, span = 4.244, sweep = 8.296, thickness = 0.7615, section = "double_wedge", station = 84.651 },
+]
+
+[variant.t10]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 22.802, diameter = 7.62, tip_radius = 0.030 },
+  { kind = "tube", length = 72.608, diameter = 7.62 },
+  { kind = "transition", length = 4.067, diameter = 7.026 },
+]
+fins = [
+  { count = 4, root_chord = 12.695, tip_chord = 7.617, span = 4.244, sweep = 5.078, thickness = 0.8297, section = "double_wedge", station = 85.916 },
+]
+
+[variant.t11]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 22.802, diameter = 7.62, tip_radius = 0.030 },
+  { kind = "tube", length = 72.608, diameter = 7.62 },
+  { kind = "transition", length = 4.067, diameter = 7.026 },
+]
+fins = [
+  { count = 4, root_chord = 14.303, tip_chord = 6.007, span = 4.244, sweep = 6.593, thickness = 0.7615, section = "double_wedge", station = 85.164 },
+]
+
+[variant.t12]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 22.802, diameter = 7.62, tip_radius = 0.030 },
+  { kind = "tube", length = 72.608, diameter = 7.62 },
+  { kind = "transition", length = 4.067, diameter = 7.026 },
+]
+fins = [
+  { count = 4, root_chord = 10.620, tip_chord = 4.460, span = 5.715, sweep = 6.160, thickness = 0.7615, section = "double_wedge", station = 86.597 },
+]
