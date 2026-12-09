@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bowshock_sim::from_model::{self, Check, Limits};
 
+use bowshock_model::Rocket;
 use bowshock_ui::units::Quantity;
 
 /// Rail exit speed (m/s) a flight should have to be stable off the rail (the kit's `ok` chip, "≥ 15").
@@ -101,6 +102,17 @@ pub struct Threshold {
     pub suffix: &'static str,
 }
 
+/// What a rocket says about whether a check runs for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stance {
+    /// No override: the user's setting decides.
+    Follow,
+    /// Runs for this rocket whatever the setting says.
+    On,
+    /// Off for this rocket whatever the setting says.
+    Off,
+}
+
 /// The page a check is listed under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
@@ -173,7 +185,8 @@ impl Id {
         }
     }
 
-    fn from_key(key: &str) -> Option<Id> {
+    /// The id named `key` in a settings or document file; `None` for one this build does not know.
+    pub fn from_key(key: &str) -> Option<Id> {
         Id::ALL.into_iter().find(|id| id.key() == key)
     }
 
@@ -303,8 +316,34 @@ impl Id {
             Id::BayOpenEnd => Check::BayOpenEnd,
             Id::RecoveryPlan => Check::RecoveryPlan,
             Id::FinTab => Check::FinTab,
+            Id::Flutter => Check::Flutter,
+            Id::EjectionDelay => Check::EjectionDelay,
             _ => return None,
         })
+    }
+
+    /// What `rocket` overrides about whether this check runs.
+    pub fn stance(self, rocket: &Rocket) -> Stance {
+        match rocket.check_override(self.key()).and_then(|o| o.enabled) {
+            None => Stance::Follow,
+            Some(true) => Stance::On,
+            Some(false) => Stance::Off,
+        }
+    }
+
+    /// The threshold `rocket` overrides for this check, SI.
+    pub fn threshold_override(self, rocket: &Rocket) -> Option<f64> {
+        rocket.check_override(self.key()).and_then(|o| o.threshold)
+    }
+
+    /// Whether `rocket` overrides anything about this check.
+    pub fn overridden(self, rocket: &Rocket) -> bool {
+        rocket.check_override(self.key()).is_some()
+    }
+
+    /// The check that raises a health-list line tagged `check`.
+    pub fn of_check(check: Check) -> Id {
+        Id::ALL.into_iter().find(|id| id.sim() == Some(check)).expect("every health-list check has an id")
     }
 }
 
@@ -354,6 +393,23 @@ impl Checks {
     /// Whether every check is as shipped.
     pub fn all_default(&self) -> bool {
         self.off.is_empty() && self.values.is_empty()
+    }
+
+    /// These checks with the overrides of `rocket` applied: what a document's warnings, verdicts and chips judge by. An override
+    /// switches a check on or off whatever the user's setting is (a locked check stays on) and its threshold replaces the user's,
+    /// even when it equals the shipped default. An id this build does not know is skipped.
+    pub fn with_overrides(&self, rocket: &Rocket) -> Checks {
+        let mut out = self.clone();
+        for (key, over) in rocket.check_overrides() {
+            let Some(id) = Id::from_key(key) else { continue };
+            if let Some(on) = over.enabled {
+                out.set_on(id, on);
+            }
+            if let (Some(t), Some(v)) = (id.threshold(), over.threshold.filter(|v| v.is_finite())) {
+                out.values.insert(id, v.max(t.min));
+            }
+        }
+        out
     }
 
     /// Puts `id` back to on, at its default threshold.
@@ -485,7 +541,7 @@ mod tests {
         checks.set_on(Id::BayOpenEnd, false);
         checks.set_value(Id::MotorFit, 0.002);
         let limits = checks.limits();
-        assert_eq!(limits.off, vec![Check::ThrustToWeight, Check::BayOpenEnd]);
+        assert_eq!(limits.off, vec![Check::ThrustToWeight, Check::BayOpenEnd, Check::Flutter]);
         assert_eq!(limits.fit_tol, 0.002);
         assert_eq!(limits.coupler_depth, from_model::COUPLER_DEPTH);
     }
@@ -511,5 +567,34 @@ mod tests {
         assert_eq!(back, checks);
         assert!(!Checks::from_json(&serde_json::json!({"off": ["from_the_future", "no_nose"], "values": {"rail_exit": "fast"}})).on(Id::NoNose));
         assert_eq!(Checks::from_json(&serde_json::json!(7)), Checks::default());
+    }
+
+    #[test]
+    fn a_rocket_overrides_the_install_checks_for_itself() {
+        use bowshock_model::CheckOverride;
+        let mut checks = Checks::default();
+        checks.set_on(Id::NoNose, false);
+        checks.set_value(Id::RailExit, 20.0);
+        let mut rocket = Rocket::default();
+        assert_eq!(checks.with_overrides(&rocket), checks);
+        rocket.set_check_override("flutter", CheckOverride { enabled: Some(false), threshold: None });
+        rocket.set_check_override("no_nose", CheckOverride { enabled: Some(true), threshold: None });
+        rocket.set_check_override("rail_exit", CheckOverride { enabled: None, threshold: Some(MIN_RAIL_EXIT) });
+        rocket.set_check_override("no_parts", CheckOverride { enabled: Some(false), threshold: None });
+        rocket.set_check_override("from_the_future", CheckOverride { enabled: Some(false), threshold: Some(1.0) });
+        let mine = checks.with_overrides(&rocket);
+        assert!(!mine.on(Id::Flutter) && mine.on(Id::NoNose) && mine.on(Id::NoParts));
+        assert_eq!(mine.rail_exit(), MIN_RAIL_EXIT, "an override equal to the shipped default still beats the install value");
+        assert!(!checks.on(Id::NoNose) && checks.on(Id::Flutter), "the install checks are untouched");
+    }
+
+    #[test]
+    fn a_health_line_names_its_check() {
+        assert_eq!(Id::of_check(Check::Flutter), Id::Flutter);
+        for id in Id::ALL {
+            if let Some(c) = id.sim() {
+                assert_eq!(Id::of_check(c), id);
+            }
+        }
     }
 }

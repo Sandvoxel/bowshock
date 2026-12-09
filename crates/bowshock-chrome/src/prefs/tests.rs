@@ -135,3 +135,22 @@ fn every_entry_draws_in_the_results() {
         assert!(state.view_for_test(&ctx));
     }
 }
+
+#[test]
+fn the_this_rocket_controls_edit_the_open_rocket_and_not_the_settings() {
+    use bowshock_app_core::checks::Stance;
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Open(PrefsSection::Checks), &mut ctx);
+    state.update(Message::RocketCheck(Id::Flutter, Stance::Off), &mut ctx);
+    state.update(Message::RocketCheckValue(Id::RailExit, Some(25.0)), &mut ctx);
+    assert!(ctx.checks.all_default(), "the settings are untouched");
+    assert!(!ctx.effective_checks().on(Id::Flutter) && ctx.effective_checks().rail_exit() == 25.0);
+    assert!(ctx.doc.is_dirty() && ctx.doc.undo_label() == Some("Override check"));
+    assert!(state.view(&ctx).is_some(), "the page draws with overrides, with and without a rocket");
+    assert_eq!(ctx.doc.undo().as_deref(), Some("Override check"));
+    ctx.doc.undo();
+    assert!(ctx.doc.rocket().check_overrides().is_empty());
+    state.update(Message::RocketCheck(Id::NoMotor, Stance::Off), &mut ctx);
+    assert!(ctx.effective_checks().on(Id::NoMotor), "a locked check cannot be overridden off");
+}

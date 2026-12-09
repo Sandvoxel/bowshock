@@ -1,0 +1,15 @@
+# Per-rocket check overrides: the Rocket inspector's Health section lists the example's fin flutter warning with "Turn off for this
+# rocket"; pressing it moves the check to "Overridden for this rocket" and Preferences > Checks marks the card ("This rocket ·
+# overridden", Off selected). Setting names are the shipped labels.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/check-overrides.drive /tmp/check-overrides
+viewport 1280x1100
+scale 1
+screenshot 0-before.png
+click (1050, 414)
+screenshot 1-health.png
+click "Turn off for this rocket"
+screenshot 2-health-off.png
+click "Prefs"
+click "Checks"
+screenshot 3-prefs.png
+click "Done"

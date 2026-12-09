@@ -10,7 +10,9 @@ use iced::{Element, Fill, Widget};
 
 use super::form::{text_row, Form};
 use super::{Band, Message, State};
+use bowshock_app_core::checks::{Id, Stance};
 use bowshock_app_core::Ctx;
+use bowshock_sim::from_model::Level;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
@@ -111,6 +113,66 @@ fn joint_notes<'a>(rocket: &Rocket, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     out
 }
 
+/// How `rocket` overrides check `id`, in words: "off", "on", "minimum margin 2.0×", joined.
+fn override_words(rocket: &Rocket, id: Id, units: bowshock_ui::units::UnitSystem) -> String {
+    let mut parts = Vec::new();
+    match id.stance(rocket) {
+        Stance::Off => parts.push("off".to_string()),
+        Stance::On => parts.push("on".to_string()),
+        Stance::Follow => {}
+    }
+    if let (Some(v), Some(t)) = (id.threshold_override(rocket), id.threshold()) {
+        parts.push(format!("{} {}{}", t.label.to_lowercase(), ui::with_unit(v, t.quantity, units), t.suffix));
+    }
+    parts.join(", ")
+}
+
+/// The Health section: every issue the status strip counts, each with a *Turn off for this rocket* when a check raised it, then
+/// the checks this rocket overrides with a *Restore* each (a check that is off raises nothing, so this is the way back).
+/// Returns the section's summary and rows.
+fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Message>>) {
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    let issues: Vec<_> = ctx.physics.issues().collect();
+    for w in &issues {
+        let severity = if w.level == Level::Err { Severity::Err } else { Severity::Warn };
+        rows.push(chip(severity, w.message.clone()).into());
+        if let Some(id) = w.check.map(Id::of_check).filter(|id| !id.locked()) {
+            rows.push(
+                button("Turn off for this rocket", Weight::Ghost)
+                    .small()
+                    .tooltip(format!("Stops \u{201C}{}\u{201D} warning for this rocket only. Saved in its file.", id.label()))
+                    .on_press(Message::TurnOffCheck(id))
+                    .into(),
+            );
+        }
+    }
+    if issues.is_empty() {
+        rows.push(text("No issues").size(TEXT_LABEL).style(theme::muted).boxed());
+    }
+    let overridden: Vec<Id> = Id::ALL.into_iter().filter(|id| id.overridden(rocket)).collect();
+    if !overridden.is_empty() {
+        rows.push(ui::label("OVERRIDDEN FOR THIS ROCKET"));
+        for id in &overridden {
+            let id = *id;
+            let words = override_words(rocket, id, ctx.units);
+            let line = iced::widget::row![
+                column![text(id.label()).size(TEXT_BODY).style(theme::ink), text(words).size(TEXT_LABEL).style(theme::muted)].spacing(2).width(Fill),
+                Element::from(button("Restore", Weight::Ghost).small().tooltip("Follow your settings again").on_press(Message::RestoreCheck(id))),
+            ]
+            .spacing(SPACE_2)
+            .align_y(iced::Center);
+            rows.push(line.boxed());
+        }
+    }
+    let summary = match (issues.len(), overridden.len()) {
+        (0, 0) => "none".to_string(),
+        (n, 0) => format!("{n}"),
+        (0, o) => format!("{o} overridden"),
+        (n, o) => format!("{n} \u{00B7} {o} overridden"),
+    };
+    (summary, rows)
+}
+
 /// The header title and the sections of the Rocket inspector.
 pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Message>>) {
     let rocket = ctx.doc.rocket();
@@ -158,9 +220,11 @@ pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Mess
     ];
     let limits_summary = format!("{:.2} \u{00B7} {:.2} \u{00B7} {:.2} cal", bands.marginal, bands.stable, bands.over);
 
+    let (health_summary, health) = health_rows(rocket, ctx);
     let mut sections = vec![
         Section::new("rocket", "Rocket", identity_summary, move || identity),
         Section::new("limits", "Stability limits", limits_summary, move || limit_rows),
+        Section::new("health", "Health", health_summary, move || health),
     ];
     if ctx.assembly_doc.is_some() {
         let rows = publisher_rows(rocket, state);

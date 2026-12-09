@@ -191,7 +191,7 @@ fn online<'a>(p: &'a Picker, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
                 if known.is_some_and(|k| listed.contains(&k)) {
                     continue;
                 }
-                let fits = mount.as_ref().is_none_or(|m| Picker::problem(m, remote.diameter, remote.length, ctx.checks.fit_tolerance()).is_none());
+                let fits = mount.as_ref().is_none_or(|m| Picker::problem(m, remote.diameter, remote.length, ctx.effective_checks().fit_tolerance()).is_none());
                 let downloading = p.downloading.as_deref() == Some(remote.motor_id.as_str());
                 lines.push(remote_row(i, remote, known.map(|k| ctx.physics.motor_origin(k)), downloading, fits, ctx));
                 shown += 1;
@@ -267,16 +267,16 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
         Some(None) => container(text("—").font(MONO).size(NUM_SIZE).style(theme::faint)).width(W_PERF).boxed(),
         Some(Some(q)) => {
             let apogee = cell(format!("{} {}", coarse(q.apogee, Quantity::Altitude, units), symbol(Quantity::Altitude, units)), W_APOGEE, false);
-            let speed = format!("{} {}", rail_speed(q.rail_exit, units, ctx.checks.rail_exit()), symbol(Quantity::Velocity, units));
+            let speed = format!("{} {}", rail_speed(q.rail_exit, units, ctx.effective_checks().rail_exit()), symbol(Quantity::Velocity, units));
             let rail: Element<'a, Message> = if q.rail_exit <= 0.0 {
                 tinted("no exit".to_string(), Some(err))
-            } else if ctx.checks.on(Id::RailExit) && q.rail_exit < ctx.checks.rail_exit() {
+            } else if ctx.effective_checks().on(Id::RailExit) && q.rail_exit < ctx.effective_checks().rail_exit() {
                 tinted(speed, Some(warn))
             } else {
                 tinted(speed, None)
             };
             let margin = format!("{} cal", number(q.stability, 1));
-            let stability = tinted(margin, ctx.checks.on(Id::Stability).then(|| margin_chip(bands, q.stability)).flatten());
+            let stability = tinted(margin, ctx.effective_checks().on(Id::Stability).then(|| margin_chip(bands, q.stability)).flatten());
             row![apogee, container(rail).width(W_RAIL), container(stability).width(W_STAB)].align_y(Center).boxed()
         }
     }

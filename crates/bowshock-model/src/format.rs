@@ -41,6 +41,8 @@
 //!   `deny_unknown_fields` to a document type). When an older 1.x reader would *misread* a document using the addition (a new
 //!   enum variant, a field that changes a computed result), [`Rocket::requires`] raises the file's `requires` to that minor, only
 //!   for documents that use it, so other documents keep opening in older apps.
+//!   Example: the document's check overrides ([`Rocket::check_overrides`]) are such a field: older readers skip it and keep
+//!   judging by the user's settings, so a document that uses it still has the same `requires`.
 //! * Never change a built-in material's properties once released (saved files rely on them): add a new key instead.
 
 use std::collections::HashSet;

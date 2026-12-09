@@ -451,6 +451,49 @@ impl crate::Ctx {
         self.save_settings();
     }
 
+    /// The checks the open document is judged by: the user's with the document's own overrides applied ([`Checks::with_overrides`]).
+    /// Everything that warns about, colours or fits the document reads these; Preferences edits [`checks`](Self::checks).
+    pub fn effective_checks(&self) -> crate::checks::Checks {
+        self.checks.with_overrides(self.doc.rocket())
+    }
+
+    /// Changes what the open document overrides for check `id` (one undo step, "Override check"; it dirties the file). `None`
+    /// puts the check back to following the settings. A threshold is committed in one go, so it is its own step.
+    pub fn override_check(&mut self, id: crate::checks::Id, over: Option<bowshock_model::CheckOverride>) {
+        let over = over.unwrap_or_default();
+        let key = id.key();
+        let label = if over.is_empty() { "Restore check" } else { "Override check" };
+        self.doc.edit(label, |r| r.set_check_override(key, over));
+    }
+
+    /// Makes the open document follow the settings for check `id`, or run or skip it whatever they say (one undo step). A threshold
+    /// the document overrides for it stays.
+    pub fn set_check_stance(&mut self, id: crate::checks::Id, stance: crate::checks::Stance) {
+        use crate::checks::Stance;
+        if id.locked() {
+            return;
+        }
+        let mut over = self.doc.rocket().check_override(id.key()).unwrap_or_default();
+        over.enabled = match stance {
+            Stance::Follow => None,
+            Stance::On => Some(true),
+            Stance::Off => Some(false),
+        };
+        self.override_check(id, Some(over));
+    }
+
+    /// Makes the open document judge check `id` by `value` (SI), or by the settings again with `None`.
+    pub fn set_check_threshold(&mut self, id: crate::checks::Id, value: Option<f64>) {
+        let mut over = self.doc.rocket().check_override(id.key()).unwrap_or_default();
+        over.threshold = id.threshold().zip(value.filter(|v| v.is_finite())).map(|(t, v)| v.max(t.min));
+        self.override_check(id, Some(over));
+    }
+
+    /// Puts every check of the open document back to following the settings (one undo step).
+    pub fn restore_all_checks(&mut self) {
+        self.doc.edit("Restore checks", bowshock_model::Rocket::clear_check_overrides);
+    }
+
     fn set_checks_unsaved(&mut self, checks: crate::checks::Checks) {
         self.physics.set_checks(&checks);
         self.checks = checks;

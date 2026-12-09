@@ -472,7 +472,7 @@ impl Picker {
     fn rebuild(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
         self.problems = match self.mount(ctx) {
-            Some(mount) => motors.iter().map(|m| Self::problem(&mount, m.diameter, m.length, ctx.checks.fit_tolerance())).collect(),
+            Some(mount) => motors.iter().map(|m| Self::problem(&mount, m.diameter, m.length, ctx.effective_checks().fit_tolerance())).collect(),
             None => Vec::new(),
         };
         let listable = (0..motors.len()).filter(|&i| self.problems.get(i).is_some_and(|p| self.any_size || p.is_none()));
@@ -1013,7 +1013,9 @@ impl Picker {
         let motors = &ctx.physics.motors().motors;
         let misfit = changed.iter().any(|id| {
             let (mount, choice) = (mounts.iter().find(|m| m.id == *id), self.choices.get(id));
-            mount.zip(choice).is_some_and(|(m, c)| Self::problem(m, motors[c.motor].diameter, motors[c.motor].length, ctx.checks.fit_tolerance()).is_some())
+            mount
+                .zip(choice)
+                .is_some_and(|(m, c)| Self::problem(m, motors[c.motor].diameter, motors[c.motor].length, ctx.effective_checks().fit_tolerance()).is_some())
         });
         if misfit {
             Some("That motor does not fit the mount")

@@ -645,7 +645,7 @@ impl State {
             selection: self.selected(ctx),
             flight: ctx.physics.flight().map_or(0, |f| Rc::as_ptr(&f) as usize),
             units: ctx.units,
-            landing: ctx.checks.landing_speed().to_bits(),
+            landing: ctx.effective_checks().landing_speed().to_bits(),
         };
         if let Some((k, d)) = &*self.cache.borrow() {
             if *k == key {

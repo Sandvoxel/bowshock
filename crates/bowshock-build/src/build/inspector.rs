@@ -245,6 +245,10 @@ pub enum Message {
     Publisher(PublisherField, String),
     /// One of the stability thresholds (calibers), from the Rocket inspector's settings.
     Band(Band, f64),
+    /// The Health section's *Turn off for this rocket*: this check no longer runs for this document.
+    TurnOffCheck(bowshock_app_core::checks::Id),
+    /// The Health section's *Restore*: this document follows the settings for this check again.
+    RestoreCheck(bowshock_app_core::checks::Id),
     /// Cut this tube at this station (the fix for a stage with no joint).
     SplitTube(PartId, f64),
     /// Select this part (a link of the parts list of a pod).
@@ -562,6 +566,8 @@ impl State {
                     r.set_stability_bands(bands);
                 });
             }
+            Message::TurnOffCheck(id) => ctx.set_check_stance(id, bowshock_app_core::checks::Stance::Off),
+            Message::RestoreCheck(id) => ctx.override_check(id, None),
             Message::SplitTube(tube, station) => {
                 if ctx.doc.edit("Split tube", |r| r.split_tube(tube, station)).is_err() {
                     ctx.notify("Could not split the tube there");

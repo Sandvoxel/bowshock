@@ -647,11 +647,11 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
         return Vec::new();
     };
     let ctx = p.form.ctx;
-    let tip = delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.checks);
+    let tip = delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.effective_checks());
     let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
     let (severity, label) = tip.chip.clone();
     let mut cells: Vec<Element<'a, Message>> = vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed()];
-    if ctx.checks.on(Id::EjectionDelay) {
+    if ctx.effective_checks().on(Id::EjectionDelay) {
         cells.push(chip(severity, label).into());
     }
     cells.push(Space::new().width(Fill).boxed());

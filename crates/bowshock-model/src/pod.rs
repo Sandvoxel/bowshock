@@ -151,6 +151,7 @@ impl Rocket {
             stand_in: None,
             carried: crate::carried::Carried::default(),
             info: crate::meta::DocInfo::default(),
+            check_overrides: std::collections::BTreeMap::new(),
         }
     }
 
