@@ -26,3 +26,8 @@ get 2022-06-24-serial-5115-flight-0001-TeleMetrum.csv "$RP/2022-06-24-serial-511
 get 2022-06-24-serial-6583-flight-0003-TeleMega.csv "$RP/2022-06-24-serial-6583-flight-0003-TeleMega.csv"
 get itz_gps.csv "$ITZ/UTRGV%20GPS%20_03-29-2026_08_47_14.csv"
 get itz_baro.csv "$ITZ/FLGT0023_TRIMMED.CSV"
+# The four June 2022 flights of the HMC Madcow Adventurer (Teensy logger files, about 240 MB in all; hmc_adventurer.py): only with HMC=1.
+if [ "${HMC:-0}" = 1 ]; then
+  ADV=https://pages.hmc.edu/spjut/AdvRoc/FlightData/Adventurer
+  for f in 20220610_ADV_J530_Trimmed.TXT 22020609_Adv_J825R_F1_Trimmed.TXT 20220610_ADV_J570_Trimmed.TXT 20220611_Adv_J530_Trimmed.TXT; do get "$f" "$ADV/$f"; done
+fi

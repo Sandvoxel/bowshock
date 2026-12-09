@@ -33,3 +33,13 @@ events and a decimated time series. `components` lists every component with its 
 flight's own day, no gusts), `isa` off. `tools/flight-comparison/run.sh` sets it from the flight fixtures. The `series` rows also carry `temp` and `pres` (the atmosphere OpenRocket flew).
 
 `-Dopenrocket.*` is not needed; `OPENROCKET_JAVA_OPTS` is passed to `java` by `run.sh`.
+
+Three more environment variables serve the `.ork` exporter (`File > Export OpenRocket`, `bowshock export-ork`; `tools/flight-comparison/ork-roundtrip.sh` and
+`tools/flight-comparison/openrocket-on-rasaero.sh`):
+
+* `HARNESS_MOTORS=<dir>` adds the RASP/RSE files of `<dir>` to OpenRocket's motor database, for motors it does not ship (the exported RASAero II fixtures fly the thrust curve Bowshock flies).
+* `HARNESS_RESOLVE_MOTORS=1` gives every `<motor>` of the design that has no `<digest>` the digest and type of the database's motor of that name (a file from `HARNESS_MOTORS` first).
+  OpenRocket 23.09 finds a motor only by a digest of its thrust curve, which only OpenRocket computes; Bowshock's export names a motor by designation and manufacturer, so
+  without this OpenRocket reports the motor missing and flies none.
+* `HARNESS_VARIANTS=stored` (comma list of `stored`, `wind`, `calm`, `calm_fine`) flies only those variants of each stored simulation (default: all four).
+

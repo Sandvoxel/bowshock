@@ -98,7 +98,7 @@ fn nozzles(v: &Vehicle) -> Vec<f64> {
 
 fn cdx1_of(case: &Case) -> Result<(cdx1::Export, Vehicle), String> {
     let v = vehicle(&case.rocket, &case.db, Phase::Full).map_err(|e| e.to_string())?;
-    let export = cdx1::export(&case.rocket, &cdx1::Options { nozzle_exit: nozzles(&v) })?;
+    let export = cdx1::export(&case.rocket, &cdx1::Options { nozzle_exit: nozzles(&v), ..cdx1::Options::default() })?;
     Ok((export, v))
 }
 

@@ -142,19 +142,30 @@ fn a_drag_override_starts_from_the_build_up_is_one_step_and_flies() {
     let mut fx = Fx::new();
     let tube = fx.rocket().parts()[1].id;
     fx.select(tube);
-    let apogee = |fx: &Fx| {
-        let input = sim_input(fx.rocket(), fx.app.ctx().physics.motors(), Phase::Full, bowshock_sim::Launch::default()).unwrap();
+    // `jet`: whether the exhaust takes drag off the base while the motor burns (`SimInput::jet_base_drag`)
+    let apogee = |fx: &Fx, jet: bool| {
+        let mut input = sim_input(fx.rocket(), fx.app.ctx().physics.motors(), Phase::Full, bowshock_sim::Launch::default()).unwrap();
+        input.jet_base_drag = jet;
         bowshock_sim::simulate(&input).summary.apogee
     };
-    let plain = apogee(&fx);
+    let (plain, plain_no_jet) = (apogee(&fx, true), apogee(&fx, false));
     fx.send(Message::StartOverride(Field::CdOverride));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Override drag"));
     let seeded = fx.rocket().part(tube).unwrap().cd_override.unwrap();
     assert!(seeded > 0.0 && seeded < 0.4 && seeded != 0.5, "seeded from the build-up: {seeded}");
-    // a constant Cd of Mach 0.3 with the motor off, against the build-up flown through the whole Mach range and the burn (whose base drag the exhaust takes the nozzle exit out of)
-    assert!((apogee(&fx) - plain).abs() < 0.01 * plain, "the computed value flies as before: {plain} -> {}", apogee(&fx));
+    // A constant Cd of Mach 0.3 with the motor off, against the build-up flown through the whole Mach range. Without the exhaust's base credit the two flights are the same
+    // within 1 % (measured: 653.22 m the build-up, 652.84 m seeded, 0.06 %).
+    assert!((apogee(&fx, false) - plain_no_jet).abs() < 0.01 * plain_no_jet, "the computed value flies as before: {plain_no_jet} -> {}", apogee(&fx, false));
+    // An overridden part has no base for the exhaust to take drag off (its seeded flight is 652.84 m with the credit on or off), so against the build-up with the credit
+    // (661.07 m) it is lower by 8.23 m, 1.2 % of the apogee: 7.84 m the credit, 0.38 m the constant Cd (base law of changelog entry 20; 0.8 % with the smaller subsonic base before it).
+    assert_eq!(apogee(&fx, true), apogee(&fx, false), "an overridden part takes no exhaust credit");
+    assert!(
+        apogee(&fx, true) < plain && plain - apogee(&fx, true) < 0.02 * plain,
+        "the seeded flight is the build-up's less the exhaust's base credit: {plain} -> {}",
+        apogee(&fx, true)
+    );
     fx.send(Message::Edit(Field::CdOverride, 0.4, false));
-    assert!(apogee(&fx) < plain);
+    assert!(apogee(&fx, true) < plain);
     fx.send(Message::ClearOverride(Field::CdOverride));
     assert_eq!(fx.app.ctx().doc.undo_label(), Some("Clear drag override"));
     assert_eq!(fx.rocket().part(tube).unwrap().cd_override, None);

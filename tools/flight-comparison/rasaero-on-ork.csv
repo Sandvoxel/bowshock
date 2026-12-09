@@ -1,0 +1,22 @@
+flight,variant,motor,finish,roughness_um,launch_wt_lb,cg_in,rasaero_apogee_ft,rasaero_max_velocity_fps,screenshot
+hyperion-ii,headline,M2505  (CTI),Rough Camouflage Paint,30.5,48.568,66.894,10793,1036.4,hyperion-ii_results.png
+hyperion-ii,smoother,M2505  (CTI),Camouflage Paint,10.2,48.568,66.894,11421,1045.4,hyperion-ii_smoother_results.png
+hyperion-ii,design,M2505  (CTI),Rough Camouflage Paint,30.5,48.568,66.894,10793,1036.4,hyperion-ii_results.png
+itzamna-lonestar-2026,headline,M2500T  (AT),Rough Camouflage Paint,30.5,56.013,90.100,11000,1115.9,itzamna-lonestar-2026_results.png
+itzamna-lonestar-2026,smoother,M2500T  (AT),Camouflage Paint,10.2,56.013,90.100,11411,1124.0,itzamna-lonestar-2026_smoother_results.png
+itzamna-lonestar-2026,design,M2500T  (AT),Cast Iron (Very Rough),254.0,56.013,90.100,9945,1092.6,itzamna-lonestar-2026_design_results.png
+und-2023-03-05,headline,L1420R  (AT),Rough Camouflage Paint,30.5,37.315,82.904,6638,795.9,und-2023-03-05_results.png
+und-2023-03-05,smoother,L1420R  (AT),Camouflage Paint,10.2,37.315,82.904,6852,801.0,und-2023-03-05_smoother_results.png
+und-2023-03-05,design,L1420R  (AT),Rough Camouflage Paint,30.5,37.315,82.904,6638,795.9,und-2023-03-05_results.png
+und-2023-04-02,headline,L1420R  (AT),Rough Camouflage Paint,30.5,42.462,57.342,6023,699.2,und-2023-04-02_results.png
+und-2023-04-02,smoother,L1420R  (AT),Camouflage Paint,10.2,42.462,57.342,6162,702.2,und-2023-04-02_smoother_results.png
+und-2023-04-02,design,L1420R  (AT),Rough Camouflage Paint,30.5,42.462,57.342,6023,699.2,und-2023-04-02_results.png
+und-2024-fullscale,headline,L1420R  (AT),Rough Camouflage Paint,30.5,45.570,96.447,5086,641.5,und-2024-fullscale_results.png
+und-2024-fullscale,smoother,L1420R  (AT),Camouflage Paint,10.2,45.570,96.447,5223,644.8,und-2024-fullscale_smoother_results.png
+und-2024-fullscale,design,L1420R  (AT),Rough Camouflage Paint,30.5,45.570,96.447,5086,641.5,und-2024-fullscale_results.png
+und-2024-scale,headline,H182  (AT),Rough Camouflage Paint,30.5,6.185,40.663,752,216.1,und-2024-scale_results.png
+und-2024-scale,smoother,H182  (AT),Camouflage Paint,10.2,6.185,40.663,755,216.2,und-2024-scale_smoother_results.png
+und-2024-scale,design,H182  (AT),Rough Camouflage Paint,30.5,6.185,40.663,752,216.1,und-2024-scale_results.png
+wert-prometheus-2022,headline,M1520-BS  (CTI),Rough Camouflage Paint,30.5,45.521,54.105,13050,1085.3,wert-prometheus-2022_results.png
+wert-prometheus-2022,smoother,M1520-BS  (CTI),Camouflage Paint,10.2,45.521,54.105,13735,1097.6,wert-prometheus-2022_smoother_results.png
+wert-prometheus-2022,design,M1520-BS  (CTI),Rough Camouflage Paint,30.5,40.723,55.435,13901,1195.6,wert-prometheus-2022_design_results.png

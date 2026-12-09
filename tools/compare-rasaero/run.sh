@@ -8,7 +8,9 @@
 #    represent (pods, tube fins) are skipped and listed in <workdir>/export.md,
 # 3. drive.sh: RASAero II (CrossOver bottle `RASAero`, already running) is driven through the GUI to write <workdir>/csv/<name>.csv. IT MOVES THE REAL MOUSE
 #    for about half a minute per rocket: leave the computer alone while it runs (it announces itself aloud). Set SKIP_RASAERO=1 to reuse the CSVs there,
-# 4. `compare_rasaero compare`: the Markdown in <workdir>/comparison.md.
+# 4. `compare_rasaero compare`: the Markdown in <workdir>/comparison.md,
+# 5. WRITE_DOCS=1: tools/flight-comparison/update_rasaero_doc.py rewrites the tables of docs/rasaero-comparison.md and docs/rasaero-comparison-tables.md from it
+#    (the prose of the page quotes numbers from those tables: read it after a run).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${1:-/tmp/bowshock-rasaero}"
@@ -23,3 +25,4 @@ if [ "${SKIP_RASAERO:-0}" != 1 ]; then
   "$ROOT/tools/compare-rasaero/drive.sh" "$WORK" --force
 fi
 "$BIN" compare "$WORK" "${ARGS[@]}" | tee "$WORK/comparison.md"
+if [ "${WRITE_DOCS:-0}" = 1 ]; then python3 "$ROOT/tools/flight-comparison/update_rasaero_doc.py" "$WORK/comparison.md"; fi

@@ -112,8 +112,15 @@ fn main() {
     println!("\n## Summary\n");
     println!("| rocket | worst CP Δ (cal) | worst CNα Δ | worst Cd Δ (M≤2) | apogee Δ | max v Δ |");
     println!("|---|---|---|---|---|---|");
-    for (label, rows) in summary {
-        println!("| {label} | {} |", rows.join(" | "));
+    for (label, rows) in &summary {
+        println!("| {label} | {} |", rows[..5].join(" | "));
+    }
+    println!("\n## Summary by Mach band\n");
+    println!("Worst over alpha 0 and 2 degrees and the whole sweep, by Mach band (≤ 0.9 / 1.0-1.4 / ≥ 1.5); apogee and peak speed: the range over all stored calm simulations (rigid body).\n");
+    println!("| rocket | worst CP Δ (cal) | worst CNα Δ | worst Cd Δ | apogee Δ | max v Δ |");
+    println!("|---|---|---|---|---|---|");
+    for (label, rows) in &summary {
+        println!("| {label} | {} |", rows[5..].join(" | "));
     }
 }
 
@@ -124,6 +131,25 @@ struct Worst {
     cd: f64,
     apogee: f64,
     vmax: f64,
+    /// Per Mach band (≤ 0.9, 1.0-1.4, ≥ 1.5): worst CP (cal), CNα and Cd differences.
+    bands: [[f64; 3]; 3],
+    apogee_range: Option<(f64, f64)>,
+    vmax_range: Option<(f64, f64)>,
+}
+
+fn band_of(mach: f64) -> Option<usize> {
+    match mach {
+        m if m <= 0.9 + 1e-9 => Some(0),
+        m if (1.0 - 1e-9..1.4 + 1e-9).contains(&m) => Some(1),
+        m if m >= 1.5 - 1e-9 => Some(2),
+        _ => None,
+    }
+}
+
+fn widen(slot: &mut Option<(f64, f64)>, v: f64) {
+    if v.is_finite() {
+        *slot = Some(slot.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))));
+    }
 }
 
 fn upd(slot: &mut f64, v: f64) {
@@ -229,6 +255,11 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                             upd(&mut worst.cp_cal, (st.cp - f(r, "cp_x")) / d);
                             upd(&mut worst.cna, pct(st.cn_alpha, f(r, "cna")));
                             upd(&mut worst.cd, pct(dr.total, or_cd));
+                            if let Some(b) = band_of(mach) {
+                                upd(&mut worst.bands[b][0], (st.cp - f(r, "cp_x")) / d);
+                                upd(&mut worst.bands[b][1], pct(st.cn_alpha, f(r, "cna")));
+                                upd(&mut worst.bands[b][2], pct(dr.total, or_cd));
+                            }
                             if MACHS.iter().any(|m| (m - mach).abs() < 1e-9) {
                                 println!(
                                     "| {mach:.2} | {} | {} | {:+.3} | {} | {} | {} | {} | {} | {} | {}/{}/{} | {}/{}/{} |",
@@ -347,13 +378,9 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
                 let mut input = input.clone();
                 input.model = model;
                 if !credit {
-                    // Bowshock takes the motor-exhaust area out of the base drag while a motor burns; OpenRocket does not. The same
-                    // flight without that credit (motor diameter 0) shows how much of the difference it is.
-                    for stage in &mut input.vehicle.stages {
-                        if let Some(m) = &mut stage.motor {
-                            m.curve.diameter = 0.0;
-                        }
-                    }
+                    // Bowshock takes drag off the base while a motor burns (the jet model); OpenRocket does not. The same flight without that
+                    // credit (the thrust, including its rise with altitude, unchanged) shows how much of the difference it is.
+                    input.jet_base_drag = false;
                 }
                 simulate(&input)
             };
@@ -398,10 +425,25 @@ fn compare(label: &str, reference: &Value, imp: &ork::OrkImport, dir: &Path) -> 
             if variant == "calm" {
                 upd(&mut worst.apogee, pct(rb.apogee, f(r, "apogee_m")));
                 upd(&mut worst.vmax, pct(rb.max_velocity, f(r, "max_velocity_ms")));
+                widen(&mut worst.apogee_range, pct(rb.apogee, f(r, "apogee_m")));
+                widen(&mut worst.vmax_range, pct(rb.max_velocity, f(r, "max_velocity_ms")));
             }
         }
     }
-    vec![format!("{:+.3}", worst.cp_cal), signed(worst.cna), signed(worst.cd), signed(worst.apogee), signed(worst.vmax)]
+    let band3 = |k: usize, fmt: &dyn Fn(f64) -> String| worst.bands.iter().map(|b| fmt(b[k])).collect::<Vec<_>>().join(" / ");
+    let range = |r: Option<(f64, f64)>| r.map_or("-".to_string(), |(lo, hi)| format!("{} .. {}", signed(lo), signed(hi)));
+    vec![
+        format!("{:+.3}", worst.cp_cal),
+        signed(worst.cna),
+        signed(worst.cd),
+        signed(worst.apogee),
+        signed(worst.vmax),
+        band3(0, &|v| format!("{v:+.2}")),
+        band3(1, &signed),
+        band3(2, &signed),
+        range(worst.apogee_range),
+        range(worst.vmax_range),
+    ]
 }
 
 fn rocket_config_ids(r: &bowshock_model::Rocket) -> Vec<u64> {

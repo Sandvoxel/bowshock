@@ -75,6 +75,12 @@ public class Harness {
         lf.setAccessible(true);
         ((net.sf.openrocket.database.MotorDatabaseLoader) lf.get(guiModule)).blockUntilLoaded();
 
+        // HARNESS_MOTORS=<dir>: RASP/RSE files added to OpenRocket's motor database (motors it does not ship). HARNESS_RESOLVE_MOTORS=1: a design whose <motor>
+        // elements carry no digest (the files Bowshock exports name a motor by designation and manufacturer; OpenRocket 23.09 only finds one by its digest) gets
+        // the digest and type of the database's motor of that name.
+        addMotors(System.getenv("HARNESS_MOTORS"));
+        if ("1".equals(System.getenv("HARNESS_RESOLVE_MOTORS"))) ork = resolveMotors(ork, outDir);
+
         GeneralRocketLoader loader = new GeneralRocketLoader(ork);
         OpenRocketDocument doc = loader.load();
         Rocket rocket = doc.getRocket();
@@ -120,7 +126,10 @@ public class Harness {
         }
         Map<String, String> site = parseSite(System.getenv("HARNESS_SITE"));
         for (Simulation sim : toRun) {
+            // HARNESS_VARIANTS=stored: only these variants (comma separated; default: all four).
+            String only = System.getenv("HARNESS_VARIANTS");
             for (String variant : new String[] {"stored", "wind", "calm", "calm_fine"}) {
+                if (only != null && !java.util.Arrays.asList(only.split(",")).contains(variant)) continue;
                 sims.add(runSim(rocket, sim, variant, null));
             }
             // The flight's own day instead of the simulation's assumptions (see the flight_comparison example of bowshock-sim).
@@ -135,6 +144,100 @@ public class Harness {
         }
         System.out.println("wrote " + out);
         System.exit(0);
+    }
+
+    @SuppressWarnings("deprecation")
+    static net.sf.openrocket.database.motor.ThrustCurveMotorSetDatabase motorDb() {
+        return (net.sf.openrocket.database.motor.ThrustCurveMotorSetDatabase) Application.getMotorSetDatabase();
+    }
+
+    /** The motors `addMotors` put in the database: a design's motor of the same name is the one from the files, not the database's own. */
+    static final List<net.sf.openrocket.motor.ThrustCurveMotor> ADDED = new ArrayList<>();
+
+    /** Adds every motor of the `.eng`/`.rse` files in `dir` to OpenRocket's database. */
+    static void addMotors(String dir) throws Exception {
+        if (dir == null || dir.isEmpty()) return;
+        File[] files = new File(dir).listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".eng") || n.toLowerCase(Locale.ROOT).endsWith(".rse"));
+        if (files == null) return;
+        for (File f : files) {
+            try (java.io.InputStream in = Files.newInputStream(f.toPath())) {
+                for (net.sf.openrocket.motor.ThrustCurveMotor.Builder b : new net.sf.openrocket.file.motor.GeneralMotorLoader().load(in, f.getName())) {
+                    net.sf.openrocket.motor.ThrustCurveMotor built = b.build();
+                    motorDb().addMotor(built);
+                    ADDED.add(built);
+                }
+            }
+        }
+    }
+
+    static String motorTypeName(Motor.Type t) {
+        switch (t) {
+            case SINGLE: return "single";
+            case RELOAD: return "reload";
+            case HYBRID: return "hybrid";
+            default: return "unknown";
+        }
+    }
+
+    /** A copy of `ork` (named alike, in `tmp`) whose digest-less `<motor>` elements carry the digest and type of the database's motor of that name. */
+    static File resolveMotors(File ork, File tmp) throws Exception {
+        byte[] raw = Files.readAllBytes(ork.toPath());
+        String xml;
+        boolean zip = raw.length > 1 && raw[0] == 'P' && raw[1] == 'K';
+        if (zip) {
+            try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(raw))) {
+                java.util.zip.ZipEntry e;
+                xml = null;
+                while ((e = z.getNextEntry()) != null) {
+                    if (e.getName().equals("rocket.ork")) xml = new String(z.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+            if (xml == null) return ork;
+        } else {
+            xml = new String(raw, StandardCharsets.UTF_8);
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?s)<motor configid=\"[^\"]*\">(.*?)</motor>").matcher(xml);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String body = m.group(1);
+            String block = m.group(0);
+            if (!body.contains("<digest>")) {
+                String maker = tag(body, "manufacturer"), name = tag(body, "designation");
+                List<net.sf.openrocket.motor.ThrustCurveMotor> found = new ArrayList<>();
+                for (net.sf.openrocket.motor.ThrustCurveMotor a : ADDED) if (a.getDesignation().equalsIgnoreCase(name)) found.add(a);
+                if (found.isEmpty()) found = motorDb().findMotors(null, null, maker, name, Double.NaN, Double.NaN);
+                if (found.isEmpty()) found = motorDb().findMotors(null, null, null, name, Double.NaN, Double.NaN);
+                if (!found.isEmpty()) {
+                    net.sf.openrocket.motor.ThrustCurveMotor t = found.get(0);
+                    String fixed = body.replaceAll("<type>[^<]*</type>", "");
+                    fixed = fixed.replaceFirst("<manufacturer>", "<type>" + motorTypeName(t.getMotorType()) + "</type><digest>" + t.getDigest() + "</digest><manufacturer>");
+                    block = block.replace(body, fixed);
+                    block = block.replaceAll("<diameter>[^<]*</diameter>", "<diameter>" + t.getDiameter() + "</diameter>").replaceAll("<length>[^<]*</length>", "<length>" + t.getLength() + "</length>");
+                } else {
+                    System.err.println("harness: no motor " + maker + " " + name + " in the database");
+                }
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(block));
+        }
+        m.appendTail(out);
+        File dir = new File(tmp, "resolved");
+        dir.mkdirs();
+        File target = new File(dir, ork.getName());
+        if (zip) {
+            try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(Files.newOutputStream(target.toPath()))) {
+                z.putNextEntry(new java.util.zip.ZipEntry("rocket.ork"));
+                z.write(out.toString().getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+        } else {
+            Files.write(target.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        return target;
+    }
+
+    static String tag(String body, String tag) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<" + tag + ">([^<]*)</" + tag + ">").matcher(body);
+        return m.find() ? m.group(1).trim() : null;
     }
 
     static void walk(RocketComponent c, int depth, List<Object> out) {

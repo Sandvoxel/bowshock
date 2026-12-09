@@ -9,6 +9,8 @@
 # 3. `flight_comparison decompose`  -> <workdir>/decompose.md  Cd against Mach and the apogee carried by each drag term,
 # 4. `flight_comparison implied`   -> <workdir>/implied.md   the dry mass or Cd factor that reproduces each measured apogee, and the peak speed it predicts,
 # 5. `flight_comparison rasaero`    -> <workdir>/rasaero.md    the RASAero II fixtures; the local supersonic motors need BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng".
+# 6. `flight_comparison rasaero-ork` -> <workdir>/rasaero-ork.md  RASAero II's own runs of the seven .ork flights (tools/flight-comparison/rasaero-on-ork.csv, from the VM run),
+# 7. WRITE_DOCS=1: tools/flight-comparison/make_flight_comparison.py <workdir> rewrites docs/flight-comparison.md from the files above, the committed CSVs and coast-logs/.
 # SKIP_OPENROCKET=1 reuses <workdir>/ref (it is also the LFL_REF of the coast-drag scripts in coast-logs/). All the files are concatenated into <workdir>/flight-comparison.md.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,5 +29,10 @@ fi
 "$BIN" decompose "$WORK/ref" > "$WORK/decompose.md"
 "$BIN" implied "$WORK/ref" > "$WORK/implied.md"
 "$BIN" rasaero > "$WORK/rasaero.md"
+"$BIN" rasaero-ork tools/flight-comparison/rasaero-on-ork.csv "$WORK/ref" > "$WORK/rasaero-ork.md"
 cat "$WORK/table.md" "$WORK/implied.md" "$WORK/decompose.md" "$WORK/rasaero.md" > "$WORK/flight-comparison.md"
 echo "wrote $WORK/flight-comparison.md"
+if [ "${WRITE_DOCS:-0}" = 1 ]; then
+  python3 tools/flight-comparison/make_flight_comparison.py "$WORK"
+  echo "wrote docs/flight-comparison.md"
+fi

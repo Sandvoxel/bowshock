@@ -21,14 +21,14 @@ number on the configurations the model was developed against, for comparison; th
 |---|---|---|---|---|---|---|
 | CNa (/rad) | 255 | **2.543** | 0.652 | +0.125 | 286 | 4.536 |
 | Xcp_cal (cal) | 270 | **5.764** | 0.625 | -0.488 | 300 | 9.503 |
-| CD | 377 | **6.260** | 0.034 | +0.006 | 652 | 6.683 |
+| CD | 377 | **6.185** | 0.033 | +0.005 | 640 | 5.628 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.628 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 10.2 %, bias +8.1 %; training 20 flights, mean |e| 6.4 %, bias +4.5 %.
-Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 15 flights, mean |e| 8.7 %, bias +5.6 %; training 6 flights, mean |e| 5.6 %, bias -0.2 %.
-Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 22 flights, mean |e| 10.7 %, bias +10.2 %; training 20 flights, mean |e| 14.5 %, bias +13.3 %.
+Apogee of the flights (percent of the measured apogee): holdout 22 flights, mean |e| 9.8 %, bias +7.4 %; training 20 flights, mean |e| 6.5 %, bias +4.4 %.
+Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 15 flights, mean |e| 8.4 %, bias +4.9 %; training 6 flights, mean |e| 5.8 %, bias -0.5 %.
+Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 22 flights, mean |e| 10.1 %, bias +9.5 %; training 20 flights, mean |e| 14.5 %, bias +13.4 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -182,7 +182,7 @@ Registry (the split of every configuration):
 |---|---|---|---|---|---|---|
 | `a53d02-ames-f10-finned-bodies` | training | yes | 45 | 1 | 0.60-10.00 | CD0 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | yes | 84 | 12 | 2.36-4.63 | CA_nobase, CNa, Xcp_cal |
-| `agardb-dstg-twt` | training | yes | 33 | 0 | 0.50-1.19 | CA_nobase, CD0, CNa, Xcp_cal |
+| `agardb-dstg-twt` | training | yes | 21 | 12 | 0.50-1.19 | CA_nobase, CNa, Xcp_cal |
 | `agardb-naca-tn3300` | training | yes | 18 | 6 | 1.62-2.41 | CA_nobase, CD0, CNa, Xcp_cal |
 | `agardb-t38-transonic` | holdout | yes | 59 | 30 | 0.20-1.60 | CA_nobase, CNa, Xcp_cal |
 | `allen2001-body-alone` | holdout | no | 24 | 0 | 0.60-3.95 | CA_nobase, CNa, Xcp_cal |
@@ -360,11 +360,11 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | Xcp_cal (cal) | supersonic (1.2-2.5) | 69 | 0.515 | 1.424 | -0.458 | 8.7 | 20 % | 25 % | 4.297 |
 | Xcp_cal (cal) | high (2.5-5) | 97 | 0.584 | 1.387 | -0.365 | 12.1 | 12 % | 21 % | 4.401 |
 | **Xcp_cal** | all | 270 | 0.625 | 1.999 | -0.488 | 12.9 | 14 % | 19 % | 5.764 |
-| CD0 | subsonic (< 0.8) | 2 | 0.025 | 0.025 | +0.025 | 8.2 | 0 % | 0 % | 2.511 |
-| CD0 | transonic (0.8-1.2) | 87 | 0.063 | 0.133 | +0.052 | 17.5 | 6 % | 13 % | 7.179 |
+| CD0 | subsonic (< 0.8) | 2 | 0.028 | 0.029 | +0.028 | 9.1 | 0 % | 0 % | 2.785 |
+| CD0 | transonic (0.8-1.2) | 87 | 0.060 | 0.126 | +0.049 | 16.4 | 7 % | 17 % | 6.892 |
 | CD0 | supersonic (1.2-2.5) | 74 | 0.042 | 0.099 | -0.030 | 16.8 | 4 % | 9 % | 8.777 |
 | CD0 | high (2.5-5) | 15 | 0.033 | 0.042 | -0.033 | 16.9 | 0 % | 0 % | 6.553 |
-| **CD0** | all | 178 | 0.051 | 0.133 | +0.010 | 17.0 | 4 % | 10 % | 7.804 |
+| **CD0** | all | 178 | 0.050 | 0.126 | +0.009 | 16.5 | 5 % | 12 % | 7.678 |
 | CA_nobase | subsonic (< 0.8) | 35 | 0.015 | 0.046 | +0.014 | 11.0 | 11 % | 29 % | 3.201 |
 | CA_nobase | transonic (0.8-1.2) | 59 | 0.016 | 0.067 | +0.009 | 7.2 | 31 % | 44 % | 4.389 |
 | CA_nobase | supersonic (1.2-2.5) | 58 | 0.023 | 0.076 | -0.005 | 8.4 | 14 % | 31 % | 5.367 |
@@ -388,12 +388,12 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | Xcp_cal (cal) | supersonic (1.2-2.5) | 102 | 0.294 | 1.342 | -0.110 | 7.0 | 26 % | 59 % | 2.855 |
 | Xcp_cal (cal) | high (2.5-5) | 49 | 0.248 | 1.005 | -0.112 | 4.5 | 16 % | 33 % | 3.005 |
 | **Xcp_cal** | all | 300 | 0.544 | 4.090 | -0.363 | 7.3 | 26 % | 49 % | 9.503 |
-| CD0 | subsonic (< 0.8) | 22 | 0.030 | 0.100 | +0.013 | 11.5 | 32 % | 55 % | 4.897 |
-| CD0 | transonic (0.8-1.2) | 287 | 0.038 | 0.235 | +0.011 | 16.6 | 20 % | 44 % | 6.324 |
+| CD0 | subsonic (< 0.8) | 19 | 0.034 | 0.093 | +0.023 | 12.5 | 37 % | 68 % | 4.991 |
+| CD0 | transonic (0.8-1.2) | 278 | 0.032 | 0.136 | +0.004 | 13.6 | 26 % | 55 % | 3.109 |
 | CD0 | supersonic (1.2-2.5) | 130 | 0.040 | 0.111 | -0.008 | 13.7 | 12 % | 34 % | 3.994 |
 | CD0 | high (2.5-5) | 25 | 0.025 | 0.059 | -0.019 | 8.4 | 32 % | 36 % | 9.542 |
 | CD0 | hypersonic (>= 5) | 9 | 0.014 | 0.028 | -0.007 | 9.5 | 56 % | 100 % | 1.089 |
-| **CD0** | all | 473 | 0.037 | 0.235 | +0.004 | 15.0 | 20 % | 42 % | 5.882 |
+| **CD0** | all | 461 | 0.033 | 0.136 | -0.000 | 13.2 | 23 % | 49 % | 4.039 |
 | CA_nobase | subsonic (< 0.8) | 39 | 0.030 | 0.099 | +0.004 | 24.3 | 3 % | 15 % | 5.743 |
 | CA_nobase | transonic (0.8-1.2) | 91 | 0.057 | 0.314 | -0.008 | 27.1 | 5 % | 21 % | 8.858 |
 | CA_nobase | supersonic (1.2-2.5) | 26 | 0.058 | 0.171 | -0.026 | 17.8 | 4 % | 27 % | 11.9 |
@@ -421,13 +421,12 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 
 | configuration | split | quantity | n | mean \|e\| | worst \|e\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.023 | 0.071 | -0.003 | 7.6 | 33 % | 47 % | 2.544 |
+| `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.023 | 0.071 | -0.004 | 7.6 | 33 % | 49 % | 2.513 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CNa | 28 | 0.258 | 1.259 | +0.140 | 3.3 | 39 % | 64 % | 3.771 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | Xcp_cal | 28 | 0.142 | 0.658 | +0.142 | 3.7 | 21 % | 36 % | 2.819 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CA_nobase | 28 | 0.021 | 0.057 | -0.017 | 7.8 | 21 % | 46 % | 5.483 |
 | `agardb-dstg-twt` | training | CNa | 3 | 0.551 | 0.709 | +0.551 | 2.3 | 100 % | 100 % | 0.772 |
 | `agardb-dstg-twt` | training | Xcp_cal | 3 | 0.165 | 0.240 | -0.165 | 3.0 | 33 % | 33 % | 1.951 |
-| `agardb-dstg-twt` | training | CD0 | 12 | 0.107 | 0.235 | +0.107 | 53.5 | 17 % | 17 % | 26.5 |
 | `agardb-dstg-twt` | training | CA_nobase | 15 | 0.029 | 0.066 | +0.025 | 24.1 | 7 % | 7 % | 6.208 |
 | `agardb-naca-tn3300` | training | CNa | 6 | 0.680 | 1.334 | +0.619 | 3.4 | 50 % | 67 % | 1.372 |
 | `agardb-naca-tn3300` | training | Xcp_cal | 6 | 0.130 | 0.231 | +0.130 | 2.4 | 17 % | 83 % | 1.422 |
@@ -457,7 +456,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `arcas-short-nofins` | training | CA_nobase | 10 | 0.055 | 0.146 | -0.055 | 15.6 | 10 % | 40 % | 9.053 |
 | `basic-finner` | training | CNa | 32 | 0.973 | 2.821 | -0.259 | 6.1 | 41 % | 84 % | 1.462 |
 | `basic-finner` | training | Xcp_cal | 32 | 0.224 | 0.619 | -0.043 | 2.9 | 47 % | 53 % | 2.324 |
-| `basic-finner` | training | CD0 | 7 | 0.067 | 0.100 | -0.067 | 12.8 | 0 % | 14 % | 9.413 |
+| `basic-finner` | training | CD0 | 7 | 0.066 | 0.094 | -0.066 | 12.6 | 0 % | 14 % | 9.031 |
 | `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.046 | 0.051 | -0.046 | 16.0 | 0 % | 0 % | 31.9 |
 | `basic-finner-drev9703-tables` | training | CNa | 17 | 0.654 | 1.483 | -0.351 | 6.6 | 53 % | 71 % | 2.063 |
 | `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.311 | 0.518 | -0.265 | 4.3 | 24 % | 41 % | 2.757 |
@@ -466,12 +465,12 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `bluescout-tn-d1958` | training | CNa | 60 | 1.149 | 3.363 | -0.919 | 15.9 | 18 % | 33 % | 6.562 |
 | `bluescout-tn-d1958` | training | Xcp_cal | 60 | 1.521 | 4.090 | -1.459 | 12.1 | 17 % | 33 % | 20.3 |
 | `bluescout-tn-d1958` | training | CA_nobase | 30 | 0.064 | 0.153 | -0.027 | 14.2 | 3 % | 10 % | 11.8 |
-| `cone-finned-body-rm-l54a27` | holdout | CD0 | 83 | 0.066 | 0.133 | +0.064 | 16.8 | 4 % | 11 % | 7.478 |
+| `cone-finned-body-rm-l54a27` | holdout | CD0 | 83 | 0.063 | 0.126 | +0.061 | 15.9 | 4 % | 13 % | 7.191 |
 | `delta4fin-rm-l53j06` | training | CNa | 8 | 0.479 | 0.869 | -0.373 | 30.4 | 25 % | 88 % | 1.506 |
 | `delta4fin-rm-l53j06` | training | Xcp_cal | 12 | 0.352 | 0.646 | -0.352 | 5.7 | 8 % | 25 % | 3.806 |
 | `delta4fin-rm-l53j06` | training | CA_nobase | 8 | 0.018 | 0.033 | +0.016 | 22.7 | 12 % | 75 % | 2.401 |
 | `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 50.3 | 122 | -28.6 | 14.3 | 29 % | 47 % | 3.585 |
-| `hart-rm-l52e06-finned-body` | training | CD0 | 87 | 0.040 | 0.111 | +0.037 | 10.5 | 17 % | 44 % | 3.166 |
+| `hart-rm-l52e06-finned-body` | training | CD0 | 87 | 0.034 | 0.111 | +0.033 | 8.4 | 26 % | 66 % | 2.742 |
 | `hart-rm-l52e06-finned-body` | training | CA_nobase | 37 | 0.033 | 0.059 | +0.033 | 32.9 | 0 % | 27 % | 3.025 |
 | `jenke1976-basic-finner` | training | CNa | 1 | 0.275 | 0.275 | +0.275 | 2.9 | 100 % | 100 % | 0.275 |
 | `jenke1976-basic-finner` | training | Xcp_cal | 2 | 0.472 | 0.486 | -0.472 | 6.6 | 0 % | 0 % | 3.701 |
@@ -492,12 +491,12 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `rm10-naca-l52j23a` | training | Xcp_cal | 8 | 0.177 | 0.412 | -0.046 | 1.7 | 38 % | 75 % | 1.932 |
 | `rm10-naca-l52j23a` | training | CD0 | 2 | 0.026 | 0.027 | +0.026 | 11.3 | 0 % | 0 % | 4.324 |
 | `rm10-naca-l52j23a` | training | CA_nobase | 2 | 0.034 | 0.035 | +0.034 | 19.0 | 0 % | 0 % | 6.261 |
-| `rm10-naca-tn3320` | holdout | CD0 | 95 | 0.038 | 0.073 | -0.036 | 17.2 | 5 % | 9 % | 8.079 |
+| `rm10-naca-tn3320` | holdout | CD0 | 95 | 0.038 | 0.073 | -0.037 | 17.1 | 6 % | 12 % | 8.079 |
 | `sounding-stage-d3182` | holdout | CNa | 20 | 0.655 | 1.367 | -0.655 | 6.4 | 25 % | 40 % | 2.385 |
 | `sounding-stage-d3182` | holdout | Xcp_cal | 19 | 0.315 | 0.563 | -0.315 | 3.8 | 0 % | 5 % | 3.260 |
-| `stoney-l53i01-fineness` | training | CD0 | 28 | 0.020 | 0.047 | +0.020 | 6.6 | 25 % | 43 % | 2.646 |
-| `stoney-l53k17-nose-shapes` | training | CD0 | 70 | 0.022 | 0.068 | -0.012 | 9.0 | 26 % | 44 % | 3.019 |
-| `stoney-r100-cfg74-77-106-109` | training | CD0 | 192 | 0.039 | 0.136 | -0.017 | 19.2 | 16 % | 43 % | 3.897 |
+| `stoney-l53i01-fineness` | training | CD0 | 28 | 0.013 | 0.034 | +0.013 | 4.0 | 46 % | 64 % | 1.852 |
+| `stoney-l53k17-nose-shapes` | training | CD0 | 70 | 0.022 | 0.067 | -0.012 | 8.8 | 24 % | 47 % | 2.994 |
+| `stoney-r100-cfg74-77-106-109` | training | CD0 | 192 | 0.039 | 0.136 | -0.017 | 19.0 | 17 % | 44 % | 3.879 |
 | `store-rm-sl56a30` | training | CNa | 24 | 0.367 | 1.260 | +0.069 | 12.8 | 4 % | 46 % | 4.164 |
 | `store-rm-sl56a30` | training | Xcp_cal | 24 | 0.442 | 1.247 | +0.030 | 11.4 | 29 % | 50 % | 2.843 |
 | `store-rm-sl56a30` | training | CA_nobase | 20 | 0.033 | 0.077 | +0.027 | 43.2 | 0 % | 20 % | 5.037 |
@@ -505,7 +504,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `tmx653-flared-bodies` | training | Xcp_cal | 31 | 0.142 | 0.410 | -0.040 | 8.7 | 48 % | 81 % | 1.727 |
 | `trailblazer2-tn-d1786` | holdout | CNa | 4 | 2.277 | 2.853 | +2.277 | 9.6 | 0 % | 25 % | 2.519 |
 | `trailblazer2-tn-d1786` | holdout | Xcp_cal | 15 | 0.374 | 0.554 | +0.374 | 2.4 | 0 % | 7 % | 3.638 |
-| `violent-agreement-i216-coast` | training | CD0 | 25 | 0.052 | 0.093 | +0.051 | 19.1 | 20 % | 44 % | 3.067 |
+| `violent-agreement-i216-coast` | training | CD0 | 25 | 0.049 | 0.092 | +0.047 | 18.1 | 24 % | 48 % | 3.032 |
 
 
 ## Flight validation
@@ -547,48 +546,48 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 
 | rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | mass | fixture confidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Blister (Ray Kinsel), 3 May 2008 | holdout | Animal Motor Works K1075 | 9026 | barometric altimeter | 8503 | 8990 | -5.8 % | 9044 | +0.2 % | - | 0.85 | transonic | 8347 | launch weight | high |
-| Gary Byrum, LDRS 26, Jean Dry Lake | training | AeroTech J570 | 5732 | barometric altimeter | 5599 | 6155 | -2.3 % | 5931 | +3.5 % | - | 0.72 | subsonic | 5280 | launch weight | - |
-| Caliber Isp 04, AVTC Team 1, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3837 | barometric altimeter (AltAcc) | 3908 | 4115 | +1.9 % | 4232 | +10.3 % | - | 0.67 | subsonic | 3943 | launch weight | high |
-| Caliber Isp 04, AVTC Team 2, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3710 | barometric altimeter (AltAcc) | 3840 | 4028 | +3.5 % | 4143 | +11.7 % | - | 0.65 | subsonic | 3871 | launch weight | high |
-| Caliber Isp 04, AVTC Team 3, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3964 | barometric altimeter (AltAcc) | 3831 | 4026 | -3.4 % | 4131 | +4.2 % | - | 0.64 | subsonic | 3871 | launch weight | high |
-| Caliber Isp 05, ARO-414 Team Columbia, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 5085 | barometric altimeter (AltAcc) | 5045 | 5173 | -0.8 % | 5567 | +9.5 % | - | 0.88 | transonic | 4842 | launch weight | high |
-| Caliber Isp 05, ARO-414 Team Discovery, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 4930 | barometric altimeter (AltAcc) | 4996 | 5142 | +1.3 % | 5495 | +11.5 % | - | 0.84 | transonic | 4831 | launch weight | high |
-| Cancer Descending (Corky Borgman), LDRS 26, Jean Dry Lake | training | AeroTech M1297 | 6188 | barometric altimeters: Transolve 6400 ft and Olsen 5975 ft, averaged | 6224 | 6842 | +0.6 % | 6409 | +3.6 % | - | 0.58 | subsonic | 6328 | launch weight | - |
-| Don't Debate This, N5800 minimum-diameter rocket (Mike Pasaretti), Black Rock | training | Cesaroni N5800 | 56573 | barometric altimeters: Featherweight 56504 ft and PerfectFlite 56641 ft, averaged | 59207 | 63597 | +4.7 % | 59207 | +4.7 % | - | 3.10 | high | 62308 | launch weight | - |
-| Gibb, LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3913 | barometric altimeter | 4267 | 4691 | +9.1 % | 4493 | +14.8 % | - | 0.56 | subsonic | 4310 | launch weight | high |
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10601 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10926 | 10926 | +3.1 % | 12082 | +14.0 % | +2.1 % | 1.04 | transonic | - | dry weighed | medium |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10033 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10863 | 10863 | +8.3 % | 12021 | +19.8 % | +5.8 % | 1.04 | transonic | - | dry weighed | medium |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | AeroTech J570W | 9359 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 9570 | 9570 | +2.3 % | 10602 | +13.3 % | +5.5 % | 0.93 | transonic | - | dry weighed | medium |
-| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | training | AeroTech J825R | 8989 | GPS (Featherweight GPS tracker, ground-station log at 1 Hz, altitude above the pad) | 9522 | 9522 | +5.9 % | 10520 | +17.0 % | +3.5 % | 0.99 | transonic | - | dry weighed | medium |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10922 | 10922 | +2.4 % | 12107 | +13.5 % | -0.4 % | 1.06 | transonic | - | dry weighed | medium |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | Cesaroni J530 | 9059 | GPS (Featherweight GPS tracker, altitude above the pad) | 10651 | 10651 | +17.6 % | 11820 | +30.5 % | +4.4 % | 1.05 | transonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | training | Cesaroni J150 | 11190 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13349 | 13759 | +19.3 % | 14614 | +30.6 % | - | 1.08 | transonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | training | Cesaroni J354 | 10560 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 10928 | 11480 | +3.5 % | 12116 | +14.7 % | - | 1.23 | supersonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | training | Cesaroni J394 | 12040 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12188 | 12520 | +1.2 % | 13569 | +12.7 % | - | 1.38 | supersonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | training | AeroTech J500 | 9279 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 9937 | 10497 | +7.1 % | 11032 | +18.9 % | - | 1.21 | supersonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | training | AeroTech J510 | 13821 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13997 | 15306 | +1.3 % | 15491 | +12.1 % | - | 1.53 | supersonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | training | AeroTech J570 | 11057 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12551 | 12616 | +13.5 % | 14014 | +26.7 % | - | 1.43 | supersonic | - | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | training | AeroTech J825 | 11433 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12280 | 12971 | +7.4 % | 13653 | +19.4 % | - | 1.54 | supersonic | - | dry weighed | medium |
-| Ion Drive (Steve Sawyer), LDRS 26, Jean Dry Lake | training | AeroTech K550 | 8027 | barometric altimeters: AltAcc2 8302 ft and Perfect Flight 7752 ft, averaged | 6840 | 7519 | -14.8 % | 7289 | -9.2 % | - | 0.76 | subsonic | 8642 | launch weight | - |
-| Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10545 | 11330 | -0.4 % | 11202 | +5.8 % | - | 0.90 | transonic | 10376 | launch weight | - |
-| Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10014 | 11006 | +13.6 % | 10877 | +23.4 % | - | 1.08 | transonic | 9288 | launch weight | high |
-| Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3577 | barometric altimeter (MissileWorks) | 4048 | 4450 | +13.2 % | 4254 | +18.9 % | - | 0.56 | subsonic | 3989 | launch weight | high |
-| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 14182 | 14990 | +10.7 % | 15033 | +17.4 % | - | 1.27 | supersonic | 13852 | launch weight | - |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 30653 | 30730 | -2.1 % | 30653 | -2.1 % | -4.9 % | 1.53 | supersonic | - | design file | medium |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11055 | 11897 | +18.2 % | 10463 | +11.9 % | +18.2 % | 0.92 | transonic | - | design file | low |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 11753 | 12014 | +23.1 % | 10209 | +6.9 % | -1.7 % | 0.97 | transonic | - | design file | medium |
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | AeroTech L1420R | 7182 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 7373 | 7259 | +2.7 % | 6940 | -3.4 % | - | 0.74 | subsonic | - | design file | low |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | AeroTech L1420R | 5651 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 6360 | 6512 | +12.6 % | 6049 | +7.1 % | - | 0.63 | subsonic | - | design file | low |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5535 | 5404 | +26.7 % | 5276 | +20.7 % | - | 0.59 | subsonic | - | design file | low |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 820 | 786 | +10.8 % | 805 | +8.8 % | - | 0.20 | subsonic | - | design file | medium |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 12742 | 14011 | -0.3 % | 12840 | +0.5 % | +6.1 % | 0.97 | transonic | - | design file | low |
-| Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 36790 | 36790 | -3.1 % | 38047 | +0.2 % | - | 2.29 | supersonic | 38820 | launch weight | high |
-| Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 30776 | 30776 | +2.5 % | 31687 | +5.5 % | - | 2.45 | supersonic | 32646 | launch weight | high |
-| A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 45907 | 45907 | +7.3 % | 45907 | +7.3 % | - | 2.08 | supersonic | 41086 | launch weight | high |
-| Kline-Rogers L500 rocket, USXRL-89 (local) | holdout | Ace Aeronautics L500 | 24771 | optical track | 22223 | 22223 | -10.3 % | 24406 | -1.5 % | - | 1.83 | supersonic | 26485 | launch weight | high |
-| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 (local) | holdout | Loki P9381 | 85067 | integrated accelerometer, average of the two ARTS packages | 106716 | 106716 | +25.4 % | 107766 | +26.7 % | +0.4 % | 2.96 | high | 86799 | launch weight | high |
-| Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock (local) | holdout | Deville Q18000 | 121478 | integrated accelerometer, average of the two onboard accelerometers | 157879 | 157879 | +30.0 % | 157879 | +30.0 % | - | 3.61 | high | 116254 | launch weight | high |
+| Blister (Ray Kinsel), 3 May 2008 | holdout | Animal Motor Works K1075 | 9026 | barometric altimeter | 8479 | 8964 | -6.1 % | 9014 | -0.1 % | - | 0.85 | transonic | 8347 | launch weight | high |
+| Gary Byrum, LDRS 26, Jean Dry Lake | training | AeroTech J570 | 5732 | barometric altimeter | 5556 | 6107 | -3.1 % | 5876 | +2.5 % | - | 0.72 | subsonic | 5280 | launch weight | - |
+| Caliber Isp 04, AVTC Team 1, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3837 | barometric altimeter (AltAcc) | 3835 | 4038 | -0.1 % | 4133 | +7.7 % | - | 0.67 | subsonic | 3943 | launch weight | high |
+| Caliber Isp 04, AVTC Team 2, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3710 | barometric altimeter (AltAcc) | 3768 | 3952 | +1.6 % | 4045 | +9.0 % | - | 0.65 | subsonic | 3871 | launch weight | high |
+| Caliber Isp 04, AVTC Team 3, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3964 | barometric altimeter (AltAcc) | 3759 | 3951 | -5.2 % | 4034 | +1.8 % | - | 0.64 | subsonic | 3871 | launch weight | high |
+| Caliber Isp 05, ARO-414 Team Columbia, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 5085 | barometric altimeter (AltAcc) | 4989 | 5115 | -1.9 % | 5497 | +8.1 % | - | 0.88 | transonic | 4842 | launch weight | high |
+| Caliber Isp 05, ARO-414 Team Discovery, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 4930 | barometric altimeter (AltAcc) | 4930 | 5074 | -0.0 % | 5407 | +9.7 % | - | 0.84 | transonic | 4831 | launch weight | high |
+| Cancer Descending (Corky Borgman), LDRS 26, Jean Dry Lake | training | AeroTech M1297 | 6188 | barometric altimeters: Transolve 6400 ft and Olsen 5975 ft, averaged | 6161 | 6772 | -0.4 % | 6333 | +2.3 % | - | 0.58 | subsonic | 6328 | launch weight | - |
+| Don't Debate This, N5800 minimum-diameter rocket (Mike Pasaretti), Black Rock | training | Cesaroni N5800 | 56573 | barometric altimeters: Featherweight 56504 ft and PerfectFlite 56641 ft, averaged | 59235 | 63628 | +4.7 % | 59235 | +4.7 % | - | 3.10 | high | 62308 | launch weight | - |
+| Gibb, LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3913 | barometric altimeter | 4217 | 4635 | +7.8 % | 4429 | +13.2 % | - | 0.56 | subsonic | 4310 | launch weight | high |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10601 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10938 | 10938 | +3.2 % | 12103 | +14.2 % | +2.2 % | 1.04 | transonic | - | dry weighed | medium |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10033 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10874 | 10874 | +8.4 % | 12042 | +20.0 % | +5.8 % | 1.04 | transonic | - | dry weighed | medium |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | AeroTech J570W | 9359 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 9580 | 9580 | +2.4 % | 10623 | +13.5 % | +5.6 % | 0.93 | transonic | - | dry weighed | medium |
+| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | training | AeroTech J825R | 8989 | GPS (Featherweight GPS tracker, ground-station log at 1 Hz, altitude above the pad) | 9533 | 9533 | +6.0 % | 10540 | +17.3 % | +3.5 % | 0.99 | transonic | - | dry weighed | medium |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10934 | 10934 | +2.5 % | 12128 | +13.7 % | -0.4 % | 1.06 | transonic | - | dry weighed | medium |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | Cesaroni J530 | 9059 | GPS (Featherweight GPS tracker, altitude above the pad) | 10662 | 10662 | +17.7 % | 11840 | +30.7 % | +4.4 % | 1.06 | transonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | training | Cesaroni J150 | 11190 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13364 | 13774 | +19.4 % | 14643 | +30.9 % | - | 1.08 | transonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | training | Cesaroni J354 | 10560 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 10939 | 11491 | +3.6 % | 12141 | +15.0 % | - | 1.23 | supersonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | training | Cesaroni J394 | 12040 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12200 | 12532 | +1.3 % | 13594 | +12.9 % | - | 1.38 | supersonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | training | AeroTech J500 | 9279 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 9946 | 10507 | +7.2 % | 11055 | +19.1 % | - | 1.21 | supersonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | training | AeroTech J510 | 13821 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 14012 | 15322 | +1.4 % | 15519 | +12.3 % | - | 1.53 | supersonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | training | AeroTech J570 | 11057 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12563 | 12628 | +13.6 % | 14039 | +27.0 % | - | 1.43 | supersonic | - | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | training | AeroTech J825 | 11433 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12292 | 12984 | +7.5 % | 13679 | +19.6 % | - | 1.54 | supersonic | - | dry weighed | medium |
+| Ion Drive (Steve Sawyer), LDRS 26, Jean Dry Lake | training | AeroTech K550 | 8027 | barometric altimeters: AltAcc2 8302 ft and Perfect Flight 7752 ft, averaged | 6817 | 7493 | -15.1 % | 7258 | -9.6 % | - | 0.76 | subsonic | 8642 | launch weight | - |
+| Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10554 | 11339 | -0.3 % | 11221 | +6.0 % | - | 0.90 | transonic | 10376 | launch weight | - |
+| Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10024 | 11017 | +13.7 % | 10897 | +23.6 % | - | 1.08 | transonic | 9288 | launch weight | high |
+| Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3577 | barometric altimeter (MissileWorks) | 4000 | 4398 | +11.8 % | 4195 | +17.3 % | - | 0.56 | subsonic | 3989 | launch weight | high |
+| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 14211 | 15021 | +11.0 % | 15069 | +17.7 % | - | 1.27 | supersonic | 13852 | launch weight | - |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 30687 | 30764 | -2.0 % | 30687 | -2.0 % | -4.9 % | 1.53 | supersonic | - | design file | medium |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11051 | 11892 | +18.2 % | 10463 | +11.9 % | +18.3 % | 0.93 | transonic | - | design file | low |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 11777 | 12038 | +23.3 % | 9918 | +3.9 % | -1.6 % | 0.97 | transonic | - | design file | medium |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | AeroTech L1420R | 7182 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 7274 | 7162 | +1.3 % | 6866 | -4.4 % | - | 0.73 | subsonic | - | design file | low |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | AeroTech L1420R | 5651 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 6270 | 6419 | +10.9 % | 6267 | +10.9 % | - | 0.63 | subsonic | - | design file | low |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5476 | 5347 | +25.3 % | 5230 | +19.7 % | - | 0.59 | subsonic | - | design file | low |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 817 | 782 | +10.3 % | 802 | +8.4 % | - | 0.20 | subsonic | - | design file | medium |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 12753 | 14023 | -0.2 % | 12857 | +0.6 % | +6.2 % | 0.97 | transonic | - | design file | low |
+| Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 36837 | 36837 | -3.0 % | 38097 | +0.3 % | - | 2.29 | supersonic | 38820 | launch weight | high |
+| Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 30818 | 30818 | +2.6 % | 31734 | +5.6 % | - | 2.45 | supersonic | 32646 | launch weight | high |
+| A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 45946 | 45946 | +7.4 % | 45946 | +7.4 % | - | 2.08 | supersonic | 41086 | launch weight | high |
+| Kline-Rogers L500 rocket, USXRL-89 (local) | holdout | Ace Aeronautics L500 | 24771 | optical track | 22247 | 22247 | -10.2 % | 24444 | -1.3 % | - | 1.83 | supersonic | 26485 | launch weight | high |
+| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 (local) | holdout | Loki P9381 | 85067 | integrated accelerometer, average of the two ARTS packages | 106720 | 106720 | +25.5 % | 107770 | +26.7 % | +0.4 % | 2.96 | high | 86799 | launch weight | high |
+| Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock (local) | holdout | Deville Q18000 | 121478 | integrated accelerometer, average of the two onboard accelerometers | 157882 | 157882 | +30.0 % | 157882 | +30.0 % | - | 3.61 | high | 116254 | launch weight | high |
 
 (local): the motor curve of this flight exists only in RASAero II's own `rasp.eng`, which is not redistributed. These rows are the numbers of the last local run (`BOWSHOCK_RASP_ENG=<path to rasp.eng>` with the scorecard example, stored in `tests/data/validation/flights-local.json`); reproducing them needs a local RASAero II install, CI skips the flights and the regression baseline leaves them out.
 
@@ -596,80 +595,80 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 
 | split | band | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| holdout | subsonic | 9 | 9.3 | +8.5 | 26.7 |
-| holdout | transonic | 7 | 9.0 | +7.0 | 23.1 |
-| holdout | supersonic | 4 | 5.8 | -0.9 | 10.3 |
+| holdout | subsonic | 9 | 8.2 | +7.1 | 25.3 |
+| holdout | transonic | 7 | 9.1 | +6.7 | 23.3 |
+| holdout | supersonic | 4 | 5.8 | -0.8 | 10.2 |
 | holdout | high | 2 | 27.7 | +27.7 | 30.0 |
-| holdout | **all** | 22 | 10.2 | +8.1 | 30.0 |
-| holdout | **all, at the design program's setting** | 22 | 10.7 | +10.2 | 30.0 |
-| training | subsonic | 3 | 5.9 | -5.5 | 14.8 |
-| training | transonic | 8 | 7.4 | +7.3 | 19.3 |
-| training | supersonic | 8 | 5.9 | +5.3 | 13.5 |
+| holdout | **all** | 22 | 9.8 | +7.4 | 30.0 |
+| holdout | **all, at the design program's setting** | 22 | 10.1 | +9.5 | 30.0 |
+| training | subsonic | 3 | 6.2 | -6.2 | 15.1 |
+| training | transonic | 8 | 7.5 | +7.4 | 19.4 |
+| training | supersonic | 8 | 6.0 | +5.4 | 13.6 |
 | training | high | 1 | 4.7 | +4.7 | 4.7 |
-| training | **all** | 20 | 6.4 | +4.5 | 19.3 |
-| training | **all, at the design program's setting** | 20 | 14.5 | +13.3 | 30.6 |
+| training | **all** | 20 | 6.5 | +4.4 | 19.4 |
+| training | **all, at the design program's setting** | 20 | 14.5 | +13.4 | 30.9 |
 
 Apogee error by where the flown mass comes from (`mass_provenance`; percent of the measured apogee). `launch weight`: recorded for the flight by its flyer; `dry weighed`: the source weighed the rocket without its motor and the catalogue motor's mass is added; `design file`: the mass of a design or simulation file, the mass on the pad is not recorded:
 
 | split | mass | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| holdout | launch weight | 15 | 8.7 | +5.6 | 30.0 |
-| holdout | design file | 7 | 13.5 | +13.4 | 26.7 |
-| holdout | **all** | 22 | 10.2 | +8.1 | 30.0 |
-| training | launch weight | 6 | 5.6 | -0.2 | 14.8 |
-| training | dry weighed | 13 | 7.1 | +7.1 | 19.3 |
-| training | design file | 1 | 2.1 | -2.1 | 2.1 |
-| training | **all** | 20 | 6.4 | +4.5 | 19.3 |
+| holdout | launch weight | 15 | 8.4 | +4.9 | 30.0 |
+| holdout | design file | 7 | 12.8 | +12.7 | 25.3 |
+| holdout | **all** | 22 | 9.8 | +7.4 | 30.0 |
+| training | launch weight | 6 | 5.8 | -0.5 | 15.1 |
+| training | dry weighed | 13 | 7.2 | +7.2 | 19.4 |
+| training | design file | 1 | 2.0 | -2.0 | 2.0 |
+| training | **all** | 20 | 6.5 | +4.4 | 19.4 |
 
 Other logged values:
 
 | rocket | quantity | measured | Bowshock | error |
 |---|---|---|---|---|
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max velocity ft/s | 1166.00 | 1191.02 | +2.1 % |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max velocity ft/s | 1166.00 | 1191.23 | +2.2 % |
 | HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max Mach  | 1.02 | 1.04 | +1.7 % |
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | time to apogee s | 23.10 | 23.58 | +2.1 % |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max velocity ft/s | 1125.00 | 1189.86 | +5.8 % |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | time to apogee s | 23.10 | 23.57 | +2.0 % |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max velocity ft/s | 1125.00 | 1190.06 | +5.8 % |
 | HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max Mach  | 0.98 | 1.04 | +6.3 % |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | time to apogee s | 24.30 | 23.50 | -3.3 % |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | max velocity ft/s | 1002.00 | 1056.83 | +5.5 % |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | max Mach  | 0.89 | 0.93 | +4.9 % |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | time to apogee s | 22.40 | 22.18 | -1.0 % |
-| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | max velocity ft/s | 1094.00 | 1132.02 | +3.5 % |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | time to apogee s | 24.30 | 23.48 | -3.4 % |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | max velocity ft/s | 1002.00 | 1057.62 | +5.6 % |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | max Mach  | 0.89 | 0.93 | +5.0 % |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | time to apogee s | 22.40 | 22.17 | -1.0 % |
+| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | max velocity ft/s | 1094.00 | 1132.19 | +3.5 % |
 | HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | max Mach  | 0.96 | 0.99 | +3.0 % |
-| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | time to apogee s | 21.40 | 22.01 | +2.8 % |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max velocity ft/s | 1187.00 | 1182.56 | -0.4 % |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max Mach  | 1.06 | 1.06 | -0.5 % |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max velocity ft/s | 1136.00 | 1185.51 | +4.4 % |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max Mach  | 1.01 | 1.05 | +4.4 % |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | time to apogee s | 25.70 | 26.78 | +4.2 % |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.30 | 23.38 | +0.4 % |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | time to apogee s | 25.60 | 24.19 | -5.5 % |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | time to apogee s | 22.20 | 22.19 | -0.1 % |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | time to apogee s | 26.50 | 26.19 | -1.2 % |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | time to apogee s | 24.40 | 23.67 | -3.0 % |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.50 | 24.01 | +2.2 % |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1650.82 | -4.9 % |
+| HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | time to apogee s | 21.40 | 21.99 | +2.8 % |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max velocity ft/s | 1187.00 | 1182.76 | -0.4 % |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max Mach  | 1.06 | 1.06 | -0.4 % |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max velocity ft/s | 1136.00 | 1185.70 | +4.4 % |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max Mach  | 1.01 | 1.06 | +4.5 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | time to apogee s | 25.70 | 26.77 | +4.2 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.30 | 23.37 | +0.3 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | time to apogee s | 25.60 | 24.18 | -5.6 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | time to apogee s | 22.20 | 22.17 | -0.1 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | time to apogee s | 26.50 | 26.18 | -1.2 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | time to apogee s | 24.40 | 23.66 | -3.0 % |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.50 | 24.00 | +2.1 % |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1650.94 | -4.9 % |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max Mach  | 1.61 | 1.53 | -5.1 % |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1060.24 | +18.2 % |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.92 | +18.6 % |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1076.35 | -1.7 % |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max Mach  | 0.98 | 0.97 | -1.1 % |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1106.95 | +6.1 % |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 0.97 | +6.6 % |
-| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max velocity ft/s | 3201.00 | 3214.95 | +0.4 % |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1060.82 | +18.3 % |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.93 | +18.6 % |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1077.38 | -1.6 % |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max Mach  | 0.98 | 0.97 | -1.0 % |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1107.81 | +6.2 % |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 0.97 | +6.7 % |
+| Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max velocity ft/s | 3201.00 | 3215.00 | +0.4 % |
 | Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max Mach  | 2.94 | 2.96 | +0.6 % |
 
 Logged values shown for reference and **not scored** (no aggregate, no gate; `measured.peak_velocity_unscored` in the fixture gives the reason):
 
 | rocket | quantity | logged | Bowshock | difference | why it is not scored |
 |---|---|---|---|---|---|
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max velocity ft/s | 893.00 | 809.47 | -9.4 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.90-3.95 s, 0.65 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max Mach  | 0.81 | 0.74 | -9.2 % | as above |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max velocity ft/s | 755.00 | 708.35 | -6.2 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.50-3.55 s, 0.3 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max Mach  | 0.67 | 0.63 | -5.7 % | as above |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max velocity ft/s | 559.00 | 643.89 | +15.2 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.25-3.30 s, at the end of the L1420R's 3.24 s burn, and the two loggers differ by 12 ft/s. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max Mach  | 0.51 | 0.59 | +15.9 % | as above |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max velocity ft/s | 203.00 | 218.04 | +7.4 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 1.25 s, at the end of the 1.2 s burn, at Mach 0.19. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max velocity ft/s | 893.00 | 808.49 | -9.5 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.90-3.95 s, 0.65 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max Mach  | 0.81 | 0.73 | -9.3 % | as above |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max velocity ft/s | 755.00 | 707.41 | -6.3 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.50-3.55 s, 0.3 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max Mach  | 0.67 | 0.63 | -5.8 % | as above |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max velocity ft/s | 559.00 | 643.18 | +15.1 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.25-3.30 s, at the end of the L1420R's 3.24 s burn, and the two loggers differ by 12 ft/s. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max Mach  | 0.51 | 0.59 | +15.8 % | as above |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max velocity ft/s | 203.00 | 217.97 | +7.4 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 1.25 s, at the end of the 1.2 s burn, at Mach 0.19. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max Mach  | 0.19 | 0.20 | +6.3 % | as above |
 
 Fixtures that could not be flown (the converter of `tests/scorecard/flights.rs` does not know them yet):
@@ -687,9 +686,9 @@ Peak speed, error in percent of the measured value:
 
 | split | band | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| holdout | transonic | 3 | 8.7 | +7.5 | 18.2 |
+| holdout | transonic | 3 | 8.7 | +7.6 | 18.3 |
 | holdout | high | 1 | 0.4 | +0.4 | 0.4 |
-| holdout | **all** | 4 | 6.6 | +5.8 | 18.2 |
+| holdout | **all** | 4 | 6.6 | +5.8 | 18.3 |
 | training | transonic | 6 | 3.6 | +3.5 | 5.8 |
 | training | supersonic | 1 | 4.9 | -4.9 | 4.9 |
 | training | **all** | 7 | 3.8 | +2.3 | 5.8 |
@@ -698,9 +697,9 @@ Time to apogee (report only, no gate), error in percent of the measured value:
 
 | split | band | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| training | transonic | 5 | 2.7 | +1.0 | 4.2 |
-| training | supersonic | 6 | 2.0 | -1.2 | 5.5 |
-| training | **all** | 11 | 2.3 | -0.2 | 5.5 |
+| training | transonic | 5 | 2.7 | +0.9 | 4.2 |
+| training | supersonic | 6 | 2.1 | -1.3 | 5.6 |
+| training | **all** | 11 | 2.3 | -0.3 | 5.6 |
 
 
 ### What is not validated
@@ -716,9 +715,9 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
-| CD0 | M < 0.6 | 0.184 | loco | 76 / 90 (n 19) | - |
-| CD0 | 0.6-0.9 | 0.156 | loco | 66 / 93 (n 150) | - |
-| CD0 | 0.9-1.3 | 0.244 | loco | 73 / 84 (n 366) | - |
+| CD0 | M < 0.6 | 0.195 | loco | 73 / 90 (n 17) | - |
+| CD0 | 0.6-0.9 | 0.144 | loco | 62 / 93 (n 146) | - |
+| CD0 | 0.9-1.3 | 0.230 | loco | 71 / 84 (n 360) | - |
 | CD0 | 1.3-2.5 | 0.143 | loco | 67 / 93 (n 61) | - |
 | CD0 | 2.5-4 | 0.120 | prior | 64 / 100 (n 30) | - |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
@@ -739,9 +738,9 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |
 |---|---|---|---|---|---|
-| thrust + mass | 36 | 0.39 | 0.56 | 0.45 / 0.55 (n 20) | 0.31 / 0.56 (n 16) |
-| + scalar drag 5 % | 36 | 0.50 | 0.58 | 0.55 / 0.60 (n 20) | 0.44 / 0.56 (n 16) |
-| + aero model form | 36 | 0.78 | 0.94 | 0.90 / 1.00 (n 20) | 0.62 / 0.88 (n 16) |
+| thrust + mass | 36 | 0.39 | 0.53 | 0.40 / 0.55 (n 20) | 0.38 / 0.50 (n 16) |
+| + scalar drag 5 % | 36 | 0.47 | 0.58 | 0.55 / 0.60 (n 20) | 0.38 / 0.56 (n 16) |
+| + aero model form | 36 | 0.81 | 0.97 | 0.90 / 1.00 (n 20) | 0.69 / 0.94 (n 16) |
 
 
 ## The registry

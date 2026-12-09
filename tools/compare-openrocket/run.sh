@@ -5,7 +5,9 @@
 #
 # 1. copies the rockets into <workdir>/rockets/ (the user's own designs are only ever read, never modified),
 # 2. runs tools/openrocket-harness on each (OpenRocket's own numbers + thrust curves -> <workdir>/ref/),
-# 3. runs `cargo run --example compare_openrocket`, whose Markdown goes to <workdir>/comparison.md.
+# 3. runs `cargo run --example compare_openrocket`, whose Markdown goes to <workdir>/comparison.md,
+# 4. WRITE_DOCS=1: tools/flight-comparison/update_openrocket_doc.py rewrites the tables of docs/openrocket-comparison.md and docs/openrocket-comparison-tables.md from it
+#    (the prose of the page quotes numbers from those tables: read it after a run).
 #
 # Environment: OPENROCKET_JAR (default: the jar inside /Applications/OpenRocket.app), SPACEPORT_FINAL and SPACEPORT_SUBSCALE
 # (paths of the user's .ork files).
@@ -39,3 +41,4 @@ done
 ARGS=()
 for f in "$WORK"/rockets/*.ork; do ARGS+=("$(basename "$f" .ork)=$f"); done
 (cd "$ROOT" && cargo run -q --release -p bowshock-sim --example compare_openrocket -- "$WORK/ref" "${ARGS[@]}") | tee "$WORK/comparison.md"
+if [ "${WRITE_DOCS:-0}" = 1 ]; then python3 "$ROOT/tools/flight-comparison/update_openrocket_doc.py" "$WORK/comparison.md"; fi

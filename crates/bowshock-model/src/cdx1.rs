@@ -23,7 +23,8 @@
 //! without fins (RASAero II requires some: a vanishingly small set is written), a second fin set on a booster, transitions inside a
 //! booster, a boattail between stages, drag overrides, a finish it has no exact roughness for, and launch guides other than RASAero's pair
 //! (written as an equal-area pair, see the table). RASAero II reads every airframe length and diameter as written; no part of the file is
-//! derived from motors or masses (the simulation list is empty), only the nozzle exit diameters of [`Options`].
+//! derived from motors or masses, only the nozzle exit diameters of [`Options`]. The simulation list is empty and the launch site is RASAero
+//! II's default unless [`Options::simulation`] and [`Options::launch_site`] are given (a flight to run in RASAero II as it is).
 
 use crate::geometry::{FinSection, NoseShape, PartKind, RadialKind, RadialPart};
 use crate::material::Finish;
@@ -34,6 +35,10 @@ use crate::PartId;
 const M: f64 = 0.0254;
 /// Inches per metre.
 const IN: f64 = 1.0 / M;
+/// Metres per foot, kilograms per pound, metres per second per mile per hour.
+const FT: f64 = 0.3048;
+const LB: f64 = 0.453_592_37;
+const MPH: f64 = 0.447_04;
 /// Stations closer than this (m) are the same station.
 const TOL: f64 = 1e-6;
 /// Diameters closer than this (m) are equal.
@@ -58,6 +63,39 @@ pub struct Options {
     /// Nozzle exit diameter of each stage's motor (m), the top stage first; missing entries are 0 (RASAero II then flies power-on like
     /// power-off drag plus no exhaust credit). Only the power-on drag and its flights use them.
     pub nozzle_exit: Vec<f64>,
+    /// The launch site of the file; `None` writes RASAero II's own default (sea level, 59 F, no wind, a vertical 12 ft rail).
+    pub launch_site: Option<LaunchSite>,
+    /// One flight for the file's simulation list; `None` leaves the list empty (the user chooses motors in RASAero II).
+    pub simulation: Option<Simulation>,
+}
+
+/// Where RASAero II launches the rocket (`LaunchSite`, which the file holds in feet, degrees F, degrees and mph). The file's barometric pressure
+/// (inches of mercury) is written 0, not given, as RASAero II's own files without one have it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaunchSite {
+    /// Elevation above mean sea level, m.
+    pub altitude: f64,
+    /// Air temperature at the site, K.
+    pub temperature: f64,
+    /// Length of the launch rail, m.
+    pub rod_length: f64,
+    /// Launch angle from the vertical, rad.
+    pub rod_angle: f64,
+    /// Wind speed, m/s.
+    pub wind_speed: f64,
+}
+
+/// One flight of a single-stage rocket in the file's `SimulationList` (pounds and inches in the file). The nozzle exit diameter it carries is
+/// the first of [`Options::nozzle_exit`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Simulation {
+    /// The motor as RASAero II's motor list names it: the name in its motor file, two spaces, the maker's code in brackets (`M2505  (CTI)`).
+    /// RASAero II flies its own thrust curve of that name; a name it does not have leaves the flight without a motor.
+    pub motor: String,
+    /// Mass on the pad with the loaded motor, kg.
+    pub launch_mass: f64,
+    /// Centre of gravity on the pad, from the nose tip, m.
+    pub cg: f64,
 }
 
 /// The file and what could not be carried over.
@@ -168,6 +206,11 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
     }
 
     let (finish, roughness) = surface(rocket, &mut warnings);
+    let boosters = comps.iter().filter(|c| matches!(c, Comp::Booster { .. })).count();
+    let simulation = options.simulation.as_ref().filter(|_| boosters == 0);
+    if options.simulation.is_some() && simulation.is_none() {
+        warnings.push("the flight is written for single-stage rockets only; this one has boosters, so the simulation list is empty".to_string());
+    }
     let name = if rocket.name.is_empty() { "Bowshock rocket" } else { rocket.name.as_str() };
     let mut comments = format!("Exported from Bowshock: {name}.");
     if !warnings.is_empty() {
@@ -177,7 +220,6 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
             comments.push_str(w);
         }
     }
-    let boosters = comps.iter().filter(|c| matches!(c, Comp::Booster { .. })).count();
     let nozzle = |rank: usize| options.nozzle_exit.get(rank).copied().unwrap_or(0.0) * IN;
     let mut x = Xml::default();
     x.open("RASAeroDocument");
@@ -198,8 +240,13 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
     x.text("Comments", &comments);
     x.close();
     x.open("LaunchSite");
-    for (tag, v) in [("Altitude", "0"), ("Pressure", "0"), ("RodAngle", "0"), ("RodLength", "12"), ("Temperature", "59"), ("WindSpeed", "0")] {
-        x.text(tag, v);
+    let site = options.launch_site.map_or([0.0, 0.0, 12.0, 59.0, 0.0], |s| {
+        [s.altitude / FT, s.rod_angle.to_degrees(), s.rod_length / FT, (s.temperature - 273.15) * 1.8 + 32.0, s.wind_speed / MPH]
+    });
+    // `Pressure` (inches of mercury) 0: not given
+    for (tag, v) in [("Altitude", site[0]), ("Pressure", 0.0), ("RodAngle", site[1]), ("RodLength", site[2]), ("Temperature", site[3]), ("WindSpeed", site[4])]
+    {
+        x.text(tag, &num(v));
     }
     x.close();
     x.open("Recovery");
@@ -221,7 +268,40 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
     }
     x.close();
     x.empty("MachAlt");
-    x.empty("SimulationList");
+    match simulation {
+        Some(s) => {
+            x.open("SimulationList");
+            x.open("Simulation");
+            x.text("SustainerEngine", &s.motor);
+            x.text("SustainerLaunchWt", &num(s.launch_mass / LB));
+            x.text("SustainerNozzleDiameter", &num(nozzle(0)));
+            x.text("SustainerCG", &num(s.cg * IN));
+            x.text("SustainerIgnitionDelay", "0");
+            // a single-stage rocket's flight as RASAero II saves it: both boosters present, empty and switched off
+            for (tag, v) in [
+                ("Booster1LaunchWt", "0"),
+                ("Booster1SeparationDelay", "0"),
+                ("Booster1IgnitionDelay", "0"),
+                ("Booster1CG", "0"),
+                ("Booster1NozzleDiameter", "0"),
+                ("IncludeBooster1", "False"),
+                ("Booster2LaunchWt", "0"),
+                ("Booster2Delay", "0"),
+                ("Booster2CG", "0"),
+                ("Booster2NozzleDiameter", "0"),
+                ("IncludeBooster2", "False"),
+            ] {
+                x.text(tag, v);
+            }
+            // the results RASAero II fills in when it has flown the simulation
+            for tag in ["FlightTime", "TimetoApogee", "MaxAltitude", "MaxVelocity", "OptimumWt", "OptimumMaxAlt"] {
+                x.text(tag, "0");
+            }
+            x.close();
+            x.close();
+        }
+        None => x.empty("SimulationList"),
+    }
     x.close();
     Ok(Export { xml: x.finish(), warnings, surface: finish, roughness })
 }
@@ -945,7 +1025,7 @@ mod tests {
 
     #[test]
     fn two_stages_follow_the_examples_booster() {
-        let e = export(&two_stage(), &Options { nozzle_exit: vec![1.23 * M, 1.75 * M] }).unwrap();
+        let e = export(&two_stage(), &Options { nozzle_exit: vec![1.23 * M, 1.75 * M], ..Options::default() }).unwrap();
         let d = parse(&e.xml);
         let design = child(d.root_element(), "RocketDesign");
         let booster = child(design, "Booster");
@@ -966,6 +1046,57 @@ mod tests {
         let tube = child(design, "BodyTube");
         near(val(child(tube, "Fin"), "Location"), 7.0);
         assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
+    }
+
+    /// A launch site and a flight, in the file's units (feet, degrees F, mph; pounds and inches); without them the site is RASAero II's default and the list empty.
+    #[test]
+    fn a_launch_site_and_a_flight_are_written_when_given() {
+        let plain = export(&one_stage(), &Options::default()).unwrap();
+        let d = parse(&plain.xml);
+        let site = child(d.root_element(), "LaunchSite");
+        for (tag, want) in [("Altitude", 0.0), ("Pressure", 0.0), ("RodAngle", 0.0), ("RodLength", 12.0), ("Temperature", 59.0), ("WindSpeed", 0.0)] {
+            near(val(site, tag), want);
+        }
+        assert!(tags(child(d.root_element(), "SimulationList")).is_empty());
+
+        let options = Options {
+            nozzle_exit: vec![2.5 * M],
+            launch_site: Some(LaunchSite {
+                altitude: 1207.0 * 0.3048,
+                temperature: (94.2 - 32.0) / 1.8 + 273.15,
+                rod_length: 17.0 * 0.3048,
+                rod_angle: 4.6f64.to_radians(),
+                wind_speed: 6.0 * 0.447_04,
+            }),
+            simulation: Some(Simulation { motor: "M2505  (CTI)".to_string(), launch_mass: 48.5 * 0.453_592_37, cg: 66.7 * M }),
+        };
+        let e = export(&one_stage(), &options).unwrap();
+        let d = parse(&e.xml);
+        let site = child(d.root_element(), "LaunchSite");
+        for (tag, want) in [("Altitude", 1207.0), ("Pressure", 0.0), ("RodAngle", 4.6), ("RodLength", 17.0), ("Temperature", 94.2), ("WindSpeed", 6.0)] {
+            near(val(site, tag), want);
+        }
+        let list = child(d.root_element(), "SimulationList");
+        assert_eq!(tags(list), ["Simulation"]);
+        let sim = child(list, "Simulation");
+        assert_eq!(
+            tags(sim).join(" "),
+            "SustainerEngine SustainerLaunchWt SustainerNozzleDiameter SustainerCG SustainerIgnitionDelay Booster1LaunchWt Booster1SeparationDelay \
+             Booster1IgnitionDelay Booster1CG Booster1NozzleDiameter IncludeBooster1 Booster2LaunchWt Booster2Delay Booster2CG Booster2NozzleDiameter \
+             IncludeBooster2 FlightTime TimetoApogee MaxAltitude MaxVelocity OptimumWt OptimumMaxAlt"
+        );
+        assert_eq!(text(sim, "SustainerEngine"), "M2505  (CTI)");
+        near(val(sim, "SustainerLaunchWt"), 48.5);
+        near(val(sim, "SustainerCG"), 66.7);
+        near(val(sim, "SustainerNozzleDiameter"), 2.5);
+        assert_eq!((text(sim, "IncludeBooster1"), text(sim, "IncludeBooster2")), ("False", "False"));
+        // the airframe is the same with or without the flight
+        assert_eq!(plain.warnings, e.warnings);
+
+        // boosters: the flight is left out and said so
+        let e = export(&two_stage(), &options).unwrap();
+        assert!(e.warnings.iter().any(|w| w.contains("single-stage rockets only")), "{:?}", e.warnings);
+        assert!(tags(child(parse(&e.xml).root_element(), "SimulationList")).is_empty());
     }
 
     /// The element structure of RASAero II's own `AeroPac104KStageOne&Two-2.CDX1` (and of a transition it saved): the children of each element,
