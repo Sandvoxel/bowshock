@@ -323,31 +323,51 @@ pub(super) fn blunt_nose_cd(sharp: f64, cap: f64, tip_ratio: f64) -> f64 {
 /// turbulent, `1 - 0.1 M^2` in subsonic flow (4-9, which prints 0.09) and `(1 + 0.15 M^2)^-0.58` in supersonic flow (4-12, no heat transfer); linear in Mach number between 0.9 and 1.1.
 /// (Before the 2026-12 fix the smooth branch applied the *laminar* supersonic factor to the turbulent coefficient above Re 3e6, as OpenRocket's friction code does: 21, 34 and 44 %
 /// too little friction at Mach 2, 3 and 4.)
+#[cfg(test)]
 pub(super) fn skin_cf(re: f64, mach: f64, perfect: bool) -> f64 {
-    let blend = |subsonic: f64, supersonic: f64| {
-        if mach < 0.9 {
-            subsonic
-        } else if mach < 1.1 {
-            supersonic * (mach - 0.9) / 0.2 + subsonic * (1.1 - mach) / 0.2
-        } else {
-            supersonic
-        }
-    };
-    let turbulent_factor = blend(1.0 - 0.1 * mach * mach, 1.0 / (1.0 + 0.15 * mach * mach).powf(0.58));
-    if !perfect {
-        let cf = if re < 1e4 { 1.48e-2 } else { 1.0 / (1.5 * re.ln() - 5.6).powi(2) };
-        return cf * turbulent_factor;
+    SkinMach::new(mach, perfect).cf(re)
+}
+
+/// The part of [`skin_cf`] that depends on the Mach number alone, worked out once for the several surfaces of one drag evaluation.
+#[derive(Clone, Copy)]
+pub(super) struct SkinMach {
+    perfect: bool,
+    turbulent_factor: f64,
+    laminar_factor: f64,
+}
+
+impl SkinMach {
+    pub(super) fn new(mach: f64, perfect: bool) -> Self {
+        let blend = |subsonic: f64, supersonic: f64| {
+            if mach < 0.9 {
+                subsonic
+            } else if mach < 1.1 {
+                supersonic * (mach - 0.9) / 0.2 + subsonic * (1.1 - mach) / 0.2
+            } else {
+                supersonic
+            }
+        };
+        let turbulent_factor = blend(1.0 - 0.1 * mach * mach, 1.0 / (1.0 + 0.15 * mach * mach).powf(0.58));
+        let laminar_factor = if perfect { blend(1.0, 1.0 / (1.0 + 0.045 * mach * mach).powf(0.25)) } else { 0.0 };
+        Self { perfect, turbulent_factor, laminar_factor }
     }
-    let cf = if re < 1e4 {
-        1.33e-2
-    } else if re < 5.39e5 {
-        1.328 / re.sqrt()
-    } else {
-        1.0 / (1.5 * re.ln() - 5.6).powi(2) - 1700.0 / re
-    };
-    let laminar_factor = blend(1.0, 1.0 / (1.0 + 0.045 * mach * mach).powf(0.25));
-    let turbulent = ((re - 1e6) / 2e6).clamp(0.0, 1.0);
-    cf * (laminar_factor + (turbulent_factor - laminar_factor) * turbulent)
+
+    /// [`skin_cf`] at Reynolds number `re`.
+    pub(super) fn cf(&self, re: f64) -> f64 {
+        if !self.perfect {
+            let cf = if re < 1e4 { 1.48e-2 } else { 1.0 / (1.5 * re.ln() - 5.6).powi(2) };
+            return cf * self.turbulent_factor;
+        }
+        let cf = if re < 1e4 {
+            1.33e-2
+        } else if re < 5.39e5 {
+            1.328 / re.sqrt()
+        } else {
+            1.0 / (1.5 * re.ln() - 5.6).powi(2) - 1700.0 / re
+        };
+        let turbulent = ((re - 1e6) / 2e6).clamp(0.0, 1.0);
+        cf * (self.laminar_factor + (self.turbulent_factor - self.laminar_factor) * turbulent)
+    }
 }
 
 /// Compressibility factor applied to the roughness-limited skin friction.

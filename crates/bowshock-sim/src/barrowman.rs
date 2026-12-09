@@ -294,8 +294,21 @@ fn leading_edge_cd(mach: f64) -> f64 {
 
 /// Barrowman's numbers at `mach` as a [`MachPoint`]: margin from `cg`, drag at the Reynolds number per metre `re_per_m`.
 pub fn point(vehicle: &Vehicle, cg: f64, mach: f64, re_per_m: f64) -> MachPoint {
+    points(vehicle, cg, &[(mach, re_per_m)]).remove(0)
+}
+
+/// [`point`] for each `(mach, re_per_m)` of `at`: the stability, which does not depend on the Mach number, is worked out once.
+pub fn points(vehicle: &Vehicle, cg: f64, at: &[(f64, f64)]) -> Vec<MachPoint> {
     let nf = normal_force(vehicle);
-    MachPoint { mach, margin_cal: (nf.cp - cg) / vehicle.reference_diameter, cp: nf.cp, cn_alpha: nf.cn_alpha, drag: drag(vehicle, mach, re_per_m) }
+    at.iter()
+        .map(|&(mach, re_per_m)| MachPoint {
+            mach,
+            margin_cal: (nf.cp - cg) / vehicle.reference_diameter,
+            cp: nf.cp,
+            cn_alpha: nf.cn_alpha,
+            drag: drag(vehicle, mach, re_per_m),
+        })
+        .collect()
 }
 
 #[cfg(test)]

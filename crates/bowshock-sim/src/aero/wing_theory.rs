@@ -295,16 +295,25 @@ fn lattice(plan: &Planform, beta: f64) -> (usize, usize) {
     (fine / 2, fine)
 }
 
-/// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
-pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
+/// The two Mach-box solutions of `plan` at `mach` that [`extrapolate_load`] combines: `(coarse, fine)`, each `(L, M, h)`.
+fn load_solutions(plan: &Planform, mach: f64, fine: bool) -> (f64, f64, f64) {
     let beta = (mach * mach - 1.0).sqrt();
-    let (coarse, fine) = lattice(plan, beta);
-    let (l1, m1, h1) = mach_box(plan, beta, coarse);
-    let (l2, m2, h2) = mach_box(plan, beta, fine);
-    // first order in the box size: `f(h) = f0 + c h`
+    let (coarse_n, fine_n) = lattice(plan, beta);
+    mach_box(plan, beta, if fine { fine_n } else { coarse_n })
+}
+
+/// `CL_alpha` and the centre of pressure from the coarse and the fine solution (first order in the box size: `f(h) = f0 + c h`).
+fn extrapolate_load(plan: &Planform, coarse: (f64, f64, f64), fine: (f64, f64, f64)) -> WingLoad {
+    let ((l1, m1, h1), (l2, m2, h2)) = (coarse, fine);
     let extrapolate = |f1: f64, f2: f64| (h1 * f2 - h2 * f1) / (h1 - h2);
     let (l, m) = (extrapolate(l1, l2), extrapolate(m1, m2));
     WingLoad { cl_alpha: l / plan.pair_area(), x_cp: m / l }
+}
+
+/// `CL_alpha` and the centre of pressure of `plan` at Mach `mach` (above 1).
+#[cfg(test)]
+pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
+    extrapolate_load(plan, load_solutions(plan, mach, false), load_solutions(plan, mach, true))
 }
 
 /// The roll integrals of one panel standing alone (free root edge) at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`:
@@ -313,66 +322,48 @@ pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
 /// mean of the symmetric and the antisymmetric loading of the pair solved by [`mach_box_general`]: an incidence `a` on the right panel only is half
 /// `a` on both panels plus half `a` and `-a` (so the root line carries the load of one panel against the other: the lift of the panel falls
 /// where the Mach cone of the free root edge reaches it).
+#[cfg(test)]
 fn solve_roll(plan: &Planform, mach: f64) -> [f64; 3] {
+    let run = |fine: bool| roll_runs(std::array::from_fn(|k| roll_variant(plan, mach, fine, k)));
+    combine_roll(run(false), run(true))
+}
+
+/// The four Mach-box solutions of the roll integrals on one lattice, by `k`: the symmetric and the antisymmetric loading under a uniform upwash, then under
+/// an upwash growing like `y`. Returns `([L0, L1], h)`.
+fn roll_variant(plan: &Planform, mach: f64, fine: bool, k: usize) -> ([f64; 2], f64) {
     let beta = (mach * mach - 1.0).sqrt();
-    let (coarse, fine) = lattice(plan, beta);
-    let run = |per_chord: usize| {
-        let mut r = [[0.0; 2]; 4];
-        let mut h = 0.0;
-        for (k, (sigma, arm)) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)].into_iter().enumerate() {
-            let (_, _, hh, (l0, l1)) = mach_box_general(plan, beta, per_chord, sigma, arm);
-            r[k] = [l0, l1];
-            h = hh;
-        }
-        let half = |a: [f64; 2], b: [f64; 2]| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
-        let (uniform, linear) = (half(r[0], r[1]), half(r[2], r[3]));
-        ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
-    };
-    let (a, h1) = run(coarse);
-    let (b, h2) = run(fine);
+    let (coarse_n, fine_n) = lattice(plan, beta);
+    let (sigma, arm) = [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)][k];
+    let (_, _, h, (l0, l1)) = mach_box_general(plan, beta, if fine { fine_n } else { coarse_n }, sigma, arm);
+    ([l0, l1], h)
+}
+
+/// The four variants of one lattice combined: `([L0, L1, L2], h)`.
+fn roll_runs(v: [([f64; 2], f64); 4]) -> ([f64; 3], f64) {
+    let r = [v[0].0, v[1].0, v[2].0, v[3].0];
+    let h = v[3].1;
+    let half = |a: [f64; 2], b: [f64; 2]| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
+    let (uniform, linear) = (half(r[0], r[1]), half(r[2], r[3]));
+    ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
+}
+
+/// The coarse and the fine lattice's integrals, extrapolated to a vanishing box size.
+fn combine_roll(coarse: ([f64; 3], f64), fine: ([f64; 3], f64)) -> [f64; 3] {
+    let ((a, h1), (b, h2)) = (coarse, fine);
     [0, 1, 2].map(|k| (h1 * b[k] - h2 * a[k]) / (h1 - h2))
 }
 
-/// Lift slope and centre of pressure of a planform against Mach number: the Mach-box solution at the nodes of
-/// [`NODE_MACH`], interpolated monotonically in between, and the tip-loss scaling of linear theory beyond the last node.
+/// A monotone piecewise-cubic (Fritsch-Carlson) interpolant of values at the [`NODE_MACH`] nodes, with the slope at each node worked out once.
 #[derive(Clone, Debug)]
-pub(super) struct WingTable {
-    /// `beta CL_alpha` at the nodes (the Ackeret limit of the infinite wing is 4).
-    g: Vec<f64>,
-    /// `x_cp` at the nodes.
-    xcp: Vec<f64>,
-    /// The planform, for the roll integrals ([`WingTable::roll_integrals`]), solved on first use.
-    plan: Planform,
-    roll: OnceLock<Vec<[f64; 3]>>,
+struct Curve {
+    ys: Vec<f64>,
+    slopes: Vec<f64>,
 }
 
-/// Mach numbers of the nodes.
-pub(super) const NODE_MACH: [f64; 13] = [1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0, 5.0];
-
-impl WingTable {
-    fn build(plan: &Planform) -> Self {
-        let sol: Vec<WingLoad> = NODE_MACH.iter().map(|&m| solve(plan, m)).collect();
-        let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
-        Self { g, xcp: sol.iter().map(|l| l.x_cp).collect(), plan: *plan, roll: OnceLock::new() }
-    }
-
-    /// The roll integrals `[L0, L1, L2]` of one panel standing alone ([`solve_roll`]; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord) at `mach`
-    /// from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
-    pub(super) fn roll_integrals(&self, mach: f64) -> [f64; 3] {
-        let nodes = self.roll.get_or_init(|| NODE_MACH.iter().map(|&m| solve_roll(&self.plan, m)).collect());
-        let last = NODE_MACH[NODE_MACH.len() - 1];
-        let m = mach.clamp(NODE_MACH[0], last);
-        let col = |k: usize| Self::interp(&nodes.iter().map(|n| n[k]).collect::<Vec<_>>(), m).0;
-        let scale = if mach > last { (last * last - 1.0).sqrt() / (mach * mach - 1.0).sqrt() } else { 1.0 };
-        [col(0) * scale, col(1) * scale, col(2) * scale]
-    }
-
-    /// Monotone piecewise-cubic (Fritsch-Carlson) interpolation of `y(M)`; `(value, slope)`.
-    fn interp(ys: &[f64], mach: f64) -> (f64, f64) {
+impl Curve {
+    fn new(ys: Vec<f64>) -> Self {
         let xs = &NODE_MACH;
         let n = xs.len();
-        let m = mach.clamp(xs[0], xs[n - 1]);
-        let k = xs.partition_point(|&x| x <= m).clamp(1, n - 1);
         let secant = |i: usize| (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
         let slope = |i: usize| {
             if i == 0 || i == n - 1 {
@@ -388,8 +379,18 @@ impl WingTable {
                 (w1 + w2) / (w1 / a + w2 / b)
             }
         };
+        let slopes = (0..n).map(slope).collect();
+        Self { ys, slopes }
+    }
+
+    /// `(value, slope)` at `mach`, held at the end values.
+    fn at(&self, mach: f64) -> (f64, f64) {
+        let xs = &NODE_MACH;
+        let n = xs.len();
+        let m = mach.clamp(xs[0], xs[n - 1]);
+        let k = xs.partition_point(|&x| x <= m).clamp(1, n - 1);
         let (x0, x1) = (xs[k - 1], xs[k]);
-        let (y0, y1, d0, d1) = (ys[k - 1], ys[k], slope(k - 1), slope(k));
+        let (y0, y1, d0, d1) = (self.ys[k - 1], self.ys[k], self.slopes[k - 1], self.slopes[k]);
         let hh = x1 - x0;
         let t = (m - x0) / hh;
         let (t2, t3) = (t * t, t * t * t);
@@ -397,15 +398,93 @@ impl WingTable {
         let dv = ((6.0 * t2 - 6.0 * t) * y0 + (3.0 * t2 - 4.0 * t + 1.0) * hh * d0 + (-6.0 * t2 + 6.0 * t) * y1 + (3.0 * t2 - 2.0 * t) * hh * d1) / hh;
         (v, dv)
     }
+}
+
+/// `f(0), f(1), .. f(n - 1)`, the calls spread over the cores (each is independent of the others, so the result is the sequential one).
+fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(n);
+    if threads < 2 {
+        return (0..n).map(f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done: Vec<(usize, T)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= n {
+                            return mine;
+                        }
+                        mine.push((i, f(i)));
+                    }
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().expect("a Mach-box solve panicked")).collect()
+    });
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
+/// Lift slope and centre of pressure of a planform against Mach number: the Mach-box solution at the nodes of
+/// [`NODE_MACH`], interpolated monotonically in between, and the tip-loss scaling of linear theory beyond the last node.
+#[derive(Clone, Debug)]
+pub(super) struct WingTable {
+    /// `beta CL_alpha` at the nodes (the Ackeret limit of the infinite wing is 4).
+    g: Curve,
+    /// `x_cp` at the nodes.
+    xcp: Curve,
+    /// The planform, for the roll integrals ([`WingTable::roll_integrals`]), solved on first use.
+    plan: Planform,
+    roll: OnceLock<[Curve; 3]>,
+}
+
+/// Mach numbers of the nodes.
+pub(super) const NODE_MACH: [f64; 13] = [1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0, 5.0];
+
+impl WingTable {
+    fn build(plan: &Planform) -> Self {
+        // one job per node and lattice, the finest nodes (the dearest) first
+        let n = NODE_MACH.len();
+        let runs = par_map(2 * n, |i| load_solutions(plan, NODE_MACH[n - 1 - i / 2], i % 2 == 1));
+        let sol: Vec<WingLoad> = (0..n).map(|k| extrapolate_load(plan, runs[2 * (n - 1 - k)], runs[2 * (n - 1 - k) + 1])).collect();
+        let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
+        Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: OnceLock::new() }
+    }
+
+    /// The roll integrals `[L0, L1, L2]` of one panel standing alone (the Mach-box solve of each node; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord) at `mach`
+    /// from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
+    pub(super) fn roll_integrals(&self, mach: f64) -> [f64; 3] {
+        let nodes = self.roll.get_or_init(|| {
+            // one job per node, lattice and variant, the finest nodes (the dearest) first
+            let n = NODE_MACH.len();
+            let runs = par_map(8 * n, |i| roll_variant(&self.plan, NODE_MACH[n - 1 - i / 8], (i / 4) % 2 == 1, i % 4));
+            let solved: Vec<[f64; 3]> = (0..n)
+                .map(|k| {
+                    let at = 8 * (n - 1 - k);
+                    let run = |fine: usize| roll_runs(std::array::from_fn(|v| runs[at + 4 * fine + v]));
+                    combine_roll(run(0), run(1))
+                })
+                .collect();
+            [0, 1, 2].map(|k| Curve::new(solved.iter().map(|n| n[k]).collect()))
+        });
+        let last = NODE_MACH[NODE_MACH.len() - 1];
+        let m = mach.clamp(NODE_MACH[0], last);
+        let col = |k: usize| nodes[k].at(m).0;
+        let scale = if mach > last { (last * last - 1.0).sqrt() / (mach * mach - 1.0).sqrt() } else { 1.0 };
+        [col(0) * scale, col(1) * scale, col(2) * scale]
+    }
 
     /// `CL_alpha` of the pair (per rad, on its planform area) and its derivative with respect to Mach number, at `mach >= 1.05`.
     pub(super) fn cl_alpha(&self, mach: f64) -> (f64, f64) {
         let last = NODE_MACH[NODE_MACH.len() - 1];
         let (g, dg) = if mach <= last {
-            Self::interp(&self.g, mach)
+            self.g.at(mach)
         } else {
             // beyond the table the loss against the two-dimensional value 4/beta of the tips scales with 1/beta
-            let (g5, _) = Self::interp(&self.g, last);
+            let (g5, _) = self.g.at(last);
             let b5 = (last * last - 1.0).sqrt();
             let b = (mach * mach - 1.0).sqrt();
             let g = 4.0 - (4.0 - g5) * b5 / b;
@@ -421,15 +500,16 @@ impl WingTable {
     /// the curve continues with its slope there, so the caller's blend to the subsonic value has no corner at the node.
     pub(super) fn x_cp(&self, mach: f64) -> f64 {
         if mach >= NODE_MACH[0] {
-            return Self::interp(&self.xcp, mach).0;
+            return self.xcp.at(mach).0;
         }
-        let (v, d) = Self::interp(&self.xcp, NODE_MACH[0]);
+        let (v, d) = self.xcp.at(NODE_MACH[0]);
         (v + d * (mach - NODE_MACH[0])).clamp(0.0, 1.0)
     }
 }
 
-/// Tables of the planforms met so far, shared by every [`Aero`](super::Aero) built on the same fin geometry.
-static CACHE: LazyLock<Mutex<HashMap<[u64; 5], Arc<WingTable>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Tables of the planforms met so far, shared by every [`Aero`](super::Aero) built on the same fin geometry. Each is solved once even when
+/// several flights ask for it at the same time.
+static CACHE: LazyLock<Mutex<HashMap<[u64; 5], Arc<OnceLock<Arc<WingTable>>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// A planform whose table is computed when first needed (a subsonic flight never pays for it) and shared between clones.
 #[derive(Clone, Debug)]
@@ -449,14 +529,11 @@ impl LazyWing {
             let q = |x: f64| ((x * 1e6).round() / 1e6).to_bits();
             let p = &self.plan;
             let key = [q(p.span / p.cr), q(p.ct / p.cr), q(p.sweep / p.cr), u64::from(p.elliptical), 0];
-            if let Some(t) = CACHE.lock().ok().and_then(|c| c.get(&key).cloned()) {
-                return t;
-            }
-            let t = Arc::new(WingTable::build(&Planform { cr: 1.0, ct: p.ct / p.cr, sweep: p.sweep / p.cr, span: p.span / p.cr, elliptical: p.elliptical }));
-            if let Ok(mut c) = CACHE.lock() {
-                c.insert(key, t.clone());
-            }
-            t
+            let slot = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(key).or_default().clone();
+            slot.get_or_init(|| {
+                Arc::new(WingTable::build(&Planform { cr: 1.0, ct: p.ct / p.cr, sweep: p.sweep / p.cr, span: p.span / p.cr, elliptical: p.elliptical }))
+            })
+            .clone()
         })
     }
 }

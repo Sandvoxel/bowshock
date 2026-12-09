@@ -56,10 +56,20 @@ const AFTERBODY_Y: [[f64; 18]; 15] = [
     [0.16, 0.4, 0.64, 0.89, 1.09, 1.26, 1.43, 1.58, 1.74, 1.86, 2.04, 2.28, 2.44, 2.73, 2.89, 3.12, 3.23, 3.48],
 ];
 
-/// The interval `[i, i + 1]` of the ascending `nodes` that `x` lies in (clamped to the ends) and the fraction along it.
-fn locate(nodes: &[f64], x: f64) -> (usize, f64) {
-    let i = nodes.partition_point(|&n| n <= x).clamp(1, nodes.len() - 1) - 1;
-    let f = ((x - nodes[i]) / (nodes[i + 1] - nodes[i])).clamp(0.0, 1.0);
+/// The interval `[i, i + 1]` of the `n` ascending nodes (`node(k)` the `k`-th) that `x` lies in (clamped to the ends) and the fraction along it.
+fn locate(n: usize, node: impl Fn(usize) -> f64, x: f64) -> (usize, f64) {
+    // the first node above `x`
+    let (mut lo, mut hi) = (0, n);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if node(mid) <= x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let i = lo.clamp(1, n - 1) - 1;
+    let f = ((x - node(i)) / (node(i + 1) - node(i))).clamp(0.0, 1.0);
     (i, f)
 }
 
@@ -67,13 +77,12 @@ fn locate(nodes: &[f64], x: f64) -> (usize, f64) {
 /// node); constant beyond the `X` of the chart, and below the lowest curve proportional to `beta m` (the curves are, at the left edge).
 fn chart<const N: usize, const C: usize>(xs: &[f64; N], bms: &[f64; C], y: &[[f64; C]; N], x: f64, beta_m: f64) -> f64 {
     let u = |b: f64| if b.is_finite() { b / (1.0 + b) } else { 1.0 };
-    let us: Vec<f64> = bms.iter().map(|&b| u(b)).collect();
-    let (i, fx) = locate(xs, x);
+    let (i, fx) = locate(N, |k| xs[k], x);
     let at = |row: &[f64; C]| {
         if beta_m < bms[0] {
             return row[0] * beta_m.max(0.0) / bms[0];
         }
-        let (j, fu) = locate(&us, u(beta_m));
+        let (j, fu) = locate(C, |k| u(bms[k]), u(beta_m));
         row[j] + (row[j + 1] - row[j]) * fu
     };
     let (a, b) = (at(&y[i]), at(&y[i + 1]));
@@ -91,8 +100,7 @@ pub(super) fn carry_over_ordinate(afterbody: bool, x: f64, beta_m: f64) -> f64 {
 
 /// Linear interpolation in sorted `(x, value)` nodes, held constant beyond them.
 fn table(nodes: &[(f64, f64)], x: f64) -> f64 {
-    let xs: Vec<f64> = nodes.iter().map(|n| n.0).collect();
-    let (i, f) = locate(&xs, x);
+    let (i, f) = locate(nodes.len(), |k| nodes[k].0, x);
     nodes[i].1 + (nodes[i + 1].1 - nodes[i].1) * f
 }
 
@@ -151,13 +159,22 @@ pub(super) fn carry_centre_supersonic(afterbody: bool, x: f64) -> f64 {
 /// `tau = r/s`. A rectangular wing (`lambda = 1`) has one curve for every `tau`; for a taper of 0 and 1/2 only the plateau for `beta A >= 4` is read, 0.25 at
 /// `tau = 0` and 0.195/0.173/0.163 (`lambda = 0`) and 0.222/0.211/0.204 (`lambda = 1/2`) at `tau = 0.2/0.4/0.6`; below `beta A = 4` those curves are taken
 /// to fall like the rectangular one (own assumption, the chart is not read there).
-pub(super) fn carry_centre_subsonic(beta_a: f64, taper: f64, tau: f64) -> f64 {
+pub(super) fn carry_centre_subsonic(beta_a: f64, plateau: f64) -> f64 {
     const RECT: [(f64, f64); 8] = [(0.0, 0.04), (0.5, 0.100), (1.0, 0.158), (1.5, 0.192), (2.0, 0.212), (3.0, 0.232), (4.0, 0.244), (5.0, 0.249)];
     let rect = table(&RECT, beta_a.max(0.0));
+    rect * plateau / 0.249
+}
+
+/// The plateau (`beta A >= 4`) of the curve of [`carry_centre_subsonic`] for the taper ratio `taper` and `tau`: it belongs to the fin and not to the flight
+/// condition, so it is worked out once.
+pub(super) fn carry_plateau(taper: f64, tau: f64) -> f64 {
     let zero = table(&[(0.0, 0.25), (0.2, 0.195), (0.4, 0.173), (0.6, 0.163)], tau);
     let half = table(&[(0.0, 0.25), (0.2, 0.222), (0.4, 0.211), (0.6, 0.204)], tau);
-    let at_plateau = if taper >= 0.5 { half + (0.249 - half) * (taper - 0.5) / 0.5 } else { zero + (half - zero) * taper / 0.5 };
-    rect * at_plateau / 0.249
+    if taper >= 0.5 {
+        half + (0.249 - half) * (taper - 0.5) / 0.5
+    } else {
+        zero + (half - zero) * taper / 0.5
+    }
 }
 
 /// Share of the extra lift of a long afterbody (Chart 4(a) over 4(b)) that an afterbody of `length` behind the wing trailing edge gives, for a body of

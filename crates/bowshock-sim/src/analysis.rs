@@ -35,22 +35,23 @@ fn lerp_range(range: (f64, f64), i: usize, n: usize) -> f64 {
 /// `alpha` (rad). Reynolds number follows from the Mach number's velocity and the air at
 /// `altitude` metres above the site of `atmosphere`. Drag is for motor-off (full base area).
 pub fn vs_mach(vehicle: &Vehicle, cg: f64, mach_range: (f64, f64), n: usize, alpha: f64, atmosphere: &Atmosphere, altitude: f64) -> Vec<MachPoint> {
+    let machs: Vec<f64> = (0..n).map(|i| lerp_range(mach_range, i, n)).collect();
+    vs_machs(vehicle, cg, &machs, alpha, atmosphere, altitude)
+}
+
+/// [`vs_mach`] at the listed Mach numbers (negative ones are taken as zero), the aerodynamic model built once for all of them.
+pub fn vs_machs(vehicle: &Vehicle, cg: f64, machs: &[f64], alpha: f64, atmosphere: &Atmosphere, altitude: f64) -> Vec<MachPoint> {
     let aero = Aero::new(vehicle);
+    machs.iter().map(|&m| mach_point(&aero, cg, m, alpha, atmosphere, altitude)).collect()
+}
+
+/// The point of a Mach sweep at `mach` (negative taken as zero) of an already built model.
+pub fn mach_point(aero: &Aero, cg: f64, mach: f64, alpha: f64, atmosphere: &Atmosphere, altitude: f64) -> MachPoint {
     let air = atmosphere.at_agl(altitude);
-    (0..n)
-        .map(|i| {
-            let mach = lerp_range(mach_range, i, n).max(0.0);
-            let re = mach * air.speed_of_sound / air.kinematic_viscosity();
-            let st = aero.stability(mach, re, alpha);
-            MachPoint {
-                mach,
-                margin_cal: (st.cp - cg) / aero.reference_diameter(),
-                cp: st.cp,
-                cn_alpha: st.cn_alpha,
-                drag: aero.drag_at_alpha(mach, re, None, alpha),
-            }
-        })
-        .collect()
+    let mach = mach.max(0.0);
+    let re = mach * air.speed_of_sound / air.kinematic_viscosity();
+    let st = aero.stability(mach, re, alpha);
+    MachPoint { mach, margin_cal: (st.cp - cg) / aero.reference_diameter(), cp: st.cp, cn_alpha: st.cn_alpha, drag: aero.drag_at_alpha(mach, re, None, alpha) }
 }
 
 /// One point of an angle-of-attack sweep.

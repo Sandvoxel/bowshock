@@ -149,6 +149,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
         g_surface,
         omega,
         burns: super::Burn::of_stages(&input.vehicle),
+        cross: std::cell::Cell::new(None),
     };
 
     let rigid_model = input.model == FlightModel::RigidBody;

@@ -18,7 +18,6 @@
 //! Barrowman, J. S., *The Practical Calculation of the Aerodynamic Characteristics of Slender Finned Vehicles*, M.S. thesis (1967), and the 1966 NARAM-8 CP report; Niskanen, *Development of an Open Source model rocket simulation software* (2009); NACA TN 4197 (Martin, 1958) for the fin flutter
 //! velocity.
 
-#[cfg(feature = "cfd")]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,7 +30,8 @@ use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
 use bowshock_sim::DragTable;
 use bowshock_sim::{
-    monte_carlo, simulate, vs_alpha, vs_mach, AlphaPoint, Atmosphere, Dispersion, DragBreakdown, Launch, MachPoint, MonteCarloStats, SimInput, Vehicle,
+    mach_point, monte_carlo, simulate, vs_alpha, Aero, AlphaPoint, Atmosphere, Dispersion, DragBreakdown, FlightResult, Launch, MachPoint, MonteCarloStats,
+    SimInput, Vehicle,
 };
 use bowshock_ui::units::{Quantity, UnitSystem};
 
@@ -616,9 +616,32 @@ fn barrowman_alpha(points: Vec<AlphaPoint>, vehicle: &Vehicle, cg: f64, mach: f6
     points.into_iter().map(|p| AlphaPoint { margin_cal: b.margin_cal, cp: b.cp, cn_alpha: b.cn_alpha, cn: b.cn_alpha * p.alpha, drag: b.drag, ..p }).collect()
 }
 
+/// The flights [`flown`] kept, newest last.
+static FLOWN: std::sync::Mutex<Vec<(SimInput, Arc<FlightResult>)>> = std::sync::Mutex::new(Vec::new());
+/// How many flights [`flown`] keeps: the active configuration's and the other two of a typical design, with one to spare.
+const FLOWN_KEPT: usize = 4;
+
+/// [`simulate`] of `input`, remembering the last few flights: an analysis only reads a flight's summary or track (the top speed
+/// that bounds the Mach plots, the flutter trace, the Monte Carlo's nominal) and is asked again with a new angle of attack or Mach
+/// range, which change nothing the flight depends on. The flight is a pure function of the input, so a remembered one is the
+/// one `simulate` would give.
+fn flown(input: &SimInput) -> Arc<FlightResult> {
+    let lock = || FLOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, hit)) = lock().iter().find(|(known, _)| known == input) {
+        return hit.clone();
+    }
+    let result = Arc::new(simulate(input));
+    let mut kept = lock();
+    if kept.len() >= FLOWN_KEPT {
+        kept.remove(0);
+    }
+    kept.push((input.clone(), result.clone()));
+    result
+}
+
 fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
     let input = SimInput { vehicle: job.vehicle.clone(), ..job.input.clone()? };
-    FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &simulate(&input))
+    FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &flown(&input))
 }
 
 fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature = "cfd")] drag_tables: &[Option<DragTable>]) -> Option<Scatter> {
@@ -629,7 +652,7 @@ fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature 
     if !drag_tables.is_empty() {
         input.drag_tables = drag_tables.to_vec();
     }
-    let nominal = simulate(&input);
+    let nominal = flown(&input);
     let mc = monte_carlo(&input, cond.runs.max(2), &dispersion());
     let track =
         |samples: &[bowshock_sim::Sample]| -> Vec<(f64, f64, f64, f64)> { samples.iter().map(|s| (s.t, s.position[0], s.position[1], s.altitude)).collect() };
@@ -677,15 +700,18 @@ pub fn compute(request: &Request) -> Output {
                     let alpha = if request.method == Method::Barrowman { 0.0 } else { cond.alpha };
                     let cg = if cond.burnout { job.cg_burnout } else { job.cg_liftoff };
                     let barrowman = request.method == Method::Barrowman;
+                    // One model for the whole grid (and for the angle-0 sweep the CFD table's drag is corrected with).
+                    let aero = (!barrowman).then(|| Aero::new(&vehicle));
                     let sweep = |alpha: f64| -> Vec<MachPoint> {
-                        if barrowman {
-                            let air = Atmosphere::standard().at_agl(cond.altitude);
-                            return mach_grid(cond.mach)
-                                .into_iter()
-                                .map(|m| bowshock_sim::barrowman::point(&vehicle, cg, m, m * air.speed_of_sound / air.kinematic_viscosity()))
-                                .collect();
+                        let machs = mach_grid(cond.mach);
+                        let air = Atmosphere::standard().at_agl(cond.altitude);
+                        match &aero {
+                            None => {
+                                let at: Vec<(f64, f64)> = machs.iter().map(|&m| (m, m * air.speed_of_sound / air.kinematic_viscosity())).collect();
+                                bowshock_sim::barrowman::points(&vehicle, cg, &at)
+                            }
+                            Some(aero) => machs.iter().map(|&m| mach_point(aero, cg, m, alpha, &Atmosphere::standard(), cond.altitude)).collect(),
                         }
-                        mach_grid(cond.mach).into_iter().flat_map(|m| vs_mach(&vehicle, cg, (m, m), 1, alpha, &Atmosphere::standard(), cond.altitude)).collect()
                     };
                     #[cfg(feature = "cfd")]
                     let points = match table {
@@ -753,7 +779,7 @@ pub fn compute(request: &Request) -> Output {
             let mut run = run_of(job, &vehicle, data);
             if matches!(request.analysis, Analysis::Aerodynamics | Analysis::Drag) {
                 run.max_mach =
-                    job.input.as_ref().map(|input| simulate(&SimInput { vehicle: vehicle.clone(), ..input.clone() }).summary.max_mach).filter(|m| *m > 0.0);
+                    job.input.as_ref().map(|input| flown(&SimInput { vehicle: vehicle.clone(), ..input.clone() }).summary.max_mach).filter(|m| *m > 0.0);
             }
             run
         })
@@ -771,10 +797,12 @@ pub fn compute(request: &Request) -> Output {
 }
 
 #[cfg(feature = "cfd")]
-/// Extended's `CNα` and CP at 2° at any Mach number: what the 3D solve is scaled by below its first node.
+/// Extended's `CNα` and CP at 2° at any Mach number: what the 3D solve is scaled by below its first node. The model is built on first use.
 fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f64) -> Option<crate::cfd_interp::ExtStab> + 'a {
+    let aero = std::cell::OnceCell::new();
     move |m| {
-        let p = vs_mach(vehicle, cg, (m, m), 1, crate::cfd_plan::LIFT_ALPHAS[0].to_radians(), &Atmosphere::standard(), altitude).into_iter().next()?;
+        let aero = aero.get_or_init(|| Aero::new(vehicle));
+        let p = mach_point(aero, cg, m, crate::cfd_plan::LIFT_ALPHAS[0].to_radians(), &Atmosphere::standard(), altitude);
         Some(crate::cfd_interp::ExtStab { cn_alpha: p.cn_alpha, cp: p.cp })
     }
 }
