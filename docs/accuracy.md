@@ -1,7 +1,7 @@
 # How accurate is Bowshock?
 
-A plain-language summary with the numbers behind it. Every figure names the file or command it comes from; a statement that nothing measured backs is marked **[inference]**. State of the numbers: commit `27344c6` plus the uncommitted working tree of 2026-12-09, including the subsonic base law of `docs/aero-changelog.md` entry 20
-(`docs/validation.md`, `docs/flight-comparison.md`, `docs/openrocket-comparison.md` and `docs/rasaero-comparison.md` were regenerated from it; the `.ork` importer and exporter changes in that tree are not committed).
+A plain-language summary with the numbers behind it. Every figure names the file or command it comes from; a statement that nothing measured backs is marked **[inference]**. State of the numbers: the model of commit `4b449fa` (2026-12-09), including the subsonic base law of `docs/aero-changelog.md` entry 20
+(`docs/validation.md`, `docs/flight-comparison.md`, `docs/openrocket-comparison.md` and `docs/rasaero-comparison.md` were regenerated from it).
 
 Detail is in [validation.md](validation.md) (the scorecard), [flight-comparison.md](flight-comparison.md) (like-for-like flights), [openrocket-comparison.md](openrocket-comparison.md), [rasaero-comparison.md](rasaero-comparison.md),
 [aero-changelog.md](aero-changelog.md) (every change with its before and after) and [aero-calibration.md](aero-calibration.md) (the uncertainty bands).

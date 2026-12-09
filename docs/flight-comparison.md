@@ -1,6 +1,6 @@
 # Like-for-like flight comparison: measured, Bowshock, OpenRocket, RASAero II
 
-State: commit `27344c6` plus the uncommitted working tree of 2026-12-09 (the `.ork` importer and exporter, the base law of `docs/aero-changelog.md` entry 20, `flight_comparison.rs`, `compare_rasaero.rs`); the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
+State: commit `4b449fa`; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
 the sentences around the tables cite the table they read. `docs/accuracy.md` is the plain-language summary. Regeneration is in §7.
 
 **What is compared.**
@@ -538,7 +538,6 @@ Where a peak speed is stored for RASAero II (12 of the flights above), the facto
 * RASAero II was not re-run for the 21-flight tables of §4: those numbers are its stored outputs (apogees and speeds of its example files and its comparison page). The seven `.ork` flights of §2.2 were flown in RASAero II 1.0.2.0 in a Windows VM.
 * Three RASAero II fixtures were not flown: `ezi-65-j450st` (no motor J450) and `rabia` (no motor L1080) are missing from the local `rasp.eng`; `hmc-e190-h148r` is not a RASAero II fixture and its launch mass is unknown (17-22 % above the stated one by the accelerometer integral, `docs/aero-changelog.md` entry 19). `docs/validation.md` still lists the third with the RASP reason.
 * Six of the 21 flights are "local": their motor curves exist only in RASAero II's own `rasp.eng` (not redistributable); they reproduce only with `BOWSHOCK_RASP_ENG`. (`docs/validation.md` and `run.sh` speak of "Mach 1.8-3.3" for them; Qu8k reaches Mach 3.6.)
-* The importer and exporter changes of the working tree are not committed (§2, finishes).
 
 ## 6. What would complete this page
 
