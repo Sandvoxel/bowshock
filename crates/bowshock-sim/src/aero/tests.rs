@@ -1,4 +1,4 @@
-use super::fin::round_edge_cd;
+use super::fin::{round_edge_cd, NACA_NOSE_RADIUS};
 use super::fin_lift::supersonic_k;
 use super::tables::{fleeman_base_cd, roughness_correction, skin_cf, stagnation_cd};
 use super::*;
@@ -621,9 +621,10 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
     let (air, calc, a_ref) = fin_drag_of(FinCrossSection::Airfoil, 10e-6, m, false);
     let (ro, _, _) = fin_drag_of(FinCrossSection::Rounded, 10e-6, m, false);
     let a_edge = calc.n * calc.span * calc.thickness / a_ref;
-    // airfoil = friction + rounded leading edge + wave; rounded = friction + the same leading edge + half the base drag
-    let wave = air - ro + 0.5 * supersonic_base_drag(m) * a_edge;
     let tau = calc.thickness / calc.mac;
+    // airfoil = friction + the leading edge of its nose circle + wave; rounded = friction + a leading edge as thick as the fin + half the base drag
+    let edge = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * a_edge;
+    let wave = air - ro + 0.5 * supersonic_base_drag(m) * a_edge + (1.0 - 2.0 * NACA_NOSE_RADIUS * tau) * edge;
     let expected = 6.0 * tau * tau / (m * m - 1.0f64).sqrt() * calc.n * calc.area / a_ref;
     assert!((wave - expected).abs() <= 1e-12 * expected, "{wave} vs {expected}");
     // square and rounded: the pressure drag is linear in the thickness (edges only), no thickness-squared wave term
@@ -649,14 +650,24 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
 }
 
 #[test]
-fn the_leading_edge_sees_the_normal_mach_number() {
-    // airfoil minus double wedge below Mach 1: the round leading edge only (no wave, no base), on the normal Mach number M cos(Lambda)
+fn the_leading_edge_sees_the_normal_mach_number_and_an_airfoil_only_its_nose_circle() {
+    // airfoil minus double wedge below Mach 1: the round leading edge only (no wave, no base), on the normal Mach number M cos(Lambda) and on the frontal area of
+    // the section's nose circle, 2 r_L b with r_L = 1.1019 tau^2 c (Barrowman eq. 4-21; NACA Rep. 460)
     for m in [0.4, 0.8] {
         let (af, calc, a_ref) = fin_drag_of(FinCrossSection::Airfoil, 10e-6, m, false);
         let (dw, _, _) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, false);
-        let a_edge = calc.n * calc.span * calc.thickness / a_ref;
-        let expected = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * a_edge;
+        let tau = calc.thickness / calc.mac;
+        let nose = calc.n * calc.span * 2.0 * NACA_NOSE_RADIUS * tau * tau * calc.mac / a_ref;
+        let expected = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * nose;
         assert!((af - dw - expected).abs() <= 1e-12, "Mach {m}: {} vs {expected}", af - dw);
+        // a slab with rounded edges has a leading-edge circle as thick as the fin (half the base drag of its rounded trailing edge is the rest)
+        let (ro, _, _) = fin_drag_of(FinCrossSection::Rounded, 10e-6, m, false);
+        let (sq, _, _) = fin_drag_of(FinCrossSection::Square, 10e-6, m, false);
+        let a_edge = calc.n * calc.span * calc.thickness / a_ref;
+        let cos2 = calc.cos_lead * calc.cos_lead;
+        let slab = ro - dw - 0.5 * ((sq - dw) - stagnation_cd(m * calc.cos_lead) * cos2 * a_edge);
+        assert!((slab - round_edge_cd(m * calc.cos_lead) * cos2 * a_edge).abs() <= 1e-12, "Mach {m}");
+        assert!(tau < 0.1 && expected < 0.25 * slab, "a thin airfoil's nose circle is a fraction of its thickness");
     }
 }
 

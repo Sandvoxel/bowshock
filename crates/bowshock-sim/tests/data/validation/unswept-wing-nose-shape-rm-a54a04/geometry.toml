@@ -1,0 +1,37 @@
+# NACA RM A54A04 (Heitmeyer 1954): an unswept tapered wing of aspect ratio 3.1 and 3 % thickness on a body of revolution, with a sharp (biconvex) and a round (semi-elliptical)
+# leading edge, Ames 6- by 6-foot supersonic tunnel, Mach 0.61-0.93 and 1.20-1.90. Inches (Fig 1, all printed unless marked).
+# Body: r = r0 [1 - (1 - 2x/l)^2]^(3/4), r0 = 2.38, l = 59.50, cut off at x = 46.93 (base radius 1.756, computed from the equation). The forward half (to x = 29.75) is mapped to
+#   the nearest NoseShape, the tangent ogive (rms 0.063 r0, maximum 0.10 r0; parabolic 0.064, von Karman 0.075, elliptical 0.084): the body is fuller near the nose than any of them.
+#   The rear is a conical transition from 4.76 to 3.512 (the real one is curved). The body is the same in both variants: the difference of the two is the leading edge.
+# Wing (two panels, `angles_deg = [90, 270]`): chord 15.32 on the centre line (leading edge at x = 19.47), tip chord 5.95, semispan 16.42, leading edge swept 19.1 deg (tip leading
+#   edge 5.68 behind the centre-line one), area 349.3 in^2 with the part inside the body (aspect ratio 3.09, taper 0.39). Exposed panel outboard of r0 = 2.38: root chord
+#   15.32 - 9.37 x 2.38/16.42 = 13.962, span 14.04, root leading edge at 19.47 + 2.38 tan(19.1 deg) = 20.294, tip leading edge 4.856 behind it (all computed).
+#   Thickness 3 % of the local chord (printed); Bowshock has one thickness per fin set: 3 % of the exposed mean aerodynamic chord 10.493 = 0.3148.
+# Sections (Fig 2): `sharp_nose` = circular-arc biconvex (`biconvex`); `round_nose` = a semi-ellipse over the forward half joined to the biconvex rear half, "closely resembled
+#   the NACA 66-003" (`airfoil`). The ellipse's nose radius is (t/2)^2 / (c/2) = 0.5 tau^2 c, so its nose circle is 3 % of the thickness; Bowshock's airfoil is the four-digit
+#   section, 1.1019 tau^2 c, 6.6 % of the thickness at this tau.
+# Not represented: the two wings with a blunt trailing edge of 0.3 t (Fig 15(b), quoted in source.md), the sting (93 % of the base diameter; the drag is given for a base at
+#   free-stream pressure), laminar flow on the polished model (no trip).
+name = "unswept-wing-nose-shape-rm-a54a04"
+split = "training"
+units = "in"
+reference_diameter = 4.76
+description = "NACA RM A54A04: unswept 3 % thick wing of aspect ratio 3.1 on a body, sharp (biconvex) and round (semi-elliptical) leading edge, minimum drag at Mach 0.61-1.90"
+
+[variant.sharp_nose]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 29.75, diameter = 4.76 },
+  { kind = "transition", length = 17.18, diameter = 3.512 },
+]
+fins = [
+  { count = 2, root_chord = 13.962, tip_chord = 5.95, span = 14.04, sweep = 4.856, thickness = 0.3148, section = "biconvex", station = 20.294, angles_deg = [90.0, 270.0] },
+]
+
+[variant.round_nose]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 29.75, diameter = 4.76 },
+  { kind = "transition", length = 17.18, diameter = 3.512 },
+]
+fins = [
+  { count = 2, root_chord = 13.962, tip_chord = 5.95, span = 14.04, sweep = 4.856, thickness = 0.3148, section = "airfoil", station = 20.294, angles_deg = [90.0, 270.0] },
+]

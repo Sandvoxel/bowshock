@@ -52,7 +52,16 @@ impl FinCalc {
     ///   counterpart;
     /// * leading-edge pressure drag, referenced to the edge area `t b`: the stagnation drag of a flat edge (square) or the rounded-edge fit
     ///   (rounded, airfoil) at the Mach number normal to the leading edge `M cos(Lambda)`, times `cos^2(Lambda)` (the dynamic pressure and
-    ///   the axial component of the normal force; Hoerner's independence principle for yawed cylinders, ch. III), none for the sharp sections;
+    ///   the axial component of the normal force; Hoerner's independence principle for yawed cylinders, ch. III), none for the sharp sections.
+    ///   The rounded-edge fit is the drag rise of a circular cylinder, which Barrowman charges on the frontal area of the leading-edge circle,
+    ///   `2 r_L b` (thesis eq. 4-21). On a slab with rounded edges that circle is as thick as the fin; on an airfoil it is the nose circle of
+    ///   the section ([`NACA_NOSE_RADIUS`]), 7 % of the thickness of a 3 % fin, and the edge area is `2 r_L b`. Measured: blunting an 8.4 %
+    ///   circular-arc section to a nose circle of 24 and 36 % of its thickness raises its pressure drag by -0.04 to +0.17 on the circle's
+    ///   frontal area from Mach 0.8 to 1.0 (read off the figure, +-0.05), where a cylinder's rise is 0.5 to 1.0 (Graham, ARC R&M 3465,
+    ///   fig. 20; Wilby, ARC CP 921, found no increase with the nose radius on a 6.5 % section with six round noses), so below Mach 1 even this
+    ///   is an upper bound. Above it: rounding the leading edge of an unswept 3 % wing to a semi-ellipse raised its minimum drag by 0.0016 to 0.0035
+    ///   on the wing area at Mach 1.3 to 1.9 (Heitmeyer, NACA RM A54A04, fig. 15; registry `unswept-wing-nose-shape-rm-a54a04`), where a cylinder
+    ///   as thick as the wing is 0.021 to 0.024 and this rule, with the wave drag below, 0.0019;
     /// * trailing-edge base drag on the trailing-edge area `t b`: Hoerner's blunt-trailing-edge relation to Mach 0.9 and Love's turbulent
     ///   two-dimensional base-pressure curve from Mach 1.15 (see [`bowshock_reference::blunt_trailing_edge`]), full for square and for the wedge with a blunt trailing edge (`LeWedge`), half for a
     ///   rounded edge (own estimate: the rear half of a cylinder section; the published data are for flat bases), none for the sharp and
@@ -66,6 +75,11 @@ impl FinCalc {
     ///   `S = 16/3` and the round-nosed airfoil Hoerner's `K = 6.0`. Square and rounded sections are plates of parallel sides, whose linear-theory slope integral is zero (the edges are
     ///   the two terms above): Ackeret's theory does not apply to them.
     pub(super) fn drag(&self, mach: f64, cf: f64, a_ref: f64) -> f64 {
+        self.drag_parts(mach, cf, a_ref).iter().sum()
+    }
+
+    /// The terms of [`FinCalc::drag`]: `[friction, leading edge, trailing edge, wave]`.
+    pub(super) fn drag_parts(&self, mach: f64, cf: f64, a_ref: f64) -> [f64; 4] {
         let chord = self.mac.max(1e-9);
         let tau = self.thickness / chord;
         let friction = cf * (1.0 + 2.0 * tau) * 2.0 * self.area * self.n / a_ref;
@@ -75,6 +89,11 @@ impl FinCalc {
             FinCrossSection::Square => stagnation_cd(m_normal),
             FinCrossSection::Rounded | FinCrossSection::Airfoil => round_edge_cd(m_normal),
             FinCrossSection::DoubleWedge | FinCrossSection::Hexagonal(_) | FinCrossSection::Biconvex | FinCrossSection::LeWedge(_) => 0.0,
+        };
+        // the leading edge's frontal area over `t b`: the whole thickness of a plate, the nose circle `2 r_L` of an airfoil
+        let le_share = match self.cross {
+            FinCrossSection::Airfoil => (2.0 * NACA_NOSE_RADIUS * tau).min(1.0),
+            _ => 1.0,
         };
         let te_share = match self.cross {
             FinCrossSection::Square | FinCrossSection::LeWedge(_) => 1.0,
@@ -96,7 +115,7 @@ impl FinCalc {
             }
         };
         let wave = wave_cd * self.n * self.area / a_ref;
-        friction + (le_cd * self.cos_lead * self.cos_lead + te_cd) * a_edge + wave
+        [friction, le_cd * le_share * self.cos_lead * self.cos_lead * a_edge, te_cd * a_edge, wave]
     }
 
     /// The half-angles `(leading, trailing)` (rad) of the wedges of a section made of them: a hexagonal section has a wedge of `f` of the chord at each edge (the half thickness over
@@ -124,7 +143,12 @@ impl FinCalc {
     }
 }
 
-/// Leading-edge pressure drag of a rounded/airfoil fin edge (Niskanen 2009 eq. 3.89).
+/// Leading-edge radius of a symmetric four-digit NACA section over `tau^2 c`, `tau` its thickness ratio (Jacobs, Ward & Pinkerton, NACA Rep. 460: `r_t = 1.10 t^2`;
+/// 1.1019 from the thickness polynomial). The airfoil fin is that section ([`bowshock_model::FinSection::volume_factor`] takes its area).
+pub(super) const NACA_NOSE_RADIUS: f64 = 1.1019;
+
+/// Leading-edge pressure drag of a rounded fin edge on its frontal area: the drag rise of a circular cylinder across the flow (Barrowman 1967 eqs. 4-17 to 4-19 after
+/// Hoerner's cylinder data; Niskanen 2009 eq. 3.89).
 pub(super) fn round_edge_cd(m: f64) -> f64 {
     if m < 0.9 {
         (1.0 - m * m).powf(-0.417) - 1.0
