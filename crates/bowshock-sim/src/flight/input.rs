@@ -255,12 +255,26 @@ pub struct SimInput {
     /// terrain's height there). `None` is flat ground at the pad's level, the default. Altitudes (apogee, altitude
     /// deployments, the wind profile) stay measured from the pad.
     pub terrain: Option<Arc<Terrain>>,
+    /// Whether the motor exhaust takes drag off the base while a motor burns (the jet model); default `true`. `false` is a diagnostic for comparison
+    /// tools: the base keeps its power-off drag, and the thrust, including its rise with altitude, is unchanged.
+    pub jet_base_drag: bool,
 }
 
 impl SimInput {
     /// Input with default step (1 ms), `max_time` (600 s), the rigid-body model and flat ground.
     pub fn new(vehicle: Vehicle, launch: Launch, recovery: Vec<RecoveryDevice>) -> Self {
-        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), drag_tables: Vec::new(), descent: None, terrain: None }
+        Self {
+            vehicle,
+            launch,
+            recovery,
+            dt: 0.001,
+            max_time: 600.0,
+            model: FlightModel::default(),
+            drag_tables: Vec::new(),
+            descent: None,
+            terrain: None,
+            jet_base_drag: true,
+        }
     }
 
     /// The ground's height (m) above the pad at `east`, `north` metres from it: 0 on flat ground.

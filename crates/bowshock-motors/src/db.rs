@@ -306,6 +306,21 @@ mod tests {
         assert_eq!((info.data_source.as_str(), info.availability.as_str()), ("cert", "regular"));
     }
 
+    /// The bundled J570W is ThrustCurve's certification file, a 1998 Tripoli test stand run of an earlier loading (547.9 g of propellant),
+    /// not the motor AeroTech lists today (535.8 g, 973.1 N·s): the four validation flights that use it note this (`hmc-adventurer-2022-j570w.json`).
+    /// If this fails the catalogue's J570W curve changed: revisit those notes and `data/motors/AUDIT.md`.
+    #[test]
+    fn the_j570w_curve_integrates_six_per_cent_above_its_listing() {
+        let db = MotorDb::bundled();
+        let m = db.find("J570W").unwrap();
+        let info = m.thrustcurve.as_ref().unwrap();
+        assert_eq!((info.data_source.as_str(), info.simfile_id.as_str()), ("cert", "5f4294d20002e9000000005d"));
+        assert!((info.listed_impulse - 973.1).abs() < 1e-3, "{}", info.listed_impulse);
+        assert!((m.total_impulse() - 1033.83).abs() < 0.01, "{}", m.total_impulse());
+        assert!((m.points[0].0 - 0.039).abs() < 1e-6);
+        assert!((m.propellant_mass - 0.547904).abs() < 1e-6);
+    }
+
     #[test]
     fn a_file_of_a_catalogue_curve_is_the_same_data() {
         // The H128W certification file as ThrustCurve.org serves it, read as a user's .eng file.

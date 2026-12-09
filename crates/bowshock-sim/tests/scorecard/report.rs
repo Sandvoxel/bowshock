@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::registry::{Quantity, Split};
 use super::stats::{Band, Summary, HEADLINES};
-use super::{flight_stats, rasaero_setting_stats, Run};
+use super::{design_setting_stats, flight_stats, peak_speed_stats, time_to_apogee_stats, Run};
 
 const TEMPLATE: &str = include_str!("validation_template.md");
 
@@ -89,8 +89,8 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
         .iter()
         .map(|f| {
             json!({
-                "id": f.id, "split": f.split.name(), "measured_ft": f.measured_ft, "predicted_ft": f.predicted_ft, "rasaero_setting_ft": f.rasaero_setting_ft, "geometric_ft": f.geometric_ft,
-                "error_pct": f.error_pct(), "rasaero_setting_error_pct": f.rasaero_setting_error_pct(), "peak_mach": f.peak_mach, "band": f.band().name(),
+                "id": f.id, "split": f.split.name(), "measured_ft": f.measured_ft, "predicted_ft": f.predicted_ft, "design_setting_ft": f.design_setting_ft, "geometric_ft": f.geometric_ft,
+                "error_pct": f.error_pct(), "design_setting_error_pct": f.design_setting_error_pct(), "peak_speed_error_pct": f.peak_speed_error_pct(), "time_to_apogee_error_pct": f.time_to_apogee_error_pct(), "peak_mach": f.peak_mach, "band": f.band().name(),
                 "extras": f.extras.iter().map(|(n, u, m, p)| json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
             })
         })
@@ -104,13 +104,23 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
         for band in Band::ALL {
             by_band.insert(band.name().to_string(), one(flight_stats(&run.flights, split, Some(band), true)));
         }
+        let mut speed_by_band = serde_json::Map::new();
+        for band in Band::ALL {
+            speed_by_band.insert(band.name().to_string(), one(peak_speed_stats(&run.flights, split, Some(band), true)));
+        }
         flight_summary.insert(
             split.name().to_string(),
             json!({
                 "all": one(flight_stats(&run.flights, split, None, true)),
                 "live": one(flight_stats(&run.flights, split, None, false)),
                 "by_band": by_band,
-                "rasaero_setting": one(rasaero_setting_stats(&run.flights, split, None, true)),
+                "design_setting": one(design_setting_stats(&run.flights, split, None, true)),
+                "peak_speed": {
+                    "all": one(peak_speed_stats(&run.flights, split, None, true)),
+                    "live": one(peak_speed_stats(&run.flights, split, None, false)),
+                    "by_band": speed_by_band,
+                },
+                "time_to_apogee": one(time_to_apogee_stats(&run.flights, split, None, true)),
             }),
         );
     }
@@ -130,17 +140,21 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
 pub fn baseline_json(run: &Run) -> Value {
     let j = to_json(run);
     let mut flights = serde_json::Map::new();
+    let mut peak_speed = serde_json::Map::new();
     for split in [Split::Training, Split::Holdout] {
         flights.insert(split.name().to_string(), j["flight_summary"][split.name()]["live"].clone());
+        peak_speed.insert(split.name().to_string(), j["flight_summary"][split.name()]["peak_speed"]["live"].clone());
     }
     json!({
         "note": "Written by `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`. tests/scorecard_regression.rs fails when a headline rms_z exceeds \
-                 its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points.",
+                 its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points, or a peak-speed mean_abs_pct by more than `peak_speed_slack_pct` percentage points.",
         "rms_z_slack_rel": 0.03,
         "rms_z_slack_abs": 0.02,
         "flight_slack_pct": 0.75,
+        "peak_speed_slack_pct": 1.5,
         "headline": j["headline"],
         "flights": flights,
+        "peak_speed": peak_speed,
     })
 }
 
@@ -208,10 +222,10 @@ fn headline_table(run: &Run) -> String {
         fcell(flights(Split::Holdout)),
         fcell(flights(Split::Training))
     );
-    let default_flights = |split| rasaero_setting_stats(&run.flights, split, None, true);
+    let default_flights = |split| design_setting_stats(&run.flights, split, None, true);
     let _ = writeln!(
         s,
-        "Same flights with every roughness at RASAero II's setting: holdout {}; training {}.",
+        "Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout {}; training {}.",
         fcell(default_flights(Split::Holdout)),
         fcell(default_flights(Split::Training))
     );
@@ -300,16 +314,43 @@ fn configs_table(run: &Run) -> String {
     s
 }
 
+/// The peak speed (and time to apogee) of the flights against the measured values, per split and peak-Mach band.
+fn peak_speed_section(run: &Run) -> String {
+    let mut s = String::new();
+    for (title, stats) in [("Peak speed", peak_speed_stats as StatsFn), ("Time to apogee (report only, no gate)", time_to_apogee_stats as StatsFn)] {
+        let _ = write!(
+            s,
+            "{title}, error in percent of the measured value:\n\n| split | band | n | mean \\|e\\| % | bias % | worst \\|e\\| % |\n|---|---|---|---|---|---|\n"
+        );
+        let mut any = false;
+        for split in [Split::Holdout, Split::Training] {
+            for band in Band::ALL.into_iter().map(Some).chain([None]) {
+                if let Some((n, mean, bias, worst)) = stats(&run.flights, split, band, true) {
+                    any = true;
+                    let _ = writeln!(s, "| {} | {} | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name(), band.map_or("**all**", |b| b.name()));
+                }
+            }
+        }
+        if !any {
+            s.push_str("| - | - | 0 | - | - | - |\n");
+        }
+        s.push('\n');
+    }
+    s
+}
+
+type StatsFn = fn(&[super::flights::FlightRow], Split, Option<Band>, bool) -> Option<(usize, f64, f64, f64)>;
+
 fn flights_section(run: &Run) -> String {
     let mut s = String::new();
     if run.flights.is_empty() {
         s.push_str("No flight fixture could be flown.\n");
     } else {
-        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at RASAero's setting ft | error at RASAero's setting | peak Mach | band | RASAero II ft | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for f in &run.flights {
             let _ = writeln!(
                 s,
-                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {:.2} | {} | {} | {} |",
+                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {} | {:.2} | {} | {} | {} |",
                 if f.local { format!("{} (local)", f.name) } else { f.name.clone() },
                 f.split.name(),
                 f.motor,
@@ -318,8 +359,9 @@ fn flights_section(run: &Run) -> String {
                 f.predicted_ft,
                 f.geometric_ft,
                 f.error_pct(),
-                f.rasaero_setting_ft.map_or("-".to_string(), |d| format!("{d:.0}")),
-                f.rasaero_setting_error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
+                f.design_setting_ft.map_or("-".to_string(), |d| format!("{d:.0}")),
+                f.design_setting_error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
+                f.peak_speed_error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
                 f.peak_mach,
                 f.band().name(),
                 f.rasaero_ft.map_or("-".to_string(), |r| format!("{r:.0}")),
@@ -336,8 +378,8 @@ fn flights_section(run: &Run) -> String {
                     let _ = writeln!(s, "| {} | {} | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name(), band.map_or("**all**", |b| b.name()));
                 }
                 if band.is_none() {
-                    if let Some((n, mean, bias, worst)) = rasaero_setting_stats(&run.flights, split, None, true) {
-                        let _ = writeln!(s, "| {} | **all, at RASAero's setting** | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name());
+                    if let Some((n, mean, bias, worst)) = design_setting_stats(&run.flights, split, None, true) {
+                        let _ = writeln!(s, "| {} | **all, at the design program's setting** | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name());
                     }
                 }
             }
@@ -445,6 +487,7 @@ pub fn markdown(run: &Run) -> String {
         .replace("<!--TABLES-->", &tables(run))
         .replace("<!--CONFIGS-->", &configs_table(run))
         .replace("<!--FLIGHTS-->", &flights_section(run))
+        .replace("<!--PEAKSPEED-->", &peak_speed_section(run))
         .replace("<!--CALIBRATION-->", &calibration_section())
 }
 
@@ -500,8 +543,12 @@ pub fn compare(old: &Value, new: &Value) -> String {
     for split in ["holdout", "training"] {
         let g = |v: &Value| v["flight_summary"][split]["all"]["mean_abs_pct"].as_f64();
         let _ = writeln!(out, "  mean |error| {split:<31} {}", delta(g(old), g(new)));
-        let d = |v: &Value| v["flight_summary"][split]["rasaero_setting"]["mean_abs_pct"].as_f64();
-        let _ = writeln!(out, "  mean |error| at RASAero's setting {split:<13} {}", delta(d(old), d(new)));
+        let d = |v: &Value| v["flight_summary"][split]["design_setting"]["mean_abs_pct"].as_f64();
+        let _ = writeln!(out, "  mean |error| at the design program's setting {split:<2} {}", delta(d(old), d(new)));
+        let p = |v: &Value| v["flight_summary"][split]["peak_speed"]["all"]["mean_abs_pct"].as_f64();
+        let _ = writeln!(out, "  mean |peak speed error| {split:<20} {}", delta(p(old), p(new)));
+        let t = |v: &Value| v["flight_summary"][split]["time_to_apogee"]["mean_abs_pct"].as_f64();
+        let _ = writeln!(out, "  mean |time to apogee error| {split:<16} {}", delta(t(old), t(new)));
     }
     out
 }

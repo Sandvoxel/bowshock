@@ -27,7 +27,7 @@
   "tip_chord": 2.0625,
   "thickness": 0.093,
   "section": "hexagonal",
-  "wedge_fraction": 0.06578947368421052,
+  "wedge_fraction": 0.091205,
   "te_to_base": 2.75
  },
  "roughness_in": 0.0,
@@ -57,6 +57,6 @@
   "table_ft": 8642,
   "file_ft": 8642.3
  },
- "notes": "1.5 in boattail from 4.0 to 2.5 in",
+ "notes": "1.5 in boattail from 4.0 to 2.5 in; motor: the catalogue's AeroTech K550W, a Tripoli certification file of 1998 (TMT test stand data, 919.7 g of propellant, burn 3.36 s) that integrates to 1624.9 N s as flown against the 1539.1 N s (3.88 s) AeroTech lists today (ThrustCurve.org's API, 2026-12-09; data/motors/AUDIT.md): 5.6 % above the nominal, the same case as the J570W. [INFERENCE] the nominal impulse would lower the predicted apogee further (not run)",
  "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/IonDrive.CDX1)"
 }

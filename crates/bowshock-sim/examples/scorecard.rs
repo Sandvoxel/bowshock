@@ -166,11 +166,17 @@ fn headline(run: &scorecard::Run) -> String {
         if let Some((n, mean, bias, worst)) = scorecard::flight_stats(&run.flights, split, None, true) {
             s += &format!("  flights  {:<8} {n} flights: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n", split.name());
         }
-        if let Some((n, mean, bias, worst)) = scorecard::rasaero_setting_stats(&run.flights, split, None, true) {
+        if let Some((n, mean, bias, worst)) = scorecard::design_setting_stats(&run.flights, split, None, true) {
             s += &format!(
-                "  flights  {:<8} {n} flights at RASAero's setting: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n",
+                "  flights  {:<8} {n} flights at the design program's setting: apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n",
                 split.name()
             );
+        }
+        if let Some((n, mean, bias, worst)) = scorecard::peak_speed_stats(&run.flights, split, None, true) {
+            s += &format!("  flights  {:<8} {n} flights: peak speed mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} %\n", split.name());
+        }
+        if let Some((n, mean, bias, worst)) = scorecard::time_to_apogee_stats(&run.flights, split, None, true) {
+            s += &format!("  flights  {:<8} {n} flights: time to apogee mean |e| {mean:.1} %, bias {bias:+.1} %, worst {worst:.1} % (no gate)\n", split.name());
         }
     }
     s

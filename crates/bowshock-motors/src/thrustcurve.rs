@@ -327,16 +327,36 @@ struct RawSample {
 }
 
 impl RawFile {
-    /// Preference among a motor's data files: RASP before others, certification data before manufacturer before user data,
-    /// then more samples.
-    fn rank(&self) -> (u8, u8, std::cmp::Reverse<usize>) {
+    /// Preference among a motor's data files: RASP before others, certification data before manufacturer before user data, then
+    /// the file whose impulse (as the app flies it, [`RawFile::impulse`]) is nearest the listing's total impulse `listed` (to 0.1 %),
+    /// then more samples (files still tied keep the API's order). Equally ranked files are separate test-stand runs or
+    /// re-digitisations of one motor, and the listing is ThrustCurve's one summary of it, so the file that agrees with it is the
+    /// better pick; agreeing more never lifts a file over one of a better format or source.
+    fn rank(&self, listed: f64) -> (u8, u8, u64, std::cmp::Reverse<usize>) {
         let format = u8::from(!self.format.as_deref().is_some_and(|f| f.eq_ignore_ascii_case("RASP")));
         let source = match self.source.as_deref() {
             Some("cert") => 0,
             Some("mfr") => 1,
             _ => 2,
         };
-        (format, source, std::cmp::Reverse(self.samples.len()))
+        let off = match self.impulse() {
+            Some(i) if listed > 0.0 => ((i - listed).abs() / listed * 1000.0).round() as u64,
+            _ => u64::MAX,
+        };
+        (format, source, off, std::cmp::Reverse(self.samples.len()))
+    }
+
+    /// The file's total impulse from its samples, N·s, as the app integrates a curve ([`Motor::total_impulse`]): trapezoids from
+    /// `t = 0` with zero thrust before the first sample. `None` for a file without samples.
+    fn impulse(&self) -> Option<f64> {
+        self.samples.first()?;
+        let mut previous = (0.0, 0.0);
+        let mut sum = 0.0;
+        for s in &self.samples {
+            sum += 0.5 * (previous.1 + s.thrust) * (s.time - previous.0);
+            previous = (s.time, s.thrust);
+        }
+        Some(sum)
     }
 
     /// The motor in this file's RASP data, if it is RASP and parses.
@@ -387,7 +407,7 @@ fn listed_delays(listing: &str) -> Vec<f64> {
 /// dimensions, the listing's designation and manufacturer, the id `tc:<motorId>` and the listing as [`ThrustCurveInfo`].
 fn motor_from(meta: &RemoteMotor, files: &[&RawFile]) -> Option<Motor> {
     let mut files = files.to_vec();
-    files.sort_by_key(|f| f.rank());
+    files.sort_by_key(|f| f.rank(meta.total_impulse));
     files.into_iter().find_map(|file| {
         let mut motor = file.rasp_motor().or_else(|| file.sampled_motor(meta))?;
         // The listing has every delay the motor ships with; a data file's header carries only the one it was tested with.
@@ -697,5 +717,44 @@ mod tests {
         assert!(q("   ").is_none());
         let json = serde_json::to_string(&q("H128").unwrap()).unwrap();
         assert_eq!(json, r#"{"commonName":"H128","availability":"all","maxResults":200}"#);
+    }
+}
+
+#[cfg(test)]
+mod rank_tests {
+    use super::*;
+
+    /// Two certification RASP files of one motor, the first with fewer samples and the impulse the listing gives (5.7 N·s), the second 6.9 N·s.
+    const TWO_RUNS: &str = r#"{"results":[
+        {"motorId":"abc","simfileId":"nearer","format":"RASP","source":"cert","data":"WDEwIDE4IDcwIDAgMC4wMSAwLjAyIFQKMC4xIDEwCjAuNSA4CjAuOSAwCg==",
+         "samples":[{"time":0.1,"thrust":10},{"time":0.5,"thrust":8},{"time":0.9,"thrust":0}]},
+        {"motorId":"abc","simfileId":"more-samples","format":"RASP","source":"cert","data":"WDEwIDE4IDcwIDAgMC4wMSAwLjAyIFQKMC4wIDAKMC4xIDEwCjAuMyAxMgowLjUgMTAKMC43IDUKMC45IDAK",
+         "samples":[{"time":0,"thrust":0},{"time":0.1,"thrust":10},{"time":0.3,"thrust":12},{"time":0.5,"thrust":10},{"time":0.7,"thrust":5},{"time":0.9,"thrust":0}]}]}"#;
+
+    fn listing(total_impulse: f64) -> RemoteMotor {
+        RemoteMotor { motor_id: "abc".into(), designation: "X10".into(), manufacturer: "Test".into(), total_impulse, ..Default::default() }
+    }
+
+    #[test]
+    fn of_equally_ranked_files_the_one_nearest_the_listing_wins() {
+        let near_first = parse_download(TWO_RUNS, &[listing(5.7)]).unwrap().remove(0);
+        assert_eq!(near_first.thrustcurve.as_ref().unwrap().simfile_id, "nearer");
+        assert!((near_first.total_impulse() - 5.7).abs() < 1e-9);
+        let near_second = parse_download(TWO_RUNS, &[listing(6.9)]).unwrap().remove(0);
+        assert_eq!(near_second.thrustcurve.as_ref().unwrap().simfile_id, "more-samples");
+        // With no listed impulse the file with more samples wins, as before.
+        let unlisted = parse_download(TWO_RUNS, &[listing(0.0)]).unwrap().remove(0);
+        assert_eq!(unlisted.thrustcurve.as_ref().unwrap().simfile_id, "more-samples");
+    }
+
+    #[test]
+    fn agreeing_with_the_listing_never_outranks_a_better_source() {
+        let json = r#"{"results":[
+            {"motorId":"abc","simfileId":"user","format":"RASP","source":"user","data":"WDEwIDE4IDcwIDAgMC4wMSAwLjAyIFQKMC4xIDEwCjAuNSA4CjAuOSAwCg==",
+             "samples":[{"time":0.1,"thrust":10},{"time":0.5,"thrust":8},{"time":0.9,"thrust":0}]},
+            {"motorId":"abc","simfileId":"cert","format":"RASP","source":"cert","data":"WDEwIDE4IDcwIDAgMC4wMSAwLjAyIFQKMC4wIDAKMC4xIDEwCjAuMyAxMgowLjUgMTAKMC43IDUKMC45IDAK",
+             "samples":[{"time":0,"thrust":0},{"time":0.1,"thrust":10},{"time":0.3,"thrust":12},{"time":0.5,"thrust":10},{"time":0.7,"thrust":5},{"time":0.9,"thrust":0}]}]}"#;
+        let m = parse_download(json, &[listing(5.7)]).unwrap().remove(0);
+        assert_eq!(m.thrustcurve.as_ref().unwrap().simfile_id, "cert");
     }
 }

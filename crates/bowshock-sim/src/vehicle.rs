@@ -424,14 +424,27 @@ impl ThrustCurve {
 
     /// What the ambient pressure `ambient` (Pa) adds to the thrust of the curve (N): `(p_ref - p_amb) A_e`, `p_ref` = [`CURVE_PRESSURE`]. A rocket motor's thrust is
     /// `F = mdot v_e + (p_e - p_amb) A_e` (Sutton and Biblarz, *Rocket Propulsion Elements*, eq. 2-14), so a curve measured on a stand at `p_ref` gains `(p_ref - p_amb) A_e`
-    /// as the rocket climbs into thinner air (the mass flow and the exhaust velocity do not change). 0 where the exit area is unknown (a curve without thrust).
+    /// as the rocket climbs into thinner air (the mass flow and the exhaust velocity do not change). 0 where the exit area is unknown (a curve without thrust). `p_ref` is sea level by the
+    /// certification standards' wording, not by a recorded site: see [`CURVE_PRESSURE`] for the evidence and the size of the error if it is wrong (3 % of thrust, 1-7 % of apogee at the worst site).
     pub fn pressure_thrust(&self, ambient: f64) -> f64 {
         (CURVE_PRESSURE - ambient) * self.nozzle_exit_area()
     }
 }
 
-/// The ambient pressure the thrust curves of the motor files were measured at (Pa): sea level of the standard atmosphere. Static tests are fired at a site whose own
-/// pressure the files do not record, so a curve is taken as a sea-level one (a test at an altitude site would make the correction `(p_ref - p_amb)` smaller, not larger).
+/// The ambient pressure the thrust curves of the motor files were measured at (Pa): sea level of the standard atmosphere, **an upper bound, not a measurement**. The files record no
+/// test site. What backs sea level: NFPA 1125 (the code the certifiers follow) asks for static tests "at or corrected to sea level and 20 C +- 5 C"; the NAR Motor Testing Manual
+/// (v1.5, section 1.5) keeps NAR test sites within 500 ft of sea level (0 to 2 % below 101.3 kPa, about 100 kPa) unless a correction is documented; NAR sheets state 20-500 ft; the
+/// Estes L2350 sheet (2021) states a test at 5276 ft "corrected to sea level" (method not given); the CAR manual (r20181121, 7.6.3) allows an elevation correction case by case.
+/// What does not: no Tripoli (TRA) letter states its site, and TMT's procedures (2020) never mention pressure or sea level (TMT fired in North Carolina, about 99.6 kPa, 2017-2024,
+/// and near Denver, 83.6-85 kPa, from 2025; earlier sites not found); AeroTech and Loki publish no site or correction (AeroTech's factory is Cedar City, Utah, 5800 ft, about 81 kPa);
+/// where Cesaroni fired is not published. Whether a maker's or a TMT curve is corrected is therefore unknown, `[INFERENCE]` that most are close to it.
+///
+/// Why it is an upper bound: were a curve measured at the site pressure `p_site` and not corrected, the thrust at `p_amb` is `curve + (p_site - p_amb) A_e`, and the model's
+/// `(CURVE_PRESSURE - p_amb) A_e` is too large by `(CURVE_PRESSURE - p_site) A_e`, in the thrust at every height, the pad included. The size, for a curve fired uncorrected at the
+/// worst site named (Cedar City, 81.3 kPa, 20 kPa below sea level): a 98 mm P motor (exit area about 0.0085 m^2, average thrust 5000 N) reads 170 N, 3.4 % of its thrust, too high;
+/// on the flight fixtures, setting this constant to 81 300 Pa (one scorecard run each way, the exit areas of `nozzle_exit_diameter`) lowers the predicted apogee by 0.7 to 6.9 % (median
+/// about 2.1 %; the four RASAero supersonic fixtures `fmj-balls-005`, `fmj-black-rock-6`, `kinsel-a601`, `kline-rogers-l500`: 0.9, 0.7, 2.7, 1.9 %; `proteus-6`, `qu8k`: 5.9, 6.9 %).
+/// That is the most this assumption can add. For an uncorrected NAR curve (site within 500 ft, at most 2.3 kPa below sea level) it is at most about 0.4 % of the thrust of that motor (own arithmetic, same motor).
 pub const CURVE_PRESSURE: f64 = 101_325.0;
 
 /// Mach number of the exhaust at the nozzle exit of a hobby motor: its nozzle expands the exhaust to about 2.5 (expansion ratio 6-8, `gamma` 1.2 in the real gas).
