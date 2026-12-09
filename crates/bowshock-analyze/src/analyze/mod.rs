@@ -536,7 +536,7 @@ impl State {
         let nozzle_exit = bowshock_sim::from_model::vehicle(rocket, ctx.physics.motors(), Phase::Full)
             .map(|v| v.stages.iter().rev().map(|s| s.motor.as_ref().map_or(0.0, |m| m.curve.nozzle_exit_diameter())).collect())
             .unwrap_or_default();
-        let export = match bowshock_model::cdx1::export(rocket, &bowshock_model::cdx1::Options { nozzle_exit }) {
+        let export = match bowshock_model::cdx1::export(rocket, &bowshock_model::cdx1::Options { nozzle_exit, ..Default::default() }) {
             Ok(e) => e,
             Err(e) => {
                 return Task::done(Action::Own(Message::ExportedCdx1(Err(e))));

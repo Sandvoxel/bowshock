@@ -27,6 +27,7 @@ Command line (the usage text of `crates/bowshock/src/main.rs`):
 | `bowshock [--example]` | open the app, optionally with the example rocket |
 | `bowshock <file>` | open a `.bowshock` document, an OpenRocket `.ork`, or an assembly's `.bowasm` |
 | `bowshock import <file.ork> <out.bowshock>` | convert an OpenRocket design; what could not be carried over is listed on stderr |
+| `bowshock export-ork <file> <out.ork>` | write a `.bowshock` (or `.ork`) as an OpenRocket design; what OpenRocket cannot hold is listed on stderr |
 | `bowshock drive [--example] <script> [out-dir]` | run a UI script headless and save screenshots (used for tests; see `crates/bowshock/src/drive.rs`) |
 | `bowshock gallery [script [out-dir]]` | the widget gallery |
 | `bowshock icons <out-dir>` | write `bowshock.ico` and `bowshock.icns` |
@@ -56,7 +57,7 @@ Command line (the usage text of `crates/bowshock/src/main.rs`):
 - **CFD table** (experimental, see below).
 
 **Files**
-- Open and save `.bowshock`; import OpenRocket `.ork`; export OBJ or STL, PNG images, CSV, and a PDF design report with full-size
+- Open and save `.bowshock`; import and export OpenRocket `.ork`; export OBJ or STL, PNG images, CSV, and a PDF design report with full-size
   printable templates (fin outlines, rings, cone patterns).
 
 ## File formats
@@ -65,7 +66,7 @@ Command line (the usage text of `crates/bowshock/src/main.rs`):
 | --- | --- |
 | `.bowshock` | the rocket document (binary: `BOWSHOCK` magic, version, deflated CBOR) |
 | `.bowasm` | one reusable assembly in the library |
-| `.ork` | an OpenRocket design, import only |
+| `.ork` | an OpenRocket design: import, and File > Export OpenRocket (.ork) |
 
 ## Your data
 
@@ -95,7 +96,8 @@ motor-on models are limited; maturing it is on the [roadmap](ROADMAP.md).
 | `bowshock-remote`, `bowshock-worker` | remote CFD solves over SSH |
 | `bowshock-cases`, `bowshock-gpu-cases`, [`bowshock-validate`](crates/bowshock-validate/README.md) | validation cases and drivers |
 
-More: [roadmap](ROADMAP.md), [comparison with OpenRocket](docs/openrocket-comparison.md),
+More: [roadmap](ROADMAP.md), [how accurate Bowshock is](docs/accuracy.md), [comparison with OpenRocket](docs/openrocket-comparison.md),
+[like-for-like flight comparison](docs/flight-comparison.md),
 [descent and drift research](docs/research/descent-and-drift.md), [aerodynamics references](docs/aero-references.md).
 
 ## License
