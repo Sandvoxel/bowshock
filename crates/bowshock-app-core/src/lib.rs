@@ -19,6 +19,7 @@ pub mod ctx;
 pub mod dialogs;
 pub mod document;
 pub mod env;
+pub mod envelope;
 pub mod files_name;
 pub mod flash;
 pub mod flight;
@@ -42,6 +43,7 @@ pub mod selection_set;
 pub mod settings;
 pub mod symmetry;
 pub mod thumbnail;
+pub mod uncertainty;
 pub mod user_sites;
 pub mod worker;
 

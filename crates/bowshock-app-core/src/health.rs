@@ -9,6 +9,7 @@ use bowshock_sim::from_model::{self, Check, Level, Phase, Warning};
 use bowshock_sim::{simulate, Launch};
 
 use crate::checks::{Checks, Id};
+use crate::envelope;
 use crate::flutter::{stocks, FlutterAnalysis};
 use bowshock_ui::widgets::chip::Severity;
 
@@ -24,6 +25,9 @@ pub struct Flight {
     pub optimum_delay: Option<f64>,
     /// What the flight asks of the shear pins of each joint that opens in it.
     pub joints: Vec<bowshock_sim::joint_load::JointReport>,
+    /// Where this flight leaves what the model has data for (see [`crate::envelope`]); notices, not issues: the status strip does
+    /// not count them.
+    pub envelope: Vec<envelope::Notice>,
 }
 
 /// Flies `rocket` with its active configuration (whole stack, default launch). `None` if it cannot fly (no parts, no motor).
@@ -33,7 +37,8 @@ pub fn fly(rocket: &Rocket, motors: &MotorDb) -> Option<Flight> {
     let flutter = FlutterAnalysis::of_flight(stocks(rocket, &input.vehicle), &input.launch, &flight);
     let optimum_delay = (flight.summary.time_to_apogee > 0.0).then_some(flight.summary.optimum_delay);
     let joints = bowshock_sim::joint_load::joint_loads(rocket, &input.vehicle, &flight);
-    Some(Flight { flutter, descent_rates: flight.summary.descent_rates.clone(), optimum_delay, joints })
+    let envelope = envelope::notices(&input.vehicle, &flight);
+    Some(Flight { flutter, descent_rates: flight.summary.descent_rates.clone(), optimum_delay, joints, envelope })
 }
 
 /// What the ejection-delay field says about the motor of a mount: the optimum, how far off the set delay is, and the delay

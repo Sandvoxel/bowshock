@@ -576,6 +576,10 @@ mod tests {
             dt: 0.001,
             delay: 4.4,
             times: super::super::flight::Times::default(),
+            ticket: 0,
+            notices: Vec::new(),
+            band: None,
+            band_running: false,
         }
     }
 

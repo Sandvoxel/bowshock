@@ -17,6 +17,23 @@ mod tests {
     }
 
     #[test]
+    fn a_flight_outside_the_validated_range_is_a_note_in_health_and_not_an_issue() {
+        use bowshock_app_core::envelope::Kind;
+        let app = app();
+        let ctx = app.ctx();
+        let example = fly(ctx.doc.rocket(), ctx.physics.motors()).expect("the example flies");
+        assert!(example.envelope.is_empty(), "{:?}", example.envelope);
+
+        let rocket = Rocket::from_bytes(include_bytes!("../../../scripts/fixtures/supersonic-m1650.bowshock")).unwrap();
+        let flight = fly(&rocket, ctx.physics.motors()).expect("the fixture flies");
+        let kinds: Vec<Kind> = flight.envelope.iter().map(|n| n.kind).collect();
+        assert_eq!(kinds, [Kind::HighMach, Kind::PowerOnBase], "{:?}", flight.envelope);
+        // The status strip counts issues only: nothing about the Mach number or the thrust coefficient is among them.
+        let issues = issues(&rocket, ctx.physics.motors(), &flight, &ctx.effective_checks());
+        assert!(issues.iter().all(|w| !w.message.contains("validated") && !w.message.contains("Mach 2")), "{issues:?}");
+    }
+
+    #[test]
     fn the_example_flies_and_its_fins_and_chute_are_judged() {
         let app = app();
         let ctx = app.ctx();

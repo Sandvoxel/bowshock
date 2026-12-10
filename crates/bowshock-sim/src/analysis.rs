@@ -143,6 +143,8 @@ pub struct MonteCarloRun {
     pub apogee: f64,
     /// Maximum speed (m/s).
     pub max_velocity: f64,
+    /// Highest Mach number of the flight.
+    pub max_mach: f64,
     /// Flight time (s).
     pub flight_time: f64,
     /// Ground-hit speed (m/s).
@@ -262,6 +264,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                                 landing: r.summary.landing_position,
                                 apogee: r.summary.apogee,
                                 max_velocity: r.summary.max_velocity,
+                                max_mach: r.summary.max_mach,
                                 flight_time: r.summary.flight_time,
                                 ground_hit_velocity: r.summary.ground_hit_velocity,
                             },
@@ -403,7 +406,15 @@ mod tests {
     fn ellipse_of_known_covariance() {
         let runs: Vec<MonteCarloRun> = [[1.0, 0.0], [-1.0, 0.0], [0.0, 3.0], [0.0, -3.0]]
             .iter()
-            .map(|&landing| MonteCarloRun { landing, apogee: 100.0, max_velocity: 0.0, flight_time: 0.0, ground_hit_velocity: 0.0, bodies: Vec::new() })
+            .map(|&landing| MonteCarloRun {
+                landing,
+                apogee: 100.0,
+                max_velocity: 0.0,
+                max_mach: 0.0,
+                flight_time: 0.0,
+                ground_hit_velocity: 0.0,
+                bodies: Vec::new(),
+            })
             .collect();
         let s = statistics(&runs);
         assert!((s.ellipse_major - 4.5f64.sqrt()).abs() < 1e-9);

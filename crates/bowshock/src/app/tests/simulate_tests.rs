@@ -26,7 +26,17 @@ fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
     let started = Instant::now();
     let result = Arc::new(bowshock_sim::simulate(&input));
     let revision = state.stamp(ctx, &spec);
-    state.finished(Done { flight: id, ticket, spec, revision, flat_ground: false, delay, dt: input.dt, outcome: Ok((result, started.elapsed())) });
+    state.finished(Done {
+        flight: id,
+        ticket,
+        spec,
+        revision,
+        flat_ground: false,
+        delay,
+        dt: input.dt,
+        outcome: Ok((result, started.elapsed())),
+        input: Arc::new(input),
+    });
 }
 
 fn named<'a>(state: &'a State, name: &str) -> &'a Flight {
@@ -54,7 +64,17 @@ fn run_report_fills_as_flights_land() {
         let (input, delay) = bowshock_app_core::flight::prepare(app.ctx(), &spec).expect("the example flies");
         let result = Arc::new(bowshock_sim::simulate(&input));
         let revision = state.stamp(app.ctx(), &spec);
-        let done = Done { flight: *id, ticket, spec, revision, flat_ground: false, delay, dt: input.dt, outcome: Ok((result, Duration::ZERO)) };
+        let done = Done {
+            flight: *id,
+            ticket,
+            spec,
+            revision,
+            flat_ground: false,
+            delay,
+            dt: input.dt,
+            outcome: Ok((result, Duration::ZERO)),
+            input: Arc::new(input),
+        };
         state.update(Message::Done(Box::new(done)), app.ctx_mut());
         let report = app.ctx().run.as_ref().unwrap();
         assert_eq!(report.pending, ids.len() - n - 1);
@@ -195,6 +215,7 @@ fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
         delay,
         dt: input.dt,
         outcome: Ok((Arc::new(bowshock_sim::simulate(&input)), Duration::ZERO)),
+        input: Arc::new(input),
     };
     state.finished(late);
     assert!(state.flight(id).unwrap().run.is_none() && state.flight(id).unwrap().running);
@@ -1575,4 +1596,54 @@ fn editing_a_flight_at_my_site_offers_to_update_it_and_a_taken_name_replaces_it(
     assert_eq!(app.ctx().user_sites.sites()[0].latitude, 40.0);
     assert_eq!(spec(&state).site.as_ref().map(|c| c.latitude), Some(40.0));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// The band of a finished run lands on the run it was flown for, brackets the flight, and a study of a replaced run is dropped; the
+/// example flies inside what the model has data for, so it carries no notices.
+#[test]
+fn a_finished_run_gets_its_uncertainty_band_and_the_example_stays_inside_the_envelope() {
+    use bowshock_simulate::simulate::BandDone;
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.primary();
+    fly(&mut state, app.ctx(), id);
+    let run = state.flight(id).unwrap().run.as_ref().unwrap();
+    assert!(run.notices.is_empty(), "{:?}", run.notices);
+    assert!(run.band.is_none() && !run.band_running);
+    let (ticket, apogee) = (run.ticket, run.result.summary.apogee);
+    assert_eq!(ticket, state.flight(id).unwrap().ticket);
+
+    // The study the app starts after the result lands: flown here the way the worker does.
+    let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &state.flight(id).unwrap().spec).unwrap();
+    let band = bowshock_app_core::uncertainty::band(&input, 30);
+    let done = |ticket| Message::Band(BandDone { flight: id, ticket, band: Some(band) });
+    state.update(done(ticket + 1), app.ctx_mut());
+    assert!(state.flight(id).unwrap().run.as_ref().unwrap().band.is_none(), "a study of another launch is ignored");
+    state.update(done(ticket), app.ctx_mut());
+    let run = state.flight(id).unwrap().run.as_ref().unwrap();
+    let got = run.band.expect("stored");
+    assert!(got.apogee.low < apogee && apogee < got.apogee.high, "{got:?} against {apogee}");
+    assert_eq!(got.runs, 30);
+
+    // Edit the document: the result is stale, and so is the band (faint with the numbers; nothing recomputes it).
+    app.ctx_mut().doc.edit("Rename", |r| r.name = "Other".into());
+    assert!(state.flight(id).unwrap().is_stale(state.stamp(app.ctx(), &state.flight(id).unwrap().spec)));
+}
+
+/// A flight that goes faster than the model's data says so, as notices on the run and not as an error: the severity is untouched.
+#[test]
+fn a_supersonic_flight_carries_envelope_notices_and_stays_ok() {
+    use bowshock_app_core::envelope::Kind;
+    let app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.primary();
+    let motor = app.ctx().physics.motors().find("M1650LC").expect("the catalogue has it").clone();
+    let flight = state.flights.iter_mut().find(|f| f.id == id).unwrap();
+    flight.spec.motor = MotorChoice::Motor(bowshock_sim::from_model::motor_ref(&motor));
+    fly(&mut state, app.ctx(), id);
+    let run = state.flight(id).unwrap().run.as_ref().unwrap();
+    let kinds: Vec<Kind> = run.notices.iter().map(|n| n.kind).collect();
+    assert!(run.result.summary.max_mach > 2.5, "mach {}", run.result.summary.max_mach);
+    assert_eq!(kinds, [Kind::HighMach, Kind::PowerOnBase], "{:?}", run.notices);
+    assert_ne!(run.severity(&app.ctx().effective_checks()), bowshock_ui::widgets::chip::Severity::Err);
 }

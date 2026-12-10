@@ -12,6 +12,7 @@ use iced::{font, mouse, Element, Fill, Theme, Widget};
 use super::flight::{Flight, Run};
 use super::{format, Message, State};
 use bowshock_app_core::checks::{Checks, Id};
+use bowshock_app_core::uncertainty::{self, Band, Interval};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -22,7 +23,7 @@ use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::{Mark, Tone};
 use bowshock_ui::widgets::plot::SeriesColor;
-use bowshock_ui::widgets::tip;
+use bowshock_ui::widgets::tip::{self, Tip};
 
 /// Height of a result row.
 const ROW_H: f32 = 22.0;
@@ -236,6 +237,62 @@ fn headline<'a>(value: String, unit: &'a str, stale: bool, seek: f64) -> Element
     pointer(cells.boxed(), Some(seek))
 }
 
+/// What a band's number is, for [`band_line`]: how it is written.
+#[derive(Clone, Copy)]
+enum Shown {
+    /// A quantity in the app's units, `decimals` after the point in the first unit.
+    In(Quantity, usize),
+    /// A pure number with two decimals (Mach).
+    Plain,
+}
+
+/// An interval as the band line writes it: `2,870\u{2013}3,230 ft`, `2.10\u{2013}2.45` for a Mach number.
+fn band_value(i: Interval, shown: Shown, sys: units::UnitSystem) -> String {
+    match shown {
+        Shown::In(q, decimals) => {
+            let ((low, unit), (high, _)) = (units::num_scaled(i.low, q, sys, decimals), units::num_scaled(i.high, q, sys, decimals));
+            format!("{low}\u{2013}{high} {unit}")
+        }
+        Shown::Plain => format!("{:.2}\u{2013}{:.2}", i.low, i.high),
+    }
+}
+
+/// The 90 % band under a headline number, in smaller muted type: `90 % range  2,870–3,230 ft`, `computing…` while the study
+/// runs and nothing when there is none. Hover says what it varies and what it leaves out.
+fn band_line<'a>(run: &Run, pick: fn(&Band) -> Interval, shown: Shown, sys: units::UnitSystem, stale: bool, landing: bool) -> Option<Element<'a, Message>> {
+    let value = match (&run.band, run.band_running) {
+        (Some(band), _) => band_value(pick(band), shown, sys),
+        (None, true) => "computing\u{2026}".to_string(),
+        (None, false) => return None,
+    };
+    let runs = run.band.map_or(uncertainty::RUNS, |b| b.runs);
+    let mut tip = Tip::new(format!("90 % range \u{00B7} {runs} dispersed flights")).body(uncertainty::INCLUDES).line(uncertainty::LEAVES_OUT);
+    if landing {
+        tip = tip.line(uncertainty::LANDING_NOTE);
+    }
+    let tip = tip.line(uncertainty::HOLDS).line(uncertainty::MORE);
+    let faded = stale || run.band.is_none();
+    let cells = row![
+        text("90 % range").size(TEXT_LABEL).style(theme::faint).width(Fill).wrapping(text::Wrapping::None),
+        text(value).font(MONO).size(TEXT_LABEL).style(if faded { theme::faint } else { theme::muted }).wrapping(text::Wrapping::None),
+    ]
+    .spacing(SPACE_2)
+    .align_y(iced::Center)
+    .height(ROW_H - 4.0);
+    Some(tip.over(cells.boxed(), iced::widget::tooltip::Position::Left))
+}
+
+/// One Info chip per way this flight leaves what the model has data for, each with its reason on hover, under a small label;
+/// nothing for a flight inside it. Notices, never errors: they do not touch the flight's severity or the run report.
+fn notices<'a>(run: &Run) -> Option<Element<'a, Message>> {
+    if run.notices.is_empty() {
+        return None;
+    }
+    let mut cells: Vec<Element<'a, Message>> = vec![text("OUTSIDE THE VALIDATED RANGE").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()];
+    cells.extend(run.notices.iter().map(|n| tip::hover(badge(Severity::Info, n.label.clone()), n.detail.clone())));
+    Some(container(column(cells).spacing(SPACE_1)).padding([SPACE_2, SPACE_3]).boxed())
+}
+
 /// The selected flight's results: its name (hover for the solver's numbers), whether the result is out of date, and the accordion.
 /// Before a run, or when the flight cannot fly, only the head: the centre says which.
 fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element<'a, Message>> {
@@ -264,6 +321,7 @@ fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element
     let mut sections = vec![apogee_section(run, ctx, stale), ascent_section(run, ctx, stale), recovery_section(run, ctx, stale)];
     sections.extend(branch_sections(run, ctx, stale));
     parts.push(state.results.view("results", Some("apogee"), sections, Message::Section));
+    parts.extend(notices(run));
     if let Some(error) = &flight.error {
         parts.push(container(badge(Severity::Err, error.clone())).padding([0.0, SPACE_3]).boxed());
     }
@@ -291,18 +349,18 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
         } else {
             None
         };
-        vec![
-            headline(alt, alt_unit, stale, t.apogee),
-            line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)),
-            // Read-only: the ejection delay is edited in the mount's Inspector, which the row opens.
-            tip::hover(
-                mouse_area(line("Opt. delay ›", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, None))
-                    .on_press(Message::OpenDelay)
-                    .interaction(mouse::Interaction::Pointer)
-                    .boxed(),
-                "The delay this flight asks for. Set the motor's ejection delay on its mount: Inspector, Motor and ejection.",
-            ),
-        ]
+        let mut rows = vec![headline(alt, alt_unit, stale, t.apogee)];
+        rows.extend(band_line(run, |b| b.apogee, Shown::In(Quantity::Altitude, 0), sys, stale, false));
+        rows.push(line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)));
+        // Read-only: the ejection delay is edited in the mount's Inspector, which the row opens.
+        rows.push(tip::hover(
+            mouse_area(line("Opt. delay ›", delay_chip, format!("{:.1}", s.optimum_delay), "s", stale, None))
+                .on_press(Message::OpenDelay)
+                .interaction(mouse::Interaction::Pointer)
+                .boxed(),
+            "The delay this flight asks for. Set the motor's ejection delay on its mount: Inspector, Motor and ejection.",
+        ));
+        rows
     })
     .tone(tone)
 }
@@ -334,13 +392,15 @@ fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
             let min = checks.value(Id::OffRail);
             badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {min:.1}", if stable { "≥" } else { "<" }))
         });
-        let mut rows = vec![
-            line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed)),
-            line("Max Mach", None, format!("{:.2}", s.max_mach), "", stale, Some(t.max_mach)),
+        let mut rows = vec![line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed))];
+        rows.extend(band_line(run, |b| b.max_speed, Shown::In(Quantity::Velocity, 0), sys, stale, false));
+        rows.push(line("Max Mach", None, format!("{:.2}", s.max_mach), "", stale, Some(t.max_mach)));
+        rows.extend(band_line(run, |b| b.max_mach, Shown::Plain, sys, stale, false));
+        rows.extend([
             line("Max accel", None, format!("{:.1}", s.max_acceleration_g), "g", stale, Some(t.max_accel)),
             line("Rail exit", rail_chip, rail, rail_unit, stale, Some(t.rail_exit)),
             line("Stability off rail", stab_chip, format!("{:.2}", s.stability_off_rail_cal), "cal", stale, Some(t.rail_exit)),
-        ];
+        ]);
         // Canted fins: how fast the rocket spins, and whether the spin meets its pitch frequency on the way.
         if let Some(spin) = Spin::of(s) {
             let peak = badge(Severity::Info, format!("{:.0} rpm {}", spin.max_rpm, spin.sense));
@@ -377,6 +437,7 @@ fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, 
             .on(Id::OutsideField)
             .then(|| badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" }));
         rows.push(line("Lands", lands, format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
+        rows.extend(band_line(run, |b| b.landing, Shown::In(Quantity::Altitude, 0), sys, stale, true));
         if let Some(at) = run.spec.location {
             let (lat, lon) = landing_coordinates(at, s.landing_position);
             rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
@@ -841,6 +902,10 @@ pub fn run_with(n: usize) -> Run {
         dt: 0.001,
         delay: 4.0,
         times: Times::default(),
+        ticket: 0,
+        notices: Vec::new(),
+        band: None,
+        band_running: false,
     }
 }
 
@@ -848,6 +913,26 @@ pub fn run_with(n: usize) -> Run {
 mod tests {
     use super::*;
     use bowshock_sim::{RollResonance, Summary};
+
+    #[test]
+    fn a_band_reads_low_to_high_in_the_unit_set() {
+        let apogee = Interval { low: 874.0, high: 985.0 };
+        assert_eq!(band_value(apogee, Shown::In(Quantity::Altitude, 0), units::UnitSystem::MM_G_S), "874\u{2013}985 m");
+        assert!(band_value(apogee, Shown::In(Quantity::Altitude, 0), units::UnitSystem::FT_LB_S).ends_with(" ft"));
+        assert_eq!(band_value(Interval { low: 2.1, high: 2.456 }, Shown::Plain, units::UnitSystem::MM_G_S), "2.10\u{2013}2.46");
+    }
+
+    #[test]
+    fn a_run_without_a_study_has_no_band_line_and_one_that_runs_says_so() {
+        let mut run = run_with(0);
+        let line = |run: &Run| band_line(run, |b| b.apogee, Shown::In(Quantity::Altitude, 0), units::UnitSystem::MM_G_S, false, false).is_some();
+        assert!(!line(&run));
+        run.band_running = true;
+        assert!(line(&run));
+        run.band_running = false;
+        run.band = Some(Band { runs: 100, apogee: Interval { low: 1.0, high: 2.0 }, ..Band::default() });
+        assert!(line(&run));
+    }
 
     #[test]
     fn a_run_that_does_not_spin_has_no_spin_rows() {
