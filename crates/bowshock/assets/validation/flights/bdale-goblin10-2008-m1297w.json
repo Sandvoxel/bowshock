@@ -1,0 +1,106 @@
+{
+ "id": "bdale-goblin10-2008-m1297w",
+ "name": "Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 29.6063,
+  "diameter": 10.4374,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 35.0,
+   "fore_diameter": 10.4374,
+   "aft_diameter": 10.4374
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 11.875,
+  "span": 11.6865,
+  "sweep": 3.1314,
+  "tip_chord": 5.875,
+  "thickness": 0.375,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.5
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": {
+  "diameter": 0.375,
+  "height": 0.375
+ },
+ "launch_weight_lb": 35.423,
+ "cg_in": 46.95,
+ "motor": {
+  "designation": "M1297",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 5400,
+  "temperature_f": 45,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 8,
+  "wind_mph": 3,
+  "altitude_source": "the flyer's RockSim file, the M1297W simulation's LaunchAltitude 1645.92 m (5,400 ft); the SCORE 'Stealey Memorial Launch Site at Hudson Ranch' south-west of Pueblo; not a logged value",
+  "temperature_source": "not recorded as a number (page: 'Great weather for November... mostly clear and sunny, light winds, dry ground, temps above freezing'); 45 F is the LaunchTemperature (7.22 C) of the flyer's RockSim M1297W simulation; ERA5 (Open-Meteo, 38.07 N 104.90 W, grid elevation 1753 m: the site's exact coordinates were not looked up) reads 34 F at 16Z rising to 51 F at 22Z. Hour not recorded: +-8 F",
+  "wind_source": "page: 'light winds' (3 mph assumed; the RockSim simulation's preset is 1.3-3.5 m/s; ERA5 2-6 mph)",
+  "rod_source": "the flyer's RockSim simulation: LaunchGuideLen 2438.4 mm (8 ft); the rail used and its angle are not recorded"
+ },
+ "measured": {
+  "apogee_ft": 5951,
+  "data": "barometric altimeters (mean of a PerfectFlite MAWD, 5,953 ft, and a MissileWorks miniRRC2, 5,949 ft: 'The two altimeters agreed within 4 feet on the apogee')",
+  "time_to_apogee_s": 19,
+  "time_to_apogee_s_uncertainty": 1,
+  "max_velocity_ft_s": 980,
+  "max_mach": 0.9,
+  "peak_mach_method": "miniRRC2 reported maximum velocity, 980 ft/s; it is differentiated from the barometric altitude; Mach from 45 F at the pad and a 6.5 K/km lapse",
+  "peak_velocity_unscored": "reference only, not scored: the miniRRC2's speed is the derivative of its barometric altitude; the flyer: 'the accuracy of that measurement is likely limited since it is based on pressure data' (a barometer in a vented bay lags through the boost: fixtures README, the UND flights)",
+  "apogee_note": "time to apogee is the miniRRC2's whole-second report ('19 seconds to apogee'). The main parachute came out at apogee (with the backup charge), after the maximum",
+  "other_instruments_ft": {
+   "PerfectFlite MAWD (barometric)": 5953,
+   "MissileWorks miniRRC2 (barometric)": 5949
+  },
+  "descent_unlogged": {
+   "status": "no descent log and no descent time: this block is NOT `measured.descent` (the harness requires `descent_time_s` there) and nothing in it is scored",
+   "recovery_as_flown": "Planned dual deploy; AS FLOWN the main came out at apogee: 'Deployment of the nose cone and drogue occurred as planned when the primary apogee charge fired. Unfortunately, the main deployed around the time the backup apogee charge fired, so the descent was under main from apogee.' Nose and airframe are tied by tubular nylon; 'it appeared the drogue supported the nose and the main supported the fin can with very little interaction between the two'. Descent mass 'just over 29 pounds' (25.2 lb plus the burnt-out motor, about 4.5 lb).",
+   "canopies": [
+    {
+     "role": "main",
+     "name": "10 ft canopy sewn to the Team Vatsaas pattern (home-made)",
+     "diameter_m": null,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "nominal 10 ft (3.05 m) with the pattern's Cd 1.5; after the flight the flyer judges it 'more like an 8.5 foot finished chute' with 'a Cd closer to 1'. Size and Cd are therefore both in doubt: null",
+     "deploy_event": "altitude (as flown: at apogee)",
+     "source": "http://www.gag.com/rockets/airframes/Goblin10/ (recovery system description; chapter 7)"
+    },
+    {
+     "role": "drogue",
+     "name": "Giant Leap TAC-1 36 in",
+     "diameter_m": 0.9144,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "36 in nominal; no Cd is given by the flyer",
+     "deploy_event": "apogee",
+     "source": "same page ('A Giant Leap TAC-1 36 inch chute already in hand will serve as the drogue')"
+    }
+   ],
+   "notes": "Stated, not extracted: 'Analysis of the flight profile from the MAWD shows that our actual descent rate was about 32 feet per second' (the plan was about 21 ft/s). No log is published, no descent time is given (19 s to apogee is), and the recovery did not go as designed, so nothing is scored.",
+   "stated_descent_rate_ft_s": 32,
+   "stated_rate_source": "chapter 7, from the PerfectFlite MAWD's barometric profile; no altitude window given"
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "confidence_reason": "The rocket was weighed prepared for launch and the motor was weighed too; the geometry, as-built mass and CG are in the flyer's own 'as built' RockSim file; two altimeters agree within 4 ft; the ascent was straight. But the temperature is a simulation setting (the day's reanalysis spans 34-51 F), the hour, wind and rail are not recorded, the site coordinates were not looked up, and the airframe is a short, fat rocket (10.4 in diameter, length 6.2 diameters, 98 mm mount with a 75 mm motor: a large base and an open annulus around the motor are possible but not documented), unlike the other fixtures.",
+ "mass_provenance": "dry_weighed",
+ "split": "holdout",
+ "notes": "Mass: 'The rocket weighed 25.2 pounds prepared for launch without the motor. The motor weighed about 10.25 pounds, which included about 6 pounds of propellant.' (page, chapter 6). The fixture flies 25.2 lb (the RockSim file's as-built mass override 11,430.5 g = 25.200 lb) plus the bundled catalogue motor data/motors/AeroTech/M1297W (.eng header M1297W, 75 mm, 665 mm, propellant 2.722 kg, total 4.637 kg = 10.223 lb) = 35.423 lb = 16.0675 kg; the flyer's own weighing of the motor ('about 10.25') gives 35.45 lb, and the RockSim simulation's liftoff mass is 16.0673 kg. Geometry from the flyer's RockSim file 'Polecat Goblin 10 as built by Bdale for Sucessful L3 Cert' (Polecat_Goblin_10.rkt; the later 'monkey bay' extension is another file): ogive nose (RockSim shape code 1) 752 mm long on a 265.11 mm base, one body tube 889 mm x 265.11 mm OD, overall 1641 mm; four trapezoidal fins, root 301.625 mm, tip 149.225 mm, semi-span 296.837 mm, sweep distance 79.5376 mm, 9.525 mm thick (glassed plywood), tip/edge shape code 1 (rounded), root trailing edge 12.7 mm ahead of the base; two rail buttons 9.525 mm x 9.525 mm. A 98 mm motor mount carries the 75 mm motor through an adapter. CG: 46.95 in is RockSim's loaded CG for the file's M1297W simulation (CG0 1192.62 mm at 16.0673 kg), computed from the file's as-built overrides (mass 11,430.5 g, CG 1100 mm; how the as-built CG was found is not stated); with the harness's rule (motor centred half its length ahead of the base) the same overrides would give 1160.2 mm (45.68 in), the file evidently placing the motor differently. Not a balance test of the loaded rocket. roughness_in 0 and nozzle_diameter_in 0 are placeholders. The flyer's RockSim simulation of the flight in the file: 1,816.3 m (5,959 ft), 249.5 m/s, 17.5 s to apogee, with fixed drag coefficients set by the user (whether it was adjusted after the flight is not stated; not a measurement). Flight: 'climbing smoothly under power and then doing about two slow rolls during the coast phase'; straight ascent. ",
+ "source": "Bdale Garbee, 'Goblin 10: A NAR L3 Certification Rocket', http://www.gag.com/rockets/airframes/Goblin10/ (chapters 6 'Flight Summary' and 7 'Analysis and Conclusions') and its RockSim file http://www.gag.com/rockets/airframes/Goblin10/Polecat_Goblin_10.rkt. Licence: 'Copyright (c) 2008 Bdale Garbee ... Creative Commons ShareAlike 3.0' (http://creativecommons.org/licenses/by-sa/3.0/); only numbers are transcribed, the file is not redistributed. Weather cross-check: Open-Meteo archive API (ERA5, CC BY 4.0)."
+}

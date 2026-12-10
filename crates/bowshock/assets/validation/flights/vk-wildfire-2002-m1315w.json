@@ -1,0 +1,96 @@
+{
+ "id": "vk-wildfire-2002-m1315w",
+ "name": "Vern Knowles 'Wildfire' (scratch-built, 5.5 in, video payload), AeroTech M1315W, 28 Sep 2002, XPRS-1, Black Rock Desert, Nevada (first flight)",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 21.0,
+  "diameter": 5.5,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 89.75,
+   "fore_diameter": 5.5,
+   "aft_diameter": 5.5
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 22.0,
+  "span": 8.594,
+  "sweep": 14.5,
+  "tip_chord": 5.5,
+  "thickness": 0.125,
+  "section": "square",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.0
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 44.8,
+ "cg_in": 72.6,
+ "motor": {
+  "designation": "M1315",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 3897,
+  "temperature_f": 65,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 8,
+  "wind_mph": 0,
+  "altitude_source": "the flyer's flight-data sheets for the Black Rock playa (Angelfire, XPRS 2006 and 2007: '3,897 feet MSL'); the exact pad of XPRS-1 is not recorded (the playa is flat to a few feet)",
+  "temperature_source": "log book: 'Calm day 65F, 37%RH' (ERA5 for 40.831 N 119.142 W: 57-67 F between 17Z and 23Z)",
+  "wind_source": "log book: 'Calm day' (ERA5 10 m wind 3-7 mph)",
+  "rod_source": "not recorded for the flight: 8 ft is the flyer's RockSim 'launch guide length 96 in'; angle taken as vertical (log: 'Great boost -- straight up!')"
+ },
+ "measured": {
+  "apogee_ft": 8940,
+  "data": "GPS (receiver of the on-board video payload, GPS overlay; peak altitude above the pad as tabulated by the flyer on http://vernk.com/Altimeters.htm, 'Comparison to Altitude Reported by GPS': Wildfire 28-Sep-02, GPS altitude 8,940 ft, average altimeter 8,862 ft, -0.9 %)",
+  "apogee_uncertainty_pct": 2,
+  "apogee_note": "the GPS figure is a tabulated peak, no log is published; its sample rate and vertical accuracy are not stated (a 2002 receiver: +-1-2 % is my estimate [INFERENCE]). The two RRC2 barometric altimeters read 8,803 and 8,921 ft (table; the log book has 8,921 and 8,803)",
+  "other_instruments_ft": {
+   "MissileWorks RRC2 #1 (barometric)": 8803,
+   "MissileWorks RRC2 #2 (barometric)": 8921
+  },
+  "descent_unlogged": {
+   "status": "no descent log and no descent time: this block is NOT `measured.descent` (the harness requires `descent_time_s` there) and nothing in it is scored",
+   "recovery_as_flown": "Single deployment at apogee, TWO SEPARATE BODIES: 'Wildfire deploys both the transmitter payload module and its own recovery parachute at apogee. The transmitter and the rocket come down separately.' The rocket (nose, payload bay, altimeter bay, booster, tethered) comes down under a Rocketman R14, the video payload module under a Rocketman R12. Log of this flight: 'Nice slow drift virtually straight down.'",
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Rocketman R14 (on the rocket, opened at apogee)",
+     "diameter_m": null,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "Rocketman (Ky Michaelson) parachute, nominal size R14: the flyer gives the model only ('Rocketman R14 on rocket, Rocketman R12 on payload module'); neither the canopy's true diameter nor its Cd is stated, and Rocketman's sizes are nominal, so both are null",
+     "deploy_event": "apogee",
+     "source": "http://vernk.com/ProjectWildfire.htm (specifications)"
+    },
+    {
+     "role": "payload",
+     "name": "Rocketman R12 (on the separate video payload module)",
+     "diameter_m": null,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "Rocketman (Ky Michaelson) parachute, nominal size R12: the flyer gives the model only ('Rocketman R14 on rocket, Rocketman R12 on payload module'); neither the canopy's true diameter nor its Cd is stated, and Rocketman's sizes are nominal, so both are null",
+     "deploy_event": "apogee",
+     "source": "same"
+    }
+   ],
+   "notes": "No descent rate, flight time or altimeter profile is published for this flight (the two RRC2s report a peak only; the GPS figure is a tabulated peak). The flyer's RockSim run for the design has 366 s to landing and 19.3 mph at landing (a simulation, not a measurement)."
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "confidence_reason": "Weight logged for the flight, GPS and two barometric altimeters within 1.3 %, calm day with a recorded temperature. But: the fin edge treatment is not stated (0.125 in G10 plate flown as 'square'; rounded edges would give less drag), the nose is a commercial plastic ogive whose exact profile is not given, the airframe has an open camera hole in its side near the nose (no external mirror on this flight), the rail buttons are not in the fixture, the CG is RockSim's, and the logged 44.8 lb equals the flyer's RockSim liftoff weight (44.85 lb), so it may be the simulation's figure rather than a separate weighing.",
+ "mass_provenance": "launch_weight",
+ "split": "holdout",
+ "notes": "Launch weight: the flyer's log book entry for this flight, '44.8lbs w/motor and video transmitter. First flight.' (http://vernk.com/Documents/FlightLog/FlightLogDetails.htm, 28-Sep-02, Black Rock, Wildfire M1315); the project page gives 'Weight: 45 pounds with M1315 motor and video payload' and a RockSim liftoff weight of 44.85 lb. Motor: bundled catalogue data/motors/AeroTech/M1315W (.eng header M1315W, 75 mm, 801 mm long, propellant 3.450 kg, total 5.645 kg = 12.44 lb), so the dry mass flown is 32.36 lb. Airframe from the flyer's dimensioned drawing (WildFireDesign.PDF, June 2002): 110.750 in overall, body tubes 5.500 in OD (flexible phenolic under three wraps of 6 oz glass), tube sections 26.250 + 36.500 + 27.000 = 89.750 in, so the nose is 21.000 in (plastic 'PNC-5.38L' ogive from Magnum; flown as a tangent ogive; the page says 'just over 9 feet', 9 ft 3 in). Three fins of 0.125 in G10, through the wall on a 1.094 in tab; exposed planform from the fin plan view: root chord 22.000 in (the tab is 21.375 in, starting 0.625 in above the fin's lowest point), tip chord 5.500 in, exposed span 9.688 - 1.094 = 8.594 in, leading edge swept 14.500 in, tip trailing corner 2.000 in ahead of the root trailing edge (a 0.094 in flat at the top of the leading edge is ignored). The root trailing edge is at the aft end of the airframe in the drawing (te_to_base 0; not dimensioned, +-0.6 in). Fin section 'square' is an assumption [INFERENCE]: the page says only 'cut from ... G10 fiberglass that is 0.125 inches thick'; the flyer's later Angelfire drawing calls out bevelled edges explicitly, this one does not. Two rail buttons (at the aft bulkhead and at bulkhead B3) are drawn but not dimensioned: not in the fixture (rail_guide null). The side of the payload bay has a camera hole near the nose-cone joint; the external 'look-down' mirror hood was added for the second flight (log, 2-Nov-02: 'video transmitter system plus look-down mirror added'), so this is the only weighed flight of the airframe without it. CG 72.600 in is the flyer's RockSim value 'for M1315 motor plus video transmitter payload' (CP 87.983 in), not a balance test. The video payload module and the airframe separate at apogee and descend apart. roughness_in 0 and nozzle_diameter_in 0 are placeholders. The flyer's RockSim for this configuration: 10,379 ft, 600 mph (not a measurement). Peak speed: not measured on this flight. ",
+ "source": "Vern Knowles, 'Vern's Rocketry Web Site', http://vernk.com/ : project page http://vernk.com/ProjectWildfire.htm (specifications, RockSim stability drawing, mirror hood) and its drawing http://vernk.com/Documents/Wildfire/WildFireDesign.PDF (June 2002); flight log book http://vernk.com/Documents/FlightLog/FlightLogDetails.htm; GPS comparison table on http://vernk.com/Altimeters.htm. Licence: none ('Vern Knowles (c) 2002-2007 All Rights Reserved'): facts only; no drawing, photo, table image or text is copied. Weather cross-check: Open-Meteo archive API (ERA5, CC BY 4.0), https://archive-api.open-meteo.com/"
+}

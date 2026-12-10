@@ -68,7 +68,7 @@ def apogee_bands():
     return out
 def apogee_mass():
     rows=flights()
-    dw=[r for r in rows if r[3]=='dry weighed']
+    dw=[r for r in rows if r[3]=='dry weighed' and ('E190' in r[0] or 'Adventurer' in r[0])]
     sub=lambda k:st.mean(r[2] for r in dw if k in r[0])
     nE=sum('E190' in r[0] for r in dw); nA=sum('Adventurer' in r[0] for r in dw)
     out=['| split | mass | n | mean \\|error\\| | bias | worst |','|---|---|---|---|---|---|']
@@ -78,12 +78,14 @@ def apogee_mass():
         if mass=='all': continue
         label=names[mass]
         if mass=='design file': label+=' (`.ork` flights)' if sp=='holdout' else ' (Wildhorn)'
+        if mass=='dry weighed' and sp=='holdout': label='dry weighed (Goblin 10)'
         if mass=='launch weight' and sp=='training': label='launch weight recorded'
         out.append(f"| {sp} | {label} | {c[2]} | {c[3]} | {neg(c[4])} | {c[5]} |")
     return [l.replace('−','−') for l in out]
 def coverage():
     t=V.split('**Apogee intervals against the measured flights**')[1].split('\n\n',1)[1].split('\n\n')[0]
-    out=['| dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 16) |','|---|---|---|---|']
+    n_hold=re.search(r'\(n (\d+)\)',cells(next(l for l in t.splitlines() if l.startswith('| ') and '---' not in l and not l.startswith('| dispersion')))[5]).group(1)
+    out=[f'| dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n {n_hold}) |','|---|---|---|---|']
     names={'thrust + mass':'thrust 3 % + dry mass 2 %','+ scalar drag 5 %':'+ scalar drag 5 %','+ aero model form':'+ aero model form','+ aero model form, delivered impulse -2.7 %':'+ aero model form, thrust centred 2.7 % below the certified impulse (the app)'}
     for l in t.splitlines():
         if l.startswith('| ') and '---' not in l and not l.startswith('| dispersion'):

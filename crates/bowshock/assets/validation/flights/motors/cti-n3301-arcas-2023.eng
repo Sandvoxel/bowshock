@@ -1,0 +1,23 @@
+; Derived for the fixture bdale-arcas-airfest-2023 (NOT a certified curve).
+; Base: Bowshock's bundled catalogue file data/motors/Cesaroni/19318N3301-P.eng (ThrustCurve.org data, Cesaroni Pro98-6GXL N3301 White,
+; listed total impulse 19317.6 N s; the file's points integrate to 19190 N s from (0, 0)).
+; The flyer (Bdale Garbee, http://www.gag.com/rockets/airframes/AltusARCAS/) rebuilt the reload after a liner-bonding failure and
+; 'lost about 303 grams of propellant in the processing'. Total impulse taken as the listed one times (10.919-0.303)/10.919 = 0.97225
+; = 18781.5 N s [INFERENCE: impulse proportional to propellant mass; which grain surfaces lost material is not documented]; the base
+; file's thrust is scaled by 0.97872 at the same times (the harness flies a fixture's own file as it is, without the certified-impulse
+; scaling it applies to a catalogue motor, so that scaling is folded in here). Propellant and total mass reduced by 0.303 kg.
+N3301-BG23 98 1239 P 10.616 16.222 CTI-rebuilt
+0.027 4893.619
+0.074 4111.999
+0.114 4321.564
+0.325 4004.385
+1.438 3908.099
+2.391 3879.779
+3.139 3760.837
+4.033 3449.322
+4.425 2503.448
+4.774 2265.565
+5.318 1093.135
+5.793 322.843
+5.875 0.000
+;

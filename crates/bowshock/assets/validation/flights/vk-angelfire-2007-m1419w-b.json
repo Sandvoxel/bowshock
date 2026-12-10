@@ -1,0 +1,157 @@
+{
+ "id": "vk-angelfire-2007-m1419w-b",
+ "name": "Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11)",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 25.75,
+  "diameter": 5.15,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 106.5,
+   "fore_diameter": 5.15,
+   "aft_diameter": 5.15
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 27.876,
+  "span": 5.9687,
+  "sweep": 18.5153,
+  "tip_chord": 7.625,
+  "thickness": 0.13,
+  "section": "hexagonal",
+  "wedge_fraction": 0.03915,
+  "te_to_base": 0.446
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": {
+  "diameter": 0.65,
+  "height": 0.63
+ },
+ "launch_weight_lb": 51.9,
+ "cg_in": 84.98,
+ "motor": {
+  "designation": "M1419",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 2776,
+  "temperature_f": 90,
+  "wind_mph": 2,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 8,
+  "rod_source": "not recorded for the flight: 8 ft is the flyer's RockSim 'launch guide length 96 in'; angle taken as vertical",
+  "altitude_source": "flight-data sheet: 'Elevation: 2776 feet MSL' (GPS pad 845.4 m = 2,774 ft)",
+  "temperature_source": "flight-data sheet: 'Approx 90F', RH 'Low' (ERA5 for 35.790 N 115.254 W: 83 F at 15Z, 88 F at 16Z; liftoff 15:56:19.8 UTC)",
+  "wind_source": "flight-data sheet: 'Very low' (2 mph assumed); ERA5 2 mph"
+ },
+ "measured": {
+  "apogee_ft": 10328,
+  "data": "GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3993.5 m - 845.4 m = 3148.1 m; the page states 10,326 feet)",
+  "max_velocity_ft_s": 785,
+  "max_mach": 0.688,
+  "peak_mach_method": "GPS receiver's 'up' velocity component, 535 mph as stated on the GPS page (this flight's KML has a dropped fix in the boost, so it is not re-derived; the ARTS gives 511 mph, 750 ft/s at 6.2 s); Mach from 90 F at the pad and a 6.5 K/km lapse at 2,287 ft",
+  "max_velocity_ft_s_uncertainty": 30,
+  "apogee_note": "GPS apogee 593 m from the pad with 20 m/s horizontal there. The log dates the flight 12-Jul-07, the sheet 13 July 2007 with the liftoff time in UTC (08:56 PDT on the 13th): the sheet is followed",
+  "other_instruments_ft": {
+   "ARTS barometric": 9574,
+   "ARTS accelerometer (double integral)": 11002,
+   "MissileWorks RRC2 #1 (barometric)": 10172,
+   "MissileWorks RRC2 #2 (barometric)": 10404
+  },
+  "descent": {
+   "datum": "barometric",
+   "source": "Vern Knowles, flight-data sheet http://vernk.com/Documents/FlightData/Angelfire/LDRS26/Angelfire_FlightData_LDRS2007.pdf (ARTS recording altimeter, barometric altitude above the pad; text of pages 1 and 4 read in full); canopies: see `canopies[].source`",
+   "method": "NOT a descent.py extraction: no log is published as data. The numbers are the flyer's own, printed on his flight-data sheet from the ARTS recording altimeter (barometric altitude above the pad against time from ignition): each rate is the two-point slope between the two altitude/time points the sheet prints (`rate_points`), `window_ft` is the span between those two altitudes (above the pad; the landing level is not given), and the times are the sheet's event timeline",
+   "recovery_as_flown": "Dual deploy, anti-zipper airframe. At apogee the booster section separates from the rest (mid section, altimeter bay, forward section, nose) and the two halves fall tied by about 50 ft of 1 in tubular nylon with the 24 in drogue on it ('so that the two halves of Angelfire will separate by a large distance'); at the main's altitude the nose comes off (on a 4 ft strap) and the CERT-3 XL main opens on about 15 ft of tubular nylon. Everything stays tethered in one string: booster, drogue, body, main, nose. Deployment by two MissileWorks RRC2 altimeters (and the ARTS from 2007). This flight: 'Missile Works Mach delay set to 12 sec'; 'Main chute set to deploy at 1500 ft' (by the ARTS), 'Backup charge for main set at 1000 ft'; drogue charge at 24.6 s (9,423 ft by the ARTS, before its barometric apogee at 27.1 s); 'Main chute deployment looked clean and was quick to inflate'.",
+   "apogee_s": 27.1,
+   "landing_s": 190.0,
+   "descent_time_s": 162.9,
+   "descent_time_uncertainty_s": 3.0,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "SkyAngle CERT-3 XLarge (b2 Rocketry)",
+     "diameter_m": 2.083,
+     "cd": 2.59,
+     "cd_basis": "manufacturer",
+     "cd_note": "b2 Rocketry's SkyAngle chart (http://www.b2rocketry.com/parachut.htm, read 2026-12-10): CERT-3 XLarge: Cd* 2.59, load 32.6 / 45.2 / 70.6 lb for 17 / 20 / 25 ft/s at sea level, i.e. a drag area Cd S = 2 W / (rho v^2) = 8.83 m^2 at all three speeds. The flyer names the model only; `cd` is the chart's and `diameter_m` is the diameter of the circle whose area times that Cd gives the chart's drag area (82.0 in; not the canopy's nominal size), so the fixture's Cd x area is the maker's rated drag area. [the size is derived, not stated by the flyer]",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "http://vernk.com/ProjectAngelfire.htm ('SkyAngle 24\" drogue plus SkyAngle Cert-3 XL main parachute') and http://vernk.com/Construction/AngelfireRecoveryComponents.htm"
+    },
+    {
+     "role": "drogue",
+     "name": "SkyAngle 24 in drogue (b2 Rocketry Classic 24 / CERT-3 Drogue)",
+     "diameter_m": 0.548,
+     "cd": 1.16,
+     "cd_basis": "manufacturer",
+     "cd_note": "b2 Rocketry's SkyAngle chart (http://www.b2rocketry.com/parachut.htm, read 2026-12-10): Classic/Classic II 24 and CERT-3 Drogue (identical rows): Cd* 1.16, load 1.0 / 1.4 / 2.2 lb for 17 / 20 / 25 ft/s at sea level, i.e. a drag area Cd S = 2 W / (rho v^2) = 0.273 m^2 at all three speeds. The flyer names the model only; `cd` is the chart's and `diameter_m` is the diameter of the circle whose area times that Cd gives the chart's drag area (21.6 in; not the canopy's nominal size), so the fixture's Cd x area is the maker's rated drag area. [the size is derived, not stated by the flyer]",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "same pages: 'The drogue is a SkyAngle 24\" drogue parachute'"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 91.0,
+     "rate_uncertainty_ft_s": 1.8,
+     "window_ft": [
+      9047,
+      3135
+     ],
+     "rate_points": [
+      {
+       "alt_ft": 9047,
+       "t_s": 35
+      },
+      {
+       "alt_ft": 3135,
+       "t_s": 100
+      }
+     ],
+     "rate_basis": "two-point slope printed on the sheet"
+    },
+    "main": {
+     "rate_ft_s": 21.2,
+     "rate_uncertainty_ft_s": 0.5,
+     "window_ft": [
+      1353,
+      506
+     ],
+     "rate_points": [
+      {
+       "alt_ft": 1353,
+       "t_s": 125
+      },
+      {
+       "alt_ft": 506,
+       "t_s": 165
+      }
+     ],
+     "rate_basis": "two-point slope printed on the sheet",
+     "deploy_alt_logged_ft": 1605,
+     "deploy_alt_logged_uncertainty_ft": 140,
+     "deploy_alt_logged_basis": "logged event: ARTS 'Main chute ejection charge fires' at 118.0 s, 1,605 ft",
+     "deploy_alt_flown_ft": 1605,
+     "deploy_alt_design_ft": 1500
+    }
+   },
+   "notes": "Rate uncertainty: the larger of 2 % (barometer) and one second on the sheet's rounded times. Landing is the sheet's 'Body tube section touch down' (190.0 s; the altimeter rides in that section; the booster touched down at 187.8 s, 'all parts at rest' 190.7 s). Cross-check, not scored: the same extraction as descent.py on the flight's GPS track (KML, 5 Hz assumed) gives 95.5 ft/s under the drogue over 8,156-2,617 ft and 154.0 s of descent, but the track has dropped fixes (about 10 of 291 in the drogue window, many more under the main, where it reads 28.0 ft/s), so the ARTS is used. On this 90 F day a barometer's altitude differences are about 7 % smaller than the geometric ones [my estimate from the temperature], which the scorecard's barometric reading of the model accounts for."
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "confidence_reason": "GPS apogee, weight, site and weather on the flight's own data sheet. The weight (51.9 lb) equals the 51 lb 14 oz weighed for the same motor four weeks earlier, so it may be that figure carried over rather than a new weighing. The ARTS barometer reads 7.3 % below the GPS on this 90 F day (an ideal barometer: 7.5 % below), the RRC2 pair within 1.5 %. CG from RockSim; fin planform approximated; rail unrecorded.",
+ "mass_provenance": "launch_weight",
+ "split": "holdout",
+ "notes": "Launch weight: the flyer's flight-data sheet for this flight, 'LO weight: 51.9 lbs' (http://vernk.com/Documents/FlightData/Angelfire/LDRS26/Angelfire_FlightData_LDRS2007.pdf); the log book entry gives no weight. Motor: bundled catalogue data/motors/AeroTech/M1419W (.eng header: M1419W, 579 mm long, propellant 4.032 kg, total 6.916 kg = 15.25 lb), so the dry mass flown is 36.65 lb (project page: '33.5 lbs without motors'; the dry weight implied by this airframe's logged weights runs 32.0-33.2 lb in 2005, 32.8 and 36.0 lb in 2006, 36.6 lb in 2007 and 35.9 lb in 2008). Airframe from the flyer's own dimensioned CAD drawing (Air-X 'Black Rock' kit parts): 132.25 in overall ('11 feet 0.25 inches'; RockSim header 132.250 in, 5.150 in), G12 fibreglass tube 5.150 in OD, nose '5:1 Ogive' 25.750 in (filament-wound, a separate small tip piece whose radius is not given: blunt_radius 0), body 132.25 - 25.75 = 106.50 in in one diameter (the anti-zipper joints are flush). Three G10 fins 0.130 in thick, through the wall to the motor tube: root chord 27.876 in, tip chord 7.625 in, exposed span 6.125 in, leading edge swept 19.000 in over the span (72 deg); the trailing edge is not square to the body: the outer trailing corner is 1.251 in ahead of the root trailing edge and 0.625 in inboard of the tip (drawing points (x from the body, y from the fin datum): (0,-0.813) (5.5,0.438) (6.125,8.063) (0,27.063), area 105.95 in2). The fixture flies the trapezoid of the same root chord, tip chord, area and leading-edge angle: span 5.9687 in, sweep 18.5153 in. 'Bottom of fins' is 0.446 in ahead of the aft end of the body tube (te_to_base). Fin edges: '7.5 degree diamond airfoil on leading and trailing edges' = a bevel of 0.065/tan(7.5 deg) = 0.494 in normal to each edge, i.e. 1.609 in streamwise on the 72 deg leading edge and 0.506 in on the trailing edge; wedge_fraction = harmonic mean 0.7703 in / MAC 19.676 in = 0.03915 (the README's hexagonal convention). Rail guides: two Delrin buttons with a 0.125 in spacer, not dimensioned; rail_guide 0.65 in diameter x 0.63 in high is scaled from the 1:6 CAD sheet [INFERENCE, +-0.05 in]. CG: not measured; it is derived from the flyer's RockSim stability drawing (CG 88.445 in at 51.503 lb with the M1939W): dry CG 70.06 in for the catalogue M1939W at the base, then the logged launch weight with this flight's catalogue motor at the base (the harness inverts the same rule, so it flies the dry CG 70.06 in) [design value, not a balance test]. Rod: the flyer's RockSim 'launch guide length 96 in'; the rail actually used and its angle are not recorded. roughness_in 0 and nozzle_diameter_in 0 are placeholders (no RASAero II file exists). Apogee instruments: the two MissileWorks RRC2 deployment altimeters (barometric, beeped readings) read 10,172 and 10,404 ft (mean 10,288 ft); on the airframe's ten flights that also have a GPS apogee their mean is -0.4 to +6.0 % above the GPS (mean +4 %), where an ideal standard-atmosphere barometer on those 60-90 F days reads 2-8 % below it, so they are not scored as a barometer. Consistency check on the data alone (disclosed: a crude constant-CD, one-dimensional integration of the catalogue thrust curve on the logged mass, CD 0.4 and 0.7, not Bowshock and not compared with the apogee): across this airframe's flights the on-board accelerometer's peak acceleration is 0-25 % and the peak speed (ARTS accelerometer integral, GPS) 2-20 % below what the catalogue curve gives on the logged weight (this flight: ARTS 5.8 G and 750 ft/s, GPS 785 ft/s up, against 5.7-5.9 G and 801-855 ft/s). The ARTS speed is 4-7 % below the GPS speed on the five flights that have both. Either the motors delivered less than the certified curve, the weights are low, or both sensors read low in the boost; not resolved. Sheet: 'Looked to be a pretty good and mostly vertical boost'; peak acceleration 5.8 G at 2.4 s, acceleration zero at 6.2 s, burnout 7.0 s, drogue charge at 24.6 s (9,423 ft by the ARTS), barometric apogee detection 27.1 s, accelerometer 29.7 s (time to apogee not stored). 12 s Mach delay.",
+ "source": "Vern Knowles, 'Vern's Rocketry Web Site', http://vernk.com/ : project page http://vernk.com/ProjectAngelfire.htm (specifications, RockSim stability drawing) and its 8-sheet CAD drawing http://vernk.com/Documents/Angelfire/Angelfire_Design_RevA.pdf (29 Jan 2005; sheets 'Complete airframe', 'Booster section', 'Fin dimensions', 'Nosecone'); flight log book http://vernk.com/Documents/FlightLog/FlightLogDetails.htm; altimeter-data page http://vernk.com/AngelfireAltimeterData.htm and GPS page http://vernk.com/AngelfireTrajectories.htm with the per-flight sheets and KML files named in `notes`. Licence: none ('Vern Knowles (c) 2002-2007 All Rights Reserved'): facts only; no drawing, log, KML, photo or text is copied, the numbers are transcribed or re-derived. Weather cross-checks and the values marked as reanalysis: Open-Meteo archive API (ERA5, CC BY 4.0), https://archive-api.open-meteo.com/"
+}

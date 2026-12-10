@@ -1,0 +1,144 @@
+{
+ "id": "ncsu-tacholycos-2024-reflight",
+ "name": "NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 26.0,
+  "diameter": 6.17,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 77.94,
+   "fore_diameter": 6.17,
+   "aft_diameter": 6.17
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 8.0,
+  "span": 5.25,
+  "sweep": 7.5,
+  "tip_chord": 4.0,
+  "thickness": 0.125,
+  "section": "square",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.0
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 52.5,
+ "cg_in": 61.5,
+ "motor": {
+  "designation": "L1940",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 13,
+  "temperature_f": 84,
+  "rod_angle_deg": 5,
+  "rod_length_ft": 12,
+  "wind_mph": 7,
+  "altitude_source": "[INFERENCE] not in the report; 13 ft = the 4 m terrain elevation of the Open-Meteo archive grid point for Bayboro NC (35.17 N 76.83 W), a flat coastal-plain field",
+  "temperature_source": "FRR Addendum PDF p.6 Table 'Flight Summary Information': 84 F, 29.93 inHg, 34 % humidity, wind 7 mph (field record of the launch day)",
+  "wind_source": "FRR Addendum PDF p.6: 'Wind (mph) 7'",
+  "rod_angle_source": "[INFERENCE] 5 deg: the NASA requirement used in the team's simulations (FRR PDF p.94, 'a 12 ft. launch rail and a 5 deg rail cant'); the actual rail angle on 31 Mar is not stated",
+  "rod_length_source": "[INFERENCE] 12 ft: the competition rail the team simulates (FRR PDF p.94); the team added a rail extender to its 8 ft home rail on other flights, but the addendum does not say which rail was used on 31 Mar"
+ },
+ "measured": {
+  "apogee_ft": 3812,
+  "data": "barometric altimeter (Eggtimer Quasar, secondary altimeter; the primary RRC3 data were 'skewed' and the unit judged faulty)",
+  "time_to_apogee_s": null,
+  "apogee_note": "FRR Addendum PDF p.14: 'Eggtimer Quasar secondary altimeter ... recorded an apogee of 3812 ft.'; PDF p.16: homemade nose cone altimeter 3805 ft. The primary RRC3 trace is not usable (PDF p.14). No raw data published (only plots Fig 3.4-3.6); the report's table prints Measured Altitude 3812 ft",
+  "other_instruments_ft": {
+   "homemade nose-cone altimeter (barometric)": 3805
+  },
+  "descent": {
+   "datum": "barometric",
+   "source": "NC State FRR Addendum 2024 (https://ncsurocketry.org/wp-content/uploads/2026/03/hprc_frr_addendum_2024.pdf) PDF p.14-20: Eggtimer Quasar (secondary) and a homemade nose-cone altimeter profiles are figures only (Fig 3.4-3.6); the primary RRC3 was faulty. Values below are the addendum's own stated numbers",
+   "method": "no extraction: the report's statements are copied into the stated_* keys with their pages; descent.py was not run",
+   "recovery_as_flown": "15 in Fruity Chutes classic elliptical drogue at apogee ('Drogue separation occurred at apogee nominally'), main at 800 ft: the nose cone separates, its 48 in classic elliptical parachute pulls out the SAIL deployment bay, which pulls the 96 in Iris Ultra Compact main out of its bag; the payload (SAIL) was released from the bay at about 400 ft under its own 42 in parachute (addendum PDF p.17). As flown the rocket came down in three pieces: the nose cone with the deployment bay under the 48 in canopy (26.5 ft/s), the main/payload/AV bay and the drogue bay/fin can together under the 96 in main (10.6 ft/s), and the SAIL on its 42 in parachute (Table 3.1 and PDF p.17, 19-20). No failure: 'Overall, recovery was successful with no damage'. The primary RRC3 altimeter (also faulty on the first VDF attempt) did not record usable data; the AV bay landed in an irrigation ditch",
+   "descent_time_s": 73.5,
+   "descent_time_uncertainty_s": 1.0,
+   "unscored_time": "the time is the report's statement for the main/fin-can body (Eggtimer Quasar: 'a descent time of 73.5 seconds from apogee'), not an extraction from a log; the nose cone, a separate section under its own 48 in canopy, landed earlier (53.9 s from apogee per the nose-cone altimeter); the apogee and landing times themselves are not given",
+   "joints_tethered": false,
+   "stated_descent_time_s": 73.5,
+   "stated_nose_cone_descent_time_s": 53.9,
+   "stated_drogue_rate_ft_s": 110.73,
+   "stated_main_rate_ft_s": 10.6241,
+   "stated_nose_cone_rate_ft_s": 26.508,
+   "stated_sources": "addendum PDF p.14: Eggtimer Quasar 'recorded an apogee of 3812 ft., a descent time of 73.5 seconds from apogee, a drogue descent rate of 110.7300 ft. per second, and a main descent rate of 10.6241 ft. per second'; PDF p.16: homemade nose-cone altimeter 'apogee of 3805 ft, a descent time from apogee of 53.9 seconds, and a descent velocity of 26.508 ft. per second for the nose cone'; PDF p.20 Table 3.1 repeats the three rates with the landing masses (6.2359, 11.891, 11.963 lb). The windows or points the rates were taken between are not given",
+   "canopies": [
+    {
+     "role": "drogue",
+     "name": "Fruity Chutes Classic Elliptical 15 in",
+     "diameter_m": 0.381,
+     "cd": 1.5,
+     "cd_basis": "stated",
+     "cd_note": "FRR 2024 PDF p.87: 'This parachute has a drag coefficient of 1.5'",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "NC State FRR 2024 (https://ncsurocketry.org/wp-content/uploads/2024/03/north-carolina-state-university-2024-frr-report.pdf) PDF p.87"
+    },
+    {
+     "role": "main",
+     "name": "Fruity Chutes Iris Ultra Compact 96 in",
+     "diameter_m": 2.4384,
+     "cd": 2.09,
+     "cd_basis": "stated",
+     "cd_note": "FRR 2024 PDF p.87-88: 'drag coefficient of 2.09'",
+     "deploy_event": "altitude",
+     "deploy_alt_design_ft": 800,
+     "source": "NC State FRR 2024 PDF p.87-88; addendum PDF p.17 (main at 800 ft)"
+    }
+   ],
+   "other_canopies": [
+    {
+     "role": "nose_cone",
+     "name": "Fruity Chutes Classic Elliptical 48 in",
+     "diameter_m": 1.2192,
+     "cd": 1.44,
+     "cd_basis": "stated",
+     "cd_note": "FRR 2024 PDF p.88: 'drag coefficient of 1.44'; carries the nose cone and the payload deployment bay (it pulls out the main)",
+     "deploy_event": "altitude",
+     "deploy_alt_design_ft": 800,
+     "source": "FRR 2024 PDF p.88"
+    },
+    {
+     "role": "payload",
+     "name": "LOC Precision 42 in (SAIL)",
+     "diameter_m": 1.0668,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "no Cd printed",
+     "deploy_event": "released at about 400 ft",
+     "source": "addendum PDF p.10, 17"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "unscored": "no log as data: the report prints a drogue rate (110.73 ft/s) but not the altitude/time points or window it was taken over"
+    },
+    "main": {
+     "unscored": "no log as data: the report prints a main rate (10.6241 ft/s) but not the points; the nose cone and payload deployment bay are separate sections under their own canopies, so the main carries the main bay, AV bay and fin can only",
+     "deploy_alt_design_ft": 800,
+     "deploy_alt_flown_ft": 800
+    }
+   },
+   "notes": "The altitude/time series exist only as plots (Eggtimer Quasar, Fig 3.4-3.5 PDF p.15-16; nose cone Fig 3.6 PDF p.16). The primary RRC3 trace was unusable. The first VDF attempt's RRC3 trace (24 Feb 2024) read 4,204 ft and is not used. No predicted descent rate is recorded here."
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "low",
+ "confidence_reason": "Launch weight and apogee are strong (field-measured 52.5 lb; two barometers 0.2 % apart; weather recorded). Low because the loaded CG is NOT stated for this flight (61.5 in is an inference with about +/-1.5 in, flagged), the as-built fin planform is only shown as photographs (design values used) and the nose length of the as-built aluminium-tipped cone is ambiguous by about 1 in; rail angle and length are simulation assumptions.",
+ "mass_provenance": "launch_weight",
+ "mass_quote": "FRR Addendum PDF p.6 (Flight Summary Information): 'Field-Measured LV Weight (lb) 52.5'; PDF p.13: 'The as-measured weight of the launch vehicle, 52.5 pounds, was used to run apogee prediction simulations on the launch field.'",
+ "notes": "SOURCE FLIGHT: the 31 Mar 2024 flight 'served as both the Vehicle Demonstration Re-flight and the Payload Demonstration Flight' (Addendum PDF p.6). No air brakes ('Airbrakes N/A'). Ballast 4.55 lb; payload weight 7.5 lb (SAIL on a 42 in parachute, rotor blades removed); two additional homemade data-only altimeters had been added since the FRR (Addendum Table 1.2). Wind 7 mph, 84 F, 29.93 inHg. The primary RRC3 'did not function properly' on this flight and on the first VDF attempt (24 Feb 2024, which is therefore not written: its 4,204 ft reading was from the same RRC3 and its launch weight is only the FRR as-built table, not a field weighing). MASS: field-measured 52.5 lb. [INFERENCE] it includes the motor: the as-built weight table of the FRR (PDF p.33, Table 3.3, 3.2.10) includes a 'Loaded Motor 8.78 lb' in its 51.61 lb total, the addendum's updated as-built total is 50.68 lb (Table 1.3, PDF p.8; with the same loaded motor), and the team's launch-field RocketPy run on 52.5 lb gives 3,952 ft, whereas a dry 52.5 lb would put the pad weight above 61 lb. Motor: catalogue data/motors/AeroTech/L1940X.toml (common_name L1940, 4329.2 Ns, 2.23 s, total 3.8555 kg = 8.50 lb, RMS-75/3840): 52.5 > 8.5 lb; dry about 44.0 lb. The team's own predicted apogees: 3,950 ft (table) / 3,952.45 ft (RocketPy, with the drag curve scaled by 0.85 after the first VDF) against 3,812 ft measured. GEOMETRY (FRR 2024, PDF p.15-30 and CDR 2024): maximum diameter 6.17 in (6 in 'ogive 4:1' fibreglass nose + G12 tubes). As-built effective lengths (FRR 1.2.1, PDF p.11): nose cone 27.06 in (incl. the 3.06 in shoulder), main/payload bay 38.94, AV bay 2.0 (switchband on a 12.5 in coupler), drogue bay/fin can 37.0; total as-built 107.43 in 'with swept fins contributing roughly 2.5 in'. [INFERENCE] Exterior nose = 24.0 in cone + 'about 2 in' aluminium tip (FRR 3.2.2, PDF p.18) = 26.0 in (the 3.06 in shoulder is inside the main tube): then 26.0 + 38.94 + 2.0 + 37.0 = 103.94 in airframe, and the fin tip trailing edge 3.5 in behind the airframe end gives 107.44 = the stated 107.43 in total length, exactly. The design drawing (Fig 3.1) is 24.0 + 39.0 + 2.0 + 37.0 = 102 + 3.43 fin overhang = 105.43 in. Nose shape: '6 in. diameter 4:1 tangent o-give' (FRR 3.2.2, PDF p.18-19 and the tangent-ogive statement on PDF p.34). FINS: four 0.125 in G10 fins, leading edge beveled (FRR 3.2.7, PDF p.30): root chord 8, tip chord 4, span 5.25, leading-edge sweep 7.5 in (CDR 2024 3.4: 'an 8 in. root chord, a 4 in. tip chord, a span of 5.25 inches and a swept length ... of 7.5 in', and FRR Table 3.8 (PDF p.99) 'Fin Span 5.25, Root 8, Tip 4, Lf 7.60': 7.60 mid-chord length confirms sweep 7.5). The as-built fins are shown only as photographs of a tape measure (FRR Figs 3.27-3.30) described as mirroring the design; [INFERENCE] design values used. The fin root trailing edge is at the end of the 37 in fin-can tube and the 3.5 in overhang is the tip's trailing edge (te_to_base 0; the tip chord's trailing edge extends beyond the airframe end). Section 'square': only the leading edge is beveled (value not stated), a bevel is not modelled. Removable fin system (RFS) inside the can carries the ballast. Rail buttons: two 1515 Delrin buttons on the fin can and the AV bay switchband (FRR PDF p.15): dimensions not given, rail_guide null. CG [INFERENCE]: no loaded CG in inches is printed for this flight; the field-measured stability margin is 2.69 cal (6.17 in = 16.6 in); CP is 77.9 in (CDR 2024 Table 3.9 OpenRocket) to 78.62 in (FRR Table 3.8 Barrowman): CG = CP - 2.69 x 6.17 = 61.3 to 62.0 in, 61.5 taken (the CDR's design CG was 60.8-61.2 in, the FRR says the CG moved aft 'due to the payload requiring more volume'). The effect of +/-1.5 in of CG on apogee is small, it is flagged because the stability margin and fin loading depend on it. METRIC CROSS-CHECK: 107.43 in = 2.729 m; 6.17 in = 156.7 mm; 52.5 lb = 23.81 kg; CG 61.5 in = 1.562 m; 3812 ft = 1162 m; 84 F = 28.9 C; 7 mph = 3.1 m/s. Checks done: nose 26.0 + body 77.94 = 103.94 in airframe; root chord 8 < 37 in fin can; CG within airframe; launch weight 52.5 lb > motor 8.5 lb.",
+ "split": "holdout",
+ "source": "North Carolina State University High-Powered Rocketry Club, 'Tacho Lycos' 2024 NASA Student Launch Flight Readiness Review Addendum (1 Apr 2024), https://ncsurocketry.org/wp-content/uploads/2026/03/hprc_frr_addendum_2024.pdf, PDF pages 6-9 (flight summary, as-built weight table), 12-16 (predicted altitude, flight results, altimeters); FRR report https://ncsurocketry.org/wp-content/uploads/2024/03/north-carolina-state-university-2024-frr-report.pdf PDF pages 11 (as-built dimensions and mass), 15-30 (drawing, nose, fins), 33 (as-built weight table), 94-99 (simulation set-up, stability); CDR https://ncsurocketry.org/wp-content/uploads/2024/01/north-carolina-state-university-2024-cdr-report.pdf (fin dimensions, CG/CP table). Licence: none stated on the reports or the site: facts only, nothing copied."
+}
