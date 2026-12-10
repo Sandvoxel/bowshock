@@ -3,7 +3,7 @@ use super::FinCalc;
 use crate::vehicle::FinCrossSection;
 use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
 use bowshock_reference::fin_wave::{
-    biconvex_slope_integral, exact_wedge_wave_drag, round_nosed_slope_integral, transonic_ramp, transonic_wave_drag_coefficient,
+    biconvex_slope_integral, exact_wedge_wave_drag, round_nosed_slope_integral, swept_wave_fraction, transonic_ramp, wave_drag_coefficient,
 };
 use std::f64::consts::PI;
 /// Roll angle (rad) of the crossflow Bowshock assumes: the lateral wind lies along +Y, the angle
@@ -68,7 +68,9 @@ impl FinCalc {
     ///   airfoil sections;
     /// * wave drag on the planform area (`bowshock_reference::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
     ///   `0.92 - t/c`) to the plateau at Mach 1.05 instead of switching on at Mach 1 (NACA TN 3501 and the Arcas fin increment: the measured rise), both Mach numbers divided by the cosine
-    ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed). The plateau of the wedge sections (double wedge, hexagonal, and the wedge leading edge of `LeWedge`)
+    ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed). **Above Mach 1.3 a swept fin with an unswept trailing edge carries only a fraction of the plateau until its leading edge is well
+    ///   ahead of the Mach cone** (`bowshock_reference::fin_wave::swept_wave_fraction`: `1 - exp(-(x / 0.95)^1.5)`, `x = sqrt(M^2 - 1) / tan(sweep)`; two thirds at the sonic leading edge; fitted to NACA
+    ///   Report 1238, registry `love-naca-rep1238-triangular-wings`), in place of the ramp from Mach 1.6. The plateau of the wedge sections (double wedge, hexagonal, and the wedge leading edge of `LeWedge`)
     ///   is `tau (Cp_leading + |Cp_trailing|)` with the pressure of the exact oblique shock on the leading wedge and the Prandtl-Meyer expansion on the trailing one
     ///   ([`FinCalc::wedge_wave`], NACA Rep. 1135), which is Ackeret's `S tau^2 / beta` for the thin wedges of a wind-tunnel fin and bounded for the steep bevels of a hobby fin (a
     ///   1/4 in fin with 1/8 in wedges has 45 degrees, where the linear theory charges `2/f` times `tau^2 / beta`, 2-4 times the stagnation pressure of the edge); biconvex sections take Ackeret's
@@ -103,15 +105,17 @@ impl FinCalc {
         // Hoerner's C_fB: the section's friction drag on the chord over the trailing-edge height h = t
         let c_fb = 2.0 * cf * (1.0 + 2.0 * tau) * chord / self.thickness.max(1e-12);
         let te_cd = te_share * blunt_trailing_edge_drag(mach, c_fb);
+        // the fraction of the two-dimensional wave drag: the transonic ramp of the mid-chord sweep up to Mach 1.3, the sweep relief from Mach 1.6
+        let fraction = swept_wave_fraction(transonic_ramp(tau, mach, self.cos_mid), mach, self.cos_lead, self.cos_mid);
         let wave_cd = match self.wedge_half_angles(tau) {
-            Some((leading, trailing)) => transonic_ramp(tau, mach, self.cos_mid) * self.wedge_wave(leading, trailing, tau, mach),
+            Some((leading, trailing)) => fraction * self.wedge_wave(leading, trailing, tau, mach),
             None => {
                 let shape_factor = match self.cross {
                     FinCrossSection::Biconvex => biconvex_slope_integral(),
                     FinCrossSection::Airfoil => round_nosed_slope_integral(),
                     _ => 0.0,
                 };
-                transonic_wave_drag_coefficient(shape_factor, tau, mach, self.cos_mid)
+                fraction * wave_drag_coefficient(shape_factor, tau, mach.max(1.0))
             }
         };
         let wave = wave_cd * self.n * self.area / a_ref;

@@ -1,0 +1,217 @@
+# NACA Report 1238 (Love 1955): 22 triangular wings of 8 % thickness (wedge and elliptical leading edge, apex half-angle 10 to 45 degrees) on a sting, Langley 9-inch supersonic
+# tunnel, Mach 1.62, 1.92 and 2.40. Inches. Wing dimensions are Table I(a); the vehicle, the section and the thickness mapping are the registry's own (source.md).
+# Vehicle: the wing alone. The sting (very slender, tapered, diameter not printed) is a body of 0.05 in diameter, a 0.25 in tangent ogive and a tube behind it, and the reference
+#   diameter is 1.128 in (an area of 1 in^2) so that a coefficient on the body area is the drag in square inches over 1 in^2, i.e. CD(wing area) x wing area in in^2.
+# Wings (two panels, `angles_deg = [90, 270]`): the exposed wing is the part outboard of the 0.025 in body radius, a triangle with its apex at the report's apex (tip chord 0, trailing edge
+#   straight across). Exposed root chord = c_r - r/tan(eps), exposed span = b/2 - r, tip leading-edge offset = the root chord (computed). The area lost to the body is 0.4 to 2 % of the wing.
+# Sections: `w01`..`w11` the wedge-leading-edge series. The section is a wedge from the leading edge to the ridge line at 18 % chord and a second wedge from there to a sharp trailing edge (a
+#   two-slope double wedge, a 12.5 degree leading wedge and a 2.8 degree trailing one). Bowshock has only the symmetric `double_wedge` (ridge at 50 %). The model section is the double wedge
+#   whose exact two-dimensional wave drag (oblique shock on the leading wedge, Prandtl-Meyer expansion on the trailing one: `bowshock_reference::fin_wave`) equals the real section's:
+#   thickness ratio 1.46 tau (0.1168 for the 8 % wings; 1.474, 1.444 and 1.461 tau at Mach 1.62, 1.92 and 2.40, so the one value is good to 1.5 %). The friction (1 + 2 tau) factor is
+#   6 % larger than the real wing's (own judgement; the volume is not used).
+# `e01`..`e11` the elliptical-leading-edge series (reference only): `airfoil` at the real 8 % thickness, a round-nosed section whose nose and slopes are not the report's (an ellipse to the ridge
+#   line, then straight).
+name = "love-naca-rep1238-triangular-wings"
+split = "training"
+units = "in"
+reference_diameter = 1.12838
+description = "NACA Report 1238 (Love): 8 % thick triangular wings, wedge and elliptical leading edges, apex half-angle 10-45 deg, Mach 1.62, 1.92, 2.40, subsonic and supersonic leading edges"
+
+[variant.w01]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.388, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.8452, tip_chord = 0.0, span = 1.0250, sweep = 5.8452, thickness = 0.4551, section = "double_wedge", station = 0.4928, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.388, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.9106, tip_chord = 0.0, span = 1.9130, sweep = 5.9106, thickness = 0.4602, section = "double_wedge", station = 0.4274, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w03]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.316, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.8540, tip_chord = 0.0, span = 2.3630, sweep = 5.8540, thickness = 0.4558, section = "double_wedge", station = 0.4120, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 5.572, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.1184, tip_chord = 0.0, span = 2.3870, sweep = 5.1184, thickness = 0.3986, section = "double_wedge", station = 0.4036, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w05]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 5.032, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 4.5848, tip_chord = 0.0, span = 2.4290, sweep = 4.5848, thickness = 0.3570, section = "double_wedge", station = 0.3972, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.720, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 4.2764, tip_chord = 0.0, span = 2.4530, sweep = 4.2764, thickness = 0.3330, section = "double_wedge", station = 0.3936, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w07]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.432, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.9922, tip_chord = 0.0, span = 2.5130, sweep = 3.9922, thickness = 0.3031, section = "double_wedge", station = 0.3898, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w08]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.084, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.6486, tip_chord = 0.0, span = 2.5730, sweep = 3.6486, thickness = 0.2841, section = "double_wedge", station = 0.3854, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w09]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.748, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.3160, tip_chord = 0.0, span = 2.5910, sweep = 3.3160, thickness = 0.2582, section = "double_wedge", station = 0.3820, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w10]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.580, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.1501, tip_chord = 0.0, span = 2.6390, sweep = 3.1501, thickness = 0.2453, section = "double_wedge", station = 0.3799, angles_deg = [90.0, 270.0] },
+]
+
+[variant.w11]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.160, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 2.7351, tip_chord = 0.0, span = 2.7530, sweep = 2.7351, thickness = 0.2130, section = "double_wedge", station = 0.3749, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e01]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.388, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.8452, tip_chord = 0.0, span = 1.0250, sweep = 5.8452, thickness = 0.3117, section = "airfoil", station = 0.4928, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.388, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.9106, tip_chord = 0.0, span = 1.9130, sweep = 5.9106, thickness = 0.3152, section = "airfoil", station = 0.4274, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e03]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 6.316, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.8540, tip_chord = 0.0, span = 2.3630, sweep = 5.8540, thickness = 0.3122, section = "airfoil", station = 0.4120, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 5.572, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 5.1184, tip_chord = 0.0, span = 2.3870, sweep = 5.1184, thickness = 0.2730, section = "airfoil", station = 0.4036, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e05]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 5.032, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 4.5848, tip_chord = 0.0, span = 2.4290, sweep = 4.5848, thickness = 0.2445, section = "airfoil", station = 0.3972, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.720, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 4.2764, tip_chord = 0.0, span = 2.4530, sweep = 4.2764, thickness = 0.2281, section = "airfoil", station = 0.3936, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e07]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.432, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.9922, tip_chord = 0.0, span = 2.5130, sweep = 3.9922, thickness = 0.2076, section = "airfoil", station = 0.3898, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e08]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 4.084, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.6486, tip_chord = 0.0, span = 2.5730, sweep = 3.6486, thickness = 0.1946, section = "airfoil", station = 0.3854, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e09]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.748, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.3160, tip_chord = 0.0, span = 2.5910, sweep = 3.3160, thickness = 0.1769, section = "airfoil", station = 0.3820, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e10]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.580, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 3.1501, tip_chord = 0.0, span = 2.6390, sweep = 3.1501, thickness = 0.1680, section = "airfoil", station = 0.3799, angles_deg = [90.0, 270.0] },
+]
+
+[variant.e11]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.25, diameter = 0.05 },
+  { kind = "tube", length = 3.160, diameter = 0.05 },
+]
+fins = [
+  { count = 2, root_chord = 2.7351, tip_chord = 0.0, span = 2.7530, sweep = 2.7351, thickness = 0.1459, section = "airfoil", station = 0.3749, angles_deg = [90.0, 270.0] },
+]
+

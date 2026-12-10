@@ -615,6 +615,36 @@ fn blunt_trailing_edges_carry_hoerners_subsonic_and_loves_supersonic_base_drag()
     }
 }
 
+/// NACA Report 1238 (Love 1955; registry `love-naca-rep1238-triangular-wings`): a triangular wing with its leading edge behind the Mach cone carries a smooth fraction of the exact
+/// wedge wave drag of its section, two thirds at the sonic leading edge (60 degrees of sweep at Mach 2), not the whole of it from the mid-chord sonic Mach number. A fin whose trailing edge is
+/// swept as far as its leading edge (a parallelogram) keeps the transonic ramp, and an unswept one all of it.
+#[test]
+fn a_swept_fin_behind_the_mach_cone_carries_a_fraction_of_the_wedge_plateau() {
+    use bowshock_reference::fin_wave::{exact_wedge_wave_drag, transonic_ramp};
+    let m = 2.0;
+    let fraction = |root: f64, tip: f64, span: f64, sweep: f64| {
+        let mut v = typical();
+        let mac = 2.0 / 3.0 * (root + tip - root * tip / (root + tip));
+        let f = &mut v.fin_sets[0];
+        (f.cross_section, f.root_chord, f.tip_chord, f.span, f.sweep, f.thickness) = (FinCrossSection::DoubleWedge, root, tip, span, sweep, 0.04 * mac);
+        let calc = super::drag::fin_calc(&v.fin_sets[0], String::new());
+        let tau: f64 = 0.04;
+        let plateau = exact_wedge_wave_drag(tau.atan(), tau.atan(), tau, m) * calc.n * calc.area / v.reference_area();
+        let got = calc.drag_parts(m, 0.0, v.reference_area())[3] / plateau;
+        (got, transonic_ramp(tau, m, calc.cos_mid))
+    };
+    let tan60 = 3f64.sqrt();
+    // a triangle swept 60 degrees: x = beta / tan(60) = 1 at Mach 2
+    let (got, _) = fraction(0.2, 0.0, 0.2 / tan60, 0.2);
+    assert!((got - 0.66).abs() < 0.02, "{got}");
+    // a parallelogram of the same leading edge: the ramp (the Mach number normal to the mid-chord line is 1.0 here)
+    let (got, ramp) = fraction(0.1, 0.1, 0.1, 0.1 * tan60);
+    assert!((got - ramp).abs() < 1e-9, "{got} vs {ramp}");
+    // a rectangle
+    let (got, _) = fraction(0.1, 0.1, 0.1, 0.0);
+    assert!((got - 1.0).abs() < 1e-9, "{got}");
+}
+
 #[test]
 fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
     use bowshock_reference::blunt_trailing_edge::supersonic_base_drag;
@@ -626,7 +656,10 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
     // airfoil = friction + the leading edge of its nose circle + wave; rounded = friction + a leading edge as thick as the fin + half the base drag
     let edge = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * a_edge;
     let wave = air - ro + 0.5 * supersonic_base_drag(m) * a_edge + (1.0 - 2.0 * NACA_NOSE_RADIUS * tau) * edge;
-    let expected = 6.0 * tau * tau / (m * m - 1.0f64).sqrt() * calc.n * calc.area / a_ref;
+    // Hoerner's two-dimensional value times the fraction a swept fin carries (the ramp is one at Mach 2: `fin_wave::swept_wave_fraction`)
+    let fraction = bowshock_reference::fin_wave::swept_wave_fraction(1.0, m, calc.cos_lead, calc.cos_mid);
+    assert!(fraction < 1.0, "the typical fin is swept");
+    let expected = fraction * 6.0 * tau * tau / (m * m - 1.0f64).sqrt() * calc.n * calc.area / a_ref;
     assert!((wave - expected).abs() <= 1e-12 * expected, "{wave} vs {expected}");
     // square and rounded: the pressure drag is linear in the thickness (edges only), no thickness-squared wave term
     let thin = |cross| {
