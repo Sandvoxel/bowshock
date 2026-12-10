@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6aec039f.js";
+            window.path_to_searchindex_js = "searchindex-57c87b5b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -195,6 +195,7 @@ share one crosshair.</p>
 <tr><td><strong>Aerodynamics</strong></td><td>static margin, CP and CG, drag against Mach</td><td>the margin uses the liftoff CG, or the burnout CG with the <em>burnout</em> option</td></tr>
 <tr><td><strong>Stability</strong></td><td>static margin, CP and CG, normal force against angle of attack</td><td>at one fixed Mach; the largest angle is a condition</td></tr>
 <tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, stacked by source: skin friction, pressure, base, fins (and the rest)</td><td></td></tr>
+<tr><td><strong>Altitude</strong></td><td>Cd power-off and power-on, normal force slope CNα and the CP against Mach, one curve per altitude</td><td>the Reynolds number changes between the curves; see below</td></tr>
 <tr><td><strong>Fin flutter</strong></td><td>the flutter margin along the flight</td><td>Martin (NACA TN 4197) in the form of Bennett (2023), for each fin set’s own stock; the lowest ratio decides. The inspector’s flutter chip uses the same numbers</td></tr>
 <tr><td><strong>Dispersion</strong></td><td>landing scatter and apogee spread of a Monte Carlo of flights</td><td>see below</td></tr>
 </tbody>
@@ -217,6 +218,29 @@ share one crosshair.</p>
 <p>The Mach range of the sweeps, the angle of attack, the altitude (it sets the Reynolds number), the fixed Mach and largest angle of
 the angle sweep, the burnout-CG option, and a <strong>finish</strong> that overrides every part’s surface finish (As built, Rough, Unfinished,
 Regular paint, Smooth paint, Polished, each with its roughness in micrometres).</p>
+<h2 id="altitude"><a class="header" href="#altitude">Altitude</a></h2>
+<p>The Reynolds number of the flow over the rocket falls as it climbs, and the aerodynamic coefficients move with it. <strong>Altitude</strong>
+draws the same Mach sweep at 0, 3, 6, 9 and 12 km above sea level in the standard atmosphere, and at the launch site of the selected
+flight (dashed) when its air differs from the standard day, so you can see what altitude does to each quantity without flying.
+Each plot is a family of curves, one per altitude, coloured from cyan at the ground to magenta at 12 km; the <em>At cursor</em> panel lists
+every altitude’s value at the crosshair, with the same colours, and the <code>i</code> beside <em>what changes with altitude</em> says what moves.
+The panels are:</p>
+<ul>
+<li><strong>Drag coefficient Cd</strong>, power-off: the whole base is open to the wake.</li>
+<li><strong>Cd with the motor burning</strong>, power-on, at the first stage’s average thrust (impulse over burn time) into the static pressure at that
+altitude, with the jet’s base drag from Moore and Hymer’s correlation (NSWCDD/TR-00/67, 2001; used from Mach 1.2, half the power-off base drag below Mach 0.9). It appears when the
+first stage has a motor in the active configuration.</li>
+<li><strong>Normal force slope CNα</strong> and the <strong>centre of pressure</strong>, measured from the nose tip.</li>
+</ul>
+<p>Only the Reynolds number differs between the curves, so only what depends on it moves. On a smooth finish the skin friction
+coefficient rises as the Reynolds number falls (roughly as Re^-0.17 over these Reynolds numbers, between the turbulent power law’s
+-0.2 and the flatter log laws), so Cd is higher aloft. A rough or painted finish is limited by its roughness, not by the Reynolds
+number: its friction stays put and Cd is nearly flat, so set the <strong>finish</strong> to <em>Polished</em> to see the effect at its largest. The wave
+drag, CNα and CP are Mach effects, and below Mach 1 their curves sit on top of one another. The Method is Extended’s (Barrowman has
+no Reynolds number, and a CFD table is solved at one altitude), and the Mach range, angle of attack and finish are the conditions.</p>
+<p><em>Export &gt; CSV</em> (or <em>Table</em>) writes the Mach × altitude table: one row per Mach number and configuration, and a column per altitude
+for each of <strong>Cd power-off</strong>, <strong>Cd power-on</strong> (when the motor is known), <strong>CNa</strong> and <strong>Xcp</strong>, headed like <code>Cd power-off @ 3000 m</code>
+(the launch site as <code>site 120 m</code>). The altitude in the headings follows the unit chosen for altitudes in Preferences.</p>
 <h2 id="comparing"><a class="header" href="#comparing">Comparing</a></h2>
 <p><em>Compare</em> overlays another method, or a CSV exported from another tool: OpenRocket (its simulation export, or its drag and
 stability lookup tables) and RASAero II (its Aero Plots CSV export). Columns are found by header name and unit suffixes are
