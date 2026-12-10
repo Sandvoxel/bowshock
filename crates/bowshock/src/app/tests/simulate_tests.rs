@@ -228,6 +228,21 @@ fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
     assert!(named(&state, "Bigger motor").error.is_some() && !named(&state, "Bigger motor").running);
 }
 
+/// A study or result started before a document was reloaded (flights rebuilt, same flight ids) never matches a run of the new one.
+#[test]
+fn launch_tickets_stay_unique_across_a_reload() {
+    let app = App::with_example();
+    let mut before = state_for(&app);
+    let id = before.primary();
+    let _ = before.launch(id, app.ctx());
+    let old = before.flight(id).unwrap().ticket;
+    let mut after = state_for(&app);
+    assert_eq!(after.primary(), id);
+    let _ = after.launch(id, app.ctx());
+    let new = after.flight(id).unwrap().ticket;
+    assert!(old > 0 && new > 0 && old != new, "{old} {new}");
+}
+
 #[test]
 fn adding_and_removing_flights() {
     let mut app = App::with_example();
@@ -781,6 +796,22 @@ fn editing_with_several_selected_sets_the_field_on_each_in_one_undo_step() {
     click_flight(&mut state, &mut app, bigger, keyboard::Modifiers::empty());
     state.update(Message::Edit(Edit::Wind(1.0)), app.ctx_mut());
     assert_eq!(app.ctx().doc.undo_label(), Some("Edit flight"));
+}
+
+/// Picking a site that rewrites a default temperature leaves no Typed or Imported source behind on it.
+#[test]
+fn a_site_that_rewrites_the_temperature_clears_its_source() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let id = state.primary();
+    let spec = |state: &State| state.flight(id).unwrap().spec.clone();
+    state.update(Message::Edit(Edit::Temperature(288.15)), app.ctx_mut());
+    state.flights.iter_mut().find(|f| f.id == id).unwrap().spec.provenance.0.temperature = Some(bowshock_model::ValueSource::typed());
+    let far = sites::sites().iter().find(|s| s.name == "FAR (Mojave, CA)").unwrap();
+    state.update(Message::Edit(Edit::Site(far.copy())), app.ctx_mut());
+    let s = spec(&state);
+    assert!((s.temperature - sites::isa_temperature(far.altitude)).abs() < 1e-9);
+    assert!(s.provenance.0.temperature.is_none(), "{:?}", s.provenance.0.temperature);
 }
 
 #[test]

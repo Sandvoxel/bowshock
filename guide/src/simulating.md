@@ -70,8 +70,9 @@ Under each headline number (apogee, maximum velocity, maximum Mach, and where it
 shows `computing…` for a moment and never delays the result or blocks editing. Hover the line for what it varies: motor thrust (3 %),
 dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach, `docs/aero-calibration.md`), the
 ground wind (1 m/s and 10° around the flight's own, so even a calm flight varies a little), rail tilt, each parachute's drag area and
-the altitude of an altitude deployment. It does not vary the mass the rocket really flew at (a design file's mass is often low) or
-anything the model has no data for.
+the altitude of an altitude deployment. The dispersed runs are centred on a motor that delivers 2.7 % less impulse than certified (what
+measured flights show on average), so the band sits a little below the headline flight. It does not vary the mass the rocket really flew
+at (a design file's mass is often low) or anything the model has no data for.
 
 How far to trust the band: against the measured flights of the validation registry the same draw held 94 % of apogees inside its 90 %
 range and 81 % inside its 68 % range (`docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing

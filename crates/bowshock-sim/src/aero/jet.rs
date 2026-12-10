@@ -9,7 +9,7 @@
 //!   the thrust-coefficient dependent coefficients `C1(C_T, M)`, `C2(C_T, M)` that extend Brazzel's correlation to the high thrust levels
 //!   (`C_T` up to 70) of boosters, and the force `C_AB = -Cp_B [(d_B/d_r)^2 - (d_j/d_r)^2]` on the base annulus.
 //! * Check against measurement: NASA TP-2005 (Covell 1982) Table II (`bowshock_reference::tp2005`): eleven strut-mounted cold-jet base pressures at Mach 1.65 to 2.5,
-//!   `C_T` 5 to 34, reproduced to -8..+18 % in `p_b/p_inf` (the unit test below); the area-removal rule it replaces is 41-60 % low there.
+//!   `C_T` 5.5 to 34 (the smallest row computes to 5.48), reproduced to -8..+18 % in `p_b/p_inf` (the unit test below); the area-removal rule it replaces is 41-60 % low there.
 //!
 //! The correlations are for a supersonic exit flow and free-stream Mach 0.9 and above, and the data they rest on are cold-air jets of nozzle-to-base diameter ratio 0.8-0.93
 //! (Henderson 1982, Craft & Brazzel 1970, TP-2005); the reprint itself warns of "increasingly erroneous results" at transonic Mach numbers. So the model is used from Mach 1.2

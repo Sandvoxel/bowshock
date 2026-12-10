@@ -160,8 +160,8 @@ pub struct Summary {
     /// Maximum Mach number before apogee.
     pub max_mach: f64,
     /// Largest angle between the rocket's axis and the air velocity (rad) between rail exit and apogee while the air speed is at
-    /// least 30 m/s: tens of degrees mean it turned over under power or coast (lost stability), a few degrees a wind or a gust. Zero
-    /// in the point-mass model, which weathercocks perfectly.
+    /// least 30 m/s: tens of degrees mean it turned over under power or coast (lost stability), a few degrees a wind or a gust. In
+    /// the point-mass model the axis follows the ground velocity, so only wind and gusts open an angle there (a few degrees at most).
     pub peak_angle_of_attack: f64,
     /// Maximum kinematic acceleration before apogee (in g).
     pub max_acceleration_g: f64,

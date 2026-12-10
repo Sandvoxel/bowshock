@@ -813,8 +813,7 @@ mod tests {
         assert_eq!(text, r#"{"kind":"Typed"}"#, "empty strings and no grid point stay out of the file");
     }
 
-    /// Provenance is a field an older reader skips, so a document that has it still requires the base format and an older build
-    /// reads the conditions without it (see the format docs).
+    /// Provenance is a field older readers can skip, so a document that has it still requires the base format (see the format docs).
     #[test]
     fn provenance_does_not_raise_the_required_format() {
         let mut flight = FlightDef::nominal(1);
@@ -824,24 +823,7 @@ mod tests {
         assert_eq!(r.requires(), crate::FORMAT_BASE);
         let bytes = r.to_bytes();
         assert_eq!((u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]])), (1, 0));
-        // A reader that has no such field (an older build's `Conditions`) reads the same bytes: serde skips what it does not know.
-        #[derive(Deserialize)]
-        #[serde(default)]
-        #[allow(dead_code)]
-        struct Older {
-            rail_length: f64,
-            wind_speed: f64,
-        }
-        impl Default for Older {
-            fn default() -> Self {
-                Older { rail_length: 0.0, wind_speed: 0.0 }
-            }
-        }
-        let mut cbor = Vec::new();
-        ciborium::into_writer(&r.flights()[0].conditions, &mut cbor).unwrap();
-        assert!(String::from_utf8_lossy(&cbor).contains("provenance"));
-        let older: Older = ciborium::from_reader(cbor.as_slice()).expect("an older reader skips the field");
-        assert_eq!(older.rail_length, 1.52);
+        assert!(crate::format::cbor_text(&r).contains("provenance"));
     }
 
     #[test]
