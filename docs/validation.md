@@ -27,9 +27,9 @@ number on the configurations the model was developed against, for comparison; th
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.628 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.5 %, bias +10.0 %; training 21 flights, mean |e| 6.5 %, bias +4.1 %.
-Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 27 flights, mean |e| 10.8 %, bias +8.8 %; training 7 flights, mean |e| 6.2 %, bias -0.9 %.
-Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.8 %, bias +13.6 %; training 21 flights, mean |e| 14.3 %, bias +12.8 %.
+Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.5 %, bias +10.0 %; training 21 flights, mean |e| 6.2 %, bias +3.9 %.
+Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 27 flights, mean |e| 10.8 %, bias +8.8 %; training 7 flights, mean |e| 5.3 %, bias -1.7 %.
+Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.8 %, bias +13.6 %; training 21 flights, mean |e| 14.0 %, bias +12.4 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -701,7 +701,7 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 | Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10023 | 10848 | +13.7 % | 10921 | +23.9 % | - | 1.08 | transonic | 9288 | launch weight | high |
 | Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3577 | barometric altimeter (MissileWorks) | 4014 | 4386 | +12.2 % | 4212 | +17.8 % | - | 0.56 | subsonic | 3989 | launch weight | high |
 | University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | AeroTech L1256 | 5327 | barometric altimeter (Missile Works RRC3+, primary scoring computer; log read in full: peak 5327.35 ft AGL at 18.4 s) | 5188 | 5138 | -2.6 % | 5332 | +0.1 % | - | 0.54 | subsonic | - | launch weight | medium |
-| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 14225 | 14847 | +11.1 % | 15108 | +18.0 % | - | 1.27 | supersonic | 13852 | launch weight | - |
+| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 13423 | 14022 | +4.8 % | 14179 | +10.7 % | - | 1.25 | supersonic | 13852 | launch weight | - |
 | Vern Knowles 'Angelfire' (Air-X Black Rock, 5.15 in), AMW L1060GG, 30 Jul 2005, Brothers, Oregon (flight 2) | holdout | Animal Motor Works L1060 | 3367 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; the flyer's log: 'ARTS data: BaroAlt: 3367'') | 4486 | 4813 | +33.2 % | 4583 | +36.1 % | - | 0.50 | subsonic | - | launch weight | low |
 | Vern Knowles 'Angelfire', AeroTech M1315W, 15 Oct 2005, Swan Falls, Idaho (flight 4) | holdout | AeroTech M1315 | 8108 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; log: 'ARTS data: BaroAlt=8108'') | 10633 | 10887 | +31.1 % | 11328 | +39.7 % | - | 0.83 | transonic | - | launch weight | low |
 | Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | AeroTech M1939 | 14830 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor: 'Max Baro Alt 14,830 feet', barometric apogee detection at 28.32 s) | 16109 | 16556 | +8.6 % | 17052 | +15.0 % | - | 1.10 | transonic | - | launch weight | medium |
@@ -740,10 +740,10 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | holdout | **all, at the design program's setting** | 35 | 13.8 | +13.6 | 39.7 |
 | training | subsonic | 3 | 5.9 | -5.8 | 14.8 |
 | training | transonic | 8 | 6.8 | +6.8 | 19.3 |
-| training | supersonic | 8 | 6.3 | +6.3 | 13.6 |
+| training | supersonic | 8 | 5.5 | +5.5 | 13.6 |
 | training | high | 2 | 7.3 | +0.1 | 7.5 |
-| training | **all** | 21 | 6.5 | +4.1 | 19.3 |
-| training | **all, at the design program's setting** | 21 | 14.3 | +12.8 | 30.9 |
+| training | **all** | 21 | 6.2 | +3.9 | 19.3 |
+| training | **all, at the design program's setting** | 21 | 14.0 | +12.4 | 30.9 |
 
 Apogee error by where the flown mass comes from (`mass_provenance`; percent of the measured apogee). `launch weight`: recorded for the flight by its flyer; `dry weighed`: the source weighed the rocket without its motor and the catalogue motor's mass is added; `design file`: the mass of a design or simulation file, the mass on the pad is not recorded:
 
@@ -753,10 +753,10 @@ Apogee error by where the flown mass comes from (`mass_provenance`; percent of t
 | holdout | dry weighed | 1 | 14.2 | +14.2 | 14.2 |
 | holdout | design file | 7 | 14.0 | +14.0 | 25.2 |
 | holdout | **all** | 35 | 11.5 | +10.0 | 33.2 |
-| training | launch weight | 7 | 6.2 | -0.9 | 14.8 |
+| training | launch weight | 7 | 5.3 | -1.7 | 14.8 |
 | training | dry weighed | 13 | 6.8 | +6.8 | 19.3 |
 | training | design file | 1 | 4.8 | +4.8 | 4.8 |
-| training | **all** | 21 | 6.5 | +4.1 | 19.3 |
+| training | **all** | 21 | 6.2 | +3.9 | 19.3 |
 
 Other logged values:
 

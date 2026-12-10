@@ -107,9 +107,9 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 | | **all** | **35** | **11.5** | **+10.0** | 33.2 |
 | training | subsonic | 3 | 5.9 | −5.8 | 14.8 |
 | | transonic | 8 | 6.8 | +6.8 | 19.3 |
-| | supersonic | 8 | 6.3 | +6.3 | 13.6 |
+| | supersonic | 8 | 5.5 | +5.5 | 13.6 |
 | | high | 2 | 7.3 | +0.1 | 7.5 |
-| | **all** | **21** | **6.5** | **+4.1** | 19.3 |
+| | **all** | **21** | **6.2** | **+3.9** | 19.3 |
 <!-- /table -->
 
 **Apogee error by where the flown mass comes from** (V; flights by `mass_provenance`):
@@ -120,7 +120,7 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 | holdout | launch weight recorded for the flight | 27 | 10.8 | +8.8 | 33.2 |
 | holdout | dry weighed (Goblin 10) | 1 | 14.2 | +14.2 | 14.2 |
 | holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.2 |
-| training | launch weight recorded | 7 | 6.2 | −0.9 | 14.8 |
+| training | launch weight recorded | 7 | 5.3 | −1.7 | 14.8 |
 | training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.6 %, 6 Adventurer at +5.8 %) | 13 | 6.8 | +6.8 | 19.3 |
 | training | design file (Wildhorn) | 1 | 4.8 | +4.8 | 4.8 |
 <!-- /table -->
