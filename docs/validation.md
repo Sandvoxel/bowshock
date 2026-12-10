@@ -21,7 +21,7 @@ number on the configurations the model was developed against, for comparison; th
 |---|---|---|---|---|---|---|
 | CNa (/rad) | 255 | **2.543** | 0.652 | +0.125 | 286 | 4.536 |
 | Xcp_cal (cal) | 270 | **5.764** | 0.625 | -0.488 | 300 | 9.503 |
-| CD | 377 | **6.143** | 0.033 | +0.004 | 703 | 5.387 |
+| CD | 377 | **6.143** | 0.033 | +0.004 | 779 | 5.271 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | CD_prot | - | **-** | - | - | 50 | 0.879 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.628 |
@@ -29,7 +29,7 @@ number on the configurations the model was developed against, for comparison; th
 
 Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.5 %, bias +10.0 %; training 21 flights, mean |e| 6.5 %, bias +4.1 %.
 Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 27 flights, mean |e| 10.8 %, bias +8.8 %; training 7 flights, mean |e| 6.2 %, bias -0.9 %.
-Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.8 %, bias +13.5 %; training 21 flights, mean |e| 14.3 %, bias +12.8 %.
+Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.8 %, bias +13.6 %; training 21 flights, mean |e| 14.3 %, bias +12.8 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -226,6 +226,7 @@ Registry (the split of every configuration):
 | `stoney-l53k17-nose-shapes` | training | yes | 70 | 0 | 0.80-1.25 | CD0 |
 | `stoney-r100-cfg74-77-106-109` | training | yes | 192 | 12 | 0.80-2.10 | CD0 |
 | `store-rm-sl56a30` | training | yes | 68 | 26 | 0.60-1.20 | CA_nobase, CNa, Xcp_cal |
+| `supersonic-sections-subsonic-tn1211` | training | yes | 76 | 2 | 0.31-0.87 | CA_nobase |
 | `tmx653-flared-bodies` | training | no | 64 | 10 | 0.60-4.06 | CNa, Xcp_cal |
 | `trailblazer2-tn-d1786` | holdout | yes | 19 | 8 | 0.16-0.20 | CNa, Xcp_cal |
 | `unswept-wing-nose-shape-rm-a54a04` | training | yes | 13 | 12 | 1.20-1.90 | CA_nobase |
@@ -418,6 +419,13 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `store-rm-sl56a30` | basic_store | 7.73 | 4, 0.92, 0.49 | -2.87 | 3.90 | none |
 | `store-rm-sl56a30` | body_alone | 7.39 | - | -2.51 | -2.51 | none |
 | `store-rm-sl56a30` | larger_fins | 7.73 | 4, 0.92, 0.63 | -2.87 | 4.37 | none |
+| `supersonic-sections-subsonic-tn1211` | arc30 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | arc50 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | arc70 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | n0006_63 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | n66_006 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | wedge30 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
+| `supersonic-sections-subsonic-tn1211` | wedge70 | 3.72 | 2, 3.54, 1.77 | 0.87 | 1.66 | none |
 | `tmx653-flared-bodies` | fl0 | 4.59 | - | 1.35 | 1.35 | none |
 | `tmx653-flared-bodies` | fl10 | 4.59 | - | 2.34 | 2.34 | none |
 | `tmx653-flared-bodies` | fl20 | 4.59 | - | 2.99 | 2.99 | none |
@@ -483,11 +491,11 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | CD0 | high (2.5-5) | 31 | 0.035 | 0.125 | -0.032 | 10.2 | 26 % | 32 % | 8.688 |
 | CD0 | hypersonic (>= 5) | 9 | 0.014 | 0.028 | -0.008 | 9.5 | 56 % | 100 % | 1.084 |
 | **CD0** | all | 478 | 0.035 | 0.167 | -0.003 | 13.2 | 23 % | 49 % | 3.994 |
-| CA_nobase | subsonic (< 0.8) | 39 | 0.031 | 0.099 | +0.004 | 24.3 | 3 % | 15 % | 5.748 |
-| CA_nobase | transonic (0.8-1.2) | 91 | 0.057 | 0.314 | -0.008 | 27.2 | 5 % | 21 % | 8.868 |
+| CA_nobase | subsonic (< 0.8) | 95 | 0.027 | 0.099 | +0.005 | 20.0 | 16 % | 38 % | 4.174 |
+| CA_nobase | transonic (0.8-1.2) | 111 | 0.063 | 0.407 | -0.021 | 27.1 | 11 % | 27 % | 8.508 |
 | CA_nobase | supersonic (1.2-2.5) | 72 | 0.028 | 0.171 | -0.005 | 9.2 | 49 % | 65 % | 7.134 |
 | CA_nobase | high (2.5-5) | 23 | 0.022 | 0.057 | -0.021 | 8.3 | 26 % | 39 % | 5.386 |
-| **CA_nobase** | all | 225 | 0.040 | 0.314 | -0.006 | 19.0 | 21 % | 36 % | 7.536 |
+| **CA_nobase** | all | 301 | 0.040 | 0.407 | -0.009 | 19.1 | 23 % | 41 % | 6.825 |
 | CD_nose | transonic (0.8-1.2) | 27 | 0.002 | 0.005 | +0.001 | 2.9 | 100 % | 100 % | 0.113 |
 | CD_nose | supersonic (1.2-2.5) | 63 | 0.002 | 0.008 | -0.000 | 1.9 | 79 % | 98 % | 0.767 |
 | CD_nose | high (2.5-5) | 62 | 0.000 | 0.009 | -0.000 | 0.5 | 95 % | 98 % | 0.451 |
@@ -598,6 +606,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `store-rm-sl56a30` | training | CNa | 24 | 0.367 | 1.260 | +0.069 | 12.8 | 4 % | 46 % | 4.164 |
 | `store-rm-sl56a30` | training | Xcp_cal | 24 | 0.442 | 1.247 | +0.030 | 11.4 | 29 % | 50 % | 2.843 |
 | `store-rm-sl56a30` | training | CA_nobase | 20 | 0.034 | 0.078 | +0.027 | 43.7 | 0 % | 20 % | 5.130 |
+| `supersonic-sections-subsonic-tn1211` | training | CA_nobase | 76 | 0.041 | 0.407 | -0.018 | 19.4 | 28 % | 54 % | 4.046 |
 | `tmx653-flared-bodies` | training | CNa | 33 | 1.061 | 2.562 | +1.053 | 22.0 | 3 % | 21 % | 7.801 |
 | `tmx653-flared-bodies` | training | Xcp_cal | 31 | 0.142 | 0.410 | -0.040 | 8.7 | 48 % | 81 % | 1.727 |
 | `trailblazer2-tn-d1786` | holdout | CNa | 4 | 2.277 | 2.853 | +2.277 | 9.6 | 0 % | 25 % | 2.519 |
@@ -645,7 +654,7 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 
 | rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | mass | fixture confidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | holdout | Cesaroni N3301 | 36555 | barometric altimeter assumed (Altus Metrum TeleMega v3.0 primary, TeleMetrum v2.0 backup; the page says only 'reaching Mach 2.2+ on the way to 36555 feet above ground' and names no sensor. AltosUI's 'maximum height' is the barometer's height above the pad; the TeleMega also carries GPS). The figure is as stated; no log is published, nothing was re-derived | 43424 | 44406 | +18.8 % | 45813 | +25.3 % | - | 2.57 | high | - | launch weight | low |
+| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | holdout | Cesaroni N3301 | 36555 | barometric altimeter assumed (Altus Metrum TeleMega v3.0 primary, TeleMetrum v2.0 backup; the page says only 'reaching Mach 2.2+ on the way to 36555 feet above ground' and names no sensor. AltosUI's 'maximum height' is the barometer's height above the pad; the TeleMega also carries GPS). The figure is as stated; no log is published, nothing was re-derived | 43479 | 44461 | +18.9 % | 45871 | +25.5 % | - | 2.57 | high | - | launch weight | low |
 | Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | holdout | AeroTech M1297 | 5951 | barometric altimeters (mean of a PerfectFlite MAWD, 5,953 ft, and a MissileWorks miniRRC2, 5,949 ft: 'The two altimeters agreed within 4 feet on the apogee') | 6797 | 6855 | +14.2 % | 7083 | +19.0 % | - | 0.80 | subsonic | - | dry weighed | medium |
 | Blister (Ray Kinsel), 3 May 2008 | holdout | Animal Motor Works K1075 | 9026 | barometric altimeter | 8512 | 8933 | -5.7 % | 9061 | +0.4 % | - | 0.85 | transonic | 8347 | launch weight | high |
 | Gary Byrum, LDRS 26, Jean Dry Lake | training | AeroTech J570 | 5732 | barometric altimeter | 5577 | 6079 | -2.7 % | 5907 | +3.0 % | - | 0.72 | subsonic | 5280 | launch weight | - |
@@ -688,13 +697,13 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | Animal Motor Works M2500 | 10432 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 4123.5 m - 943.9 m = 3179.6 m; the page states 10,432 feet) | 11530 | 11530 | +10.5 % | 12230 | +17.2 % | +15.0 % | 0.93 | transonic | - | launch weight | medium |
 | Vern Knowles 'Wildfire' (scratch-built, 5.5 in, video payload), AeroTech M1315W, 28 Sep 2002, XPRS-1, Black Rock Desert, Nevada (first flight) | holdout | AeroTech M1315 | 8940 | GPS (receiver of the on-board video payload, GPS overlay; peak altitude above the pad as tabulated by the flyer on http://vernk.com/Altimeters.htm, 'Comparison to Altitude Reported by GPS': Wildfire 28-Sep-02, GPS altitude 8,940 ft, average altimeter 8,862 ft, -0.9 %) | 10894 | 10894 | +21.9 % | 11536 | +29.0 % | - | 0.82 | transonic | - | launch weight | medium |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 32828 | 32843 | +4.8 % | 32828 | +4.8 % | -1.4 % | 1.59 | supersonic | - | design file | medium |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11412 | 12124 | +22.0 % | 10764 | +15.1 % | +18.8 % | 0.93 | transonic | - | design file | low |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11438 | 12151 | +22.3 % | 10785 | +15.3 % | +18.8 % | 0.93 | transonic | - | design file | low |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 11789 | 12002 | +23.4 % | 9923 | +3.9 % | -1.6 % | 0.97 | transonic | - | design file | medium |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | AeroTech L1420R | 7182 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 7271 | 7171 | +1.2 % | 6863 | -4.4 % | - | 0.73 | subsonic | - | design file | low |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | AeroTech L1420R | 5651 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 6276 | 6411 | +11.1 % | 6273 | +11.0 % | - | 0.63 | subsonic | - | design file | low |
 | UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5471 | 5352 | +25.2 % | 5227 | +19.6 % | - | 0.59 | subsonic | - | design file | low |
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 816 | 782 | +10.3 % | 802 | +8.3 % | - | 0.20 | subsonic | - | design file | medium |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13319 | 14329 | +4.2 % | 13469 | +5.4 % | +7.0 % | 0.98 | transonic | - | design file | low |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13360 | 14371 | +4.5 % | 13519 | +5.8 % | +7.1 % | 0.98 | transonic | - | design file | low |
 | Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | training | Deville Q13000-flight | 121478 | integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle | 112690 | 112690 | -7.2 % | 112690 | -7.2 % | - | 3.05 | high | 116254 | launch weight | medium |
 | Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 36898 | 36898 | -2.9 % | 38277 | +0.8 % | - | 2.30 | supersonic | 38820 | launch weight | high |
 | Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 30552 | 30552 | +1.7 % | 31519 | +4.9 % | - | 2.46 | supersonic | 32646 | launch weight | high |
@@ -709,11 +718,11 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | split | band | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
 | holdout | subsonic | 16 | 9.8 | +8.9 | 33.2 |
-| holdout | transonic | 13 | 14.2 | +13.1 | 31.1 |
+| holdout | transonic | 13 | 14.3 | +13.1 | 31.1 |
 | holdout | supersonic | 4 | 5.2 | -0.3 | 8.3 |
-| holdout | high | 2 | 19.5 | +19.5 | 20.3 |
+| holdout | high | 2 | 19.6 | +19.6 | 20.3 |
 | holdout | **all** | 35 | 11.5 | +10.0 | 33.2 |
-| holdout | **all, at the design program's setting** | 35 | 13.8 | +13.5 | 39.7 |
+| holdout | **all, at the design program's setting** | 35 | 13.8 | +13.6 | 39.7 |
 | training | subsonic | 3 | 5.9 | -5.8 | 14.8 |
 | training | transonic | 8 | 6.8 | +6.8 | 19.3 |
 | training | supersonic | 8 | 6.3 | +6.3 | 13.6 |
@@ -727,7 +736,7 @@ Apogee error by where the flown mass comes from (`mass_provenance`; percent of t
 |---|---|---|---|---|---|
 | holdout | launch weight | 27 | 10.8 | +8.8 | 33.2 |
 | holdout | dry weighed | 1 | 14.2 | +14.2 | 14.2 |
-| holdout | design file | 7 | 13.9 | +13.9 | 25.2 |
+| holdout | design file | 7 | 14.0 | +14.0 | 25.2 |
 | holdout | **all** | 35 | 11.5 | +10.0 | 33.2 |
 | training | launch weight | 7 | 6.2 | -0.9 | 14.8 |
 | training | dry weighed | 13 | 6.8 | +6.8 | 19.3 |
@@ -779,12 +788,12 @@ Other logged values:
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | time to apogee s | 25.00 | 26.15 | +4.6 % |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1711.11 | -1.4 % |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max Mach  | 1.61 | 1.59 | -1.2 % |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1065.27 | +18.8 % |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.93 | +19.3 % |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1065.65 | +18.8 % |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.93 | +19.4 % |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1077.11 | -1.6 % |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max Mach  | 0.98 | 0.97 | -0.9 % |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1115.91 | +7.0 % |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 0.98 | +7.9 % |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1116.69 | +7.1 % |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 0.98 | +8.0 % |
 | Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max velocity ft/s | 3201.00 | 3202.61 | +0.1 % |
 | Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381 | max Mach  | 2.94 | 2.99 | +1.8 % |
 
@@ -792,7 +801,7 @@ Logged values shown for reference and **not scored** (no aggregate, no gate; `me
 
 | rocket | quantity | logged | Bowshock | difference | why it is not scored |
 |---|---|---|---|---|---|
-| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | max Mach  | 2.20 | 2.57 | +16.7 % | reference only, not scored: 'Mach 2.2+' is a rounded lower bound without a sensor, speed or temperature; no log is public |
+| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | max Mach  | 2.20 | 2.57 | +16.8 % | reference only, not scored: 'Mach 2.2+' is a rounded lower bound without a sensor, speed or temperature; no log is public |
 | Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | max velocity ft/s | 980.00 | 873.12 | -10.9 % | reference only, not scored: the miniRRC2's speed is the derivative of its barometric altitude; the flyer: 'the accuracy of that measurement is likely limited since it is based on pressure data' (a barometer in a vented bay lags through the boost: fixtures README, the UND flights) |
 | Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | max Mach  | 0.90 | 0.80 | -11.3 % | as above |
 | NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | max velocity ft/s | 751.00 | 770.87 | +2.6 % | reference only, not scored: the StratoLoggerCF's velocity is the time derivative of its barometric altitude (a barometer in a vented bay lags through the boost and overshoots while it catches up: fixtures README, the UND flights); added by the integrating agent for consistency with the existing fixtures |
@@ -831,7 +840,7 @@ Peak speed, error in percent of the measured value:
 | holdout | subsonic | 2 | 8.1 | +8.1 | 11.4 |
 | holdout | transonic | 6 | 11.9 | +11.4 | 18.8 |
 | holdout | high | 1 | 0.1 | +0.1 | 0.1 |
-| holdout | **all** | 9 | 9.7 | +9.4 | 18.8 |
+| holdout | **all** | 9 | 9.8 | +9.4 | 18.8 |
 | training | transonic | 6 | 3.6 | +3.5 | 5.7 |
 | training | supersonic | 1 | 1.4 | -1.4 | 1.4 |
 | training | **all** | 7 | 3.3 | +2.8 | 5.7 |
@@ -919,13 +928,13 @@ Descent time (apogee to landing), the model flown with the devices above:
 | Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | 162.9 +- 3.0 | 207.6 | +27.4 % | scored |
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | 144.4 +- 4.0 | 196.3 | +35.9 % | scored |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | 417.6 +- 8.0 | 407.6 | - | unscored (see below) |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 225.9 | - | unscored (see below) |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 226.3 | - | unscored (see below) |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | 132.1 +- 1.5 | 214.4 | +62.3 % | scored |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | 117.9 +- 1.5 | 136.5 | +15.8 % | scored |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | 296.1 +- 1.5 | 275.0 | - | unscored (see below) |
 | UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | 59.8 +- 1.5 | 104.9 | - | unscored (see below) |
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | 22.4 +- 1.5 | 24.9 | - | unscored (see below) |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | 194.5 +- 1.5 | 194.2 | - | unscored (see below) |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | 194.5 +- 1.5 | 194.6 | - | unscored (see below) |
 
 Descent error by device type (percent of the measured value; the scored devices only):
 
@@ -1010,6 +1019,9 @@ The flights marked holdout are scored on every run and were looked at, one by on
 | every holdout descent of the first study | `docs/research/descent.md`, "What I looked at: all of it" | the drogue idea was evaluated on them |
 | six fresh drogue rates | entry 22 | decided a model change (adopted) |
 | the 14 fresh flights | entry 25 | diagnosed, nothing changed |
+| FMJ BALLS 005, FMJ Black Rock 6, Kline-Rogers, Kinsel (and the whole holdout scorecard, printed for three variants) | entry 27, `docs/research/swept-fins.md` | a model change made on wing-alone tunnel data because these flights read low; the relief was fitted to the tunnel data alone, but the choice among three variants was made with the holdout printed (the registry's holdout RM-10 moved under two of them) |
+| the whole holdout scorecard, printed once with the change | entry 28, `docs/research/rail-guides.md` | the rail-button term was rebuilt from wall-cylinder tunnel data (training) read before any run; one variant, no choice made with the holdout printed |
+| the whole holdout scorecard, printed for the change and for one rejected variant; Hyperion and Prometheus | entry 29, `docs/research/thin-fins.md` | the airfoil leading-edge term was cut back on section data (training); a second change (an earlier drag rise for wedge fins) was rejected with the holdout printed (holdout CD 6.14 to 6.35) |
 
 At least 25 of the 35 holdout flights (the four flights of the first two rows other than Qu8k, Raven, the seven `.ork` flights and the 14 fresh ones) were examined individually, and two holdout fixtures were corrected after study (Prometheus's mass, Qu8k's motor and guide). The registry's holdout configurations are scored on every run too (see "The split").
 
@@ -1026,23 +1038,23 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
-| CD0 | M < 0.6 | 0.198 | loco | 73 / 90 (n 17) | - |
-| CD0 | 0.6-0.9 | 0.146 | loco | 62 / 94 (n 146) | - |
-| CD0 | 0.9-1.3 | 0.228 | loco | 74 / 86 (n 366) | - |
-| CD0 | 1.3-2.5 | 0.132 | loco | 67 / 97 (n 113) | - |
+| CD0 | M < 0.6 | 0.191 | loco | 74 / 91 (n 47) | - |
+| CD0 | 0.6-0.9 | 0.158 | loco | 63 / 96 (n 192) | - |
+| CD0 | 0.9-1.3 | 0.231 | loco | 74 / 86 (n 366) | - |
+| CD0 | 1.3-2.5 | 0.133 | loco | 67 / 97 (n 113) | - |
 | CD0 | 2.5-4 | 0.124 | loco | 60 / 100 (n 35) | - |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
-| CNa | M < 0.6 | 0.247 | loco | 85 / 90 (n 17) | - |
+| CNa | M < 0.6 | 0.248 | loco | 85 / 90 (n 17) | - |
 | CNa | 0.6-0.9 | 0.117 | loco | 83 / 87 (n 71) | - |
 | CNa | 0.9-1.3 | 0.077 | loco | 71 / 84 (n 79) | - |
-| CNa | 1.3-2.5 | 0.096 | loco | 73 / 95 (n 67) | - |
-| CNa | 2.5-4 | 0.067 | loco | 67 / 88 (n 40) | - |
+| CNa | 1.3-2.5 | 0.098 | loco | 73 / 95 (n 67) | - |
+| CNa | 2.5-4 | 0.068 | loco | 67 / 88 (n 40) | - |
 | CNa | > 4 | 0.150 | prior | 100 / 100 (n 12) | - |
-| Xcp (cal) | M < 0.6 | 0.540 | loco | 91 / 94 (n 21) | - |
-| Xcp (cal) | 0.6-0.9 | 0.524 | loco | 87 / 94 (n 75) | - |
-| Xcp (cal) | 0.9-1.3 | 0.760 | loco | 83 / 90 (n 81) | - |
-| Xcp (cal) | 1.3-2.5 | 0.377 | loco | 75 / 94 (n 76) | - |
-| Xcp (cal) | 2.5-4 | 0.382 | loco | 69 / 93 (n 37) | - |
+| Xcp (cal) | M < 0.6 | 0.543 | loco | 91 / 94 (n 21) | - |
+| Xcp (cal) | 0.6-0.9 | 0.527 | loco | 87 / 94 (n 75) | - |
+| Xcp (cal) | 0.9-1.3 | 0.766 | loco | 83 / 90 (n 81) | - |
+| Xcp (cal) | 1.3-2.5 | 0.381 | loco | 75 / 94 (n 76) | - |
+| Xcp (cal) | 2.5-4 | 0.385 | loco | 69 / 93 (n 37) | - |
 | Xcp (cal) | > 4 | 0.600 | prior | 100 / 100 (n 10) | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee, and the fraction whose measured apogee is below the predicted median (0.5 for a prediction centred on the flights). The last row is the app's Monte Carlo: its thrust draw is centred 2.7 % below the certified impulse (`bowshock_sim::DELIVERED_IMPULSE_BIAS`, published repeat tests of production motors; `docs/research/boost-speed.md`), the nominal flight is not.
@@ -1052,7 +1064,7 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | thrust + mass | 50 | 0.32 | 0.46 | 0.40 / 0.60 (n 20) | 0.27 / 0.37 (n 30) | 0.86 / 0.85 / 0.87 |
 | + scalar drag 5 % | 50 | 0.38 | 0.48 | 0.55 / 0.60 (n 20) | 0.27 / 0.40 (n 30) | 0.88 / 0.90 / 0.87 |
 | + aero model form | 50 | 0.72 | 0.88 | 0.90 / 1.00 (n 20) | 0.60 / 0.80 (n 30) | 0.82 / 0.80 / 0.83 |
-| + aero model form, delivered impulse -2.7 % | 50 | 0.76 | 0.92 | 0.90 / 1.00 (n 20) | 0.67 / 0.87 (n 30) | 0.60 / 0.50 / 0.67 |
+| + aero model form, delivered impulse -2.7 % | 50 | 0.76 | 0.92 | 0.90 / 1.00 (n 20) | 0.67 / 0.87 (n 30) | 0.62 / 0.55 / 0.67 |
 
 
 ## The registry

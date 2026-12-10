@@ -55,7 +55,11 @@ impl FinCalc {
     ///   the axial component of the normal force; Hoerner's independence principle for yawed cylinders, ch. III), none for the sharp sections.
     ///   The rounded-edge fit is the drag rise of a circular cylinder, which Barrowman charges on the frontal area of the leading-edge circle,
     ///   `2 r_L b` (thesis eq. 4-21). On a slab with rounded edges that circle is as thick as the fin; on an airfoil it is the nose circle of
-    ///   the section ([`NACA_NOSE_RADIUS`]), 7 % of the thickness of a 3 % fin, and the edge area is `2 r_L b`. Measured: blunting an 8.4 %
+    ///   the section ([`NACA_NOSE_RADIUS`]), 7 % of the thickness of a 3 % fin, and the edge area is `2 r_L b`. **An airfoil carries this term only from the drag divergence of the
+    ///   Mach number normal to its leading edge** (times `bowshock_reference::fin_wave::transonic_ramp`: nothing below `0.92 - t/c`, all of it from 1.05), because the measured drag of
+    ///   round-nosed sections does not rise before it: the NACA 0006-63, this very section, is 0.0080 at Mach 0.31 and 0.0091 at Mach 0.86 where the cylinder rule on its nose circle adds
+    ///   0.0050 (Lindsey, Daley & Humphreys, NACA TN 1211, fig. 6(a), R 0.7e6 to 1.5e6; the NACA 66-006 likewise; registry `supersonic-sections-subsonic-tn1211`), and a 3 % wing with a
+    ///   round nose on a body is flat within 0.0003 on the wing area from Mach 0.61 to 0.93 and below the same wing with a sharp nose (Heitmeyer, RM A54A04, fig. 15). Measured: blunting an 8.4 %
     ///   circular-arc section to a nose circle of 24 and 36 % of its thickness raises its pressure drag by -0.04 to +0.17 on the circle's
     ///   frontal area from Mach 0.8 to 1.0 (read off the figure, +-0.05), where a cylinder's rise is 0.5 to 1.0 (Graham, ARC R&M 3465,
     ///   fig. 20; Wilby, ARC CP 921, found no increase with the nose radius on a 6.5 % section with six round noses), so below Mach 1 even this
@@ -92,9 +96,10 @@ impl FinCalc {
             FinCrossSection::Rounded | FinCrossSection::Airfoil => round_edge_cd(m_normal),
             FinCrossSection::DoubleWedge | FinCrossSection::Hexagonal(_) | FinCrossSection::Biconvex | FinCrossSection::LeWedge(_) => 0.0,
         };
-        // the leading edge's frontal area over `t b`: the whole thickness of a plate, the nose circle `2 r_L` of an airfoil
+        // the leading edge's frontal area over `t b`: the whole thickness of a plate, the nose circle `2 r_L` of an airfoil, and that only as the flow normal to the edge passes
+        // the drag divergence (below it the measured drag of the section is flat: the nose recovers its suction)
         let le_share = match self.cross {
-            FinCrossSection::Airfoil => (2.0 * NACA_NOSE_RADIUS * tau).min(1.0),
+            FinCrossSection::Airfoil => (2.0 * NACA_NOSE_RADIUS * tau).min(1.0) * transonic_ramp(tau, mach, self.cos_lead),
             _ => 1.0,
         };
         let te_share = match self.cross {
