@@ -1606,6 +1606,15 @@ Detail and every table: `docs/research/supersonic-gap.md`. In short:
 
 Registry: two training folders added (CD headline, training: rms z 5.587 -> 5.530, n 653 -> 670; holdout identical); CD0 LOCO rms 0.2107 -> 0.2091 after the re-fit they require (`--calibrate`; `aero-calibration.json`, `baseline.json`, `level3.json` and `docs/validation.md` regenerated). Apogee intervals with the aero model form, inside 68 / 90 %: 0.72 / 0.88 on the 50 flights and 0.60 / 0.80 on the 30 holdout flights, as before both entries (thrust and mass alone 0.34 / 0.44 -> 0.36 / 0.46). Files: `tests/scorecard/flights.rs` (`own_motor_file`), the fixture and its motor file, the two registry folders, `examples/supersonic_gap.rs`, `tools/supersonic-gap/`, `tools/flight-comparison/rasaero_aero.py` (`supersonic`), `tools/compare-rasaero/vm/drive.py` (`--resume`).
 
+## 25. Why the fresh holdout flights of Knowles and Garbee read +14 to +19 %: a diagnosis, no model or fixture change (10 Dec 2026)
+
+Detail and every table: `docs/research/fresh-holdout-bias.md`. In short:
+
+* **The excess is the boost.** Started from the measured GPS state at burnout, the model's own coast reaches the GPS apogee within -1.2 to +2.0 % on three of four Angelfire flights (the fourth, -7 %, has an ambiguous burnout height); the model's burnout speed is 5-16 % above the GPS's. Lean costs 0.1-4.9 % of the apogee, the near-vertical 2008 flight is still +10.6 %.
+* **Impulse per unit mass is 7-16 % below the model's** on the nine Knowles flights (thrust factor matching the apogee 0.82-0.93; launch weight +6 to +26 %), 15 % on Garbee's Goblin 10 and 11 % on the ARCAS (0.89 also gives its stated Mach 2.2). The order by date and by how the weight was recorded (log 2005, sheets 2006, scale 2007-08) suggests the hand-recorded weights understate the flown mass, but a constant added mass would show at 100 m and the GPS does not show it there; **impulse or mass cannot be separated** from GPS, coast and the sheets' peak accelerations (all ratios to mass). The known delivered-impulse shortfall is 0 to -4 %.
+* **No fixture disagrees with its source** (fin area from the dimensioned drawing to 0.2 %, motor curves against the TMT letters of 1998-99 to 1 %, Goblin and Angelfire weights, site elevations from the KML first fixes, GPS above-pad datum). The three Student Launch flights (+2.2, +4.7, -2.6 %) are fine. Garbee's own pre-flight RockSim (about 7 000 ft) was as high as Bowshock's 6 853 ft; Knowles' RockSim is +5 and +16 % on the two he prints.
+* The 14 flights stay holdout; nothing was tuned, no fixture, baseline or `validation.md` changed. Scorecard of `261ceb9` (`--no-docs`): the 14 read 15.26 / +14.88, identical to entry 23; `scorecard_regression` passes.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.
