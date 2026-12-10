@@ -12,9 +12,9 @@
 //! flights (`docs/validation.md`, "Descent rate and descent time"; not drift or landing point), so the landing band is the model's
 //! spread, not a measured one.
 //!
-//! How well the apogee band is calibrated: with the same draw, 81 % of the 36 measured flights of the registry lie inside the
-//! central 68 % interval and 94 % inside the 90 % one (`docs/accuracy.md` section 3, "Coverage of the uncertainty band"; Level 3 of
-//! the scorecard). That test flies 400 runs with wind, rail, canopy and deployment draws off, since they do not move a vertical
+//! How well the apogee band is calibrated: with the same draw, 76 % of the 50 measured flights of the registry (those that fly on the
+//! bundled motor catalogue; 67 % / 87 % of the 30 holdout flights) lie inside the central 68 % interval and 92 % inside the 90 % one
+//! (`docs/accuracy.md` section 3, "Coverage of the uncertainty band"; Level 3 of the scorecard). That test flies 400 runs with wind, rail, canopy and deployment draws off, since they do not move a vertical
 //! flight's apogee. The descent-rate band is checked the same way against the logged descents of the scorecard (`docs/validation.md`,
 //! "Descent rate and descent time", the coverage table).
 
@@ -45,7 +45,7 @@ pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file'
 
 /// How well the apogee band holds, from `docs/accuracy.md` section 3 ("Coverage of the uncertainty band"): the same draw against the
 /// apogees of the registry's measured flights. Update it when that table is regenerated.
-pub const HOLDS: &str = "Against measured flights the apogee band held: 81 % of 36 flights fell inside the 68 % range and 94 % inside the 90 % range.";
+pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights).";
 
 /// What the landing band is not.
 pub const LANDING_NOTE: &str = "The landing distance is the model's spread only: descent and drift are not checked against any measured landing.";
@@ -57,12 +57,12 @@ entered. Dry mass (2 %) and the other draws above vary too.";
 
 /// What a descent rate's range does not vary.
 pub const DESCENT_LEAVES_OUT: &str =
-    "The mass and the canopy the rocket really flew with (design files are often far from both), a drogue's airframe drag, and \
+    "The mass and the canopy the rocket really flew with (design files are often far from both), the airframe's broadside drag under a drogue (flown in full, which overshoots), and \
 the wind's vertical component.";
 
 /// How well the descent range holds, from `docs/validation.md` ("Descent rate and descent time", coverage of the descent-rate band): the same draw against the
 /// logged main-canopy rates of the scorecard. Update it when that table is regenerated.
-pub const DESCENT_HOLDS: &str = "Against 10 logged main-canopy descents this range is too narrow: 2 of 10 fell inside the 68 % range and 3 of 10 inside the 90 % \
+pub const DESCENT_HOLDS: &str = "Against 13 logged main-canopy descents this range is too narrow: 5 of 13 fell inside the 68 % range and 6 of 13 inside the 90 % \
 one, because the stated canopies and the design-file masses differ from what flew by more than a canopy's own spread. Read it as the least the descent rate can vary.";
 
 /// Where to read more about the descent range.

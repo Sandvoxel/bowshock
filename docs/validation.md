@@ -765,102 +765,96 @@ Time to apogee (report only, no gate), error in percent of the measured value:
 
 ### Descent rate and descent time
 
-22 of the 51 flown fixtures carry a logged descent (`measured.descent`; the other 29 have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them.
+22 of the 51 flown fixtures carry a logged descent (`measured.descent`; the other 29 have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them. Under a drogue alone the airframe hangs broadside: the model adds its broadside drag area (`0.56 A_profile + 1.42 A_fin`, OpenRocket's drop-test constants) to the drogue's (`docs/research/descent.md`, "Pre-registered test": adopted by the rule fixed beforehand, and it overshoots on the six fresh holdout flights).
 
 
-| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | diagnostic: with the airframe's broadside drag on the drogue ft/s (error) | status |
-|---|---|---|---|---|---|---|---|---|---|
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.0 +- 0.6 | 100.7 | +65.0 % | 60.8 (-0.4 %) | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 668 / 668 / 656 | 20.0 +- 0.8 | 24.4 | +22.1 % | - | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 56.6 +- 0.5 | 100.1 | +76.8 % | 60.4 (+6.8 %) | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 729 / 729 / 656 | 20.0 +- 0.7 | 24.3 | +21.6 % | - | scored |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 64.6 +- 0.6 | 98.6 | +52.7 % | 59.5 (-7.8 %) | scored |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 733 / 733 / 656 | 22.1 +- 0.5 | 24.0 | +8.6 % | - | scored |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 55.5 +- 0.5 | 100.6 | +81.2 % | 60.7 (+9.4 %) | scored |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 783 / 783 / 656 | 21.6 +- 0.5 | 24.2 | +12.2 % | - | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.3 +- 0.6 | 98.3 | +60.4 % | 59.4 (-3.2 %) | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 802 / 802 / 656 | 15.0 +- 0.6 | 23.9 | +59.6 % | - | scored |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | drogue | 0.46 m, Cd 1.50 (stated) | apogee | - | - | - | - | unscored (see below) |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | main | 3.05 m, Cd 2.20 (stated) | - / - / 500 | - | - | - | - | unscored (see below) |
-| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | drogue | 0.38 m, Cd 1.50 (stated) | apogee | - | - | - | - | unscored (see below) |
-| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | main | 2.44 m, Cd 2.09 (stated) | - / 800 / 800 | - | - | - | - | unscored (see below) |
-| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 83.1 +- 0.5 | 108.8 | +30.9 % | 72.9 (-12.3 %) | scored |
-| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | main | 2.74 m, Cd 1.68 (stated) | 546 / - / 600 | - | - | - | - | unscored (see below) |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 114.2 +- 2.3 | 131.3 | +15.0 % | 77.2 (-32.4 %) | scored |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1008 / 1008 / 1000 | 21.5 +- 1.1 | 19.5 | -9.2 % | - | scored |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | - | - | - | - | unscored (see below) |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 4781 / 4781 / 1000 | 22.9 +- 1.1 | 21.1 | -8.0 % | - | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 99.9 +- 2.0 | 118.4 | +18.5 % | 69.7 (-30.3 %) | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 982 / 982 / 1000 | 24.4 +- 1.0 | 18.8 | -22.9 % | - | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 94.7 +- 2.8 | 130.0 | +37.3 % | 76.5 (-19.2 %) | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 895 / 895 / - | 21.3 +- 2.1 | 21.1 | -1.0 % | - | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 91.0 +- 1.8 | 123.2 | +35.4 % | 72.5 (-20.3 %) | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1605 / 1605 / 1500 | 21.2 +- 0.5 | 19.6 | -7.7 % | - | scored |
-| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 96.4 +- 4.0 | 128.0 | +32.7 % | 75.3 (-21.9 %) | scored |
-| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1312 / 1312 / 1500 | 26.6 +- 2.7 | 20.7 | -22.1 % | - | scored |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | drogue | 0.75 m, Cd 0.80 (auto) | apogee | 84.3 +- 1.8 | - | - | - | unscored (see below) |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | main | 2.00 m, Cd 1.20 (stated) | 1335 / 1335 / 1312 | 22.7 +- 1.1 | - | - | - | unscored (see below) |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | drogue | 0.61 m, Cd 1.60 (stated) | apogee | - | - | - | - | unscored (see below) |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | main | 2.44 m, Cd 2.20 (stated) | 1410 / - / 1500 | - | - | - | - | unscored (see below) |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | drogue | 0.61 m, Cd 2.20 (stated) | apogee | 92.3 +- 3.0 | 79.0 | -14.5 % | 62.5 (-32.3 %) | scored |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | main | 2.74 m, Cd 2.20 (stated) | 733 / 733 / 1300 | 23.5 +- 0.7 | 16.4 | -30.3 % | - | scored |
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | drogue | 0.71 m, Cd 0.80 (stated) | apogee | 68.0 +- 1.9 | 91.9 | +35.1 % | 61.2 (-10.0 %) | scored |
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | main | 3.66 m, Cd 0.80 (stated) | 480 / 480 / 700 | 23.8 +- 0.8 | 17.2 | -27.8 % | - | scored |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | drogue | 0.71 m, Cd 0.80 (auto) | apogee | 66.0 +- 4.3 | - | - | - | unscored (see below) |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | main | 3.66 m, Cd 0.80 (auto) | 4932 / 4932 / 700 | 17.6 +- 0.5 | - | - | - | unscored (see below) |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | drogue | 0.71 m, Cd 0.80 (auto) | apogee | 105.0 +- 2.5 | - | - | - | unscored (see below) |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | main | 3.66 m, Cd 0.80 (auto) | 644 / 644 / 600 | 28.7 +- 2.4 | - | - | - | unscored (see below) |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | drogue | 0.46 m, Cd 0.74 (stated) | apogee | - | - | - | - | unscored (see below) |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | main | 1.68 m, Cd 0.20 (stated) | 514 / 514 / 600 | 29.5 +- 1.0 | 29.8 | - | - | unscored (see below) |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | drogue | 0.46 m, Cd 1.60 (stated) | apogee | 87.5 +- 1.7 | 116.7 | - | 81.9 | unscored (see below) |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | main | 1.52 m, Cd 2.20 (stated) | 1504 / - / 1500 | 21.1 +- 0.5 | 26.9 | - | - | unscored (see below) |
+| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | status |
+|---|---|---|---|---|---|---|---|---|
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.0 +- 0.6 | 60.4 | -0.9 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 668 / 668 / 656 | 20.0 +- 0.8 | 24.4 | +22.1 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 56.6 +- 0.5 | 60.1 | +6.2 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 729 / 729 / 656 | 20.0 +- 0.7 | 24.3 | +21.6 % | scored |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 64.6 +- 0.6 | 59.2 | -8.3 % | scored |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 733 / 733 / 656 | 22.1 +- 0.5 | 24.0 | +8.6 % | scored |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 55.5 +- 0.5 | 60.4 | +8.8 % | scored |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 783 / 783 / 656 | 21.6 +- 0.5 | 24.2 | +12.2 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.3 +- 0.6 | 59.0 | -3.7 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 802 / 802 / 656 | 15.0 +- 0.6 | 23.9 | +59.6 % | scored |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | drogue | 0.46 m, Cd 1.50 (stated) | apogee | - | - | - | unscored (see below) |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | main | 3.05 m, Cd 2.20 (stated) | - / - / 500 | - | - | - | unscored (see below) |
+| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | drogue | 0.38 m, Cd 1.50 (stated) | apogee | - | - | - | unscored (see below) |
+| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | main | 2.44 m, Cd 2.09 (stated) | - / 800 / 800 | - | - | - | unscored (see below) |
+| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 83.1 +- 0.5 | 72.7 | -12.5 % | scored |
+| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | main | 2.74 m, Cd 1.68 (stated) | 546 / - / 600 | - | - | - | unscored (see below) |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 114.2 +- 2.3 | 76.8 | -32.7 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1008 / 1008 / 1000 | 21.5 +- 1.1 | 19.5 | -9.2 % | scored |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | - | - | - | unscored (see below) |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 4781 / 4781 / 1000 | 22.9 +- 1.1 | 21.1 | -8.0 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 99.9 +- 2.0 | 69.3 | -30.6 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 982 / 982 / 1000 | 24.4 +- 1.0 | 18.8 | -22.9 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 94.7 +- 2.8 | 76.1 | -19.7 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 895 / 895 / - | 21.3 +- 2.1 | 21.1 | -1.0 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 91.0 +- 1.8 | 72.1 | -20.7 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1605 / 1605 / 1500 | 21.2 +- 0.5 | 19.6 | -7.7 % | scored |
+| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | drogue | 0.55 m, Cd 1.16 (manufacturer) | apogee | 96.4 +- 4.0 | 74.9 | -22.3 % | scored |
+| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | main | 2.08 m, Cd 2.59 (manufacturer) | 1312 / 1312 / 1500 | 26.6 +- 2.7 | 20.7 | -22.1 % | scored |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | drogue | 0.75 m, Cd 0.80 (auto) | apogee | 84.3 +- 1.8 | - | - | unscored (see below) |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | main | 2.00 m, Cd 1.20 (stated) | 1335 / 1335 / 1312 | 22.7 +- 1.1 | - | - | unscored (see below) |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | drogue | 0.61 m, Cd 1.60 (stated) | apogee | - | - | - | unscored (see below) |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | main | 2.44 m, Cd 2.20 (stated) | 1410 / - / 1500 | - | - | - | unscored (see below) |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | drogue | 0.61 m, Cd 2.20 (stated) | apogee | 92.3 +- 3.0 | 62.9 | -31.8 % | scored |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | main | 2.74 m, Cd 2.20 (stated) | 733 / 733 / 1300 | 23.5 +- 0.7 | 16.4 | -30.3 % | scored |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | drogue | 0.71 m, Cd 0.80 (stated) | apogee | 68.0 +- 1.9 | 61.4 | -9.7 % | scored |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | main | 3.66 m, Cd 0.80 (stated) | 480 / 480 / 700 | 23.8 +- 0.8 | 17.2 | -27.8 % | scored |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | drogue | 0.71 m, Cd 0.80 (auto) | apogee | 66.0 +- 4.3 | - | - | unscored (see below) |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | main | 3.66 m, Cd 0.80 (auto) | 4932 / 4932 / 700 | 17.6 +- 0.5 | - | - | unscored (see below) |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | drogue | 0.71 m, Cd 0.80 (auto) | apogee | 105.0 +- 2.5 | - | - | unscored (see below) |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | main | 3.66 m, Cd 0.80 (auto) | 644 / 644 / 600 | 28.7 +- 2.4 | - | - | unscored (see below) |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | drogue | 0.46 m, Cd 0.74 (stated) | apogee | - | - | - | unscored (see below) |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | main | 1.68 m, Cd 0.20 (stated) | 514 / 514 / 600 | 29.5 +- 1.0 | 29.8 | - | unscored (see below) |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | drogue | 0.46 m, Cd 1.60 (stated) | apogee | 87.5 +- 1.7 | 82.4 | - | unscored (see below) |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | main | 1.52 m, Cd 2.20 (stated) | 1504 / - / 1500 | 21.1 +- 0.5 | 26.9 | - | unscored (see below) |
 
 Descent time (apogee to landing), the model flown with the devices above:
 
 | rocket | split | measured s | Bowshock s | error | status |
 |---|---|---|---|---|---|
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | 190.9 +- 1.5 | 128.0 | -32.9 % | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | 196.4 +- 1.5 | 129.8 | -33.9 % | scored |
-| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | 172.3 +- 1.5 | 119.6 | -30.6 % | scored |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | 210.7 +- 1.5 | 132.6 | -37.1 % | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | 187.8 +- 1.5 | 132.2 | -29.6 % | scored |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | 112.8 +- 0.5 | 83.2 | - | unscored (see below) |
-| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | 73.5 +- 1.0 | 61.5 | - | unscored (see below) |
-| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | 66.8 +- 1.0 | 76.4 | - | unscored (see below) |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | 169.5 +- 3.6 | 167.8 | -1.0 % | scored |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | 211.2 +- 2.0 | 234.2 | +10.9 % | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | 130.8 +- 3.5 | 144.9 | +10.8 % | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | 135.4 +- 4.0 | 126.2 | -6.8 % | scored |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | 162.9 +- 3.0 | 153.7 | -5.7 % | scored |
-| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | 144.4 +- 4.0 | 141.7 | -1.9 % | scored |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | 417.6 +- 8.0 | 312.4 | - | unscored (see below) |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 194.5 | - | unscored (see below) |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | 132.1 +- 1.5 | 179.5 | +35.9 % | scored |
-| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | 117.9 +- 1.5 | 100.6 | -14.7 % | scored |
-| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | 296.1 +- 1.5 | 269.2 | - | unscored (see below) |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | 59.8 +- 1.5 | 80.6 | - | unscored (see below) |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | 22.4 +- 1.5 | 23.2 | - | unscored (see below) |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | 194.5 +- 1.5 | 152.9 | - | unscored (see below) |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | 190.9 +- 1.5 | 193.7 | +1.5 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | 196.4 +- 1.5 | 195.0 | -0.7 % | scored |
+| HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | 172.3 +- 1.5 | 177.7 | +3.1 % | scored |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | 210.7 +- 1.5 | 198.0 | -6.0 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | 187.8 +- 1.5 | 196.6 | +4.7 % | scored |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | 112.8 +- 0.5 | 116.3 | - | unscored (see below) |
+| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | 73.5 +- 1.0 | 75.5 | - | unscored (see below) |
+| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | 66.8 +- 1.0 | 96.7 | - | unscored (see below) |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | 169.5 +- 3.6 | 250.4 | +47.7 % | scored |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | 211.2 +- 2.0 | 239.9 | +13.6 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | 130.8 +- 3.5 | 210.8 | +61.2 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | 135.4 +- 4.0 | 184.6 | +36.3 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | 162.9 +- 3.0 | 207.5 | +27.4 % | scored |
+| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | 144.4 +- 4.0 | 196.3 | +36.0 % | scored |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | 417.6 +- 8.0 | 396.7 | - | unscored (see below) |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 225.9 | - | unscored (see below) |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | 132.1 +- 1.5 | 214.4 | +62.3 % | scored |
+| UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | 117.9 +- 1.5 | 136.5 | +15.8 % | scored |
+| UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | 296.1 +- 1.5 | 275.0 | - | unscored (see below) |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | 59.8 +- 1.5 | 104.9 | - | unscored (see below) |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | 22.4 +- 1.5 | 24.9 | - | unscored (see below) |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | 194.5 +- 1.5 | 194.2 | - | unscored (see below) |
 
 Descent error by device type (percent of the measured value; the scored devices only):
 
 | quantity | split | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| drogue rate | holdout | 8 | 27.4 | +23.8 | 37.3 |
-| drogue rate | training | 5 | 67.2 | +67.2 | 81.2 |
-| drogue rate | **all** | 13 | 42.7 | +40.5 | 81.2 |
+| drogue rate | holdout | 8 | 22.5 | -22.5 | 32.7 |
+| drogue rate | training | 5 | 5.6 | +0.4 | 8.8 |
+| drogue rate | **all** | 13 | 16.0 | -13.7 | 32.7 |
 | main rate | holdout | 8 | 16.1 | -16.1 | 30.3 |
 | main rate | training | 5 | 24.8 | +24.8 | 59.6 |
 | main rate | **all** | 13 | 19.5 | -0.4 | 59.6 |
-| descent time | holdout | 8 | 10.9 | +3.5 | 35.9 |
-| descent time | training | 5 | 32.8 | -32.8 | 37.1 |
-| descent time | **all** | 13 | 19.4 | -10.5 | 37.1 |
-| drogue rate, diagnostic: airframe's broadside drag added (not the shipped model) | holdout | 8 | 22.3 | -22.3 | 32.4 |
-| drogue rate, diagnostic: airframe's broadside drag added (not the shipped model) | training | 5 | 5.5 | +0.9 | 9.4 |
-| drogue rate, diagnostic: airframe's broadside drag added (not the shipped model) | **all** | 13 | 15.9 | -13.4 | 32.4 |
-| descent time, same diagnostic | holdout | 8 | 38.7 | +38.7 | 63.9 |
-| descent time, same diagnostic | training | 5 | 3.3 | +1.0 | 5.6 |
-| descent time, same diagnostic | **all** | 13 | 25.1 | +24.2 | 63.9 |
+| descent time | holdout | 8 | 37.5 | +37.5 | 62.3 |
+| descent time | training | 5 | 3.2 | +0.5 | 6.0 |
+| descent time | **all** | 13 | 24.3 | +23.3 | 62.3 |
 
 Coverage of the descent-rate band (a calibration check, not a fit). For every scored rate the model's own band is flown: 200 flights of the same recovery with each canopy's drag area drawn with a normal spread (`bowshock_sim::canopy_scale`, the draw of `monte_carlo`; everything else nominal), the rate read at the same altitude window as the log's. The table counts the measured rates that lie inside the central 68 % and 90 % intervals. The shipped spread is `bowshock_sim::CANOPY_CDA_SIGMA`, 20 %, sized from Firth's 15 flights of one canopy (-15 % to +19 % in descent speed) and Knacke's `Cd0` range (derivation in its doc comment and in `docs/aero-calibration.md`); the earlier app value was 10 %. The spread was **not tuned on these flights**. What it leaves out is what the fixtures leave unknown: the flown mass (design-file masses are unweighed, which moves a descent rate by the square root of the mass error), the wind's vertical component and the canopy's true size.
 
@@ -869,11 +863,9 @@ Coverage of the descent-rate band (a calibration check, not a fit). For every sc
 | main | holdout | 8 | 1 of 8 (12 %) | 2 of 8 (25 %) | 4 of 8 (50 %) | 4 of 8 (50 %) |
 | main | training | 5 | 0 of 5 (0 %) | 0 of 5 (0 %) | 1 of 5 (20 %) | 2 of 5 (40 %) |
 | main | **all** | 13 | 1 of 13 (8 %) | 2 of 13 (15 %) | 5 of 13 (38 %) | 6 of 13 (46 %) |
-| drogue (airframe drag not modelled: see above) | holdout | 8 | 0 of 8 (0 %) | 0 of 8 (0 %) | 0 of 8 (0 %) | 2 of 8 (25 %) |
-| drogue (airframe drag not modelled: see above) | training | 5 | 0 of 5 (0 %) | 0 of 5 (0 %) | 0 of 5 (0 %) | 0 of 5 (0 %) |
-| drogue (airframe drag not modelled: see above) | **all** | 13 | 0 of 13 (0 %) | 0 of 13 (0 %) | 0 of 13 (0 %) | 2 of 13 (15 %) |
-
-The two diagnostic rows are **not scores of the shipped model**: they fly the same recovery with the airframe's broadside drag area (`0.56 A_profile + 1.42 A_fin`, the values the model already uses for a tumbling body: OpenRocket's measured drop-test constants, Niskanen 2013) added to the drogue, because a rocket hangs under a small drogue broadside and the model counts only its end-on cross-section there. They exist to test one explanation of the drogue error, `docs/research/descent.md`; whoever changes the model on them needs a fresh holdout (the holdout rows above have been looked at).
+| drogue | holdout | 8 | 0 of 8 (0 %) | 0 of 8 (0 %) | 0 of 8 (0 %) | 0 of 8 (0 %) |
+| drogue | training | 5 | 1 of 5 (20 %) | 1 of 5 (20 %) | 1 of 5 (20 %) | 2 of 5 (40 %) |
+| drogue | **all** | 13 | 1 of 13 (8 %) | 1 of 13 (8 %) | 1 of 13 (8 %) | 2 of 13 (15 %) |
 
 Measured landing point from the pad, for reference. It is **not scored**: the wind aloft, the rail azimuth and the ascent's weathercocking are not logged, so the model's drift would be a function of inputs nobody measured. (GPS tracks; `measured.descent.landing` in the fixture has the source and the horizontal drift from the apogee fix.)
 
@@ -953,10 +945,10 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 
 | dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) | measured below the median (all / training / holdout) |
 |---|---|---|---|---|---|---|
-| thrust + mass | 50 | 0.34 | 0.44 | 0.40 / 0.55 (n 20) | 0.30 / 0.37 (n 30) | 0.80 / 0.80 / 0.80 |
-| + scalar drag 5 % | 50 | 0.40 | 0.48 | 0.55 / 0.60 (n 20) | 0.30 / 0.40 (n 30) | 0.84 / 0.80 / 0.87 |
+| thrust + mass | 50 | 0.36 | 0.46 | 0.50 / 0.60 (n 20) | 0.27 / 0.37 (n 30) | 0.80 / 0.80 / 0.80 |
+| + scalar drag 5 % | 50 | 0.38 | 0.48 | 0.55 / 0.60 (n 20) | 0.27 / 0.40 (n 30) | 0.88 / 0.90 / 0.87 |
 | + aero model form | 50 | 0.72 | 0.88 | 0.90 / 1.00 (n 20) | 0.60 / 0.80 (n 30) | 0.78 / 0.75 / 0.80 |
-| + aero model form, delivered impulse -2.7 % | 50 | 0.76 | 0.92 | 0.90 / 1.00 (n 20) | 0.67 / 0.87 (n 30) | 0.60 / 0.55 / 0.63 |
+| + aero model form, delivered impulse -2.7 % | 50 | 0.76 | 0.92 | 0.90 / 1.00 (n 20) | 0.67 / 0.87 (n 30) | 0.58 / 0.45 / 0.67 |
 
 
 ## The registry
