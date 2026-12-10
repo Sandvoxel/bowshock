@@ -123,13 +123,20 @@ def write(t, u, scale, turbulent):
                     '      <Color>Black</Color>', '      <BoattailLength>0</BoattailLength>', '      <BoattailRearDiameter>0</BoattailRearDiameter>',
                     '      <BoattailOffset>0</BoattailOffset>', '      <Overhang>0</Overhang>'] + fin_xml + ['    </BodyTube>']
         elif last and aft < fore:
+            # as RASAero II saves it (and `cdx1.rs` writes it): the boattail repeated in the tube ahead's Boattail* fields
+            for j in range(len(out) - 1, -1, -1):
+                if out[j] == '      <BoattailLength>0</BoattailLength>':
+                    out[j] = f'      <BoattailLength>{num(ln * k)}</BoattailLength>'
+                    out[j + 1] = f'      <BoattailRearDiameter>{num(aft * k)}</BoattailRearDiameter>'
+                    break
             out += ['    <BoatTail>', '      <PartType>BoatTail</PartType>', f'      <Length>{num(ln * k)}</Length>', f'      <Diameter>{num(fore * k)}</Diameter>',
                     f'      <RearDiameter>{num(aft * k)}</RearDiameter>', f'      <Location>{num(st * k)}</Location>', '      <Color>Black</Color>'] + fin_xml + ['    </BoatTail>']
         else:
             if fin_xml:
                 raise ValueError('fins on a mid-body transition')
-            out += ['    <Transition>', '      <PartType>Transition</PartType>', f'      <Length>{num(ln * k)}</Length>', f'      <Diameter>{num(fore * k)}</Diameter>',
-                    f'      <RearDiameter>{num(aft * k)}</RearDiameter>', f'      <Location>{num(st * k)}</Location>', '      <Color>Black</Color>', '    </Transition>']
+            # RASAero II's Transition holds its rear diameter in both Diameter and RearDiameter (the front is the part ahead's), as `cdx1.rs` writes it
+            out += ['    <Transition>', '      <PartType>Transition</PartType>', f'      <Length>{num(ln * k)}</Length>', f'      <Diameter>{num(aft * k)}</Diameter>',
+                    f'      <Location>{num(st * k)}</Location>', f'      <RearDiameter>{num(aft * k)}</RearDiameter>', '      <Color>Black</Color>', '    </Transition>']
     out += ['    <Surface>Smooth (Zero Roughness)</Surface>', '    <CP>0</CP>', '    <ModifiedBarrowman>False</ModifiedBarrowman>',
             f"    <Turbulence>{'True' if turbulent else 'False'}</Turbulence>", '    <SustainerNozzle>0</SustainerNozzle>', '    <Booster1Nozzle>0</Booster1Nozzle>',
             '    <Booster2Nozzle>0</Booster2Nozzle>', '    <UseBooster1>False</UseBooster1>', '    <UseBooster2>False</UseBooster2>',
