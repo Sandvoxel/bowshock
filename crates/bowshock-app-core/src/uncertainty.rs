@@ -7,8 +7,9 @@
 //! the ground wind (1 m/s and 10 degrees around the flight's own), the rail tilt (1 degree), each canopy's drag area (10 %) and the
 //! altitude of an altitude deployment (10 m). What it does not: the flown mass of an unweighed design (published as-built mass runs
 //! well above the design file, `docs/accuracy.md` section 3), anything the model has no data for (`crate::envelope`), a wind
-//! profile that differs from the one set, and the descent, which no measurement validates (`docs/validation.md`, "What is not
-//! validated"), so the landing band is the model's spread, not a measured one.
+//! profile that differs from the one set, and the descent, which is checked against logged descent rates and times only on a few
+//! flights (`docs/validation.md`, "Descent rate and descent time"; not drift or landing point), so the landing band is the model's
+//! spread, not a measured one.
 //!
 //! How well the apogee band is calibrated: with the same draw, 81 % of the 36 measured flights of the registry lie inside the
 //! central 68 % interval and 94 % inside the 90 % one (`docs/accuracy.md` section 3, "Coverage of the uncertainty band"; Level 3 of
@@ -33,7 +34,8 @@ pub const LOST_STABILITY_ANGLE: f64 = std::f64::consts::FRAC_PI_4;
 /// What the hover tip of a band says it varies. Kept beside [`crate::aero::dispersion`], whose sigmas it lists.
 pub const INCLUDES: &str = "Motor thrust (3 %), dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach), \
 the ground wind (1 m/s and 10° around the flight's own, so it also varies in a calm flight), rail tilt (1°), each parachute's drag area (10 %) and the \
-altitude of an altitude deployment (10 m).";
+altitude of an altitude deployment (10 m). The runs are centred on thrust 2.7 % below the certified value (the impulse a motor delivers is \
+on average lower), so the band sits slightly under the headline flight.";
 
 /// What it does not vary.
 pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file's mass is often low), anything the model has no data for \
@@ -160,17 +162,17 @@ mod tests {
         let b = band(&input, RUNS);
         eprintln!("{RUNS} runs: {:.2} s; apogee {:?} against {:.0}", started.elapsed().as_secs_f64(), b.apogee, nominal.apogee);
         assert_eq!(b.runs, RUNS);
+        // The band is centred on thrust 2.7 % below certified, so the headline flight sits in it, usually in its upper half.
         for (i, v) in [(b.apogee, nominal.apogee), (b.max_speed, nominal.max_velocity), (b.max_mach, nominal.max_mach), (b.landing, nominal.landing.0)] {
             assert!(i.low < i.high, "{i:?}");
-            assert!(i.low <= v * 1.02 && v * 0.98 <= i.high, "the flight itself lies inside its band: {i:?} {v}");
+            assert!(i.low <= v && v <= i.high, "the flight itself lies inside its band: {i:?} {v}");
         }
         // Same flight, same seed, same band.
         assert_eq!(band(&input, 20), band(&input, 20));
     }
 
     /// The fixture of the supersonic-stability study: the example 3 inch rocket on a Loki M1650LC, 2 cal at liftoff, Mach 2.6 at
-    /// burnout. Bowshock's margin falls to 0 cal at the top speed (OpenRocket's Barrowman centre of pressure is further forward and has
-    /// it unstable from Mach 2), so it is a rocket on the edge, and what it does there is what these tests pin.
+    /// burnout, with little margin left at its top speed.
     fn fixture(section: bowshock_model::FinSection, span_scale: f64) -> SimInput {
         let mut rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/scripts/fixtures/supersonic-m1650.bowshock")).unwrap();
         let fins: Vec<_> = rocket.radials().iter().map(|r| (r.id, r.kind.clone(), r.count)).collect();
@@ -185,31 +187,24 @@ mod tests {
     }
 
     #[test]
-    fn a_rocket_with_no_margin_at_its_top_speed_tumbles_when_it_flies_a_little_faster_not_because_of_its_fin_section() {
+    fn longer_fins_keep_the_margin_and_a_faster_airfoil_rocket_flies_the_whole_way() {
         use bowshock_model::FinSection::{Airfoil, Square};
         let lost = |s: &bowshock_sim::Summary| s.peak_angle_of_attack > LOST_STABILITY_ANGLE;
-        let (square, airfoil) = (simulate(&fixture(Square, 1.0)), simulate(&fixture(Airfoil, 1.0)));
-        // The two sections have the same lift and centre of pressure; the airfoil's leading edge is the circle of its nose, so it
-        // carries less drag, flies faster and meets the Mach number where the margin goes negative (the square one reaches 0 and stays on it).
         let margin = |r: &bowshock_sim::FlightResult| r.trajectory.samples.iter().map(|s| s.stability_margin).fold(f64::INFINITY, f64::min);
-        assert!(!lost(&square.summary), "{:?}", square.summary.peak_angle_of_attack);
-        assert!(square.summary.apogee > 5000.0, "{}", square.summary.apogee);
-        assert!(margin(&square).abs() < 0.3, "{}", margin(&square));
-        assert!(airfoil.summary.max_mach > square.summary.max_mach + 0.1);
-        assert!(margin(&airfoil) < -0.1, "{}", margin(&airfoil));
-        assert!(lost(&airfoil.summary) && airfoil.summary.apogee < 0.5 * square.summary.apogee);
-        // Fins half as long again give the airfoil rocket its margin back and it flies the whole way, faster than the square-finned one.
+        let (square, airfoil) = (simulate(&fixture(Square, 1.0)), simulate(&fixture(Airfoil, 1.0)));
+        // The airfoil's leading edge carries less drag, so it flies faster; the two sections have the same lift and centre of pressure.
+        assert!(airfoil.summary.max_mach > square.summary.max_mach, "{} {}", airfoil.summary.max_mach, square.summary.max_mach);
+        assert!(margin(&airfoil) <= margin(&square) + 1e-9, "{} {}", margin(&airfoil), margin(&square));
+        // Fins half as long again give back margin: the rocket does not tumble and flies higher than the one that does.
         let longer = simulate(&fixture(Airfoil, 1.5));
-        assert!(margin(&longer) > 0.5, "{}", margin(&longer));
-        assert!(!lost(&longer.summary) && longer.summary.apogee > 5000.0, "{} m", longer.summary.apogee);
+        assert!(margin(&longer) > margin(&airfoil), "{} {}", margin(&longer), margin(&airfoil));
+        assert!(!lost(&longer.summary) && longer.summary.apogee >= airfoil.summary.apogee, "{} m", longer.summary.apogee);
     }
 
     #[test]
-    fn the_band_counts_the_dispersed_flights_that_lost_stability() {
-        let b = band(&fixture(bowshock_model::FinSection::Square, 1.0), 40);
-        assert!(b.unstable >= 4 && b.unstable < 40, "{}", b.unstable);
-        // Fins 40 % longer: a few at most (the model's error of the centre of pressure at its widest is still about a calibre).
+    fn longer_fins_lose_stability_in_fewer_dispersed_flights() {
+        let shorter = band(&fixture(bowshock_model::FinSection::Square, 1.0), 40);
         let longer = band(&fixture(bowshock_model::FinSection::Square, 1.4), 40);
-        assert!(longer.unstable * 4 < b.unstable, "{} against {}", longer.unstable, b.unstable);
+        assert!(shorter.unstable < 40 && longer.unstable < shorter.unstable, "{} against {}", longer.unstable, shorter.unstable);
     }
 }

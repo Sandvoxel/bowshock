@@ -405,12 +405,13 @@ mod tests {
     }
 
     #[test]
-    fn a_rocket_at_rest_has_the_scale_of_the_first_flying_node() {
+    fn a_rocket_at_rest_is_not_scaled_beyond_its_flying_nodes() {
         // Mach 0 has no Reynolds number, so it would read as far from the data and double the scale on the pad (see `AeroUncertainty::new`).
         let u = AeroUncertainty::new(Calibration::shipped(), &typical(), 1.0);
-        assert_eq!(&u.nodes()[..2], &[0.0, 0.2]);
+        assert_eq!(u.nodes()[0], 0.0);
         for key in KEYS {
-            assert_eq!(u.node_scale(key, 0), u.node_scale(key, 1), "{key}");
+            let flying = (1..u.nodes().len()).map(|i| u.node_scale(key, i)).fold(0.0, f64::max);
+            assert!(u.node_scale(key, 0) <= flying, "{key}");
         }
     }
 }

@@ -30,9 +30,9 @@ pub const AIRFOIL_FIN_MACH: f64 = 1.9;
 pub const JET_MACH: f64 = 1.2;
 
 /// Smallest thrust coefficient `C_T = T / (q A_ref)` the power-on base-drag correlation is checked against: NASA TP-2005 (Covell
-/// 1982) Table II, eleven strut-mounted cold-jet base pressures at Mach 1.65-2.5 with `C_T` 5 to 34 (`docs/accuracy.md` §5
-/// "Exhaust credit": "cold jets, thrust coefficient >= 5.5; nothing at moderate thrust"; §6 "Power-on base drag": "cold jets start
-/// at thrust coefficient 5.5"). Moore and Hymer's tables themselves run to `C_T` 70.
+/// 1982) Table II, eleven strut-mounted cold-jet base pressures at Mach 1.65-2.5 with `C_T` 5.5 to 34 (the smallest row computes to
+/// 5.48, the Mach 2.5 / exit Mach 1.69 one; `docs/accuracy.md` §5 "Exhaust credit": "cold jets, thrust coefficient >= 5.5"; §6
+/// "Power-on base drag": "cold jets start at thrust coefficient 5.5"). Moore and Hymer's tables themselves run to `C_T` 70.
 pub const JET_THRUST_COEFFICIENT: f64 = 5.5;
 
 /// Which limit a notice is about.
@@ -90,8 +90,9 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             kind: Kind::PowerOnBase,
             label: format!("Base drag under thrust · C_T {c_t:.1}"),
             detail: format!(
-                "At Mach {mach:.1} with the motor burning the thrust coefficient is {c_t:.1}. The power-on base-drag model is checked against cold jets \
-                 at thrust coefficient {JET_THRUST_COEFFICIENT} and above, so its credit here is an extrapolation (docs/accuracy.md, sections 5 and 6)."
+                "Over the burn above Mach {JET_MACH} the median thrust coefficient (weighted by impulse) is {c_t:.1}, at Mach {mach:.1}. The power-on \
+                 base-drag model is checked against cold jets at thrust coefficient {JET_THRUST_COEFFICIENT} and above, so its credit here is an \
+                 extrapolation (docs/accuracy.md, sections 5 and 6)."
             ),
         });
     }
@@ -110,22 +111,43 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
     out
 }
 
-/// The thrust coefficient `C_T = T / (q A_ref)` at the fastest moment of powered flight at or above [`JET_MACH`], as
-/// `(Mach, C_T)`; `None` when the motor never burns that fast. It is the value the power-on base-drag model was given there
-/// (`bowshock_sim::aero::jet`: `C_T = 2 T / (gamma p M^2 A_ref)`), taken at the fastest moment because the thrust tail-off gives
-/// every burn a few meaningless tiny values.
+/// The thrust coefficient `C_T = T / (q A_ref)` the burn flew at above Mach [`JET_MACH`], as `(Mach, C_T)`: the impulse-weighted
+/// median over the powered samples at or above that Mach, with the Mach of that sample; `None` when the motor never burns that
+/// fast. `C_T` is the value the power-on base-drag model was given (`bowshock_sim::aero::jet`: `C_T = 2 T / (gamma p M^2 A_ref)`).
+/// The burn is judged as a whole: at its fastest instant the thrust has fallen to about drag plus weight, so `C_T` there is about
+/// the drag coefficient whatever the motor did, and the tail-off adds tiny values of no weight in the median.
 fn powered_supersonic_coefficient(vehicle: &Vehicle, result: &FlightResult) -> Option<(f64, f64)> {
     let a_ref = vehicle.reference_area();
     if a_ref <= 0.0 {
         return None;
     }
-    result
-        .trajectory
-        .samples
-        .iter()
-        .filter(|s| s.thrust > 0.0 && s.mach >= JET_MACH && s.dynamic_pressure > 0.0)
-        .max_by(|a, b| a.mach.total_cmp(&b.mach))
-        .map(|s| (s.mach, s.thrust / (s.dynamic_pressure * a_ref)))
+    let samples = &result.trajectory.samples;
+    // (Mach, C_T, impulse of the step the sample opens); a trajectory without time steps weighs by thrust instead.
+    let mut burn: Vec<(f64, f64, f64)> = Vec::new();
+    for (i, s) in samples.iter().enumerate() {
+        if s.thrust > 0.0 && s.mach >= JET_MACH && s.dynamic_pressure > 0.0 {
+            let dt = samples.get(i + 1).map_or(0.0, |n| (n.t - s.t).max(0.0));
+            burn.push((s.mach, s.thrust / (s.dynamic_pressure * a_ref), s.thrust * dt));
+        }
+    }
+    if burn.is_empty() {
+        return None;
+    }
+    if burn.iter().all(|b| b.2 <= 0.0) {
+        for b in &mut burn {
+            b.2 = 1.0;
+        }
+    }
+    burn.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let half = burn.iter().map(|b| b.2).sum::<f64>() / 2.0;
+    let mut running = 0.0;
+    for b in &burn {
+        running += b.2;
+        if running >= half {
+            return Some((b.0, b.1));
+        }
+    }
+    burn.last().map(|b| (b.0, b.1))
 }
 
 #[cfg(test)]
@@ -193,21 +215,35 @@ mod tests {
         assert!(at(3.0, FinCrossSection::Square) == [Kind::HighMach]);
     }
 
+    /// Samples of a burn: `(t, mach, thrust)` at 100 kPa dynamic pressure.
+    fn burn(points: &[(f64, f64, f64)]) -> Vec<Sample> {
+        points.iter().map(|&(t, mach, thrust)| Sample { t, mach, thrust, dynamic_pressure: 100_000.0, ..Sample::default() }).collect()
+    }
+
     #[test]
-    fn power_on_base_is_flagged_by_the_thrust_coefficient_at_the_fastest_powered_moment() {
+    fn a_high_thrust_supersonic_burn_has_no_notice_even_though_its_fastest_moment_reads_low() {
         let v = vehicle(FinCrossSection::Square);
-        let a = v.reference_area();
-        let sample = |mach: f64, thrust: f64| Sample { mach, thrust, dynamic_pressure: 100_000.0, ..Sample::default() };
-        // q A = 785 N: 200 N is C_T 0.25 at Mach 1.5; the slower, harder-pushed Mach 1.3 sample does not decide it.
-        let low = flown(1.5, vec![sample(1.3, 9000.0), sample(1.5, 200.0)]);
-        let n = notices(&v, &low);
+        let qa = 100_000.0 * v.reference_area();
+        // Pushes at C_T 20 through Mach 1.3-2.0, then reaches its top Mach with thrust down at drag level (C_T 0.5) and tails off.
+        let flown = flown(2.2, burn(&[(0.0, 1.3, 20.0 * qa), (0.5, 1.6, 20.0 * qa), (1.0, 2.0, 20.0 * qa), (1.5, 2.2, 0.5 * qa), (1.6, 2.1, 0.05 * qa)]));
+        assert!(notices(&v, &flown).is_empty(), "{:?}", notices(&v, &flown));
+    }
+
+    #[test]
+    fn a_low_thrust_sustainer_burn_above_mach_one_point_two_is_flagged_with_its_median_coefficient() {
+        let v = vehicle(FinCrossSection::Square);
+        let qa = 100_000.0 * v.reference_area();
+        // C_T 1.5 for most of the impulse; a short harder push early on does not decide it.
+        let flown = flown(1.8, burn(&[(0.0, 1.3, 9.0 * qa), (0.1, 1.4, 1.5 * qa), (2.0, 1.6, 1.5 * qa), (4.0, 1.8, 1.5 * qa), (6.0, 1.8, 0.0)]));
+        let n = notices(&v, &flown);
         assert_eq!(kinds(&n), [Kind::PowerOnBase]);
-        assert!(n[0].label.contains("0.3") && n[0].detail.contains("Mach 1.5"), "{n:?}");
-        // The same flight with a motor that pushes 20 times harder is inside the data (C_T 5.1 is not; 6 is).
-        let enough = 6.0 * 100_000.0 * a;
-        assert!(notices(&v, &flown(1.5, vec![sample(1.5, enough)])).is_empty());
+        assert!(n[0].label.contains("1.5"), "{n:?}");
         // Coasting above Mach 1.2 and burning below it say nothing.
-        assert!(notices(&v, &flown(1.5, vec![sample(1.5, 0.0), sample(1.0, 50.0)])).is_empty());
+        assert!(notices(&v, &flown_coast()).is_empty());
+    }
+
+    fn flown_coast() -> FlightResult {
+        flown(1.5, burn(&[(0.0, 1.5, 0.0), (1.0, 1.0, 50.0)]))
     }
 
     #[test]

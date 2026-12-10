@@ -66,6 +66,9 @@ pub mod terrain;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// The next launch ticket; shared by every flight of every document.
+static NEXT_TICKET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 use bowshock_sim::{FlightResult, Turbulence};
 use iced::widget::{column, container, row, stack, text, Space};
 use iced::{keyboard, Element, Fill, Point, Rectangle, Task, Widget};
@@ -1097,7 +1100,9 @@ impl State {
                 return Task::none();
             }
         };
-        flight.ticket += 1;
+        // Unique across the whole process, so a result from a document that was since reloaded (flights rebuilt with ticket 0)
+        // can never match a new run.
+        flight.ticket = NEXT_TICKET.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         flight.running = true;
         flight.error = None;
         let (ticket, dt) = (flight.ticket, input.dt);
@@ -1647,6 +1652,8 @@ impl State {
                     spec.site = Some(site.clone());
                     if (spec.temperature - 288.15).abs() < 1e-9 {
                         spec.temperature = sites::isa_temperature(site.altitude);
+                        // The value is the site's, not one anyone typed or imported.
+                        spec.provenance.0.temperature = None;
                     }
                 }
                 Edit::Named(site) => {
