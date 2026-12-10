@@ -1,0 +1,77 @@
+# NACA TN 1211 (Lindsey, Daley & Humphreys 1947): seven 6 % thick symmetrical sections of 4 in chord spanning the 4 in width of the Langley rectangular high-speed tunnel (18 in high), Mach 0.3 to 0.9,
+# R = 0.7e6 to 1.5e6 on the chord, section drag from wake surveys. Inches. The sections are the report's Fig. 1 and Table I; the vehicle and the section mapping are the registry's own (source.md).
+# Vehicle: the section alone, as a wing of 4 in chord and 2 x 2 in exposed span (16 in^2, the model's area between the walls; two-dimensional flow, so the span is notional) on a
+#   needle body of 0.02 in diameter, and the reference diameter is 1.128 in (an area of 1 in^2) so that a coefficient on the body area is cd x 16 (the convention of
+#   `love-naca-rep1238-triangular-wings`). The needle's own drag in the model is under 1 % of the wing's.
+# Sections (all 6 %, thickness 0.24 in): `n0006_63` and `n66_006` the two subsonic sections, `airfoil` (the model's round-nosed four-digit section; exact for the first, the 66-006 has its maximum
+#   thickness further aft and a smaller nose radius); `arc30`, `arc50`, `arc70` the circular-arc sections with the maximum thickness at 30, 50 and 70 % chord, `biconvex` (exact for `arc50`);
+#   `wedge30`, `wedge70` the double wedges with the ridge at 30 and 70 % chord, `double_wedge` (the model's has its ridge at 50 %; below the drag rise the model's section drag is friction
+#   with the (1 + 2 t/c) factor for every section, so the mapping only matters from the drag rise up).
+name = "supersonic-sections-subsonic-tn1211"
+split = "training"
+units = "in"
+reference_diameter = 1.12838
+description = "NACA TN 1211: section drag at zero lift of seven 6 % thick sections (NACA 0006-63, 66-006, three circular-arc, two double-wedge), two-dimensional, Mach 0.3-0.87, R 0.7e6-1.5e6, wake survey"
+
+[variant.n0006_63]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "airfoil", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.n66_006]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "airfoil", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.arc30]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "biconvex", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.arc50]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "biconvex", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.arc70]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "biconvex", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wedge30]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "double_wedge", station = 0.15, angles_deg = [90.0, 270.0] },
+]
+
+[variant.wedge70]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 0.1, diameter = 0.02 },
+  { kind = "tube", length = 4.1, diameter = 0.02 },
+]
+fins = [
+  { count = 2, root_chord = 4.0, tip_chord = 4.0, span = 2.0, sweep = 0.0, thickness = 0.24, section = "double_wedge", station = 0.15, angles_deg = [90.0, 270.0] },
+]

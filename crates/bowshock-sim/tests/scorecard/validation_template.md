@@ -246,6 +246,9 @@ The flights marked holdout are scored on every run and were looked at, one by on
 | every holdout descent of the first study | `docs/research/descent.md`, "What I looked at: all of it" | the drogue idea was evaluated on them |
 | six fresh drogue rates | entry 22 | decided a model change (adopted) |
 | the 14 fresh flights | entry 25 | diagnosed, nothing changed |
+| FMJ BALLS 005, FMJ Black Rock 6, Kline-Rogers, Kinsel (and the whole holdout scorecard, printed for three variants) | entry 27, `docs/research/swept-fins.md` | a model change made on wing-alone tunnel data because these flights read low; the relief was fitted to the tunnel data alone, but the choice among three variants was made with the holdout printed (the registry's holdout RM-10 moved under two of them) |
+| the whole holdout scorecard, printed once with the change | entry 28, `docs/research/rail-guides.md` | the rail-button term was rebuilt from wall-cylinder tunnel data (training) read before any run; one variant, no choice made with the holdout printed |
+| the whole holdout scorecard, printed for the change and for one rejected variant; Hyperion and Prometheus | entry 29, `docs/research/thin-fins.md` | the airfoil leading-edge term was cut back on section data (training); a second change (an earlier drag rise for wedge fins) was rejected with the holdout printed (holdout CD 6.14 to 6.35) |
 
 At least 25 of the 35 holdout flights (the four flights of the first two rows other than Qu8k, Raven, the seven `.ork` flights and the 14 fresh ones) were examined individually, and two holdout fixtures were corrected after study (Prometheus's mass, Qu8k's motor and guide). The registry's holdout configurations are scored on every run too (see "The split").
 
