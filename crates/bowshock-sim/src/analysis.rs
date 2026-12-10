@@ -104,6 +104,22 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
         .collect()
 }
 
+/// How far a production high-power motor's delivered total impulse lies from its certified one, as a fraction: the centre of the Monte Carlo's thrust draw
+/// ([`Dispersion::thrust_bias`]) in the app. **A prior from published repeat tests, not a fit to flights**, and applied to the dispersed flights only: the nominal flight
+/// flies the certified impulse.
+///
+/// * Tripoli Motor Testing re-tested 22 AeroTech H-M motors in 2001-04: the impulse moved by a median of -2.65 % (mean -2.61 %, 17 of 22 lower, sample SD 4.4 points,
+///   which is 2.5-3.1 % for one test: the 3 % of `thrust_scale`). Compiled from the archived TMT letters in
+///   <https://github.com/nrdptel/fusionspace-eridanus/blob/main/docs/research/hpr-lot-impulse.md> section 2 (the letters themselves were not re-read here).
+/// * Lecomte, Gelain, Di Matteo and Hendrick, "Experimental Investigation of Solid Rocket Motors for a Student Sounding Rocket", EUCASS 2025
+///   (DOI 10.13009/EUCASS2025-024), table 3: four static firings of the Cesaroni Pro38 540I470 gave 523.6 N s against 540.1 (-3.06 %), with a burn 3.5 % longer.
+/// * Thrust rebuilt from the flight accelerometers of the two fixtures whose flown mass is known (`docs/research/boost-speed.md`): -1.8 % +- 0.6 % on the weighed HMC
+///   Adventurer (four flights, three motor types) and -2.3 % +- 1.2 % on Prometheus (two loggers), both against the certified impulse, with burns 2-5 % longer.
+///
+/// The bound the first source gives for today's production is 0 to -4 %. With this centre the measured apogee lies below the predicted median on 53 % of the 36 flight
+/// fixtures (72 % without it), `scorecard --level3`.
+pub const DELIVERED_IMPULSE_BIAS: f64 = -0.027;
+
 /// One-sigma dispersions applied by [`monte_carlo`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Dispersion {
@@ -115,6 +131,9 @@ pub struct Dispersion {
     pub launch_angle: f64,
     /// Fractional thrust (impulse) standard deviation.
     pub thrust_scale: f64,
+    /// Mean of the thrust (impulse) factor less one: the draw is `1 + thrust_bias + thrust_scale * N(0, 1)`. 0 centres the draws on the curve as flown
+    /// (the certified impulse); [`DELIVERED_IMPULSE_BIAS`] is the published shortfall of a production motor against its certification.
+    pub thrust_bias: f64,
     /// Fractional drag coefficient standard deviation: one scalar per flight. Ignored (the normal sample is still consumed, so no
     /// other draw shifts) when `aero_model_form` is on: the model-form draw of the drag replaces it, so the drag is not counted twice.
     pub cd_scale: f64,
@@ -219,7 +238,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                 ..base.clone()
             };
             let draw = field.as_ref().map(|f| f.draw(&mut aero_rng));
-            let thrust = (1.0 + sigma.thrust_scale * rng.normal()).max(0.1);
+            let thrust = (1.0 + sigma.thrust_bias + sigma.thrust_scale * rng.normal()).max(0.1);
             // The sample is drawn either way; the model-form draw replaces the scalar.
             let cd_sample = (1.0 + sigma.cd_scale * rng.normal()).max(0.1);
             let tw = Tweaks { thrust, cd: if draw.is_some() { 1.0 } else { cd_sample }, mass: (1.0 + sigma.mass * rng.normal()).max(0.1), aero: None };

@@ -81,6 +81,7 @@ fn sigma() -> Dispersion {
         wind_dir: 10f64.to_radians(),
         launch_angle: 1f64.to_radians(),
         thrust_scale: 0.03,
+        thrust_bias: 0.0,
         cd_scale: 0.05,
         mass: 0.02,
         canopy_cda: 0.10,

@@ -56,7 +56,8 @@ fn main() {
                         [("all", None), ("training", Some(scorecard::registry::Split::Training)), ("holdout", Some(scorecard::registry::Split::Holdout))]
                     {
                         let (n, c68, c90) = scorecard::flights::level3_coverage(&rows, split, v);
-                        println!("{name:<22} {label:<9} {n:>3} flights: inside 68 % interval {:.2}, inside 90 % interval {:.2}", c68, c90);
+                        let below = scorecard::flights::level3_below_median(&rows, split, v);
+                        println!("{name:<38} {label:<9} {n:>3} flights: inside 68 % interval {c68:.2}, inside 90 % interval {c90:.2}, measured below the median {below:.2}");
                     }
                 }
                 let path = scorecard::flights::level3_path();
