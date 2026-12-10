@@ -26,9 +26,9 @@ number on the configurations the model was developed against, for comparison; th
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.628 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
-Apogee of the flights (percent of the measured apogee): holdout 36 flights, mean |e| 11.4 %, bias +8.9 %; training 20 flights, mean |e| 6.1 %, bias +4.3 %.
-Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 28 flights, mean |e| 10.7 %, bias +7.4 %; training 6 flights, mean |e| 5.6 %, bias -0.4 %.
-Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 36 flights, mean |e| 13.4 %, bias +12.3 %; training 20 flights, mean |e| 14.3 %, bias +13.4 %.
+Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.4 %, bias +9.4 %; training 21 flights, mean |e| 6.3 %, bias +3.7 %.
+Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 27 flights, mean |e| 10.7 %, bias +8.1 %; training 7 flights, mean |e| 6.2 %, bias -1.7 %.
+Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.6 %, bias +12.9 %; training 21 flights, mean |e| 14.1 %, bias +12.3 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -610,7 +610,7 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 | UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5471 | 5352 | +25.2 % | 5227 | +19.6 % | - | 0.59 | subsonic | - | design file | low |
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 816 | 782 | +10.3 % | 802 | +8.3 % | - | 0.20 | subsonic | - | design file | medium |
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13319 | 14329 | +4.2 % | 13469 | +5.4 % | +7.0 % | 0.98 | transonic | - | design file | low |
-| Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | holdout | Deville Q13000-flight | 121478 | integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle | 109797 | 109797 | -9.6 % | 109797 | -9.6 % | - | 3.03 | high | 116254 | launch weight | medium |
+| Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | training | Deville Q13000-flight | 121478 | integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle | 109797 | 109797 | -9.6 % | 109797 | -9.6 % | - | 3.03 | high | 116254 | launch weight | medium |
 | Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 35589 | 35589 | -6.3 % | 36889 | -2.9 % | - | 2.29 | supersonic | 38820 | launch weight | high |
 | Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 29804 | 29804 | -0.8 % | 30736 | +2.3 % | - | 2.45 | supersonic | 32646 | launch weight | high |
 | A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 43587 | 43587 | +1.9 % | 43587 | +1.9 % | - | 2.09 | supersonic | 41086 | launch weight | high |
@@ -626,28 +626,28 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | holdout | subsonic | 16 | 9.8 | +8.8 | 33.1 |
 | holdout | transonic | 13 | 14.2 | +13.0 | 31.0 |
 | holdout | supersonic | 4 | 5.4 | -4.4 | 12.6 |
-| holdout | high | 3 | 15.6 | +9.2 | 19.4 |
-| holdout | **all** | 36 | 11.4 | +8.9 | 33.1 |
-| holdout | **all, at the design program's setting** | 36 | 13.4 | +12.3 | 39.5 |
+| holdout | high | 2 | 18.5 | +18.5 | 19.4 |
+| holdout | **all** | 35 | 11.4 | +9.4 | 33.1 |
+| holdout | **all, at the design program's setting** | 35 | 13.6 | +12.9 | 39.5 |
 | training | subsonic | 3 | 6.0 | -6.0 | 14.9 |
 | training | transonic | 8 | 6.8 | +6.8 | 19.3 |
 | training | supersonic | 8 | 5.7 | +5.7 | 13.6 |
-| training | high | 1 | 4.6 | +4.6 | 4.6 |
-| training | **all** | 20 | 6.1 | +4.3 | 19.3 |
-| training | **all, at the design program's setting** | 20 | 14.3 | +13.4 | 30.9 |
+| training | high | 2 | 7.1 | -2.5 | 9.6 |
+| training | **all** | 21 | 6.3 | +3.7 | 19.3 |
+| training | **all, at the design program's setting** | 21 | 14.1 | +12.3 | 30.9 |
 
 Apogee error by where the flown mass comes from (`mass_provenance`; percent of the measured apogee). `launch weight`: recorded for the flight by its flyer; `dry weighed`: the source weighed the rocket without its motor and the catalogue motor's mass is added; `design file`: the mass of a design or simulation file, the mass on the pad is not recorded:
 
 | split | mass | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| holdout | launch weight | 28 | 10.7 | +7.4 | 33.1 |
+| holdout | launch weight | 27 | 10.7 | +8.1 | 33.1 |
 | holdout | dry weighed | 1 | 14.2 | +14.2 | 14.2 |
 | holdout | design file | 7 | 13.9 | +13.9 | 25.2 |
-| holdout | **all** | 36 | 11.4 | +8.9 | 33.1 |
-| training | launch weight | 6 | 5.6 | -0.4 | 14.9 |
+| holdout | **all** | 35 | 11.4 | +9.4 | 33.1 |
+| training | launch weight | 7 | 6.2 | -1.7 | 14.9 |
 | training | dry weighed | 13 | 6.8 | +6.8 | 19.3 |
 | training | design file | 1 | 0.8 | +0.8 | 0.8 |
-| training | **all** | 20 | 6.1 | +4.3 | 19.3 |
+| training | **all** | 21 | 6.3 | +3.7 | 19.3 |
 
 Other logged values:
 
@@ -765,7 +765,7 @@ Time to apogee (report only, no gate), error in percent of the measured value:
 
 ### Descent rate and descent time
 
-22 of the 51 flown fixtures carry a logged descent (`measured.descent`; the other 29 have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them. Under a drogue alone the airframe hangs broadside: the model adds its broadside drag area (`0.56 A_profile + 1.42 A_fin`, OpenRocket's drop-test constants) to the drogue's (`docs/research/descent.md`, "Pre-registered test": adopted by the rule fixed beforehand, and it overshoots on the six fresh holdout flights).
+22 of the 51 flown fixtures that need no local RASP file (56 flights are scored in all) carry a logged descent (`measured.descent`; the other 29 have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them. Under a drogue alone the airframe hangs broadside: the model adds its broadside drag area (`0.56 A_profile + 1.42 A_fin`, OpenRocket's drop-test constants) to the drogue's (`docs/research/descent.md`, "Pre-registered test": adopted by the rule fixed beforehand, and it overshoots on the six fresh holdout flights).
 
 
 | rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | status |
@@ -908,6 +908,25 @@ Why a device or a time is unscored:
 * UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 (drogue): the design file's Cds are 0.195 (main, 1.68 m) and 0.743 (drogue, 0.46 m): not drag coefficients of a canopy on its nominal area, 4x apart for two round canopies, with no source. The file is the team's post-flight analysis ('post_analysis_new_motor'), so they are likely values fitted to this flight [INFERENCE]; flying them would not be an independent test
 * WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 (drogue): two transcriptions of the team's canopies disagree on the size flown: this design file (a RocketSerializer conversion of the team's OpenRocket file) has a main of 1.524 m (60 in) and a drogue of 0.4572 m (18 in), RocketPy's flight notebook for the same flight (RocketPy-Team/RocketPy d703905, docs/examples/prometheus_2022_flight_sim.ipynb) has 72 in and 24 in with the same Cd (2.2 and 1.6); the canopy as flown is not known. The logs imply a drag area of about 2.5 times the design file's on the main (see docs/research/descent.md)
 
+
+### What holdout data was seen
+
+The flights marked holdout are scored on every run and were looked at, one by one, while the model was developed; read "holdout" as "not tuned on", not "never seen". What the changelog (`docs/aero-changelog.md`, entry numbers) and the research notes record:
+
+| holdout data | seen by | what followed |
+|---|---|---|
+| Kinsel A-601 | entry 12 | a model change made because of it (wedge fin wave drag) |
+| Kinsel, Kline-Rogers, Proteus 6, Qu8k | entries 12-14 (the supersonic diagnosis) | each diagnosed |
+| Raven (with three training flights) | entries 17, 19 | the J570W impulse rule |
+| the seven `.ork` flights | entry 19, split flight by flight | **Prometheus's fixture mass changed** (+5.3 % to -0.3 %) |
+| Hyperion's and Prometheus's coast logs | entry 20 | three values of the base constant were looked at against them before it was frozen |
+| Prometheus's coast Cd shape | entry 21 | cited as evidence for the airfoil leading-edge change |
+| Proteus 6 and Qu8k records | entries 23-24 | **Qu8k's fixture changed** (motor, rail guide); both coast sets became training; Qu8k's flight is training since entry 26 (a split change, no model change); the holdout score of the flights was seen at each step (`docs/research/supersonic-gap.md` section 8) |
+| every holdout descent of the first study | `docs/research/descent.md`, "What I looked at: all of it" | the drogue idea was evaluated on them |
+| six fresh drogue rates | entry 22 | decided a model change (adopted) |
+| the 14 fresh flights | entry 25 | diagnosed, nothing changed |
+
+At least 25 of the 35 holdout flights (the four flights of the first two rows other than Qu8k, Raven, the seven `.ork` flights and the 14 fresh ones) were examined individually, and two holdout fixtures were corrected after study (Prometheus's mass, Qu8k's motor and guide). The registry's holdout configurations are scored on every run too (see "The split").
 
 ### What is not validated
 

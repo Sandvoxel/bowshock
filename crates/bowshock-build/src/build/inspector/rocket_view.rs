@@ -153,7 +153,7 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
     // Where the default launch leaves what the model has data for: notices, not issues (the status strip does not count them).
     let notes = ctx.physics.flight().map(|f| f.envelope.clone()).unwrap_or_default();
     if !notes.is_empty() {
-        rows.push(ui::label("OUTSIDE THE VALIDATED RANGE"));
+        rows.push(ui::label("OUTSIDE THE TESTED DATA"));
         for note in &notes {
             rows.push(tip::hover(chip(Severity::Info, note.label.clone()), note.detail.clone()));
         }

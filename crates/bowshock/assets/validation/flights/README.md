@@ -152,7 +152,7 @@ they sit outside the folder the harnesses read. They are the high-Mach part of t
 | `proteus-6` | 2.94 (measured from the integrated accelerometers; 3201 ft/s) | integrated accelerometer, two ARTS packages averaged | 85,067 | Loki P9381 |
 | `qu8k` | 3.30 (RASAero sim; 3753 ft/s) | integrated accelerometer, two accelerometers averaged | 121,478 | DEAP Q18000 |
 
-**Qu8k since 2026-12-10** (`docs/research/supersonic-gap.md`, `docs/aero-changelog.md` entry 24): it flies its own motor file, `motors/qu8k-flight-accelerometer.eng`, the thrust reduced from the flight's published
+**Qu8k is a training flight since changelog 26 (a split change: its fixture is corrected from its own record and its coast data are training).** **Qu8k since 2026-12-10** (`docs/research/supersonic-gap.md`, `docs/aero-changelog.md` entry 24): it flies its own motor file, `motors/qu8k-flight-accelerometer.eng`, the thrust reduced from the flight's published
 accelerometer record (the builder's R-DAS file; `tools/supersonic-gap/qu8k_reduce.py`), not RASAero II's `Q18000` entry (a BurnSim export with 11 % more impulse than the flight delivered), and it has no rail guide (the
 rocket flew from a tower; the example file's guide is not the rocket's). It stays in `pending/` so that the CFD flight harness does not read it, but the scorecard flies it with or without `BOWSHOCK_RASP_ENG`: a `pending/`
 fixture whose `motor.file` is in the repository is flown from it. Its `measured.peak_velocity_unscored` says why its peak speed (3 200 ft/s, the builder's report) is not scored, and `measured.apogee_offset_removed_ft`

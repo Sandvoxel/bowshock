@@ -37,7 +37,7 @@ pub const LOST_STABILITY_ANGLE: f64 = std::f64::consts::FRAC_PI_4;
 pub const INCLUDES: &str = "Motor thrust (3 %), dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach), \
 the ground wind (1 m/s and 10° around the flight's own, so it also varies in a calm flight), rail tilt (1°), each parachute's drag area (20 %, the spread of \
 flown canopies against their stated Cd) and the altitude of an altitude deployment (10 m). The runs are centred on thrust 2.7 % below the certified \
-value (the impulse a motor delivers is on average lower), so the band sits slightly under the headline flight.";
+value (the median of published static repeat tests; the two weighed flights give 1.8 % and 2.3 %), so the band sits slightly under the headline flight.";
 
 /// What it does not vary.
 pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file's mass is often low), anything the model has no data for \
@@ -45,7 +45,7 @@ pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file'
 
 /// How well the apogee band holds, from `docs/accuracy.md` section 3 ("Coverage of the uncertainty band"): the same draw against the
 /// apogees of the registry's measured flights. Update it when that table is regenerated.
-pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights).";
+pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights). The band is wide: its median 90 % range spans 40 % of the predicted apogee, the 68 % range 25 %. The headline apogee itself read 9 % high on average (+9.4 %) on held-out flights. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in this count.";
 
 /// What the landing band is not.
 pub const LANDING_NOTE: &str = "The landing distance is the model's spread only: descent and drift are not checked against any measured landing.";

@@ -70,13 +70,15 @@ Under each headline number (apogee, maximum velocity, maximum Mach, and where it
 shows `computing…` for a moment and never delays the result or blocks editing. Hover the line for what it varies: motor thrust (3 %),
 dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach, `docs/aero-calibration.md`), the
 ground wind (1 m/s and 10° around the flight's own, so even a calm flight varies a little), rail tilt, each parachute's drag area
-(20 %) and the altitude of an altitude deployment. The dispersed runs are centred on a motor that delivers 2.7 % less impulse than certified (what
-measured flights show on average), so the band sits a little below the headline flight. It does not vary the mass the rocket really flew
+(20 %) and the altitude of an altitude deployment. The dispersed runs are centred on a motor that delivers 2.7 % less impulse than certified (the
+median of published static repeat tests; the two weighed flights show 1.8 % and 2.3 %), so the band sits a little below the headline flight. It does not vary the mass the rocket really flew
 at (a design file's mass is often low) or anything the model has no data for.
 
 How far to trust the band: against the measured flights of the validation registry the same draw held 92 % of 50 apogees inside its 90 %
-range and 76 % inside its 68 % range (67 % and 87 % on the 30 holdout flights; `docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing
-checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
+range and 76 % inside its 68 % range (67 % and 87 % on the 30 holdout flights; `docs/accuracy.md`, section 3). That is a wide band: its median
+90 % range spans 40 % of the predicted apogee and its 68 % range 25 %, and the headline apogee itself read 9 % high on average (+9.4 %) on the
+held-out flights. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in that count. The landing band
+is only the model's spread: no measured landing checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
 
 In the Recovery card each canopy's descent rate (a drogue, a main) carries its own `90 % range`, for example `5.5–7.7 m/s`. It is mostly the
 parachute: its drag area is varied by 20 % (one sigma), the spread of flown canopies against their stated drag coefficient that published
@@ -92,9 +94,9 @@ the apogee band says how many (`9 of 100 runs`), and when the flight itself turn
 a spread of the design but a failure of it: the remedy is a larger margin at top speed (bigger or further aft fins, a lower top speed), not
 a wider band. The margin at Mach 2 and above is the one to look at; a rocket with 2 cal on the pad can have none at Mach 2.6.
 
-### Outside the validated range
+### Outside the data the model was tested against
 
-When a flight goes where the model has little or no measured data, an *Outside the validated range* block under the results says so,
+When a flight goes where the model has little or no measured data, an *Outside the tested data* block under the results says so,
 one chip per reason (hover for why), and the Rocket inspector's Health section lists the same for the default launch. These are
 notices, not errors: the flight still flies and counts nothing against the rocket. The reasons are a peak Mach above 2.5, airfoil fins
 above Mach 1.9, the motor's exhaust modelled at a thrust coefficient below the 5.5 its data start at (above Mach 1.2), and tube fins,

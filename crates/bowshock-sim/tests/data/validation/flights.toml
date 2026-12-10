@@ -17,7 +17,9 @@ training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabi
   # One more flight of the E190 airframe (J394, 7 Oct 2017; the H148R flight of 1 Jul 2017 is in pending/: its launch mass is not known)
   "hmc-e190-j394",
   # the four 2022 flights of the HMC Madcow Adventurer (two of them repeat `hmc-adventurer-j530` except for the day)
-  "hmc-adventurer-2022-j825r", "hmc-adventurer-2022-j570w", "hmc-adventurer-2022-j530-a", "hmc-adventurer-2022-j530-b"]
+  "hmc-adventurer-2022-j825r", "hmc-adventurer-2022-j570w", "hmc-adventurer-2022-j530-a", "hmc-adventurer-2022-j530-b",
+  # Qu8k: fixture corrected from its own flight record and its coast data used as training (changelog 24); a split change, not a model change (changelog 26)
+  "qu8k"]
 # The sealed flights of the second batch (EPFL Wildhorn and the six HMC E190 flights, one airframe) were sealed and flown once by `scorecard --sealed` at 53c9fa6 (sealed-log.json; the
 # evaluation is at the end of docs/aero-changelog.md). The sealed set is spent: with the owner's approval they are training from here on, i.e. the model may be developed against them.
 # No flight is sealed at present. The CFD flight harness (bowshock-analyze, `fixtures()`) reads this list too and never flies a sealed id.

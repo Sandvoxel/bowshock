@@ -229,6 +229,25 @@ Eleven fixtures have a scored peak speed (`measured.max_velocity_ft_s`; four mor
 
 <!--DESCENT-->
 
+### What holdout data was seen
+
+The flights marked holdout are scored on every run and were looked at, one by one, while the model was developed; read "holdout" as "not tuned on", not "never seen". What the changelog (`docs/aero-changelog.md`, entry numbers) and the research notes record:
+
+| holdout data | seen by | what followed |
+|---|---|---|
+| Kinsel A-601 | entry 12 | a model change made because of it (wedge fin wave drag) |
+| Kinsel, Kline-Rogers, Proteus 6, Qu8k | entries 12-14 (the supersonic diagnosis) | each diagnosed |
+| Raven (with three training flights) | entries 17, 19 | the J570W impulse rule |
+| the seven `.ork` flights | entry 19, split flight by flight | **Prometheus's fixture mass changed** (+5.3 % to -0.3 %) |
+| Hyperion's and Prometheus's coast logs | entry 20 | three values of the base constant were looked at against them before it was frozen |
+| Prometheus's coast Cd shape | entry 21 | cited as evidence for the airfoil leading-edge change |
+| Proteus 6 and Qu8k records | entries 23-24 | **Qu8k's fixture changed** (motor, rail guide); both coast sets became training; Qu8k's flight is training since entry 26 (a split change, no model change); the holdout score of the flights was seen at each step (`docs/research/supersonic-gap.md` section 8) |
+| every holdout descent of the first study | `docs/research/descent.md`, "What I looked at: all of it" | the drogue idea was evaluated on them |
+| six fresh drogue rates | entry 22 | decided a model change (adopted) |
+| the 14 fresh flights | entry 25 | diagnosed, nothing changed |
+
+At least 25 of the 35 holdout flights (the four flights of the first two rows other than Qu8k, Raven, the seven `.ork` flights and the 14 fresh ones) were examined individually, and two holdout fixtures were corrected after study (Prometheus's mass, Qu8k's motor and guide). The registry's holdout configurations are scored on every run too (see "The split").
+
 ### What is not validated
 
 **Apogee, peak speed, time to apogee, and the descent rates and descent time of the flights in the table above** are compared with measured flights. **Drift and landing position** are not: the recovery flights record where the rocket landed, but not the wind aloft, the rail azimuth or the weathercocking that decide it, so the model's landing point cannot be tested against them (the measured landing points are listed above for reference only). **Parachute deployment and ejection timing, canopy inflation and opening shock, and every descent that no log records** have no validation: the descent statistics above are a few flights of a few teams, with design-file masses and, where the canopy's drag coefficient is `auto`, OpenRocket's default in place of the canopy's own, and they say nothing about a recovery system outside them.

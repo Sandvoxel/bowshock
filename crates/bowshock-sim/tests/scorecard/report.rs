@@ -368,13 +368,14 @@ fn descent_section(run: &Run) -> String {
     }
     let _ = writeln!(
         s,
-        "{} of the {flown} flown fixtures carry a logged descent (`measured.descent`; the other {} have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with \
+        "{} of the {flown} flown fixtures that need no local RASP file ({} flights are scored in all) carry a logged descent (`measured.descent`; the other {} have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with \
          the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log \
          against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the \
          fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the \
          altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; \
          nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them. Under a drogue alone the airframe hangs broadside: the model adds its broadside drag area (`0.56 A_profile + 1.42 A_fin`, OpenRocket's drop-test constants) to the drogue's (`docs/research/descent.md`, \"Pre-registered test\": adopted by the rule fixed beforehand, and it overshoots on the six fresh holdout flights).\n",
         rows.len(),
+        run.flights.len(),
         flown - rows.len()
     );
     s.push_str("\n| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | status |\n|---|---|---|---|---|---|---|---|---|\n");
