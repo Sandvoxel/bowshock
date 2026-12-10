@@ -54,6 +54,73 @@
   "peak_mach_method": "Raven accelerometer-integrated velocity, Mach from the HMC table's ground temperature with a 6.5 K/km lapse at the height of the maximum (integrated velocity); measured speed, computed Mach",
   "other_instruments_ft": {
    "Raven barometric altimeter (above the pad)": 8959
+  },
+  "descent": {
+   "datum": "gps",
+   "source": "https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html (Madcow Adventurer): on-board Featherweight GPS FlightData/Adventurer/20210417_Adventurer_J530_1_GPS.csv; read in full",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "dual deploy: a 12 in drogue at apogee and a 45 in main at the file's 656 ft",
+   "apogee_s": 23.9,
+   "landing_s": 211.7,
+   "descent_time_s": 187.8,
+   "descent_time_uncertainty_s": 1.5,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Parachute",
+     "diameter_m": 1.143,
+     "cd": 0.75,
+     "cd_basis": "stated",
+     "cd_note": "stated in the course's OpenRocket file (ClassAdventurer.ork, read for numbers, not redistributed); 45 in, 1.3 oz ripstop nylon",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "https://pages.hmc.edu/spjut/AdvRoc/SimModels/ClassAdventurer.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Parachute",
+     "diameter_m": 0.3048,
+     "cd": 0.75,
+     "cd_basis": "stated",
+     "cd_note": "stated in the course's OpenRocket file (ClassAdventurer.ork, read for numbers, not redistributed); 12 in",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "https://pages.hmc.edu/spjut/AdvRoc/SimModels/ClassAdventurer.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 61.3,
+     "rate_uncertainty_ft_s": 0.6,
+     "window_ft": [
+      7014,
+      1647
+     ],
+     "rate_spread_ft_s": 3.9
+    },
+    "main": {
+     "rate_ft_s": 15.0,
+     "rate_uncertainty_ft_s": 0.6,
+     "window_ft": [
+      620,
+      50
+     ],
+     "rate_spread_ft_s": 2.7,
+     "deploy_alt_logged_ft": 802,
+     "deploy_alt_logged_uncertainty_ft": 92,
+     "deploy_alt_logged_basis": "onset of the drop of the descent rate (from 54 ft/s)",
+     "deploy_alt_design_ft": 656,
+     "deploy_alt_flown_ft": 802
+    }
+   },
+   "landing": {
+    "distance_ft": 3455,
+    "bearing_deg": 54,
+    "apogee_to_landing_ft": 1284,
+    "apogee_downrange_ft": 4423,
+    "source": "the same GPS log: the median of the first 20 fixes is the pad, the median of the last 10 the landing point, the apogee fix is at the highest altitude"
+   },
+   "notes": "GPS altitude (feet MSL, 1 ft resolution, 10 Hz to apogee and about 1 Hz in the descent) less the pad value, read by the same extraction as the barometric logs; geometric, so the model is not converted. The course's own mass (2.04 kg without motor, weighed, with avionics) and these two parachutes (45 in main and 12 in drogue, Cd 0.75 each, in the course's OpenRocket file) are the only recovery data the course publishes for this rocket; the file's main altitude is 200 m (656 ft). The same file serves the 2021 and 2022 flights (one mass entry for both; whether the parachutes were the same in 2021 is not stated)."
   }
  },
  "rasaero": {

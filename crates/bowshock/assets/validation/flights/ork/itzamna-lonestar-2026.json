@@ -61,7 +61,75 @@
     "apogee_ft": 9904,
     "log": "data/Lonestar_2026_Itzamina/UTRGV GPS _03-29-2026_08_47_14.csv, column 'Altitude AGL' (max 9903.8 ft; summary file states 9903.00)"
    }
-  ]
+  ],
+  "descent": {
+   "datum": "barometric",
+   "source": "Lmx154/RL-RocketPy-Notebook@80c9cd6: data/Lonestar_2026_Itzamina/FLGT0023_TRIMMED.CSV (baro_pressure_pa, log_us) and UTRGV GPS _03-29-2026_08_47_14.csv (LAT, LON, ALT)",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "dual deploy: a drogue at apogee, the main opened at about 730 ft (design 1,300 ft)",
+   "apogee_s": 23.81,
+   "landing_s": 155.95,
+   "descent_time_s": 132.1,
+   "descent_time_uncertainty_s": 1.5,
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "drogue",
+     "name": "Drogue",
+     "diameter_m": 0.6095999999999999,
+     "cd": 2.2,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "Lonestar_2026_Itzamina.ork <parachute>"
+    },
+    {
+     "role": "main",
+     "name": "Main Parachute + Bag",
+     "diameter_m": 2.7432000000000003,
+     "cd": 2.2,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "Lonestar_2026_Itzamina.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 92.3,
+     "rate_uncertainty_ft_s": 3.0,
+     "window_ft": [
+      7378,
+      1686
+     ],
+     "rate_spread_ft_s": 16.4
+    },
+    "main": {
+     "rate_ft_s": 23.5,
+     "rate_uncertainty_ft_s": 0.7,
+     "window_ft": [
+      627,
+      50
+     ],
+     "rate_spread_ft_s": 2.6,
+     "deploy_alt_logged_ft": 733,
+     "deploy_alt_logged_uncertainty_ft": 138,
+     "deploy_alt_logged_basis": "onset of the drop of the descent rate (from 84 ft/s)",
+     "deploy_alt_design_ft": 1300,
+     "deploy_alt_flown_ft": 733
+    }
+   },
+   "landing": {
+    "distance_ft": 8718,
+    "bearing_deg": 102,
+    "apogee_to_landing_ft": 4408,
+    "apogee_downrange_ft": 6096,
+    "source": "UTRGV GPS tracker log (10 Hz to 28 s, then 1 Hz): the first fix is the pad, the median of the last ten fixes is the landing point, the apogee fix is the highest GPS altitude. The rocket leaned 38 degrees at burnout and was far downrange at apogee (apogee_downrange_ft)"
+   },
+   "notes": "The SRAD computer's pressure log, standard-atmosphere height above the pad pressure (47 Hz, fresh samples only; the 66 F day makes it read about 4 % below the GPS). The main deployed about 600 ft lower than the design's 1,300 ft (GPS vertical speed: -83 ft/s at 794 ft AGL, -20 ft/s at 600 ft). The GPS log is 1 Hz after 28 s, so the baro log is the descent instrument. One altimeter: the uncertainties are the window's own scatter. The model flies the design file's mass."
+  }
  },
  "design_sim": {
   "apogee_ft": 9507,

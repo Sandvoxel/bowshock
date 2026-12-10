@@ -64,6 +64,64 @@ fn no_headline_is_worse_than_the_baseline() {
     assert!(failures.is_empty(), "scorecard regression:\n{}\n(an intended change: rerun the scorecard example with --write-baseline)", failures.join("\n"));
 }
 
+/// The descent phase of the fixtures that log one (`measured.descent`): every block is consistent with the design it describes (the canopies it lists are the devices the
+/// flight flies, the apogee of the descent flight is the headline's: `descent::evaluate` errors otherwise), every number is finite, a device is scored only with a
+/// stated canopy, and the fixtures that carry no usable canopy or whose recovery failed are listed as unscored with a reason. This is a check of the harness and of the
+/// fixtures, not a gate on the model: the descent errors are reported in `docs/validation.md` and are not held to a baseline.
+#[test]
+fn the_logged_descents_are_consistent_with_their_fixtures() {
+    let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
+    let broken: Vec<String> = run.flights.iter().filter_map(|f| f.descent_error.as_ref().map(|e| format!("{}: {e}", f.id))).collect();
+    assert!(broken.is_empty(), "{broken:?}");
+    let rows: Vec<&scorecard::descent::DescentRow> = run.flights.iter().filter_map(|f| f.descent.as_ref()).collect();
+    assert!(rows.len() >= 7, "only {} fixtures carry a logged descent", rows.len());
+    for r in &rows {
+        assert!(r.time_measured_s > 0.0 && r.time_measured_s.is_finite() && r.time_predicted_s > 0.0, "{}: descent time", r.id);
+        for d in &r.devices {
+            assert!(d.unscored.is_some() || (d.measured_ft_s.is_some() && d.predicted_ft_s.is_some()), "{} {}: scored without a measured and a flown rate", r.id, d.role);
+            for v in [d.measured_ft_s, d.predicted_ft_s].into_iter().flatten() {
+                assert!(v.is_finite() && v > 0.0, "{} {}: rate {v}", r.id, d.role);
+            }
+        }
+    }
+    // a canopy the fixture does not state is never scored: nothing in the fixtures may be scored while its diameter or Cd is missing
+    for r in &rows {
+        if r.devices.iter().any(|d| d.canopy.contains("not stated")) {
+            assert!(r.time_unscored.is_some() && r.devices.iter().all(|d| d.error_pct().is_none()), "{}: scored on a canopy the fixture does not state", r.id);
+        }
+    }
+}
+
+/// A fixture that lacks a canopy's size or Cd is unscored, never flown on a guess: blank the main's diameter of a fixture and every score of the flight disappears.
+#[test]
+fn a_canopy_without_a_stated_size_is_unscored() {
+    let path = scorecard::flights::dir().join("ork/und-2023-03-05.json");
+    let mut f: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let db = bowshock_motors::MotorDb::bundled();
+    let input = scorecard::flights::input_for(&f, &db, None).unwrap();
+    let apogee = bowshock_sim::simulate(&input).summary.apogee;
+    let read = |z: f64| z;
+    let whole = scorecard::descent::evaluate(&f, "t", Split::Holdout, &input, apogee, &read).unwrap().unwrap();
+    assert!(whole.time_error_pct().is_some() && whole.device("main").unwrap().error_pct().is_some());
+    for key in ["diameter_m", "cd"] {
+        let mut g = f.clone();
+        for c in g["measured"]["descent"]["canopies"].as_array_mut().unwrap() {
+            if c["role"] == "main" {
+                c[key] = serde_json::Value::Null;
+            }
+        }
+        let row = scorecard::descent::evaluate(&g, "t", Split::Holdout, &input, apogee, &read).unwrap().unwrap();
+        let main = row.device("main").unwrap();
+        assert!(main.error_pct().is_none() && main.predicted_ft_s.is_none() && main.unscored.as_deref().is_some_and(|r| r.contains("does not state")), "{key}: {:?}", main.unscored);
+        assert!(row.time_error_pct().is_none() && row.time_unscored.is_some(), "{key}: the time of a flight with an unknown canopy is not scored");
+        // the drogue is unaffected by the main's missing size only in its measurement: its model rate needs the whole descent, so it is unscored with it
+        assert!(row.device("drogue").unwrap().predicted_ft_s.is_none());
+    }
+    // a canopy the design has and the fixture does not list is an inconsistent fixture, not an unscored one
+    f["measured"]["descent"]["canopies"].as_array_mut().unwrap().retain(|c| c["role"] != "drogue");
+    assert!(scorecard::descent::evaluate(&f, "t", Split::Holdout, &input, apogee, &read).is_err());
+}
+
 #[test]
 fn the_registry_copies_match_the_reference_constants() {
     use bowshock_reference::{anf, arcas, arcas_stab};

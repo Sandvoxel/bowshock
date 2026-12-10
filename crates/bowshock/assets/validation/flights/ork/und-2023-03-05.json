@@ -53,7 +53,70 @@
     "apogee_ft": 7185,
     "log": "Secondary.csv in the same folder, same columns (pad -2.75 ft; raw maximum 7238 ft)"
    }
-  ]
+  ],
+  "descent": {
+   "datum": "barometric",
+   "source": "UND-ARC/RocketModels-2023@922c084: NASA/Flight Data/Full Scale/2023_3_5_FRR/Primary.csv and Secondary.csv, columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "dual deploy as designed: a drogue at apogee, the main at about 500-700 ft",
+   "apogee_s": 21.5,
+   "landing_s": 139.38,
+   "descent_time_s": 117.9,
+   "descent_time_uncertainty_s": 1.5,
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Parachute",
+     "diameter_m": 3.6576,
+     "cd": 0.8,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "und2023_FRR_nose_shift_2023-03-09.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Parachute",
+     "diameter_m": 0.7111999999999999,
+     "cd": 0.8,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "und2023_FRR_nose_shift_2023-03-09.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 68.0,
+     "rate_uncertainty_ft_s": 1.9,
+     "window_ft": [
+      5520,
+      1161
+     ],
+     "rate_spread_ft_s": 10.8,
+     "rate_altimeter_difference_ft_s": 0.1
+    },
+    "main": {
+     "rate_ft_s": 23.8,
+     "rate_uncertainty_ft_s": 0.8,
+     "window_ft": [
+      340,
+      50
+     ],
+     "rate_spread_ft_s": 1.9,
+     "rate_altimeter_difference_ft_s": 0.2,
+     "deploy_alt_logged_ft": 480,
+     "deploy_alt_logged_uncertainty_ft": 102,
+     "deploy_alt_logged_basis": "onset of the drop of the descent rate (from 66 ft/s)",
+     "deploy_alt_design_ft": 700,
+     "deploy_alt_flown_ft": 480
+    }
+   },
+   "notes": "The flown revision of the design is not recorded (the README of this folder: the flight preceded the FRR nose-shift file); that its parachutes are the file's is an assumption. Both parachutes are the file's explicit Cd 0.8 (the V3 file of the next flight writes `auto`, which OpenRocket resolves to 0.8). The model flies the design file's mass, which is not what the rocket weighed."
+  }
  },
  "design_sim": {
   "apogee_ft": 6386,

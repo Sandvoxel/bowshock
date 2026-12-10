@@ -61,7 +61,63 @@
     "apogee_ft": 9646,
     "log": "same file, GPS column 'altitude' (second occurrence): max 3308 m ASL at 24.91 s less pad 368 m = 2940 m; geometric altitude"
    }
-  ]
+  ],
+  "descent": {
+   "datum": "barometric",
+   "source": "werocketry/Hyperion-II@efda132: flight-data/2025-08-21_redundant_telemega.csv, columns time, height (barometric, metres above the pad), speed, state; the Blue Raven log (2025-08-21_primary_blueraven_lr.csv) ends at 49.7 s",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "failed: no canopy slowed the rocket (see unscored)",
+   "apogee_s": 23.89,
+   "landing_s": 56.41,
+   "descent_time_s": 32.5,
+   "descent_time_uncertainty_s": 1.5,
+   "unscored_time": "the recovery did not work: the rocket kept accelerating at about 8 m/s^2 for 20 s after the drogue state, to 174 m/s (571 ft/s TeleMega; Blue Raven 600 ft/s at 1,594 ft) with no sign of a canopy slowing it, the main fired at 174 m/s and it still hit the ground at about 40 m/s (TeleMega speed 36-45 m/s in the last 8 s). Neither canopy produced a steady descent, so there is no descent rate to compare with a canopy and the descent time is that of a failed recovery",
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Main Parachute",
+     "diameter_m": 2.4383999999999997,
+     "cd": 2.2,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "hyperion_II_v3.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Drogue Parachute",
+     "diameter_m": 0.6095999999999999,
+     "cd": 1.6,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 1.0,
+     "source": "hyperion_II_v3.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "unscored": "the recovery did not work: the rocket kept accelerating at about 8 m/s^2 for 20 s after the drogue state, to 174 m/s (571 ft/s TeleMega; Blue Raven 600 ft/s at 1,594 ft) with no sign of a canopy slowing it, the main fired at 174 m/s and it still hit the ground at about 40 m/s (TeleMega speed 36-45 m/s in the last 8 s). Neither canopy produced a steady descent, so there is no descent rate to compare with a canopy and the descent time is that of a failed recovery"
+    },
+    "main": {
+     "deploy_alt_logged_ft": 1410,
+     "deploy_alt_logged_uncertainty_ft": 711,
+     "deploy_alt_logged_basis": "logged event",
+     "deploy_alt_design_ft": 1500,
+     "unscored": "the recovery did not work: the rocket kept accelerating at about 8 m/s^2 for 20 s after the drogue state, to 174 m/s (571 ft/s TeleMega; Blue Raven 600 ft/s at 1,594 ft) with no sign of a canopy slowing it, the main fired at 174 m/s and it still hit the ground at about 40 m/s (TeleMega speed 36-45 m/s in the last 8 s). Neither canopy produced a steady descent, so there is no descent rate to compare with a canopy and the descent time is that of a failed recovery"
+    }
+   },
+   "landing": {
+    "distance_ft": 5233,
+    "bearing_deg": 272,
+    "apogee_to_landing_ft": 2476,
+    "apogee_downrange_ft": 2757,
+    "source": "Altus Metrum TeleMega GPS of the same file (first fix = pad, median fix after the touchdown time): the rocket came down ballistically, so this is not a parachute drift"
+   },
+   "notes": "Unscored: the recovery did not work: the rocket kept accelerating at about 8 m/s^2 for 20 s after the drogue state, to 174 m/s (571 ft/s TeleMega; Blue Raven 600 ft/s at 1,594 ft) with no sign of a canopy slowing it, the main fired at 174 m/s and it still hit the ground at about 40 m/s (TeleMega speed 36-45 m/s in the last 8 s). Neither canopy produced a steady descent, so there is no descent rate to compare with a canopy and the descent time is that of a failed recovery. Landing at 56.4 s by the barometric height; the TeleMega marks 'landed' at 77.9 s (its timeout). The main's logged deployment is the TeleMega's own state change at 47.97 s (433 m, 1,421 ft above the pad; the design's 1,500 ft)."
+  }
  },
  "design_sim": {
   "apogee_ft": 9853,

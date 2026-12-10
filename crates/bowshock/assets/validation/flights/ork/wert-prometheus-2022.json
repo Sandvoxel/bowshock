@@ -65,7 +65,79 @@
     "apogee_ft": 13555,
     "log": "both files, GPS 'altitude' column less the first pad value (4133 m and 4130 m)"
    }
-  ]
+  ],
+  "descent": {
+   "datum": "barometric",
+   "source": "RocketPy-Team/RocketPy@d703905: data/rockets/prometheus/2022-06-24-serial-5115-flight-0001-TeleMetrum.csv and 2022-06-24-serial-6583-flight-0003-TeleMega.csv, columns time, height (barometric, metres above the pad), state; 100 Hz; both read in full, the descent numbers are their mean",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "dual deploy as designed: drogue at apogee, main (logged Altus state 7) at 158 s, about 1,480 ft above the pad (design 1,500 ft)",
+   "apogee_s": 28.59,
+   "landing_s": 223.12,
+   "descent_time_s": 194.5,
+   "descent_time_uncertainty_s": 1.5,
+   "unscored_time": "two transcriptions of the team's canopies disagree on the size flown: this design file (a RocketSerializer conversion of the team's OpenRocket file) has a main of 1.524 m (60 in) and a drogue of 0.4572 m (18 in), RocketPy's flight notebook for the same flight (RocketPy-Team/RocketPy d703905, docs/examples/prometheus_2022_flight_sim.ipynb) has 72 in and 24 in with the same Cd (2.2 and 1.6); the canopy as flown is not known. The logs imply a drag area of about 2.5 times the design file's on the main (see docs/research/descent.md)",
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Parachute",
+     "diameter_m": 1.524,
+     "cd": 2.2,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "wert_prometheus_2022_rocketserializer.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Parachute",
+     "diameter_m": 0.4572,
+     "cd": 1.6,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "wert_prometheus_2022_rocketserializer.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 87.5,
+     "rate_uncertainty_ft_s": 1.7,
+     "window_ft": [
+      9956,
+      2633
+     ],
+     "rate_spread_ft_s": 10.7,
+     "rate_altimeter_difference_ft_s": 0.1,
+     "unscored": "two transcriptions of the team's canopies disagree on the size flown: this design file (a RocketSerializer conversion of the team's OpenRocket file) has a main of 1.524 m (60 in) and a drogue of 0.4572 m (18 in), RocketPy's flight notebook for the same flight (RocketPy-Team/RocketPy d703905, docs/examples/prometheus_2022_flight_sim.ipynb) has 72 in and 24 in with the same Cd (2.2 and 1.6); the canopy as flown is not known. The logs imply a drag area of about 2.5 times the design file's on the main (see docs/research/descent.md)"
+    },
+    "main": {
+     "rate_ft_s": 21.1,
+     "rate_uncertainty_ft_s": 0.5,
+     "window_ft": [
+      1131,
+      50
+     ],
+     "rate_spread_ft_s": 2.0,
+     "rate_altimeter_difference_ft_s": 0.0,
+     "deploy_alt_logged_ft": 1504,
+     "deploy_alt_logged_uncertainty_ft": 131,
+     "deploy_alt_logged_basis": "logged event",
+     "deploy_alt_design_ft": 1500,
+     "unscored": "two transcriptions of the team's canopies disagree on the size flown: this design file (a RocketSerializer conversion of the team's OpenRocket file) has a main of 1.524 m (60 in) and a drogue of 0.4572 m (18 in), RocketPy's flight notebook for the same flight (RocketPy-Team/RocketPy d703905, docs/examples/prometheus_2022_flight_sim.ipynb) has 72 in and 24 in with the same Cd (2.2 and 1.6); the canopy as flown is not known. The logs imply a drag area of about 2.5 times the design file's on the main (see docs/research/descent.md)"
+    }
+   },
+   "landing": {
+    "distance_ft": 3854,
+    "bearing_deg": 341,
+    "apogee_to_landing_ft": 2698,
+    "apogee_downrange_ft": 1799,
+    "source": "Altus Metrum TeleMega GPS (latitude, longitude) of the same file: the first fix is the pad, the median of the fixes after the landing time is the landing point; apogee_to_landing is the horizontal distance from the fix at apogee. The ascent was weathercocked, so the pad-to-landing distance includes it"
+   },
+   "notes": "Unscored: two transcriptions of the team's canopies disagree on the size flown: this design file (a RocketSerializer conversion of the team's OpenRocket file) has a main of 1.524 m (60 in) and a drogue of 0.4572 m (18 in), RocketPy's flight notebook for the same flight (RocketPy-Team/RocketPy d703905, docs/examples/prometheus_2022_flight_sim.ipynb) has 72 in and 24 in with the same Cd (2.2 and 1.6); the canopy as flown is not known. The logs imply a drag area of about 2.5 times the design file's on the main (see docs/research/descent.md). The log numbers are kept for reference. The TeleMetrum and TeleMega logs agree to 0.1 ft/s; both altimeters logged the main event (Altus state 'main') at 157.97 s, 1,486 and 1,472 ft above the pad."
+  }
  },
  "flown": {
   "dry_mass_kg": 13.93,

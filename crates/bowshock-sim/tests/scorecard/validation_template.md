@@ -225,9 +225,13 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 Eleven fixtures have a scored peak speed (`measured.max_velocity_ft_s`; four more log one that is reference only, see above) and eleven a time to apogee. The peak-speed error is in the flights table above and in the "Other logged values" table; the aggregates by split and by the flight's peak-Mach band (`Band::of`) are below. The peak-speed mean is gated by `scorecard_regression.rs` against `baseline.json` like the apogee mean; the time to apogee is reported only.
 
 <!--PEAKSPEED-->
+### Descent rate and descent time
+
+<!--DESCENT-->
+
 ### What is not validated
 
-Only **apogee, peak speed and time to apogee** are compared with measured flights. **Descent rate, drift and landing position, parachute deployment and ejection timing, and everything after apogee have no validation yet**: no fixture compares them, so no accuracy statement about them is made anywhere in this repository.
+**Apogee, peak speed, time to apogee, and the descent rates and descent time of the flights in the table above** are compared with measured flights. **Drift and landing position** are not: the recovery flights record where the rocket landed, but not the wind aloft, the rail azimuth or the weathercocking that decide it, so the model's landing point cannot be tested against them (the measured landing points are listed above for reference only). **Parachute deployment and ejection timing, canopy inflation and opening shock, and every descent that no log records** have no validation: the descent statistics above are a few flights of a few teams, with design-file masses and, where the canopy's drag coefficient is `auto`, OpenRocket's default in place of the canopy's own, and they say nothing about a recovery system outside them.
 
 
 ## Calibration and model-form uncertainty
