@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
+use super::descent;
 use super::registry::{Quantity, Split};
 use super::stats::{Band, Summary, HEADLINES};
 use super::{design_setting_stats, flight_stats, peak_speed_stats, provenance_stats, recorded_weight_stats, time_to_apogee_stats, Run};
@@ -93,6 +94,11 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
                 "error_pct": f.error_pct(), "design_setting_error_pct": f.design_setting_error_pct(), "peak_speed_error_pct": f.peak_speed_error_pct(), "time_to_apogee_error_pct": f.time_to_apogee_error_pct(), "peak_mach": f.peak_mach, "band": f.band().name(), "mass_provenance": f.mass_provenance,
                 "extras": f.extras.iter().map(|(n, u, m, p)| json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
                 "reference": f.reference.iter().map(|(n, u, m, p, why)| json!({ "name": n, "unit": u, "logged": m, "predicted": p, "reason": why })).collect::<Vec<_>>(),
+                "descent": f.descent.as_ref().map(|d| json!({
+                    "devices": d.devices.iter().map(|x| json!({ "role": x.role, "measured_ft_s": x.measured_ft_s, "predicted_ft_s": x.predicted_ft_s, "error_pct": x.error_pct(), "unscored": x.unscored, "deploy_flown_ft": x.deploy_flown_ft, "predicted_broadside_ft_s": x.predicted_tumble_ft_s, "broadside_error_pct": x.tumble_error_pct() })).collect::<Vec<_>>(),
+                    "time_measured_s": d.time_measured_s, "time_predicted_s": d.time_predicted_s, "time_error_pct": d.time_error_pct(), "time_unscored": d.time_unscored,
+                    "time_predicted_broadside_s": d.time_predicted_tumble_s, "time_broadside_error_pct": d.time_tumble_error_pct(),
+                })),
             })
         })
         .collect();
@@ -352,6 +358,130 @@ fn peak_speed_section(run: &Run) -> String {
     s
 }
 
+/// The recovery phase against the logs (`descent.rs`): per device, per flight, and the scored errors by device type.
+fn descent_section(run: &Run) -> String {
+    let rows: Vec<&descent::DescentRow> = run.flights.iter().filter_map(|f| f.descent.as_ref()).collect();
+    let mut s = String::new();
+    let flown = run.flights.iter().filter(|f| !f.local).count();
+    if rows.is_empty() {
+        s.push_str("No flight fixture carries a logged descent (`measured.descent`).\n");
+        return s;
+    }
+    let _ = writeln!(
+        s,
+        "{} of the {flown} flown fixtures carry a logged descent (`measured.descent`; the other {} have none extracted: no log of the recovery phase, or no recovery hardware stated for the rocket, see the fixtures' README). The recovery phase is flown with \
+         the fixture's own parachutes (an `.ork` fixture: its design's devices) at the apogee of the headline flight (asserted identical), and read the way the log's instrument reads: a barometric log \
+         against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the \
+         fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the \
+         altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; \
+         nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them.\n",
+        rows.len(),
+        flown - rows.len()
+    );
+    s.push_str("\n| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | diagnostic: with the airframe's broadside drag on the drogue ft/s (error) | status |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    for r in &rows {
+        for d in &r.devices {
+            let opened = if d.role == "main" {
+                let f = |v: Option<f64>| v.map_or("-".to_string(), |x| format!("{x:.0}"));
+                format!("{} / {} / {}", f(d.deploy_logged_ft), f(d.deploy_flown_ft), f(d.deploy_design_ft))
+            } else {
+                "apogee".to_string()
+            };
+            let _ = writeln!(
+                s,
+                "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                r.name,
+                r.split.name(),
+                d.role,
+                d.canopy,
+                opened,
+                d.measured_ft_s.map_or("-".to_string(), |m| format!("{m:.1} +- {:.1}", d.uncertainty_ft_s)),
+                d.predicted_ft_s.map_or("-".to_string(), |p| format!("{p:.1}")),
+                d.error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
+                match (d.predicted_tumble_ft_s, d.tumble_error_pct()) {
+                    (Some(p), Some(e)) => format!("{p:.1} ({e:+.1} %)"),
+                    (Some(p), None) => format!("{p:.1}"),
+                    _ => "-".to_string(),
+                },
+                if d.unscored.is_some() { "unscored (see below)" } else { "scored" }
+            );
+        }
+    }
+    s.push_str("\nDescent time (apogee to landing), the model flown with the devices above:\n\n| rocket | split | measured s | Bowshock s | error | status |\n|---|---|---|---|---|---|\n");
+    for r in &rows {
+        let _ = writeln!(
+            s,
+            "| {} | {} | {:.1} +- {:.1} | {:.1} | {} | {} |",
+            r.name,
+            r.split.name(),
+            r.time_measured_s,
+            r.time_uncertainty_s,
+            r.time_predicted_s,
+            r.time_error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
+            if r.time_unscored.is_some() { "unscored (see below)" } else { "scored" }
+        );
+    }
+    s.push_str("\nDescent error by device type (percent of the measured value; the scored devices only):\n\n| quantity | split | n | mean \\|e\\| % | bias % | worst \\|e\\| % |\n|---|---|---|---|---|---|\n");
+    for (label, what) in [
+        ("drogue rate", "drogue"),
+        ("main rate", "main"),
+        ("descent time", "time"),
+        ("drogue rate, diagnostic: airframe's broadside drag added (not the shipped model)", "drogue+tumble"),
+        ("descent time, same diagnostic", "time+tumble"),
+    ] {
+        let mut any = false;
+        for (name, split) in [("holdout", Some(Split::Holdout)), ("training", Some(Split::Training)), ("**all**", None)] {
+            if let Some((n, mean, bias, worst)) = descent::stats(&rows.iter().map(|r| (*r).clone()).collect::<Vec<_>>(), split, what) {
+                any = true;
+                let _ = writeln!(s, "| {label} | {name} | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |");
+            }
+        }
+        if !any {
+            let _ = writeln!(s, "| {label} | - | 0 | - | - | - |");
+        }
+    }
+    s.push_str(
+        "\nThe two diagnostic rows are **not scores of the shipped model**: they fly the same recovery with the airframe's broadside drag area (`0.56 A_profile + 1.42 A_fin`, the values the model already uses for a \
+         tumbling body: OpenRocket's measured drop-test constants, Niskanen 2013) added to the drogue, because a rocket hangs under a small drogue broadside and the model counts only its end-on \
+         cross-section there. They exist to test one explanation of the drogue error, `docs/research/descent.md`; whoever changes the model on them needs a fresh holdout (the holdout rows above have been looked at).\n",
+    );
+    let landings: Vec<_> = rows.iter().filter_map(|r| r.landing.as_ref().map(|l| (r, l))).collect();
+    if !landings.is_empty() {
+        s.push_str(
+            "\nMeasured landing point from the pad, for reference. It is **not scored**: the wind aloft, the rail azimuth and the ascent's weathercocking are not logged, so the model's drift would be a function of \
+             inputs nobody measured. (GPS tracks; `measured.descent.landing` in the fixture has the source and the horizontal drift from the apogee fix.)\n\n| rocket | landing distance from the pad ft | bearing deg | drift from the apogee fix ft |\n|---|---|---|---|\n",
+        );
+        for (r, l) in landings {
+            let _ = writeln!(s, "| {} | {:.0} | {:.0} | {} |", r.name, l.distance_ft, l.bearing_deg, l.drift_ft.map_or("-".to_string(), |d| format!("{d:.0}")));
+        }
+    }
+    s.push_str("\nWhy a device or a time is unscored:\n\n");
+    let mut seen: Vec<String> = Vec::new();
+    for r in &rows {
+        let mut why: Vec<(String, String)> = r.devices.iter().filter_map(|d| d.unscored.clone().map(|u| (d.role.clone(), u))).collect();
+        if let Some(t) = &r.time_unscored {
+            why.push(("descent time".to_string(), t.clone()));
+        }
+        why.dedup_by(|a, b| a.1 == b.1);
+        for (what, reason) in why {
+            let line = format!("* {} ({what}): {}", r.name, reason.replace('|', "/"));
+            if !seen.contains(&line) {
+                seen.push(line);
+            }
+        }
+    }
+    for l in &seen {
+        s.push_str(l);
+        s.push('\n');
+    }
+    for f in &run.flights {
+        if let Some(e) = &f.descent_error {
+            let _ = writeln!(s, "* **{}: the descent could not be evaluated**: {e}", f.name);
+        }
+    }
+    s
+}
+
 type StatsFn = fn(&[super::flights::FlightRow], Split, Option<Band>, bool) -> Option<(usize, f64, f64, f64)>;
 
 fn flights_section(run: &Run) -> String {
@@ -533,6 +663,7 @@ pub fn markdown(run: &Run) -> String {
         .replace("<!--CONFIGS-->", &configs_table(run))
         .replace("<!--FLIGHTS-->", &flights_section(run))
         .replace("<!--PEAKSPEED-->", &peak_speed_section(run))
+        .replace("<!--DESCENT-->", &descent_section(run))
         .replace("<!--CALIBRATION-->", &calibration_section())
 }
 

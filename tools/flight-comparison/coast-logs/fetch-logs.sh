@@ -26,6 +26,10 @@ get 2022-06-24-serial-5115-flight-0001-TeleMetrum.csv "$RP/2022-06-24-serial-511
 get 2022-06-24-serial-6583-flight-0003-TeleMega.csv "$RP/2022-06-24-serial-6583-flight-0003-TeleMega.csv"
 get itz_gps.csv "$ITZ/UTRGV%20GPS%20_03-29-2026_08_47_14.csv"
 get itz_baro.csv "$ITZ/FLGT0023_TRIMMED.CSV"
+# The GPS logs of the five Adventurer flights and Wildhorn's telemetry that descent.py reads (small): always.
+ADVG=https://pages.hmc.edu/spjut/AdvRoc/FlightData/Adventurer
+for f in 2022-06-10_Adventurer_J530_17-33-38.xlsx 2022-06-10_Adventurere_J570_14-31-04.xlsx 2022-06-11_Adventurer_J530_16-13-26.xlsx 20210417_Adventurer_J510W_1_GPS.csv 20210417_Adventurer_J530_1_GPS.csv; do get "$f" "$ADVG/$f"; done
+get wildhorn_telemetry.csv "https://raw.githubusercontent.com/M0WW0M/European-FlightData/main/EPFL/Wildhorn%20-%202022/SRAD_Telemetry_Logging_Data/Wildhorn_Telemetry_CLEAN.csv"
 # The four June 2022 flights of the HMC Madcow Adventurer (Teensy logger files, about 240 MB in all; hmc_adventurer.py): only with HMC=1.
 if [ "${HMC:-0}" = 1 ]; then
   ADV=https://pages.hmc.edu/spjut/AdvRoc/FlightData/Adventurer

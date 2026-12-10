@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod calibrate;
+pub mod descent;
 pub mod flights;
 pub mod registry;
 pub mod report;

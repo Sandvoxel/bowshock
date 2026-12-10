@@ -51,6 +51,7 @@ measured.log         path of the raw CSV in its source repository and the column
 measured.source_stated_ft   an apogee stated by the source itself (summary file, PF2 header, spreadsheet), else null
 measured.discrepancy        how the stated value, the raw maximum and the other instruments differ from apogee_ft
 measured.other_instruments[]  {instrument, apogee_ft, log}: the cross-checks (second altimeter, GPS, logger-stated)
+measured.descent    optional: the logged recovery phase (descent rates under the drogue and the main, descent time, the main's opening altitude, landing point), the canopies the model is flown with and the reason a device is unscored; keys and method in `../README.md` ("`measured.descent`") and `crates/bowshock-sim/tests/scorecard/descent.rs`
 flown                {dry_mass_kg, source}: optional; the mass without the motor the rocket flew at, when a source states it. The headline flight flies it instead of the .ork's own mass (the design-setting flight keeps the .ork's)
 mass_provenance      "design_file" for all seven (see the folder's README): the mass is the .ork's, or a source's simulation input (`flown`), not a weighing on the pad
 design_sim           {apogee_ft, peak_mach, note}: the .ork's own simulation of this flight and how far it is from the measurement

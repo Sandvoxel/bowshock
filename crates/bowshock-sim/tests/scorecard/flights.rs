@@ -72,6 +72,10 @@ pub struct FlightRow {
     pub mass_provenance: String,
     /// `(name, unit, logged, predicted, reason)` of the logged values that are shown for reference and not scored (`measured.peak_velocity_unscored`).
     pub reference: Vec<(String, String, f64, f64, String)>,
+    /// The recovery phase against the log's (`measured.descent`, see `descent.rs`), for the fixtures that have one; separate from every apogee number above.
+    pub descent: Option<super::descent::DescentRow>,
+    /// Why `measured.descent` could not be evaluated (the fixture contradicts its own design); the apogee row is unaffected.
+    pub descent_error: Option<String>,
 }
 
 impl FlightRow {
@@ -452,9 +456,22 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
     if let Some(m) = num(measured, "time_to_apogee_s") {
         extras.push((TIME_TO_APOGEE.to_string(), "s".to_string(), m, summary.time_to_apogee));
     }
+    let split = lists.split_of(&id);
+    // the recovery phase: flown separately (the headline input is untouched), read the way the log's instrument reads
+    let descent_read = |z: f64| {
+        if f["measured"]["descent"]["datum"].as_str() == Some("barometric") {
+            indicated_above_pad(&launch, z)
+        } else {
+            z
+        }
+    };
+    let (descent, descent_error) = match super::descent::evaluate(f, &id, split, &input, geometric, &descent_read) {
+        Ok(d) => (d, None),
+        Err(e) => (None, Some(e)),
+    };
     Ok(FlightRow {
         name: f["name"].as_str().unwrap_or(&id).to_string(),
-        split: lists.split_of(&id),
+        split,
         id,
         motor: match f["motors"].as_array().and_then(|m| m.first()) {
             Some(m) => format!("{} {}", m["manufacturer"].as_str().unwrap_or(""), m["designation"].as_str().unwrap_or("")),
@@ -473,6 +490,8 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
         extras,
         mass_provenance,
         reference,
+        descent,
+        descent_error,
     })
 }
 
@@ -571,6 +590,8 @@ fn stored_local() -> Vec<FlightRow> {
                 .collect(),
             mass_provenance: r["mass_provenance"].as_str().unwrap_or("").to_string(),
             reference: Vec::new(),
+            descent: None,
+            descent_error: None,
         })
         .collect()
 }

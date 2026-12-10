@@ -58,7 +58,70 @@
     "apogee_ft": 4377,
     "log": "Primary Data.pf2 header 'Apogee: 4377' AGL' (secondary 4391')"
    }
-  ]
+  ],
+  "descent": {
+   "datum": "barometric",
+   "source": "UND-ARC/Nasa-SLI-2024@97bee76: Data/Full Scale Launch 1/Primary_Data.csv and Secondary Data.csv, columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "dual deploy as designed: a drogue at apogee, the main at about 640 ft",
+   "apogee_s": 17.42,
+   "landing_s": 77.25,
+   "descent_time_s": 59.8,
+   "descent_time_uncertainty_s": 1.5,
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Parachute",
+     "diameter_m": 3.6576,
+     "cd": 0.8,
+     "cd_basis": "auto",
+     "cd_note": "`auto` in the design file: OpenRocket's own default of 0.8, not a value stated for this canopy",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "und2024_L1420_Emergency_2024-03-03.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Parachute",
+     "diameter_m": 0.7111999999999999,
+     "cd": 0.8,
+     "cd_basis": "auto",
+     "cd_note": "`auto` in the design file: OpenRocket's own default of 0.8, not a value stated for this canopy",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "und2024_L1420_Emergency_2024-03-03.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "rate_ft_s": 105.0,
+     "rate_uncertainty_ft_s": 2.5,
+     "window_ft": [
+      3452,
+      1023
+     ],
+     "rate_spread_ft_s": 8.6,
+     "rate_altimeter_difference_ft_s": 0.1
+    },
+    "main": {
+     "rate_ft_s": 28.7,
+     "rate_uncertainty_ft_s": 2.4,
+     "window_ft": [
+      489,
+      50
+     ],
+     "rate_spread_ft_s": 6.6,
+     "rate_altimeter_difference_ft_s": 0.0,
+     "deploy_alt_logged_ft": 644,
+     "deploy_alt_logged_uncertainty_ft": 157,
+     "deploy_alt_logged_basis": "onset of the drop of the descent rate (from 100 ft/s)",
+     "deploy_alt_design_ft": 600,
+     "deploy_alt_flown_ft": 644
+    }
+   },
+   "notes": "Both Cds are `auto` in the design file (OpenRocket's 0.8). The model flies the design file's mass."
+  }
  },
  "design_sim": {
   "apogee_ft": 5001,

@@ -47,7 +47,64 @@
   "log": "UND-ARC/Nasa-SLI-2024:Data/Scale/Scale_Stratologger.csv, columns Altitude (ft), Velocity (ft/s), Temperature (F)",
   "source_stated_ft": 743,
   "discrepancy": "The PF2 header (Scale_Stratologger.pf2, read from the repo) states 'Apogee: 743' AGL', and the raw CSV maximum is 748 ft (a spike); my pre-event plateau is 740 ft. The three agree within 1%.",
-  "other_instruments": []
+  "other_instruments": [],
+  "descent": {
+   "datum": "barometric",
+   "source": "UND-ARC/Nasa-SLI-2024@97bee76: Data/Scale/Scale_Stratologger.csv (one altimeter), columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
+   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "recovery_as_flown": "drogue at apogee, main at about 500 ft; both canopies out within 6 s of apogee",
+   "apogee_s": 7.2,
+   "landing_s": 29.55,
+   "descent_time_s": 22.4,
+   "descent_time_uncertainty_s": 1.5,
+   "unscored_time": "the design file's Cds are 0.195 (main, 1.68 m) and 0.743 (drogue, 0.46 m): not drag coefficients of a canopy on its nominal area, 4x apart for two round canopies, with no source. The file is the team's post-flight analysis ('post_analysis_new_motor'), so they are likely values fitted to this flight [INFERENCE]; flying them would not be an independent test",
+   "joints_tethered": true,
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Parachute",
+     "diameter_m": 1.6764,
+     "cd": 0.195,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "altitude",
+     "deploy_delay_s": 0.0,
+     "source": "und2024_scale_post_analysis_new_motor.ork <parachute>"
+    },
+    {
+     "role": "drogue",
+     "name": "Parachute",
+     "diameter_m": 0.4572,
+     "cd": 0.743,
+     "cd_basis": "stated",
+     "cd_note": "stated in the design file",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "und2024_scale_post_analysis_new_motor.ork <parachute>"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "unscored": "the design file's Cds are 0.195 (main, 1.68 m) and 0.743 (drogue, 0.46 m): not drag coefficients of a canopy on its nominal area, 4x apart for two round canopies, with no source. The file is the team's post-flight analysis ('post_analysis_new_motor'), so they are likely values fitted to this flight [INFERENCE]; flying them would not be an independent test"
+    },
+    "main": {
+     "rate_ft_s": 29.5,
+     "rate_uncertainty_ft_s": 1.0,
+     "window_ft": [
+      370,
+      50
+     ],
+     "rate_spread_ft_s": 2.3,
+     "deploy_alt_logged_ft": 514,
+     "deploy_alt_logged_uncertainty_ft": 90,
+     "deploy_alt_logged_basis": "onset of the drop of the descent rate (from 53 ft/s)",
+     "deploy_alt_design_ft": 600,
+     "deploy_alt_flown_ft": 514,
+     "unscored": "the design file's Cds are 0.195 (main, 1.68 m) and 0.743 (drogue, 0.46 m): not drag coefficients of a canopy on its nominal area, 4x apart for two round canopies, with no source. The file is the team's post-flight analysis ('post_analysis_new_motor'), so they are likely values fitted to this flight [INFERENCE]; flying them would not be an independent test"
+    }
+   },
+   "notes": "The log has no steady drogue phase (the main opened about 3 s after apogee). Unscored: the design file's Cds are 0.195 (main, 1.68 m) and 0.743 (drogue, 0.46 m): not drag coefficients of a canopy on its nominal area, 4x apart for two round canopies, with no source. The file is the team's post-flight analysis ('post_analysis_new_motor'), so they are likely values fitted to this flight [INFERENCE]; flying them would not be an independent test"
+  }
  },
  "design_sim": {
   "apogee_ft": 752,
