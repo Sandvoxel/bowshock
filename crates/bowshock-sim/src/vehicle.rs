@@ -467,6 +467,11 @@ pub struct StageMotor {
     /// Tilt from vertical (rad) beyond which the motor does not light when its ignition comes: the stage then never fires.
     /// `None` lights whatever the attitude.
     pub tilt_lockout: Option<f64>,
+    /// Mean squared distance of the motor's mass from the stage axis (m^2): 0 for a lone motor on the axis, and for a cluster of motors
+    /// each off the axis (which [`ThrustCurve`] then holds the sum of: masses, thrust and nozzle exit area of every tube) the mean of the
+    /// tubes' squared offsets. The motor's inertia takes the parallel-axis theorem from it: `m r^2` about the long axis and, averaged
+    /// over the directions the offsets point in, `m r^2 / 2` about a transverse one.
+    pub lateral_r2: f64,
 }
 
 impl StageMotor {

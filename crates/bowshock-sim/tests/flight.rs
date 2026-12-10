@@ -66,7 +66,14 @@ fn rocket() -> Vehicle {
             dry: MassProps { mass: 1.07, cg: 0.62, i_long: 0.1, i_rot: 0.0008 },
             fore_station: 0.0,
             aft_station: 1.10,
-            motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.10, ignition: Timing::LAUNCH, ejection_delay: Some(9.0), tilt_lockout: None }),
+            motor: Some(StageMotor {
+                curve: h128(),
+                mount_aft_station: 1.10,
+                ignition: Timing::LAUNCH,
+                ejection_delay: Some(9.0),
+                tilt_lockout: None,
+                lateral_r2: 0.0,
+            }),
             separation: Timing::BURNOUT,
         }],
         labels: Default::default(),
@@ -240,7 +247,7 @@ fn two_stage(ignition: Timing, separation: Timing) -> Vehicle {
         dry: MassProps { mass: 0.4, cg: 1.3, i_long: 0.01, i_rot: 0.0003 },
         fore_station: 1.10,
         aft_station: 1.50,
-        motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.50, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+        motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.50, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None, lateral_r2: 0.0 }),
         separation,
     };
     let mut sustainer = v.stages[0].clone();
@@ -690,7 +697,7 @@ fn three_stage() -> Vehicle {
         dry: MassProps { mass: 0.3, cg: 1.7, i_long: 0.008, i_rot: 0.0003 },
         fore_station: 1.50,
         aft_station: 1.90,
-        motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.90, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+        motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.90, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None, lateral_r2: 0.0 }),
         separation: Timing::BURNOUT,
     };
     v.stages.insert(0, first);

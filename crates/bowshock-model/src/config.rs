@@ -240,14 +240,47 @@ pub struct MotorMount {
     /// The pod set the mount is in; `None` for a mount of the core. A pod's mount holds one motor per copy of the pod: the
     /// motors fly with the stage of the core part the pod stands on, lit with it (strap-on boosters).
     pub pod: Option<PartId>,
-    /// How many motors the mount stands for: the copies of its pod, 1 for the core.
+    /// How many copies of the mount there are: the copies of its pod, 1 for the core. See [`motors`](Self::motors) for the motors.
     pub copies: u8,
+    /// Outer diameter of the tube: the cluster's tubes are this wide.
+    pub outer_diameter: f64,
+    /// The cluster the tube is one of (see [`MotorCluster`](crate::MotorCluster)); `None` for a lone tube.
+    pub cluster: Option<crate::MotorCluster>,
 }
 
 impl MotorMount {
     /// The longest motor the mount takes: its tube and what the motor sticks out behind it, less the room a cup's hardware takes.
     pub fn room(&self) -> f64 {
         self.length + self.overhang - self.blocked
+    }
+
+    /// Motors in each copy of the mount: the cluster's tubes, 1 for a lone tube.
+    pub fn tubes(&self) -> u32 {
+        self.cluster.map_or(1, |c| u32::from(c.count))
+    }
+
+    /// How many motors the mount stands for: its tubes times the copies of its pod (1 for the core), each holding the slot's motor.
+    pub fn motors(&self) -> u32 {
+        self.tubes() * u32::from(self.copies.max(1))
+    }
+
+    /// `label` (a motor as fitted, see [`fitted_motor_label`]) as the mount holds it: `3× H128W` for a cluster of three, else `label` itself.
+    pub fn labelled(&self, label: &str) -> String {
+        match self.tubes() {
+            1 => label.to_string(),
+            n => format!("{n}\u{00D7} {label}"),
+        }
+    }
+
+    /// The mean squared distance of the cluster's motors from the mount's axis, m^2 (0 for a lone tube): the parallel-axis term of
+    /// the motors' inertia.
+    pub fn spread_squared(&self) -> f64 {
+        self.cluster.map_or(0.0, |c| c.mean_radius_squared(self.outer_diameter))
+    }
+
+    /// The radius of the circle about the mount's axis that holds all its tubes, m: the tube's radius for a lone tube.
+    pub fn reach(&self) -> f64 {
+        self.cluster.map_or(self.outer_diameter / 2.0, |c| c.reach(self.outer_diameter))
     }
 }
 
@@ -507,7 +540,7 @@ impl Rocket {
     }
 
     /// Display name of configuration `id`: its name, or when empty the motor designations in firing order (aft-most mount
-    /// first), `"I284W → H128W"`; `"No motor"` if it has none.
+    /// first), `"I284W → H128W"`, a cluster's with its count, `"3× H128W"`; `"No motor"` if it has none.
     pub fn configuration_name(&self, id: ConfigId) -> Option<String> {
         let c = self.configuration(id)?;
         if !c.name.is_empty() {
@@ -519,7 +552,8 @@ impl Rocket {
             .iter()
             .filter_map(|s| {
                 let label = s.fitted_label()?;
-                Some((mounts.iter().find(|m| m.id == s.mount).map_or(0.0, |m| m.fore_station), label))
+                let mount = mounts.iter().find(|m| m.id == s.mount);
+                Some((mount.map_or(0.0, |m| m.fore_station), mount.map_or_else(|| label.clone(), |m| m.labelled(&label))))
             })
             .collect();
         motors.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -551,6 +585,8 @@ impl Rocket {
                     blocked: self.mount_blocked(p.id),
                     pod: pod.map(|p| p.id),
                     copies: pod.map_or(1, |p| p.count.max(1)),
+                    outer_diameter,
+                    cluster: p.cluster_of(),
                 })
             })
             .collect();

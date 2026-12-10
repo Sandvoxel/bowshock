@@ -5,8 +5,8 @@
 use std::rc::Rc;
 
 use bowshock_model::{
-    materials_of_kind, DeployEvent, Dim, EventKind, FinSection, Finish, InternalKind, InternalPart, MassRole, Material, MaterialKind, MotorSlot, Part, PartId,
-    PartKind, PartRef, PodBody, RadialKind, RadialPart, Rocket,
+    materials_of_kind, ClusterLayout, DeployEvent, Dim, EventKind, FinSection, Finish, InternalKind, InternalPart, MassRole, Material, MaterialKind,
+    MotorMount, MotorSlot, Part, PartId, PartKind, PartRef, PodBody, RadialKind, RadialPart, Rocket,
 };
 use bowshock_motors::Motor;
 use iced::widget::{button as plain_button, container, row, text, text_input, Space};
@@ -449,6 +449,7 @@ fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>
                 rows.push(f.num("Overhang", *overhang, Quantity::Length, dim(Dim::Overhang)));
                 rows.extend(motor_section(p));
             }
+            rows.extend(cluster_section(p, part));
         }
         // The hole, the step and the hardware are in the Disc section.
         InternalKind::Bulkhead(b) => {
@@ -518,6 +519,29 @@ fn deployment_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> 
     rows
 }
 
+/// The `Cluster` disclosure of an inner tube: its layout (a lone tube, or a row, ring, star or grid of identical tubes), the count, the pitch in tube
+/// diameters and the turn, and a line when the tubes do not fit the airframe. A motor mount's motor is the motor of every tube.
+fn cluster_section<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, Message>> {
+    let f = &p.form;
+    let cluster = part.cluster_of();
+    let layouts: Vec<(Option<ClusterLayout>, &str)> = std::iter::once((None, "Single")).chain(ClusterLayout::ALL.map(|l| (Some(l), l.name()))).collect();
+    let mut rows = vec![labeled("Layout", segmented_fill(&layouts, cluster.map(|c| c.layout), Message::ClusterLayout))];
+    if let Some(c) = cluster {
+        rows.push(f.num("Motors", f64::from(c.count), Quantity::Count, Field::ClusterCount));
+        rows.push(f.num("Spacing", c.spacing, Quantity::Scalar, Field::ClusterSpacing));
+        rows.push(note("Pitch in tube diameters: 1 is touching"));
+        rows.push(f.num("Rotation", c.rotation, Quantity::Angle, Field::ClusterRotation));
+        let across = 2.0 * c.reach(p.rocket.resolved(part.id).map_or(0.0, |r| r.outer_diameter));
+        let bore = p.rocket.inner_diameter_at(part.parent, part.offset + 0.5 * part.kind.extent()).unwrap_or(0.0);
+        if bore > 0.0 && across > bore + 1e-4 {
+            let words = format!("The tubes are {:.1} mm across: the bore is {:.1} mm", across * 1000.0, bore * 1000.0);
+            rows.push(text(words).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).width(Fill).boxed());
+        }
+    }
+    let hint = cluster.map_or_else(|| "single".to_string(), |c| c.label().to_lowercase());
+    vec![disclosure("Cluster", Some(hint), p.state.disclosed.is_open("cluster"), Message::Disclose("cluster"), rows)]
+}
+
 /// The `Motor and ejection` disclosure of a motor mount: what the active configuration holds in it (the ejection delay, its
 /// charge and, above stage 1, its ignition). Nothing for a mount with no motor (the status strip owns that); a pod's mount, whose
 /// motor is chosen in the configuration picker, offers it.
@@ -545,9 +569,10 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
     let designation = slot.fitted_label().unwrap_or_default();
     let mount = p.rocket.motor_mounts().into_iter().find(|m| m.id == p.id);
     let pod_copies = mount.as_ref().filter(|m| m.pod.is_some()).map(|m| m.copies);
-    let shown = match pod_copies {
-        Some(n) => format!("{designation} \u{00D7}{n}"),
-        None => designation,
+    // A pod's mount holds one motor per copy of the pod, a cluster one per tube.
+    let shown = match mount.as_ref().map(MotorMount::motors) {
+        Some(n) if n > 1 => format!("{designation} \u{00D7}{n}"),
+        _ => designation,
     };
     let motor_line = row![text(shown).size(TEXT_BODY).style(theme::ink).width(Fill), change_motor("Change\u{2026}")].spacing(SPACE_2).align_y(iced::Center);
     let mut rows = vec![labeled("Motor", motor_line.boxed())];

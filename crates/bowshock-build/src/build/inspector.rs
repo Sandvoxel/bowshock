@@ -137,6 +137,8 @@ pub enum Message {
     Trigger(Trigger),
     /// Whether an inner tube holds a motor.
     MotorMount(bool),
+    /// The layout of an inner tube's cluster of motors; `None` is a lone tube.
+    ClusterLayout(Option<bowshock_model::ClusterLayout>),
     /// A change to the bay settings of the selected coupler.
     Bay(bay::BayEdit),
     /// A change to the disc settings of the selected bulkhead.
@@ -765,6 +767,10 @@ impl State {
             }
             Message::MotorMount(mount) => {
                 ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));
+            }
+            Message::ClusterLayout(layout) => {
+                let label = if layout.is_some() { "Set motor cluster" } else { "Remove motor cluster" };
+                ctx.doc.edit(label, |r| edit::set_cluster_layout(r, id, layout));
             }
             Message::UseDelay(delay) => {
                 let config = ctx.doc.rocket().active_config_id();

@@ -75,21 +75,39 @@ impl<'w> Builder<'w> {
         let mount = child(n, "motormount");
         let overhang = mount.and_then(|m| num(m, "overhang")).unwrap_or(0.0);
         let label = name_of(n).unwrap_or_else(|| "Inner tube".to_string());
-        let cluster = text(n, "clusterconfiguration").unwrap_or("single");
-        if cluster != "single" {
-            self.warn(format!("{label}: cluster \"{cluster}\" imported as a single tube (only one motor flies)"));
-        }
+        let cluster_name = text(n, "clusterconfiguration").unwrap_or("single");
+        let cluster = match super::super::cluster::from_ork(cluster_name, num(n, "clusterscale").unwrap_or(1.0), num(n, "clusterrotation").unwrap_or(0.0)) {
+            Ok(cluster) => cluster,
+            Err(()) => {
+                self.warn(format!("{label}: cluster \"{cluster_name}\" is not a pattern the model has; imported as a single tube (only one motor flies)"));
+                None
+            }
+        };
+        let tubes = cluster.map_or(1.0, |c| f64::from(c.count));
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::CARDBOARD);
         let kind = InternalKind::InnerTube { outer_diameter: 2.0 * outer, thickness, length: len, motor_mount: mount.is_some(), overhang };
         let id = self.push_internal(n, p, top, kind, material);
+        self.r.set_cluster(id, cluster);
         if let Some(m) = mount {
             self.record_mount(id, m);
         }
         let inner = Parent { top, len, bore: 2.0 * (outer - thickness), internal: true, ..*p };
         let first = self.r.next_id;
         self.children(n, inner);
+        // What stands inside a clustered tube (an engine block) is multiplied with it: every tube has one.
+        if tubes > 1.0 {
+            for child in first..self.r.next_id {
+                if let Some(m) = self.r.component_mass(child) {
+                    self.r.set_mass_override(child, Some(m.mass * tubes));
+                }
+            }
+        }
         self.zero_children(n, first);
         self.settle_mass(id, n, scale, None);
+        // An override on the tube is the mass of one tube; the part's is for all of them.
+        if let Some(m) = num(n, "overridemass").filter(|_| tubes > 1.0) {
+            self.r.set_mass_override(id, Some(m * tubes));
+        }
         top + len
     }
 
@@ -189,7 +207,12 @@ impl<'w> Builder<'w> {
         let len = num(n, "length").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
         let thickness = num(n, "thickness").unwrap_or(0.002);
-        let outer = dim(n, "outerradius").and_then(Dim::value).map(|r| 2.0 * r);
+        // `auto` follows the OpenRocket parent, as for a ring: inside an inner tube that is the tube's bore (not the airframe's, which the model's
+        // `auto` would take for a disc standing on the body tube: a block as wide as the airframe and 15 times the mass).
+        let outer = match dim(n, "outerradius") {
+            Some(Dim::Auto(_)) | None if p.internal => Some(p.bore),
+            d => d.and_then(Dim::value).map(|r| 2.0 * r),
+        };
         let inner = (outer.unwrap_or(p.bore) - 2.0 * thickness).max(0.0);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         // An engine block is only a ring of mass in the simulation: import it as a centering ring.

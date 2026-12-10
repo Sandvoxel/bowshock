@@ -546,9 +546,9 @@ impl Scene {
                     continue;
                 };
                 let (end, start) = (mount.motor_aft_station, mount.motor_aft_station - motor.length);
-                // A pod's mount holds one motor per copy of the pod: one bar, `×N`, in the pod's bracket.
+                // A pod's mount holds one motor per copy of the pod, a cluster one per tube: one bar, `×N`, in the pod's bracket.
                 let fitted = slot.and_then(|s| s.fitted_label()).unwrap_or_else(|| motor.designation.clone());
-                let name = if mount.copies > 1 { format!("{fitted} ×{}", mount.copies) } else { fitted };
+                let name = if mount.motors() > 1 { format!("{fitted} ×{}", mount.motors()) } else { fitted };
                 bars.push(Bar {
                     key: BarKey::Motor { mount: mount.id, config: config.id },
                     system: System::Propulsion,
@@ -559,7 +559,7 @@ impl Scene {
                     sub: 0,
                     overrides: String::new(),
                     dropped: dropped_in(mount.id, start, mount.pod.is_some()),
-                    count: mount.copies.max(1),
+                    count: u8::try_from(mount.motors()).unwrap_or(u8::MAX),
                     class: None,
                     parent: None,
                     container: Some((mount.fore_station, mount.aft_station)),

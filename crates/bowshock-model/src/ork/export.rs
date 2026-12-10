@@ -699,14 +699,29 @@ impl Writer<'_, '_> {
         let outer = size.map_or(0.0, |s| s.outer_diameter);
         match &i.kind {
             InternalKind::InnerTube { outer_diameter, thickness, length, motor_mount, overhang } => {
+                let cluster = i.cluster_of();
                 self.x.open("innertube", &[]);
-                self.head(r, i.id, &name, own, 1.0, 0.0);
+                self.head(r, i.id, &name, own, f64::from(i.tube_count()), 0.0);
                 self.offset(i.offset);
                 self.material("material", MaterialKind::Bulk, i.material, MaterialId::CARDBOARD);
                 self.x.num("length", *length);
                 self.x.num("outerradius", outer_diameter / 2.0);
                 self.x.num("thickness", *thickness);
-                self.x.leaf("clusterconfiguration", "single");
+                match cluster.map(|c| (c, super::cluster::to_ork(&c))) {
+                    Some((_, Some((pattern, scale, rotation)))) => {
+                        self.x.leaf("clusterconfiguration", pattern);
+                        self.x.num("clusterscale", scale);
+                        self.x.num("clusterrotation", rotation);
+                    }
+                    Some((c, None)) => {
+                        self.x.leaf("clusterconfiguration", "single");
+                        self.warn(format!(
+                            "{name}: a {} has no OpenRocket pattern of that name; it is written as a single tube and OpenRocket flies one motor",
+                            c.label().to_lowercase()
+                        ));
+                    }
+                    None => self.x.leaf("clusterconfiguration", "single"),
+                }
                 if *motor_mount {
                     self.motor_mount(i.id, *overhang, core);
                 }

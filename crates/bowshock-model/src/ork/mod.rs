@@ -19,7 +19,8 @@
 //!   tab, position),
 //!   launch lugs and rail buttons (linear `instancecount`/`instanceseparation` instances become one group each), pod sets and
 //!   parallel stages (as pods), tube fin sets (as a pod of one open tube).
-//! * **Internal parts.** Inner tubes (motor mounts with their overhang; a body tube that is its own motor mount gets a massless
+//! * **Internal parts.** Inner tubes (motor mounts with their overhang and their cluster: `double`, `n-row`, `n-ring`, `n-star`, `9-grid`, with scale
+//!   and rotation, as a [`MotorCluster`](crate::MotorCluster); an engine block or other part inside a clustered tube weighs its count times; a body tube that is its own motor mount gets a massless
 //!   inner tube of its bore and length to hold the motor, with a warning), centering rings, bulkheads, tube couplers, engine
 //!   blocks, parachutes, streamers, shock cord and mass components, placed exactly where OpenRocket puts them (the part's OpenRocket
 //!   parent keeps it, even when it overhangs a joint).
@@ -41,7 +42,8 @@
 //!   motor reference's digest in [`OrkImport::motor_digests`]; one digest may carry several designations. A caller resolves
 //!   them against the curves. Bare-XML and gzip files have none; an unreadable entry is a warning.
 //!
-//! Not modelled (reported as warnings): clustered motors beyond the first tube, secant ogives, non-conical transitions,
+//! Not modelled (reported as warnings): clusters of a pattern OpenRocket has no name for (on export: a ring of seven; OpenRocket's own thirteen
+//! patterns all import as a [`MotorCluster`](crate::MotorCluster)), secant ogives, non-conical transitions,
 //! motor mounts in body tubes, drag overrides on internal components, custom reference lengths, "never" deployment/ignition.
 //!
 //!
@@ -62,6 +64,7 @@
 //! documentation* for the component definitions.
 
 mod builder;
+mod cluster;
 mod container;
 mod export;
 #[cfg(test)]

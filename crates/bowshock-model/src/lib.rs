@@ -20,6 +20,7 @@ mod carried;
 pub mod cdx1;
 mod cfd;
 mod check_override;
+mod cluster;
 mod config;
 mod ejection;
 mod expr;
@@ -61,6 +62,7 @@ pub use bulkhead::{
 pub use carried::{Carried, MotorCopy, ProductCopy};
 pub use cfd::{CfdGrid, CfdJet, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdStore, CfdTable, MAX_CFD_TABLES};
 pub use check_override::CheckOverride;
+pub use cluster::{ClusterLayout, MotorCluster, MAX_CLUSTER, SPACING_RANGE};
 pub use config::{
     fitted_motor_label, Ballast, ConfigError, ConfigId, Configuration, EventKind, MotorMount, MotorRef, MotorSlot, RecoveryTiming, StageEvent, StageTrigger,
 };

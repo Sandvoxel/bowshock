@@ -19,7 +19,8 @@
 //! | rail buttons, launch lugs | `RailGuideDiameter` / `RailGuideHeight`, `LaunchLugDiameter` / `LaunchLugLength` of the tube they stand on; RASAero II always models two of each and charges the drag of one, so the written size is that of a pair with the rocket's total frontal area (lug diameter `sqrt(Σ n d² / 2)`; rail guide diameter and height both scaled by `sqrt(Σ n d h / (2 d₁ h₁))` of the first guide) |
 //!
 //! Everything RASAero II cannot hold is returned in [`Export::warnings`] (and the rocket still exports): pods and tube fins, elliptical and
-//! freeform fins (a trapezoid of the same area, span and root chord, with the centroid kept), more than three stages, boosters
+//! freeform fins (a trapezoid of the same area, span and root chord, with the centroid kept), a cluster of motors (RASAero II flies one motor and
+//! one nozzle exit per stage), more than three stages, boosters
 //! without fins (RASAero II requires some: a vanishingly small set is written), a second fin set on a booster, transitions inside a
 //! booster, a boattail between stages, drag overrides, a finish it has no exact roughness for, and launch guides other than RASAero's pair
 //! (written as an equal-area pair, see the table). RASAero II reads every airframe length and diameter as written; no part of the file is
@@ -190,6 +191,16 @@ pub fn export(rocket: &Rocket, options: &Options) -> Result<Export, String> {
             warnings.push(format!(
                 "{}: a drag coefficient override has no RASAero II equivalent and is ignored",
                 r.name.clone().unwrap_or_else(|| r.kind.name().to_string())
+            ));
+        }
+    }
+    for mount in rocket.motor_mounts() {
+        if let Some(c) = mount.cluster {
+            warnings.push(format!(
+                "{}: a cluster of {} motors ({}) has no RASAero II equivalent (it flies one motor and one nozzle per stage), so the file's flight is not this rocket's",
+                rocket.internal(mount.id).map_or_else(|| "motor mount".to_string(), |p| p.display_name()),
+                c.count,
+                c.label().to_lowercase()
             ));
         }
     }
@@ -1267,5 +1278,27 @@ mod tests {
         // (the file holds the numbers rounded, hence the relative tolerance)
         let half = 0.5 * (d * h + 0.014 * 0.006);
         assert!((rd * rh * M * M / half - 1.0).abs() < 1e-3, "{}", rd * rh * M * M / half);
+    }
+
+    /// RASAero II flies one motor and one nozzle per stage: a clustered mount exports (the airframe is the same) with a warning that names the cluster.
+    #[test]
+    fn a_motor_cluster_is_warned_about() {
+        let mut r = one_stage();
+        let tube = r.parts()[1].id;
+        let id = r.attach_internal(tube, 0.1, mount()).unwrap();
+        let plain = export(&r, &Options::default()).unwrap();
+        assert!(!plain.warnings.iter().any(|w| w.contains("cluster")), "{:?}", plain.warnings);
+        assert!(r.set_cluster(id, Some(crate::MotorCluster::new(crate::ClusterLayout::Ring, 3))));
+        let e = export(&r, &Options::default()).unwrap();
+        let said: Vec<&String> = e.warnings.iter().filter(|w| w.contains("cluster")).collect();
+        assert_eq!(said.len(), 1, "{:?}", e.warnings);
+        assert!(
+            said[0].contains("Motor mount") && said[0].contains("3 motors") && said[0].contains("ring of 3") && said[0].contains("RASAero II"),
+            "{}",
+            said[0]
+        );
+        // the airframe itself is unchanged by it, and the warning travels in the file's comments
+        assert_eq!(e.warnings.len(), plain.warnings.len() + 1);
+        assert!(e.xml.contains("ring of 3"));
     }
 }

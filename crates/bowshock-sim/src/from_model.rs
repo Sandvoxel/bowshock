@@ -53,8 +53,25 @@
 //!   order (model stage `n` is sim stage `n - 1`). A stage's dry mass is every part (axial, radial, internal) whose
 //!   [`Rocket::stage_of`] is that stage, combined with [`MassProps::combine`](bowshock_model::MassProps::combine); the whole
 //!   of a part counts toward its stage even when a malformed stage boundary falls inside it (the app flags that, see
-//!   [`warnings`]). The motor is the one the **active configuration** puts in the stage's mount; in a cluster only the
-//!   *first* (fore-most) mount that holds a motor is flown and [`warnings`] says so.
+//!   [`warnings`]). The motor is the one the **active configuration** puts in the stage's mount; when several mounts of one stage hold a
+//!   motor (separate tubes, not a cluster) only the *first* (fore-most) is flown and [`warnings`] says so.
+//! * **Motor clusters.** A mount that is a cluster ([`MotorCluster`](bowshock_model::MotorCluster): `count` identical tubes in a pattern about
+//!   the axis, each holding the slot's motor) flies all its motors as ONE equivalent motor, like the strap-on pods' (see above):
+//!   - **thrust** is `N` times the motor's curve along the axis (every motor lit together; the per-motor ignition reliability of a real
+//!     cluster, one motor failing to light, is not modelled), the loaded and propellant masses are `N` times the motor's and the CG is the motor's
+//!     (they are side by side, at one station);
+//!   - **inertia**: the motors are `N` cylinders of the motor's own length and diameter, each its own casing and burning propellant about its own
+//!     axis, moved off the stage axis by the parallel-axis theorem: `m r^2` about the long axis and, averaged over the directions the
+//!     offsets point in, `m r^2 / 2` about a transverse axis through the CG, with `r^2` the pattern's mean squared offset
+//!     ([`StageMotor::lateral_r2`]; the same averaging the model uses for every off-axis part). For three or more tubes in a ring that average
+//!     is exact; for a pair it is the mean over its turn.
+//!   - **base and jet**: the airframe base is the body's, unchanged. The base-drag jet model ([`crate::aero::jet`]: Brazzel, Moore & Hymer) is
+//!     for ONE central jet, and no multi-nozzle (cluster) correlation exists in its cited sources (Moore & Hymer: "more validation is
+//!     needed ... combined effects of ..."; `docs/research/aero/lit-drag.md`), so the `N` nozzle exits are taken as one jet of their summed area
+//!     (`N` times one exit; [`ThrustCurve::nozzle_exit_area`](crate::vehicle::ThrustCurve::nozzle_exit_area)), centred, with the total thrust.
+//!     That is **an approximation**: the exit area removed from the base annulus is right, the jet's shape is not. The same total area is
+//!     what the ambient-pressure term of the thrust acts on, which is exact (it is linear in area).
+//!   - **overhang drag** of motors sticking out of the back of the tube is not modelled (internal parts have no aerodynamics, see below).
 //! * **Internals reaching out of the airframe.** A motor mount (any inner tube) may stick out of the back of its body tube, or run
 //!   up out of the front of it into the section ahead ([`Rocket::internal_offset`](bowshock_model::Rocket::internal_offset)). As in
 //!   OpenRocket, internal components have no aerodynamics: the body, its length and its base (and the base drag, with the exhaust
@@ -538,8 +555,8 @@ fn timing(config: &model::Configuration, stage: usize, kind: EventKind) -> Timin
     Timing::new(trigger, e.delay.max(0.0))
 }
 
-/// One motor the active configuration flies with a stage: `copies` of `motor` (more than one for a strap-on pod's mount) in
-/// `mount`, the ejection delay of its slot (`None` for a plugged motor).
+/// One motor the active configuration flies with a stage: `copies` of `motor` (the tubes of a cluster, the copies of a strap-on pod's mount, or
+/// both multiplied) in `mount`, the ejection delay of its slot (`None` for a plugged motor).
 struct Flown<'a> {
     motor: &'a Motor,
     mount: &'a MotorMount,
@@ -584,7 +601,7 @@ fn flown_motors<'a>(
         .into_iter()
         .map(|(mount, reference, delay)| {
             let motor = find_motor(motors, reference).ok_or_else(|| BridgeError::UnknownMotor(reference.designation.clone()))?;
-            Ok(Flown { motor, mount, copies: u32::from(mount.copies.max(1)), delay })
+            Ok(Flown { motor, mount, copies: mount.motors(), delay })
         })
         .collect()
 }
@@ -610,6 +627,7 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
                 ignition,
                 ejection_delay,
                 tilt_lockout: None,
+                lateral_r2: 0.0,
             });
         }
     }
@@ -625,14 +643,28 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
     } else {
         first.cg_station()
     };
+    // A cluster's tubes are off the axis: the motors' mean squared distance from it, weighted by mass (every motor loses its propellant in
+    // proportion, so the weights do not change in the burn). The motors of a pod are a pod's own and are taken on the axis.
+    let lateral_r2 = if total_mass > 0.0 {
+        parts.iter().map(|p| f64::from(p.copies) * p.motor.total_mass * p.mount.spread_squared()).sum::<f64>() / total_mass
+    } else {
+        0.0
+    };
     let length = first.motor.length;
     let diameter = if first.mount.pod.is_none() { first.motor.diameter } else { 0.0 };
+    // A cluster's nozzles are all one jet to the base model: the exit area is the sum of the nozzles' (see `crate::aero::jet`), given as
+    // the diameter of the circle of that area. A lone core motor keeps the estimate from the thrust and case.
+    let nozzle_diameter = (first.mount.pod.is_none() && first.mount.cluster.is_some()).then(|| {
+        let area = f64::from(first.mount.tubes()) * curves[0].0.nozzle_exit_area();
+        2.0 * (area / PI).sqrt()
+    });
     Some(StageMotor {
-        curve: ThrustCurve { points, propellant_mass, total_mass, length, diameter, nozzle_diameter: None },
+        curve: ThrustCurve { points, propellant_mass, total_mass, length, diameter, nozzle_diameter },
         mount_aft_station: cg + 0.5 * length,
         ignition,
         ejection_delay,
         tilt_lockout: None,
+        lateral_r2,
     })
 }
 
@@ -1286,6 +1318,22 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
                 Warning::new(Level::Warn, format!("Motor too long · {} (mount {:.1})", mm(motor.length), mount.room().max(0.0) * 1000.0), Some(mount.id))
                     .of(Check::MotorFit)
                     .at(model::Dim::Length),
+            );
+        }
+    }
+    // A cluster's tubes must all fit inside the airframe's bore where they stand.
+    for mount in mounts.iter().filter(|m| m.cluster.is_some() && limits.on(Check::MotorFit)) {
+        let bore = rocket.inner_diameter_at(mount.parent, rocket.internal(mount.id).map_or(0.0, |p| p.offset + 0.5 * mount.length)).unwrap_or(0.0);
+        let across = 2.0 * mount.reach();
+        if bore > 0.0 && across > bore + limits.fit_tol {
+            let label = mount.cluster.map_or_else(String::new, |c| c.label().to_lowercase());
+            out.push(
+                Warning::new(
+                    Level::Err,
+                    format!("Cluster does not fit · {label} is {:.1} across (airframe bore {:.1})", across * 1000.0, bore * 1000.0),
+                    Some(mount.id),
+                )
+                .of(Check::MotorFit),
             );
         }
     }
