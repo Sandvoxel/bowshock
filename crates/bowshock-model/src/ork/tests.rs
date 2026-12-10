@@ -208,7 +208,7 @@ fn the_imported_document_saves_and_loads() {
 fn unsupported_things_are_reported_not_dropped() {
     let body = "<nosecone><name>secant</name><length>0.2</length><shape>ogive</shape><shapeparameter>0.6</shapeparameter><aftradius>0.025</aftradius></nosecone>\
          <bodytube><name>t</name><length>0.5</length><radius>auto</radius><thickness>0.001</thickness><subcomponents>\
-           <innertube><name>cluster</name><length>0.1</length><outerradius>0.01</outerradius><thickness>0.001</thickness><clusterconfiguration>3-ring</clusterconfiguration></innertube>\
+           <innertube><name>cluster</name><length>0.1</length><outerradius>0.01</outerradius><thickness>0.001</thickness><clusterconfiguration>7-ring</clusterconfiguration></innertube>\
            <parachute><name>chute</name><packedlength>0.05</packedlength><diameter>0.3</diameter><deployevent>never</deployevent></parachute>\
            <thingamajig><name>gizmo</name></thingamajig>\
          </subcomponents></bodytube>\
@@ -216,7 +216,7 @@ fn unsupported_things_are_reported_not_dropped() {
     let imp = doc(&body);
     let has = |needle: &str| imp.warnings.iter().any(|w| w.contains(needle));
     assert!(has("secant ogive"), "{:?}", imp.warnings);
-    assert!(has("cluster \"3-ring\""), "{:?}", imp.warnings);
+    assert!(has("cluster \"7-ring\""), "{:?}", imp.warnings);
     assert!(has("deployment \"never\""), "{:?}", imp.warnings);
     assert!(has("gizmo") && has("thingamajig"), "{:?}", imp.warnings);
     assert!(has("only conical transitions"), "{:?}", imp.warnings);
@@ -709,4 +709,71 @@ fn finishes_keep_openrocket_roughness() {
     assert_eq!(um("roughunfinished"), (Custom(250_000), 250.0));
     // A file with no `<finish>` is OpenRocket's default, regular paint.
     assert_eq!(doc(NOSE).rocket.parts()[0].finish, Custom(60_000));
+}
+
+/// A body tube holding one inner tube of `cluster` (the `<clusterconfiguration>` text and its scale and rotation), a motor mount with one motor
+/// and an engine block, 0.05 m radius tube, 0.0095 m tube radius.
+fn clustered(cluster: &str, scale: f64, rotation: f64, extra: &str) -> OrkImport {
+    let body = format!(
+        "{NOSE}<bodytube><name>t</name><length>0.6</length><radius>0.05</radius><thickness>0.001</thickness><subcomponents>\
+           <innertube><name>mount</name><axialoffset method=\"bottom\">0.0</axialoffset><length>0.075</length><outerradius>0.0095</outerradius><thickness>0.0005</thickness>{extra}\
+             <clusterconfiguration>{cluster}</clusterconfiguration><clusterscale>{scale}</clusterscale><clusterrotation>{rotation}</clusterrotation>\
+             <motormount><ignitionevent>automatic</ignitionevent><ignitiondelay>0.0</ignitiondelay><overhang>0.003</overhang>\
+               <motor configid=\"c1\"><type>single</type><manufacturer>Estes</manufacturer><designation>C6</designation><diameter>0.018</diameter><length>0.07</length><delay>5.0</delay></motor>\
+             </motormount>\
+             <subcomponents><engineblock><name>block</name><axialoffset method=\"top\">0.002</axialoffset><length>0.005</length><outerradius>auto</outerradius><thickness>0.003</thickness></engineblock></subcomponents>\
+           </innertube>\
+         </subcomponents></bodytube>"
+    );
+    let xml = format!(
+        "<openrocket version=\"1.8\"><rocket><name>t</name><motorconfiguration configid=\"c1\" default=\"true\"><stage number=\"0\" active=\"true\"/></motorconfiguration>\
+         <subcomponents><stage><name>s</name><subcomponents>{body}</subcomponents></stage></subcomponents></rocket></openrocket>"
+    );
+    import(xml.as_bytes()).expect("a small document imports")
+}
+
+#[test]
+fn a_named_cluster_imports_as_a_cluster_with_its_tubes_weighed() {
+    let single = clustered("single", 1.0, 0.0, "");
+    let ring = clustered("4-ring", 1.1, 0.0, "");
+    assert!(!ring.warnings.iter().any(|w| w.contains("cluster")), "{:?}", ring.warnings);
+    let (one, four) = (&single.rocket, &ring.rocket);
+    let (m1, m4) = (part_id(one, "mount"), part_id(four, "mount"));
+    assert_eq!(one.cluster(m1), None);
+    let c = four.cluster(m4).expect("the cluster is imported");
+    assert_eq!((c.layout, c.count), (crate::ClusterLayout::Ring, 4));
+    close(c.spacing, 1.1, 1e-12);
+    // four tubes, each pitch 1.1 apart (a square of side 1.1 d)
+    let points = c.offsets(0.019);
+    close(points[0].0.hypot(points[0].1), 1.1 * 0.019 / 2.0_f64.sqrt(), 1e-9);
+    // the motor and its mount's count: four C6, the same motor in every tube
+    let mount = four.motor_mounts().into_iter().find(|m| m.id == m4).unwrap();
+    assert_eq!((mount.tubes(), mount.motors()), (4, 4));
+    assert!(four.active_configuration().slot(m4).is_some_and(|s| s.motor.as_ref().is_some_and(|m| m.designation == "C6")));
+    // the tube and what is inside it weigh four times
+    close(four.component_mass(m4).unwrap().mass, 4.0 * one.component_mass(m1).unwrap().mass, 1e-9);
+    close(four.component_mass(part_id(four, "block")).unwrap().mass, 4.0 * one.component_mass(part_id(one, "block")).unwrap().mass, 1e-9);
+    // an override on the tube is the mass of one of the four
+    let heavy = clustered("4-ring", 1.1, 0.0, "<overridemass>0.01</overridemass>");
+    close(heavy.rocket.component_mass(part_id(&heavy.rocket, "mount")).unwrap().mass, 0.04, 1e-9);
+    // and a file with a cluster is a 1.2 document
+    assert_eq!(four.requires(), crate::FormatVersion { major: 1, minor: 2 });
+    assert!(one.requires() < crate::FormatVersion { major: 1, minor: 2 }, "a lone tube needs no 1.2 reader");
+}
+
+/// OpenRocket's own example "Clustered motors" (a 4-ring of Estes motors at scale 1.1 on an inner tube of radius 9.5 mm) from the jar of an installed
+/// OpenRocket: `OPENROCKET_JAR`, or the jar of `/Applications/OpenRocket.app`.
+#[test]
+#[ignore = "needs the OpenRocket jar (OPENROCKET_JAR)"]
+fn openrockets_clustered_motors_example_imports_with_its_cluster() {
+    let jar = std::env::var("OPENROCKET_JAR").unwrap_or_else(|_| "/Applications/OpenRocket.app/Contents/Resources/app/OpenRocket.jar".to_string());
+    let out = std::process::Command::new("unzip").args(["-p", &jar, "datafiles/examples/Clustered motors.ork"]).output().expect("unzip runs");
+    assert!(out.status.success(), "the jar has the example");
+    let imp = import(&out.stdout).unwrap();
+    assert!(!imp.warnings.iter().any(|w| w.contains("cluster")), "{:?}", imp.warnings);
+    let mount = part_id(&imp.rocket, "Clustered Inner Tube");
+    let c = imp.rocket.cluster(mount).expect("a cluster");
+    assert_eq!((c.layout, c.count), (crate::ClusterLayout::Ring, 4));
+    close(c.spacing, 1.1, 1e-12);
+    assert_eq!(imp.rocket.motor_mounts().iter().find(|m| m.id == mount).map(|m| m.motors()), Some(4));
 }

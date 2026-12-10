@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::bulkhead::{Bulkhead, Hole};
+use crate::cluster::MotorCluster;
 use crate::geometry::{Part, PartKind, RadialKind, RadialPart};
 use crate::material::{MaterialId, MaterialKind};
 use crate::PartId;
@@ -320,18 +321,32 @@ pub struct InternalPart {
     /// What the offset is measured from; `None` is the kind's default (the bottom for a motor mount, else the top).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<crate::geometry::Anchor>,
+    /// A cluster of identical tubes this inner tube is one of (see [`MotorCluster`]); `None` is a lone tube. Only an inner tube has
+    /// one: the field is ignored on any other part ([`cluster_of`](Self::cluster_of)). Added in file format 1.2.
+    #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "crate::cluster::serialize_noted")]
+    pub cluster: Option<MotorCluster>,
 }
 
 impl InternalPart {
     /// A part with the default material for its kind and no overrides.
     pub fn new(id: PartId, kind: InternalKind, parent: PartId, offset: f64) -> InternalPart {
         let material = kind.default_material();
-        InternalPart { id, kind, parent, offset, name: None, material, mass_override: None, cg_override: None, anchor: None }
+        InternalPart { id, kind, parent, offset, name: None, material, mass_override: None, cg_override: None, anchor: None, cluster: None }
     }
 
     /// The user's name, or the kind's ("Motor mount").
     pub fn display_name(&self) -> String {
         self.name.clone().unwrap_or_else(|| self.kind.name().to_string())
+    }
+
+    /// The cluster this part is one tube of; `None` for a lone tube and for any part that is not an inner tube.
+    pub fn cluster_of(&self) -> Option<MotorCluster> {
+        self.cluster.filter(|_| matches!(self.kind, InternalKind::InnerTube { .. }))
+    }
+
+    /// How many tubes this part stands for: the cluster's count, 1 for a lone tube or any other part.
+    pub fn tube_count(&self) -> u32 {
+        self.cluster_of().map_or(1, |c| u32::from(c.count))
     }
 }
 

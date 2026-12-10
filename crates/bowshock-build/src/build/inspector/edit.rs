@@ -6,7 +6,8 @@
 //! parachute's numbers, mass overrides) are the [`Field`] variants beside [`Field::Dim`].
 
 use bowshock_model::{
-    Bulkhead, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Finish, Hole, InternalKind, MassRole, PartId, Rocket, StageEvent, StageTrigger,
+    Bulkhead, ClusterLayout, Cup, DeployEvent, Deployment, Dim, EventKind, FinSection, FinTab, Finish, Hole, InternalKind, MassRole, MotorCluster, PartId,
+    Rocket, StageEvent, StageTrigger,
 };
 
 /// Most a shroud-line count may be.
@@ -90,6 +91,12 @@ pub enum Field {
     StageDelay(usize, EventKind),
     /// The altitude of the active configuration's altitude trigger for a staging event.
     StageAltitude(usize, EventKind),
+    /// How many tubes (motors) a motor mount's cluster has.
+    ClusterCount,
+    /// The pitch of a motor mount's cluster, in tube diameters.
+    ClusterSpacing,
+    /// The turn of a motor mount's cluster about the axis.
+    ClusterRotation,
 }
 
 impl Field {
@@ -129,6 +136,9 @@ impl Field {
             Field::StageDelay(_, EventKind::Ignition) => "ignition delay".into(),
             Field::StageAltitude(_, EventKind::Separation) => "separation altitude".into(),
             Field::StageAltitude(_, EventKind::Ignition) => "ignition altitude".into(),
+            Field::ClusterCount => "cluster count".into(),
+            Field::ClusterSpacing => "cluster spacing".into(),
+            Field::ClusterRotation => "cluster rotation".into(),
         };
         format!("Edit {what}")
     }
@@ -268,6 +278,7 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
         Field::TiltLockout(stage) => {
             Applied::flag(edit_stage_event(r, stage, EventKind::Ignition, |e| e.tilt_lockout = Some(value.clamp(0.0, std::f64::consts::PI))))
         }
+        Field::ClusterCount | Field::ClusterSpacing | Field::ClusterRotation => Applied::flag(edit_cluster(r, id, field, value)),
         other => Applied::flag(edit_internal(r, id, other, value)),
     }
 }
@@ -332,6 +343,40 @@ fn edit_internal(r: &mut Rocket, id: PartId, field: Field, value: f64) -> bool {
         _ => false,
     };
     changed && r.set_internal_kind(id, kind)
+}
+
+/// The motors a cluster starts with when a layout is picked for a lone tube: two in a row, three in a ring, a middle one and three round it in a
+/// star, a 2 x 2 grid.
+fn default_cluster_count(layout: ClusterLayout) -> u8 {
+    match layout {
+        ClusterLayout::Row => 2,
+        ClusterLayout::Ring => 3,
+        ClusterLayout::Star => 4,
+        ClusterLayout::Grid => 4,
+    }
+}
+
+/// Makes inner tube `id` a lone tube (`None`) or a cluster of `layout`, keeping the count, spacing and rotation it has when it already is one
+/// (a new cluster starts at the layout's default count, touching, unturned).
+pub fn set_cluster_layout(r: &mut Rocket, id: PartId, layout: Option<ClusterLayout>) -> bool {
+    let cluster = layout.map(|layout| match r.cluster(id) {
+        Some(c) => MotorCluster { layout, ..c },
+        None => MotorCluster::new(layout, default_cluster_count(layout)),
+    });
+    r.cluster(id) != cluster && r.set_cluster(id, cluster)
+}
+
+/// The cluster fields: the count (two to [`MAX_CLUSTER`](bowshock_model::MAX_CLUSTER)), the pitch (at least touching) and the turn.
+fn edit_cluster(r: &mut Rocket, id: PartId, field: Field, value: f64) -> bool {
+    let Some(mut cluster) = r.cluster(id) else {
+        return false;
+    };
+    match field {
+        Field::ClusterCount => cluster.count = value.round().clamp(2.0, f64::from(bowshock_model::MAX_CLUSTER)) as u8,
+        Field::ClusterSpacing => cluster.spacing = value,
+        _ => cluster.rotation = value,
+    }
+    r.cluster(id) != Some(cluster) && r.set_cluster(id, Some(cluster))
 }
 
 /// Sets (or with `None` resets to automatic) the diameter that may follow the parent: a ring's outer, a
@@ -635,6 +680,7 @@ pub fn duplicate(r: &mut Rocket, id: PartId) -> Option<PartId> {
     r.set_material(new, part.material);
     r.set_mass_override(new, part.mass_override);
     r.set_cg_override(new, part.cg_override);
+    r.set_cluster(new, part.cluster_of());
     Some(new)
 }
 
@@ -870,5 +916,37 @@ mod tests {
         assert_eq!(Field::AutoDiameter.key(), focus_key(Dim::Diameter));
         assert_ne!(Field::Dim(Dim::Wall).key(), Field::Dim(Dim::Thickness).key());
         assert_eq!(Field::Dim(Dim::RootChord).undo_label(), "Edit root chord");
+    }
+
+    #[test]
+    fn a_layout_makes_a_cluster_and_its_fields_edit_it_within_limits() {
+        let (mut r, _, _, [mount, ring, ..]) = rocket();
+        assert_eq!(r.cluster(mount), None);
+        // a layout starts a cluster of its own default count, touching; the same layout again changes nothing
+        assert!(set_cluster_layout(&mut r, mount, Some(ClusterLayout::Ring)));
+        assert_eq!(r.cluster(mount), Some(MotorCluster::new(ClusterLayout::Ring, 3)));
+        assert!(!set_cluster_layout(&mut r, mount, Some(ClusterLayout::Ring)));
+        // the count is whole and between two and the most; the pitch at least touching; the turn as typed
+        assert!(apply(&mut r, mount, Field::ClusterCount, 5.4).done);
+        assert!(apply(&mut r, mount, Field::ClusterSpacing, 0.2).done);
+        assert!(apply(&mut r, mount, Field::ClusterRotation, 0.5).done);
+        assert_eq!(r.cluster(mount), Some(MotorCluster { layout: ClusterLayout::Ring, count: 5, spacing: 1.0, rotation: 0.5 }));
+        apply(&mut r, mount, Field::ClusterCount, 1.0);
+        assert_eq!(r.cluster(mount).map(|c| c.count), Some(2), "a cluster is at least two: a lone tube is the Single layout");
+        apply(&mut r, mount, Field::ClusterCount, 99.0);
+        assert_eq!(r.cluster(mount).map(|c| c.count), Some(bowshock_model::MAX_CLUSTER));
+        // changing the layout keeps the numbers; Single takes the cluster away
+        assert!(set_cluster_layout(&mut r, mount, Some(ClusterLayout::Star)));
+        assert_eq!(r.cluster(mount).map(|c| (c.layout, c.count)), Some((ClusterLayout::Star, bowshock_model::MAX_CLUSTER)));
+        assert!(set_cluster_layout(&mut r, mount, None));
+        assert_eq!(r.cluster(mount), None);
+        // a lone tube has no cluster fields, and a ring is no tube
+        assert!(!apply(&mut r, mount, Field::ClusterCount, 3.0).done);
+        assert!(!set_cluster_layout(&mut r, ring, Some(ClusterLayout::Row)));
+        // a copy of a clustered tube is clustered
+        set_cluster_layout(&mut r, mount, Some(ClusterLayout::Row));
+        let copy = duplicate(&mut r, mount).unwrap();
+        assert_eq!(r.cluster(copy), r.cluster(mount));
+        assert_eq!(Field::ClusterSpacing.undo_label(), "Edit cluster spacing");
     }
 }

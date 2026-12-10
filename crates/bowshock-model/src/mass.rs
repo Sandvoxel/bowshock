@@ -253,7 +253,17 @@ impl Rocket {
         let (ro, ri) = (size.outer_diameter / 2.0, size.inner_diameter / 2.0);
         let bulk = p.material.density_as(Bulk, p.kind.default_material());
         Some(match &p.kind {
-            InternalKind::InnerTube { length, .. } => annulus(bulk, ro, ri, *length),
+            // A cluster is `count` of the tube, each `r` off the axis (the parallel-axis theorem, see [`crate::cluster`]).
+            InternalKind::InnerTube { length, .. } => {
+                let one = annulus(bulk, ro, ri, *length);
+                match p.cluster_of() {
+                    Some(c) => {
+                        let (n, r2) = (f64::from(c.count), c.mean_radius_squared(size.outer_diameter));
+                        MassProps { mass: n * one.mass, cg: one.cg, i_long: n * (one.i_long + one.mass * r2 / 2.0), i_rot: n * (one.i_rot + one.mass * r2) }
+                    }
+                    None => one,
+                }
+            }
             // A bay is its coupler and every solid it holds ([`Bay::pieces`](crate::Bay::pieces)).
             InternalKind::Coupler { length, bay, .. } => {
                 let tube = annulus(bulk, ro, ri, *length);

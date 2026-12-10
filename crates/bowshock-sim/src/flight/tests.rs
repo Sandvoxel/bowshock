@@ -69,6 +69,7 @@ fn vehicle() -> Vehicle {
                 ignition: Timing::LAUNCH,
                 ejection_delay: None,
                 tilt_lockout: None,
+                lateral_r2: 0.0,
             }),
             separation: Timing::BURNOUT,
         }],
@@ -126,6 +127,23 @@ fn inertia_is_the_parallel_axis_sum_and_the_propellant_part_falls_as_it_burns() 
         assert!((pm.jet - mdot * (mo.mount_aft_station - pm.cg).powi(2)).abs() < 1e-12, "{} {}", pm.jet, mdot);
         assert!(pm.thrust > 100.0 && pm.i_long < p0.i_long + 1e-3);
     });
+}
+
+/// A cluster's motors are off the stage axis: the stage's inertia gains `m r^2` about the long axis and `m r^2 / 2` about a transverse one
+/// (the parallel-axis terms of the motors' mean squared offset), while the motor's own cylinder terms and the CG are what a lone motor on the axis
+/// of the same total mass has. The propellant's share of the offset term burns away with it.
+#[test]
+fn a_clusters_offset_motors_add_the_parallel_axis_terms_and_the_propellant_part_burns_off() {
+    let lone = with_ctx(vehicle(), |ctx| (ctx.mass_props(-5.0, 0), ctx.mass_props(10.0, 0)));
+    let mut v = vehicle();
+    let r2 = 0.0237_f64.powi(2);
+    v.stages[0].motor.as_mut().unwrap().lateral_r2 = r2;
+    let (before, after) = with_ctx(v, |ctx| (ctx.mass_props(-5.0, 0), ctx.mass_props(10.0, 0)));
+    // before ignition the whole motor, 0.230 kg, is r2 off the axis; after burnout the 0.125 kg casing is
+    assert!((before.i_rot - lone.0.i_rot - 0.230 * r2).abs() < 1e-12, "{} {}", before.i_rot, lone.0.i_rot);
+    assert!((before.i_long - lone.0.i_long - 0.230 * r2 / 2.0).abs() < 1e-12);
+    assert!((after.i_rot - lone.1.i_rot - 0.125 * r2).abs() < 1e-12 && (after.i_long - lone.1.i_long - 0.125 * r2 / 2.0).abs() < 1e-12);
+    assert_eq!((before.mass, before.cg), (lone.0.mass, lone.0.cg));
 }
 
 #[test]

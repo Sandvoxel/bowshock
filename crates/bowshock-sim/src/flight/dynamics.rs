@@ -52,8 +52,8 @@ impl Ctx<'_> {
                 let (r, l) = (0.5 * c.diameter, c.length);
                 let casing = (c.total_mass - c.propellant_mass).max(0.0);
                 let propellant = (mm - casing).max(0.0);
-                i_long += casing * (0.5 * r * r + l * l / 12.0) + propellant * (0.25 * r * r + l * l / 12.0);
-                i_rot += casing * r * r + 0.5 * propellant * r * r;
+                i_long += casing * (0.5 * r * r + l * l / 12.0) + propellant * (0.25 * r * r + l * l / 12.0) + mm * mo.lateral_r2 / 2.0;
+                i_rot += casing * r * r + 0.5 * propellant * r * r + mm * mo.lateral_r2;
                 let raw = c.thrust(tau);
                 if raw * self.tw.thrust > 0.0 {
                     burning = true;

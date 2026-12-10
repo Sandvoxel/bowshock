@@ -265,6 +265,7 @@ fn drag_levels_and_transonic_peak() {
             ignition: Timing::LAUNCH,
             ejection_delay: None,
             tilt_lockout: None,
+            lateral_r2: 0.0,
         }),
         separation: Timing::BURNOUT,
     });
@@ -1177,7 +1178,14 @@ fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
         dry: MassProps { mass: 0.05, cg: 0.2, i_long: 0.0, i_rot: 0.0 },
         fore_station: 0.0,
         aft_station: 0.33,
-        motor: Some(StageMotor { curve: curve(5.0, 0.018), mount_aft_station: 0.33, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+        motor: Some(StageMotor {
+            curve: curve(5.0, 0.018),
+            mount_aft_station: 0.33,
+            ignition: Timing::LAUNCH,
+            ejection_delay: None,
+            tilt_lockout: None,
+            lateral_r2: 0.0,
+        }),
         separation: Timing::BURNOUT,
     });
     let a = Aero::new(&v);
@@ -1495,7 +1503,14 @@ fn the_jet_effect_fades_with_the_thrust_and_the_exit_comes_from_the_aftmost_moto
         dry: MassProps { mass: 0.05, cg: 0.2, i_long: 0.0, i_rot: 0.0 },
         fore_station: 0.0,
         aft_station: aft,
-        motor: Some(StageMotor { curve: curve(thrust, diameter), mount_aft_station: aft, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+        motor: Some(StageMotor {
+            curve: curve(thrust, diameter),
+            mount_aft_station: aft,
+            ignition: Timing::LAUNCH,
+            ejection_delay: None,
+            tilt_lockout: None,
+            lateral_r2: 0.0,
+        }),
         separation: Timing::BURNOUT,
     };
     let mut v = alpha_like();

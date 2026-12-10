@@ -27,7 +27,7 @@
 //!
 //! # Versions
 //!
-//! The format is at version **1.1** ([`FORMAT`]); `tests/data/v1_0_example.bowshock` is the golden file of 1.0 and of the major (a 1.1 build
+//! The format is at version **1.2** ([`FORMAT`]); `tests/data/v1_0_example.bowshock` is the golden file of 1.0 and of the major (a 1.2 build
 //! must keep loading it). A document needs at least [`FORMAT_BASE`] (1.0) and more only when it uses one of the additions below
 //! ([`Rocket::requires`]), so a document that does not use them still opens in a 1.0 build.
 //!
@@ -36,6 +36,7 @@
 //! | 1.0 | the container, metadata, thumbnail, carried materials, motors and products | (the base) |
 //! | 1.1 | [`Finish::Custom`](crate::Finish::Custom): a surface roughness of the user's own | a part has a custom finish |
 //! | 1.1 | [`MotorCopy::listed_impulse`](crate::MotorCopy::listed_impulse): the certified impulse a carried motor's curve is flown at | a carried motor copy has one (a 1.0 reader would fly the curve file as it is) |
+//! | 1.2 | [`MotorCluster`](crate::MotorCluster): several identical motors in one mount, in a pattern (a 1.1 reader would fly the one motor) | a motor mount is a cluster |
 //!
 //! # Changing the format
 //!
@@ -89,7 +90,7 @@ impl fmt::Display for FormatVersion {
 }
 
 /// The version this build writes, and the newest it reads.
-pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 1 };
+pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 2 };
 
 /// The version every document needs at least: what a document that uses none of the later additions (see the module docs) requires.
 pub const FORMAT_BASE: FormatVersion = FormatVersion { major: 1, minor: 0 };
@@ -280,13 +281,19 @@ pub fn peek(bytes: &[u8]) -> Result<Peek, FormatError> {
 /// document, as it is written, uses. Found by writing the document out and watching what it contains, so nothing hides in a nested
 /// definition.
 pub(crate) fn required_by<T: Serialize>(document: &T) -> FormatVersion {
-    let ((), custom_finish) = sees_custom_finish(|| {
-        ciborium::into_writer(document, std::io::sink()).expect("documents always serialise");
+    let (((), custom_finish), cluster) = crate::cluster::sees_cluster(|| {
+        sees_custom_finish(|| {
+            ciborium::into_writer(document, std::io::sink()).expect("documents always serialise");
+        })
     });
     let mut needs = FORMAT_BASE;
     if custom_finish {
         // 1.1: `Finish::Custom`.
         needs = needs.max(FormatVersion { major: 1, minor: 1 });
+    }
+    if cluster {
+        // 1.2: `MotorCluster`.
+        needs = needs.max(FormatVersion { major: 1, minor: 2 });
     }
     needs
 }
@@ -335,7 +342,8 @@ impl Rocket {
     ///
     /// Today: 1.1 when any part (also in a pod or an assembly definition the document carries) has a [`Finish::Custom`](crate::Finish::Custom),
     /// or when a motor copy the document carries has a certified impulse ([`MotorCopy::listed_impulse`](crate::MotorCopy::listed_impulse): a 1.0
-    /// reader would drop it and fly the copy's curve file unscaled); else 1.0 ([`FORMAT_BASE`]).
+    /// reader would drop it and fly the copy's curve file unscaled), or 1.2 when a motor mount is a cluster ([`MotorCluster`](crate::MotorCluster):
+    /// a 1.1 reader would drop it and fly one motor); else 1.0 ([`FORMAT_BASE`]).
     pub fn requires(&self) -> FormatVersion {
         let mut needs = required_by(self);
         if self.carried().motors.iter().any(|m| m.listed_impulse > 0.0) {
@@ -539,11 +547,11 @@ mod tests {
     fn a_file_that_requires_a_newer_reader_is_refused_with_who_wrote_it() {
         let meta = Meta { written_with: "2.7.1".to_string(), ..Meta::default() };
         let body = to_cbor(&Value::Map(Vec::new()));
-        let bytes = header(FormatVersion { major: 1, minor: 2 }, FormatVersion { major: 1, minor: 2 }, &to_cbor(&meta), None, &body);
+        let bytes = header(FormatVersion { major: 1, minor: 3 }, FormatVersion { major: 1, minor: 3 }, &to_cbor(&meta), None, &body);
         let e = Rocket::from_bytes(&bytes).unwrap_err();
-        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 2 }));
+        assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 3 }));
         assert!(e.to_string().contains("2.7.1"), "{e}");
-        assert!(e.to_string().contains("1.2"), "{e}");
+        assert!(e.to_string().contains("1.3"), "{e}");
         let anonymous = header(FormatVersion { major: 2, minor: 0 }, FormatVersion { major: 2, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
         assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 2.0)");
         // Peeking still works on it.
@@ -946,7 +954,7 @@ mod tests {
         let mut r = full_rocket();
         assert_eq!(r.requires(), FORMAT_BASE);
         assert_eq!(requires_of(&r.to_bytes()), (1, 0), "no custom finish: a 1.0 build opens it");
-        assert_eq!(FORMAT, FormatVersion { major: 1, minor: 1 });
+        assert_eq!(FORMAT, FormatVersion { major: 1, minor: 2 });
         assert_eq!(read_container(&r.to_bytes(), MAGIC).unwrap().version, FORMAT, "every file records the version that wrote it");
 
         // On an airframe part.

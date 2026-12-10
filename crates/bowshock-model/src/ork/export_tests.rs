@@ -325,3 +325,36 @@ fn a_pod_set_survives() {
     assert_eq!(back.pods().next().unwrap().count, 2);
     close_mass(&back, &r);
 }
+
+#[test]
+fn a_cluster_is_written_with_its_pattern_scale_and_rotation_and_read_back() {
+    use crate::{ClusterLayout, MotorCluster};
+    let mut r = small_rocket();
+    let mount = r.motor_mounts()[0].id;
+    let cluster = MotorCluster { layout: ClusterLayout::Star, count: 5, spacing: 1.3, rotation: 0.6 };
+    assert!(r.set_cluster(mount, Some(cluster)));
+    let out = export(&r, &ExportOptions::default());
+    let xml = &out.xml;
+    assert!(xml.contains("<clusterconfiguration>4-star</clusterconfiguration>"), "{xml}");
+    assert!(xml.contains("<clusterscale>1.3</clusterscale>"));
+    assert!(!out.warnings.iter().any(|w| w.contains("pattern")), "{:?}", out.warnings);
+    let back = import(&out.bytes).unwrap();
+    assert!(!back.warnings.iter().any(|w| w.contains("cluster")), "{:?}", back.warnings);
+    let (a, b) = (r.motor_mounts()[0], back.rocket.motor_mounts()[0]);
+    assert_eq!((b.cluster.map(|c| (c.layout, c.count)), b.motors()), (Some((ClusterLayout::Star, 5)), 5));
+    // the same tubes in the same places, and the same weight (the mass is pinned per tube)
+    let mut want = a.cluster.unwrap().offsets(a.outer_diameter);
+    let mut got = b.cluster.unwrap().offsets(b.outer_diameter);
+    want.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1)));
+    got.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1)));
+    for (w, g) in want.iter().zip(&got) {
+        assert!((w.0 - g.0).abs() < 1e-9 && (w.1 - g.1).abs() < 1e-9, "{want:?} vs {got:?}");
+    }
+    let (ma, mb) = (r.component_mass(mount).unwrap(), back.rocket.component_mass(back.rocket.motor_mounts()[0].id).unwrap());
+    assert!((ma.mass - mb.mass).abs() < 1e-9 * ma.mass, "{} vs {}", ma.mass, mb.mass);
+    // a pattern OpenRocket has no name for is written as a single tube, with a warning
+    r.set_cluster(mount, Some(MotorCluster::new(ClusterLayout::Ring, 7)));
+    let out = export(&r, &ExportOptions::default());
+    assert!(out.xml.contains("<clusterconfiguration>single</clusterconfiguration>"));
+    assert!(out.warnings.iter().any(|w| w.contains("ring of 7") && w.contains("single tube")), "{:?}", out.warnings);
+}

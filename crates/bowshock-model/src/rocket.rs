@@ -638,6 +638,28 @@ impl Rocket {
         true
     }
 
+    /// The cluster inner tube `id` is one tube of; `None` for a lone tube or a part that is not an inner tube.
+    pub fn cluster(&self, id: PartId) -> Option<crate::MotorCluster> {
+        self.internal(id).and_then(InternalPart::cluster_of)
+    }
+
+    /// Makes inner tube `id` one of a cluster of identical tubes (see [`MotorCluster`](crate::MotorCluster)); `None`, or a count
+    /// below two, makes it a lone tube again. The cluster's numbers are made sensible ([`MotorCluster::clean`](crate::MotorCluster::clean)).
+    /// Returns whether `id` is an inner tube.
+    pub fn set_cluster(&mut self, id: PartId, cluster: Option<crate::MotorCluster>) -> bool {
+        if self.pod_index(id).is_some() {
+            return self.in_pod(id, |s| s.set_cluster(id, cluster)).unwrap_or(false);
+        }
+        let cluster = cluster.and_then(crate::MotorCluster::clean);
+        match self.internals.iter_mut().find(|p| p.id == id && matches!(p.kind, InternalKind::InnerTube { .. })) {
+            Some(p) => {
+                p.cluster = cluster;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Whether a coupler of `kind` at `offset` in `parent` is centred on it (to a micrometre).
     pub fn coupler_centred(&self, parent: PartId, offset: f64, kind: &InternalKind) -> bool {
         matches!(kind, InternalKind::Coupler { .. })

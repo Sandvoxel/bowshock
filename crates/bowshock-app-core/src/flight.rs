@@ -193,7 +193,8 @@ fn designations(rocket: &Rocket, id: ConfigId) -> String {
         .iter()
         .filter_map(|s| {
             let d = s.fitted_label()?;
-            Some((mounts.iter().find(|m| m.id == s.mount).map_or(0.0, |m| m.fore_station), d))
+            let mount = mounts.iter().find(|m| m.id == s.mount);
+            Some((mount.map_or(0.0, |m| m.fore_station), mount.map_or_else(|| d.clone(), |m| m.labelled(&d))))
         })
         .collect();
     motors.sort_by(|a, b| b.0.total_cmp(&a.0));

@@ -310,7 +310,7 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
             dry: MassProps { mass: dry, cg: dry_cg, i_long: 0.0, i_rot: 0.0 },
             fore_station: 0.0,
             aft_station: length,
-            motor: Some(StageMotor { curve, mount_aft_station: length, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None }),
+            motor: Some(StageMotor { curve, mount_aft_station: length, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None, lateral_r2: 0.0 }),
             separation: Timing::BURNOUT,
         }],
         labels: Labels::default(),

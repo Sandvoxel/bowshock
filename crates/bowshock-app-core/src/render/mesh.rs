@@ -285,6 +285,37 @@ impl Builder {
         }
     }
 
+    /// Cap faces of a tube along Z (`z0` to `z1`) whose axis stands at `centre` across the rocket's axis, where the cutaway's two half-planes (which
+    /// both contain the rocket's axis) cross its wall: the chord of the tube's wall on each side of the cut, or of the whole disc when it has no bore.
+    /// What lies behind the axis of a half-plane is not in it.
+    fn cap_offset_tube(&mut self, centre: (f32, f32), outer: f32, inner: f32, z0: f32, z1: f32, system: f32, state: f32) {
+        let structure = system == 0.0;
+        self.caps.tag = Some(Tag {
+            state,
+            material: 0.0,
+            system,
+            layer: if structure { LAYER_CAP } else { LAYER_FILL },
+            explode: self.caps.tag.map_or(Vec3::ZERO, |t| t.explode),
+            owner: self.caps.tag.map_or(0.0, |t| t.owner),
+        });
+        let c = Vec2::new(centre.0, centre.1);
+        for (e, n) in self.cap_planes() {
+            // Along the half-plane (distance `t` from the axis) the tube is cut at `along` plus or minus the half-chord of each circle.
+            let (along, across) = (c.dot(e), c.dot(n));
+            let half = |r: f32| (r * r - across * across).max(0.0).sqrt();
+            let (wo, wi) = (if across.abs() < outer { half(outer) } else { continue }, if inner > 0.0 && across.abs() < inner { half(inner) } else { 0.0 });
+            let spans = if wi > 0.0 { vec![(along - wo, along - wi), (along + wi, along + wo)] } else { vec![(along - wo, along + wo)] };
+            let p = |z: f32, t: f32| Vec3::new(e.x * t, e.y * t, z);
+            for (t0, t1) in spans {
+                let (t0, t1) = (t0.max(0.0), t1.max(0.0));
+                if t1 - t0 < 1e-6 {
+                    continue;
+                }
+                self.caps.fan(&[p(z0, t0), p(z1, t0), p(z1, t1), p(z0, t1)], n.extend(0.0));
+            }
+        }
+    }
+
     /// Cap faces of a shell part: the wall between its outer and inner profile.
     fn cap_shell(&mut self, profile: &[(f32, f32)], inner: &[f32], state: f32) {
         let (explode, owner) = self.caps.tag.map_or((Vec3::ZERO, 0.0), |t| (t.explode, t.owner));
@@ -485,6 +516,23 @@ fn drawn_radii(rocket: &Rocket, part: &InternalPart) -> Option<(f32, f32)> {
     Some((ro, (id_ / 2.0).min(ro)))
 }
 
+/// Where the tubes of internal part `part` stand across the rocket's axis, `(x, y)` in metres: the middle for a lone tube, the centres of a cluster's
+/// pattern otherwise ([`MotorCluster::offsets`](bowshock_model::MotorCluster::offsets)).
+fn tube_centres(rocket: &Rocket, part: &InternalPart) -> Vec<(f32, f32)> {
+    match (part.cluster_of(), rocket.resolved(part.id)) {
+        (Some(c), Some(res)) => c.offsets(res.outer_diameter).into_iter().map(|(x, y)| (x as f32, y as f32)).collect(),
+        _ => vec![(0.0, 0.0)],
+    }
+}
+
+/// Moves vertices `by` across the axis.
+fn shift_across(vertices: &mut [GpuVertex], by: (f32, f32)) {
+    for v in vertices {
+        v.position[0] += by.0;
+        v.position[1] += by.1;
+    }
+}
+
 /// The radius of the bore (metres) of airframe part `p` at `z` from its fore face: its outer radius less the wall as drawn.
 fn bore_radius(p: &Part, z: f64) -> f32 {
     p.kind.radius_at(z) as f32 - (p.thickness as f32).max(MIN_WALL)
@@ -567,7 +615,10 @@ pub fn internal_shape(rocket: &Rocket, part: &InternalPart) -> Option<InternalSh
         InternalKind::MassComponent { role: MassRole::Altimeter | MassRole::Battery | MassRole::Tracker, .. } => {
             InternalShape::Box { length, half_w: ro, half_h: top }
         }
-        InternalKind::InnerTube { .. } => InternalShape::Tube { length, outer: top, bore: 0.0 },
+        // A cluster is picked as the cylinder that holds all its tubes.
+        InternalKind::InnerTube { .. } => {
+            InternalShape::Tube { length, outer: tube_centres(rocket, part).iter().map(|c| c.0.hypot(c.1)).fold(0.0, f32::max) + top, bore: 0.0 }
+        }
         _ => InternalShape::Tube { length, outer: top, bore },
     })
 }
@@ -842,6 +893,8 @@ impl Mesh {
             fore: f32,
             aft: f32,
             radius: f32,
+            /// Where the motors stand across the axis: one at the middle for a lone tube, a cluster's pattern otherwise.
+            centres: Vec<(f32, f32)>,
         }
         let mut loaded: Vec<Loaded> = Vec::new();
         if let Some(db) = marks.motors {
@@ -858,7 +911,8 @@ impl Mesh {
                 let bore = drawn_radii(rocket, mount).map_or(0.0, |(ro, _)| 2.0 * f64::from((ro - *thickness as f32).max(0.0)));
                 let radius = (motor.diameter.min(if bore > 0.0 { bore } else { motor.diameter }) / 2.0) as f32;
                 let aft = (parent_z + mount.offset + length + overhang) as f32;
-                loaded.push(Loaded { mount: mount.id, parent: mount.parent, parent_dz, owner, fore: aft - motor.length as f32, aft, radius });
+                let centres = tube_centres(rocket, mount);
+                loaded.push(Loaded { mount: mount.id, parent: mount.parent, parent_dz, owner, fore: aft - motor.length as f32, aft, radius, centres });
             }
         }
         let items: Vec<ExplodedItem> = placed
@@ -915,13 +969,27 @@ impl Mesh {
                     let wall = *thickness as f32;
                     let l = *length as f32;
                     let ri_t = (ro - wall).max(0.0);
+                    // A cluster is one tube at each of its centres; the cutaway caps of a tube off the axis are cut by its own chord.
+                    let centres = tube_centres(rocket, part);
+                    let section = (centres.len() == 1).then_some((Section::Tube { outer: ro, inner: ri_t }, z0, z0 + l));
                     put(
                         &mut b,
                         LAYER_INTERNAL,
-                        ro,
-                        &|s| s.tube(ro, ri_t, z0, z0 + l, INNER_SEGMENTS),
-                        Some((Section::Tube { outer: ro, inner: ri_t }, z0, z0 + l)),
+                        centres.iter().map(|c| c.0.hypot(c.1)).fold(0.0, f32::max) + ro,
+                        &|s| {
+                            for &c in &centres {
+                                let from = s.vertices.len();
+                                s.tube(ro, ri_t, z0, z0 + l, INNER_SEGMENTS);
+                                shift_across(&mut s.vertices[from..], c);
+                            }
+                        },
+                        section,
                     );
+                    if centres.len() > 1 {
+                        for &c in &centres {
+                            b.cap_offset_tube(c, ro, ri_t, z0, z0 + l, sys, state);
+                        }
+                    }
                 }
                 InternalKind::Bulkhead(disc) => {
                     let t = disc.disc.thickness as f32;
@@ -1049,8 +1117,18 @@ impl Mesh {
             b.caps.tag = Some(Tag { state, material: 0.0, system: 2.0, layer: LAYER_FILL, explode, owner });
             // The case sits a hair inside the bore, set back from both ends, so it shares no surface with the mount or its
             // rings.
-            b.inner.tube(radius - INSET, 0.0, fore + END_SET, aft - END_SET, INNER_SEGMENTS);
-            b.cap_section(Section::Cylinder(radius), fore, aft, 2.0, state);
+            for &c in &m.centres {
+                let from = b.inner.vertices.len();
+                b.inner.tube(radius - INSET, 0.0, fore + END_SET, aft - END_SET, INNER_SEGMENTS);
+                shift_across(&mut b.inner.vertices[from..], c);
+            }
+            if let [_] = m.centres[..] {
+                b.cap_section(Section::Cylinder(radius), fore, aft, 2.0, state);
+            } else {
+                for &c in &m.centres {
+                    b.cap_offset_tube(c, radius, 0.0, fore, aft, 2.0, state);
+                }
+            }
             b.leaders.push(Leader {
                 origin: Vec3::new(0.0, 0.0, (fore + aft) / 2.0),
                 offset: explode,
@@ -1458,6 +1536,51 @@ mod tests {
         assert!((with.max.z - 0.72).abs() < 1e-5 && (without.max.z - 0.70).abs() < 1e-5);
         let case = with.vertices.iter().filter(|v| v.system == 2.0 && v.layer == LAYER_INTERNAL).map(|v| v.position[2]).fold(f32::MAX, f32::min);
         assert!(case <= 0.72 - motor.length as f32 + 1e-5);
+    }
+
+    #[test]
+    fn a_cluster_draws_a_tube_and_a_motor_at_each_of_its_centres() {
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1016 }).unwrap();
+        let mount = rocket
+            .attach_internal(tube_id, 0.2, InternalKind::InnerTube { outer_diameter: 0.041, thickness: 0.0015, length: 0.28, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let db = MotorDb::bundled();
+        let config = rocket.active_config_id();
+        rocket.set_motor(config, mount, Some(bowshock_model::MotorRef::new("H128W", "AeroTech"))).unwrap();
+        let drawn = |r: &Rocket| Mesh::from_rocket(r, Marks { motors: Some(&db), ..Marks::default() });
+        let one = drawn(&rocket);
+        rocket.set_cluster(mount, Some(bowshock_model::MotorCluster::new(bowshock_model::ClusterLayout::Ring, 3)));
+        let three = drawn(&rocket);
+        // three tubes and three motors: three times the triangles of each (the airframe's are the same)
+        let count = |m: &Mesh, system: f32| m.vertices.iter().filter(|v| v.system == system && v.layer == LAYER_INTERNAL).count();
+        // (a mount is a propulsion part, the same colour slot as the motor in it)
+        assert_eq!(count(&three, 2.0), 3 * count(&one, 2.0), "tubes and motors");
+
+        // the part spans the cluster: a ring of three touching 41 mm tubes is 41 / sqrt(3) from the axis, plus a radius
+        let b = three.part_bounds(mount).unwrap();
+        let reach = 0.041 / 3.0_f32.sqrt() + 0.0205;
+        assert!((b.max.y - reach).abs() < 1e-4, "{b:?}");
+        // the other two sit half that distance below the axis
+        assert!((b.min.y + (0.041 / 3.0_f32.sqrt() / 2.0 + 0.0205)).abs() < 1e-4, "{b:?}");
+        assert!(b.max.x > 0.02 && b.min.x < -0.02, "the tubes lie across the axis: {b:?}");
+        // a cluster is picked as the cylinder that holds it
+        let part = rocket.internal(mount).unwrap();
+        match internal_shape(&rocket, part).unwrap() {
+            InternalShape::Tube { outer, bore, .. } => assert!((outer - reach).abs() < 1e-4 && bore == 0.0),
+            other => panic!("{other:?}"),
+        }
+        // the cutaway caps each tube where its wall crosses the cut plane (the default cut's planes run along Y: unturned, two of the three tubes
+        // only touch it); turned, every tube and motor is cut, more caps than the one tube and motor have
+        let capped = |m: &Mesh| m.vertices[m.caps.start as usize..m.caps.end as usize].iter().filter(|v| v.system == 2.0).count();
+        assert_eq!(capped(&one), 24, "one tube and one motor, a quad (two triangles) at each side of the cut");
+        rocket.set_cluster(
+            mount,
+            Some(bowshock_model::MotorCluster { rotation: 0.4, ..bowshock_model::MotorCluster::new(bowshock_model::ClusterLayout::Ring, 3) }),
+        );
+        let turned = drawn(&rocket);
+        assert!(capped(&turned) > capped(&three) && capped(&three) > 0, "{} {} {}", capped(&one), capped(&three), capped(&turned));
     }
 
     #[test]

@@ -837,7 +837,8 @@ fn a_definition_round_trips_as_a_standalone_file() {
         assert!(matches!(AssemblyDef::from_bytes(&Rocket::default().to_bytes()), Err(FormatError::NotBowshock)));
         // Files that need a newer reader, damage and inconsistency are refused.
         let mut newer = bytes.clone();
-        newer[12..16].copy_from_slice(&[1, 0, 2, 0]);
+        newer[12..14].copy_from_slice(&crate::FORMAT.major.to_le_bytes());
+        newer[14..16].copy_from_slice(&(crate::FORMAT.minor + 1).to_le_bytes());
         assert!(matches!(AssemblyDef::from_bytes(&newer), Err(FormatError::NeedsNewer { .. })));
         assert!(matches!(AssemblyDef::from_bytes(&bytes[..bytes.len() / 2]), Err(FormatError::Corrupt(_))));
         let mut broken = def.clone();

@@ -574,6 +574,54 @@ mod tests {
         r
     }
 
+    /// A 4" rocket whose one motor mount is a ring of three 29 mm tubes holding the same motor: the fixture of `scripts/cluster.drive`.
+    /// Regenerate it with `BOWSHOCK_WRITE_CLUSTER=crates/bowshock/scripts/fixtures/cluster.bowshock cargo test -p bowshock --bin bowshock --
+    /// --ignored write_the_cluster_fixture`.
+    #[test]
+    #[ignore = "writes a fixture for screenshots"]
+    fn write_the_cluster_fixture() {
+        let Some(path) = std::env::var_os("BOWSHOCK_WRITE_CLUSTER") else { return };
+        let mut r = Rocket::default();
+        r.name = "Cluster of three".to_string();
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.35, diameter: 0.1016, tip_radius: 0.0 }).unwrap();
+        let tube = r.insert(1, PartKind::BodyTube { length: 1.0, diameter: 0.1016 }).unwrap();
+        r.set_name(tube, Some("Airframe".to_string()));
+        let fins = r
+            .attach_radial(tube, 1.0 - 0.2, 0.0, 3, RadialKind::FinSet { root_chord: 0.2, tip_chord: 0.08, span: 0.14, sweep: 0.12, thickness: 0.004 })
+            .unwrap();
+        r.set_material(fins, MaterialId::FIBERGLASS);
+        let mount = r
+            .attach_internal(tube, 0.6, InternalKind::InnerTube { outer_diameter: 0.0315, thickness: 0.0015, length: 0.4, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        r.set_name(mount, Some("Cluster mount".to_string()));
+        assert!(r.set_cluster(mount, Some(bowshock_model::MotorCluster::new(bowshock_model::ClusterLayout::Ring, 3))));
+        r.attach_internal(tube, 0.05, InternalKind::MassComponent { mass: 0.45, length: 0.08, diameter: None, role: MassRole::Ballast }).unwrap();
+        let chute = InternalKind::Parachute {
+            diameter: 0.9,
+            cd: 0.8,
+            line_count: 6,
+            line_length: 0.9,
+            line_material: MaterialId::BRAIDED_NYLON_2MM,
+            packed_length: 0.15,
+            packed_diameter: None,
+            deploy: Deployment { event: DeployEvent::Apogee, delay: 1.0 },
+        };
+        r.attach_internal(tube, 0.2, chute).unwrap();
+        let ring = InternalKind::Bulkhead(bowshock_model::Bulkhead::new(0.006));
+        r.attach_internal(tube, 0.6, ring.clone()).unwrap();
+        r.attach_internal(tube, 0.99 - 0.006, ring).unwrap();
+        let db = MotorDb::bundled();
+        let motor = db
+            .motors
+            .iter()
+            .find(|m| (m.diameter - 0.029).abs() < 5e-4 && m.designation.starts_with('G') && m.length < 0.4 && !m.delays.is_empty())
+            .expect("a 29 mm G motor is bundled");
+        let config = r.active_config_id();
+        r.set_motor(config, mount, Some(bowshock_model::MotorRef::new(motor.designation.clone(), motor.manufacturer.clone()))).unwrap();
+        r.set_motor_delay(config, mount, motor.delays[motor.delays.len() / 2]).unwrap();
+        std::fs::write(path, r.to_bytes()).unwrap();
+    }
+
     /// Writes a dual-deploy rocket for screenshots of the recovery plan: `BOWSHOCK_WRITE_DUAL=/tmp/dual.bowshock cargo test -p
     /// bowshock --bin bowshock -- --ignored write_the_dual_deploy_fixture`.
     #[test]
