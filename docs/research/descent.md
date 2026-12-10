@@ -1,14 +1,16 @@
 # Descent validation: rates, time, and why the drogue is too fast
 
-2026-12-10. Method and scorecard section: `crates/bowshock-sim/tests/scorecard/descent.rs`, `docs/validation.md` "Descent rate and descent time". Data: `measured.descent` of 13 flight fixtures (README of `crates/bowshock/assets/validation/flights/`), extracted by `tools/flight-comparison/coast-logs/descent.py`.
+2026-12-10. Method and scorecard section: `crates/bowshock-sim/tests/scorecard/descent.rs`, `docs/validation.md` "Descent rate and descent time". Data: `measured.descent` of 22 flight fixtures (README of `crates/bowshock/assets/validation/flights/`), extracted by `tools/flight-comparison/coast-logs/descent.py`: the 13 of the first study, and 9 of the fifth batch of flights (six Angelfire flights, Toledo, and two NC State flights whose reports give statements only). The numbers of the Summary and of "Results" are those of the scorecard run of 2026-12-10 that added the fifth batch, which is also the single run of the pre-registered test ("Pre-registered test" below). The Diagnosis and the "Proposed fix" were written on the first 13 and are kept as written, with their numbers of that time.
 
 ## Summary
 
-* **Descent is not accurate.** Over the 10 flights where the log and the canopies allow a score (13 carry a logged descent): drogue rate mean |e| 47.9 %, bias +43.8 % (n 9, model too fast); main rate 23.9 % / +5.8 % (n 10, signs differ by flight); descent time 28.6 % / -14.5 % (n 10). Training and holdout disagree in sign, which is what an input problem looks like (below).
-* **One systematic error with a published explanation: the drogue.** On the six training flights the model's drogue descent is 34-82 % too fast (five Harvey Mudd Adventurer flights with a weighed mass and a stated 12 in drogue: +54 to +82 %; Wildhorn +34 %), and the descent time 27-37 % too short. The model counts only an airframe's end-on area (`HANGING_CD` = 0.5, "an own estimate") under any canopy; a rocket hangs under a small drogue broadside. Adding the airframe's broadside drag area with the constants the model already holds for a tumbling body (`0.56 A_profile + 1.42 A_fin`, OpenRocket's measured drop-test values, Niskanen 2013) takes the six training drogue rates to mean |e| 5.0 % (bias +1.8 %) and the six descent times to 3.9 % (bias -0.5 %). **No constant was fitted**, but the idea was tried after seeing these errors, so it is not a test; on the three holdout flights it is worse (see below), and those three have design-file masses (apogee already +23 to +25 % high on two of them, which is what a mass too low does).
-* **Main rate: no systematic sign.** HMC Adventurer (weighed mass, Cd 0.75 stated) +9 to +22 % (one +60 %); the design-file flights -28 to -32 % (three) and +6.5 % (one); Wildhorn +17 %. The model's physics is `D = 1/2 rho v^2 Cd A` and the checks below find nothing wrong with it; the scatter is the canopy as flown and the mass as flown, which no fixture records.
-* **Landing distance and drift are not scored**: the logs give the landing point (GPS, 9 flights) but no wind aloft, rail azimuth or ascent weathercocking. Measured landing points are listed for reference.
-* **Apogee numbers are identical** before and after (scorecard JSON of the HEAD build against this one: all 42 flight rows bit-identical in every key except the added `descent`; `no_headline_is_worse_than_the_baseline` passes).
+* **Descent is not accurate.** Over the 14 flights where the log and the canopies allow a score (22 carry a logged descent): drogue rate mean |e| 43.5 %, bias +41.3 % (n 13, the model too fast on 12 of 13); main rate 19.5 % / -0.3 % (n 13, signs differ by rocket); descent time 19.4 % / -10.7 % (n 13).
+* **One systematic error with a published explanation: the drogue.** On the five training flights (Harvey Mudd Adventurer, weighed mass, a stated 12 in drogue) the model's drogue descent is 54-82 % too fast and the descent time 30-37 % too short. The model counts only an airframe's end-on area (`HANGING_CD` = 0.5, "an own estimate") under any canopy; a rocket hangs under a small drogue broadside. Adding the airframe's broadside drag area with the constants the model already holds for a tumbling body (`0.56 A_profile + 1.42 A_fin`, OpenRocket's measured drop-test values, Niskanen 2013) takes the five training drogue rates to mean |e| 5.7 % (bias +1.9 %) and the five descent times to 3.3 % (bias +0.8 %). **No constant was fitted**, but the idea was tried after seeing these errors, so that is not a test.
+* **The pre-registered test of that idea (six new holdout flights with a recorded launch weight; "Pre-registered test" below): by the rule fixed beforehand it is adopted, and it overshoots.** Drogue rate, shipped model: mean |e| 28.8 %, bias +28.8 %. With the broadside area: 22.5 %, bias -22.5 %. Both of the rule's measures are lower, so the rule's outcome is "adopted"; every one of the six errors changes sign (15-38 % too fast becomes 12-32 % too slow), and the descent time, which does not decide, goes from 5.4 % / -1.1 % to 42.0 % / +42.0 % on the five flights where it is scored. The model was not changed by this work.
+* **Main rate: no systematic sign.** HMC Adventurer (weighed mass, Cd 0.75 stated) +9 to +22 % (one +60 %); the two design-file flights with a stated Cd -28 % and -30 %; the six Angelfire flights (recorded launch weight, the maker's Cd 2.59 on the rated area) -1 to -23 %. The model's physics is `D = 1/2 rho v^2 Cd A` and the checks below find nothing wrong with it; the scatter is the canopy as flown and the mass as flown.
+* **A canopy on OpenRocket's default Cd is no longer scored** (2026-12-10; `cd_basis: "auto"` counts as not stated). That takes out four rates that were scored before (UND 2023-04-02 main +6.5 %, UND 2024 full-scale drogue -4.1 % and main -32.3 %, Wildhorn drogue +33.7 %) and, because a flight with a canopy that is not described is not flown, the other canopy and the descent time of the same flights (Wildhorn main +17.4 % and time -26.6 %, UND 2023-04-02 time -9.3 %, UND 2024 full-scale time +34.9 %). The training set is five flights of one airframe since.
+* **Landing distance and drift are not scored**: the logs give the landing point (GPS, 12 flights) but no wind aloft, rail azimuth or ascent weathercocking. Measured landing points are listed for reference.
+* **Apogee numbers were identical** before and after the first study (scorecard JSON of the HEAD build against that one: all 42 flight rows bit-identical in every key except the added `descent`; `no_headline_is_worse_than_the_baseline` passed). The fifth batch adds flights and corrects Wildhorn's nose shape (changelog entry 22); it changes no other flight's apogee.
 
 ## What was extracted
 
@@ -44,20 +46,38 @@ Model = the headline build as shipped, flown to the ground with the fixture's ow
 | hmc-adventurer-j510w | training | main | 1.14 m, 0.75 (stated) | 783 / 783 / 656 | 21.6 ± 0.5 | 24.2 | +12.2 % | - | scored |
 | hmc-adventurer-j530 | training | drogue | 0.30 m, 0.75 (stated) | apogee | 61.3 ± 0.6 | 99.0 | +61.4 % | 59.7 (-2.6 %) | scored |
 | hmc-adventurer-j530 | training | main | 1.14 m, 0.75 (stated) | 802 / 802 / 656 | 15.0 ± 0.6 | 23.9 | +59.6 % | - | scored |
-| wildhorn-euroc22 | training | drogue | 0.75 m, 0.80 (auto) | apogee | 84.3 ± 1.8 | 112.7 | +33.7 % | 85.3 (+1.2 %) | scored |
-| wildhorn-euroc22 | training | main | 2.00 m, 1.20 (stated) | 1335 / 1335 / 1312 | 22.7 ± 1.1 | 26.7 | +17.4 % | - | scored |
+| wildhorn-euroc22 | training | drogue | 0.75 m, 0.80 (auto) | apogee | 84.3 ± 1.8 | - | - | - | unscored |
+| wildhorn-euroc22 | training | main | 2.00 m, 1.20 (stated) | 1335 / 1335 / 1312 | 22.7 ± 1.1 | - | - | - | unscored |
 | hyperion-ii | holdout | drogue | 0.61 m, 1.60 (stated) | apogee | - | - | - | - | unscored |
 | hyperion-ii | holdout | main | 2.44 m, 2.20 (stated) | 1410 / - / 1500 | - | - | - | - | unscored |
 | itzamna-lonestar-2026 | holdout | drogue | 0.61 m, 2.20 (stated) | apogee | 92.3 ± 3.0 | 79.0 | -14.4 % | 62.5 (-32.3 %) | scored |
 | itzamna-lonestar-2026 | holdout | main | 2.74 m, 2.20 (stated) | 733 / 733 / 1300 | 23.5 ± 0.7 | 16.4 | -30.3 % | - | scored |
+| ncsu-tacholycos-2018-vdf | holdout | drogue | 0.46 m, 1.50 (stated) | apogee | - | - | - | - | unscored |
+| ncsu-tacholycos-2018-vdf | holdout | main | 3.05 m, 2.20 (stated) | - / - / 500 | - | - | - | - | unscored |
+| ncsu-tacholycos-2024-reflight | holdout | drogue | 0.38 m, 1.50 (stated) | apogee | - | - | - | - | unscored |
+| ncsu-tacholycos-2024-reflight | holdout | main | 2.44 m, 2.09 (stated) | - / 800 / 800 | - | - | - | - | unscored |
+| toledo-astraeus-2026-vdf | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 83.1 ± 0.5 | 108.8 | +30.9 % | 72.9 (-12.3 %) | scored |
+| toledo-astraeus-2026-vdf | holdout | main | 2.74 m, 1.68 (stated) | 546 / - / 600 | - | - | - | - | unscored |
 | und-2023-03-05 | holdout | drogue | 0.71 m, 0.80 (stated) | apogee | 68.0 ± 1.9 | 91.8 | +35.0 % | 61.2 (-10.0 %) | scored |
 | und-2023-03-05 | holdout | main | 3.66 m, 0.80 (stated) | 480 / 480 / 700 | 23.8 ± 0.8 | 17.2 | -27.8 % | - | scored |
-| und-2023-04-02 | holdout | drogue | 0.71 m, 0.80 (auto) | apogee | 66.0 ± 4.3 | 99.5 | - | 67.9 | unscored |
-| und-2023-04-02 | holdout | main | 3.66 m, 0.80 (auto) | 4932 / 4932 / 700 | 17.6 ± 0.5 | 18.7 | +6.5 % | - | scored |
-| und-2024-fullscale | holdout | drogue | 0.71 m, 0.80 (auto) | apogee | 105.0 ± 2.5 | 100.7 | -4.1 % | 65.5 (-37.7 %) | scored |
-| und-2024-fullscale | holdout | main | 3.66 m, 0.80 (auto) | 644 / 644 / 600 | 28.7 ± 2.4 | 19.4 | -32.3 % | - | scored |
+| und-2023-04-02 | holdout | drogue | 0.71 m, 0.80 (auto) | apogee | 66.0 ± 4.3 | - | - | - | unscored |
+| und-2023-04-02 | holdout | main | 3.66 m, 0.80 (auto) | 4932 / 4932 / 700 | 17.6 ± 0.5 | - | - | - | unscored |
+| und-2024-fullscale | holdout | drogue | 0.71 m, 0.80 (auto) | apogee | 105.0 ± 2.5 | - | - | - | unscored |
+| und-2024-fullscale | holdout | main | 3.66 m, 0.80 (auto) | 644 / 644 / 600 | 28.7 ± 2.4 | - | - | - | unscored |
 | und-2024-scale | holdout | drogue | 0.46 m, 0.74 (stated) | apogee | - | - | - | - | unscored |
 | und-2024-scale | holdout | main | 1.68 m, 0.20 (stated) | 514 / 514 / 600 | 29.5 ± 1.0 | 29.8 | - | - | unscored |
+| vk-angelfire-2005-m1939w | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 114.2 ± 2.3 | 131.6 | +15.2 % | 77.3 (-32.3 %) | scored |
+| vk-angelfire-2005-m1939w | holdout | main | 2.08 m, 2.59 (manufacturer) | 1008 / 1008 / 1000 | 21.5 ± 1.1 | 19.5 | -9.2 % | - | scored |
+| vk-angelfire-2006-l952w | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | - | - | - | - | unscored |
+| vk-angelfire-2006-l952w | holdout | main | 2.08 m, 2.59 (manufacturer) | 4781 / 4781 / 1000 | 22.9 ± 1.1 | 21.1 | -7.7 % | - | scored |
+| vk-angelfire-2006-m1419w | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 99.9 ± 2.0 | 118.5 | +18.6 % | 69.7 (-30.2 %) | scored |
+| vk-angelfire-2006-m1419w | holdout | main | 2.08 m, 2.59 (manufacturer) | 982 / 982 / 1000 | 24.4 ± 1.0 | 18.8 | -22.9 % | - | scored |
+| vk-angelfire-2007-m1419w-a | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 94.7 ± 2.8 | 131.0 | +38.3 % | 77.0 (-18.7 %) | scored |
+| vk-angelfire-2007-m1419w-a | holdout | main | 2.08 m, 2.59 (manufacturer) | 895 / 895 / - | 21.3 ± 2.1 | 21.1 | -0.9 % | - | scored |
+| vk-angelfire-2007-m1419w-b | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 91.0 ± 1.8 | 123.6 | +35.8 % | 72.7 (-20.2 %) | scored |
+| vk-angelfire-2007-m1419w-b | holdout | main | 2.08 m, 2.59 (manufacturer) | 1605 / 1605 / 1500 | 21.2 ± 0.5 | 19.6 | -7.7 % | - | scored |
+| vk-angelfire-2008-m2500gg | holdout | drogue | 0.55 m, 1.16 (manufacturer) | apogee | 96.4 ± 4.0 | 128.9 | +33.7 % | 75.8 (-21.4 %) | scored |
+| vk-angelfire-2008-m2500gg | holdout | main | 2.08 m, 2.59 (manufacturer) | 1312 / 1312 / 1500 | 26.6 ± 2.7 | 20.7 | -22.0 % | - | scored |
 | wert-prometheus-2022 | holdout | drogue | 0.46 m, 1.60 (stated) | apogee | 87.5 ± 1.7 | 117.0 | - | 82.1 | unscored |
 | wert-prometheus-2022 | holdout | main | 1.52 m, 2.20 (stated) | 1504 / - / 1500 | 21.1 ± 0.5 | 26.9 | - | - | unscored |
 
@@ -68,32 +88,43 @@ Model = the headline build as shipped, flown to the ground with the fixture's ow
 | hmc-adventurer-2022-j570w | training | 172.3 ± 1.5 | 119.4 | -30.7 % | 178.3 (+3.5 %) | scored |
 | hmc-adventurer-j510w | training | 210.7 ± 1.5 | 132.4 | -37.2 % | 198.7 (-5.7 %) | scored |
 | hmc-adventurer-j530 | training | 187.8 ± 1.5 | 132.0 | -29.7 % | 197.4 (+5.1 %) | scored |
-| wildhorn-euroc22 | training | 417.6 ± 8.0 | 306.5 | -26.6 % | 389.2 (-6.8 %) | scored |
+| wildhorn-euroc22 | training | 417.6 ± 8.0 | 312.4 | - | - | unscored |
 | hyperion-ii | holdout | 32.5 ± 1.5 | 193.6 | - | - | unscored |
 | itzamna-lonestar-2026 | holdout | 132.1 ± 1.5 | 179.3 | +35.7 % | 216.2 (+63.7 %) | scored |
+| ncsu-tacholycos-2018-vdf | holdout | 112.8 ± 0.5 | 83.1 | - | - | unscored |
+| ncsu-tacholycos-2024-reflight | holdout | 73.5 ± 1.0 | 61.3 | - | - | unscored |
+| toledo-astraeus-2026-vdf | holdout | 66.8 ± 1.0 | 76.4 | - | - | unscored |
 | und-2023-03-05 | holdout | 117.9 ± 1.5 | 100.6 | -14.7 % | 137.9 (+17.0 %) | scored |
-| und-2023-04-02 | holdout | 296.1 ± 1.5 | 268.7 | -9.3 % | 280.8 (-5.2 %) | scored |
-| und-2024-fullscale | holdout | 59.8 ± 1.5 | 80.7 | +34.9 % | 106.8 (+78.7 %) | scored |
+| und-2023-04-02 | holdout | 296.1 ± 1.5 | 268.7 | - | - | unscored |
+| und-2024-fullscale | holdout | 59.8 ± 1.5 | 80.7 | - | - | unscored |
 | und-2024-scale | holdout | 22.4 ± 1.5 | 23.2 | - | - | unscored |
+| vk-angelfire-2005-m1939w | holdout | 169.5 ± 3.6 | 167.6 | -1.1 % | 250.5 (+47.8 %) | scored |
+| vk-angelfire-2006-l952w | holdout | 211.2 ± 2.0 | 233.4 | +10.5 % | 245.5 (+16.2 %) | scored |
+| vk-angelfire-2006-m1419w | holdout | 130.8 ± 3.5 | 144.8 | +10.7 % | 211.4 (+61.6 %) | scored |
+| vk-angelfire-2007-m1419w-a | holdout | 135.4 ± 4.0 | 125.9 | -7.0 % | 184.7 (+36.4 %) | scored |
+| vk-angelfire-2007-m1419w-b | holdout | 162.9 ± 3.0 | 153.1 | -6.0 % | 208.2 (+27.8 %) | scored |
+| vk-angelfire-2008-m2500gg | holdout | 144.4 ± 4.0 | 141.4 | -2.1 % | 197.1 (+36.5 %) | scored |
 | wert-prometheus-2022 | holdout | 194.5 ± 1.5 | 151.9 | - | - | unscored |
 
 | quantity | split | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
-| drogue rate | training | 6 | 62.9 | +62.9 | 82.4 |
-| drogue rate | holdout | 3 | 17.9 | +5.5 | 35.0 |
-| drogue rate | **all** | 9 | 47.9 | +43.8 | 82.4 |
-| main rate | training | 6 | 23.6 | +23.6 | 59.6 |
-| main rate | holdout | 4 | 24.2 | -21.0 | 32.3 |
-| main rate | **all** | 10 | 23.9 | +5.8 | 59.6 |
-| descent time | training | 6 | 31.9 | -31.9 | 37.2 |
-| descent time | holdout | 4 | 23.6 | +11.7 | 35.7 |
-| descent time | **all** | 10 | 28.6 | -14.5 | 37.2 |
-| drogue rate, diagnostic (broadside drag added) | training | 6 | 5.0 | +1.8 | 10.1 |
-| drogue rate, diagnostic (broadside drag added) | holdout | 3 | 26.7 | -26.7 | 37.7 |
-| drogue rate, diagnostic (broadside drag added) | **all** | 9 | 12.2 | -7.7 | 37.7 |
-| descent time, diagnostic | training | 6 | 3.9 | -0.5 | 6.8 |
-| descent time, diagnostic | holdout | 4 | 41.1 | +38.5 | 78.7 |
-| descent time, diagnostic | **all** | 10 | 18.8 | +15.1 | 78.7 |
+| drogue rate | training | 5 | 68.8 | +68.8 | 82.4 |
+| drogue rate | holdout | 8 | 27.8 | +24.1 | 38.3 |
+| drogue rate | **all** | 13 | 43.5 | +41.3 | 82.4 |
+| main rate | training | 5 | 24.9 | +24.9 | 59.6 |
+| main rate | holdout | 8 | 16.1 | -16.1 | 30.3 |
+| main rate | **all** | 13 | 19.5 | -0.3 | 59.6 |
+| descent time | training | 5 | 32.9 | -32.9 | 37.2 |
+| descent time | holdout | 8 | 11.0 | +3.2 | 35.7 |
+| descent time | **all** | 13 | 19.4 | -10.7 | 37.2 |
+| drogue rate, diagnostic (broadside drag added) | training | 5 | 5.7 | +1.9 | 10.1 |
+| drogue rate, diagnostic (broadside drag added) | holdout | 8 | 22.2 | -22.2 | 32.3 |
+| drogue rate, diagnostic (broadside drag added) | **all** | 13 | 15.8 | -12.9 | 32.3 |
+| descent time, diagnostic | training | 5 | 3.3 | +0.8 | 5.7 |
+| descent time, diagnostic | holdout | 8 | 38.4 | +38.4 | 63.7 |
+| descent time, diagnostic | **all** | 13 | 24.9 | +23.9 | 63.7 |
+
+The Angelfire and Toledo descents were extracted with the same script and rule (`descent.py`; three Angelfire flights from the flyer's barometric data sheets as `rate_points`, three from his GPS tracks; the provenance, the windows and the uncertainty are in each fixture's `measured.descent`). Their canopies are the maker's chart values of the named models (`cd_basis: "manufacturer"`), fixed in the fixtures before the run.
 
 ## What is unscored, and why
 
@@ -101,8 +132,9 @@ Model = the headline build as shipped, flown to the ground with the fixture's ow
 * **wert-prometheus-2022**: two transcriptions of the team's canopies disagree on the size (the `.ork` RocketSerializer conversion has 60 in main and 18 in drogue; RocketPy's notebook for the same flight has 72 in and 24 in with the same Cd 2.2 / 1.6). The size flown is not known, so no score. For information: the log implies a main drag area 1.6 times the `.ork`'s (model 26.9 against 21.1 ft/s) and the RocketPy main is 1.44 times it; and with the broadside diagnostic the model's descent time is 195.2 s against 194.5 s measured.
 * **und-2024-scale**: Cds of 0.195 (main) and 0.743 (drogue) in a file named `post_analysis`: not canopy drag coefficients, probably fitted to this flight [INFERENCE]; not an independent test.
 * **und-2023-04-02 drogue**: the main opened at 4,900 ft instead of 700 ft, leaving 10 s of drogue descent; no steady phase.
-* A canopy whose diameter or Cd is missing from a fixture is unscored and never flown on a default (`a_canopy_without_a_stated_size_is_unscored`): none of the 13 fixtures has one today.
-* Cd `auto` (UND 2023-04-02, 2024 full-scale, Wildhorn drogue) is OpenRocket's default 0.8, not a value for the canopy: scored, labelled `auto`.
+* A canopy whose diameter or Cd is missing from a fixture is unscored and never flown on a default (`a_canopy_without_a_stated_size_is_unscored`): none of the 22 fixtures has one today.
+* **Cd `auto`** (UND 2023-04-02 both canopies, UND 2024 full-scale both, Wildhorn drogue) is OpenRocket's default 0.8, not a value for the canopy. Since 2026-12-10 it counts as not stated: the canopy is unscored ("Cd is OpenRocket's default, not stated"), the flight is not flown on it, and so the other canopy and the descent time of that flight are unscored too. Before that date these were scored and labelled `auto`; the rates they gave are in the Summary.
+* **Fifth batch.** `vk-angelfire-2006-l952w` drogue: the main came out at apogee, there is no descent under the drogue alone. `toledo-astraeus-2026-vdf` main and descent time: the main parachute never left the booster section; the rocket came down under the drogue only. `ncsu-tacholycos-2018-vdf` and `ncsu-tacholycos-2024-reflight`: the reports state a descent time and rates but give no log as data (and the 2018 recovery tangled); nothing is scored. Five more fixtures of the batch carry `measured.descent_unlogged` (hardware and the source's remarks, no log) and are not in the tables.
 
 ## Diagnosis
 
@@ -122,11 +154,38 @@ Model = the headline build as shipped, flown to the ground with the fixture's ow
 ## Proposed fix (published data only), not applied
 
 1. **Drogue: add the airframe's broadside drag area to a drogue-phase body.** Replace the hanging-in-line drag of a body under only a drogue-class device (one that deploys at apogee or ejection, before any main) with `Cd A = 0.56 A_profile + 1.42 A_fin` (Niskanen 2013; `TUMBLE_CD_BODY` and `TUMBLE_CD_FIN` are already in `bowshock-model/src/recovery.rs`), and keep the end-on 0.5 once a main canopy is open. In the scorecard's diagnostic this is a one-line change to the drogue's `Cd A` (`descent.rs::tumble_cda`). Results above: training drogue 5.0 % / +1.8 %, time 3.9 % / -0.5 %.
-   * **Status: unproven.** The three holdout flights with a score get worse (drogue -10 %, -32 %, -38 %; time +17 %, +64 %, +79 %). Two of them are the apogee over-predictions of +23 % and +25 % (a mass too low makes the model fall too slowly), and the third's main rate is also off by 28 %; the descent times are dominated by the main phase there. Prometheus (unscored) gets a descent time of 195.2 s against 194.5 s. A fresh holdout with a weighed mass (the HMC page has more flights: the E190 airframe has a weighed mass but no recovery data was found; J825R 2022 is in a ground log shared with two other rockets) is what would decide it. The rule for the two bodies (one below a drogue, many below a main) also needs a flight with a payload section hanging apart.
+   * **Status (first study): unproven.** The three holdout flights with a score get worse (drogue -10 %, -32 %, -38 %; time +17 %, +64 %, +79 %). Two of them are the apogee over-predictions of +23 % and +25 % (a mass too low makes the model fall too slowly), and the third's main rate is also off by 28 %; the descent times are dominated by the main phase there. Prometheus (unscored) gets a descent time of 195.2 s against 194.5 s. A fresh holdout with a weighed mass (the HMC page has more flights: the E190 airframe has a weighed mass but no recovery data was found; J825R 2022 is in a ground log shared with two other rockets) is what would decide it. The rule for the two bodies (one below a drogue, many below a main) also needs a flight with a payload section hanging apart.
+   * **Status since 2026-12-10: tested on a fresh holdout, see "Pre-registered test".** By the rule fixed beforehand the result is "adopted"; the same result shows the full broadside area is too much on those six flights. Not applied.
 2. **Main canopy Cd: no change from this data; make it uncertain.** Treat Cd as 0.75-1.05 (Knacke's range at hobby descent speeds) with the speed dependence rather than 0.8 or `auto`; Firth's 15 flights of one canopy span -15 % to +19 % in descent speed (Peak of Flight 662) and the importer should record the area basis of a stated Cd. The scorecard shows the effect of a Cd error directly: the main error is `sqrt(Cd_file / Cd_flown) - 1`.
 3. **Importer / UI: warn on `auto` and on Cd > 1.3 on a nominal diameter** (maker's figures on projected area), and show the descent rate with its uncertainty band in the app. No number should be presented to a range safety officer to better than the 25 % the mean main error here gives.
 
 Sources read for this note (accessed 2026-12-10): Knacke, *Parachute Recovery Systems Design Manual*, NWC TP 6575 (1991), archive.org DTIC ADA247666, p. 5-17 (the statement quoted above, read in the OCR text); Niskanen, *Development of an Open Source model rocket simulation software* (2009) and the OpenRocket technical documentation section 3.5 for the tumble constants (already cited in the model); the compilation `docs/research/hobby-parachute-cd.md` of github.com/nrdptel/fusionspace-eridanus (third party, a secondary source: Knacke's Table 5-1 values, Figures 5-18/5-24/5-20 readings, Fruity Chutes' area basis, Firth's 15-flight series; I did not check its figures against Knacke's plots).
+
+## Pre-registered test (2026-12-10)
+
+`docs/research/descent-preregistration.md` (commit `0efe11d`) fixed the hypothesis, the six flights, the inputs, the measure and the decision rule before any model had flown those descents. H0 is the shipped model; H1 is the scorecard's diagnostic (`descent.rs::tumble_cda`, unchanged): the drogue-phase airframe drag area `0.56 A_profile + 1.42 A_fin` in place of the end-on one. The run is the scorecard run that added the fifth batch of flights (`scorecard --write-baseline`, 2026-12-10); the numbers are the rows of "Results". Error `e = model / measured - 1`.
+
+| flight | measured drogue ft/s | H0 ft/s | e, H0 | H1 ft/s | e, H1 | descent time, measured s | H0 | H1 |
+|---|---|---|---|---|---|---|---|---|
+| vk-angelfire-2005-m1939w | 114.2 ± 2.3 | 131.6 | +15.2 % | 77.3 | -32.3 % | 169.5 | -1.1 % | +47.8 % |
+| vk-angelfire-2006-m1419w | 99.9 ± 2.0 | 118.5 | +18.6 % | 69.7 | -30.2 % | 130.8 | +10.7 % | +61.6 % |
+| vk-angelfire-2007-m1419w-a | 94.7 ± 2.8 | 131.0 | +38.3 % | 77.0 | -18.7 % | 135.4 | -7.0 % | +36.4 % |
+| vk-angelfire-2007-m1419w-b | 91.0 ± 1.8 | 123.6 | +35.8 % | 72.7 | -20.2 % | 162.9 | -6.0 % | +27.8 % |
+| vk-angelfire-2008-m2500gg | 96.4 ± 4.0 | 128.9 | +33.7 % | 75.8 | -21.4 % | 144.4 | -2.1 % | +36.5 % |
+| toledo-astraeus-2026-vdf | 83.1 ± 0.5 | 108.8 | +30.9 % | 72.9 | -12.3 % | unscored (the main never deployed) | - | - |
+| **mean \|e\|** | | | **28.8 %** | | **22.5 %** | (n 5) | 5.4 % | 42.0 % |
+| **mean e (bias)** | | | **+28.8 %** | | **-22.5 %** | | -1.1 % | +42.0 % |
+
+**Verdict, by the rule as written.** H1's mean |e| is lower than H0's (22.5 % against 28.8 %) **and** its |mean e| is lower (22.5 % against 28.8 %): the rule's outcome is **"H1 is adopted"**. The margin is 6.3 points on each measure. The model was not changed in this work; the adoption is the owner's to carry out or to overrule.
+
+**What the run also shows** (reported as the pre-registration asks; none of it is part of the rule):
+
+* **H1 overshoots on every flight.** All six errors change sign: 15-38 % too fast under H0, 12-32 % too slow under H1. The measured rates lie between the two models. Arithmetic on the table (a descent rate goes as the inverse root of the drag area): the logs need 17 %, 22 %, 48 %, 45 %, 42 % (Angelfire, in the table's order) and 58 % (Toledo) of the broadside area that H1 adds, where the five training flights need 78-133 % of it (mean 106 %). **This fraction was computed after the run, on holdout flights: a constant chosen from it would be tuned on this holdout** and would need another fresh one.
+* **Descent time gets much worse** (it does not decide): 5.4 % / -1.1 % under H0, 42.0 % / +42.0 % under H1, on the five flights where it is scored. Both are helped or hurt by the apogee: the model's apogee is 9-25 % above the measured one on these five flights, so the model falls from higher up; H0's small time error is a too-fast drogue descent from a too-high apogee.
+* **The six flights are two airframes and one canopy model.** Five are one rocket (Angelfire, 5.15 in by 132 in, 48-53 lb at launch, falling in two halves tied by about 50 ft of webbing); all six fly a SkyAngle 24 in drogue on the maker's chart figure (Cd 1.16 on the rated area). If the real canopy's drag area is larger than the chart's, H0 gains and H1 loses, on all six at once.
+* **All scored drogue rates together** (13: five training, eight holdout): H0 43.5 % / +41.3 %, H1 15.8 % / -12.9 %. Training 68.8 % to 5.7 %; holdout 27.8 % / +24.1 % to 22.2 % / -22.2 %.
+
+**How the run went** (the pre-registration says one run). The scorecard was invoked four times that day. The first invocation flew five of the six flights and skipped two fifth-batch fixtures with "no motor": `vk-angelfire-2005-l1060gg` and `vk-angelfire-2008-m2500gg` (the sixth), because the scorecard's catalogue lookup cannot name the old Animal Motor Works reloads. A second invocation with the maker spelled `AMW` skipped them the same way. The fixtures were then pointed at ThrustCurve.org's certification files of the two motors their notes already named (`motors/amw-l1060gg.eng`, `motors/amw-m2500gg.eng`, byte copies of the bundled catalogue's files, as `blister` carries its motor) and the third invocation flew everything. The fourth, after the level-3 Monte Carlo had been regenerated with all the flights, rewrote the documents; its JSON is byte-identical to the third's. Nothing else changed between the invocations; the 54 flight rows of the first invocation are bit-identical in the third (the two JSON files compared). Disclosure: the first invocation's descent numbers of five of the six flights were on disk, and one row (`vk-angelfire-2006-m1419w`) was read, before the sixth flight flew.
 
 ## Choices made, and what I looked at
 

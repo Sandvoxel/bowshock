@@ -126,6 +126,22 @@ fn a_canopy_without_a_stated_size_is_unscored() {
         // the drogue is unaffected by the main's missing size only in its measurement: its model rate needs the whole descent, so it is unscored with it
         assert!(row.device("drogue").unwrap().predicted_ft_s.is_none());
     }
+    // a Cd that is the design program's default (`auto`) is not a stated one; the maker's published figure is
+    for (basis, scored) in [("auto", false), ("manufacturer", true)] {
+        let mut g = f.clone();
+        for c in g["measured"]["descent"]["canopies"].as_array_mut().unwrap() {
+            if c["role"] == "main" {
+                c["cd_basis"] = basis.into();
+            }
+        }
+        let row = scorecard::descent::evaluate(&g, "t", Split::Holdout, &input, apogee, &read).unwrap().unwrap();
+        let main = row.device("main").unwrap();
+        assert_eq!(main.error_pct().is_some(), scored, "{basis}: {:?}", main.unscored);
+        assert_eq!(row.time_error_pct().is_some(), scored, "{basis}");
+        if !scored {
+            assert!(main.unscored.as_deref().is_some_and(|r| r.contains("Cd is OpenRocket's default, not stated")), "{:?}", main.unscored);
+        }
+    }
     // a canopy the design has and the fixture does not list is an inconsistent fixture, not an unscored one
     f["measured"]["descent"]["canopies"].as_array_mut().unwrap().retain(|c| c["role"] != "drogue");
     assert!(scorecard::descent::evaluate(&f, "t", Split::Holdout, &input, apogee, &read).is_err());

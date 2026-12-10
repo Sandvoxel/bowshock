@@ -1,0 +1,137 @@
+{
+ "id": "ncsu-tacholycos-2018-vdf",
+ "name": "NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 22.5,
+  "diameter": 7.5,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 89.0,
+   "fore_diameter": 7.5,
+   "aft_diameter": 7.5
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 10.0,
+  "span": 6.0,
+  "sweep": 4.0,
+  "tip_chord": 5.0,
+  "thickness": 0.25,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.5
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 44.3,
+ "cg_in": 66.3,
+ "motor": {
+  "designation": "L2200",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 13,
+  "temperature_f": 73,
+  "rod_angle_deg": 5,
+  "rod_length_ft": 8,
+  "wind_mph": 10.4,
+  "altitude_source": "[INFERENCE] not in the report (field outside Bayboro NC, 35.172 N 76.832 W, FRR PDF p.89); 13 ft = the 4 m terrain elevation the Open-Meteo archive API returns for that point. The site is a flat coastal-plain field, so any value within ~30 ft is equivalent",
+  "temperature_source": "not recorded in the report. ERA5 reanalysis (Open-Meteo archive API, 35.172 N 76.832 W, 2018-02-24 20:00 UTC = 15:00 EST): 73.0 F (19:00 UTC 73.5, 21:00 UTC 72.5): reanalysis, not a measurement (the team notes the launch started ~15:30 EST, FRR PDF p.90-91)",
+  "wind_source": "FRR PDF p.89: 'The New Bern airport, located approximately 13 mi from the field, reported windspeeds of 9 knots (10.4 mph) from a heading of 250 deg at the time of launch... the localized windspeeds were assumed to be slightly greater' (airport METAR, not measured at the field; ERA5 10 m wind 8.1 mph at 20:00 UTC)",
+  "rod_angle_source": "5 deg is the team's OpenRocket assumption ('fired from an 8 ft launch rail angled 5 deg from vertical in the downwind direction', FRR PDF p.90-91); the real rail angle is not stated",
+  "rod_length_source": "FRR PDF p.11 (1.2.1: 'an 8 ft, 1515 launch rail') and p.90-91 (simulation) (the team's home-field rail)"
+ },
+ "measured": {
+  "apogee_ft": 5984,
+  "data": "barometric altimeter (PerfectFlite StratoLoggerCF, primary; a redundant Entacore AIM USB 4.0 flew but its apogee is not reported)",
+  "time_to_apogee_s": 20.6,
+  "max_velocity_ft_s": 751,
+  "max_mach": 0.67,
+  "peak_mach_method": "StratoLoggerCF velocity maximum as printed in FRR PDF p.93 ('maximum vertical velocity was measured to be 751 ft/s, which is equivalent to Mach 0.67'); at the ERA5 73 F the speed of sound is 1141 ft/s giving 0.66",
+  "apogee_note": "FRR PDF p.93 Table 6-1: apogee 5,984 ft AGL actual vs 5,732 ft predicted (OpenRocket, 10.4 mph wind, 5 deg rail, weighed mass and CG); time to apogee 20.6 s, total flight time 133.3 s. Read from the report's text and table only: no log or CSV is published, the report prints the StratoLoggerCF flight profile as a figure (Fig 6-5, p.93)",
+  "peak_velocity_unscored": "reference only, not scored: the StratoLoggerCF's velocity is the time derivative of its barometric altitude (a barometer in a vented bay lags through the boost and overshoots while it catches up: fixtures README, the UND flights); added by the integrating agent for consistency with the existing fixtures",
+  "descent": {
+   "datum": "barometric",
+   "source": "NC State FRR 2018 (https://ncsurocketry.org/wp-content/uploads/2019/09/nc-state-university-2018-frr-report.pdf) PDF p.89-96: the StratoLoggerCF profile is printed only as a figure (Fig 6-5, PDF p.93); no log as data was published. Values below are the report's own stated numbers",
+   "method": "no extraction: the report's statements are copied into the stated_* keys with their pages; descent.py was not run",
+   "recovery_as_flown": "three sections tethered by shock cord (nose cone, midsection, fin can; FRR PDF p.15). 18 in Fruity Chutes elliptical drogue at apogee (fin can separation); a 5 ft (60 in) LARD parachute in a deployment bag with a pilot chute, held by a Jolly Logic Chute Release set to open at 700 ft AGL (flown; the design text says 900 ft, PDF p.60) so the LARD was out before the main; a 10 ft (120 in) main in a deployment bag released by nose cone separation at 500 ft AGL (PDF p.90). FAILURE: the LARD 'did not have enough time to unfurl the deployment bag, deploy the pilot parachute, and fully inflate before the main parachute deployed, thus tangling the LARD shroud lines in the main shock cord' and 'zippered' the midsection tube (PDF p.92, p.101); the photo at 400 ft shows the main inflated after the nose cone separation; the rocket touched down at 10 ft/s (stated) and was then dragged ~150 ft by the main (PDF p.99), the fin can through mud and a creek (PDF p.101)",
+   "apogee_s": 20.6,
+   "descent_time_s": 112.8,
+   "descent_time_uncertainty_s": 0.5,
+   "unscored_time": "the time is the report's statement (PDF p.98: 'Using the StratoLoggerCF data, the descent time for the test launch was 112.8 s'), not an extraction from a log; the as-flown recovery also differs from the design (LARD tangled, never inflated, main opened with the LARD in the way)",
+   "joints_tethered": true,
+   "stated_apogee_s": 20.6,
+   "stated_total_flight_time_s": 133.3,
+   "stated_descent_time_s": 112.8,
+   "stated_drogue_deploy_s": 20.6,
+   "stated_lard_main_deploy_s": 98.3,
+   "stated_impact_velocity_ft_s": 10.0,
+   "stated_sources": "stated_apogee_s, stated_total_flight_time_s, stated_lard_main_deploy_s, stated_impact_velocity_ft_s: FRR PDF p.93 ('total flight time was 133.3 seconds with drogue deployment at 20.6 seconds and LARD/main deployment at 98.3 seconds. The rocket drifted a total of 1,783 ft ... impacting the ground at 10 ft/s', Table 6-1); stated_descent_time_s: PDF p.98 (6.5.1). 20.6 + 112.8 = 133.4 vs 133.3 stated. Drift: 1,783 ft (p.93), 1,901 ft to the first impact by the GPS track (p.98)",
+   "canopies": [
+    {
+     "role": "drogue",
+     "name": "Fruity Chutes Elliptical 18 in",
+     "diameter_m": 0.4572,
+     "cd": 1.5,
+     "cd_basis": "stated",
+     "cd_note": "FRR PDF p.59 4.3.1: 'The CD of the parachute is 1.5'",
+     "deploy_event": "apogee",
+     "deploy_delay_s": 0.0,
+     "source": "FRR PDF p.59"
+    },
+    {
+     "role": "main",
+     "name": "Fruity Chutes Iris Ultra (Standard/Compact) 120 in",
+     "diameter_m": 3.048,
+     "cd": 2.2,
+     "cd_basis": "stated",
+     "cd_note": "FRR PDF p.59, p.61: 'Cd of 2.2' for the reefed Iris Ultra Compact (un-reefed elliptical 1.5); the report calls the 120 in main 'Standard' on p.61 and 'Compact' on p.62; it was in a deployment bag",
+     "deploy_event": "altitude",
+     "deploy_alt_design_ft": 500,
+     "source": "FRR PDF p.59-62; 500 ft in 6.3.1 (PDF p.90)"
+    }
+   ],
+   "other_canopies": [
+    {
+     "role": "lard",
+     "name": "Fruity Chutes Iris Ultra 60 in (LARD, low-altitude recovery device)",
+     "diameter_m": 1.524,
+     "cd": null,
+     "cd_basis": null,
+     "cd_note": "the Cd is blank in the report text (PDF p.60: 'with a CD.'); the LARD never inflated on this flight",
+     "deploy_event": "altitude",
+     "deploy_alt_design_ft": 900,
+     "deploy_alt_flown_ft": 700,
+     "source": "FRR PDF p.59-60, p.90, p.92, p.101"
+    }
+   ],
+   "devices": {
+    "drogue": {
+     "unscored": "no log as data: the report gives no measured drogue rate or the altitude/time points of one (its drogue descent speed is a prediction); the StratoLoggerCF profile is a figure only (PDF p.93)"
+    },
+    "main": {
+     "unscored": "no log as data and a failed recovery: the LARD parachute (60 in) deployed at 700 ft but was tangled in the main shock cord and never inflated before the main opened at 500 ft; only the impact velocity (10 ft/s) is stated, without the points it was taken between",
+     "deploy_alt_design_ft": 500
+    }
+   },
+   "notes": "Altimeter: StratoLoggerCF (primary, barometric) and an Entacore AIM USB redundant (not reported). The team's statement 'the descent time for the test launch was 112.8 s' agrees with 133.3 - 20.6. The sections landed 'slow enough to not cause damage from impact alone' (PDF p.100) and the fin can and midsection were dragged by the main in 10.4 mph wind. No predicted descent rate is recorded here."
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "medium",
+ "confidence_reason": "Mass and CG are stated as the weighed/measured values of the assembled rocket; geometry is dimensioned in the FRR; apogee is the team's primary barometric reading, with no published log. Doubts: the report mixes the flown rocket and the post-flight repaired design (a 1.0 in shorter fin can, +2.3 lb ballast), so overall length and fin station carry about 1 in of uncertainty; the 44.3 lb is not explicitly said to include the motor (strong circumstantial evidence it does); rail angle is a simulation assumption; temperature and elevation are reanalysis/DEM values; the flight weathered 10-20 mph winds.",
+ "mass_provenance": "launch_weight",
+ "mass_quote": "FRR PDF p.94 (printed p.84), 6.3.2: 'After updating all the component weights in OpenRocket, the model weighed 44.5 lb and the actual rocket weighed 44.3 lb, which is close enough to be considered useful and accurate.' and 'The OpenRocket model predicted a CG location of 66.1 in. from the nose, which was extremely close to the actual location 66.3 in. from the nose.' FRR PDF p.90: 'The full-scale OpenRocket model was updated to have the same weight and CG location as the fully-assembled rocket.' Table 2-1 (PDF p.12): 'After full-scale assembly was complete, the rocket was underweight by nearly 4 lb' relative to the 48.4 lb 'on the pad' design mass (PDF p.11, 1.2.1: 'has a mass of 48.4 lb on the pad, which includes 2.5 lb of nose ballast'), i.e. the 44.3 lb is a loaded pad weight.",
+ "notes": "SOURCE FLIGHT: the full-scale test launch of 24 Feb 2018 (the NASA SL 2018 vehicle demonstration flight; the rocket was damaged on recovery and flew over the 5,600 ft RSO limit, so it was repaired and re-flown on 24 Mar 2018: the re-flight is described in an FRR Addendum that is not on the team's archive page (https://ncsurocketry.org/reports-2017-2018/), so no fixture for it). No air brakes (FRR PDF p.18 item 2.19.3: only 8 access-hatch screws on the exterior; no drag device in this design). Payload: mass simulators (weighed and fixed in the payload bay at their modelled location, FRR PDF p.18 item 2.19.2.1.1) instead of the rover; nose ballast 2.5 lb of lead shot in epoxy fixed in the nose tip (PDF p.26); no midsection ballast on this flight (the extra 2.3 lb were added for the re-flight, Table 2-1). Motor: catalogue data/motors/AeroTech/L2200G.toml (5104 Ns, 2.32 s, common_name L2200, total mass 4.751 kg = 10.47 lb, RMS-75/5120): 44.3 lb > 10.47 lb, dry 33.8 lb. A StratoLoggerCF + an Entacore AIM redundant. Rocket 'Blue Tube' body (7.5 in) with a 'plastic 3:1 ogive' nose 22.5 in from base to tip (PDF p.25): tangent-ogive assumed for a 'ogive' (the report does not say tangent or secant). GEOMETRY: the report text states 111.5 in overall and 'body diameter 7.5 in' (p.12, 22). Sections: nose 22.5 in, midsection 48.0 in (p.27), fin can cut from a 41 in tube (3.4.5.8, PDF p.48) which was then shortened by 1.0 in at its forward end for the re-flight (Table 2-1, PDF p.13: 'Fin can length reduced by 1.0 in'; PDF p.22 'new design features a shorter length') and the text of 3.4.5 calls it 40.0 in. [INFERENCE] The flown rocket had the 41 in fin can: 22.5 + 48.0 + 41.0 = 111.5 in = the report's overall length; the CDR (PDF text of nc-state-university-2018-cdr-report.pdf) had 37.5 + 48.0 + 41.0 = 126.5 in listed as 128.0 and XB = 116.5, i.e. the root trailing edge 1.5 in from the base, the same 1.5 in as here (FRR XB = 100.0, root 10.0, base 111.5). FINS: PDF p.45-47 (printed 35-37): trapezoid, root chord 10.0, tip chord 5.0, span 6.0, 'leading edge swept back by 2/3, or 2.0 in. of sweep for every 3.0 in. along the span' = sweep length 4.0 in, 'trailing edge swept forward by a slope of 1/6' (1.0 in over 6.0 in, so tip TE is 1.0 in forward of root TE: 4.0 + 5.0 = 9.0 vs 10.0 consistent), four fins, 0.25 in thick (two 0.125 in birch plywood sheets epoxied, PDF p.47), 'exterior edges sanded to a rounded bevel' (3.4.5.7): section rounded. te_to_base 1.5 = base 111.5 - (XB 100.0 + 10.0). Rail buttons: two 1515 buttons (aft one at the engine block, FRR 3.4.5.6); dimensions not stated: rail_guide null. Fillets 0.5 in radius (p.95). Paint: 'painted smooth', wood filler + primer + paint (PDF p.95): roughness_in 0 (harness default finish applies; the team notes the nose was only primed, not painted, for the test launch, PDF p.27). CG 66.3 in is described as 'the actual location' (PDF p.94) in contrast to 66.1 predicted: [INFERENCE] a balance measurement of the loaded rocket (the report does not say how). The OpenRocket prediction 5,732 ft (and a total drag coefficient 0.39 averaged on ascent) is recorded only as the team's own figure. DOUBTS: the length/fin-can discrepancy above; wind gusts up to ~20 mph were 'observed to drift rockets far downrange' but the report says nothing about weathercocking of this flight. METRIC CROSS-CHECK: 111.5 in = 2.832 m; 7.5 in = 190.5 mm; 44.3 lb = 20.09 kg; CG 66.3 in = 1.684 m; 5984 ft = 1824 m; 73 F = 22.8 C; 10.4 mph = 4.65 m/s; fin root 10 in = 254 mm. Checks done: nose 22.5 + body 89.0 = 111.5 (stated overall 111.5); root chord 10 < body 89; CG 66.3 inside 111.5 (59 %); launch weight 44.3 lb > motor 10.47 lb.",
+ "split": "holdout",
+ "source": "North Carolina State University High-Powered Rocketry Club 'Tacho Lycos', 2018 NASA Student Launch Flight Readiness Review report, https://ncsurocketry.org/wp-content/uploads/2019/09/nc-state-university-2018-frr-report.pdf (season page https://ncsurocketry.org/reports-2017-2018/): PDF page indices (printed page = PDF page - 10): p.12-13 (Table 2-1 changes), p.14-20 (compliance table: ballast 2.5 lb, mass simulators), p.22 (overall length, weight, CG prediction), p.25-27 (nose 22.5 in, nose ballast, midsection 48.0 in), p.39 (fin can 40.0 in), p.45-48 (fin dimensions 10.0/5.0/6.0, fin thickness 0.25 in, rail buttons, rounded bevel, fin can cut to 41 in), the Barrowman CP section PDF p.81-82 (XB = 100.0 in, Xr = 4.0 in), p.89-94 (launch day, wind, Table 6-1, weighed mass 44.3 lb, CG 66.3 in). CDR: https://ncsurocketry.org/wp-content/uploads/2019/09/nc-state-university-2018-cdr-report.pdf (XB = 116.5 in, 41.0 in fin can). Licence: none stated on the report or the site: facts only, nothing copied. Weather: Open-Meteo archive API (ERA5, CC BY 4.0), reanalysis not a measurement."
+}

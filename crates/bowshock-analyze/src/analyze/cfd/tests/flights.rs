@@ -254,6 +254,7 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
         cross_section: match fin.section.as_str() {
             "rounded" => FinCrossSection::Rounded,
             "square" => FinCrossSection::Square,
+            "airfoil" => FinCrossSection::Airfoil,
             "hexagonal" => FinCrossSection::Hexagonal(fin.wedge_fraction.clamp(0.01, 0.5)),
             s => return Err(format!("fin section {s}")),
         },

@@ -1,0 +1,107 @@
+{
+ "id": "bdale-arcas-airfest-2023",
+ "name": "Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023",
+ "nose": {
+  "shape": "von-karman",
+  "length": 20.875,
+  "diameter": 4.52,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 72.0,
+   "fore_diameter": 4.52,
+   "aft_diameter": 4.52
+  },
+  {
+   "length": 3.0,
+   "fore_diameter": 4.52,
+   "aft_diameter": 4.0
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 9.5,
+  "span": 4.5,
+  "sweep": 4.9978,
+  "tip_chord": 4.5,
+  "thickness": 0.1875,
+  "section": "airfoil",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.0
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": {
+  "diameter": 0.5,
+  "height": 0.3819
+ },
+ "launch_weight_lb": 49.8125,
+ "cg_in": 67.98,
+ "motor": {
+  "designation": "N3301",
+  "manufacturer": "Cesaroni",
+  "file": "motors/cti-n3301-arcas-2023.eng",
+  "file_note": "OUR ESTIMATE, not a certified curve: the bundled catalogue curve data/motors/Cesaroni/19318N3301-P (ThrustCurve.org; listed 19,317.6 N s, propellant 10.919 kg, total 16.525 kg) at 97.2 % of its listed impulse (18,781.5 N s; the catalogue file's thrust x 0.97872 at the same times) with propellant and total mass reduced by 0.303 kg, for the 303 g of propellant the flyer reports losing when he rebuilt the reload [INFERENCE: impulse proportional to propellant mass; which grain surfaces lost material is not documented]. Unmodified alternative: remove `file` (the catalogue N3301 is then flown at its certified impulse); the pad weight stays the weighed 49.8125 lb, so the flight carries 2.8 % more propellant and impulse than the rocket had and burns out 0.303 kg lighter"
+ },
+ "site": {
+  "altitude_ft": 1250,
+  "temperature_f": 91,
+  "rod_angle_deg": 0,
+  "rod_length_ft": 8.0,
+  "wind_mph": 10,
+  "altitude_source": "the flyer's OpenRocket simulations: launchaltitude 381 m (the Kloudbusters 'Rocket Pasture' near Argonia; ERA5 grid elevation 383 m); not a logged value",
+  "temperature_source": "not recorded (the page: 'very high temperatures on the day'). ERA5 reanalysis (Open-Meteo) for 37.167 N 97.740 W on 2023-09-02: 80 F at 15Z, 88 F at 17Z, 91 F at 18Z, 95 F at 20-22Z; 91 F is the 18Z (13:00 CDT) value, +-6 F for the unknown hour. Not a measurement",
+  "wind_source": "not recorded; ERA5 10 m wind 8-11 mph from 16Z to 23Z. Not a measurement",
+  "rod_source": "not recorded: 8 ft is the launch rod length of the flyer's OpenRocket simulation 'Airfest 2023' (2.4384 m), angle taken as vertical (his simulations use 0)"
+ },
+ "measured": {
+  "apogee_ft": 36555,
+  "data": "barometric altimeter assumed (Altus Metrum TeleMega v3.0 primary, TeleMetrum v2.0 backup; the page says only 'reaching Mach 2.2+ on the way to 36555 feet above ground' and names no sensor. AltosUI's 'maximum height' is the barometer's height above the pad; the TeleMega also carries GPS). The figure is as stated; no log is published, nothing was re-derived",
+  "apogee_note": "If the figure is the barometric maximum height (assumed), the harness must convert the simulated geometric apogee with site.temperature_f; on this 91 F day (37 F above standard at the pad) an ideal barometer reads about 7 % below the geometric height [my estimate from the temperature ratio]. If it is a GPS height the conversion must not be applied: the instrument is the largest doubt of this fixture. The flyer's file holds one stored simulation, of another motor (AeroTech N3300R, the file's default configuration: 8,679.5 m, Mach 2.18); the page's text is explicit that the rebuilt N3301 flew and is followed",
+  "apogee_uncertainty_pct": 7,
+  "max_mach": 2.2,
+  "peak_mach_method": "as stated on the page ('Mach 2.2+'), a rounded lower bound from the flight computer; no speed, sensor or altitude is given",
+  "peak_velocity_unscored": "reference only, not scored: 'Mach 2.2+' is a rounded lower bound without a sensor, speed or temperature; no log is public",
+  "descent_unlogged": {
+   "status": "no descent log and no descent time: this block is NOT `measured.descent` (the harness requires `descent_time_s` there) and nothing in it is scored",
+   "recovery_as_flown": "Dual deploy from a single break at the back of the nose: 'a 2' Giant Leap TAC drogue to be released at apogee by blowing the nose with 2 2-56 nylon shear pins ... then releasing the main in a deployment bag with a Tender Descender'. One tethered string. As flown: 'Recovery went well, except that the main parachute was clearly under-sized. The ground hit appears to have been at about 47.5 ft/sec'; the landing bent the fin can.",
+   "canopies": [
+    {
+     "role": "main",
+     "name": "Rocketman 'Light Std Parabolic Parachute [Cd .97 (3.72 oz)]', preset LS-07, in the flyer's OpenRocket file",
+     "diameter_m": 2.1336,
+     "cd": 0.97,
+     "cd_basis": "stated",
+     "cd_note": "diameter 2.1336 m (7 ft) and Cd 0.97 are the design file's; whether this canopy is the one flown is not stated on the page, which says only that the main was 'clearly under-sized'",
+     "deploy_event": "altitude",
+     "deploy_alt_design_ft": 1500,
+     "source": "http://www.gag.com/rockets/airframes/AltusARCAS/ARCAS_ala_Bdale.ork <parachute> (deployaltitude 457.2 m)"
+    },
+    {
+     "role": "drogue",
+     "name": "Giant Leap TAC-1 24 in",
+     "diameter_m": 0.6096,
+     "cd": null,
+     "cd_basis": "auto",
+     "cd_note": "the design file says `auto` (OpenRocket's default, not a value for this canopy): null",
+     "deploy_event": "apogee",
+     "source": "same file; the page: 'a 2' Giant Leap TAC drogue'"
+    }
+   ],
+   "notes": "No log, no descent time, no drogue rate. The one number is the stated landing speed, 'about 47.5 ft/sec' ('appears to have been': its source is not given).",
+   "stated_landing_speed_ft_s": 47.5
+  }
+ },
+ "rasaero": {
+  "table_ft": 0,
+  "file_ft": 0,
+  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
+ },
+ "confidence": "low",
+ "confidence_reason": "The pad mass is a weighing ('49 lb 13 oz on the rail') and the geometry is transcribed from the flyer's own OpenRocket file, but: (1) the apogee is one stated figure with no log and no named sensor (barometric assumed; a GPS figure would move the comparison by about 7 % on this hot day); (2) the motor is a commercial reload rebuilt after a bonding failure with 303 g of propellant lost (2.8 % of 10.919 kg; the page's '98.1 %' is 303 g of the 16.5 kg loaded motor), so its thrust curve is an estimate; (3) temperature, wind, hour, rail and its angle are not recorded; (4) the CG is computed by hand from the file's component masses, and the file's default configuration and its only stored simulation are for a different motor (N3300R), so the file may not be the as-flown state in other details (mass overrides: nose 0.879 kg, forward tube 0.737 kg, fin can 3.225 kg); (5) the peak Mach is a rounded lower bound. Supersonic (Mach 2.2+), which is why it is listed at all.",
+ "mass_provenance": "launch_weight",
+ "split": "holdout",
+ "notes": "Launch weight: 'The airframe was 49 lb 13 oz on the rail' (the flyer's page) = 22.595 kg. With the rebuilt motor (16.525 - 0.303 = 16.222 kg) the dry mass flown is 6.373 kg = 14.05 lb. Geometry: transcribed (numbers only, metres converted to inches) from the flyer's OpenRocket file ARCAS_ala_Bdale.ork (OpenRocket 22.02; CC BY-SA 4.0, by Bdale Garbee; the file is NOT redistributed: fetch it from the URL in `source`, sha256 8df7674481fbc2fe619e56f6fcf089636f1b6c4cd489c5320a85c083ff6f6920 on 2026-12-10): LD-Haack (Von Karman) nose 0.530225 m on a 57.404 mm radius; forward airframe 0.6096 m and fin can 1.2192 m (one diameter, flown as one 72.0 in tube); conical boat tail 0.0762 m to 50.8 mm radius (the 'fabricated-in-place epoxy tailcone about 3 inches long'); overall 2.435225 m (95.875 in). Four trapezoidal fins: root 0.2413 m, tip 0.1143 m, span 0.1143 m, sweep length 0.126943 m, 4.7625 mm thick, cross-section 'airfoil', positioned 76.2 mm past the end of the fin can, i.e. the root trailing edge is at the end of the boat tail (te_to_base 0) and the last 3 in of the root lie over the boat tail (the harness takes the body radius at the root's mid-chord, on the tube). Two Delrin rail buttons 12.7 mm in diameter and 9.7 mm high. The file's finishes (nose and fin can 'smooth', forward tube 'polished', fins 'normal') are a design setting; the headline flight uses the default finish like every fixture. CG [INFERENCE, +-2 in]: the file gives no loaded CG for this motor. I summed its components by hand (overrides: nose 0.879 kg, forward tube 0.737 kg, fin can 3.225 kg at 0.6604 m from its top; parachutes 0.105 and 0.153 kg; fins, coupler, motor mount, bulkhead, rings and boat tail from their dimensions and densities): 6.78 kg at 1.50 m from the nose tip if the fin can override excludes its sub-components (as the file's flag says), 5.13 kg at 1.35 m if it includes them (its 3.225 kg is close to the sum of those parts); the weighed dry mass, 6.37 kg, lies between. The fixture puts the weighed dry mass at 1.50 m and the motor half its length ahead of the base: 1.727 m = 67.98 in (1.684 m = 66.3 in with the other reading). The apogee of a vertical flight does not depend on it. Recovery: dual deploy from one break at the nose (drogue at apogee, main released by a Tender Descender); the main was undersized and the landing bent the fin can; first flight of the airframe. Peak Mach is the page's 'Mach 2.2+' (a lower bound, unscored). roughness_in 0 and nozzle_diameter_in 0 are placeholders. ",
+ "source": "Bdale Garbee, 'Altus ARCAS', http://www.gag.com/rockets/airframes/AltusARCAS/ (page last edited 12 Oct 2023) and its design file http://www.gag.com/rockets/airframes/AltusARCAS/ARCAS_ala_Bdale.ork: 'that design file plus all content on this page are released under the Creative Commons Attribution-ShareAlike 4.0 International license' (https://creativecommons.org/licenses/by-sa/4.0/). Attribution: design and flight by Bdale Garbee; this fixture transcribes dimensions and quotes two sentences, and does not include the file. Motor curve: ThrustCurve.org data through the bundled catalogue, scaled as described in motor.file_note. Weather: Open-Meteo archive API (ERA5, CC BY 4.0)."
+}
