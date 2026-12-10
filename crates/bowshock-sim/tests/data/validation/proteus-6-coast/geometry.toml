@@ -1,0 +1,22 @@
+# Proteus 6 (Curt Newport and Jeff Taylor), Loki P9381, Black Rock: a 6 in rocket with a blunted conical nose, three hexagonal fins, a 1 in tail cone and a rail guide. Inches.
+# Dimensions as transcribed in the flight fixture `crates/bowshock/assets/validation/flights/pending/proteus-6.json` (RASAero II's example file): nose cone 28.5 long, tip
+# radius 0.25; tube 141.5 at 6.0; tail cone 1.0 long to 5.0; three fins: root chord 10.1, tip chord 3.05, span 9, sweep distance 7.05, 0.1875 thick, bevels 2 (leading) and
+# 1 (trailing), trailing edge 4.9 ahead of the base; rail guide 1.5 wide and 0.7 high, flown as the fixtures fly one: two buttons at 55 % and 85 % of the length. What the
+# guides really were (shape, length, number) is not published; nor is the surface finish (the registry default, smooth, is used).
+name = "proteus-6-coast"
+split = "training"
+units = "in"
+reference_diameter = 6.0
+description = "Proteus 6 (Newport and Taylor): 6 in rocket, blunted conical nose, three hexagonal fins, rail guide; coast CD0 from the published velocity traces of its two accelerometers, Mach 1.4 to 2.8"
+body = [
+  { kind = "nose", shape = "conical", length = 28.5, diameter = 6.0, tip_radius = 0.25 },
+  { kind = "tube", length = 141.5, diameter = 6.0 },
+  { kind = "transition", length = 1.0, diameter = 5.0 },
+]
+fins = [
+  { count = 3, root_chord = 10.1, tip_chord = 3.05, span = 9.0, sweep = 7.05, thickness = 0.1875, section = "hexagonal", hexagonal_fraction = 0.185058, station = 156.0 },
+]
+protuberances = [
+  { kind = "rail_button", station = 94.05, height = 0.7, diameter = 1.5 },
+  { kind = "rail_button", station = 145.35, height = 0.7, diameter = 1.5 },
+]

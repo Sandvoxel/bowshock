@@ -1,6 +1,6 @@
 {
  "id": "qu8k",
- "name": "Qu8k (Derek Deville), Q18000 DEAP-EX, Black Rock",
+ "name": "Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011",
  "nose": {
   "shape": "conical",
   "length": 42,
@@ -42,16 +42,12 @@
  },
  "roughness_in": 0.000787402,
  "nozzle_diameter_in": 6,
- "rail_guide": {
-  "diameter": 1.021,
-  "height": 1.021
- },
  "launch_weight_lb": 314.5,
  "cg_in": 110,
  "motor": {
-  "designation": "Q18000",
+  "designation": "Q13000-flight",
   "manufacturer": "Deville",
-  "file": "motors/deville-q18000.eng"
+  "file": "motors/qu8k-flight-accelerometer.eng"
  },
  "site": {
   "altitude_ft": 3750,
@@ -62,7 +58,10 @@
  },
  "measured": {
   "apogee_ft": 121478,
-  "data": "integrated accelerometer, average of the two onboard accelerometers"
+  "data": "integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle",
+  "max_velocity_ft_s": 3200,
+  "peak_velocity_unscored": "the fixture's thrust curve is reduced from the same accelerometer record, so the peak speed is reproduced by construction",
+  "apogee_offset_removed_ft": 112115
  },
  "rasaero": {
   "table_ft": 116254,
@@ -70,9 +69,9 @@
   "max_velocity_ft_s": 3753.0,
   "peak_mach_approx": 3.3
  },
- "confidence": "high",
+ "confidence": "medium",
  "mass_provenance": "launch_weight",
- "notes": "the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed only 3 miles from the launch site; no weight table exists in the file beyond the launch weight; the 1.1 in boattail is taken to sit behind the fin can (the file gives it the can's Location, 166 in)",
- "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); Note 4; geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Qu8k.CDX1)",
- "status": "pending: the thrust curve in motor.file is not on ThrustCurve.org (see README)"
+ "notes": "geometry from RASAero II's example file except the rail guide: the file has one (1.021 x 1.021 in, on the fin can) but the rocket had none (the builder's report: launched from his own tower because lugs and rail guides 'create lots of drag'); motor: RASAero II's rasp.eng entry Q18000 is a BurnSim export (144.3 kN s in 10.0 s), which the flight did not deliver: the accelerometer record gives 129.7 kN s as flown (123 kN s sea-level equivalent) over 11.1 s and a peak of 3200 ft/s where that entry flies 3890 ft/s, so the fixture flies the thrust reduced from the record (motors/qu8k-flight-accelerometer.eng); measured apogee: the published 121478 ft integrates the record as it is; the record reads +0.08 g through the near-vacuum coast (60 to 90 s, where drag is under 0.01 g) and 1.1 g on the pad, and with that offset removed the same record gives 112115 ft at 85.0 s [INFERENCE: an instrument offset; `apogee_offset_removed_ft`], so the scored apogee is probably 8 % high; the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed 3 miles from the launch site; the 1.1 in boattail is taken to sit behind the fin can (the file gives it the can's Location, 166 in)",
+ "source": "Derek Deville, 'Qu8k' flight report (27 November 2011) and the R-DAS record, https://www.ddeville.com/copy-of-black-dragon; RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers), Note 4; geometry, launch weight, CG and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Qu8k.CDX1)",
+ "status": "flown from its own motor file (reduced from the flight's accelerometer record); kept in pending/ so that the CFD flight harness does not read it"
 }

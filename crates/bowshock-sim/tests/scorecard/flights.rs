@@ -236,18 +236,20 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Setting) -> Res
     let (designation, manufacturer) = (m["designation"].as_str().unwrap_or(""), m["manufacturer"].as_str().unwrap_or(""));
     let own;
     let motor = match m["file"].as_str() {
-        // a `pending/` fixture flown from the local RASP file: the motor by designation
-        _ if rasp.is_some() => {
-            own = rasp_motor(rasp.expect("checked"), designation, f["notes"].as_str().unwrap_or(""))?;
-            own.motors.first().ok_or_else(|| format!("no motor {designation} in the local RASP file"))?
-        }
-        Some(file) => {
+        // the fixture's own curve where the repository has it (a `pending/` fixture too: `qu8k` flies the thrust reduced from its flight's accelerometer record)
+        Some(file) if own_motor_file(f).is_some() => {
             let mut one = MotorDb::default();
             let text = std::fs::read_to_string(dir().join(file)).map_err(|e| format!("{file}: {e}"))?;
             one.add_eng_str(&text).map_err(|e| format!("{file}: {e:?}"))?;
             own = one;
             own.motors.first().ok_or_else(|| format!("{file}: no motor"))?
         }
+        // a `pending/` fixture flown from the local RASP file: the motor by designation
+        _ if rasp.is_some() => {
+            own = rasp_motor(rasp.expect("checked"), designation, f["notes"].as_str().unwrap_or(""))?;
+            own.motors.first().ok_or_else(|| format!("no motor {designation} in the local RASP file"))?
+        }
+        Some(file) => return Err(format!("{file}: not in the repository")),
         None => find_motor(db, designation, manufacturer)?,
     };
     // the file's shape at the certified total impulse, as the app flies it (`Motor::flown_points`; the file as it is for a motor from a fixture's own file or the local RASP file)
@@ -291,6 +293,11 @@ fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Setting) -> Res
         }],
         labels: Labels::default(),
     })
+}
+
+/// The path of the fixture's own motor file (`motor.file`, relative to the flights folder) when the repository has it.
+pub fn own_motor_file(f: &Value) -> Option<PathBuf> {
+    f["motor"]["file"].as_str().map(|file| dir().join(file)).filter(|p| p.is_file())
 }
 
 fn launch(f: &Value) -> Result<Launch, String> {
@@ -649,18 +656,29 @@ fn run_for(sealed: bool) -> (Vec<FlightRow>, Vec<Skipped>) {
     for p in json_files(&dir()).into_iter().chain(json_files(&dir().join("ork"))) {
         one(&p, None, &mut rows, &mut skipped);
     }
+    // a `pending/` fixture whose motor curve is in the repository is flown like any other; the rest need the local RASP file
+    let (own, needs_rasp): (Vec<PathBuf>, Vec<PathBuf>) = json_files(&dir().join("pending"))
+        .into_iter()
+        .partition(|p| std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|f| own_motor_file(&f).is_some()));
+    for p in &own {
+        one(p, None, &mut rows, &mut skipped);
+    }
     match local.clone() {
         Some(rasp) => {
-            for p in json_files(&dir().join("pending")) {
-                one(&p, Some(rasp.as_str()), &mut rows, &mut skipped);
+            for p in &needs_rasp {
+                one(p, Some(rasp.as_str()), &mut rows, &mut skipped);
             }
         }
-        None => rows.extend(
-            stored_local()
-                .into_iter()
-                .map(|r| if lists.split_of(&r.id) == Split::Sealed { FlightRow { split: Split::Sealed, ..r } } else { r })
-                .filter(|r| (r.split == Split::Sealed) == sealed),
-        ),
+        None => {
+            let flown: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
+            rows.extend(
+                stored_local()
+                    .into_iter()
+                    .filter(|r| !flown.contains(&r.id))
+                    .map(|r| if lists.split_of(&r.id) == Split::Sealed { FlightRow { split: Split::Sealed, ..r } } else { r })
+                    .filter(|r| (r.split == Split::Sealed) == sealed),
+            )
+        }
     }
     // a flight whose stored local numbers are in the rows is not "unflown"
     skipped.retain(|s| !rows.iter().any(|r| r.local && r.id == s.id));

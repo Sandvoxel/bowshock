@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Own calibration of the published terms, fitted by `scorecard --calibrate` on 29 training configurations (1239 observations); no factor accepted: physics-only model with the model-form uncertainty.",
+  "description": "Own calibration of the published terms, fitted by `scorecard --calibrate` on 31 training configurations (1256 observations); no factor accepted: physics-only model with the model-form uncertainty.",
   "enabled_by_default": false,
   "split": {
     "training": [
@@ -24,6 +24,8 @@
       "navord-4516-basic-finner-static",
       "nose-cones-sims",
       "nose-stoney-r100",
+      "proteus-6-coast",
+      "qu8k-deville-2011-coast",
       "rm10-naca-e50d28",
       "rm10-naca-l52j23a",
       "stoney-l53i01-fineness",
@@ -102,6 +104,10 @@
     "nose-stoney-r100/geometry.toml": "8ebd096ce1bc686f8351fc467968191eef8309e37776df47e74ab8e493b71fcf",
     "ogive-cyl-f9-f12-naca-l52d15a/data.csv": "27455ec7e773ee334d86788728e8d54fb0101b5e882f7733fc35890befe9dba0",
     "ogive-cyl-f9-f12-naca-l52d15a/geometry.toml": "9e920e678646d1078860a744fadb04609a731a55d1ab28c4610990e0e31e82f8",
+    "proteus-6-coast/data.csv": "d57ae9080bbc04f31937c448f98ba98cc0165a9983b7e6546d0b23369d06a1ab",
+    "proteus-6-coast/geometry.toml": "a5dde491817ee4a8de87061c09350eddd0615ca3f1eee9b4c42b89fe6c643779",
+    "qu8k-deville-2011-coast/data.csv": "1dac7cd0ddf78a5d000c44484c105d1689b73fe0b437b1c09ac3a8a8ec9c4a66",
+    "qu8k-deville-2011-coast/geometry.toml": "ad70c2bbc9ee8d21f89bf0e1b657c32d1f23445fddf90a9d670437f081c265d4",
     "rm10-naca-e50d28/data.csv": "48f314ce117015627065e5e3b0cebf5893957081d433ce424d7bfd06733974bd",
     "rm10-naca-e50d28/geometry.toml": "bb036ddb867d2f7c7ced8e001bfb510e8f24515aecb6429973819c4b56c20fa0",
     "rm10-naca-l52j23a/data.csv": "b54c1ce5a223c77bc5556fe8bed3cd63cd8aaaabe92d7411857923796abb8225",
@@ -167,10 +173,10 @@
       "prior_sd": 0.08,
       "bound": 0.25,
       "status": "rejected",
-      "reason": "LOCO ELPD change -90.0 is -0.9 standard errors (needs 2)",
+      "reason": "LOCO ELPD change -95.7 is -0.9 standard errors (needs 2)",
       "mean": 0.0,
       "sd": 0.08,
-      "n_configs": 20
+      "n_configs": 22
     },
     {
       "name": "kb_sub",
@@ -199,7 +205,7 @@
       "reason": "98 % of the posterior beyond a bound",
       "mean": 0.0,
       "sd": 0.25,
-      "n_configs": 9
+      "n_configs": 10
     },
     {
       "name": "kb_sup",
@@ -214,7 +220,7 @@
       "reason": "98 % of the posterior beyond a bound",
       "mean": 0.0,
       "sd": 0.15,
-      "n_configs": 8
+      "n_configs": 10
     },
     {
       "name": "kw_sub",
@@ -226,7 +232,7 @@
       "prior_sd": 0.1,
       "bound": 0.3,
       "status": "rejected",
-      "reason": "LOCO ELPD change -193.9 is -1.0 standard errors (needs 2)",
+      "reason": "LOCO ELPD change -192.8 is -1.0 standard errors (needs 2)",
       "mean": 0.0,
       "sd": 0.1,
       "n_configs": 12
@@ -240,10 +246,10 @@
       "prior_sd": 0.2,
       "bound": 0.5,
       "status": "rejected",
-      "reason": "LOCO ELPD change -193.9 is -1.0 standard errors (needs 2)",
+      "reason": "LOCO ELPD change -192.8 is -1.0 standard errors (needs 2)",
       "mean": 0.0,
       "sd": 0.2,
-      "n_configs": 15
+      "n_configs": 16
     },
     {
       "name": "kw_sup",
@@ -255,10 +261,10 @@
       "prior_sd": 0.1,
       "bound": 0.3,
       "status": "rejected",
-      "reason": "LOCO ELPD change -193.9 is -1.0 standard errors (needs 2)",
+      "reason": "LOCO ELPD change -192.8 is -1.0 standard errors (needs 2)",
       "mean": 0.0,
       "sd": 0.1,
-      "n_configs": 11
+      "n_configs": 13
     },
     {
       "name": "knb",
@@ -611,11 +617,11 @@
       "cd0": {
         "unit": "log",
         "tau": [
-          0.19496,
-          0.14407,
-          0.22394,
-          0.13873,
-          0.12,
+          0.19558,
+          0.14455,
+          0.22488,
+          0.13927,
+          0.12018,
           0.2
         ],
         "tau_prior": [
@@ -631,20 +637,20 @@
           "loco",
           "loco",
           "loco",
-          "prior",
+          "loco",
           "prior"
         ],
-        "shared_fraction": 0.104,
+        "shared_fraction": 0.1,
         "jackknife": 1.0
       },
       "cna": {
         "unit": "log",
         "tau": [
-          0.2446,
-          0.11702,
-          0.07746,
-          0.09281,
-          0.06624,
+          0.245,
+          0.11689,
+          0.07712,
+          0.09343,
+          0.06641,
           0.15
         ],
         "tau_prior": [
@@ -669,11 +675,11 @@
       "cp": {
         "unit": "cal",
         "tau": [
-          0.53573,
-          0.518,
-          0.74994,
-          0.3694,
-          0.37531,
+          0.53615,
+          0.51872,
+          0.75152,
+          0.37139,
+          0.37685,
           0.6
         ],
         "tau_prior": [
@@ -700,16 +706,16 @@
       [
         1.0,
         -0.107,
-        0.22
+        0.221
       ],
       [
         -0.107,
         1.0,
-        0.349
+        0.348
       ],
       [
-        0.22,
-        0.349,
+        0.221,
+        0.348,
         1.0
       ]
     ],
@@ -728,14 +734,14 @@
         "Mach"
       ],
       "sd": [
-        0.4554,
-        1.6406,
-        2.1411,
-        0.612,
-        0.4454,
-        0.253,
-        0.7563,
-        1.1603
+        0.477,
+        1.622,
+        2.1762,
+        0.6041,
+        0.4439,
+        0.245,
+        0.8482,
+        1.1387
       ],
       "training": [
         [
@@ -2389,6 +2395,176 @@
           3.86
         ],
         [
+          3.3499,
+          5.1386,
+          2.6431,
+          1.5,
+          0.6645,
+          0.8333,
+          16.4156,
+          1.39
+        ],
+        [
+          3.3499,
+          5.1386,
+          3.7636,
+          1.5,
+          0.6645,
+          0.8333,
+          17.0709,
+          1.7
+        ],
+        [
+          3.3499,
+          5.1386,
+          4.583,
+          1.5,
+          0.6645,
+          0.8333,
+          17.5827,
+          1.95
+        ],
+        [
+          3.3499,
+          5.1386,
+          5.3954,
+          1.5,
+          0.6645,
+          0.8333,
+          18.0505,
+          2.21
+        ],
+        [
+          3.3499,
+          5.1386,
+          5.8824,
+          1.5,
+          0.6645,
+          0.8333,
+          18.2948,
+          2.37
+        ],
+        [
+          3.3499,
+          5.1386,
+          6.3622,
+          1.5,
+          0.6645,
+          0.8333,
+          18.507,
+          2.53
+        ],
+        [
+          3.3499,
+          5.1386,
+          6.7775,
+          1.5,
+          0.6645,
+          0.8333,
+          18.6686,
+          2.67
+        ],
+        [
+          3.3499,
+          5.1386,
+          7.1012,
+          1.5,
+          0.6645,
+          0.8333,
+          18.7897,
+          2.78
+        ],
+        [
+          2.9933,
+          5.265,
+          1.9501,
+          0.8955,
+          1.079,
+          0.8,
+          16.8065,
+          2.02
+        ],
+        [
+          2.9933,
+          5.265,
+          2.0896,
+          0.8955,
+          1.079,
+          0.8,
+          17.0628,
+          2.13
+        ],
+        [
+          2.9933,
+          5.265,
+          2.1523,
+          0.8955,
+          1.079,
+          0.8,
+          17.2013,
+          2.18
+        ],
+        [
+          2.9933,
+          5.265,
+          2.2767,
+          0.8955,
+          1.079,
+          0.8,
+          17.4483,
+          2.28
+        ],
+        [
+          2.9933,
+          5.265,
+          2.4242,
+          0.8955,
+          1.079,
+          0.8,
+          17.7292,
+          2.4
+        ],
+        [
+          2.9933,
+          5.265,
+          2.5216,
+          0.8955,
+          1.079,
+          0.8,
+          17.9143,
+          2.48
+        ],
+        [
+          2.9933,
+          5.265,
+          2.6546,
+          0.8955,
+          1.079,
+          0.8,
+          18.1176,
+          2.59
+        ],
+        [
+          2.9933,
+          5.265,
+          2.7747,
+          0.8955,
+          1.079,
+          0.8,
+          18.3008,
+          2.69
+        ],
+        [
+          2.9933,
+          5.265,
+          2.894,
+          0.8955,
+          1.079,
+          0.8,
+          18.4679,
+          2.79
+        ],
+        [
           2.5021,
           7.5,
           1.6151,
@@ -3285,30 +3461,30 @@
     "holdout_evaluated": false,
     "inflation_loco": {
       "feature_sd": [
-        0.455,
-        1.641,
-        2.141,
-        0.612,
-        0.445,
-        0.253,
-        0.756,
-        1.16
+        0.477,
+        1.622,
+        2.176,
+        0.604,
+        0.444,
+        0.245,
+        0.848,
+        1.139
       ],
-      "max": 1.94,
-      "median": 1.269,
-      "p90": 1.418,
-      "training_rows": 254
+      "max": 1.95,
+      "median": 1.266,
+      "p90": 1.404,
+      "training_rows": 271
     },
     "physics_only_fallback": {
       "cd0": {
         "jackknife": 1.0,
-        "shared_fraction": 0.104,
+        "shared_fraction": 0.1,
         "tau": [
-          0.19496,
-          0.14407,
-          0.22394,
-          0.13873,
-          0.12,
+          0.19558,
+          0.14455,
+          0.22488,
+          0.13927,
+          0.12018,
           0.2
         ],
         "tau_source": [
@@ -3316,7 +3492,7 @@
           "loco",
           "loco",
           "loco",
-          "prior",
+          "loco",
           "prior"
         ]
       },
@@ -3324,11 +3500,11 @@
         "jackknife": 1.0,
         "shared_fraction": 0.478,
         "tau": [
-          0.2446,
-          0.11702,
-          0.07746,
-          0.09281,
-          0.06624,
+          0.245,
+          0.11689,
+          0.07712,
+          0.09343,
+          0.06641,
           0.15
         ],
         "tau_source": [
@@ -3344,11 +3520,11 @@
         "jackknife": 1.0,
         "shared_fraction": 0.214,
         "tau": [
-          0.53573,
-          0.518,
-          0.74994,
-          0.3694,
-          0.37531,
+          0.53615,
+          0.51872,
+          0.75152,
+          0.37139,
+          0.37685,
           0.6
         ],
         "tau_source": [
@@ -3363,12 +3539,12 @@
     },
     "quantities": {
       "cd0": {
-        "configurations": 20,
+        "configurations": 22,
         "factors_accepted": [],
         "groups": [
           {
             "accepted": false,
-            "delta_elpd": -90.02,
+            "delta_elpd": -95.74,
             "factors": [
               "kf"
             ],
@@ -3377,13 +3553,13 @@
             ],
             "group": "skin friction",
             "max_bound_mass": 0.0,
-            "reason": "LOCO ELPD change -90.0 is -0.9 standard errors (needs 2)",
-            "se": 102.46,
+            "reason": "LOCO ELPD change -95.7 is -0.9 standard errors (needs 2)",
+            "se": 105.43,
             "step": 1
           },
           {
             "accepted": false,
-            "delta_elpd": 27.16,
+            "delta_elpd": 32.47,
             "factors": [
               "kb_sub",
               "kb_trans",
@@ -3395,14 +3571,14 @@
               "kb_sup"
             ],
             "group": "base drag",
-            "max_bound_mass": 0.9845,
+            "max_bound_mass": 0.9828,
             "reason": "98 % of the posterior beyond a bound",
-            "se": 101.09,
+            "se": 99.27,
             "step": 1
           },
           {
             "accepted": false,
-            "delta_elpd": -193.86,
+            "delta_elpd": -192.81,
             "factors": [
               "kw_sub",
               "kw_trans",
@@ -3414,16 +3590,16 @@
               "kw_sup"
             ],
             "group": "fin drag",
-            "max_bound_mass": 0.0001,
-            "reason": "LOCO ELPD change -193.9 is -1.0 standard errors (needs 2)",
-            "se": 191.78,
+            "max_bound_mass": 0.0003,
+            "reason": "LOCO ELPD change -192.8 is -1.0 standard errors (needs 2)",
+            "se": 191.15,
             "step": 1
           }
         ],
         "loco_coverage_before_inflation": {
-          "c68": 0.699,
-          "c90": 0.917,
-          "points": 653
+          "c68": 0.684,
+          "c90": 0.925,
+          "points": 670
         },
         "loco_coverage_final": {
           "bands": [
@@ -3438,19 +3614,19 @@
               "points": 146
             },
             {
-              "c68": 0.726,
-              "c90": 0.845,
-              "points": 365
+              "c68": 0.742,
+              "c90": 0.855,
+              "points": 366
             },
             {
-              "c68": 0.706,
-              "c90": 0.94,
-              "points": 69
+              "c68": 0.669,
+              "c90": 0.951,
+              "points": 80
             },
             {
-              "c68": 0.64,
+              "c68": 0.596,
               "c90": 1.0,
-              "points": 30
+              "points": 35
             },
             {
               "c68": 0.952,
@@ -3458,45 +3634,45 @@
               "points": 26
             }
           ],
-          "c68": 0.699,
-          "c90": 0.917
+          "c68": 0.684,
+          "c90": 0.925
         },
-        "loco_elpd_final": -928.26,
-        "loco_elpd_physics_only": -928.26,
-        "loco_rms_final": 0.21074,
-        "loco_rms_physics_only": 0.21074,
-        "points": 653,
-        "rho_physics_only": 0.104,
+        "loco_elpd_final": -907.07,
+        "loco_elpd_physics_only": -907.07,
+        "loco_rms_final": 0.20905,
+        "loco_rms_physics_only": 0.20905,
+        "points": 670,
+        "rho_physics_only": 0.1,
         "tau_configs": [
           5,
           13,
           15,
-          9,
-          3,
+          11,
+          5,
           2
         ],
         "tau_loco": [
-          0.19496,
-          0.14407,
-          0.22394,
-          0.13873,
-          0.12,
+          0.19558,
+          0.14455,
+          0.22488,
+          0.13927,
+          0.12018,
           0.2
         ],
         "tau_reml_full_fit": [
-          0.1646,
-          0.2329,
-          0.4318,
-          0.1981,
-          0.12,
+          0.1645,
+          0.2321,
+          0.4254,
+          0.1972,
+          0.117,
           0.2
         ],
         "tau_reml_physics_only": [
-          0.1646,
-          0.2329,
-          0.4318,
-          0.1981,
-          0.12,
+          0.1643,
+          0.2321,
+          0.4256,
+          0.1972,
+          0.117,
           0.2
         ]
       },
@@ -3540,8 +3716,8 @@
           }
         ],
         "loco_coverage_before_inflation": {
-          "c68": 0.773,
-          "c90": 0.907,
+          "c68": 0.769,
+          "c90": 0.905,
           "points": 286
         },
         "loco_coverage_final": {
@@ -3553,7 +3729,7 @@
             },
             {
               "c68": 0.832,
-              "c90": 0.891,
+              "c90": 0.869,
               "points": 71
             },
             {
@@ -3562,7 +3738,7 @@
               "points": 79
             },
             {
-              "c68": 0.714,
+              "c68": 0.706,
               "c90": 0.952,
               "points": 67
             },
@@ -3577,8 +3753,8 @@
               "points": 12
             }
           ],
-          "c68": 0.773,
-          "c90": 0.907
+          "c68": 0.769,
+          "c90": 0.905
         },
         "loco_elpd_final": -939.93,
         "loco_elpd_physics_only": -939.93,
@@ -3595,11 +3771,11 @@
           1
         ],
         "tau_loco": [
-          0.2446,
-          0.11702,
-          0.07746,
-          0.09281,
-          0.06624,
+          0.245,
+          0.11689,
+          0.07712,
+          0.09343,
+          0.06641,
           0.15
         ],
         "tau_reml_full_fit": [
@@ -3712,11 +3888,11 @@
           1
         ],
         "tau_loco": [
-          0.53573,
-          0.518,
-          0.74994,
-          0.3694,
-          0.37531,
+          0.53615,
+          0.51872,
+          0.75152,
+          0.37139,
+          0.37685,
           0.6
         ],
         "tau_reml_full_fit": [
@@ -3739,46 +3915,46 @@
     },
     "residual_structure": {
       "cd0": {
-        "configurations": 20,
+        "configurations": 22,
         "correlation_with_features": [
           {
             "feature": "ln body fineness",
-            "r": 0.594,
-            "structured": false
+            "r": 0.626,
+            "structured": true
           },
           {
             "feature": "nose fineness",
-            "r": 0.007,
+            "r": 0.049,
             "structured": false
           },
           {
             "feature": "fin AR beta",
-            "r": 0.144,
+            "r": 0.243,
             "structured": false
           },
           {
             "feature": "span / d",
-            "r": -0.16,
+            "r": -0.086,
             "structured": false
           },
           {
             "feature": "fin sweep",
-            "r": -0.42,
+            "r": -0.364,
             "structured": false
           },
           {
             "feature": "boattail ratio",
-            "r": 0.117,
+            "r": 0.128,
             "structured": false
           },
           {
             "feature": "ln Re_L",
-            "r": 0.232,
+            "r": 0.323,
             "structured": false
           },
           {
             "feature": "Mach",
-            "r": 0.261,
+            "r": 0.284,
             "structured": false
           }
         ],
@@ -3796,11 +3972,11 @@
             "mean_residual": 0.2677
           },
           {
-            "config": "agardb-naca-tn3300",
-            "mean_residual": -0.2364
+            "config": "proteus-6-coast",
+            "mean_residual": 0.2549
           }
         ],
-        "mean_residual": -0.0079
+        "mean_residual": 0.0044
       },
       "cna": {
         "configurations": 18,

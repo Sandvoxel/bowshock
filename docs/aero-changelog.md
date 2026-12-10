@@ -1526,6 +1526,86 @@ Tests: `aero::tests::the_leading_edge_sees_the_normal_mach_number_and_an_airfoil
 
 Tests: `cargo test -p bowshock-sim --release` passes (202 unit tests and every integration target, `scorecard_regression` 15 of 15, against the rewritten baseline). Files: 14 fixtures and three motor files under `crates/bowshock/assets/validation/flights/` (+ `README.md`), `wildhorn-euroc22.json`, `tests/scorecard/descent.rs`, `bowshock-analyze/src/analyze/cfd/tests/flights.rs`, `tools/flight-comparison/update_accuracy_tables.py` (labels of the dry-weighed rows, the holdout count of the coverage table), `baseline.json`, `level3.json`, `docs/validation.md`, `docs/accuracy.md`, `docs/research/descent.md`.
 
+## 23. The atmosphere above the launch site is hydrostatic; the site's temperature offset fades to the tropopause (10 Dec 2026, tag `supersonic`; accepted)
+
+**Question.** The two flights above Mach 2.5 were +25.5 % and +30.0 % high. Is the air they fly through right?
+
+**Finding.** `atmosphere.rs` took the ISA pressure of the geometric height at every height and divided it by the ISA temperature plus the site's offset, the offset held to 85 km. That column is not hydrostatic: over a warm site the pressure aloft is higher than the ISA's, so the density was too low everywhere above the ground, and the reverse on a cold day.
+
+**Evidence** (measured, not flights): 1 534 afternoon radiosondes (00 UTC) of eight US stations, January, April, July and October 2010-2019 (NOAA IGRA v2; `tools/supersonic-gap/atmosphere_soundings.py`), each station's own height and surface temperature as the site. Density of the model less the sounding's, mean / rms %, by height above the site:
+
+| ground against ISA (soundings) | model | 1 km | 3 km | 5 km | 8 km | 11 km | 15 km | 20 km | 30 km |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 K or more above (715) | before | -1.9 / 2.2 | -4.0 / 4.4 | -5.3 / 5.8 | -8.2 / 8.6 | -12.4 / 13.0 | -16.5 / 17.2 | -11.5 / 12.1 | -6.8 / 8.1 |
+| | hydrostatic, offset at every height | -1.2 / 1.6 | -1.6 / 2.2 | -1.3 / 1.9 | -1.3 / 1.7 | -2.5 / 3.1 | -2.4 / 4.5 | +10.1 / 11.1 | +30.4 / 31.9 |
+| | **hydrostatic, offset fading to 11 km** | -0.6 / 1.2 | -0.0 / 1.1 | +1.2 / 1.5 | +1.9 / 2.2 | -0.6 / 2.0 | -5.3 / 6.4 | +0.4 / 2.3 | +5.3 / 6.3 |
+| within 10 K (703) | before | -0.4 / 1.4 | +0.2 / 1.8 | -0.0 / 2.1 | -1.4 / 3.2 | -2.2 / 5.6 | -4.8 / 7.5 | -2.3 / 4.7 | +3.1 / 5.5 |
+| | **fading** | -0.2 / 1.3 | +0.7 / 1.6 | +0.8 / 1.6 | -0.1 / 1.6 | -0.6 / 3.2 | -3.2 / 4.9 | -0.7 / 2.3 | +5.0 / 6.3 |
+| 10 K or more below (116) | before | +1.5 / 2.7 | +5.5 / 6.1 | +7.4 / 8.0 | +9.2 / 9.9 | +14.9 / 16.3 | +13.5 / 14.7 | +12.7 / 13.7 | +16.0 / 17.5 |
+| | hydrostatic, offset at every height | +0.7 / 2.3 | +2.8 / 3.4 | +2.6 / 3.0 | +0.8 / 2.0 | +1.8 / 4.8 | -5.0 / 6.1 | -12.1 / 12.9 | -18.4 / 19.5 |
+| | **fading** | +0.1 / 2.1 | +1.1 / 2.1 | +0.2 / 1.4 | -2.0 / 2.7 | +0.1 / 4.4 | -1.1 / 3.2 | -1.8 / 2.7 | +2.5 / 4.8 |
+| desert stations, July (143) | before | -2.7 / 2.8 | -6.1 / 6.2 | -8.1 / 8.2 | -11.3 / 11.4 | -17.0 / 17.2 | -22.3 / 22.5 | -16.2 / 16.2 | -12.2 / 12.4 |
+| | **fading** | -0.8 / 1.0 | -0.5 / 0.7 | +1.2 / 1.4 | +3.1 / 3.2 | -0.6 / 1.9 | -6.9 / 7.2 | +0.4 / 1.1 | +4.6 / 5.0 |
+
+Other profiles scored (fade tops of 8 and 15 km, the offset held for the first 1.5 km, a given site pressure) are within 1-2 points of the chosen one below 11 km; 1 538 early-morning soundings (12 UTC, the ground under an inversion) read 1-2 % too dense in the first 5 km with every hydrostatic option. On the Qu8k day (Reno, 30 Sep 2011) the coast from the flight's recorded state ends 0.2 % apart with the radiosondes and with the new model, 2.7 % apart with the old one.
+
+**Change.** `Atmosphere::at_msl`: the pressure at the site is the ISA's for its altitude; above (and below) it the pressure follows `dp = -rho g dz` through the model's own temperature, in closed form layer by layer; the offset is the site's at and below the site and fades linearly in geopotential height to zero at 11 km (`OFFSET_TOP`). No offset is the ISA exactly, as before. The linear fade and its top are own choices among the profiles scored. The barometric reading of an apogee (`indicated_above_pad`) already integrated the model's temperature hydrostatically and now does so through the fading offset.
+
+**Result** (`scorecard`; the registry does not use the atmosphere and is identical). The change was made and its profile chosen on `45b9b0d`, with 22 holdout flights; it was integrated on `6ce909e`, after the 14 flights of entry 22 had been added to the holdout by others.
+
+| flights, apogee: mean \|e\| / bias % | before | after |
+|---|---|---|
+| training (20) | 6.48 / +4.59 | **6.14 / +4.35** |
+| training, peak Mach below 1.2 (11); from 1.2 (9) | 7.13 / +3.70; 5.68 / +5.68 | 6.56 / +3.30; 5.62 / +5.62 |
+| holdout, the 22 flights it was developed with (seen once then) | 10.13 / +7.73 | **9.53 / +6.56** |
+| the same, peak Mach below 1.2 (16); from 1.2 (6) | 9.01 / +7.36; 13.11 / +8.71 | 9.11 / +7.49; 10.65 / +4.10 |
+| **holdout, the 14 flights of entry 22: the clean test (below)** | 15.48 / +15.11 | **15.26 / +14.88** |
+| holdout, all 36 | 12.21 / +10.60 | **11.76 / +9.80** |
+| holdout, recorded launch weight (28) | 11.76 / +9.69 | 11.13 / +8.61 |
+| Qu8k, Proteus 6, Kinsel A-601 | +30.0, +25.5, +7.4 | +22.9, +19.4, +1.9 |
+| FMJ BALLS 005, FMJ Black Rock 6, Kline-Rogers (optical tracks) | -3.0, +2.6, -10.2 | -6.3, -0.8, -12.6 |
+| peak speed, holdout (9); training (7) | 9.85 / +9.49; 3.61 / +2.49 | 9.73 / +9.37; 3.59 / +2.45 |
+| time to apogee, holdout (6); training (11) (no gate) | 5.01 / +2.42; 2.33 / -0.27 | 4.89 / +2.24; 2.45 / -1.01 |
+
+**Clean test: the 14 holdout flights of entry 22** (`vk-*`, `bdale-*`, `ncsu-*`, `toledo-*`). The atmosphere change and its fade were decided, and the patch delivered, before these flights were in the repository; the agent that made the change had never seen them or their scores. They were run once with the patch, on `6ce909e` with nothing else changed (the registry folders, the Qu8k fixture and the re-fit of entry 24 came after and do not touch them).
+
+| flight | site ft, F | peak Mach | measured ft | before | after |
+|---|---|---|---|---|---|
+| bdale-arcas-airfest-2023 | 1250, 91 | 2.55 | 36 555 | +18.4 | +17.6 |
+| vk-angelfire-2005-m1939w | 3897, 65 | 1.10 | 14 830 | +8.7 | +8.9 |
+| vk-angelfire-2006-m1419w | 2262, 65 | 0.85 | 10 021 | +25.4 | +24.9 |
+| vk-angelfire-2007-m1419w-a | 4529, 65 | 0.80 | 10 327 | +17.1 | +16.5 |
+| vk-angelfire-2007-m1419w-b | 2776, 90 | 0.77 | 10 328 | +14.9 | +13.9 |
+| vk-angelfire-2008-m2500gg | 3097, 70 | 0.93 | 10 432 | +11.1 | +10.6 |
+| vk-wildfire-2002-m1315w | 3897, 65 | 0.82 | 8 940 | +22.4 | +21.9 |
+| vk-angelfire-2005-m1315w | 3105, 63 | 0.83 | 8 108 | +30.8 | +31.0 |
+| bdale-goblin10-2008-m1297w | 5400, 45 | 0.80 | 5 951 | +14.2 | +14.2 |
+| ncsu-tacholycos-2018-vdf | 13, 73 | 0.69 | 5 984 | +2.1 | +2.2 |
+| vk-angelfire-2006-l952w | 4525, 68 | 0.49 | 5 338 | +11.9 | +11.6 |
+| toledo-astraeus-2026-vdf | 1080, 50 | 0.54 | 5 327 | -2.6 | -2.6 |
+| vk-angelfire-2005-l1060gg | 4525, 83 | 0.50 | 3 367 | +32.6 | +33.1 |
+| ncsu-tacholycos-2024-reflight | 13, 84 | 0.47 | 3 812 | +4.5 | +4.7 |
+| **14 flights: mean \|e\| / bias** | | | | **15.48 / +15.11** | **15.26 / +14.88** |
+| the 9 whose site is 10 K or more above the ISA | | | | 15.74 / +15.74 | 15.41 / +15.41 |
+| the other 5 | | | | 15.01 / +13.99 | 14.97 / +13.93 |
+
+Eight flights move toward the measurement (by up to 1.0 point), five away (by up to 0.5), one not at all. **The change is confirmed in sign and is small on these flights**, as the soundings say it should be: thirteen of the fourteen stay below 15 000 ft above the pad, where the old column was 1-4 % too thin on a warm day; the one high flight (Arcas, 36 600 ft) gains 0.7. The +15 % of this batch is not the atmosphere.
+
+**Reading.** The flights above 30 000 ft lose 3-7 points; the low ones move by tenths (a barometric apogee is read through the same column, which cancels most of it): the 16 earlier holdout flights below Mach 1.2 by +0.10, all 29 by -0.03. Three optical-track flights without rail guides, already low, go lower: on them the model's drag at Mach 1.2-2.4 is if anything too high (entry 24).
+
+Tests: `atmosphere::tests` (`the_column_over_a_site_is_hydrostatic`, `a_warm_troposphere_raises_the_pressure_aloft_and_the_stratosphere_keeps_the_isa_temperature`, `no_offset_is_the_isa_exactly`). Files: `atmosphere.rs`; `tools/supersonic-gap/atmosphere_soundings.py`, `gaplib.py`.
+
+## 24. Supersonic flights against RASAero II and against their own flight records: the Qu8k fixture; two coast-drag datasets; no aerodynamic term changed (10 Dec 2026, tag `supersonic`)
+
+Detail and every table: `docs/research/supersonic-gap.md`. In short:
+
+* **Qu8k (+30.0 %) was not a drag error.** The builder's published 200 Hz accelerometer record (`tools/supersonic-gap/data/qu8k-rdas.csv`) gives 129.7 kN s as flown over 11.1 s and a peak of 3 200 ft/s; RASAero II's motor entry, which the fixture flew, is a BurnSim export of 144.3 kN s in 10.0 s, and Bowshock flew it to 3 893 ft/s. The rocket was launched from a tower and had no rail guide; RASAero II's example file gives it one. Its measured coast Cd at Mach 2.0-2.8 is 0.32-0.36: Bowshock without guides is within -11 to +13 % (mean +0.6 %, new training folder `qu8k-deville-2011-coast`, rms z 1.5), RASAero II's file is 36-45 % above it at Mach 2.4-2.8. From the record's state after burnout Bowshock's coast ends +0.3 % from the record's own apogee, RASAero II's table -11.5 %. **Fixture change:** `pending/qu8k.json` loses the rail guide and flies the thrust reduced from the record (`motors/qu8k-flight-accelerometer.eng`, in the repository: the flight no longer needs `rasp.eng`); the loader flies a `pending/` fixture from its own motor file when the repository has it. Qu8k: +22.9 % (after entry 23) -> **-9.6 %** against the published 121 478 ft. The record reads +0.08 g in the near-vacuum coast and 1.1 g on the pad; with that offset removed it integrates to 112 100 ft, against which the fixture is -2.1 % `[INFERENCE: an instrument offset]`. Holdout (36 flights) 11.76 / +9.80 -> **11.39 / +8.90** (the 22 flights before entry 22: 9.53 / +6.56 -> 8.93 / +5.08); flights from Mach 1.2, holdout (7): 13.86 / +10.09 before entry 23, 11.65 / +6.03 after it, 9.75 / +1.38 now; the flight stays holdout (no model term was fitted to it), and this is a diagnosed holdout flight like Kinsel A-601.
+* **Proteus 6 (+19.4 % after entry 23) is a coast-drag deficit of the model and a motor entry.** The two accelerometers' published velocity traces (digitised, `tools/supersonic-gap/data/proteus6-velocity-accel*.csv`) decelerate 1.25-1.35 times faster than Bowshock's drag at every Mach number from 2.8 to 1.4 (new training folder `proteus-6-coast`, 8 rows, model 22 % low, rms z 3.3); RASAero II's table is 0-11 % above them. From the traces' state at 8 s Bowshock coasts to +13 % of the traces' apogees; the other 6 points are the boost (the traces peak at 6.5 s and 11 500-12 000 ft, the six-point motor entry at 7.4 s and 13 200 ft). RASAero II's rail guides are 0.21 of its Cd there (2.8 on their frontal area) against Bowshock's 0.06 (0.85): that one term is the difference. **Not changed**: Qu8k has no guides and agrees; no published protuberance drag is near 2.8; the 13 subsonic recorded-weight flights do not want it; what the guides of Proteus 6 were is not published.
+* **The thrust-curve start of Proteus 6** (open issue): the traces show full acceleration within the first tenths of a second, but their time origin is uncertain by about 0.3 s, so they cannot tell a 0.25 s ramp from a step; they do show the entry's burn is about 0.9 s late and 6 % low in acceleration from 1 to 5 s. Left as it is (the RASP convention).
+* **Term by term against RASAero II** (139 Aero Plots tables of the eight supersonic example files and their variants, `tools/supersonic-gap/rasaero-aero-supersonic.csv`): bare bodies agree within -5 to +11 % from Mach 1.5 to 4 (RASAero II the higher on six of the eight); RASAero II's rail guides are 2.6-3.4 times Bowshock's; its thin-fin (friction-like) term 1.5-2.0 times; its fin wave drag is near zero until the leading edge is supersonic and equal to Bowshock's above; its base drag is 20-35 % below Bowshock's at Mach 1.2-1.5 and 30-50 % above from Mach 2.5; its roughness effect does not fade with Mach.
+
+Registry: two training folders added (CD headline, training: rms z 5.587 -> 5.530, n 653 -> 670; holdout identical); CD0 LOCO rms 0.2107 -> 0.2091 after the re-fit they require (`--calibrate`; `aero-calibration.json`, `baseline.json`, `level3.json` and `docs/validation.md` regenerated). Apogee intervals with the aero model form, inside 68 / 90 %: 0.72 / 0.88 on the 50 flights and 0.60 / 0.80 on the 30 holdout flights, as before both entries (thrust and mass alone 0.34 / 0.44 -> 0.36 / 0.46). Files: `tests/scorecard/flights.rs` (`own_motor_file`), the fixture and its motor file, the two registry folders, `examples/supersonic_gap.rs`, `tools/supersonic-gap/`, `tools/flight-comparison/rasaero_aero.py` (`supersonic`), `tools/compare-rasaero/vm/drive.py` (`--resume`).
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

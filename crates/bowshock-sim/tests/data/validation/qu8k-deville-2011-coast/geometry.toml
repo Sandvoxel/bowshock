@@ -1,0 +1,21 @@
+# Qu8k (Derek Deville), flown at Black Rock on 30 September 2011: an 8 in all-metal rocket with a conical nose, a welded 8.375 in fin can with four hexagonal fins and a short
+# tail cone, launched from a tower (no lugs or rail guides). Inches. Dimensions as transcribed in the flight fixture `crates/bowshock/assets/validation/flights/pending/qu8k.json`
+# (RASAero II's example file; the builder's report gives 8 in diameter, 167.5 in length): nose cone 42 long, tip radius 0.0125; tube 124 at 8.0; the fin can is the last 24 in,
+# 8.375 outside with a 0.75 in shoulder; tail cone 1.1 long from 8.375 to 6.7 behind it; four fins: root chord 22, tip chord 5, span 7.5, sweep distance 14, 0.25 thick, bevels
+# 0.75 (leading) and 0.6 (trailing), leading-edge radius 0.02 (no field for it), trailing edge 2.1 ahead of the base. The camera fairing (a printed shroud standing 3/8 in off
+# the skin, which melted in flight) is not represented. Surface: machined aluminium, finish not published; the registry default (smooth) is used.
+name = "qu8k-deville-2011-coast"
+split = "training"
+units = "in"
+reference_diameter = 8.375
+description = "Qu8k (Deville 2011): 8 in tower-launched rocket, conical nose, four hexagonal fins on a fin can; coast CD0 from the flight's own 200 Hz accelerometer record, Mach 2.0 to 2.8 (to 1.5 reference only)"
+body = [
+  { kind = "nose", shape = "conical", length = 42.0, diameter = 8.0, tip_radius = 0.0125 },
+  { kind = "tube", length = 100.0, diameter = 8.0 },
+  { kind = "transition", length = 0.75, diameter = 8.375 },
+  { kind = "tube", length = 23.25, diameter = 8.375 },
+  { kind = "transition", length = 1.1, diameter = 6.7 },
+]
+fins = [
+  { count = 4, root_chord = 22.0, tip_chord = 5.0, span = 7.5, sweep = 14.0, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.043619, station = 143.0 },
+]

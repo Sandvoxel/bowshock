@@ -152,6 +152,12 @@ they sit outside the folder the harnesses read. They are the high-Mach part of t
 | `proteus-6` | 2.94 (measured from the integrated accelerometers; 3201 ft/s) | integrated accelerometer, two ARTS packages averaged | 85,067 | Loki P9381 |
 | `qu8k` | 3.30 (RASAero sim; 3753 ft/s) | integrated accelerometer, two accelerometers averaged | 121,478 | DEAP Q18000 |
 
+**Qu8k since 2026-12-10** (`docs/research/supersonic-gap.md`, `docs/aero-changelog.md` entry 24): it flies its own motor file, `motors/qu8k-flight-accelerometer.eng`, the thrust reduced from the flight's published
+accelerometer record (the builder's R-DAS file; `tools/supersonic-gap/qu8k_reduce.py`), not RASAero II's `Q18000` entry (a BurnSim export with 11 % more impulse than the flight delivered), and it has no rail guide (the
+rocket flew from a tower; the example file's guide is not the rocket's). It stays in `pending/` so that the CFD flight harness does not read it, but the scorecard flies it with or without `BOWSHOCK_RASP_ENG`: a `pending/`
+fixture whose `motor.file` is in the repository is flown from it. Its `measured.peak_velocity_unscored` says why its peak speed (3 200 ft/s, the builder's report) is not scored, and `measured.apogee_offset_removed_ft`
+is the apogee the same record gives once its 0.08 g offset is removed (an inference; the scored apogee is the published one). The table and the paragraph below describe the other five (and Qu8k as it was).
+
 RASAero II's `rasp.eng` (in the free download, `~/Documents/RASAero II/rasp.eng`) does hold curves for all of them (headers `O10000 98 1651 0 11.34 16.840 Hist`, `L500 54 1016 0 1.53638 2.61184 Hist`,
 `P4935 152 1829 0 30.0105 51.9196 LR-EX`, `P9381 152 2362 0 34.641 57.368 LR-EX`, `Q18000 203 2438 0 72.515 115.696 DEAP-EX`). They are Rogers' own entries, some derived by him ("EX" and "Hist"), with no
 stated licence or source, so they were **not** copied. To enable the flights: decide whether those curves may be used, copy each block to the `motors/<name>.eng` named in the fixture's `motor.file`, and move the
