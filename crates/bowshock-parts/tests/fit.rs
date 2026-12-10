@@ -151,6 +151,22 @@ fn vendor_filter() {
 }
 
 #[test]
+fn a_cluster_needs_a_tube_per_motor_and_a_ring_with_a_hole_for_each_which_no_catalogue_ring_has() {
+    let c = catalog();
+    let mut b = rocket();
+    let before = needs(&b.rocket);
+    assert!(matches!(before[6].kind, NeedKind::InnerTube { count: 1, .. }) && matches!(before[7].kind, NeedKind::Ring { holes: 1, .. }));
+    assert!(!candidates(&before[7], &c, &[], &Filter::default(), &Choices::new(), &Context::default()).is_empty());
+    let mount = before[6].part;
+    assert!(b.rocket.set_cluster(mount, Some(bowshock_model::MotorCluster::new(bowshock_model::ClusterLayout::Ring, 3))));
+    let n = needs(&b.rocket);
+    assert!(matches!(n[6].kind, NeedKind::InnerTube { count: 3, .. }), "{:?}", n[6].kind);
+    let NeedKind::Ring { holes, .. } = n[7].kind else { panic!("{:?}", n[7].kind) };
+    assert_eq!(holes, 3);
+    assert!(candidates(&n[7], &c, &[], &Filter::default(), &Choices::new(), &Context::default()).is_empty(), "made, not bought");
+}
+
+#[test]
 fn owned_ranks_first() {
     let c = catalog();
     let b = rocket();

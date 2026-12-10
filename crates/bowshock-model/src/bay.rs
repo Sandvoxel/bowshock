@@ -184,6 +184,7 @@ impl Bay {
                     name_body: true,
                     density,
                     material: bay.bulkhead_material,
+                    cluster: None,
                     cup: None,
                 }
                 .pieces(),
@@ -206,6 +207,8 @@ impl Bay {
                     inner: 0.0,
                     axis_offset: ROD_CIRCLE * bore / 2.0,
                     angle: 2.0 * PI * f64::from(i) / f64::from(rods.count),
+                    holes: 0,
+                    hole_r2: 0.0,
                     mass,
                     material: MaterialId::STEEL,
                 });

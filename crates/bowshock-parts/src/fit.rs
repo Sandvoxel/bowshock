@@ -224,7 +224,7 @@ fn matching<'c>(
     let of = |cats: &[Category]| rows.iter().copied().filter(|p| cats.contains(&p.category)).collect::<Vec<_>>();
     match &need.kind {
         NeedKind::Tube { od, wall, length, .. } => tubes(*od, *wall, *length, None, tol(*od, TOL), &of(&[Category::BodyTube])),
-        NeedKind::InnerTube { od, wall, length, motor_mm } => {
+        NeedKind::InnerTube { od, wall, length, motor_mm, .. } => {
             tubes(*od, *wall, *length, *motor_mm, tol(*od, TOL), &of(&[Category::MotorTube, Category::BodyTube]))
         }
         NeedKind::Nose { od, length, shape } => of(&[Category::NoseCone])
@@ -270,6 +270,8 @@ fn matching<'c>(
                 })
                 .collect()
         }
+        // A ring drilled for a cluster's tubes is cut to the design: no catalogue ring has its holes.
+        NeedKind::Ring { holes, .. } if *holes > 1 => Vec::new(),
         NeedKind::Ring { od, id, thickness, .. } => of(&[Category::CenteringRing])
             .into_iter()
             .filter(|p| within(p.dims.od_m, *od, tol(*od, TOL_FLAT)) && within(Some(p.dims.id_m.unwrap_or(0.0)), *id, tol(*id, TOL_FLAT)))

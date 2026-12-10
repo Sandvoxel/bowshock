@@ -53,7 +53,7 @@ fn ring(part: u64, thickness: f64) -> Need {
 }
 
 fn ring_of(part: u64, thickness: f64, material: &str) -> Need {
-    need(part, NeedKind::Ring { od: 0.0762, id: 0.030734, thickness, material: material.into() })
+    need(part, NeedKind::Ring { od: 0.0762, id: 0.030734, holes: 1, thickness, material: material.into() })
 }
 
 fn fins(part: u64) -> Need {
@@ -488,6 +488,23 @@ fn tubes_on_one_product_are_cut_together() {
 }
 
 #[test]
+fn every_tube_of_a_motor_cluster_is_bought() {
+    let catalog = catalog();
+    let mount = row(&catalog, "alwaysready", "Airframes", Some("38"));
+    let cluster = need(1, NeedKind::InnerTube { od: 0.041758, wall: 0.00157, length: 0.25, motor_mm: Some(38), count: 3 });
+    let (inv, settings, flats) = Default::default();
+    let order = plan::order(std::slice::from_ref(&cluster), &[(1, buy(&mount.id))].into(), &sources(&catalog, &inv, &settings, &flats));
+    // three 250 mm pieces cut from one 304.8 mm tube each: three tubes to buy, all for the one part
+    assert_eq!(order.cut_plans.len(), 1);
+    assert_eq!(order.cut_plans[0].plan.bought.len(), 3, "{:?}", order.cut_plans[0].plan.bought);
+    assert_eq!(order.lines.iter().map(|l| l.qty).sum::<u32>(), 3);
+    assert_eq!(order.lines[0].for_parts, [1]);
+    let lone = need(1, NeedKind::InnerTube { od: 0.041758, wall: 0.00157, length: 0.25, motor_mm: Some(38), count: 1 });
+    let one = plan::order(std::slice::from_ref(&lone), &[(1, buy(&mount.id))].into(), &sources(&catalog, &inv, &settings, &flats));
+    assert_eq!(one.lines.iter().map(|l| l.qty).sum::<u32>(), 1);
+}
+
+#[test]
 fn shorter_pieces_may_use_a_longer_variant_of_the_product() {
     let catalog = catalog();
     let short = row(&catalog, "wildman", "G12-3.0", Some("30"));
@@ -862,7 +879,7 @@ fn what_can_be_manufactured_depends_on_the_kind_of_part() {
     let print_or_cut: &[Method] = &[Method::Print, Method::Cut];
     for kind in [
         NeedKind::Fins { count: 3, thickness: 0.003, material: material() },
-        NeedKind::Ring { od: 0.076, id: 0.054, thickness: 0.006, material: material() },
+        NeedKind::Ring { od: 0.076, id: 0.054, holes: 1, thickness: 0.006, material: material() },
         NeedKind::Bulkhead { od: 0.076, thickness: 0.006, material: material() },
     ] {
         assert_eq!(plan::manufacture_methods(&kind), print_or_cut, "{kind:?}");
@@ -873,7 +890,7 @@ fn what_can_be_manufactured_depends_on_the_kind_of_part() {
     }
     for kind in [
         NeedKind::Tube { od: 0.076, wall: 0.002, length: 0.5, material: material() },
-        NeedKind::InnerTube { od: 0.054, wall: 0.002, length: 0.3, motor_mm: Some(54) },
+        NeedKind::InnerTube { od: 0.054, wall: 0.002, length: 0.3, motor_mm: Some(54), count: 1 },
         NeedKind::Coupler { od: 0.074, wall: 0.002, length: 0.2 },
         NeedKind::Chute { diameter: 1.0, cd: 1.5, packed_diameter: 0.07, packed_length: 0.2, drogue: false, bore: None },
         NeedKind::Streamer { length: 0.5, width: 0.05 },
@@ -892,7 +909,7 @@ fn what_can_be_manufactured_depends_on_the_kind_of_part() {
 
 #[test]
 fn a_printed_part_lists_nothing_and_a_cut_part_keeps_its_sheet() {
-    let ring = NeedKind::Ring { od: 0.076, id: 0.054, thickness: 0.00318, material: "fiberglass".to_string() };
+    let ring = NeedKind::Ring { od: 0.076, id: 0.054, holes: 1, thickness: 0.00318, material: "fiberglass".to_string() };
     let need = need(7, ring);
     let catalog = Catalog::bundled();
     let inventory = Inventory::default();

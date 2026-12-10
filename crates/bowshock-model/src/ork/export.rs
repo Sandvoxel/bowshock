@@ -885,10 +885,13 @@ impl Writer<'_, '_> {
                     StageTrigger::Burnout => ("burnout", ev.delay),
                     StageTrigger::Separation => ("automatic", ev.delay),
                     StageTrigger::Altitude(_) => {
-                        self.warn("an ignition at an altitude is written as an automatic ignition".to_string());
+                        self.warn("an ignition at an altitude is written as an automatic ignition: OpenRocket lights a motor at launch, at burnout or ejection of the stage below, or never".to_string());
                         ("automatic", ev.delay)
                     }
                 };
+                if ev.tilt_lockout.is_some() {
+                    self.warn(format!("stage {stage}: the ignition's tilt lockout is not written (OpenRocket has no such condition)"));
+                }
                 self.x.open("ignitionconfiguration", &[("configid", &id)]);
                 self.x.leaf("ignitionevent", name);
                 self.x.num("ignitiondelay", delay);
@@ -929,7 +932,10 @@ impl Writer<'_, '_> {
             self.warn(format!("flight \"{}\": the wind profile is written as its mean wind only", f.name));
         }
         if c.air_start.is_some() {
-            self.warn(format!("flight \"{}\": an air start is not written (OpenRocket launches from a rod)", f.name));
+            self.warn(format!(
+                "flight \"{}\": a start in the air (altitude and speed) is not written: an OpenRocket simulation always leaves the launch rod. An upper stage's air start is its ignition event and delay in the motor mount, which are written",
+                f.name
+            ));
         }
         self.x.open("simulation", &[("status", "outdated")]);
         self.x.leaf("name", &f.name);

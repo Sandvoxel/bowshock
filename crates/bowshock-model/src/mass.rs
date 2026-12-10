@@ -82,7 +82,21 @@ fn cylinder_lump(mass: f64, len: f64, ro: f64, ri: f64) -> MassProps {
 /// cylinder over its span, hollow when it has a hole. A rod or bolt off the axis adds `m a^2` about the long axis and, averaged over
 /// the directions it stands in, `m a^2 / 2` about a transverse one.
 fn piece_props(p: &Piece) -> MassProps {
-    let mut props = cylinder_lump(p.mass, p.length(), p.diameter / 2.0, p.inner / 2.0);
+    let mut props = if p.holes > 1 {
+        // A plate with `n` holes of radius `ri` whose centres stand `a^2` (mean square) off the axis: the full disc less the `n` hole plugs,
+        // each moved off the axis by the parallel-axis theorem (about a transverse axis, averaged over directions as for an off-axis part).
+        let (ro, ri, n, len) = (p.diameter / 2.0, p.inner / 2.0, f64::from(p.holes), p.length());
+        let k = p.mass / (ro * ro - n * ri * ri).max(f64::MIN_POSITIVE);
+        let (full, plug) = (cylinder_lump(k * ro * ro, len, ro, 0.0), cylinder_lump(k * ri * ri, len, ri, 0.0));
+        MassProps {
+            mass: p.mass,
+            cg: len / 2.0,
+            i_long: full.i_long - n * (plug.i_long + plug.mass * p.hole_r2 / 2.0),
+            i_rot: full.i_rot - n * (plug.i_rot + plug.mass * p.hole_r2),
+        }
+    } else {
+        cylinder_lump(p.mass, p.length(), p.diameter / 2.0, p.inner / 2.0)
+    };
     props.i_rot += p.mass * p.axis_offset * p.axis_offset;
     props.i_long += p.mass * p.axis_offset * p.axis_offset / 2.0;
     props.shifted(p.fore)

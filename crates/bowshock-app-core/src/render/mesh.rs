@@ -316,6 +316,50 @@ impl Builder {
         }
     }
 
+    /// Cap faces of a disc of radius `outer` on the rocket's axis, from `z0` to `z1`, with a round hole of radius `inner` at each of `centres`, where the
+    /// cutaway's two half-planes cross it: the chord of the disc on each side of the cut less the chords of the holes.
+    fn cap_perforated(&mut self, outer: f32, (centres, inner): (&[(f32, f32)], f32), (z0, z1): (f32, f32), system: f32, state: f32) {
+        let structure = system == 0.0;
+        self.caps.tag = Some(Tag {
+            state,
+            material: 0.0,
+            system,
+            layer: if structure { LAYER_CAP } else { LAYER_FILL },
+            explode: self.caps.tag.map_or(Vec3::ZERO, |t| t.explode),
+            owner: self.caps.tag.map_or(0.0, |t| t.owner),
+        });
+        for (e, n) in self.cap_planes() {
+            // Along the half-plane the disc is cut from the axis out to `outer`; each hole takes its chord out of that.
+            let mut gaps: Vec<(f32, f32)> = centres
+                .iter()
+                .filter_map(|&(x, y)| {
+                    let c = Vec2::new(x, y);
+                    let (along, across) = (c.dot(e), c.dot(n));
+                    (across.abs() < inner).then(|| {
+                        let half = (inner * inner - across * across).sqrt();
+                        (along - half, along + half)
+                    })
+                })
+                .collect();
+            gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut spans = Vec::new();
+            let mut at = 0.0_f32;
+            for (g0, g1) in gaps {
+                if g0 > at {
+                    spans.push((at, g0.min(outer)));
+                }
+                at = at.max(g1);
+            }
+            spans.push((at, outer));
+            let p = |z: f32, t: f32| Vec3::new(e.x * t, e.y * t, z);
+            for (t0, t1) in spans {
+                if t1 - t0 >= 1e-6 {
+                    self.caps.fan(&[p(z0, t0), p(z1, t0), p(z1, t1), p(z0, t1)], n.extend(0.0));
+                }
+            }
+        }
+    }
+
     /// Cap faces of a shell part: the wall between its outer and inner profile.
     fn cap_shell(&mut self, profile: &[(f32, f32)], inner: &[f32], state: f32) {
         let (explode, owner) = self.caps.tag.map_or((Vec3::ZERO, 0.0), |t| (t.explode, t.owner));
@@ -373,6 +417,14 @@ fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32, (outer, bo
                     (PieceKind::Disc, _) => (fore, aft - END_SET),
                     _ => (fore, aft),
                 };
+                if piece.holes > 1 && !bay {
+                    // A clustered tube through a bulkhead's cap: a hole at each tube's centre.
+                    let holes: Vec<(f32, f32)> = rocket.ring_holes(id).into_iter().map(|(x, y)| (x as f32, y as f32)).collect();
+                    let hole = (hole - INSET).max(0.0);
+                    b.inner.perforated(r, &holes, hole, fore, aft, INNER_SEGMENTS);
+                    b.cap_perforated(r, (&holes, hole), (fore, aft), system, state);
+                    continue;
+                }
                 b.inner.tube(r, hole, fore, aft, INNER_SEGMENTS);
                 let section = if hole > 0.0 { Section::Tube { outer: r, inner: hole } } else { Section::Cylinder(r) };
                 b.cap_section(section, fore, aft, system, state);
@@ -1000,7 +1052,12 @@ impl Mesh {
                         Some(Face::Aft) => (z0, z0 + t - END_SET),
                         None => (z0, z0 + t),
                     };
-                    if ri > 0.0 {
+                    // A clustered tube through it: a hole at each tube's centre.
+                    let holes: Vec<(f32, f32)> = rocket.ring_holes(part.id).into_iter().map(|(x, y)| (x as f32, y as f32)).collect();
+                    if ri > 0.0 && holes.len() > 1 {
+                        put(&mut b, LAYER_INTERNAL, ro, &|s| s.perforated(ro - INSET, &holes, ri - INSET, f0, f1, INNER_SEGMENTS), None);
+                        b.cap_perforated(ro, (&holes, ri), (f0, f1), sys, state);
+                    } else if ri > 0.0 {
                         put(
                             &mut b,
                             LAYER_INTERNAL,
@@ -1581,6 +1638,40 @@ mod tests {
         );
         let turned = drawn(&rocket);
         assert!(capped(&turned) > capped(&three) && capped(&three) > 0, "{} {} {}", capped(&one), capped(&three), capped(&turned));
+    }
+
+    #[test]
+    fn a_ring_on_a_clustered_tube_is_drawn_with_a_hole_at_each_tube() {
+        use bowshock_model::{Bulkhead, ClusterLayout, MotorCluster};
+        let mut rocket = Rocket::default();
+        rocket.insert(0, nose()).unwrap();
+        let tube_id = rocket.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1016 }).unwrap();
+        let mount = rocket
+            .attach_internal(tube_id, 0.2, InternalKind::InnerTube { outer_diameter: 0.0185, thickness: 0.001, length: 0.28, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let ring = rocket.attach_internal(tube_id, 0.3, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+        assert!(rocket.set_cluster(mount, Some(MotorCluster::new(ClusterLayout::Ring, 3))));
+        let holes = rocket.ring_holes(ring);
+        assert_eq!(holes.len(), 3);
+        let mesh = Mesh::from_rocket(&rocket, Marks::default());
+        let z = rocket.part_station(ring).unwrap() as f32;
+        // The disc's faces: flat triangles in the ring's end planes; none lies over a hole, and the disc is not just the rim.
+        let mut face_area = 0.0;
+        for t in mesh.vertices[mesh.inner.start as usize..mesh.inner.end as usize].chunks(3) {
+            let flat = t.iter().all(|v| v.normal[2].abs() > 0.99 && (v.position[2] - z).abs() < 1e-4);
+            if !flat {
+                continue;
+            }
+            let p = |i: usize| (t[i].position[0], t[i].position[1]);
+            let c = ((p(0).0 + p(1).0 + p(2).0) / 3.0, (p(0).1 + p(1).1 + p(2).1) / 3.0);
+            for &(x, y) in &holes {
+                assert!((c.0 - x as f32).hypot(c.1 - y as f32) > 0.0088, "a face over the hole at ({x}, {y}): {c:?}");
+            }
+            face_area += ((p(1).0 - p(0).0) * (p(2).1 - p(0).1) - (p(2).0 - p(0).0) * (p(1).1 - p(0).1)).abs() / 2.0;
+        }
+        let od = rocket.resolved(ring).unwrap().outer_diameter as f32;
+        let expected = std::f32::consts::PI * (od * od / 4.0 - 3.0 * 0.0185 * 0.0185 / 4.0);
+        assert!((face_area - expected).abs() < expected * 0.05, "{face_area} vs {expected}");
     }
 
     #[test]
