@@ -49,6 +49,8 @@ pub enum Analysis {
     Stability,
     /// Drag by source against Mach.
     Drag,
+    /// Cd (power-off and power-on), `CNα` and the CP against Mach at several altitudes: what Reynolds number does to them.
+    Altitude,
     /// Fin flutter margin along the flight.
     Flutter,
     /// Landing scatter and apogee spread of a Monte Carlo of flights.
@@ -59,7 +61,7 @@ pub enum Analysis {
 
 impl Analysis {
     /// Every analysis, in list order.
-    pub const ALL: [Analysis; 5] = [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag, Analysis::Flutter, Analysis::Dispersion];
+    pub const ALL: [Analysis; 6] = [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag, Analysis::Altitude, Analysis::Flutter, Analysis::Dispersion];
 
     /// The list row's name.
     pub fn name(self) -> &'static str {
@@ -67,6 +69,7 @@ impl Analysis {
             Analysis::Aerodynamics => "Aerodynamics",
             Analysis::Stability => "Stability",
             Analysis::Drag => "Drag breakdown",
+            Analysis::Altitude => "Altitude",
             Analysis::Flutter => "Fin flutter",
             Analysis::Dispersion => "Dispersion",
             Analysis::Optimize => "Optimize",
@@ -77,6 +80,7 @@ impl Analysis {
     pub fn hint(self) -> &'static str {
         match self {
             Analysis::Aerodynamics | Analysis::Drag => "vs Mach",
+            Analysis::Altitude => "Mach × alt.",
             Analysis::Stability => "vs AoA",
             Analysis::Flutter => "margin",
             Analysis::Dispersion => "Monte Carlo",
@@ -178,6 +182,9 @@ pub struct Conditions {
     pub alpha_max: f64,
     /// Altitude above the site that sets the Reynolds number (m).
     pub altitude: f64,
+    /// The launch site the Altitude analysis adds to its family of curves: `(altitude above sea level m, ground temperature K)`. The screen fills it from
+    /// the selected flight; `None` (every other analysis, a rocket with no flight) draws the standard altitudes only.
+    pub site: Option<(f64, f64)>,
     /// Whether the margin uses the burned-out CG instead of the liftoff one.
     pub burnout: bool,
     /// The surface finish.
@@ -200,6 +207,7 @@ impl Default for Conditions {
             alpha: 0.0,
             alpha_max: 15f64.to_radians(),
             altitude: 120.0,
+            site: None,
             burnout: false,
             finish: FinishChoice::AsBuilt,
             runs: 100,
@@ -417,11 +425,33 @@ impl From<&MonteCarloStats> for Spread {
     }
 }
 
+/// Altitudes (m above sea level, standard atmosphere) of the Altitude analysis, besides the launch site.
+pub const ALTITUDES: [f64; 5] = [0.0, 3000.0, 6000.0, 9000.0, 12_000.0];
+/// A launch site closer than this to one of [`ALTITUDES`] (m), in air within [`SITE_TEMPERATURE_TOLERANCE`] of the standard day, is that curve already.
+const SITE_ALTITUDE_TOLERANCE: f64 = 100.0;
+/// See [`SITE_ALTITUDE_TOLERANCE`] (K).
+const SITE_TEMPERATURE_TOLERANCE: f64 = 1.0;
+
+/// One altitude's Mach sweep.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AltitudeCurve {
+    /// Altitude above sea level (m).
+    pub altitude: f64,
+    /// Whether this is the launch site (its air is the site's day, not the standard one).
+    pub site: bool,
+    /// The sweep, motor off.
+    pub points: Vec<MachPoint>,
+    /// Total Cd with the motor burning at its average thrust at each of `points`' Mach numbers ([`power_on_cd`]); `None` when the configuration's first stage has no motor.
+    pub cd_power_on: Option<Vec<f64>>,
+}
+
 /// The result of one configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Data {
     /// A Mach sweep.
     Mach(Vec<MachPoint>),
+    /// Mach sweeps at several altitudes, lowest first.
+    Altitude(Vec<AltitudeCurve>),
     /// An angle-of-attack sweep.
     Alpha(Vec<AlphaPoint>),
     /// Fin flutter; `None` for a rocket without fins.
@@ -656,6 +686,49 @@ fn flown(input: &SimInput) -> Arc<FlightResult> {
     result
 }
 
+/// The average thrust of the first stage's motor over its burn (N): the thrust the power-on drag of the Altitude analysis is for. `None` without a motor.
+fn average_thrust(vehicle: &Vehicle) -> Option<f64> {
+    let curve = &vehicle.stages.first()?.motor.as_ref()?.curve;
+    let burn = curve.burn_time();
+    (burn > 0.0).then(|| curve.total_impulse() / burn).filter(|f| *f > 0.0)
+}
+
+/// Total Cd at `mach` in `air` with the motor burning at `thrust` (N): [`Aero::drag_at_alpha`] with the exhaust of that thrust into the local static pressure.
+pub fn power_on_cd(aero: &Aero, air: &bowshock_sim::AirState, mach: f64, alpha: f64, thrust: f64) -> f64 {
+    let re = mach * air.speed_of_sound / air.kinematic_viscosity();
+    aero.drag_at_alpha(mach, re, Some(bowshock_sim::Exhaust { thrust, pressure: air.pressure }), alpha).total
+}
+
+/// The Mach sweep of `cond.mach` at each of [`ALTITUDES`] and at `cond.site`, with one [`Aero`] for all of them. Only the Reynolds number per metre changes between them
+/// (it falls with the air's density faster than the speed of sound and the viscosity do), so at a given Mach number the skin friction coefficient, and with it Cd, is
+/// higher aloft; the wave drag, the base drag at power-off and the Mach-only normal force do not move.
+fn altitude_curves(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions) -> Vec<AltitudeCurve> {
+    let aero = Aero::new(vehicle);
+    let cg = if cond.burnout { job.cg_burnout } else { job.cg_liftoff };
+    let machs = mach_grid(cond.mach);
+    let thrust = average_thrust(vehicle);
+    let standard = Atmosphere::standard();
+    let mut days: Vec<(f64, bool, Atmosphere)> = ALTITUDES.iter().map(|&h| (h, false, standard)).collect();
+    if let Some((altitude, temperature)) = cond.site {
+        let day = Atmosphere::new(altitude, temperature);
+        let same = ALTITUDES.iter().any(|h| (h - altitude).abs() < SITE_ALTITUDE_TOLERANCE) && day.temperature_offset.abs() < SITE_TEMPERATURE_TOLERANCE;
+        if !same {
+            days.push((altitude, true, day));
+        }
+    }
+    days.sort_by(|a, b| a.0.total_cmp(&b.0));
+    days.into_iter()
+        .map(|(altitude, site, day)| {
+            // The standard curves are measured from sea level, the site's from its own ground.
+            let agl = if site { 0.0 } else { altitude };
+            let points: Vec<MachPoint> = machs.iter().map(|&m| mach_point(&aero, cg, m, cond.alpha, &day, agl)).collect();
+            let air = day.at_agl(agl);
+            let cd_power_on = thrust.map(|f| machs.iter().map(|&m| power_on_cd(&aero, &air, m, cond.alpha, f)).collect());
+            AltitudeCurve { altitude, site, points, cd_power_on }
+        })
+        .collect()
+}
+
 fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
     let input = SimInput { vehicle: job.vehicle.clone(), ..job.input.clone()? };
     FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &flown(&input))
@@ -749,6 +822,7 @@ pub fn compute(request: &Request) -> Output {
                     let points = sweep(alpha);
                     Data::Mach(points)
                 }
+                Analysis::Altitude => Data::Altitude(altitude_curves(job, &vehicle, &cond)),
                 Analysis::Stability => {
                     let cg = if cond.burnout { job.cg_burnout } else { job.cg_liftoff };
                     let points = vs_alpha(&vehicle, cg, cond.mach_fixed, (0.0, cond.alpha_max), ALPHA_POINTS);
@@ -794,7 +868,7 @@ pub fn compute(request: &Request) -> Output {
                 Analysis::Optimize => Data::Mach(Vec::new()),
             };
             let mut run = run_of(job, &vehicle, data);
-            if matches!(request.analysis, Analysis::Aerodynamics | Analysis::Drag) {
+            if matches!(request.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude) {
                 run.max_mach =
                     job.input.as_ref().map(|input| flown(&SimInput { vehicle: vehicle.clone(), ..input.clone() }).summary.max_mach).filter(|m| *m > 0.0);
             }
@@ -913,6 +987,7 @@ impl Output {
             Data::Mach(p) => self.cfd.as_ref().map_or(p.len(), |c| c.nodes),
             #[cfg(not(feature = "cfd"))]
             Data::Mach(p) => p.len(),
+            Data::Altitude(c) => c.first().map_or(0, |c| c.points.len()),
             Data::Alpha(p) => p.len(),
             Data::Flutter(f) => f.as_ref().map_or(0, |f| f.trace.points.len()),
             Data::Dispersion(d) => d.as_ref().map_or(0, |d| d.landings.len()),
@@ -921,6 +996,11 @@ impl Output {
             Analysis::Aerodynamics | Analysis::Drag => {
                 let aoa = if self.method == Method::Barrowman { 0.0 } else { self.conditions.alpha.to_degrees() };
                 format!("{n} Mach points at α {aoa:.1}°")
+            }
+            Analysis::Altitude => {
+                let curves = self.runs.first().map_or(0, |r| if let Data::Altitude(c) = &r.data { c.len() } else { 0 });
+                let aoa = self.conditions.alpha.to_degrees();
+                format!("{n} Mach points × {curves} altitudes at α {aoa:.1}°")
             }
             Analysis::Stability => format!("{n} AoA points at Mach {:.2}", self.conditions.mach_fixed),
             Analysis::Flutter => format!("{n} flight samples"),
@@ -977,6 +1057,7 @@ impl Output {
                     "Cd other".to_string(),
                 ]
             }
+            Analysis::Altitude => return self.altitude_table(units),
             Analysis::Stability => {
                 for run in &self.runs {
                     let Data::Alpha(points) = &run.data else { continue };
@@ -1055,6 +1136,67 @@ impl Output {
             }
             Analysis::Optimize => Vec::new(),
         };
+        Table { headers, rows }
+    }
+}
+
+/// How an altitude reads in a heading or a legend: `3000 m` (`9843 ft`), the launch site as `site 1400 m`.
+pub fn altitude_label(curve: &AltitudeCurve, units: UnitSystem) -> String {
+    let unit = Quantity::Altitude.unit_for(units);
+    let at = format!("{:.0} {}", unit.from_si(curve.altitude), unit.symbol);
+    if curve.site {
+        format!("site {at}")
+    } else {
+        at
+    }
+}
+
+impl Output {
+    /// The Altitude analysis as the Mach × altitude table the export writes: one row per configuration and Mach number, then a column per altitude for each of Cd
+    /// power-off, Cd power-on (only when a configuration has a motor in its first stage; blank for one that has none), `CNα` and the CP station. A configuration without
+    /// a launch site leaves that altitude's cells blank.
+    fn altitude_table(&self, units: UnitSystem) -> Table {
+        let unit = Quantity::Length.unit_for(units);
+        fn curves(run: &Run) -> &[AltitudeCurve] {
+            match &run.data {
+                Data::Altitude(c) => c.as_slice(),
+                _ => &[],
+            }
+        }
+        // The altitudes of every run, lowest first, the launch site after a standard altitude it equals.
+        let mut columns: Vec<AltitudeCurve> = Vec::new();
+        for c in self.runs.iter().flat_map(curves) {
+            if !columns.iter().any(|k| k.site == c.site && (k.altitude - c.altitude).abs() < 1e-6) {
+                columns.push(AltitudeCurve { points: Vec::new(), cd_power_on: None, ..c.clone() });
+            }
+        }
+        columns.sort_by(|a, b| a.altitude.total_cmp(&b.altitude).then(a.site.cmp(&b.site)));
+        let any_power_on = self.runs.iter().flat_map(curves).any(|c| c.cd_power_on.is_some());
+        let mut headers = vec!["Configuration".to_string(), "Mach".to_string()];
+        let mut group = |name: String| headers.extend(columns.iter().map(|c| format!("{name} @ {}", altitude_label(c, units))));
+        group("Cd power-off".to_string());
+        if any_power_on {
+            group("Cd power-on".to_string());
+        }
+        group("CNa (/rad)".to_string());
+        group(format!("Xcp ({})", unit.symbol));
+        let mut rows = Vec::new();
+        for run in &self.runs {
+            let mine = curves(run);
+            let at = |c: &AltitudeCurve| mine.iter().find(|m| m.site == c.site && (m.altitude - c.altitude).abs() < 1e-6);
+            let Some(first) = mine.first() else { continue };
+            for i in 0..first.points.len() {
+                let mut row = vec![run.name.clone(), s(first.points[i].mach, 3)];
+                let mut cells = |f: &dyn Fn(&AltitudeCurve) -> Option<String>| row.extend(columns.iter().map(|c| at(c).and_then(f).unwrap_or_default()));
+                cells(&|c| Some(s(c.points[i].drag.total, 4)));
+                if any_power_on {
+                    cells(&|c| c.cd_power_on.as_ref().map(|v| s(v[i], 4)));
+                }
+                cells(&|c| Some(s(c.points[i].cn_alpha, 3)));
+                cells(&|c| Some(format!("{:.*}", unit.decimals + 1, unit.from_si(c.points[i].cp))));
+                rows.push(row);
+            }
+        }
         Table { headers, rows }
     }
 }
@@ -1381,5 +1523,93 @@ mod tests {
     fn csv_quotes_cells_with_commas() {
         let t = Table { headers: vec!["a".into(), "b".into()], rows: vec![vec!["x, y".into(), "z".into()]] };
         assert_eq!(t.csv(), "a,b\n\"x, y\",z\n");
+    }
+
+    fn altitude_run(conditions: Conditions) -> Output {
+        run(Analysis::Altitude, Method::Extended, conditions)
+    }
+
+    fn curves(out: &Output) -> &[AltitudeCurve] {
+        match &out.runs[0].data {
+            Data::Altitude(c) => c,
+            _ => panic!("not an altitude run"),
+        }
+    }
+
+    #[test]
+    fn skin_friction_follows_the_reynolds_number_down_with_altitude() {
+        let finish = FinishChoice::All(Finish::Polished);
+        let out = altitude_run(Conditions { mach: (0.5, 0.5), finish, ..Conditions::default() });
+        let curves = curves(&out);
+        assert_eq!(curves.iter().map(|c| c.altitude).collect::<Vec<_>>(), ALTITUDES.to_vec(), "the standard altitudes, lowest first");
+        let std = Atmosphere::standard();
+        let re = |h: f64| {
+            let air = std.at_agl(h);
+            0.5 * air.speed_of_sound / air.kinematic_viscosity()
+        };
+        let (low, high) = (&curves[0].points[0], &curves[4].points[0]);
+        // Thinner air is a lower Reynolds number, and a turbulent flat plate's friction coefficient grows as Re falls: Cf ~ Re^-0.2 (Prandtl's power law) with the
+        // log laws (Schoenherr, Prandtl-Schlichting) a little flatter over these Re. So the same body at the same Mach number has more friction (and more Cd) aloft.
+        let exponent = (high.drag.friction / low.drag.friction).ln() / (re(12_000.0) / re(0.0)).ln();
+        assert!(re(12_000.0) < 0.4 * re(0.0), "the air is much thinner at 12 km");
+        assert!(
+            (-0.25..=-0.12).contains(&exponent),
+            "friction scales as Re^{exponent:.3}: turbulent plates run from -0.2 (power law) to about -0.15 (log laws) at these Reynolds numbers"
+        );
+        assert!(high.drag.total > low.drag.total, "Cd {} at 12 km against {} at the ground", high.drag.total, low.drag.total);
+        // The part of Cd that moves is the friction: the pressure and base terms are Mach-only subsonically.
+        let moved = high.drag.total - low.drag.total;
+        let friction = high.drag.friction - low.drag.friction;
+        assert!((moved - friction).abs() < 0.35 * friction.abs(), "Cd moved {moved:.5}, friction {friction:.5}");
+        // Cd rises monotonically with altitude at this Mach number.
+        assert!(curves.windows(2).all(|w| w[1].points[0].drag.total > w[0].points[0].drag.total));
+        // The normal force slope is a Mach-number matter, not an altitude one.
+        assert!((high.cn_alpha - low.cn_alpha).abs() < 0.05 * low.cn_alpha, "{} vs {}", high.cn_alpha, low.cn_alpha);
+    }
+
+    #[test]
+    fn the_export_is_a_mach_by_altitude_table_with_a_power_on_group_when_the_motor_is_known() {
+        let cond = Conditions { mach: (0.3, 1.5), site: Some((1400.0, 295.0)), ..Conditions::default() };
+        let out = altitude_run(cond);
+        let curves = curves(&out);
+        assert_eq!(curves.len(), ALTITUDES.len() + 1, "the launch site is one more curve");
+        assert_eq!(curves.iter().filter(|c| c.site).count(), 1);
+        assert!(curves.windows(2).all(|w| w[0].altitude <= w[1].altitude));
+        assert!(curves.iter().all(|c| c.cd_power_on.as_ref().is_some_and(|v| v.len() == c.points.len())), "the example flies on a motor");
+        let table = out.table(UnitSystem::M_KG_S);
+        let n = curves.len();
+        assert_eq!(table.headers.len(), 2 + 4 * n);
+        assert_eq!(&table.headers[..3], ["Configuration", "Mach", "Cd power-off @ 0 m"]);
+        for header in ["Cd power-off @ 12000 m", "Cd power-on @ site 1400 m", "CNa (/rad) @ 6000 m", "Xcp (m) @ 3000 m"] {
+            assert!(table.headers.iter().any(|h| h == header), "{header} in {:?}", table.headers);
+        }
+        assert_eq!(table.rows.len(), mach_grid((0.3, 1.5)).len());
+        assert!(table.rows.iter().all(|r| r.len() == table.headers.len() && r.iter().all(|c| !c.is_empty())));
+        let csv = table.csv();
+        assert_eq!(csv.lines().count(), table.rows.len() + 1);
+        assert!(csv.lines().next().unwrap().starts_with("Configuration,Mach,Cd power-off @ 0 m,"));
+    }
+
+    #[test]
+    fn a_site_on_a_standard_altitude_adds_no_curve_and_a_motorless_rocket_has_no_power_on() {
+        let out = altitude_run(Conditions { mach: (0.3, 0.6), site: Some((20.0, 288.15)), ..Conditions::default() });
+        assert_eq!(curves(&out).len(), ALTITUDES.len(), "a standard-day site at sea level is the 0 m curve");
+        let mut job = example_jobs().remove(0);
+        job.vehicle.stages.iter_mut().for_each(|s| s.motor = None);
+        let out = compute(&Request {
+            analysis: Analysis::Altitude,
+            method: Method::Extended,
+            conditions: Conditions { mach: (0.3, 0.6), ..Conditions::default() },
+            jobs: vec![job],
+            bands: Default::default(),
+            #[cfg(feature = "cfd")]
+            cfd: None,
+            #[cfg(feature = "cfd")]
+            drag_tables: Vec::new(),
+        });
+        assert!(curves(&out).iter().all(|c| c.cd_power_on.is_none()));
+        let table = out.table(UnitSystem::M_KG_S);
+        assert_eq!(table.headers.len(), 2 + 3 * ALTITUDES.len());
+        assert!(!table.headers.iter().any(|h| h.contains("power-on")));
     }
 }

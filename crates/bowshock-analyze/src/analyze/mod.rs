@@ -573,12 +573,13 @@ impl State {
         let method = if self.method == Method::CfdTable && cfd.none { self.base_method } else { self.method };
         #[cfg(not(feature = "cfd"))]
         let method = self.method;
+        let method = if self.analysis == Analysis::Altitude { Method::Extended } else { method };
         let key = Key {
             revision: ctx.doc.revision(),
             phase,
             analysis: self.analysis,
             method,
-            conditions: self.cond,
+            conditions: self.conditions(ctx),
             serial: self.serial,
             #[cfg(feature = "cfd")]
             cfd: if method == Method::CfdTable { cfd.stamp() } else { None },
@@ -655,6 +656,18 @@ impl State {
         self.sync_flow();
         self.sync_view(ctx);
         task
+    }
+
+    /// The conditions a computation is asked for: the screen's, and for the Altitude analysis the launch site of the selected flight (else the first one), so that
+    /// editing the site on the Simulate screen redraws the curves. Other analyses do not depend on it.
+    fn conditions(&self, ctx: &Ctx) -> aero::Conditions {
+        let mut cond = self.cond;
+        if self.analysis == Analysis::Altitude {
+            let rocket = ctx.doc.rocket();
+            let flight = ctx.selected_flight.and_then(|id| rocket.flights().iter().find(|d| d.id == id)).or_else(|| rocket.flights().first());
+            cond.site = flight.map(|d| (d.conditions.site_altitude, d.conditions.temperature));
+        }
+        cond
     }
 
     fn sync_view(&mut self, ctx: &Ctx) {
@@ -761,7 +774,8 @@ fn has_method(analysis: Analysis, cfd: bool) -> bool {
     match analysis {
         Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability => true,
         Analysis::Dispersion => cfd,
-        Analysis::Flutter | Analysis::Optimize => false,
+        // The Altitude tables are Extended's: Barrowman has no Reynolds number, and a CFD table is solved at one altitude.
+        Analysis::Flutter | Analysis::Altitude | Analysis::Optimize => false,
     }
 }
 
@@ -771,6 +785,7 @@ fn accordion_key(analysis: Analysis) -> &'static str {
         Analysis::Aerodynamics => "analyze_aerodynamics",
         Analysis::Stability => "analyze_stability",
         Analysis::Drag => "analyze_drag",
+        Analysis::Altitude => "analyze_altitude",
         Analysis::Flutter => "analyze_flutter",
         Analysis::Dispersion => "analyze_dispersion",
         Analysis::Optimize => "analyze_optimize",

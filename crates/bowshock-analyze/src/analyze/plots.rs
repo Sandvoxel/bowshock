@@ -9,8 +9,8 @@ use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
 use super::overlay::{Field, Overlay};
-use super::readout::{config_color, drag_parts, other_visible, DRAG_PARTS};
-use bowshock_app_core::aero::{Analysis, Data, Output, Run};
+use super::readout::{active_run, config_color, drag_parts, other_visible, DRAG_PARTS};
+use bowshock_app_core::aero::{altitude_label, AltitudeCurve, Analysis, Data, Output, Run};
 use bowshock_ui::units::{Quantity, Unit, UnitSystem};
 use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint};
 use bowshock_ui::widgets::plot::{Axis, EventMark, EventRole, HLine, LineStyle, Panel, PlotGroup, Series, SeriesColor, StackedFill, Tag, YTicks};
@@ -58,6 +58,7 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
     let (mut group, ground, scale) = match out.analysis {
         Analysis::Aerodynamics => (aero(out, units, overlay, active, cpcg), None, Scale { x_si: 1.0 }),
         Analysis::Drag => (drag(out, overlay, active), None, Scale { x_si: 1.0 }),
+        Analysis::Altitude => (altitude(out, units, active), None, Scale { x_si: 1.0 }),
         Analysis::Stability => (stability(out, units, overlay, cpcg), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
         Analysis::Flutter => (flutter(out, units, flutter_min), None, Scale { x_si: 1.0 }),
         // The optimiser has no plot (it is parked; see `compute::Analysis::Optimize`).
@@ -92,8 +93,8 @@ pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
     // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope); the shading is named once,
     // above the plots, because a label on it meets the curves.
     let mut beyond = None;
-    if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag) {
-        let flown = mach_runs(out).iter().filter_map(|(_, r, _)| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
+    if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude) {
+        let flown = out.runs.iter().filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
         if flown.is_finite() && flown < out.conditions.mach.1 {
             group.beyond = Some((flown, String::new()));
             beyond = Some(format!("beyond the flight · M {flown:.2}"));
@@ -130,6 +131,10 @@ fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
             lines
         }
         Analysis::Dispersion => vec!["Each line counts the runs whose apogee falls in a bin, one line per configuration, on the same bins.".to_string()],
+        Analysis::Altitude => vec![
+            "One curve per altitude, cyan at the ground to magenta at 12 km; a dashed curve is the launch site's own air. Hover to read each one in the right panel.".to_string(),
+            "Only the Reynolds number differs between the curves. The power-on panel has the first stage's motor burning at its average thrust.".to_string(),
+        ],
         Analysis::Drag | Analysis::Optimize => Vec::new(),
     }
 }
@@ -269,6 +274,41 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: Conf
         group = group.panel(overlaid(cpcg, overlay, a, Field::Cp, id, to));
     }
     group = group.panel(overlaid(cd_total_panel(&runs), overlay, a, Field::Cd, id, id));
+    group.x_range = Some(out.conditions.mach);
+    group
+}
+
+/// The family of curves of the Altitude analysis, one per altitude, for the active configuration: Cd power-off, Cd power-on (when its first stage has a motor),
+/// `CNα` and the CP station. The colour runs along [`SeriesColor::Ramp`] with the altitude, the launch site dashed.
+fn altitude(out: &Output, units: UnitSystem, active: ConfigId) -> PlotGroup {
+    let len = unit(Quantity::Length, units);
+    let run = active_run(out, active);
+    let curves: &[AltitudeCurve] = match run.map(|r| &r.data) {
+        Some(Data::Altitude(c)) => c,
+        _ => &[],
+    };
+    let of = run.filter(|_| out.runs.len() > 1).map_or_else(String::new, |r| format!(" · {}", r.name));
+    let mut off = Panel::new("Drag coefficient Cd", format!("power-off{of}")).weight(1.4).zero_based();
+    let mut on = Panel::new("Cd with the motor burning", format!("average thrust{of}")).zero_based();
+    let mut cna = Panel::new("Normal force slope CNα", format!("/rad{of}")).value_unit("/rad");
+    let mut xcp = Panel::new("Centre of pressure", format!("{} from tip{of}", len.symbol)).value_unit(len.symbol);
+    let n = curves.len() as u8;
+    for (k, c) in curves.iter().enumerate() {
+        let (name, color) = (altitude_label(c, units), SeriesColor::Ramp(k as u8, n));
+        let style = if c.site { LineStyle::Dashed } else { LineStyle::Solid };
+        let line = |points: Vec<(f64, f64)>| Series::new(name.clone(), points).color(color).style(style);
+        off.series.push(line(curve(&c.points, |p| p.drag.total)));
+        if let Some(v) = &c.cd_power_on {
+            on.series.push(line(c.points.iter().zip(v).map(|(p, cd)| (p.mach, *cd)).collect()));
+        }
+        cna.series.push(line(curve(&c.points, |p| p.cn_alpha)));
+        xcp.series.push(line(curve(&c.points, |p| p.cp / len.to_si)));
+    }
+    let mut group = PlotGroup::new(Axis::mach()).panel(off);
+    if !on.series.is_empty() {
+        group = group.panel(on);
+    }
+    group = group.panel(cna).panel(xcp);
     group.x_range = Some(out.conditions.mach);
     group
 }
@@ -557,6 +597,20 @@ mod tests {
     }
 
     #[test]
+    fn altitude_is_a_family_of_curves_per_quantity_in_ramp_colours_of_the_active_configuration() {
+        let b = built(Analysis::Altitude, 3);
+        let titles: Vec<&str> = b.group.panels.iter().map(|p| p.title.as_str()).collect();
+        assert_eq!(titles, ["Drag coefficient Cd", "Cd with the motor burning", "Normal force slope CNα", "Centre of pressure"]);
+        for panel in &b.group.panels {
+            let names: Vec<&str> = panel.series.iter().map(|s| s.name.as_str()).collect();
+            assert_eq!(names, ["0 m", "3000 m", "6000 m", "9000 m", "12000 m"], "{}", panel.title);
+            let colors: Vec<SeriesColor> = panel.series.iter().map(|s| s.color).collect();
+            assert_eq!(colors, (0..5).map(|k| SeriesColor::Ramp(k, 5)).collect::<Vec<_>>());
+            assert!(panel.unit.contains("Alpha"), "the active configuration is named: {}", panel.unit);
+        }
+    }
+
+    #[test]
     fn several_configurations_get_a_line_each_in_the_margin_and_the_drag_and_no_legend_is_drawn() {
         for configs in [2, 3] {
             let b = built(Analysis::Aerodynamics, configs);
@@ -571,7 +625,7 @@ mod tests {
 
     #[test]
     fn the_plots_carry_no_numbers_and_no_names() {
-        for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
+        for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Altitude, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
             for configs in [1, 3] {
                 let b = built(analysis, configs);
                 assert_eq!(b.group.right_margin, 0.0, "{analysis:?}");

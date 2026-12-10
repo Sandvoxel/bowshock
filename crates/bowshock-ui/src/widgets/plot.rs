@@ -65,6 +65,9 @@ pub enum SeriesColor {
     Recovery,
     /// Aero system colour.
     Aero,
+    /// Step `i` of `n` along the ordered ramp through the four categorical slots (cyan to magenta), for a family of curves of one quantity at
+    /// increasing values of another (the altitudes of an aerodynamic table): neighbours differ least, the ends most.
+    Ramp(u8, u8),
 }
 
 impl SeriesColor {
@@ -86,6 +89,15 @@ impl SeriesColor {
             SeriesColor::Propulsion => t.sys_propulsion,
             SeriesColor::Recovery => t.sys_recovery,
             SeriesColor::Aero => t.sys_aero,
+            SeriesColor::Ramp(i, n) => {
+                let slots = [t.series_1, t.series_2, t.series_3, t.series_4];
+                let at = if n < 2 { 0.0 } else { f32::from(i.min(n - 1)) / f32::from(n - 1) * 3.0 };
+                let k = (at.floor() as usize).min(2);
+                let f = at - k as f32;
+                let (a, b) = (slots[k], slots[k + 1]);
+                let mix = |x: f32, y: f32| x * (1.0 - f) + y * f;
+                Color { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b), a: mix(a.a, b.a) }
+            }
         }
     }
 }
@@ -1536,6 +1548,18 @@ mod tests {
         assert_eq!(SeriesColor::Series(4).resolve(t), t.series_4);
         assert_eq!(SeriesColor::Series(9).resolve(t), t.series_4);
         assert_eq!(SeriesColor::Series(0).resolve(t), t.series_1);
+    }
+
+    #[test]
+    fn the_ramp_runs_through_the_four_slots_in_order() {
+        let t = &tokens::DARK;
+        assert_eq!(SeriesColor::Ramp(0, 6).resolve(t), t.series_1);
+        assert_eq!(SeriesColor::Ramp(5, 6).resolve(t), t.series_4);
+        assert_eq!(SeriesColor::Ramp(1, 4).resolve(t), t.series_2);
+        assert_eq!(SeriesColor::Ramp(0, 1).resolve(t), t.series_1);
+        assert_eq!(SeriesColor::Ramp(9, 6).resolve(t), t.series_4, "past the end clamps");
+        let (a, b) = (SeriesColor::Ramp(1, 6).resolve(t), SeriesColor::Ramp(2, 6).resolve(t));
+        assert_ne!(a, b);
     }
 
     #[test]
