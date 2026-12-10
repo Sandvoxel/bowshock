@@ -21,7 +21,7 @@ number on the configurations the model was developed against, for comparison; th
 |---|---|---|---|---|---|---|
 | CNa (/rad) | 255 | **2.543** | 0.652 | +0.125 | 286 | 4.536 |
 | Xcp_cal (cal) | 270 | **5.764** | 0.625 | -0.488 | 300 | 9.503 |
-| CD | 377 | **6.143** | 0.033 | +0.004 | 779 | 5.271 |
+| CD | 377 | **6.143** | 0.033 | +0.004 | 860 | 5.124 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | CD_prot | - | **-** | - | - | 50 | 0.879 |
 | Cmq (/rad) | - | **-** | - | - | 32 | 3.628 |
@@ -187,6 +187,7 @@ Registry (the split of every configuration):
 | configuration | split | finned | scored points | reference-only | Mach | quantities |
 |---|---|---|---|---|---|---|
 | `a53d02-ames-f10-finned-bodies` | training | yes | 45 | 1 | 0.60-10.00 | CD0 |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | training | yes | 81 | 10 | 0.80-1.30 | CA_nobase |
 | `aedc-tr-75-125-grm-tests-3-4` | training | yes | 84 | 12 | 2.36-4.63 | CA_nobase, CNa, Xcp_cal |
 | `agardb-dstg-twt` | training | yes | 21 | 12 | 0.50-1.19 | CA_nobase, CNa, Xcp_cal |
 | `agardb-naca-tn3300` | training | yes | 18 | 6 | 1.62-2.41 | CA_nobase, CD0, CNa, Xcp_cal |
@@ -239,6 +240,19 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `a53d02-ames-f10-finned-bodies` | basic | 10.00 | 4, 3.00, 0.50 | 3.25 | 6.58 | none |
 | `a53d02-ames-f10-finned-bodies` | bevel | 10.00 | 4, 3.00, 0.50 | 3.25 | 6.58 | none |
 | `a53d02-ames-f10-finned-bodies` | blunt | 10.00 | 4, 3.00, 0.50 | 3.25 | 6.58 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | b4_alone | 9.50 | - | 2.46 | 2.46 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f11 | 9.50 | 4, 1.00, 0.50 | 2.46 | 6.21 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f12 | 9.50 | 4, 1.50, 0.75 | 2.46 | 6.25 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f13 | 9.50 | 4, 1.00, 0.75 | 2.46 | 6.17 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f16 | 9.50 | 4, 0.75, 0.75 | 2.46 | 6.05 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f21 | 9.50 | 4, 0.50, 0.50 | 2.46 | 4.88 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f22 | 9.50 | 4, 1.00, 0.50 | 2.46 | 5.11 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f23 | 9.50 | 4, 0.68, 0.50 | 2.46 | 5.04 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f31 | 9.50 | 4, 2.66, 0.50 | 2.46 | 5.99 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f32 | 9.50 | 4, 2.00, 0.50 | 2.46 | 6.08 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f33 | 9.50 | 4, 1.17, 1.17 | 2.46 | 7.14 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f34 | 9.50 | 4, 1.49, 1.17 | 2.46 | 7.19 | none |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | f35 | 9.50 | 4, 2.34, 1.17 | 2.46 | 7.20 | none |
 | `aedc-tr-75-125-grm-tests-3-4` | b1_alone | 10.00 | - | 2.74 | 2.74 | none |
 | `aedc-tr-75-125-grm-tests-3-4` | b1_f33 | 10.00 | 4, 1.17, 1.17 | 2.74 | 7.63 | none |
 | `aedc-tr-75-125-grm-tests-3-4` | b1_f34 | 10.00 | 4, 1.49, 1.17 | 2.74 | 7.68 | none |
@@ -492,10 +506,10 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | CD0 | hypersonic (>= 5) | 9 | 0.014 | 0.028 | -0.008 | 9.5 | 56 % | 100 % | 1.084 |
 | **CD0** | all | 478 | 0.035 | 0.167 | -0.003 | 13.2 | 23 % | 49 % | 3.994 |
 | CA_nobase | subsonic (< 0.8) | 95 | 0.027 | 0.099 | +0.005 | 20.0 | 16 % | 38 % | 4.174 |
-| CA_nobase | transonic (0.8-1.2) | 111 | 0.063 | 0.407 | -0.021 | 27.1 | 11 % | 27 % | 8.508 |
-| CA_nobase | supersonic (1.2-2.5) | 72 | 0.028 | 0.171 | -0.005 | 9.2 | 49 % | 65 % | 7.134 |
+| CA_nobase | transonic (0.8-1.2) | 168 | 0.054 | 0.407 | -0.006 | 24.5 | 18 % | 38 % | 7.179 |
+| CA_nobase | supersonic (1.2-2.5) | 96 | 0.030 | 0.171 | +0.002 | 9.5 | 43 % | 64 % | 6.436 |
 | CA_nobase | high (2.5-5) | 23 | 0.022 | 0.057 | -0.021 | 8.3 | 26 % | 39 % | 5.386 |
-| **CA_nobase** | all | 301 | 0.040 | 0.407 | -0.009 | 19.1 | 23 % | 41 % | 6.825 |
+| **CA_nobase** | all | 382 | 0.039 | 0.407 | -0.002 | 18.6 | 24 % | 44 % | 6.257 |
 | CD_nose | transonic (0.8-1.2) | 27 | 0.002 | 0.005 | +0.001 | 2.9 | 100 % | 100 % | 0.113 |
 | CD_nose | supersonic (1.2-2.5) | 63 | 0.002 | 0.008 | -0.000 | 1.9 | 79 % | 98 % | 0.767 |
 | CD_nose | high (2.5-5) | 62 | 0.000 | 0.009 | -0.000 | 0.5 | 95 % | 98 % | 0.451 |
@@ -524,6 +538,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | configuration | split | quantity | n | mean \|e\| | worst \|e\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `a53d02-ames-f10-finned-bodies` | training | CD0 | 45 | 0.024 | 0.076 | -0.004 | 7.8 | 33 % | 49 % | 2.670 |
+| `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins` | training | CA_nobase | 81 | 0.037 | 0.128 | +0.024 | 16.8 | 30 % | 58 % | 3.400 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CNa | 28 | 0.258 | 1.259 | +0.140 | 3.3 | 39 % | 64 % | 3.771 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | Xcp_cal | 28 | 0.142 | 0.658 | +0.142 | 3.7 | 21 % | 36 % | 2.819 |
 | `aedc-tr-75-125-grm-tests-3-4` | training | CA_nobase | 28 | 0.020 | 0.057 | -0.019 | 7.5 | 32 % | 46 % | 5.431 |
@@ -1039,21 +1054,21 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | quantity | band | `tau` | source | training LOCO coverage 68 / 90 % | holdout coverage 68 / 90 % |
 |---|---|---|---|---|---|
 | CD0 | M < 0.6 | 0.191 | loco | 74 / 91 (n 47) | - |
-| CD0 | 0.6-0.9 | 0.158 | loco | 63 / 96 (n 192) | - |
-| CD0 | 0.9-1.3 | 0.231 | loco | 74 / 86 (n 366) | - |
+| CD0 | 0.6-0.9 | 0.155 | loco | 64 / 95 (n 225) | - |
+| CD0 | 0.9-1.3 | 0.228 | loco | 75 / 86 (n 414) | - |
 | CD0 | 1.3-2.5 | 0.133 | loco | 67 / 97 (n 113) | - |
 | CD0 | 2.5-4 | 0.124 | loco | 60 / 100 (n 35) | - |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
-| CNa | M < 0.6 | 0.248 | loco | 85 / 90 (n 17) | - |
-| CNa | 0.6-0.9 | 0.117 | loco | 83 / 87 (n 71) | - |
-| CNa | 0.9-1.3 | 0.077 | loco | 71 / 84 (n 79) | - |
-| CNa | 1.3-2.5 | 0.098 | loco | 73 / 95 (n 67) | - |
+| CNa | M < 0.6 | 0.250 | loco | 85 / 90 (n 17) | - |
+| CNa | 0.6-0.9 | 0.119 | loco | 83 / 87 (n 71) | - |
+| CNa | 0.9-1.3 | 0.080 | loco | 71 / 83 (n 79) | - |
+| CNa | 1.3-2.5 | 0.099 | loco | 71 / 95 (n 67) | - |
 | CNa | 2.5-4 | 0.068 | loco | 67 / 88 (n 40) | - |
 | CNa | > 4 | 0.150 | prior | 100 / 100 (n 12) | - |
-| Xcp (cal) | M < 0.6 | 0.543 | loco | 91 / 94 (n 21) | - |
-| Xcp (cal) | 0.6-0.9 | 0.527 | loco | 87 / 94 (n 75) | - |
-| Xcp (cal) | 0.9-1.3 | 0.766 | loco | 83 / 90 (n 81) | - |
-| Xcp (cal) | 1.3-2.5 | 0.381 | loco | 75 / 94 (n 76) | - |
+| Xcp (cal) | M < 0.6 | 0.558 | loco | 94 / 94 (n 21) | - |
+| Xcp (cal) | 0.6-0.9 | 0.535 | loco | 87 / 94 (n 75) | - |
+| Xcp (cal) | 0.9-1.3 | 0.771 | loco | 83 / 90 (n 81) | - |
+| Xcp (cal) | 1.3-2.5 | 0.380 | loco | 75 / 94 (n 76) | - |
 | Xcp (cal) | 2.5-4 | 0.385 | loco | 69 / 93 (n 37) | - |
 | Xcp (cal) | > 4 | 0.600 | prior | 100 / 100 (n 10) | - |
 

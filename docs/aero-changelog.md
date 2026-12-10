@@ -1756,6 +1756,18 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Open.** Interference and aspect ratio (the folder is two-dimensional). The level of a part-laminar fin (Bowshock is fully turbulent; smooth round-nosed and biconvex sections measure 4-25 % below it at R 1e6). A double wedge's ridge (+10 to +23 % at 6 %, one ridge angle) and its early rise. The leading edge of a `Rounded` slab below Mach 1. `bowshock-core/src/fins.rs` (the older facade) is not changed.
 
+## 30. Fin-body interference: no term, decided by twelve fin sets on one body (10 Dec 2026; data only, no model change)
+
+**Data.** AEDC-TR-75-125 Test 1 (AEDC Tunnel 4T): body B4 alone and with 12 cruciform thin-fin planforms, Mach 0.80-1.30, forebody axial force, one tunnel entry. Added to the registry as `aedc-tr-75-125-grm-tests-1-body-b4-tail-fins`, training, labelled as the data that decide this term (81 scored rows, read from the tabulated pages; `raw.csv` keeps the first and last row readings). Transition is not recorded; natural transition assumed.
+
+**Result.** At Mach 0.80-0.85 the measured fin increment is 0.018 of Cd against the model's 0.037 (data minus model −0.018 ± 0.003, 19 of 20 rows below): there is no room for a positive interference term. A buried-root rule (Gregorek, through a secondary transcription) is rejected (chi² per row 8.8 against 1.5 for no term; fitted as a free coefficient it comes out −0.47 ± 0.10). Hoerner's junction term (about −0.003 of Cd) cannot be told from zero here. At Mach 0.92-0.98 the excess of the three thick large fins scales with thickness squared (R² 0.62), not with a junction scale (0.22): the fin drag rise starting late, not interference. Note: `docs/research/fin-interference.md`.
+
+**Gates.** Model unchanged, so flights and the holdout are unchanged by construction. Training CD rms z 5.271 -> 5.124 (the new folder); CD0 LOCO 0.2106 -> 0.2102.
+
+**Open, not acted on.** On small-span fins the model's fin increment is about twice the measured one here. A lower fin drag would raise apogees that are already over-predicted and conflicts with NACA TN 1211 (entry 29) and the other fin-on/off pairs; it needs a second, independent dataset before it decides anything.
+
+**Disclosure.** The scorecard was run four times at the unchanged model (one holdout headline read, equal to the committed numbers); `--calibrate` twice, training only. No holdout or sealed row decided or sized anything. `--sealed` and `--calibrate-holdout` were not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

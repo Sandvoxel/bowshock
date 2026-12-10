@@ -117,7 +117,7 @@ Every scorecard run prints the holdout. Five full scorecards were run in the pro
 
 ## 9. Still open
 
-* Interference and aspect ratio at chord Reynolds numbers of 1e6–3e6: the measurement named in `ork-gap.md` §5.3 (a second small-fin body, fins on a cylinder) was not found.
+* Interference and aspect ratio at chord Reynolds numbers of 1e6–3e6: the measurement named in `ork-gap.md` §5.3 (a second small-fin body, fins on a cylinder) was not found. **Found afterwards:** AEDC-TR-75-125 Test 1 (twelve fin planforms on one body, fins on and off, Mach 0.80-1.30, chord Reynolds number 0.4e6-1.9e6); it decides the interference (none) in `docs/research/fin-interference.md`.
 * Reynolds numbers below 0.7e6 (model-rocket fins): no data obtained.
 * A double wedge's ridge: +10–23 % at 6 % and one ridge angle, and a drag rise from Mach 0.72. A hobby fin's 10–45° bevels are far outside it; no law was fitted.
 * The leading edge of a `Rounded` slab below Mach 1: no data here; unchanged.

@@ -1,0 +1,122 @@
+# AEDC-TR-75-125 (Gomillion 1976) Test 1, AEDC Tunnel 4T: Martin Generalized Research Model body B4 (Vol I Fig. 3: 35.625 in long, 3.75 in diameter, 2.5-calibre tangent-ogive nose 9.375 in, cylinder 26.25 in) alone and with four cruciform tail fins F11-F13, F16, F21-F23, F31-F35 (Vol I Fig. 6).
+# Fins: exposed span b from the body surface, root chord CR, tip chord CT, trailing edge in the plane of the base, trailing edge unswept (sweep of the tip leading edge = CR - CT), thickness t at the root (Fig. 6), constant over the span (the report states one value);
+# modified double wedge (4 degree semivertex wedges at both edges, flat between, 0.015 in edge radius): Hexagonal with fraction (A + B)/2/CR from the printed wedge lengths. The sting, the base cavity and the 0.015 in fin-to-body gap are not modelled; CA_nobase compares the model total less base with the report CAF.
+name = "aedc-tr-75-125-grm-tests-1-body-b4-tail-fins"
+split = "training"
+units = "in"
+reference_diameter = 3.75
+description = "AEDC-TR-75-125 Test 1 (AEDC 4T): Martin Generalized Research Model body B4 alone and with twelve tail-fin planforms, forebody axial force, Mach 0.80 to 1.30"
+
+[variant.b4_alone]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+
+[variant.f11]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 3.75, tip_chord = 3.75, span = 1.875, sweep = 0.0, thickness = 0.14, section = "hexagonal", hexagonal_fraction = 0.213, le_to_base = 3.75 },
+]
+
+[variant.f12]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 5.625, tip_chord = 0, span = 2.812, sweep = 5.625, thickness = 0.187, section = "hexagonal", hexagonal_fraction = 0.206, le_to_base = 5.625 },
+]
+
+[variant.f13]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 3.747, tip_chord = 1.873, span = 2.812, sweep = 1.874, thickness = 0.187, section = "hexagonal", hexagonal_fraction = 0.307, le_to_base = 3.747 },
+]
+
+[variant.f16]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 2.812, tip_chord = 2.812, span = 2.812, sweep = 0.0, thickness = 0.14, section = "hexagonal", hexagonal_fraction = 0.284, le_to_base = 2.812 },
+]
+
+[variant.f21]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 1.874, tip_chord = 1.874, span = 1.874, sweep = 0.0, thickness = 0.125, section = "hexagonal", hexagonal_fraction = 0.371, le_to_base = 1.874 },
+]
+
+[variant.f22]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 3.75, tip_chord = 0, span = 1.875, sweep = 3.75, thickness = 0.125, section = "hexagonal", hexagonal_fraction = 0.190, le_to_base = 3.75 },
+]
+
+[variant.f23]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 2.565, tip_chord = 1.282, span = 1.875, sweep = 1.283, thickness = 0.125, section = "hexagonal", hexagonal_fraction = 0.274, le_to_base = 2.565 },
+]
+
+[variant.f31]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 9.98, tip_chord = 4.99, span = 1.875, sweep = 4.99, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.161, le_to_base = 9.98 },
+]
+
+[variant.f32]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 7.5, tip_chord = 7.5, span = 1.875, sweep = 0.0, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.212, le_to_base = 7.5 },
+]
+
+[variant.f33]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 4.395, tip_chord = 4.395, span = 4.395, sweep = 0.0, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.361, le_to_base = 4.395 },
+]
+
+[variant.f34]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 5.585, tip_chord = 2.792, span = 4.395, sweep = 2.793, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.286, le_to_base = 5.585 },
+]
+
+[variant.f35]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 9.375, diameter = 3.75 },
+  { kind = "tube", length = 26.25, diameter = 3.75 },
+]
+fins = [
+  { count = 4, root_chord = 8.771, tip_chord = 0, span = 4.395, sweep = 8.771, thickness = 0.25, section = "hexagonal", hexagonal_fraction = 0.183, le_to_base = 8.771 },
+]
