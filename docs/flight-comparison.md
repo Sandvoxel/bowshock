@@ -1,6 +1,6 @@
 # Like-for-like flight comparison: measured, Bowshock, OpenRocket, RASAero II
 
-State: commit `94d5a0e` plus uncommitted changes; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
+State: commit `1046bb0` plus uncommitted changes; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
 the sentences around the tables cite the table they read. `docs/accuracy.md` is the plain-language summary. Regeneration is in §7.
 
 **What is compared.**

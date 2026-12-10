@@ -76,8 +76,8 @@ at (a design file's mass is often low) or anything the model has no data for.
 
 How far to trust the band: against the measured flights of the validation registry the same draw held 92 % of 50 apogees inside its 90 %
 range and 76 % inside its 68 % range (67 % and 87 % on the 30 holdout flights; `docs/accuracy.md`, section 3). That is a wide band: its median
-90 % range spans 40 % of the predicted apogee and its 68 % range 25 %, and the headline apogee itself read 10 % high on average (+10.0 %) on the
-held-out flights. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in that count. The landing band
+90 % range spans 38 % of the predicted apogee and its 68 % range 24 %, and the headline apogee itself read 10 % high on average (+10.0 %) on the
+held-out flights; 62 % of the measured apogees (67 % of the held-out ones) fall below the band's median, so the band is centred high. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in that count. The landing band
 is only the model's spread: no measured landing checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
 
 In the Recovery card each canopy's descent rate (a drogue, a main) carries its own `90 % range`, for example `5.5–7.7 m/s`. It is mostly the
