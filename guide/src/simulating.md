@@ -63,6 +63,29 @@ has an *Eject* row for each joint that opened: its charge, and a chip saying whe
 joint and the charge breaks them (see [Recovery](recovery.md#ejection-charge-and-shear-pins)); in the 3D replay the charge parts the
 two sides.
 
+### Uncertainty bands
+
+Under each headline number (apogee, maximum velocity, maximum Mach, and where it lands) a muted line reads `90 % range`, for example
+`874–985 m`. It comes from 100 dispersed flights of the same flight, flown in the background right after the result appears, so it
+shows `computing…` for a moment and never delays the result or blocks editing. Hover the line for what it varies: motor thrust (3 %),
+dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach, `docs/aero-calibration.md`), the
+ground wind (1 m/s and 10° around the flight's own, so even a calm flight varies a little), rail tilt, each parachute's drag area and
+the altitude of an altitude deployment. It does not vary the mass the rocket really flew at (a design file's mass is often low) or
+anything the model has no data for.
+
+How far to trust the band: against the measured flights of the validation registry the same draw held 94 % of apogees inside its 90 %
+range and 81 % inside its 68 % range (`docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing
+checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
+
+### Outside the validated range
+
+When a flight goes where the model has little or no measured data, an *Outside the validated range* block under the results says so,
+one chip per reason (hover for why), and the Rocket inspector's Health section lists the same for the default launch. These are
+notices, not errors: the flight still flies and counts nothing against the rocket. The reasons are a peak Mach above 2.5, airfoil fins
+above Mach 1.9, the motor's exhaust modelled at a thrust coefficient below the 5.5 its data start at (above Mach 1.2), and tube fins,
+fins on pods or strap-ons, or a boattail behind fins, which no measurement covers. The limits and their sources are in one place,
+`crates/bowshock-app-core/src/envelope.rs`.
+
 The Map's *Run dispersion* button runs the [Monte Carlo](analyzing.md#dispersion) for the flight the map shows (the reference when
 several are ticked) and draws where its landings scatter, with a 95 % ellipse for it and for each body it releases. A spinner turns
 while it runs. If that flight's result is stale, it is flown again with the study, since a study is drawn only around the run it

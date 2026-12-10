@@ -1,0 +1,24 @@
+# env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/supersonic-m1650.bowshock
+# Trust in Simulate: the 90 % range under the headline numbers (apogee, max velocity, max Mach, landing) and the "outside the
+# validated range" notices of a flight that goes where the model has no data (this fixture, the example on a Loki M1650LC, peaks at
+# Mach 2.6 with the motor burning at a thrust coefficient of 0.5), then the same notices in the Rocket inspector's Health section.
+#   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/supersonic-m1650.bowshock target/debug/bowshock drive crates/bowshock/scripts/uncertainty.drive out/uncertainty
+viewport 1400x900
+click "Simulate"
+click "Run"
+screenshot simulate-supersonic.png
+
+# (The hover tips of a band and of a notice cannot be captured headless; their text is unit-tested.)
+# Ascent carries the bands of the max velocity and the max Mach.
+click (1160, 269)
+screenshot ascent-bands.png
+
+# Recovery carries the band of the landing distance.
+click (1160, 384)
+screenshot recovery-band.png
+
+# Build: the Rocket inspector's Health section lists the same notices for the default launch (the run's toast is closed first).
+click "Build"
+click (1362, 65)
+click (1160, 413)
+screenshot health.png

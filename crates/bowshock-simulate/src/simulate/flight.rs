@@ -15,7 +15,9 @@ use bowshock_model::{AirStart, FlightDef, Location, WindLevel};
 use bowshock_sim::{BranchKind, EventKind, FlightResult, Turbulence};
 
 use bowshock_app_core::checks::{Checks, Id};
+use bowshock_app_core::envelope;
 use bowshock_app_core::flight::{FlightId, Spec};
+use bowshock_app_core::uncertainty::Band;
 use bowshock_ui::widgets::chip::Severity;
 
 /// The times of the flight a result number points at (clicking the number moves the plot crosshair there).
@@ -94,6 +96,15 @@ pub struct Run {
     pub delay: f64,
     /// Instants of the headline numbers.
     pub times: Times,
+    /// The ticket of the launch that flew it: the band that comes back later is stored only on the run it was flown from.
+    pub ticket: u64,
+    /// Where it leaves what the model has data for ([`bowshock_app_core::envelope`]); notices, not part of [`severity`](Self::severity).
+    pub notices: Vec<envelope::Notice>,
+    /// Where the headline numbers land when the thrust, mass, aerodynamics, wind and rail vary ([`bowshock_app_core::uncertainty`]); `None` until
+    /// the study that follows every run has finished, or when it died.
+    pub band: Option<Band>,
+    /// The study is running on a worker thread.
+    pub band_running: bool,
 }
 
 impl Run {
@@ -250,6 +261,10 @@ mod tests {
             dt: 0.001,
             delay: 10.0,
             times: Times::default(),
+            ticket: 0,
+            notices: Vec::new(),
+            band: None,
+            band_running: false,
         });
         assert!(!f.is_stale(3));
         assert!(f.is_stale(4));

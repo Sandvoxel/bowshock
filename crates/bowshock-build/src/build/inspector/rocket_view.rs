@@ -21,6 +21,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
 
 /// A text field with a unit field's ruled look: a `line-200` border at rest (the stock input's is the fainter `line-100`).
@@ -149,6 +150,14 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
     if issues.is_empty() {
         rows.push(text("No issues").size(TEXT_LABEL).style(theme::muted).boxed());
     }
+    // Where the default launch leaves what the model has data for: notices, not issues (the status strip does not count them).
+    let notes = ctx.physics.flight().map(|f| f.envelope.clone()).unwrap_or_default();
+    if !notes.is_empty() {
+        rows.push(ui::label("OUTSIDE THE VALIDATED RANGE"));
+        for note in &notes {
+            rows.push(tip::hover(chip(Severity::Info, note.label.clone()), note.detail.clone()));
+        }
+    }
     let overridden: Vec<Id> = Id::ALL.into_iter().filter(|id| id.overridden(rocket)).collect();
     if !overridden.is_empty() {
         rows.push(ui::label("OVERRIDDEN FOR THIS ROCKET"));
@@ -164,12 +173,17 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
             rows.push(line.boxed());
         }
     }
-    let summary = match (issues.len(), overridden.len()) {
-        (0, 0) => "none".to_string(),
-        (n, 0) => format!("{n}"),
-        (0, o) => format!("{o} overridden"),
-        (n, o) => format!("{n} \u{00B7} {o} overridden"),
-    };
+    let mut counts = Vec::new();
+    if !issues.is_empty() {
+        counts.push(issues.len().to_string());
+    }
+    if !notes.is_empty() {
+        counts.push(format!("{} outside range", notes.len()));
+    }
+    if !overridden.is_empty() {
+        counts.push(format!("{} overridden", overridden.len()));
+    }
+    let summary = if counts.is_empty() { "none".to_string() } else { counts.join(" \u{00B7} ") };
     (summary, rows)
 }
 

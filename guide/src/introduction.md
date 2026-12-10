@@ -28,6 +28,7 @@ the measured comparison is in
 [docs/openrocket-comparison.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md). The CFD
 solver is experimental and off by default ([CFD](cfd.md)). Descent and drift modelling is simpler than ascent; its known gaps are
 listed in [docs/research/descent-and-drift.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md).
+Simulate puts a [90 % range](simulating.md#uncertainty-bands) under its headline numbers and marks flights that leave what the model has measured data for ([accuracy summary](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md)).
 
 ## Where to go
 

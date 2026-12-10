@@ -16,6 +16,10 @@
 //! * **Edit selection**: a click selects one flight, Cmd/Ctrl-click toggles one, Shift-click selects a range (`PickMode`); Cmd/Ctrl+A
 //!   selects all. With several selected the Conditions panel edits all of them at once: fields they agree on show the value, the
 //!   others the mixed `—`, and an edit sets that field on every selected flight as one undo step. The compare ticks are separate.
+//! * **Trust**: after each result lands, an uncertainty study of the same flight ([`bowshock_app_core::uncertainty`], 100 dispersed
+//!   flights on a worker thread, never blocking) puts a 90 % range under the apogee, maximum velocity, maximum Mach and landing
+//!   distance; a flight that leaves what the model has data for ([`bowshock_app_core::envelope`]) lists why under the results,
+//!   as notices. Both belong to the run, so they go stale and re-run with it.
 //! * **Compare**: ticking two or more flights (up to four, colours `series-1…4` that stay with the flight) overlays them on every
 //!   plot and turns the results into one table of differences against the reference (the selected flight when ticked). The Flights
 //!   list is the legend (the tick boxes carry the colours, `REF` marks the reference); with nothing compared the plots follow the
@@ -271,6 +275,19 @@ pub struct Done {
     pub delay: f64,
     pub dt: f64,
     pub outcome: Result<(Arc<FlightResult>, Duration), String>,
+    /// What it was flown with: the vehicle the validated envelope judges the result against, and the input of the uncertainty study
+    /// that follows the run.
+    pub input: Arc<bowshock_sim::SimInput>,
+}
+
+/// An uncertainty study of one run, as the worker thread reports it.
+#[derive(Debug, Clone)]
+pub struct BandDone {
+    pub flight: FlightId,
+    /// The launch of the run it was flown for.
+    pub ticket: u64,
+    /// `None` when the worker died.
+    pub band: Option<bowshock_app_core::uncertainty::Band>,
 }
 
 /// The Simulate screen's messages.
@@ -282,6 +299,8 @@ pub enum Message {
     RunAll,
     /// A simulation finished on its worker thread.
     Done(Box<Done>),
+    /// The uncertainty study of a finished run finished on its worker thread.
+    Band(BandDone),
     /// A click on a flight row: selects it (the reference of a comparison), toggles it or extends the selection to it, by the
     /// modifiers held (see [`PickMode`]).
     Click(FlightId),
@@ -1083,8 +1102,20 @@ impl State {
         flight.error = None;
         let (ticket, dt) = (flight.ticket, input.dt);
         input.terrain = terrain;
+        let input = Arc::new(input);
+        let flown = input.clone();
         Task::perform(compute(input), move |outcome| {
-            Action::Own(Message::Done(Box::new(Done { flight: id, ticket, spec: spec.clone(), revision, flat_ground, delay, dt, outcome })))
+            Action::Own(Message::Done(Box::new(Done {
+                flight: id,
+                ticket,
+                spec: spec.clone(),
+                revision,
+                flat_ground,
+                delay,
+                dt,
+                outcome,
+                input: flown.clone(),
+            })))
         })
     }
 
@@ -1117,10 +1148,17 @@ impl State {
                 return task;
             }
             Message::Done(done) => {
+                let (input, ticket) = (done.input.clone(), done.ticket);
                 if let Some((id, outcome)) = self.finished(*done) {
+                    let flown = outcome.is_ok();
                     ctx.finish_run_line(id, outcome);
+                    // The uncertainty study starts once the flight itself is on screen, so it never delays a result.
+                    if flown {
+                        return self.start_band(id, ticket, input);
+                    }
                 }
             }
+            Message::Band(done) => self.band_finished(done),
             Message::Click(id) => {
                 self.pick(id, PickMode::from_modifiers(self.modifiers.unwrap_or(ctx.env.drive_modifiers)));
                 self.rebuild();
@@ -1465,8 +1503,21 @@ impl State {
                 let s = &result.summary;
                 let summary = RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
                 let times = Times::of(&result);
-                flight.run =
-                    Some(Run { spec: done.spec, revision: done.revision, flat_ground: done.flat_ground, result, took, dt: done.dt, delay: done.delay, times });
+                let notices = bowshock_app_core::envelope::notices(&done.input.vehicle, &result);
+                flight.run = Some(Run {
+                    spec: done.spec,
+                    revision: done.revision,
+                    flat_ground: done.flat_ground,
+                    result,
+                    took,
+                    dt: done.dt,
+                    delay: done.delay,
+                    times,
+                    ticket: done.ticket,
+                    notices,
+                    band: None,
+                    band_running: false,
+                });
                 flight.error = None;
                 Ok(summary)
             }
@@ -1477,6 +1528,27 @@ impl State {
         };
         self.rebuild();
         Some((done.flight, outcome))
+    }
+
+    /// Starts the uncertainty study of the run of flight `id` that launch `ticket` flew, on a worker thread.
+    fn start_band(&mut self, id: FlightId, ticket: u64, input: Arc<bowshock_sim::SimInput>) -> Task<Action<Message>> {
+        let Some(run) = self.flights.iter_mut().find(|f| f.id == id).and_then(|f| f.run.as_mut()).filter(|r| r.ticket == ticket) else {
+            return Task::none();
+        };
+        run.band_running = true;
+        bowshock_app_core::worker::perform(
+            move || bowshock_app_core::uncertainty::band(&input, bowshock_app_core::uncertainty::RUNS),
+            move |band| Action::Own(Message::Band(BandDone { flight: id, ticket, band })),
+        )
+    }
+
+    /// Stores a finished study on the run it was flown for; a run that has been replaced since has no use for it.
+    fn band_finished(&mut self, done: BandDone) {
+        let Some(run) = self.flights.iter_mut().find(|f| f.id == done.flight).and_then(|f| f.run.as_mut()).filter(|r| r.ticket == done.ticket) else {
+            return;
+        };
+        run.band_running = false;
+        run.band = done.band;
     }
 
     /// Ticks or unticks `id`. A fifth tick is refused; the colour slot stays with the flight until it is unticked.
@@ -1905,7 +1977,7 @@ fn repaired(layout: &PlotLayout) -> PlotLayout {
 }
 
 /// Flies `input` on a worker thread and waits for it without blocking the UI's executor.
-async fn compute(input: bowshock_sim::SimInput) -> Result<(Arc<FlightResult>, Duration), String> {
+async fn compute(input: Arc<bowshock_sim::SimInput>) -> Result<(Arc<FlightResult>, Duration), String> {
     bowshock_app_core::worker::offload(move || {
         let started = Instant::now();
         let result = bowshock_sim::simulate(&input);

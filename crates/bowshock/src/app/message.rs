@@ -152,7 +152,7 @@ impl Message {
             self,
             Message::MotorsFetched(..)
                 | Message::Analyze(Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
-                | Message::Simulate(Simulate::Done(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
+                | Message::Simulate(Simulate::Done(_) | Simulate::Band(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
         )
     }
 }
