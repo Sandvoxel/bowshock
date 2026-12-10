@@ -258,16 +258,16 @@ fn registry_table(run: &Run) -> String {
         let mut qs: Vec<&str> = scored.iter().map(|p| p.quantity.name()).collect();
         qs.sort_unstable();
         qs.dedup();
+        // a configuration of reference-only rows has no scored Mach range
+        let mach = if scored.is_empty() { "-".to_string() } else { format!("{:.2}-{:.2}", c.scored_mach.0, c.scored_mach.1) };
         let _ = writeln!(
             s,
-            "| `{}` | {} | {} | {} | {} | {:.2}-{:.2} | {} |",
+            "| `{}` | {} | {} | {} | {} | {mach} | {} |",
             c.name,
             c.split.name(),
             if c.finned { "yes" } else { "no" },
             scored.len(),
             c.points.len() - scored.len(),
-            c.scored_mach.0,
-            c.scored_mach.1,
             qs.join(", ")
         );
     }

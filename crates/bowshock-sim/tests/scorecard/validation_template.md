@@ -35,6 +35,7 @@ number on the configurations the model was developed against, for comparison; th
   | `CD0` | zero-lift drag with the base | `Aero::drag(..).total` |
   | `CA_nobase` | zero-lift axial force without the base-annulus force (Arcas) | `drag.total - drag.base` |
   | `CD_nose` | pressure drag of a nose on its base area | `drag.pressure` of a nose-only vehicle |
+  | `CD_prot` | drag of the protuberances on their own frontal area (`height x diameter` of a rail button, the disc of a lug's outer diameter) and the free stream's dynamic pressure | `drag.protuberances` times the reference area over that frontal area |
   | `Cmq` | pitch-damping derivative `Cmq + Cm_alphadot` per radian of `q d / 2V` about the moment point `cg_cal` | strip theory of the lifting components, `-2 sum(CN_alpha_i (x_i - cg)^2) / d^2` (`NormalForce::damping_sum`) |
   | `Clp` | roll-damping derivative per radian of `p d / 2V` | strip theory of the fins, `2 RollAero.damping / (A_ref d^2)` |
 
@@ -44,7 +45,7 @@ number on the configurations the model was developed against, for comparison; th
   and hypersonic from 5 (only the nose theory data reach it). The CD headline pools `CD0` and `CA_nobase`.
 * **Rows tagged `use=reference`** (theory points, sting-mounted tunnel points, pooled fits of mixed fin cants) are in `target/scorecard.json` but in no statistic.
 * **Uncertainty.** The `uncertainty` of a row is one standard uncertainty, in the unit of `value`: the source's own (balance accuracy, fit error, reading of
-  the figure; see each `source.md`) **but never below a floor**: 3 % of `CNa`, 0.1 cal of `Xcp_cal`, 0.005 of `CD0` and `CA_nobase`, 0.004 of `CD_nose`, 5 % of
+  the figure; see each `source.md`) **but never below a floor**: 3 % of `CNa`, 0.1 cal of `Xcp_cal`, 0.005 of `CD0` and `CA_nobase`, 0.004 of `CD_nose`, 0.04 of `CD_prot`, 5 % of
   `Cmq` and `Clp`. The floors are the reading/balance uncertainties of the first datasets (Arcas, Basic Finner) applied to every source, so a source that states a
   tiny fit error (a least-squares slope is good to 0.5 %, a wind-tunnel balance repeats to 1-3 %) does not make every model look wrong by 20 sigma; the stated
   value stays in the `notes` of the row as `u_stated=`. Systematic differences between a source and the model (a cold wall, a sting, a fin section the report does
@@ -271,7 +272,7 @@ crates/bowshock-sim/tests/data/validation/
   baseline.json     the numbers the regression test holds the model to (written by `--write-baseline`)
 ```
 
-`data.csv`: `#` lines are comments; columns `quantity` (`CNa`, `Xcp_cal`, `CD0`, `CA_nobase`, `CD_nose`, `Cmq`, `Clp`), `mach`, `alpha_deg` (the angle at which the model is
+`data.csv`: `#` lines are comments; columns `quantity` (`CNa`, `Xcp_cal`, `CD0`, `CA_nobase`, `CD_nose`, `CD_prot`, `Cmq`, `Clp`), `mach`, `alpha_deg` (the angle at which the model is
 evaluated), `value`, `uncertainty` (one standard uncertainty, same unit as `value`, strictly positive), `reynolds` (per metre; blank for sea-level standard air),
 `notes` (last column, may contain commas). Notes are free text plus `key=value` tags separated by `;`: `vehicle=<name>` selects a `[variant.<name>]` of
 `geometry.toml` (a family of vehicles in one configuration: cones of different angle), `use=reference` leaves the row out of every statistic, `kind=...` records the kind

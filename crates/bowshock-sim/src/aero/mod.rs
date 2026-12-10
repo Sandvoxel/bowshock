@@ -17,7 +17,7 @@
 //!   (Stoney) transonic nose data below the Mach number where the theory applies ([`nose`], `tables`);
 //!   stagnation and base drag (Fleeman); fin leading/trailing-edge drag per cross-section;
 //!   launch lug drag (Darcy-Weisbach pipe flow, Swamee & Jain 1976) and rail button drag
-//!   (Gowen & Perkins, NACA TN 2960); and an angle-of-attack multiplier on axial drag that is our
+//!   (Gaudet & Winter, RAE TM Aero 1538); and an angle-of-attack multiplier on axial drag that is our
 //!   own engineering fit (see [`axial_drag_multiplier`]).
 //!
 //! Coefficients are referenced to the vehicle reference area; stations are from the nose tip.

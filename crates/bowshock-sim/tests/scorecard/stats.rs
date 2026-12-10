@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bowshock_sim::vehicle::Protuberance;
 use bowshock_sim::{Aero, Atmosphere, Vehicle};
 
 use super::registry::{Config, Quantity, Split};
@@ -53,11 +54,12 @@ impl Band {
 
 /// The headline quantities: `(name, the data quantities pooled in it)`. The two drag quantities are one headline because both are the zero-lift
 /// axial force on the body cross-section, one with and one without the base-annulus force.
-pub const HEADLINES: [(&str, &[Quantity]); 6] = [
+pub const HEADLINES: [(&str, &[Quantity]); 7] = [
     ("CNa", &[Quantity::Cna]),
     ("Xcp_cal", &[Quantity::XcpCal]),
     ("CD", &[Quantity::Cd0, Quantity::CaNoBase]),
     ("CD_nose", &[Quantity::CdNose]),
+    ("CD_prot", &[Quantity::CdProt]),
     ("Cmq", &[Quantity::Cmq]),
     ("Clp", &[Quantity::Clp]),
 ];
@@ -130,6 +132,18 @@ pub fn evaluate_where(config: &Config, make: &dyn Fn(&Vehicle) -> Aero, keep: &d
                     d.total - d.base
                 }
                 Quantity::CdNose => drag().pressure,
+                Quantity::CdProt => {
+                    let vehicle = &config.vehicles[p.vehicle.as_str()];
+                    let frontal: f64 = vehicle
+                        .protuberances
+                        .iter()
+                        .map(|q| match *q {
+                            Protuberance::RailButton { height, diameter, .. } => height * diameter,
+                            Protuberance::LaunchLug { outer_diameter, .. } => std::f64::consts::FRAC_PI_4 * outer_diameter * outer_diameter,
+                        })
+                        .sum();
+                    drag().protuberances * vehicle.reference_area() / frontal
+                }
                 Quantity::Cmq => {
                     let d = aero.reference_diameter();
                     -2.0 * aero.normal_force(p.mach, re, alpha).damping_sum(config.cg_cal[p.vehicle.as_str()] * d) / (d * d)

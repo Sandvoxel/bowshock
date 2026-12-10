@@ -1,0 +1,461 @@
+# Gaudet & Winter, RAE Technical Memorandum Aero 1538 (1973): circular cylinders of 12.7 mm diameter standing on the wall of the RAE 8 ft x 8 ft tunnel under its turbulent
+# boundary layer, 1 to 20 diameters long (0.1 to 2 layer thicknesses), Mach 0.2 to 2.8. Metres. See source.md.
+# Vehicle: a device that shows the model the tunnel's conditions, not a rocket. A 0.5 m body (a 1 m ogive and a tube) with ONE rail button of the cylinder's diameter and length at the
+#   station where the model's own boundary layer, `0.37 x / Re_x^0.2`, has the thickness of the tunnel wall's at the row's Reynolds number per metre (9 to 18 m from the tip). The
+#   model's local friction coefficient there is within 5 % of the wall's measured one (source.md). The data quantity is `CD_prot`, the button's drag on `height x diameter`, so the body,
+#   its diameter and the reference area do not enter.
+name = "gaudet-winter-rae-tm1538-cylinders"
+split = "training"
+units = "m"
+reference_diameter = 0.5
+description = "RAE TM Aero 1538 (Gaudet & Winter): circular cylinders on a wall in a turbulent boundary layer, 0.1 to 2 layer thicknesses long, Mach 0.2-2.8 (rail buttons)"
+
+[variant.m14_sd20_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.25400, diameter = 0.0127 },
+]
+
+[variant.m14_sd20_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.25400, diameter = 0.0127 },
+]
+
+[variant.m14_sd20_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 14.103, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 13.103, height = 0.25400, diameter = 0.0127 },
+]
+
+[variant.m14_sd20_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.25400, diameter = 0.0127 },
+]
+
+[variant.m14_sd20_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.25400, diameter = 0.0127 },
+]
+
+[variant.m14_sd10_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.12700, diameter = 0.0127 },
+]
+
+[variant.m14_sd10_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.12700, diameter = 0.0127 },
+]
+
+[variant.m14_sd10_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.890, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.890, height = 0.12700, diameter = 0.0127 },
+]
+
+[variant.m14_sd10_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.12700, diameter = 0.0127 },
+]
+
+[variant.m14_sd10_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.12700, diameter = 0.0127 },
+]
+
+[variant.m14_sd6_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.07620, diameter = 0.0127 },
+]
+
+[variant.m14_sd6_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.07620, diameter = 0.0127 },
+]
+
+[variant.m14_sd6_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 14.103, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 13.103, height = 0.07620, diameter = 0.0127 },
+]
+
+[variant.m14_sd6_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.07620, diameter = 0.0127 },
+]
+
+[variant.m14_sd6_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.07620, diameter = 0.0127 },
+]
+
+[variant.m14_sd4_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.05080, diameter = 0.0127 },
+]
+
+[variant.m14_sd4_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.05080, diameter = 0.0127 },
+]
+
+[variant.m14_sd4_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.05080, diameter = 0.0127 },
+]
+
+[variant.m14_sd4_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.05080, diameter = 0.0127 },
+]
+
+[variant.m14_sd2_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.02540, diameter = 0.0127 },
+]
+
+[variant.m14_sd2_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.02540, diameter = 0.0127 },
+]
+
+[variant.m14_sd2_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 14.445, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 13.445, height = 0.02540, diameter = 0.0127 },
+]
+
+[variant.m14_sd2_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.02540, diameter = 0.0127 },
+]
+
+[variant.m14_sd2_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.02540, diameter = 0.0127 },
+]
+
+[variant.m14_sd1p5_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.01905, diameter = 0.0127 },
+]
+
+[variant.m14_sd1p5_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.01905, diameter = 0.0127 },
+]
+
+[variant.m14_sd1p5_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 14.103, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 13.103, height = 0.01905, diameter = 0.0127 },
+]
+
+[variant.m14_sd1p5_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.01905, diameter = 0.0127 },
+]
+
+[variant.m14_sd1p5_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.01905, diameter = 0.0127 },
+]
+
+[variant.m14_sd1_r1]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 11.754, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 10.754, height = 0.01270, diameter = 0.0127 },
+]
+
+[variant.m14_sd1_r2]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 13.379, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 12.379, height = 0.01270, diameter = 0.0127 },
+]
+
+[variant.m14_sd1_r3]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 14.103, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 13.103, height = 0.01270, diameter = 0.0127 },
+]
+
+[variant.m14_sd1_r4]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 15.018, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 14.018, height = 0.01270, diameter = 0.0127 },
+]
+
+[variant.m14_sd1_r5]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.820, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.820, height = 0.01270, diameter = 0.0127 },
+]
+
+[variant.m02_layer]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 19.294, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.294, height = 0.18800, diameter = 0.0127 },
+]
+
+[variant.m02_d02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 19.294, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.294, height = 0.03760, diameter = 0.0127 },
+]
+
+[variant.m02_d04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 19.294, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.294, height = 0.07520, diameter = 0.0127 },
+]
+
+[variant.m02_d06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 19.294, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 18.294, height = 0.11280, diameter = 0.0127 },
+]
+
+[variant.m08_layer]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.540, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.540, height = 0.16500, diameter = 0.0127 },
+]
+
+[variant.m08_d02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.540, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.540, height = 0.03300, diameter = 0.0127 },
+]
+
+[variant.m08_d04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.540, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.540, height = 0.06600, diameter = 0.0127 },
+]
+
+[variant.m08_d06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 16.540, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 15.540, height = 0.09900, diameter = 0.0127 },
+]
+
+[variant.m22_layer]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.13100, diameter = 0.0127 },
+]
+
+[variant.m22_d02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.02620, diameter = 0.0127 },
+]
+
+[variant.m22_d04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.05240, diameter = 0.0127 },
+]
+
+[variant.m22_d06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.07860, diameter = 0.0127 },
+]
+
+[variant.m28_layer]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.13100, diameter = 0.0127 },
+]
+
+[variant.m28_d02]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.02620, diameter = 0.0127 },
+]
+
+[variant.m28_d04]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.05240, diameter = 0.0127 },
+]
+
+[variant.m28_d06]
+body = [
+  { kind = "nose", shape = "tangent_ogive", length = 1.0, diameter = 0.5 },
+  { kind = "tube", length = 12.647, diameter = 0.5 },
+]
+protuberances = [
+  { kind = "rail_button", station = 11.647, height = 0.07860, diameter = 0.0127 },
+]

@@ -57,6 +57,9 @@ pub enum Quantity {
     CaNoBase,
     /// Pressure drag of a nose on its base area (model: `DragBreakdown::pressure` of a nose-only vehicle).
     CdNose,
+    /// Drag of the vehicle's protuberances on their own frontal area and the free stream's dynamic pressure: `height x diameter` of a rail button, the disc of a launch lug's outer
+    /// diameter (model: `DragBreakdown::protuberances` times the reference area over that frontal area).
+    CdProt,
     /// Pitch-damping derivative `Cmq (+ Cm_alphadot)` per radian of `q d / 2V` about the moment point `cg_cal` of the geometry (model: the strip-theory damping of the
     /// lifting components, `-2 sum(CN_alpha_i (x_i - cg)^2) / d^2`).
     Cmq,
@@ -65,7 +68,8 @@ pub enum Quantity {
 }
 
 impl Quantity {
-    pub const ALL: [Quantity; 7] = [Quantity::Cna, Quantity::XcpCal, Quantity::Cd0, Quantity::CaNoBase, Quantity::CdNose, Quantity::Cmq, Quantity::Clp];
+    pub const ALL: [Quantity; 8] =
+        [Quantity::Cna, Quantity::XcpCal, Quantity::Cd0, Quantity::CaNoBase, Quantity::CdNose, Quantity::CdProt, Quantity::Cmq, Quantity::Clp];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -74,6 +78,7 @@ impl Quantity {
             Quantity::Cd0 => "CD0",
             Quantity::CaNoBase => "CA_nobase",
             Quantity::CdNose => "CD_nose",
+            Quantity::CdProt => "CD_prot",
             Quantity::Cmq => "Cmq",
             Quantity::Clp => "Clp",
         }

@@ -701,7 +701,7 @@ impl Aero {
                 ProtCalc::Lug { inner_diameter, inner_area, frontal, length, roughness } => {
                     lug_drag(re_per_m, inner_diameter, inner_area, frontal, length, roughness, stag, base, ar)
                 }
-                ProtCalc::Button { station, height, diameter } => button_drag(m, re_per_m, station, height, diameter, ar),
+                ProtCalc::Button { station, height, diameter } => button_drag(m, re_per_m, station, height, diameter, skin.turbulent(), ar),
             };
             emit(Comp::Prot(i), DragBreakdown { protuberances, ..DragBreakdown::default() });
         }
