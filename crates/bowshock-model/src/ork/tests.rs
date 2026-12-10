@@ -188,6 +188,9 @@ fn simulations_become_flights() {
     close(c.launch_angle, 5f64.to_radians(), 1e-12);
     assert_eq!((c.wind_speed, c.turbulence, c.site_altitude), (4.0, crate::Turbulence::High, 1400.0));
     close(c.temperature, 288.15 - 0.0065 * 1400.0, 1e-9);
+    // The site and wind are the file's own; the temperature is the standard atmosphere's, not the file's.
+    let imported = Some(crate::ValueSource::imported("OpenRocket"));
+    assert_eq!((c.provenance.site.clone(), c.provenance.wind.clone(), c.provenance.temperature.clone()), (imported.clone(), imported, None));
     let sim = &imp.simulations[0];
     assert_eq!(sim.config, Some(imp.rocket.configurations()[1].id));
     assert_eq!(sim.stored.as_ref().and_then(|s| s.max_altitude), Some(1234.5));

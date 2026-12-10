@@ -286,7 +286,12 @@ fn flights_become_stored_simulations() {
     ] {
         assert!(xml.contains(want), "{want} missing");
     }
-    let sims = import(export(&r, &ExportOptions::default()).bytes.as_slice()).unwrap().simulations;
+    let imported = import(export(&r, &ExportOptions::default()).bytes.as_slice()).unwrap();
+    // The extended atmosphere's temperature is the file's own, so it is an imported value too.
+    let provenance = &imported.rocket.flights()[0].conditions.provenance;
+    assert_eq!(provenance.temperature, Some(crate::ValueSource::imported("OpenRocket")));
+    assert_eq!(provenance.wind, provenance.temperature);
+    let sims = imported.simulations;
     assert_eq!(sims.len(), 1);
     assert!((sims[0].rod_angle - 5.0_f64.to_radians()).abs() < 1e-9 && (sims[0].temperature - 268.15).abs() < 1e-9);
     assert!(!xml_of(&r, &ExportOptions { simulations: false, ..ExportOptions::default() }).0.contains("<simulation "));

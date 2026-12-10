@@ -1,0 +1,17 @@
+# env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/weather-provenance.bowshock
+# Where a flight's site and weather values came from: the fixture's Nominal flight holds a forecast wind and temperature (the recorded
+# Open-Meteo answer of the tests, valid 16 Nov 01:00 site time, fetched 15 Nov) and a typed site. A line under the wind profile says
+# so; hovering it gives the grid point and stored times. Typing a new temperature changes only the temperature's source.
+#   BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/weather-provenance.bowshock \
+#     target/debug/bowshock drive crates/bowshock/scripts/weather-provenance.drive out/weather-provenance
+viewport 1280x800
+
+click "Simulate"
+screenshot Provenance-forecast.png
+
+# The temperature is typed now: its source splits from the wind's, which stays the forecast.
+click "Site and atmosphere"
+click (187, 738)
+type "20"
+type enter
+screenshot Provenance-typed-temperature.png

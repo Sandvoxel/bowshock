@@ -821,6 +821,49 @@ fn a_forecast_sets_the_wind_and_temperature_in_one_step() {
     assert_eq!((spec.wind_speed, spec.wind_levels.len()), (f.ground.speed, f.levels.len()));
     assert!((spec.temperature - f.temperature_k.unwrap()).abs() < 1e-9);
     assert!(state.forecast.is_none(), "the row closes once applied");
+    // The flight keeps where the numbers came from: the service, the hour, the grid cell; the fetch time is stamped by `fetch`, not
+    // by reading a recorded answer.
+    let stored = |app: &App| app.ctx().doc.rocket().flights().iter().find(|f| f.id == nominal).unwrap().conditions.provenance.clone();
+    let source = stored(&app).wind.expect("the wind has a source");
+    assert_eq!((source.kind, source.service.as_str()), (bowshock_model::SourceKind::Forecast, "Open-Meteo"));
+    assert_eq!(source.valid, "2026-11-16T01:00:00-08:00");
+    assert_eq!(source.grid, Some(bowshock_model::Location { latitude: 35.352352, longitude: -117.818504 }));
+    assert_eq!(stored(&app).temperature, Some(source), "the temperature was taken from the same forecast");
+    assert_eq!(stored(&app).site, None);
+}
+
+#[test]
+fn editing_a_weather_value_by_hand_makes_its_source_typed() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let [nominal, ..] = ids_of(&state);
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
+    let stored = |app: &App| app.ctx().doc.rocket().flights().iter().find(|f| f.id == nominal).unwrap().conditions.provenance.clone();
+    assert!(stored(&app).is_empty(), "nothing is recorded for a new document's values");
+    let f = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
+    state.update(Message::ForecastOpen(true), app.ctx_mut());
+    state.update(Message::ForecastDone(Ok(f.clone())), app.ctx_mut());
+    let forecast_source = f.source.clone();
+    // The same wind committed again is not an edit; the forecast stays the source.
+    let wind = state.flight(nominal).unwrap().spec.wind_speed;
+    state.update(Message::Edit(Edit::Wind(wind)), app.ctx_mut());
+    assert_eq!(stored(&app).wind, Some(forecast_source.clone()));
+    // A new temperature is typed and leaves the wind's source alone.
+    state.update(Message::Edit(Edit::Temperature(300.0)), app.ctx_mut());
+    assert_eq!(stored(&app).temperature, Some(bowshock_model::ValueSource::typed()));
+    assert_eq!(stored(&app).wind, Some(forecast_source));
+    // Changing the wind, a wind level or the place by hand is typed too.
+    state.update(Message::Edit(Edit::Wind(wind + 1.0)), app.ctx_mut());
+    assert_eq!(stored(&app).wind, Some(bowshock_model::ValueSource::typed()));
+    state.update(Message::Edit(Edit::SiteAltitude(900.0)), app.ctx_mut());
+    assert_eq!(stored(&app).site, Some(bowshock_model::ValueSource::typed()));
+    // The source is saved with the document and does not make a finished flight stale.
+    let again = bowshock_model::Rocket::from_bytes(&app.ctx().doc.rocket().to_bytes()).unwrap();
+    assert_eq!(again.flights().iter().find(|f| f.id == nominal).unwrap().conditions.provenance, stored(&app));
+    let spec = state.flight(nominal).unwrap().spec.clone();
+    let mut other = spec.clone();
+    other.provenance = Default::default();
+    assert_eq!(spec, other, "provenance is not part of what a flight flies");
 }
 
 #[test]

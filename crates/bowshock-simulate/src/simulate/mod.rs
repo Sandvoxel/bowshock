@@ -50,6 +50,7 @@ pub(crate) mod map;
 pub(crate) mod phases;
 pub mod picker;
 pub(crate) mod plots;
+pub(crate) mod provenance;
 pub mod replay;
 pub mod results;
 pub(crate) mod rig;
@@ -171,8 +172,9 @@ pub enum Edit {
     Site(bowshock_model::SiteCopy),
     /// Keeps the copy of the site the flight is at, without moving it: for the flights at the copy's place, the rest are left alone.
     Named(bowshock_model::SiteCopy),
-    /// A forecast wind: the ground wind, the levels above it and, when asked for, the forecast temperature (K).
-    Forecast { speed: f64, from: f64, levels: Vec<bowshock_model::WindLevel>, temperature: Option<f64> },
+    /// A forecast wind: the ground wind, the levels above it and, when asked for, the forecast temperature (K), with where the
+    /// forecast came from (it becomes the source of the wind and of the temperature taken).
+    Forecast { speed: f64, from: f64, levels: Vec<bowshock_model::WindLevel>, temperature: Option<f64>, source: bowshock_model::ValueSource },
 }
 
 impl Edit {
@@ -1338,7 +1340,7 @@ impl State {
                     Ok(f) => {
                         let temperature = row.temperature.then_some(f.temperature_k).flatten();
                         self.forecast = None;
-                        let edit = Edit::Forecast { speed: f.ground.speed, from: f.ground.from, levels: f.levels, temperature };
+                        let edit = Edit::Forecast { speed: f.ground.speed, from: f.ground.from, levels: f.levels, temperature, source: f.source };
                         return self.update(Message::Edit(edit), ctx);
                     }
                     Err(e) => row.error = Some(e),
@@ -1539,6 +1541,7 @@ impl State {
         for flight in self.flights.iter_mut().filter(|f| ids.contains(&f.id)) {
             let spec = &mut flight.spec;
             let before = (spec.location, spec.site_altitude);
+            let (wind_before, temperature_before) = ((spec.wind_speed, spec.wind_from, spec.wind_levels.clone()), spec.temperature);
             match &edit {
                 Edit::RailLength(v) => spec.rail_length = v.max(0.05),
                 Edit::LaunchAngle(v) => spec.launch_angle = v.clamp(0.0, 70f64.to_radians()),
@@ -1579,13 +1582,29 @@ impl State {
                         spec.site = Some(site.clone());
                     }
                 }
-                Edit::Forecast { speed, from, levels, temperature } => {
+                Edit::Forecast { speed, from, levels, temperature, source } => {
                     spec.wind_speed = speed.max(0.0);
                     spec.wind_from = from.rem_euclid(std::f64::consts::TAU);
                     spec.wind_levels = bowshock_model::sanitized_levels(levels);
+                    spec.provenance.0.wind = Some(source.clone());
                     if let Some(t) = temperature {
                         spec.temperature = t.clamp(220.0, 330.0);
+                        spec.provenance.0.temperature = Some(source.clone());
                     }
+                }
+            }
+            // A value changed by hand is typed, whatever set it before. A value an edit leaves as it was keeps its source (a field
+            // committed unchanged is not an edit), and a named site says where its place came from itself.
+            if !matches!(edit, Edit::Forecast { .. }) {
+                let provenance = &mut spec.provenance.0;
+                if (spec.wind_speed, spec.wind_from, &spec.wind_levels) != (wind_before.0, wind_before.1, &wind_before.2) {
+                    provenance.wind = Some(bowshock_model::ValueSource::typed());
+                }
+                if spec.temperature != temperature_before && !matches!(edit, Edit::Site(_)) {
+                    provenance.temperature = Some(bowshock_model::ValueSource::typed());
+                }
+                if (spec.location, spec.site_altitude) != before {
+                    provenance.site = (!matches!(edit, Edit::Site(_))).then(bowshock_model::ValueSource::typed);
                 }
             }
             // Typing another altitude or place leaves the named site: the copy would no longer say where the flight is.
