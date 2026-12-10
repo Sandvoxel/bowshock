@@ -15,8 +15,8 @@ use bowshock_sim::{FinCrossSection, FlightResult, Vehicle};
 
 /// Peak Mach above which the flights are the model's weakest: `docs/accuracy.md` §3 ("Apogee error", band `high (> 2.5)`) has
 /// 2 holdout flights there with 19.6 % mean error, all of it high (+19.6 %), and 2 training flights (+0.1 % bias); no other holdout band
-/// reads above 14.3 %. Both holdout flights are accelerometer integrals with no second source
-/// (§3 limit 4, §7 "Proteus 6 and Qu8k"). The model-form band of `docs/aero-calibration.md` carries only a prior above Mach 2.5
+/// reads above 14.3 %. The two holdout flights are Proteus 6 (an accelerometer integral with no second source)
+/// and the Altus ARCAS (a barometric apogee on a motor the fixture calls "our estimate"; §3 limit 4, §7 "Proteus 6"). The model-form band of `docs/aero-calibration.md` carries only a prior above Mach 2.5
 /// (1 configuration of data in the 2.5-4 band for drag, none above Mach 4).
 pub const HIGH_MACH: f64 = 2.5;
 
