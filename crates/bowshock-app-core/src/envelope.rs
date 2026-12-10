@@ -14,8 +14,8 @@ use bowshock_sim::aero::calibration::unvalidated;
 use bowshock_sim::{FinCrossSection, FlightResult, Vehicle};
 
 /// Peak Mach above which the flights are the model's weakest: `docs/accuracy.md` §3 ("Apogee error", band `high (> 2.5)`) has
-/// 2 holdout flights there with 27.7 % mean error, all of it high (+27.7 %), and 1 training flight; no other band is nearly as
-/// far off (the other holdout bands read 5.8-10.0 %). Both holdout flights are accelerometer integrals with no second source
+/// 2 holdout flights there with 18.9 % mean error, all of it high (+18.9 %), and 2 training flights (+0.1 % bias); no other holdout band
+/// reads above 14.2 %. Both holdout flights are accelerometer integrals with no second source
 /// (§3 limit 4, §7 "Proteus 6 and Qu8k"). The model-form band of `docs/aero-calibration.md` carries only a prior above Mach 2.5
 /// (1 configuration of data in the 2.5-4 band for drag, none above Mach 4).
 pub const HIGH_MACH: f64 = 2.5;
@@ -72,7 +72,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             label: format!("Mach {peak:.1} · above the measured data"),
             detail: format!(
                 "This flight reaches Mach {peak:.1}. Above Mach {HIGH_MACH} the model has few measured flights: the two held-out ones above it \
-                 read 18.5 % high on average (Proteus 6 +19.4 %, an ARCAS +17.6 %; docs/accuracy.md, section 3); the uncertainty band there rests on a literature prior, not on data."
+                 read 18.9 % high on average (Proteus 6 +19.5 %, an ARCAS +18.2 %; docs/accuracy.md, section 3); the uncertainty band there rests on a literature prior, not on data."
             ),
         });
     }

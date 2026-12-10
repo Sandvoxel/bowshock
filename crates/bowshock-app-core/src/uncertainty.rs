@@ -45,7 +45,7 @@ pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file'
 
 /// How well the apogee band holds, from `docs/accuracy.md` section 3 ("Coverage of the uncertainty band"): the same draw against the
 /// apogees of the registry's measured flights. Update it when that table is regenerated.
-pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights). The band is wide: its median 90 % range spans 40 % of the predicted apogee, the 68 % range 25 %. The headline apogee itself read 9 % high on average (+9.4 %) on held-out flights. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in this count.";
+pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights). The band is wide: its median 90 % range spans 40 % of the predicted apogee, the 68 % range 25 %. The headline apogee itself read 10 % high on average (+9.9 %) on held-out flights. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in this count.";
 
 /// What the landing band is not.
 pub const LANDING_NOTE: &str = "The landing distance is the model's spread only: descent and drift are not checked against any measured landing.";

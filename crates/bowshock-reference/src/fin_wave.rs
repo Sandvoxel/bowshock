@@ -190,6 +190,51 @@ pub fn transonic_wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64,
     transonic_ramp(tau, mach, cos_sweep) * wave_drag_coefficient(slope_integral, tau, mach.max(1.0))
 }
 
+/// Scale of `x = tan(eps) / tan(mu)` in [`swept_wave_fraction`]: the relief has reached `1 - 1/e` of the unswept wave drag there.
+const RELIEF_X0: f64 = 0.95;
+/// Exponent of `x` in [`swept_wave_fraction`].
+const RELIEF_P: f64 = 1.5;
+/// Mach number from which the sweep relief begins to replace the transonic ramp, and the one from which it has replaced it (the data begin at Mach 1.62).
+const RELIEF_FROM: f64 = 1.3;
+const RELIEF_FULL: f64 = 1.6;
+
+/// Fraction of the two-dimensional (unswept) wave drag of a fin at `mach`, given the transonic ramp `ramp` of its mid-chord sweep ([`transonic_ramp`]) and the cosines of the
+/// sweep of its leading edge and of its mid-chord line.
+///
+/// Up to Mach 1.3 it is the ramp, as before. From Mach 1.6 a fin whose trailing edge is unswept (a triangle, a trapezoid with a square tail: the planforms of the data below) carries
+/// the **sweep relief** `1 - exp(-(x / 0.95)^1.5)` of its leading edge, which replaces the ramp (a wing swept far behind the Mach line has drag from its thickness whatever its mid-chord
+/// sweep); a cubic smoothstep in Mach number between the two. `x = tan(eps) / tan(mu) = sqrt(M^2 - 1) / tan(sweep_leading)` is the tangent of the half-angle between the leading edge and
+/// the flow over the tangent of the Mach angle (`x = 1` is the sonic leading edge, `M cos(sweep) = 1`). A fin whose trailing edge is swept as far as its leading edge (a parallelogram)
+/// has no data in the training registry and keeps the ramp: the weight of the relief is `1 - tan(sweep_trailing) / tan(sweep_leading)`, the tangent of the trailing edge being twice that
+/// of the mid-chord line less that of the leading edge (the mid-chord tangent is the mean of the two), clamped to 0..1. **The weight is the author's interpolation.**
+///
+/// The relief is fitted to the minimum drag of the 11 wedge-leading-edge triangular wings of NACA Report 1238 (Love 1955, 8 % thick, apex half-angle 10 to 45 degrees, Mach 1.62, 1.92 and
+/// 2.40; registry `love-naca-rep1238-triangular-wings`): the measured wave drag over the exact wedge plateau of the section is one smooth curve of `x` (0.13 at 0.22, 0.40 at 0.6,
+/// 0.66 at 1.0, 0.79 at 1.3, 0.92 at 1.65, 1.0 at 2.2; rms 0.03) with no peak at the sonic leading edge, where linear theory has one (Puckett 1946: 1.7 times the plateau). One for an
+/// unswept fin.
+pub fn swept_wave_fraction(ramp: f64, mach: f64, cos_lead: f64, cos_mid: f64) -> f64 {
+    if mach <= RELIEF_FROM {
+        return ramp;
+    }
+    let tan_of = |c: f64| {
+        let c = c.clamp(1e-3, 1.0);
+        (1.0 - c * c).sqrt() / c
+    };
+    let (tan_lead, tan_mid) = (tan_of(cos_lead), tan_of(cos_mid));
+    // an unswept leading edge has nothing to be relieved of; a straight mid-chord line (the elliptical fin) is not a trapezoid
+    if tan_lead < 1e-9 || tan_mid < 1e-9 {
+        return ramp;
+    }
+    let tan_trail = (2.0 * tan_mid - tan_lead).max(0.0);
+    let weight = (1.0 - tan_trail / tan_lead).clamp(0.0, 1.0);
+    let x = (mach * mach - 1.0).sqrt() / tan_lead;
+    let relief = 1.0 - (-(x / RELIEF_X0).powf(RELIEF_P)).exp();
+    let target = weight * relief + (1.0 - weight) * ramp;
+    let w = ((mach - RELIEF_FROM) / (RELIEF_FULL - RELIEF_FROM)).clamp(0.0, 1.0);
+    let w = w * w * (3.0 - 2.0 * w);
+    (1.0 - w) * ramp + w * target
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,6 +385,59 @@ mod tests {
                 assert!((c - last).abs() < 0.1, "Mach {m}: jumps {last} -> {c} at {} rad", f64::from(i) * 0.001);
                 last = c;
             }
+        }
+    }
+
+    #[test]
+    fn the_sweep_relief_follows_the_triangular_wings_of_naca_report_1238() {
+        // Love 1955, wedge-leading-edge triangular wings: (Mach number, tan(eps) / tan(mu), measured wave drag over the exact wedge plateau of the section), read off the registry
+        // folder `love-naca-rep1238-triangular-wings` with the model's own friction taken off; the relief is fitted to them (rms 0.03), so the tolerance is the scatter
+        // a triangle whose leading edge has this x at this Mach number: tan(sweep) = beta / x, its mid-chord line has half that tangent
+        let triangle = |mach: f64, x: f64| {
+            let t = (mach * mach - 1.0).sqrt() / x;
+            (1.0 / (1.0 + t * t).sqrt(), 1.0 / (1.0 + 0.25 * t * t).sqrt())
+        };
+        for (mach, x, measured) in
+            [(1.62, 0.22, 0.13), (1.62, 0.51, 0.32), (1.92, 0.76, 0.53), (1.62, 1.00, 0.66), (2.40, 1.16, 0.74), (1.92, 1.65, 0.92), (2.40, 2.19, 1.06)]
+        {
+            let (lead, mid) = triangle(mach, x);
+            let got = swept_wave_fraction(1.0, mach, lead, mid);
+            assert!((got - measured).abs() < 0.10, "Mach {mach}, x {x}: {got} against {measured}");
+        }
+        // an unswept fin keeps all of it, a triangle with a sonic leading edge carries two thirds, a slender one a tenth
+        assert_eq!(swept_wave_fraction(1.0, 2.0, 1.0, 1.0), 1.0);
+        let (lead, mid) = triangle(2.0, 1.0);
+        assert!((swept_wave_fraction(1.0, 2.0, lead, mid) - 0.66).abs() < 0.02);
+        let (lead, mid) = triangle(2.0, 0.17);
+        assert!(swept_wave_fraction(0.0, 2.0, lead, mid) < 0.12);
+        // a trapezoid whose trailing edge is swept the other way (a square-tailed fin) is a triangle; one whose edges are parallel keeps the ramp
+        let (lead, mid) = triangle(2.0, 0.5);
+        let tan_lead = (1.0 / (lead * lead) - 1.0).sqrt();
+        let forward_tail = 1.0 / (1.0 + (0.3 * tan_lead).powi(2)).sqrt();
+        assert_eq!(swept_wave_fraction(1.0, 2.0, lead, mid), swept_wave_fraction(1.0, 2.0, lead, forward_tail));
+        assert_eq!(swept_wave_fraction(0.7, 2.0, 0.5, 0.5), 0.7);
+        // the ramp rules up to Mach 1.3 and the relief replaces it from 1.6 (a delta wing swept 80 degrees has the drag of its thickness whatever its mid-chord ramp)
+        let (lead, mid) = triangle(1.6, 0.5);
+        for ramp in [0.0, 0.4, 1.0] {
+            assert_eq!(swept_wave_fraction(ramp, 1.3, lead, mid), ramp);
+            assert_eq!(swept_wave_fraction(ramp, 1.0, lead, mid), ramp);
+            assert_eq!(swept_wave_fraction(ramp, 1.6, lead, mid), swept_wave_fraction(0.0, 1.6, lead, mid));
+        }
+        // monotone in the sweep at fixed Mach number (triangles), and in Mach number at fixed planform once the relief has replaced the ramp
+        let mut last = 1.0 + 1e-12;
+        for i in 0..=19 {
+            let lead = 1.0 - 0.05 * i as f64;
+            let mid = 1.0 / (1.0 + 0.25 * (1.0 / (lead * lead) - 1.0)).sqrt();
+            let f = swept_wave_fraction(1.0, 2.0, lead, mid);
+            assert!((0.0..=1.0).contains(&f));
+            assert!(f <= last, "less relief at less sweep: {f} after {last}");
+            last = f;
+        }
+        let mut last = 0.0;
+        for i in 0..=40 {
+            let f = swept_wave_fraction(1.0, 1.6 + 0.05 * i as f64, 0.45, 0.7);
+            assert!(f >= last - 1e-12, "more of the wave drag at more Mach number");
+            last = f;
         }
     }
 }
