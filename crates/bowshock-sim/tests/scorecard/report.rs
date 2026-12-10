@@ -483,10 +483,12 @@ fn calibration_section() -> String {
         let _ = writeln!(
             s,
             "\n**Apogee intervals against the measured flights** (`scorecard --level3`, {} Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured \
-             apogee lies inside the central 68 % and 90 % interval of the predicted apogee.\n",
+             apogee lies inside the central 68 % and 90 % interval of the predicted apogee, and the fraction whose measured apogee is below the predicted median (0.5 for a prediction centred on the \
+             flights). The last row is the app's Monte Carlo: its thrust draw is centred 2.7 % below the certified impulse (`bowshock_sim::DELIVERED_IMPULSE_BIAS`, published repeat tests of \
+             production motors; `docs/research/boost-speed.md`), the nominal flight is not.\n",
             l3["runs_per_variant"]
         );
-        s.push_str("| dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) |\n|---|---|---|---|---|---|\n");
+        s.push_str("| dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) | measured below the median (all / training / holdout) |\n|---|---|---|---|---|---|---|\n");
         for (i, all) in l3["coverage"]["all"].as_array().into_iter().flatten().enumerate() {
             let pair = |k: &str| {
                 format!(
@@ -498,13 +500,16 @@ fn calibration_section() -> String {
             };
             let _ = writeln!(
                 s,
-                "| {} | {} | {:.2} | {:.2} | {} | {} |",
+                "| {} | {} | {:.2} | {:.2} | {} | {} | {} |",
                 all["variant"].as_str().unwrap_or(""),
                 all["flights"],
                 all["inside_68"].as_f64().unwrap_or(f64::NAN),
                 all["inside_90"].as_f64().unwrap_or(f64::NAN),
                 pair("training"),
-                pair("holdout")
+                pair("holdout"),
+                ["all", "training", "holdout"]
+                    .map(|k| l3["coverage"][k][i]["below_median"].as_f64().map_or("-".to_string(), |b| format!("{b:.2}")))
+                    .join(" / ")
             );
         }
     }

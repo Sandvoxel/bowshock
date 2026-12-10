@@ -403,6 +403,7 @@ fn monte_carlo_is_reproducible_and_spreads() {
         wind_dir: 0.3,
         launch_angle: 0.02,
         thrust_scale: 0.03,
+        thrust_bias: 0.0,
         cd_scale: 0.05,
         mass: 0.02,
         canopy_cda: 0.1,
@@ -414,6 +415,21 @@ fn monte_carlo_is_reproducible_and_spreads() {
     assert_eq!(a, b);
     assert_eq!(a.runs.len(), 24);
     assert!(a.stats.apogee_std > 1.0 && a.stats.ellipse_major > 1.0, "{:?}", a.stats);
+}
+
+#[test]
+fn the_thrust_bias_moves_the_centre_of_the_thrust_draw_and_nothing_else() {
+    let inp = input();
+    let base = Dispersion { thrust_scale: 0.03, mass: 0.02, ..Dispersion::default() };
+    let centred = monte_carlo(&inp, 24, &base);
+    assert_eq!(centred, monte_carlo(&inp, 24, &Dispersion { thrust_bias: 0.0, ..base }));
+    let low = monte_carlo(&inp, 24, &Dispersion { thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS, ..base });
+    // Common random numbers: every run flies the same draws with 2.7 % less thrust, so each is lower, by a few percent.
+    assert!(low.runs.iter().zip(&centred.runs).all(|(l, c)| l.apogee < c.apogee && l.apogee > 0.9 * c.apogee));
+    // No spread and no bias is the nominal flight; the bias alone is one flight at 0.973 of the thrust.
+    let nominal = simulate(&inp).summary.apogee;
+    let only = monte_carlo(&inp, 2, &Dispersion { thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS, ..Dispersion::default() });
+    assert!(only.runs.iter().all(|r| r.apogee < nominal && r.apogee > 0.9 * nominal), "{nominal} {:?}", only.runs);
 }
 
 #[test]

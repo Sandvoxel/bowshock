@@ -84,7 +84,7 @@ def apogee_mass():
 def coverage():
     t=V.split('**Apogee intervals against the measured flights**')[1].split('\n\n',1)[1].split('\n\n')[0]
     out=['| dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 16) |','|---|---|---|---|']
-    names={'thrust + mass':'thrust 3 % + dry mass 2 %','+ scalar drag 5 %':'+ scalar drag 5 %','+ aero model form':'+ aero model form'}
+    names={'thrust + mass':'thrust 3 % + dry mass 2 %','+ scalar drag 5 %':'+ scalar drag 5 %','+ aero model form':'+ aero model form','+ aero model form, delivered impulse -2.7 %':'+ aero model form, thrust centred 2.7 % below the certified impulse (the app)'}
     for l in t.splitlines():
         if l.startswith('| ') and '---' not in l and not l.startswith('| dispersion'):
             c=cells(l); hold=c[5].split(' (')[0]

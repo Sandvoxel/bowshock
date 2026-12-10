@@ -650,9 +650,10 @@ fn run_for(sealed: bool) -> (Vec<FlightRow>, Vec<Skipped>) {
 // Level 3: the apogee interval of the dispersion Monte Carlo against the measured apogee.
 // ---------------------------------------------------------------------------------------------
 
-/// The dispersions compared: what the app's Monte Carlo already varies for the apogee (thrust 3 %, dry mass 2 %), then with the old scalar drag dispersion (5 %,
-/// the app's default) and with the estimated aerodynamic model-form uncertainty instead of it (`Dispersion::aero_model_form = 1`). Wind, rail, canopy and
-/// deployment draws do not change the apogee of a vertical flight appreciably and are left at 0.
+/// The dispersions compared: what the app's Monte Carlo already varies for the apogee (thrust 3 %, dry mass 2 %), then with the old scalar drag dispersion (5 %),
+/// with the estimated aerodynamic model-form uncertainty instead of it (`Dispersion::aero_model_form = 1`), and with the thrust draw centred on the published
+/// delivered impulse as well (`bowshock_sim::DELIVERED_IMPULSE_BIAS`: the app's Monte Carlo). Wind, rail, canopy and deployment draws do not change the apogee of
+/// a vertical flight appreciably and are left at 0.
 pub fn level3_variants() -> Vec<(&'static str, bowshock_sim::Dispersion)> {
     use bowshock_sim::Dispersion;
     let base = Dispersion { thrust_scale: 0.03, mass: 0.02, ..Dispersion::default() };
@@ -660,6 +661,7 @@ pub fn level3_variants() -> Vec<(&'static str, bowshock_sim::Dispersion)> {
         ("thrust + mass", base),
         ("+ scalar drag 5 %", Dispersion { cd_scale: 0.05, ..base }),
         ("+ aero model form", Dispersion { aero_model_form: 1.0, ..base }),
+        ("+ aero model form, delivered impulse -2.7 %", Dispersion { aero_model_form: 1.0, thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS, ..base }),
     ]
 }
 
@@ -728,6 +730,12 @@ pub fn level3_coverage(rows: &[Level3Row], split: Option<Split>, v: usize) -> (u
     (sel.len(), sel.iter().filter(|r| r.inside(v).0).count() as f64 / n, sel.iter().filter(|r| r.inside(v).1).count() as f64 / n)
 }
 
+/// The fraction of flights of `split` (all when `None`) whose measured apogee lies below the median of variant `v`: 0.5 for a prediction centred on the flights.
+pub fn level3_below_median(rows: &[Level3Row], split: Option<Split>, v: usize) -> f64 {
+    let sel: Vec<&Level3Row> = rows.iter().filter(|r| split.is_none_or(|s| r.split == s)).collect();
+    sel.iter().filter(|r| r.measured_ft < r.variants[v].1[2]).count() as f64 / sel.len().max(1) as f64
+}
+
 /// `tests/data/validation/level3.json`: the stored intervals (the table of `docs/aero-calibration.md`).
 pub fn level3_path() -> PathBuf {
     super::registry::root().join("level3.json")
@@ -739,12 +747,12 @@ pub fn level3_json(rows: &[Level3Row], runs: usize) -> Value {
         (0..variants.len())
             .map(|v| {
                 let (n, c68, c90) = level3_coverage(rows, split, v);
-                serde_json::json!({ "variant": variants[v].0, "flights": n, "inside_68": c68, "inside_90": c90 })
+                serde_json::json!({ "variant": variants[v].0, "flights": n, "inside_68": c68, "inside_90": c90, "below_median": level3_below_median(rows, split, v) })
             })
             .collect()
     };
     serde_json::json!({
-        "note": "Level 3 of the calibration (docs/aero-calibration.md): the central 68 % and 90 % apogee intervals of the dispersion Monte Carlo (thrust 3 %, dry mass 2 %, and the drag dispersion of each variant) against the measured apogee of each flight fixture, written by `scorecard --level3`. Evaluation only.",
+        "note": "Level 3 of the calibration (docs/aero-calibration.md): the central 68 % and 90 % apogee intervals of the dispersion Monte Carlo (thrust 3 %, dry mass 2 %, and the drag dispersion of each variant; the last variant centres the thrust draw on the published delivered impulse, 2.7 % below the certified one) against the measured apogee of each flight fixture, written by `scorecard --level3`; `below_median` is the fraction of flights whose measured apogee is below the predicted median (0.5 for a centred prediction). Evaluation only.",
         "runs_per_variant": runs,
         "coverage": { "all": cov(None), "training": cov(Some(Split::Training)), "holdout": cov(Some(Split::Holdout)) },
         "flights": rows.iter().map(|r| serde_json::json!({
