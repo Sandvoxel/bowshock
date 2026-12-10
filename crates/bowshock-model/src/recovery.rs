@@ -219,11 +219,23 @@ pub struct RecoverySection {
     pub fin_area: f64,
 }
 
+/// Side-on silhouette of an outline `(z, radius)` from fore to aft: the integral of the diameter along the axis, m^2. The one
+/// profile area of the tumble drag, for a section of the plan and for a vehicle without one alike.
+pub fn outline_area(points: &[(f64, f64)]) -> f64 {
+    points.windows(2).map(|w| (w[1].0 - w[0].0) * (w[0].1 + w[1].1)).sum()
+}
+
+/// Drag area `Cd A` of an airframe lying broadside, m^2: [`TUMBLE_CD_BODY`] on its profile area plus [`TUMBLE_CD_FIN`] on its fin
+/// planform area. The one formula of [`RecoverySection::tumble_cda`] and of the flight of a vehicle with no descent plan.
+pub fn tumble_drag_area(profile_area: f64, fin_area: f64) -> f64 {
+    TUMBLE_CD_BODY * profile_area + TUMBLE_CD_FIN * fin_area
+}
+
 impl RecoverySection {
     /// Drag area `Cd A` of the section tumbling on its own, m^2: [`TUMBLE_CD_BODY`] on its body profile area plus
     /// [`TUMBLE_CD_FIN`] on its fin planform area (every copy of every fin set on it).
     pub fn tumble_cda(&self) -> f64 {
-        TUMBLE_CD_BODY * self.profile_area + TUMBLE_CD_FIN * self.fin_area
+        tumble_drag_area(self.profile_area, self.fin_area)
     }
 
     /// Area of its widest cross-section seen end-on, m^2: what it presents to the air hanging in line under a canopy.
@@ -550,7 +562,7 @@ impl Rocket {
                 for p in parts {
                     max_d = max_d.max(p.kind.fore_diameter()).max(p.kind.aft_diameter());
                     let pts = p.kind.profile();
-                    profile += pts.windows(2).map(|w| (w[1].0 - w[0].0) * (w[0].1 + w[1].1)).sum::<f64>();
+                    profile += outline_area(&pts);
                 }
                 let ids: Vec<PartId> = parts.iter().map(|p| p.id).collect();
                 let fin_area = self.radials.iter().filter(|r| ids.contains(&r.parent)).filter_map(|r| r.kind.fin_area().map(|a| a * f64::from(r.count))).sum();

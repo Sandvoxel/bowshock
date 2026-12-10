@@ -88,8 +88,8 @@ pub use meta::{DocInfo, Meta, SaveInfo, Summary, Vendor};
 pub use nose::{blunting, NoseProfile};
 pub use pod::PodFrame;
 pub use recovery::{
-    DeviceKind, JointChoice, OpenedJoint, RecoveryBody, RecoveryDevice, RecoveryIssue, RecoveryJoint, RecoveryPlan, RecoverySection, RecoveryState,
-    TUMBLE_CD_BODY, TUMBLE_CD_FIN,
+    outline_area, tumble_drag_area, DeviceKind, JointChoice, OpenedJoint, RecoveryBody, RecoveryDevice, RecoveryIssue, RecoveryJoint, RecoveryPlan,
+    RecoverySection, RecoveryState, TUMBLE_CD_BODY, TUMBLE_CD_FIN,
 };
 pub use rocket::{InsertError, InternalError, RadialError, Resolved, Rocket};
 pub use scale::ScaleScope;

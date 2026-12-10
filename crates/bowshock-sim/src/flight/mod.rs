@@ -33,7 +33,11 @@
 //!     close to the 0.55 that this crate's zero-lift build-up gives the bundled example (nose first, 10-40 m/s, skin friction,
 //!     base and fins), a little under it as the sections sit in the canopy's wake; no measurement of a hanging airframe was
 //!     found (`docs/research/descent-and-drift.md`, P2). The tumble value fades into it as the canopy fills, or, for the whole
-//!     rocket, the build-up.
+//!     rocket, the build-up. Exception (H1, `docs/research/descent-preregistration.md`): while every canopy open on the body
+//!     is drogue-class ([`Deploy::drogue_class`]: at apogee or at ejection), the airframe keeps its tumble drag area under
+//!     it, not the end-on one; a main (any other trigger) open on the body gives the end-on value. Without a [`Descent`] the
+//!     whole vehicle's broadside drag area (`airframe_tumble_cda`) replaces the fading build-up the same way, under drogue-class
+//!     canopies alone.
 //!     Without a [`Descent`] the rocket is one body and its airframe drag fades to nothing as the canopies fill (the model before
 //!     2026-11-28). Not modelled: tumbling dynamics (the tumble is a drag area on a point mass), the snatch of a body that stays
 //!     tethered.
@@ -226,12 +230,14 @@ struct Chute {
     cd_area: f64,
     t_deploy: f64,
     t_inflate: f64,
+    /// Opened by a drogue-class trigger ([`Deploy::drogue_class`]).
+    drogue: bool,
 }
 
 impl Chute {
-    fn new(cd_area: f64, t_deploy: f64, deploy_speed: f64) -> Self {
+    fn new(cd_area: f64, t_deploy: f64, deploy_speed: f64, drogue: bool) -> Self {
         let diameter = (4.0 * cd_area / (std::f64::consts::PI * 0.75)).sqrt();
-        Self { cd_area, t_deploy, t_inflate: (8.0 * diameter / deploy_speed.max(1.0)).clamp(0.2, 1.5) }
+        Self { cd_area, t_deploy, t_inflate: (8.0 * diameter / deploy_speed.max(1.0)).clamp(0.2, 1.5), drogue }
     }
 
     /// Effective drag area at time `t`.
@@ -313,6 +319,26 @@ struct Ctx<'a> {
     /// The last crossflow strip sum asked for, as `(aero index, CG bits, sum)`: the CG only moves while a motor burns, and the stages of a
     /// Runge-Kutta step share half of their evaluations.
     cross: Cell<Option<(usize, u64, f64)>>,
+    /// The vehicle's airframe drag area lying broadside (m^2), see [`airframe_tumble_cda`]: what a flight with no [`Descent`] hangs
+    /// under its drogue-class canopies.
+    tumble_cda: f64,
+}
+
+/// The drag area of the whole airframe lying broadside, `Cd A = 0.56 A_profile + 1.42 A_fin` (Niskanen 2013), for a flight with no
+/// [`Descent`]. It is the sum of what the plan's sections would give for the same rocket: the same formula
+/// (`bowshock_model::tumble_drag_area`), the profile area of the same outlines (`outline_area`; a nose by its own profile, not a
+/// cone) and the planform of every fin.
+pub fn airframe_tumble_cda(v: &crate::Vehicle) -> f64 {
+    // A nose by its own outline, 33 points along its length like the model's `PartKind::profile`, a tube or transition by its two ends.
+    let outline = |b: &crate::BodySegment| -> Vec<(f64, f64)> {
+        match b.kind {
+            crate::vehicle::BodyKind::Nose(_) => (0..=32).map(|i| (b.length * f64::from(i) / 32.0, b.radius_at(b.length * f64::from(i) / 32.0))).collect(),
+            _ => vec![(0.0, b.fore_radius), (b.length, b.aft_radius)],
+        }
+    };
+    let profile: f64 = v.body.iter().map(|b| bowshock_model::outline_area(&outline(b))).sum();
+    let fins: f64 = v.fin_sets.iter().map(|f| f64::from(f.count) * 0.5 * (f.root_chord + f.tip_chord) * f.span).sum();
+    bowshock_model::tumble_drag_area(profile, fins)
 }
 
 impl<'a> Ctx<'a> {
@@ -337,6 +363,7 @@ impl<'a> Ctx<'a> {
             omega,
             burns: Burn::of_stages(&input.vehicle),
             cross: Cell::new(None),
+            tumble_cda: airframe_tumble_cda(&input.vehicle),
         }
     }
 }

@@ -94,6 +94,7 @@ fn with_ctx<R>(v: Vehicle, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
         omega: None,
         burns: Burn::of_stages(&input.vehicle),
         cross: std::cell::Cell::new(None),
+        tumble_cda: airframe_tumble_cda(&input.vehicle),
     };
     f(&ctx)
 }
@@ -286,7 +287,7 @@ fn a_summary_flight_takes_the_long_step_only_through_a_steady_descent() {
         let rho = ctx.atm.at_agl(500.0).density;
         for cd_area in [0.1, 0.5] {
             // Falling at the terminal speed of the canopy, which opened long ago.
-            let chutes = [Chute::new(cd_area, 10.0, 20.0)];
+            let chutes = [Chute::new(cd_area, 10.0, 20.0, false)];
             let v = (2.0 * m * ctx.g_surface / (rho * cd_area)).sqrt();
             let st = State { pos: [0.0, 0.0, 500.0], vel: [0.0, 0.0, -v], q: from_axis([0.0, 0.0, -1.0]), w: [0.0; 3] };
             let d = ctx.eval(100.0, &st, [0.0; 3], 0, Mode::Point, &chutes, None);

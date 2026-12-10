@@ -106,6 +106,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         omega,
         burns: Burn::of_stages(v),
         cross: std::cell::Cell::new(None),
+        tumble_cda: super::airframe_tumble_cda(&input.vehicle),
     };
 
     // Altitude triggers that have fired (the time they fired, before their delay), and which staging events are on record.
@@ -463,7 +464,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
                     fresh.push((i, any_canopy));
                     let wind = ctx.wind_at(pos[2].max(0.0));
                     let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
-                    chutes.push(Chute::new(d.cd_area, t, rel_speed));
+                    chutes.push(Chute::new(d.cd_area, t, rel_speed, d.deploy.drogue_class()));
                     chute_device.push(i);
                     // Under a canopy the descent is a point mass: the attitude follows the relative wind from here on.
                     spin = [0.0; 3];

@@ -47,8 +47,8 @@ pub use analysis::{
 pub use atmosphere::{AirState, Atmosphere};
 pub use drag_table::{DragTable, DragTablePoint, PowerRatio};
 pub use flight::{
-    normal_gravity, simulate, simulate_summary, Branch, BranchKind, BranchSummary, Deploy, Descent, DescentJoint, DescentSection, Event, EventKind,
-    FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
+    airframe_tumble_cda, normal_gravity, simulate, simulate_summary, Branch, BranchKind, BranchSummary, Deploy, Descent, DescentJoint, DescentSection, Event,
+    EventKind, FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
 };
 pub use flutter::{flutter_velocity, FlutterFin, FlutterGeometry, FlutterInputs, FlutterPoint, FlutterTrace, FlutterWarning};
 pub use roll::{pitch_frequency, roll_resonance, RollResonance};

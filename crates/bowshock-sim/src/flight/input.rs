@@ -147,6 +147,16 @@ pub enum Deploy {
     TiltAbove(f64),
 }
 
+impl Deploy {
+    /// Whether the trigger makes a drogue: a device that opens at apogee or at ejection, before any main. Under drogue-class
+    /// canopies alone the airframe hangs broadside, `0.56 A_profile + 1.42 A_fin` (hypothesis H1 of
+    /// `docs/research/descent-preregistration.md`, adopted after its pre-registered test; Niskanen 2013), not end-on; once a
+    /// canopy of any other trigger (a main) is open on the body, the airframe hangs end-on at [`HANGING_CD`].
+    pub fn drogue_class(&self) -> bool {
+        matches!(self, Deploy::Apogee | Deploy::Ejection)
+    }
+}
+
 /// Parachute or other recovery device.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoveryDevice {
