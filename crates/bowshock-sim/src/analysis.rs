@@ -164,6 +164,8 @@ pub struct MonteCarloRun {
     pub max_velocity: f64,
     /// Highest Mach number of the flight.
     pub max_mach: f64,
+    /// Largest angle of attack between rail exit and apogee at 30 m/s or more (rad), [`crate::Summary::peak_angle_of_attack`].
+    pub peak_angle_of_attack: f64,
     /// Flight time (s).
     pub flight_time: f64,
     /// Ground-hit speed (m/s).
@@ -284,6 +286,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                                 apogee: r.summary.apogee,
                                 max_velocity: r.summary.max_velocity,
                                 max_mach: r.summary.max_mach,
+                                peak_angle_of_attack: r.summary.peak_angle_of_attack,
                                 flight_time: r.summary.flight_time,
                                 ground_hit_velocity: r.summary.ground_hit_velocity,
                             },
@@ -430,6 +433,7 @@ mod tests {
                 apogee: 100.0,
                 max_velocity: 0.0,
                 max_mach: 0.0,
+                peak_angle_of_attack: 0.0,
                 flight_time: 0.0,
                 ground_hit_velocity: 0.0,
                 bodies: Vec::new(),

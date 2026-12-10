@@ -24,6 +24,10 @@ pub fn simulate(input: &SimInput) -> FlightResult {
     result
 }
 
+/// Air speed (m/s) below which [`Summary::peak_angle_of_attack`] is not looked at: a rocket turning over near apogee, or sitting on the
+/// pad in a breeze, is at a large angle of attack without being unstable.
+const PEAK_ALPHA_MIN_SPEED: f64 = 30.0;
+
 /// Flies `input` once, nominally, for the summary of the upper stack alone ([`Fidelity::Summary`]): no samples, no dropped stages
 /// and no released bodies flown. What a quick look at a design wants (a list of candidate motors, each flown in a few
 /// milliseconds): its apogee, speeds, stability and optimum delay match [`simulate`]'s within 1e-5.
@@ -573,8 +577,12 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
 
     // Summary over the ascent (up to apogee, or the whole flight if there was none).
     let t_end_ascent = apogee.map_or(f64::INFINITY, |a| a.0);
-    let (mut max_v, mut max_m, mut max_a) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut max_v, mut max_m, mut max_a, mut max_alpha) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let rail_exit_t = events.iter().find(|e| e.kind == EventKind::RailExit).map_or(f64::INFINITY, |e| e.t);
     for r in raws.iter().filter(|r| r.t <= t_end_ascent) {
+        if r.t > rail_exit_t && r.d.air_speed >= PEAK_ALPHA_MIN_SPEED {
+            max_alpha = max_alpha.max(r.d.alpha);
+        }
         max_v = max_v.max(dot(r.vel, r.vel).sqrt());
         max_m = max_m.max(r.d.mach);
         max_a = max_a.max(dot(r.d.acc, r.d.acc).sqrt());
@@ -595,6 +603,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         optimum_delay: apogee.map_or(0.0, |a| (a.0 - final_burn).max(0.0)),
         max_velocity: max_v,
         max_mach: max_m,
+        peak_angle_of_attack: max_alpha,
         max_acceleration_g: max_a / G0,
         rail_exit_velocity,
         stability_off_rail_cal: stability_off_rail,

@@ -77,6 +77,12 @@ How far to trust the band: against the measured flights of the validation regist
 range and 81 % inside its 68 % range (`docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing
 checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
 
+A wide low end of the apogee range usually means some dispersed flights **lost stability**: within the model's own error of the centre
+of pressure the rocket's margin at its highest Mach number goes negative and it turns over. When any did, a `Lost stability` row under
+the apogee band says how many (`9 of 100 runs`), and when the flight itself turned over it reads `this flight`. Those flights are not
+a spread of the design but a failure of it: the remedy is a larger margin at top speed (bigger or further aft fins, a lower top speed), not
+a wider band. The margin at Mach 2 and above is the one to look at; a rocket with 2 cal on the pad can have none at Mach 2.6.
+
 ### Outside the validated range
 
 When a flight goes where the model has little or no measured data, an *Outside the validated range* block under the results says so,
