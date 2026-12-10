@@ -84,7 +84,7 @@ fn sigma() -> Dispersion {
         thrust_bias: 0.0,
         cd_scale: 0.05,
         mass: 0.02,
-        canopy_cda: 0.10,
+        canopy_cda: bowshock_sim::CANOPY_CDA_SIGMA,
         deploy_altitude: 10.0,
         aero_model_form: 0.0,
     }

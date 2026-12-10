@@ -119,10 +119,11 @@ fn main() {
         }
     }
     let started = std::time::Instant::now();
-    let run = scorecard::Run::new().unwrap_or_else(|e| {
+    let mut run = scorecard::Run::new().unwrap_or_else(|e| {
         eprintln!("scorecard: {e}");
         std::process::exit(1);
     });
+    run.add_descent_bands();
     let json = report::to_json(&run);
     let write = |path: std::path::PathBuf, text: String| {
         if let Some(dir) = path.parent() {

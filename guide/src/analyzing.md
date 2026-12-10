@@ -42,8 +42,8 @@ rocket as a RASAero II file, so the same rocket can be run in both.
 A Monte Carlo of **50, 100 or 200** flights of the current configuration around a mean wind (a condition). Each run draws a wind
 speed (1 m/s standard deviation), wind direction (10 degrees), launch rail tilt (1 degree), thrust (3 %), drag coefficient (5 %)
 and dry mass (2 %). The results are the landing scatter and the apogee, maximum speed and flight-time spreads. The one-sigma
-values are fixed in the app (the library's `Dispersion` type takes any). The descent-phase inputs a real study would also vary
-(canopy Cd, the shape of the wind profile) are not varied yet; see
+values are fixed in the app (the library's `Dispersion` type takes any). Each canopy's drag area is also drawn (20 %, sized from published
+descent data: `docs/aero-calibration.md`, "Parachute drag"); the shape of the wind profile is not varied yet; see
 [docs/research/descent-and-drift.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md).
 
 The Simulate screen has a *Run dispersion* button that runs a Monte Carlo for a flight from there.

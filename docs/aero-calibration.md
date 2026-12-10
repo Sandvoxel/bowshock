@@ -163,6 +163,52 @@ resolves, so with `aero_model_form > 0` the drag scalar stays at its nominal 1 (
 drag dispersion for something the model-form draw does not contain (a CFD table's own scatter, say), set `aero_model_form` to 0 and use `cd_scale`. The CN and CP draws have no scalar
 counterpart and always act.
 
+## Parachute drag: the canopy spread of the descent band
+
+The Monte Carlo's canopy draw is a normal factor `1 + sigma z` on each parachute's drag area `Cd A` (`bowshock_sim::canopy_scale`, floor 0.3), drawn independently per device. `sigma` is
+`bowshock_sim::CANOPY_CDA_SIGMA` = **0.20**; it was 0.10 (Box, Bishop and Hunt 2011, a figure for the `Cd` alone) until the descent validation of 2026-12-10
+(`docs/research/descent.md`) showed main descent rates 25 % off with no common sign. **0.20 is sized from published descent data and not fitted to any flight of the scorecard.**
+
+**Derivation** (the same text is the doc comment of the constant). In a steady descent the rate goes as `(Cd A)^-1/2`, so a speed `e` above the prediction is a drag area `(1 + e)^-2` of the entered one:
+a spread of the speed is half the relative spread of `Cd A`, and the drag-area sigma is twice the speed sigma.
+
+* **Firth**, "Drag Coefficient of a Model Rocket Recovery Parachute", *Peak of Flight* 662 (2025): 15 logged flights of one rocket under one 24 in flat hexagon landed between -15 % and +19 % of the maker's
+  0.75 prediction (the edges of the series' speed band; the compilation below says they are not a per-flight minimum and maximum). `ln(1.19 / 0.85) = 0.336`. Read as the extremes of 15 normal draws
+  (expected range 3.47 sigma) the speed sigma is 0.097; read as the 90 % edges (3.29 sigma) 0.102. Drag-area sigma: **0.19 to 0.20**. The 90 % interval of the shipped 0.20 is
+  `(1 + 1.645 x 0.2)^-1/2` to `(1 - 1.645 x 0.2)^-1/2` = **-13 % to +22 %** in descent speed, against Firth's -15 % to +19 %; the 68 % interval is -9 % to +12 %.
+* **Knacke**, NWC TP 6575 (1991), Figures 5-18 and 5-24 (read through the compilation, not re-read from the plots): a solid flat canopy has `Cd0` 0.85 to 1.05 at the 15 to 20 ft/s of a hobby main and 0.75 to 0.90
+  above 30 ft/s, because an unstable canopy's drag rises as it slows from oscillation to glide (p. 5-17). If the flown `Cd` is anywhere in 0.85 to 1.05 and 0.78 was entered, the root-mean-square deviation
+  is `sqrt((0.2 / sqrt 12)^2 + (0.95 - 0.78)^2) = 0.18`, **23 % of the entered `Cd`**. This is a bias of the entered number rather than a scatter, so it does not move the centre of the band (see the check below:
+  the scorecard's mains are fast in seven flights and slow in three), but it says 0.20 is not generous.
+* **Other series** (the same compilation, section 4): two rooftop drops 13 % and 23 % slower than a 0.75 rating; 29 balloon descents of a 7 ft Rocketman 10 % to 25 % faster than its table; the maker's own
+  16-row Iris Ultra log -17 % to +3 % (median -7 %) of its rating, with seven rows from one tester, one day and one load spreading by about 15 %.
+
+Sources: Firth, *Peak of Flight* 662, <https://www.apogeerockets.com/education/downloads/Newsletter662.pdf>; Knacke, *Parachute Recovery Systems Design Manual*, NWC TP 6575 (1991), archive.org DTIC ADA247666.
+Firth's and Knacke's figures above are read through a third-party compilation, `docs/research/hobby-parachute-cd.md` of <https://github.com/nrdptel/fusionspace-eridanus> (read 2026-12-10; a secondary source whose
+figures were not checked against the original plots and which is not in this repository; `docs/research/descent.md` cites it the same way).
+
+**What the spread covers**: the `Cd` as flown against as entered, the area basis (nominal against projected diameter), the canopy's own variation and the speed dependence of `Cd`. **What it does not**:
+the mass the rocket flew at (the dry-mass draw is 2 %, a descent rate moves by half of it), the wind's vertical component, a drogue's airframe drag (`docs/research/descent.md`: the model's drogue rate is 34 % to 82 % fast on the six training flights), and which of the stated canopies actually flew.
+
+**Check against the logged descents** (`docs/validation.md`, "Descent rate and descent time", *Coverage of the descent-rate band*; evaluation only, the width was not tuned on it). For each scored rate the
+scorecard flies 200 dispersed descents of the fixture's own recovery with only the canopies' drag areas drawn, reads each as the log is read (the least-squares slope over the same altitude window) and counts the
+measured rates inside the central 68 % and 90 % intervals:
+
+| scored main rates, n = 10 | inside 68 % | inside 90 % |
+|---|---|---|
+| spread 0.10 (the earlier app value) | 0 of 10 | 1 of 10 |
+| spread 0.20 (shipped) | 2 of 10 | 3 of 10 |
+
+The band **does not hold the measured spread**, shipped or not: the errors of the model's main rate against the logs have a root-mean-square of 0.27 in `ln` of the speed (about 27 %), which would take a drag-area
+sigma of about 0.55 to cover as canopy alone; that is not the spread of a canopy (Firth's 15 flights, one canopy, mass known, give 0.10 in speed), it is two things the fixtures do not pin down. The five Harvey Mudd flights, with a weighed mass and a stated `Cd` of 0.75, are all
+fast (+9 % to +60 %, four of them +9 % to +22 %: the sign Knacke predicts), while three of the four design-file flights are 28 % to 32 % slow; one scored main, UND 2023-04-02, is +6.5 %. No width given
+to the canopy alone fits both signs, and fitting one would be tuning on the flights. The Simulate screen therefore says on hover that the range is the least a descent rate can vary, with these counts
+(`bowshock_app_core::uncertainty::DESCENT_HOLDS`), and the importer warns on the two canopy inputs most often wrong (`auto`, and a `Cd` above 1.3 on a nominal diameter,
+`bowshock-model` `ork/builder/internal.rs`).
+
+Where: `analysis.rs` (`CANOPY_CDA_SIGMA`, `canopy_scale`, `MonteCarloRun::descent_rates`), `app-core/src/aero.rs` (`dispersion()`), `app-core/src/uncertainty.rs` (`Band::descent`),
+`crates/bowshock-simulate/src/simulate/results.rs` (a range under each canopy's row of Recovery), `tests/scorecard/descent.rs` (`rate_bands`, `coverage`).
+
 ## Level 3: the apogee interval against measured apogees
 
 `scorecard --level3` flies the dispersion Monte Carlo (400 runs per variant) on every flight fixture it can fly here (22 of the 30: six need the owner's local RASP file, two have no motor in the catalogue; stored in

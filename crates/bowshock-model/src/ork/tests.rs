@@ -224,6 +224,45 @@ fn unsupported_things_are_reported_not_dropped() {
     assert_eq!(imp.rocket.parts().len(), 3);
 }
 
+/// A body with one parachute whose `<cd>` element is `cd` (nothing for `None`) and whose diameter is 0.9 m.
+fn chute_warnings(cd: Option<&str>) -> Vec<String> {
+    let cd = cd.map_or(String::new(), |v| format!("<cd>{v}</cd>"));
+    let body = format!(
+        "{NOSE}<bodytube><name>t</name><length>0.5</length><radius>auto</radius><thickness>0.001</thickness><subcomponents>\
+           <parachute><name>Main</name><packedlength>0.05</packedlength><diameter>0.9</diameter>{cd}<deployevent>apogee</deployevent></parachute>\
+         </subcomponents></bodytube>"
+    );
+    doc(&body).warnings
+}
+
+#[test]
+fn a_canopy_drag_coefficient_of_auto_or_missing_is_a_default_and_says_so() {
+    let auto = chute_warnings(Some("auto 0.8"));
+    assert!(auto.iter().any(|w| w.starts_with("Main: the drag coefficient is OpenRocket's \"auto\"") && w.contains("0.80")), "{auto:?}");
+    let missing = chute_warnings(None);
+    assert!(missing.iter().any(|w| w.starts_with("Main: the file gives no drag coefficient")), "{missing:?}");
+    // A stated, ordinary coefficient is not a default and not a projected-area figure.
+    assert!(chute_warnings(Some("0.75")).iter().all(|w| !w.starts_with("Main:")), "{:?}", chute_warnings(Some("0.75")));
+    // The imported value is still the default 0.8.
+    let imp = doc(&format!(
+        "{NOSE}<bodytube><name>t</name><length>0.5</length><radius>auto</radius><thickness>0.001</thickness><subcomponents>\
+           <parachute><name>Main</name><packedlength>0.05</packedlength><diameter>0.9</diameter><cd>auto 0.8</cd></parachute></subcomponents></bodytube>"
+    ));
+    assert!(imp.rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Parachute { cd, .. } if cd == 0.8)));
+}
+
+#[test]
+fn a_canopy_cd_above_1_3_on_a_nominal_diameter_is_a_projected_area_figure() {
+    for cd in ["1.4", "2.2"] {
+        let w = chute_warnings(Some(cd));
+        assert!(w.iter().any(|w| w.starts_with(&format!("Main: Cd {cd}0 on a 900 mm diameter is above 1.3")) && w.contains("projected area")), "{cd}: {w:?}");
+    }
+    // 1.3 itself is within what a nominal diameter gives; so is a stated coefficient of a flat canopy.
+    for cd in ["1.3", "1.0", "0.75"] {
+        assert!(chute_warnings(Some(cd)).iter().all(|w| !w.contains("projected area")), "{cd}");
+    }
+}
+
 #[test]
 fn a_stage_override_with_subcomponents_sets_the_stage_total() {
     let xml = format!(

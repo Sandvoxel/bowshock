@@ -1,0 +1,13 @@
+# env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock
+# The Recovery card of Simulate: the descent rate under each canopy (a drogue, then a main) carries its own `90 % range` line, the
+# same pattern as the apogee's. It is mostly the parachute's drag area, varied 20 % (`bowshock_sim::CANOPY_CDA_SIGMA`, derivation in
+# docs/aero-calibration.md). The driver waits for the 100 dispersed flights, so the lines read as a user sees them a moment after the run.
+#   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/recovery/dual.bowshock target/debug/bowshock drive --example crates/bowshock/scripts/recovery-descent-band.drive out/recovery-descent-band
+# (The hover tip of the line cannot be captured headless; its text is `uncertainty::DESCENT_*`.)
+viewport 1400x900
+click "Simulate"
+click "Run"
+screenshot simulate.png
+# (Layout-dependent: the 03 RECOVERY header of the accordion.)
+click (1160, 304)
+screenshot recovery-descent-band.png

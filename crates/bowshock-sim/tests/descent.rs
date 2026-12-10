@@ -251,6 +251,36 @@ fn the_dispersion_study_varies_the_canopy_and_the_deployment_altitude() {
 }
 
 #[test]
+fn the_canopy_spread_of_the_dispersion_is_the_published_one_and_the_runs_carry_their_descent_rates() {
+    use bowshock_sim::{canopy_scale, CANOPY_CDA_SIGMA};
+    // The shipped spread (derivation: `CANOPY_CDA_SIGMA`): a 90 % interval of the descent speed of -13 % to +22 % of the nominal, Firth's -15 % to +19 % of 15 flights of one canopy.
+    assert_eq!(CANOPY_CDA_SIGMA, 0.20);
+    let (low, high) = (canopy_scale(CANOPY_CDA_SIGMA, 1.645).powf(-0.5), canopy_scale(CANOPY_CDA_SIGMA, -1.645).powf(-0.5));
+    assert!((low - 0.87).abs() < 0.005 && (high - 1.22).abs() < 0.005, "{low} {high}");
+    // The factor is floored: no canopy loses more than 70 % of its drag area, however far out the draw.
+    assert_eq!(canopy_scale(CANOPY_CDA_SIGMA, -10.0), 0.3);
+    // The runs of a study carry the rate under each canopy, which follows the drag area as its inverse square root: a still-air flight, only the canopy dispersed.
+    let r = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut input = input_of(&r);
+    input.launch.wind_speed = 0.0;
+    let nominal = simulate(&input).summary.descent_rates;
+    assert_eq!(nominal.len(), 1);
+    let study = monte_carlo(&input, 400, &Dispersion { canopy_cda: CANOPY_CDA_SIGMA, ..Dispersion::default() });
+    let mut ratios: Vec<f64> = study
+        .runs
+        .iter()
+        .map(|run| {
+            assert_eq!(run.descent_rates.len(), 1);
+            assert_eq!(run.descent_rates[0].0, nominal[0].0);
+            run.descent_rates[0].1 / nominal[0].1
+        })
+        .collect();
+    ratios.sort_by(f64::total_cmp);
+    let (p05, p95) = (ratios[19], ratios[379]);
+    assert!((p05 - low).abs() < 0.04 && (p95 - high).abs() < 0.06, "{p05} {p95} against {low} {high}");
+}
+
+#[test]
 fn a_dispersion_run_without_dispersions_lands_where_the_flight_does() {
     // A Monte Carlo run is flown for its summary alone, with long steps through the steady descent (`Fidelity::Summary`): with
     // nothing dispersed it must still be the reported flight, to within 1 m or 0.5 % of the landing distance, 0.1 s of flight time
