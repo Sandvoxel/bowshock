@@ -75,7 +75,8 @@ pub use expr::{dim_from_key, dim_key, dim_kind, EvalError, Expr, ExprError, Fiel
 pub use fin_tab::{TabIssue, TabTarget};
 pub use flights::{
     example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX,
-    SiteCopy, SiteOrigin, Turbulence, WindLevel, MAX_LAUNCH_ANGLE, MAX_PANEL_SOURCES, MAX_PLOT_PANELS, MAX_PLOT_VIEWS, MAX_WIND_LEVELS,
+    Provenance, SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_LAUNCH_ANGLE, MAX_PANEL_SOURCES, MAX_PLOT_PANELS, MAX_PLOT_VIEWS,
+    MAX_WIND_LEVELS,
 };
 pub use format::{peek, read_container, write_container, Container, FormatError, FormatVersion, Opened, Peek, FORMAT, FORMAT_BASE, MAGIC};
 pub use geometry::{Anchor, FilletShape, FinPlanform, FinSection, FinTab, NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder, MAX_COUNT};

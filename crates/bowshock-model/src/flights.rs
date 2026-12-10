@@ -104,6 +104,98 @@ pub struct AirStart {
     pub speed: f64,
 }
 
+/// What a group of condition values was set by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SourceKind {
+    /// Entered by hand in the app.
+    #[default]
+    Typed,
+    /// A weather forecast service the app asked.
+    Forecast,
+    /// Read from another program's file when the document was imported.
+    Imported,
+}
+
+/// Where a group of condition values (see [`Provenance`]) came from, so a flight can say what its weather is made of. Only what
+/// applies to the kind is filled: a [`SourceKind::Typed`] source has nothing else; a forecast has its service, valid and fetch
+/// times and grid point; an import names the program it was read from.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ValueSource {
+    /// What set the values.
+    pub kind: SourceKind,
+    /// The service or program: `Open-Meteo`, `OpenRocket`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub service: String,
+    /// The time the values are for, RFC 3339 with the site's own UTC offset (`2026-12-10T14:00:00-08:00`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub valid: String,
+    /// When the values were fetched, RFC 3339 UTC (`2026-12-10T17:12:03Z`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fetched: String,
+    /// The weather station the values were measured at, when the service names one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub station: String,
+    /// The centre of the model grid cell the values are for, when the service gives it (it is not the launch site: forecast
+    /// models have cells several kilometres wide).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<Location>,
+}
+
+impl ValueSource {
+    /// Values entered by hand.
+    pub fn typed() -> ValueSource {
+        ValueSource::default()
+    }
+
+    /// Values read from `service`'s file (`OpenRocket`) when a document was imported.
+    pub fn imported(service: &str) -> ValueSource {
+        ValueSource { kind: SourceKind::Imported, service: service.to_string(), ..ValueSource::default() }
+    }
+}
+
+/// Where the site and weather values of a flight's [`Conditions`] came from, one source per group: a group is `None` when nothing
+/// recorded it (a new document's defaults, a file from an older Bowshock). Editing a group's value by hand makes its source
+/// [`ValueSource::typed`]. Provenance never changes what a flight flies.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Provenance {
+    /// The site altitude and the launch location.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<ValueSource>,
+    /// The ground wind and the wind profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wind: Option<ValueSource>,
+    /// The ground temperature.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<ValueSource>,
+}
+
+impl Provenance {
+    /// Whether no group has a source (the form that is not written to a file).
+    pub fn is_empty(&self) -> bool {
+        self.site.is_none() && self.wind.is_none() && self.temperature.is_none()
+    }
+
+    /// Every group imported from `service`: the site and wind, and the temperature when `temperature` (the file gave one; the
+    /// importer's own standard-atmosphere value is not the file's).
+    pub fn imported(service: &str, temperature: bool) -> Provenance {
+        let source = ValueSource::imported(service);
+        Provenance { site: Some(source.clone()), wind: Some(source.clone()), temperature: temperature.then_some(source) }
+    }
+
+    /// The same with a grid point that is not a place dropped.
+    fn sanitized(&self) -> Provenance {
+        let clean = |s: &Option<ValueSource>| {
+            s.clone().map(|mut s| {
+                s.grid = s.grid.filter(|g| g.latitude.is_finite() && g.longitude.is_finite());
+                s
+            })
+        };
+        Provenance { site: clean(&self.site), wind: clean(&self.wind), temperature: clean(&self.temperature) }
+    }
+}
+
 /// Most levels a wind profile keeps.
 pub const MAX_WIND_LEVELS: usize = 32;
 
@@ -141,6 +233,10 @@ pub struct Conditions {
     /// A start in the air instead of on the rail, `None` for a pad launch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub air_start: Option<AirStart>,
+    /// Where the site and weather values came from. An addition older readers skip (see the format docs): it never changes what a
+    /// flight flies, and a document without it still reads.
+    #[serde(skip_serializing_if = "Provenance::is_empty")]
+    pub provenance: Provenance,
 }
 
 impl Default for Conditions {
@@ -159,6 +255,7 @@ impl Default for Conditions {
             location: None,
             site: None,
             air_start: None,
+            provenance: Provenance::default(),
         }
     }
 }
@@ -188,6 +285,7 @@ impl Conditions {
                 .air_start
                 .filter(|a| a.altitude.is_finite() && a.speed.is_finite())
                 .map(|a| AirStart { altitude: a.altitude.clamp(0.0, 30_000.0), speed: a.speed.clamp(0.0, 2000.0) }),
+            provenance: self.provenance.sanitized(),
         }
     }
 }
@@ -679,5 +777,77 @@ mod tests {
         let panels = cbor!({ "panels" => [{ "sources" => [] }] }).unwrap();
         value.as_map_mut().unwrap().push((ciborium::Value::Text("plots".to_string()), panels));
         assert_eq!(crate::format::from_value(&value).unwrap().plot_layout(), &PlotLayout::default());
+    }
+
+    fn forecast_source() -> ValueSource {
+        ValueSource {
+            kind: SourceKind::Forecast,
+            service: "Open-Meteo".to_string(),
+            valid: "2026-12-10T14:00:00-08:00".to_string(),
+            fetched: "2026-12-10T17:12:03Z".to_string(),
+            station: String::new(),
+            grid: Some(Location { latitude: 35.352352, longitude: -117.818504 }),
+        }
+    }
+
+    #[test]
+    fn where_the_conditions_came_from_round_trips() {
+        let mut flight = FlightDef::nominal(1);
+        flight.conditions.provenance =
+            Provenance { site: Some(ValueSource::typed()), wind: Some(forecast_source()), temperature: Some(ValueSource::imported("OpenRocket")) };
+        let mut r = Rocket::default();
+        r.set_flights(vec![flight.clone(), FlightDef::nominal(2)]);
+        let back = Rocket::from_bytes(&r.to_bytes()).expect("reads back");
+        assert_eq!(back.flights()[0].conditions.provenance, flight.conditions.provenance);
+        assert!(back.flights()[1].conditions.provenance.is_empty());
+        assert_eq!(back, r);
+    }
+
+    #[test]
+    fn a_flight_without_provenance_writes_none_and_an_older_file_reads() {
+        let r = Rocket::default();
+        assert!(!crate::format::cbor_text(&r).contains("provenance"), "nothing recorded, nothing written");
+        let old: Conditions = serde_json::from_str(r#"{"site_altitude": 50.0}"#).unwrap();
+        assert!(old.provenance.is_empty());
+        let text = serde_json::to_string(&ValueSource::typed()).unwrap();
+        assert_eq!(text, r#"{"kind":"Typed"}"#, "empty strings and no grid point stay out of the file");
+    }
+
+    /// Provenance is a field an older reader skips, so a document that has it still requires the base format and an older build
+    /// reads the conditions without it (see the format docs).
+    #[test]
+    fn provenance_does_not_raise_the_required_format() {
+        let mut flight = FlightDef::nominal(1);
+        flight.conditions.provenance.wind = Some(forecast_source());
+        let mut r = Rocket::default();
+        r.set_flights(vec![flight]);
+        assert_eq!(r.requires(), crate::FORMAT_BASE);
+        let bytes = r.to_bytes();
+        assert_eq!((u16::from_le_bytes([bytes[12], bytes[13]]), u16::from_le_bytes([bytes[14], bytes[15]])), (1, 0));
+        // A reader that has no such field (an older build's `Conditions`) reads the same bytes: serde skips what it does not know.
+        #[derive(Deserialize)]
+        #[serde(default)]
+        #[allow(dead_code)]
+        struct Older {
+            rail_length: f64,
+            wind_speed: f64,
+        }
+        impl Default for Older {
+            fn default() -> Self {
+                Older { rail_length: 0.0, wind_speed: 0.0 }
+            }
+        }
+        let mut cbor = Vec::new();
+        ciborium::into_writer(&r.flights()[0].conditions, &mut cbor).unwrap();
+        assert!(String::from_utf8_lossy(&cbor).contains("provenance"));
+        let older: Older = ciborium::from_reader(cbor.as_slice()).expect("an older reader skips the field");
+        assert_eq!(older.rail_length, 1.52);
+    }
+
+    #[test]
+    fn a_grid_point_that_is_not_a_place_is_dropped() {
+        let bad = ValueSource { grid: Some(Location { latitude: f64::NAN, longitude: 0.0 }), ..forecast_source() };
+        let c = Conditions { provenance: Provenance { wind: Some(bad), ..Provenance::default() }, ..Conditions::default() }.sanitized();
+        assert_eq!(c.provenance.wind.map(|s| s.grid), Some(None));
     }
 }

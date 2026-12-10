@@ -236,10 +236,8 @@ impl<'w> Import<'w> {
             let isa = atmosphere.and_then(|a| a.attribute("model")).is_none_or(|m| m == "isa");
             // OpenRocket writes the extended atmosphere's base conditions as child elements (older writers used attributes).
             let base = |attr: &str, tag: &str| atmosphere.and_then(|a| a.attribute(attr).and_then(|t| t.parse::<f64>().ok()).or_else(|| num(a, tag)));
-            let temperature = match (isa, base("temperature", "basetemperature")) {
-                (false, Some(t)) => t,
-                _ => 288.15 - 0.0065 * altitude,
-            };
+            let stored_temperature = base("temperature", "basetemperature").filter(|_| !isa);
+            let temperature = stored_temperature.unwrap_or(288.15 - 0.0065 * altitude);
             let name = name_of(s).unwrap_or_else(|| format!("Simulation {}", i + 1));
             let sim = OrkSimulation {
                 name: name.clone(),
@@ -278,6 +276,8 @@ impl<'w> Import<'w> {
                 wind_levels: Vec::new(),
                 site: None,
                 air_start: None,
+                // The file's own values; the standard-atmosphere temperature is not one of them.
+                provenance: crate::flights::Provenance::imported("OpenRocket", stored_temperature.is_some()),
             };
             flights.push(FlightDef {
                 id: flights.len() as u64 + 1,

@@ -3,7 +3,8 @@
 //! the configuration picker and the print report all fly specs, so they live with the document and not with a screen.
 
 use bowshock_model::{
-    AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Rocket, SiteCopy, WindLevel,
+    AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Provenance, Rocket, SiteCopy,
+    WindLevel,
 };
 use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
@@ -100,6 +101,19 @@ pub struct Spec {
     pub site: Option<SiteCopy>,
     /// A start in the air instead of on the pad.
     pub air_start: Option<AirStart>,
+    /// Where the site and weather values came from (not part of what a result is compared with: see [`Sources`]).
+    pub provenance: Sources,
+}
+
+/// Where a flight's site and weather values came from, kept with its [`Spec`]. Two specs that differ only here fly the same
+/// flight, so it never makes a result stale: it compares equal to any other.
+#[derive(Debug, Clone, Default)]
+pub struct Sources(pub Provenance);
+
+impl PartialEq for Sources {
+    fn eq(&self, _: &Sources) -> bool {
+        true
+    }
 }
 
 impl Default for Spec {
@@ -130,6 +144,7 @@ impl Spec {
             location: c.location,
             site: c.site.clone(),
             air_start: c.air_start,
+            provenance: Sources(c.provenance.clone()),
         }
     }
 
@@ -153,6 +168,7 @@ impl Spec {
                 location: self.location,
                 site: self.site.clone(),
                 air_start: self.air_start,
+                provenance: self.provenance.0.clone(),
             },
             drag: self.drag,
         }

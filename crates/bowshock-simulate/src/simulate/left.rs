@@ -13,6 +13,7 @@ use iced::widget::{button, column, container, mouse_area, popover, row, scrollab
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::flight::{Flight, Shared};
+use super::provenance;
 use super::sites;
 use super::{keys, Edit, Message, SitePick, State, MAX_COMPARED};
 use bowshock_app_core::flight::{self, Spec};
@@ -140,6 +141,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         fields.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
     }
     fields.push(wind_profile(state, spec, &shared, count, system));
+    fields.extend(source_lines(state));
     fields.push(field("Launch angle", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle));
     if spec.air_start.is_none() {
         fields.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
@@ -197,6 +199,20 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     fields.push(disclosure("Site and atmosphere", Some(hint), state.disclosed.is_open("site"), Message::Disclose("site"), site));
 
     container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2)).padding(padding).boxed()
+}
+
+/// Where the site and weather values of the flights being edited came from: one muted line a source (`Open-Meteo forecast for
+/// 14:00, fetched 09:12`, `Wind: Typed`), the grid point and stored times in its tip. Flights that disagree say so; nothing recorded
+/// shows nothing.
+fn source_lines<'a>(state: &'a State) -> Vec<Element<'a, Message>> {
+    let flights = state.edit_flights();
+    let Some(first) = flights.first() else { return Vec::new() };
+    let provenance = &first.spec.provenance.0;
+    let clock = provenance::Clock::now();
+    if flights.iter().any(|f| f.spec.provenance.0 != *provenance) {
+        return vec![text("Sources differ between these flights").size(TEXT_LABEL).style(theme::faint).boxed()];
+    }
+    provenance::lines(provenance, clock).into_iter().map(|(line, detail)| tip::hover(text(line).size(TEXT_LABEL).style(theme::faint).boxed(), detail)).collect()
 }
 
 /// A condition the screen shows but does not offer to edit: the label and its value, muted.

@@ -2,7 +2,7 @@
 //! key; data under CC BY 4.0, credited under the table) at the launch site, for one hour. The ground wind is the 10 m wind; the
 //! levels are the winds on the standard pressure levels, at the geopotential height of each level above the site.
 
-use bowshock_model::WindLevel;
+use bowshock_model::{Location, SourceKind, ValueSource, WindLevel};
 use serde_json::Value;
 
 /// The forecast endpoint.
@@ -21,6 +21,9 @@ pub struct Forecast {
     pub temperature_k: Option<f64>,
     /// The pressure-level winds above the site, ascending.
     pub levels: Vec<WindLevel>,
+    /// Where the values came from, for the flight to keep: the service, the hour they are for (site local time with its offset),
+    /// the grid cell the service answered with and, once [`fetch`] has got them, the time of the fetch.
+    pub source: ValueSource,
 }
 
 /// The `hourly` variables of the request.
@@ -66,7 +69,9 @@ pub fn fetch(lat: f64, lon: f64, site_altitude: f64, local_hour: &str) -> Result
     let unavailable = |e: &dyn std::fmt::Display| format!("Forecast unavailable: {e}");
     let mut response = agent.get(&url).call().map_err(|e| unavailable(&e))?;
     let body = response.body_mut().read_to_string().map_err(|e| unavailable(&e))?;
-    parse(&body, site_altitude)
+    let mut forecast = parse(&body, site_altitude)?;
+    forecast.source.fetched = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    Ok(forecast)
 }
 
 /// Reads an Open-Meteo answer for one hour (see [`fetch`]) for a site `site_altitude` metres above sea level.
@@ -92,7 +97,34 @@ pub fn parse(json: &str, site_altitude: f64) -> Result<Forecast, String> {
         })
         .collect();
     levels.sort_by(|a, b| a.altitude.total_cmp(&b.altitude));
-    Ok(Forecast { ground: level(0.0, speed, from), temperature_k: first("temperature_2m").map(|c| c + 273.15), levels })
+    Ok(Forecast {
+        ground: level(0.0, speed, from),
+        temperature_k: first("temperature_2m").map(|c| c + 273.15),
+        levels,
+        source: ValueSource {
+            kind: SourceKind::Forecast,
+            service: "Open-Meteo".to_string(),
+            valid: valid_time(&v),
+            grid: grid_point(&v),
+            ..ValueSource::default()
+        },
+    })
+}
+
+/// The hour of an answer as RFC 3339 with the site's UTC offset (`2026-11-16T01:00:00-08:00`); empty when the answer lacks either.
+fn valid_time(answer: &Value) -> String {
+    let hour = answer.get("hourly").and_then(|h| h.get("time")).and_then(|t| t.get(0)).and_then(Value::as_str);
+    let offset = answer.get("utc_offset_seconds").and_then(Value::as_i64);
+    let (Some(hour), Some(offset)) = (hour.filter(|h| is_hour(h)), offset) else { return String::new() };
+    let sign = if offset < 0 { '-' } else { '+' };
+    let minutes = offset.abs() / 60;
+    format!("{hour}:00{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// The centre of the grid cell the service answered for.
+fn grid_point(answer: &Value) -> Option<Location> {
+    let at = |name: &str| answer.get(name).and_then(Value::as_f64).filter(|v| v.is_finite());
+    Some(Location { latitude: at("latitude")?, longitude: at("longitude")? })
 }
 
 /// The next whole hour of this computer's local time, as `YYYY-MM-DDTHH:00`: the launch hour the forecast row starts from (the
@@ -125,6 +157,15 @@ mod tests {
         assert!(f.levels.iter().all(|l| l.altitude > MIN_LEVEL_AGL));
         assert!(f.levels.len() < LEVELS_HPA.len());
         assert!(f.levels.iter().all(|l| (0.0..std::f64::consts::TAU).contains(&l.from) && l.speed >= 0.0));
+    }
+
+    #[test]
+    fn a_recorded_answer_says_where_and_for_when_it_is() {
+        let s = parse(RECORDED, 622.0).unwrap().source;
+        assert_eq!((s.kind, s.service.as_str()), (SourceKind::Forecast, "Open-Meteo"));
+        assert_eq!(s.valid, "2026-11-16T01:00:00-08:00", "the hour in the site's own time with its offset");
+        assert_eq!(s.grid, Some(Location { latitude: 35.352352, longitude: -117.818504 }));
+        assert!(s.fetched.is_empty(), "the fetch time is stamped by fetch, not by reading an answer");
     }
 
     #[test]
