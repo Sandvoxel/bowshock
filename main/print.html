@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-65d83f9f.js";
+            window.path_to_searchindex_js = "searchindex-37281121.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -571,6 +571,11 @@ anything the model has no data for.</p>
 <p>How far to trust the band: against the measured flights of the validation registry the same draw held 94 % of apogees inside its 90 %
 range and 81 % inside its 68 % range (<code>docs/accuracy.md</code>, section 3). The landing band is only the model’s spread: no measured landing
 checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.</p>
+<p>A wide low end of the apogee range usually means some dispersed flights <strong>lost stability</strong>: within the model’s own error of the centre
+of pressure the rocket’s margin at its highest Mach number goes negative and it turns over. When any did, a <code>Lost stability</code> row under
+the apogee band says how many (<code>9 of 100 runs</code>), and when the flight itself turned over it reads <code>this flight</code>. Those flights are not
+a spread of the design but a failure of it: the remedy is a larger margin at top speed (bigger or further aft fins, a lower top speed), not
+a wider band. The margin at Mach 2 and above is the one to look at; a rocket with 2 cal on the pad can have none at Mach 2.6.</p>
 <h3 id="outside-the-validated-range"><a class="header" href="#outside-the-validated-range">Outside the validated range</a></h3>
 <p>When a flight goes where the model has little or no measured data, an <em>Outside the validated range</em> block under the results says so,
 one chip per reason (hover for why), and the Rocket inspector’s Health section lists the same for the default launch. These are
