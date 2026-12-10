@@ -74,14 +74,14 @@ ground wind (1 m/s and 10° around the flight's own, so even a calm flight varie
 measured flights show on average), so the band sits a little below the headline flight. It does not vary the mass the rocket really flew
 at (a design file's mass is often low) or anything the model has no data for.
 
-How far to trust the band: against the measured flights of the validation registry the same draw held 94 % of apogees inside its 90 %
-range and 81 % inside its 68 % range (`docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing
+How far to trust the band: against the measured flights of the validation registry the same draw held 92 % of 50 apogees inside its 90 %
+range and 76 % inside its 68 % range (67 % and 87 % on the 30 holdout flights; `docs/accuracy.md`, section 3). The landing band is only the model's spread: no measured landing
 checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.
 
 In the Recovery card each canopy's descent rate (a drogue, a main) carries its own `90 % range`, for example `5.5–7.7 m/s`. It is mostly the
 parachute: its drag area is varied by 20 % (one sigma), the spread of flown canopies against their stated drag coefficient that published
 descent data give (Firth's 15 flights of one canopy, Knacke's `Cd` at hobby descent speeds; `docs/aero-calibration.md`, "Parachute drag"). Treat
-it as **the least a descent rate can vary**: against the ten logged main-canopy descents of the validation registry only three fell inside the 90 %
+it as **the least a descent rate can vary**: against the 13 logged main-canopy descents of the validation registry only six fell inside the 90 %
 range, because a design file's mass and the canopy it states are often far from what flew (`docs/validation.md`, "Descent rate and descent time").
 The `.ork` importer warns when a canopy's `Cd` is OpenRocket's `auto` (a default, not a figure for that canopy) and when a `Cd` above 1.3
 is given on a nominal diameter (makers quote that on the projected area, which has about half the area).

@@ -373,7 +373,7 @@ fn descent_section(run: &Run) -> String {
          against the model's altitude converted to what the altimeter indicates, as the apogee is. The rate is the least-squares slope of altitude against time over the altitude window given in the \
          fixture, applied identically to the log and to the model's trajectory; the one input taken from the log is the altitude at which the main canopy begins to slow the rocket (a setting of the \
          altimeter and of the packing, not a result). A device is **unscored** when the fixture does not state its canopy fully, when two sources disagree on it, or when the recovery visibly did not work; \
-         nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them.\n",
+         nothing is flown on a guessed canopy. The side of each descent is its flight's (`flights.toml`): a rocket is not split across the sides, and the descent logs were extracted before the model was run on them. Under a drogue alone the airframe hangs broadside: the model adds its broadside drag area (`0.56 A_profile + 1.42 A_fin`, OpenRocket's drop-test constants) to the drogue's (`docs/research/descent.md`, \"Pre-registered test\": adopted by the rule fixed beforehand, and it overshoots on the six fresh holdout flights).\n",
         rows.len(),
         flown - rows.len()
     );
@@ -728,7 +728,7 @@ fn descent_coverage(rows: &[&descent::DescentRow]) -> String {
          the flown mass (design-file masses are unweighed, which moves a descent rate by the square root of the mass error), the wind's vertical component and the canopy's true size.\n\n\
          | rate | split | n | spread 10 % (earlier): inside 68 % | inside 90 % | spread 20 % (shipped): inside 68 % | inside 90 % |\n|---|---|---|---|---|---|---|\n",
     );
-    for (label, role) in [("main", "main"), ("drogue (airframe drag not modelled: see above)", "drogue")] {
+    for (label, role) in [("main", "main"), ("drogue", "drogue")] {
         for (name, split) in [("holdout", Some(Split::Holdout)), ("training", Some(Split::Training)), ("**all**", None)] {
             let cell = |previous: bool| {
                 descent::coverage(&rows, split, role, previous).map_or(("-".to_string(), "-".to_string(), 0), |(n, a, b)| {

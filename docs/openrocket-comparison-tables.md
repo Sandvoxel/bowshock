@@ -1,8 +1,9 @@
 
 # dual_parachute
 
-OpenRocket 23.09 — 1 stage(s); import warnings: 6.
+OpenRocket 23.09 — 1 stage(s); import warnings: 7.
 
+- import: Elliptical 12-Gore 42" Parachute: Cd 1.50 on a 1067 mm diameter is above 1.3; makers quote a coefficient this high on the projected area of the inflated canopy, not on its nominal diameter, so the drag area Cd × π D²/4 imported here may be about twice the canopy's. Check which area the figure belongs to
 - import: material "Ripstop nylon, lightweight, 3 mil" (0.035653924 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Spectra #200 [Round 1.5 mm, 1/16 in]" (0.000656168 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Ripstop Nylon, 1.9 oz 5 mil" (0.058906483 kg/m²) is not in the model's table: using Ripstop nylon (0.067) and scaling the part masses to match
@@ -84,7 +85,7 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 52.942 | 53.298 | +0.7% | 53.298 | +0.7% |
 | Simulation 1 | stability off rail (cal) | 4.465 | 4.798 | +7.5% | 4.798 | +7.5% |
 | Simulation 1 | ground-hit velocity (m/s) | 4.171 | 4.185 | +0.3% | 4.185 | +0.3% |
-| Simulation 1 | flight time (s) | 61.761 | 64.558 | +4.5% | 64.558 | +4.5% |
+| Simulation 1 | flight time (s) | 61.761 | 76.291 | +23.5% | 76.291 | +23.5% |
 | Simulation 2 | apogee (m) | 698.305 | 687.411 | -1.6% | 687.411 | -1.6% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 698.305 | 685.422 | -1.8% | 685.422 | -1.8% |
 | Simulation 2 | max velocity (m/s) | 140.840 | 141.017 | +0.1% | 141.017 | +0.1% |
@@ -94,17 +95,17 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 29.138 | 29.212 | +0.3% | 29.212 | +0.3% |
 | Simulation 2 | stability off rail (cal) | 4.309 | 4.655 | +8.0% | 4.655 | +8.0% |
 | Simulation 2 | ground-hit velocity (m/s) | 4.198 | 4.177 | -0.5% | 4.177 | -0.5% |
-| Simulation 2 | flight time (s) | 68.955 | 70.270 | +1.9% | 70.270 | +1.9% |
-| Simulation 3 | apogee (m) | 2224.988 | 2186.408 | -1.7% | 2186.408 | -1.7% |
-| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 2224.988 | 2182.706 | -1.9% | 2182.706 | -1.9% |
-| Simulation 3 | max velocity (m/s) | 388.640 | 384.445 | -1.1% | 384.445 | -1.1% |
-| Simulation 3 | max velocity (m/s), BS without the credit | 388.640 | 383.609 | -1.3% | 383.609 | -1.3% |
+| Simulation 2 | flight time (s) | 68.955 | 84.950 | +23.2% | 84.950 | +23.2% |
+| Simulation 3 | apogee (m) | 2224.933 | 2186.408 | -1.7% | 2186.408 | -1.7% |
+| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 2224.933 | 2182.706 | -1.9% | 2182.706 | -1.9% |
+| Simulation 3 | max velocity (m/s) | 388.654 | 384.445 | -1.1% | 384.445 | -1.1% |
+| Simulation 3 | max velocity (m/s), BS without the credit | 388.654 | 383.609 | -1.3% | 383.609 | -1.3% |
 | Simulation 3 | max Mach | 1.147 | 1.134 | -1.1% | 1.134 | -1.1% |
-| Simulation 3 | time to apogee (s) | 17.402 | 17.169 | -1.3% | 17.169 | -1.3% |
+| Simulation 3 | time to apogee (s) | 17.391 | 17.169 | -1.3% | 17.169 | -1.3% |
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 53.757 | 54.008 | +0.5% | 54.008 | +0.5% |
 | Simulation 3 | stability off rail (cal) | 3.276 | 3.622 | +10.6% | 3.622 | +10.6% |
-| Simulation 3 | ground-hit velocity (m/s) | 4.505 | 4.430 | -1.7% | 4.430 | -1.7% |
-| Simulation 3 | flight time (s) | 129.549 | 130.232 | +0.5% | 130.239 | +0.5% |
+| Simulation 3 | ground-hit velocity (m/s) | 4.524 | 4.430 | -2.1% | 4.430 | -2.1% |
+| Simulation 3 | flight time (s) | 129.592 | 182.438 | +40.8% | 182.442 | +40.8% |
 | Simulation 4 | apogee (m) | 898.191 | 882.194 | -1.8% | 882.194 | -1.8% |
 | Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 898.191 | 881.539 | -1.9% | 881.539 | -1.9% |
 | Simulation 4 | max velocity (m/s) | 190.929 | 190.904 | -0.0% | 190.904 | -0.0% |
@@ -114,7 +115,7 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 62.646 | 63.153 | +0.8% | 63.153 | +0.8% |
 | Simulation 4 | stability off rail (cal) | 4.207 | 4.537 | +7.8% | 4.537 | +7.8% |
 | Simulation 4 | ground-hit velocity (m/s) | 4.139 | 4.228 | +2.1% | 4.228 | +2.1% |
-| Simulation 4 | flight time (s) | 76.647 | 78.355 | +2.2% | 78.335 | +2.2% |
+| Simulation 4 | flight time (s) | 76.647 | 98.265 | +28.2% | 98.253 | +28.2% |
 | Simulation 5 | apogee (m) | 1159.623 | 1144.733 | -1.3% | 1144.733 | -1.3% |
 | Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 1159.623 | 1143.763 | -1.4% | 1143.763 | -1.4% |
 | Simulation 5 | max velocity (m/s) | 242.545 | 242.957 | +0.2% | 242.957 | +0.2% |
@@ -124,7 +125,7 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 69.387 | 69.662 | +0.4% | 69.662 | +0.4% |
 | Simulation 5 | stability off rail (cal) | 3.940 | 4.267 | +8.3% | 4.267 | +8.3% |
 | Simulation 5 | ground-hit velocity (m/s) | 4.291 | 4.286 | -0.1% | 4.286 | -0.1% |
-| Simulation 5 | flight time (s) | 87.043 | 89.294 | +2.6% | 89.310 | +2.6% |
+| Simulation 5 | flight time (s) | 87.043 | 116.050 | +33.3% | 116.059 | +33.3% |
 | Simulation 6 | apogee (m) | 227.408 | 226.286 | -0.5% | 226.286 | -0.5% |
 | Simulation 6 | apogee (m), BS without the exhaust base-drag credit | 227.408 | 225.584 | -0.8% | 225.584 | -0.8% |
 | Simulation 6 | max velocity (m/s) | 58.536 | 58.503 | -0.1% | 58.503 | -0.1% |
@@ -134,72 +135,72 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 6 | rail-exit velocity (m/s, OR at 2 ms step) | 18.911 | 18.915 | +0.0% | 18.915 | +0.0% |
 | Simulation 6 | stability off rail (cal) | 4.865 | 5.211 | +7.1% | 5.211 | +7.1% |
 | Simulation 6 | ground-hit velocity (m/s) | 4.080 | 4.091 | +0.3% | 4.091 | +0.3% |
-| Simulation 6 | flight time (s) | 45.225 | 47.306 | +4.6% | 47.306 | +4.6% |
+| Simulation 6 | flight time (s) | 45.225 | 49.007 | +8.4% | 49.007 | +8.4% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 592.769 | 581.764 | -1.9% | 582.152 | -1.8% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 592.769 | 581.391 | -1.9% | 581.777 | -1.9% |
-| Simulation 1 | max velocity (m/s) | 135.384 | 135.397 | +0.0% | 135.404 | +0.0% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 135.384 | 135.329 | -0.0% | 135.336 | -0.0% |
+| Simulation 1 | apogee (m) | 592.768 | 581.764 | -1.9% | 582.152 | -1.8% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 592.768 | 581.391 | -1.9% | 581.777 | -1.9% |
+| Simulation 1 | max velocity (m/s) | 135.383 | 135.397 | +0.0% | 135.404 | +0.0% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 135.383 | 135.329 | -0.0% | 135.336 | -0.0% |
 | Simulation 1 | max Mach | 0.398 | 0.398 | +0.1% | 0.398 | +0.0% |
 | Simulation 1 | time to apogee (s) | 10.321 | 10.184 | -1.3% | 10.190 | -1.3% |
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 52.942 | 53.298 | +0.7% | 53.298 | +0.7% |
 | Simulation 1 | stability off rail (cal) | 3.923 | 4.798 | +22.3% | 4.384 | +11.7% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.194 | 4.639 | +10.6% | 4.639 | +10.6% |
-| Simulation 1 | flight time (s) | 63.855 | 64.637 | +1.2% | 64.602 | +1.2% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.193 | 4.639 | +10.6% | 4.639 | +10.6% |
+| Simulation 1 | flight time (s) | 63.853 | 76.370 | +19.6% | 76.350 | +19.6% |
 | Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 2.104 | 0.000 | -100.0% | 2.149 | +2.2% |
-| Simulation 1 | landing distance from the pad (m) | 96.648 | 78.721 | -18.5% | 99.083 | +2.5% |
-| Simulation 2 | apogee (m) | 697.096 | 684.304 | -1.8% | 686.429 | -1.5% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 697.096 | 682.321 | -2.1% | 684.440 | -1.8% |
-| Simulation 2 | max velocity (m/s) | 140.823 | 140.959 | +0.1% | 140.967 | +0.1% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 140.823 | 140.691 | -0.1% | 140.698 | -0.1% |
+| Simulation 1 | landing distance from the pad (m) | 96.643 | 106.970 | +10.7% | 125.143 | +29.5% |
+| Simulation 2 | apogee (m) | 697.095 | 684.304 | -1.8% | 686.429 | -1.5% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 697.095 | 682.321 | -2.1% | 684.440 | -1.8% |
+| Simulation 2 | max velocity (m/s) | 140.825 | 140.959 | +0.1% | 140.967 | +0.1% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 140.825 | 140.691 | -0.1% | 140.698 | -0.1% |
 | Simulation 2 | max Mach | 0.414 | 0.415 | +0.2% | 0.415 | +0.1% |
 | Simulation 2 | time to apogee (s) | 11.436 | 11.284 | -1.3% | 11.316 | -1.1% |
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 29.138 | 29.212 | +0.3% | 29.212 | +0.3% |
 | Simulation 2 | stability off rail (cal) | 3.362 | 4.655 | +38.4% | 3.933 | +17.0% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.167 | 4.631 | +11.1% | 4.631 | +11.1% |
-| Simulation 2 | flight time (s) | 68.538 | 70.165 | +2.4% | 70.245 | +2.5% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.166 | 4.631 | +11.2% | 4.631 | +11.2% |
+| Simulation 2 | flight time (s) | 68.537 | 84.860 | +23.8% | 84.990 | +24.0% |
 | Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 3.899 | 0.000 | -100.0% | 3.917 | +0.5% |
-| Simulation 2 | landing distance from the pad (m) | 70.865 | 30.174 | -57.4% | 76.955 | +8.6% |
-| Simulation 3 | apogee (m) | 2224.152 | 2183.785 | -1.8% | 2185.529 | -1.7% |
-| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 2224.152 | 2180.097 | -2.0% | 2181.831 | -1.9% |
-| Simulation 3 | max velocity (m/s) | 388.630 | 384.393 | -1.1% | 384.410 | -1.1% |
-| Simulation 3 | max velocity (m/s), BS without the credit | 388.630 | 383.559 | -1.3% | 383.575 | -1.3% |
+| Simulation 2 | landing distance from the pad (m) | 70.860 | 69.603 | -1.8% | 111.683 | +57.6% |
+| Simulation 3 | apogee (m) | 2224.108 | 2183.785 | -1.8% | 2185.529 | -1.7% |
+| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 2224.108 | 2180.097 | -2.0% | 2181.831 | -1.9% |
+| Simulation 3 | max velocity (m/s) | 388.627 | 384.393 | -1.1% | 384.410 | -1.1% |
+| Simulation 3 | max velocity (m/s), BS without the credit | 388.627 | 383.559 | -1.3% | 383.575 | -1.3% |
 | Simulation 3 | max Mach | 1.147 | 1.135 | -1.1% | 1.134 | -1.1% |
-| Simulation 3 | time to apogee (s) | 17.387 | 17.155 | -1.3% | 17.168 | -1.3% |
+| Simulation 3 | time to apogee (s) | 17.376 | 17.155 | -1.3% | 17.168 | -1.2% |
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 53.757 | 54.008 | +0.5% | 54.008 | +0.5% |
 | Simulation 3 | stability off rail (cal) | 2.734 | 3.622 | +32.5% | 3.213 | +17.5% |
-| Simulation 3 | ground-hit velocity (m/s) | 4.459 | 4.860 | +9.0% | 4.860 | +9.0% |
-| Simulation 3 | flight time (s) | 129.426 | 130.183 | +0.6% | 130.263 | +0.6% |
+| Simulation 3 | ground-hit velocity (m/s) | 4.475 | 4.860 | +8.6% | 4.860 | +8.6% |
+| Simulation 3 | flight time (s) | 129.475 | 182.388 | +40.9% | 182.443 | +40.9% |
 | Simulation 3 | peak AoA in the 2 s after rail exit (deg) | 2.095 | 0.000 | -100.0% | 2.121 | +1.2% |
-| Simulation 3 | landing distance from the pad (m) | 175.399 | 120.232 | -31.5% | 178.446 | +1.7% |
-| Simulation 4 | apogee (m) | 897.621 | 881.521 | -1.8% | 881.947 | -1.7% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 897.621 | 880.866 | -1.9% | 881.292 | -1.8% |
-| Simulation 4 | max velocity (m/s) | 190.849 | 190.881 | +0.0% | 190.884 | +0.0% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 190.849 | 190.750 | -0.1% | 190.754 | -0.0% |
+| Simulation 3 | landing distance from the pad (m) | 175.492 | 232.517 | +32.5% | 287.009 | +63.5% |
+| Simulation 4 | apogee (m) | 897.617 | 881.521 | -1.8% | 881.947 | -1.7% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 897.617 | 880.866 | -1.9% | 881.292 | -1.8% |
+| Simulation 4 | max velocity (m/s) | 190.848 | 190.881 | +0.0% | 190.884 | +0.0% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 190.848 | 190.750 | -0.1% | 190.754 | -0.0% |
 | Simulation 4 | max Mach | 0.561 | 0.561 | +0.1% | 0.561 | +0.0% |
-| Simulation 4 | time to apogee (s) | 12.207 | 12.038 | -1.4% | 12.044 | -1.3% |
+| Simulation 4 | time to apogee (s) | 12.221 | 12.038 | -1.5% | 12.044 | -1.4% |
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 62.646 | 63.153 | +0.8% | 63.153 | +0.8% |
 | Simulation 4 | stability off rail (cal) | 3.745 | 4.537 | +21.1% | 4.184 | +11.7% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.215 | 4.677 | +11.0% | 4.677 | +11.0% |
-| Simulation 4 | flight time (s) | 76.521 | 78.329 | +2.4% | 78.373 | +2.4% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.286 | 4.677 | +9.1% | 4.677 | +9.1% |
+| Simulation 4 | flight time (s) | 76.460 | 98.314 | +28.6% | 98.289 | +28.6% |
 | Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 1.772 | 0.000 | -100.0% | 1.814 | +2.3% |
-| Simulation 4 | landing distance from the pad (m) | 116.193 | 98.400 | -15.3% | 121.227 | +4.3% |
-| Simulation 5 | apogee (m) | 1158.716 | 1144.001 | -1.3% | 1144.490 | -1.2% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 1158.716 | 1143.031 | -1.4% | 1143.520 | -1.3% |
-| Simulation 5 | max velocity (m/s) | 242.775 | 242.935 | +0.1% | 242.940 | +0.1% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 242.775 | 242.729 | -0.0% | 242.734 | -0.0% |
+| Simulation 4 | landing distance from the pad (m) | 116.072 | 143.024 | +23.2% | 163.614 | +41.0% |
+| Simulation 5 | apogee (m) | 1158.713 | 1144.001 | -1.3% | 1144.490 | -1.2% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 1158.713 | 1143.031 | -1.4% | 1143.520 | -1.3% |
+| Simulation 5 | max velocity (m/s) | 242.774 | 242.935 | +0.1% | 242.940 | +0.1% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 242.774 | 242.729 | -0.0% | 242.734 | -0.0% |
 | Simulation 5 | max Mach | 0.714 | 0.714 | +0.1% | 0.714 | +0.1% |
-| Simulation 5 | time to apogee (s) | 13.483 | 13.306 | -1.3% | 13.311 | -1.3% |
+| Simulation 5 | time to apogee (s) | 13.452 | 13.306 | -1.1% | 13.311 | -1.0% |
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 69.387 | 69.662 | +0.4% | 69.662 | +0.4% |
 | Simulation 5 | stability off rail (cal) | 3.521 | 4.267 | +21.2% | 3.946 | +12.1% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.332 | 4.730 | +9.2% | 4.730 | +9.2% |
-| Simulation 5 | flight time (s) | 86.919 | 89.336 | +2.8% | 89.327 | +2.8% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.343 | 4.730 | +8.9% | 4.730 | +8.9% |
+| Simulation 5 | flight time (s) | 86.846 | 116.118 | +33.7% | 116.097 | +33.7% |
 | Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 1.602 | 0.000 | -100.0% | 1.645 | +2.7% |
-| Simulation 5 | landing distance from the pad (m) | 135.340 | 114.363 | -15.5% | 141.022 | +4.2% |
+| Simulation 5 | landing distance from the pad (m) | 135.188 | 172.556 | +27.6% | 196.990 | +45.7% |
 | Simulation 6 | apogee (m) | 226.361 | 223.509 | -1.3% | 225.432 | -0.4% |
 | Simulation 6 | apogee (m), BS without the exhaust base-drag credit | 226.361 | 222.814 | -1.6% | 224.731 | -0.7% |
 | Simulation 6 | max velocity (m/s) | 58.447 | 58.443 | -0.0% | 58.430 | -0.0% |
@@ -209,20 +210,22 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 | Simulation 6 | rail-exit velocity (m/s, OR at 2 ms step) | 18.911 | 18.914 | +0.0% | 18.914 | +0.0% |
 | Simulation 6 | stability off rail (cal) | 3.482 | 5.211 | +49.7% | 4.154 | +19.3% |
 | Simulation 6 | ground-hit velocity (m/s) | 3.955 | 4.554 | +15.2% | 4.554 | +15.2% |
-| Simulation 6 | flight time (s) | 44.906 | 47.293 | +5.3% | 47.355 | +5.5% |
+| Simulation 6 | flight time (s) | 44.905 | 48.950 | +9.0% | 49.093 | +9.3% |
 | Simulation 6 | peak AoA in the 2 s after rail exit (deg) | 5.947 | 0.000 | -100.0% | 6.036 | +1.5% |
-| Simulation 6 | landing distance from the pad (m) | 44.024 | 18.965 | -56.9% | 50.776 | +15.3% |
+| Simulation 6 | landing distance from the pad (m) | 44.022 | 30.069 | -31.7% | 58.261 | +32.3% |
 
 # pods_powered
 
-OpenRocket 23.09 — 2 stage(s); import warnings: 18.
+OpenRocket 23.09 — 2 stage(s); import warnings: 20.
 
 - import: material "Paper, spiral kraft glassine, Estes avg, bulk" (894.4 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
+- import: Parachute kit, plastic, 12 in., PN 2263: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Polyethylene film, HDPE, 1.0 mil, bare" (0.0235 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Carpet Thread" (0.00033 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Nylon" (212.73036595434928 kg/m³) is not in the model's table: using Balsa (170) and scaling the part masses to match
 - import: material "Fiber, bulk" (657 kg/m³) is not in the model's table: using Cardboard (680) and scaling the part masses to match
 - import: material "Paper, spiral kraft glassine, Estes avg, bulk" (894.4 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
+- import: Parachute, plastic, preassembled, 10 in., PN 2262: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Polyethylene film, HDPE, 1.0 mil, bare" (0.0235 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Carpet Thread" (0.00033 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: Parachute, plastic, preassembled, 10 in., PN 2262: deployment "never" is not modelled; it deploys 1e6 s after launch
@@ -299,26 +302,26 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 18.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Powered Pods with Recovery Devices | apogee (m) | 116.425 | 342.442 | +194.1% | 342.442 | +194.1% |
-| Powered Pods with Recovery Devices | apogee (m), BS without the exhaust base-drag credit | 116.425 | 338.297 | +190.6% | 338.297 | +190.6% |
-| Powered Pods with Recovery Devices | max velocity (m/s) | 81.005 | 91.638 | +13.1% | 91.638 | +13.1% |
-| Powered Pods with Recovery Devices | max velocity (m/s), BS without the credit | 81.005 | 90.197 | +11.3% | 90.197 | +11.3% |
-| Powered Pods with Recovery Devices | max Mach | 0.238 | 0.270 | +13.2% | 0.270 | +13.2% |
-| Powered Pods with Recovery Devices | time to apogee (s) | 2.368 | 8.085 | +241.5% | 8.085 | +241.5% |
+| Powered Pods with Recovery Devices | apogee (m) | 286.350 | 342.442 | +19.6% | 342.442 | +19.6% |
+| Powered Pods with Recovery Devices | apogee (m), BS without the exhaust base-drag credit | 286.350 | 338.297 | +18.1% | 338.297 | +18.1% |
+| Powered Pods with Recovery Devices | max velocity (m/s) | 92.384 | 91.638 | -0.8% | 91.638 | -0.8% |
+| Powered Pods with Recovery Devices | max velocity (m/s), BS without the credit | 92.384 | 90.197 | -2.4% | 90.197 | -2.4% |
+| Powered Pods with Recovery Devices | max Mach | 0.272 | 0.270 | -0.8% | 0.270 | -0.8% |
+| Powered Pods with Recovery Devices | time to apogee (s) | 5.450 | 8.085 | +48.4% | 8.085 | +48.4% |
 | Powered Pods with Recovery Devices | rail-exit velocity (m/s, OR at 2 ms step) | 5.056 | 5.023 | -0.7% | 5.023 | -0.7% |
 | Powered Pods with Recovery Devices | stability off rail (cal) | 2.868 | 2.967 | +3.4% | 2.967 | +3.4% |
-| Powered Pods with Recovery Devices | ground-hit velocity (m/s) | 4.508 | 4.573 | +1.4% | 4.573 | +1.4% |
-| Powered Pods with Recovery Devices | flight time (s) | 22.062 | 80.111 | +263.1% | 80.111 | +263.1% |
-| Unpowered Pods | apogee (m) | 94.995 | 281.455 | +196.3% | 281.455 | +196.3% |
-| Unpowered Pods | apogee (m), BS without the exhaust base-drag credit | 94.995 | 278.393 | +193.1% | 278.393 | +193.1% |
-| Unpowered Pods | max velocity (m/s) | 71.589 | 83.302 | +16.4% | 83.302 | +16.4% |
-| Unpowered Pods | max velocity (m/s), BS without the credit | 71.589 | 82.221 | +14.9% | 82.221 | +14.9% |
-| Unpowered Pods | max Mach | 0.211 | 0.245 | +16.5% | 0.245 | +16.5% |
-| Unpowered Pods | time to apogee (s) | 2.518 | 7.740 | +207.4% | 7.740 | +207.4% |
+| Powered Pods with Recovery Devices | ground-hit velocity (m/s) | 4.490 | 3.986 | -11.2% | 3.986 | -11.2% |
+| Powered Pods with Recovery Devices | flight time (s) | 56.804 | 90.509 | +59.3% | 90.509 | +59.3% |
+| Unpowered Pods | apogee (m) | 116.829 | 281.455 | +140.9% | 281.455 | +140.9% |
+| Unpowered Pods | apogee (m), BS without the exhaust base-drag credit | 116.829 | 278.393 | +138.3% | 278.393 | +138.3% |
+| Unpowered Pods | max velocity (m/s) | 77.201 | 83.302 | +7.9% | 83.302 | +7.9% |
+| Unpowered Pods | max velocity (m/s), BS without the credit | 77.201 | 82.221 | +6.5% | 82.221 | +6.5% |
+| Unpowered Pods | max Mach | 0.227 | 0.245 | +8.0% | 0.245 | +8.0% |
+| Unpowered Pods | time to apogee (s) | 2.810 | 7.740 | +175.4% | 7.740 | +175.4% |
 | Unpowered Pods | rail-exit velocity (m/s, OR at 2 ms step) | 15.441 | 15.198 | -1.6% | 15.198 | -1.6% |
 | Unpowered Pods | stability off rail (cal) | 3.805 | 3.889 | +2.2% | 3.889 | +2.2% |
-| Unpowered Pods | ground-hit velocity (m/s) | 4.495 | 4.573 | +1.7% | 4.573 | +1.7% |
-| Unpowered Pods | flight time (s) | 17.496 | 65.999 | +277.2% | 65.999 | +277.2% |
+| Unpowered Pods | ground-hit velocity (m/s) | 4.549 | 3.986 | -12.4% | 3.986 | -12.4% |
+| Unpowered Pods | flight time (s) | 22.979 | 74.352 | +223.6% | 74.352 | +223.6% |
 | Sustainer Only [Turn Off Booster] | apogee (m) | 130.994 | 212.540 | +62.3% | 212.540 | +62.3% |
 | Sustainer Only [Turn Off Booster] | apogee (m), BS without the exhaust base-drag credit | 130.994 | 210.612 | +60.8% | 210.612 | +60.8% |
 | Sustainer Only [Turn Off Booster] | max velocity (m/s) | 50.423 | 72.035 | +42.9% | 72.035 | +42.9% |
@@ -327,8 +330,8 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 18.
 | Sustainer Only [Turn Off Booster] | time to apogee (s) | 5.417 | 6.571 | +21.3% | 6.571 | +21.3% |
 | Sustainer Only [Turn Off Booster] | rail-exit velocity (m/s, OR at 2 ms step) | 17.874 | 21.627 | +21.0% | 21.627 | +21.0% |
 | Sustainer Only [Turn Off Booster] | stability off rail (cal) | 4.883 | 2.440 | -50.0% | 2.440 | -50.0% |
-| Sustainer Only [Turn Off Booster] | ground-hit velocity (m/s) | 5.278 | 4.573 | -13.4% | 4.573 | -13.4% |
-| Sustainer Only [Turn Off Booster] | flight time (s) | 29.744 | 52.745 | +77.3% | 52.745 | +77.3% |
+| Sustainer Only [Turn Off Booster] | ground-hit velocity (m/s) | 5.278 | 3.986 | -24.5% | 3.986 | -24.5% |
+| Sustainer Only [Turn Off Booster] | flight time (s) | 29.744 | 59.439 | +99.8% | 59.439 | +99.8% |
 | BoosterOnly [Turn off Sustainer] | apogee (m) | 115.636 | 116.213 | +0.5% | 116.213 | +0.5% |
 | BoosterOnly [Turn off Sustainer] | apogee (m), BS without the exhaust base-drag credit | 115.636 | 116.120 | +0.4% | 116.120 | +0.4% |
 | BoosterOnly [Turn off Sustainer] | max velocity (m/s) | 52.688 | 51.022 | -3.2% | 51.022 | -3.2% |
@@ -344,60 +347,61 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 18.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Powered Pods with Recovery Devices | apogee (m) | 299.343 | 263.940 | -11.8% | 338.329 | +13.0% |
-| Powered Pods with Recovery Devices | apogee (m), BS without the exhaust base-drag credit | 299.343 | 260.549 | -13.0% | 334.224 | +11.7% |
-| Powered Pods with Recovery Devices | max velocity (m/s) | 92.327 | 92.391 | +0.1% | 91.467 | -0.9% |
-| Powered Pods with Recovery Devices | max velocity (m/s), BS without the credit | 92.327 | 90.903 | -1.5% | 90.024 | -2.5% |
-| Powered Pods with Recovery Devices | max Mach | 0.272 | 0.275 | +1.1% | 0.270 | -0.9% |
-| Powered Pods with Recovery Devices | time to apogee (s) | 5.656 | 7.129 | +26.1% | 8.089 | +43.0% |
+| Powered Pods with Recovery Devices | apogee (m) | 249.967 | 263.940 | +5.6% | 338.329 | +35.3% |
+| Powered Pods with Recovery Devices | apogee (m), BS without the exhaust base-drag credit | 249.967 | 260.549 | +4.2% | 334.224 | +33.7% |
+| Powered Pods with Recovery Devices | max velocity (m/s) | 92.341 | 92.391 | +0.1% | 91.467 | -0.9% |
+| Powered Pods with Recovery Devices | max velocity (m/s), BS without the credit | 92.341 | 90.903 | -1.6% | 90.024 | -2.5% |
+| Powered Pods with Recovery Devices | max Mach | 0.273 | 0.275 | +1.1% | 0.270 | -0.9% |
+| Powered Pods with Recovery Devices | time to apogee (s) | 4.336 | 7.129 | +64.4% | 8.089 | +86.6% |
 | Powered Pods with Recovery Devices | rail-exit velocity (m/s, OR at 2 ms step) | 5.056 | 5.023 | -0.7% | 5.023 | -0.7% |
 | Powered Pods with Recovery Devices | stability off rail (cal) | 1.190 | 2.967 | +149.4% | 1.490 | +25.2% |
-| Powered Pods with Recovery Devices | ground-hit velocity (m/s) | 4.624 | 4.991 | +7.9% | 4.991 | +7.9% |
-| Powered Pods with Recovery Devices | flight time (s) | 68.530 | 59.106 | -13.8% | 79.952 | +16.7% |
+| Powered Pods with Recovery Devices | ground-hit velocity (m/s) | 4.467 | 4.459 | -0.2% | 4.459 | -0.2% |
+| Powered Pods with Recovery Devices | flight time (s) | 55.051 | 66.425 | +20.7% | 90.312 | +64.1% |
 | Powered Pods with Recovery Devices | peak AoA in the 2 s after rail exit (deg) | 20.576 | 0.000 | -100.0% | 21.713 | +5.5% |
-| Powered Pods with Recovery Devices | landing distance from the pad (m) | 91.443 | 182.050 | +99.1% | 86.691 | -5.2% |
-| Unpowered Pods | apogee (m) | 289.451 | 272.872 | -5.7% | 277.967 | -4.0% |
-| Unpowered Pods | apogee (m), BS without the exhaust base-drag credit | 289.451 | 269.874 | -6.8% | 274.932 | -5.0% |
-| Unpowered Pods | max velocity (m/s) | 84.365 | 83.156 | -1.4% | 83.135 | -1.5% |
-| Unpowered Pods | max velocity (m/s), BS without the credit | 84.365 | 82.068 | -2.7% | 82.051 | -2.7% |
+| Powered Pods with Recovery Devices | landing distance from the pad (m) | 82.153 | 166.700 | +102.9% | 107.618 | +31.0% |
+| Unpowered Pods | apogee (m) | 282.260 | 272.872 | -3.3% | 277.967 | -1.5% |
+| Unpowered Pods | apogee (m), BS without the exhaust base-drag credit | 282.260 | 269.874 | -4.4% | 274.932 | -2.6% |
+| Unpowered Pods | max velocity (m/s) | 84.359 | 83.156 | -1.4% | 83.135 | -1.5% |
+| Unpowered Pods | max velocity (m/s), BS without the credit | 84.359 | 82.068 | -2.7% | 82.051 | -2.7% |
 | Unpowered Pods | max Mach | 0.249 | 0.246 | -1.2% | 0.245 | -1.4% |
-| Unpowered Pods | time to apogee (s) | 7.885 | 7.611 | -3.5% | 7.745 | -1.8% |
+| Unpowered Pods | time to apogee (s) | 7.281 | 7.611 | +4.5% | 7.745 | +6.4% |
 | Unpowered Pods | rail-exit velocity (m/s, OR at 2 ms step) | 15.441 | 15.195 | -1.6% | 15.195 | -1.6% |
 | Unpowered Pods | stability off rail (cal) | 2.999 | 3.889 | +29.6% | 3.327 | +10.9% |
-| Unpowered Pods | ground-hit velocity (m/s) | 4.540 | 4.991 | +9.9% | 4.991 | +9.9% |
-| Unpowered Pods | flight time (s) | 69.880 | 63.660 | -8.9% | 66.138 | -5.4% |
+| Unpowered Pods | ground-hit velocity (m/s) | 4.596 | 4.459 | -3.0% | 4.459 | -3.0% |
+| Unpowered Pods | flight time (s) | 65.623 | 71.666 | +9.2% | 74.496 | +13.5% |
 | Unpowered Pods | peak AoA in the 2 s after rail exit (deg) | 7.382 | 0.000 | -100.0% | 7.498 | +1.6% |
-| Unpowered Pods | landing distance from the pad (m) | 83.834 | 25.508 | -69.6% | 67.263 | -19.8% |
+| Unpowered Pods | landing distance from the pad (m) | 75.190 | 41.887 | -44.3% | 84.171 | +11.9% |
 | Sustainer Only [Turn Off Booster] | apogee (m) | 129.615 | 210.383 | +62.3% | 211.520 | +63.2% |
 | Sustainer Only [Turn Off Booster] | apogee (m), BS without the exhaust base-drag credit | 129.615 | 208.465 | +60.8% | 209.595 | +61.7% |
-| Sustainer Only [Turn Off Booster] | max velocity (m/s) | 50.092 | 71.921 | +43.6% | 71.920 | +43.6% |
-| Sustainer Only [Turn Off Booster] | max velocity (m/s), BS without the credit | 50.092 | 71.228 | +42.2% | 71.228 | +42.2% |
+| Sustainer Only [Turn Off Booster] | max velocity (m/s) | 50.095 | 71.921 | +43.6% | 71.920 | +43.6% |
+| Sustainer Only [Turn Off Booster] | max velocity (m/s), BS without the credit | 50.095 | 71.228 | +42.2% | 71.228 | +42.2% |
 | Sustainer Only [Turn Off Booster] | max Mach | 0.148 | 0.212 | +43.4% | 0.212 | +43.3% |
-| Sustainer Only [Turn Off Booster] | time to apogee (s) | 5.431 | 6.531 | +20.2% | 6.576 | +21.1% |
+| Sustainer Only [Turn Off Booster] | time to apogee (s) | 5.431 | 6.531 | +20.3% | 6.576 | +21.1% |
 | Sustainer Only [Turn Off Booster] | rail-exit velocity (m/s, OR at 2 ms step) | 17.874 | 21.625 | +21.0% | 21.625 | +21.0% |
 | Sustainer Only [Turn Off Booster] | stability off rail (cal) | 4.164 | 2.440 | -41.4% | 1.880 | -54.9% |
-| Sustainer Only [Turn Off Booster] | ground-hit velocity (m/s) | 5.278 | 4.991 | -5.4% | 4.991 | -5.4% |
-| Sustainer Only [Turn Off Booster] | flight time (s) | 29.797 | 52.510 | +76.2% | 52.712 | +76.9% |
+| Sustainer Only [Turn Off Booster] | ground-hit velocity (m/s) | 5.278 | 4.459 | -15.5% | 4.459 | -15.5% |
+| Sustainer Only [Turn Off Booster] | flight time (s) | 29.797 | 59.171 | +98.6% | 59.395 | +99.3% |
 | Sustainer Only [Turn Off Booster] | peak AoA in the 2 s after rail exit (deg) | 6.346 | 0.000 | -100.0% | 5.284 | -16.7% |
-| Sustainer Only [Turn Off Booster] | landing distance from the pad (m) | 29.896 | 62.012 | +107.4% | 75.539 | +152.7% |
+| Sustainer Only [Turn Off Booster] | landing distance from the pad (m) | 29.897 | 75.698 | +153.2% | 89.107 | +198.0% |
 | BoosterOnly [Turn off Sustainer] | apogee (m) | 115.274 | 115.825 | +0.5% | 115.905 | +0.5% |
 | BoosterOnly [Turn off Sustainer] | apogee (m), BS without the exhaust base-drag credit | 115.274 | 115.732 | +0.4% | 115.811 | +0.5% |
 | BoosterOnly [Turn off Sustainer] | max velocity (m/s) | 52.581 | 50.968 | -3.1% | 50.946 | -3.1% |
 | BoosterOnly [Turn off Sustainer] | max velocity (m/s), BS without the credit | 52.581 | 50.941 | -3.1% | 50.920 | -3.2% |
 | BoosterOnly [Turn off Sustainer] | max Mach | 0.155 | 0.150 | -3.0% | 0.150 | -3.1% |
-| BoosterOnly [Turn off Sustainer] | time to apogee (s) | 4.673 | 4.757 | +1.8% | 4.768 | +2.0% |
+| BoosterOnly [Turn off Sustainer] | time to apogee (s) | 4.671 | 4.757 | +1.8% | 4.768 | +2.1% |
 | BoosterOnly [Turn off Sustainer] | rail-exit velocity (m/s, OR at 2 ms step) | 31.062 | 30.463 | -1.9% | 30.463 | -1.9% |
 | BoosterOnly [Turn off Sustainer] | stability off rail (cal) | 3.780 | 4.225 | +11.8% | 3.928 | +3.9% |
-| BoosterOnly [Turn off Sustainer] | ground-hit velocity (m/s) | 4.592 | 35.865 | +681.1% | 35.645 | +676.3% |
-| BoosterOnly [Turn off Sustainer] | flight time (s) | 30.105 | 10.147 | -66.3% | 10.607 | -64.8% |
+| BoosterOnly [Turn off Sustainer] | ground-hit velocity (m/s) | 4.570 | 35.865 | +684.7% | 35.645 | +679.9% |
+| BoosterOnly [Turn off Sustainer] | flight time (s) | 30.104 | 10.147 | -66.3% | 10.607 | -64.8% |
 | BoosterOnly [Turn off Sustainer] | peak AoA in the 2 s after rail exit (deg) | 3.664 | 0.000 | -100.0% | 3.756 | +2.5% |
-| BoosterOnly [Turn off Sustainer] | landing distance from the pad (m) | 47.556 | 4.275 | -91.0% | 9.771 | -79.5% |
+| BoosterOnly [Turn off Sustainer] | landing distance from the pad (m) | 47.554 | 4.275 | -91.0% | 9.771 | -79.5% |
 
 # pods_winglets
 
-OpenRocket 23.09 — 1 stage(s); import warnings: 8.
+OpenRocket 23.09 — 1 stage(s); import warnings: 9.
 
 - import: material "Paper, spiral kraft glassine, Estes avg, bulk" (894.4 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
+- import: Parachute kit, plastic, 12 in., PN 2263: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Polyethylene film, HDPE, 1.0 mil, bare" (0.0235 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Carpet Thread" (0.00033 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Elastic braided cord (flat 3.2 mm, 1/8 in)" (0.00106 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
@@ -478,8 +482,8 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 8.
 | Simulation 1 | time to apogee (s) | 2.814 | 2.793 | -0.7% | 2.793 | -0.7% |
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.080 | 15.209 | +0.9% | 15.209 | +0.9% |
 | Simulation 1 | stability off rail (cal) | 2.884 | 2.581 | -10.5% | 2.581 | -10.5% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.286 | 4.291 | +0.1% | 4.291 | +0.1% |
-| Simulation 1 | flight time (s) | 10.252 | 10.037 | -2.1% | 10.037 | -2.1% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.288 | 3.707 | -13.6% | 3.707 | -13.6% |
+| Simulation 1 | flight time (s) | 10.252 | 11.053 | +7.8% | 11.053 | +7.8% |
 | Simulation 2 | apogee (m) | 90.589 | 89.668 | -1.0% | 89.668 | -1.0% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 90.589 | 89.226 | -1.5% | 89.226 | -1.5% |
 | Simulation 2 | max velocity (m/s) | 45.701 | 46.113 | +0.9% | 46.113 | +0.9% |
@@ -488,8 +492,8 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 8.
 | Simulation 2 | time to apogee (s) | 4.329 | 4.285 | -1.0% | 4.285 | -1.0% |
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.008 | 17.097 | +0.5% | 17.097 | +0.5% |
 | Simulation 2 | stability off rail (cal) | 2.570 | 2.263 | -11.9% | 2.263 | -11.9% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.363 | 4.371 | +0.2% | 4.371 | +0.2% |
-| Simulation 2 | flight time (s) | 24.981 | 24.631 | -1.4% | 24.631 | -1.4% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.367 | 3.776 | -13.5% | 3.776 | -13.5% |
+| Simulation 2 | flight time (s) | 24.981 | 27.720 | +11.0% | 27.720 | +11.0% |
 | Simulation 3 | apogee (m) | 199.750 | 197.252 | -1.3% | 197.252 | -1.3% |
 | Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 199.750 | 195.279 | -2.2% | 195.279 | -2.2% |
 | Simulation 3 | max velocity (m/s) | 72.072 | 72.649 | +0.8% | 72.649 | +0.8% |
@@ -498,8 +502,8 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 8.
 | Simulation 3 | time to apogee (s) | 6.212 | 6.120 | -1.5% | 6.120 | -1.5% |
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 17.423 | 17.543 | +0.7% | 17.543 | +0.7% |
 | Simulation 3 | stability off rail (cal) | 2.286 | 1.977 | -13.5% | 1.977 | -13.5% |
-| Simulation 3 | ground-hit velocity (m/s) | 4.367 | 4.361 | -0.1% | 4.361 | -0.1% |
-| Simulation 3 | flight time (s) | 51.412 | 50.883 | -1.0% | 50.883 | -1.0% |
+| Simulation 3 | ground-hit velocity (m/s) | 4.375 | 3.767 | -13.9% | 3.767 | -13.9% |
+| Simulation 3 | flight time (s) | 51.412 | 57.809 | +12.4% | 57.809 | +12.4% |
 | Simulation 4 | apogee (m) | 207.522 | 202.698 | -2.3% | 202.698 | -2.3% |
 | Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 207.522 | 201.436 | -2.9% | 201.436 | -2.9% |
 | Simulation 4 | max velocity (m/s) | 102.743 | 103.459 | +0.7% | 103.459 | +0.7% |
@@ -508,18 +512,18 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 8.
 | Simulation 4 | time to apogee (s) | 5.721 | 5.622 | -1.7% | 5.622 | -1.7% |
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 16.928 | 17.058 | +0.8% | 17.058 | +0.8% |
 | Simulation 4 | stability off rail (cal) | 2.276 | 1.961 | -13.8% | 1.961 | -13.8% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.408 | 4.392 | -0.4% | 4.392 | -0.4% |
-| Simulation 4 | flight time (s) | 51.902 | 50.524 | -2.7% | 50.524 | -2.7% |
-| Simulation 5 | apogee (m) | 245.737 | 240.210 | -2.2% | 240.210 | -2.2% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 245.737 | 238.593 | -2.9% | 238.594 | -2.9% |
-| Simulation 5 | max velocity (m/s) | 127.092 | 128.074 | +0.8% | 128.074 | +0.8% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 127.092 | 127.187 | +0.1% | 127.187 | +0.1% |
-| Simulation 5 | max Mach | 0.374 | 0.377 | +0.8% | 0.377 | +0.8% |
-| Simulation 5 | time to apogee (s) | 5.945 | 5.833 | -1.9% | 5.833 | -1.9% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.449 | 3.794 | -14.7% | 3.794 | -14.7% |
+| Simulation 4 | flight time (s) | 51.902 | 57.431 | +10.7% | 57.431 | +10.7% |
+| Simulation 5 | apogee (m) | 245.724 | 240.210 | -2.2% | 240.210 | -2.2% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 245.724 | 238.593 | -2.9% | 238.594 | -2.9% |
+| Simulation 5 | max velocity (m/s) | 127.071 | 128.074 | +0.8% | 128.074 | +0.8% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 127.071 | 127.187 | +0.1% | 127.187 | +0.1% |
+| Simulation 5 | max Mach | 0.373 | 0.377 | +0.8% | 0.377 | +0.8% |
+| Simulation 5 | time to apogee (s) | 5.964 | 5.833 | -2.2% | 5.833 | -2.2% |
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 19.457 | 19.632 | +0.9% | 19.632 | +0.9% |
 | Simulation 5 | stability off rail (cal) | 2.177 | 1.865 | -14.4% | 1.865 | -14.4% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.374 | 4.389 | +0.3% | 4.389 | +0.3% |
-| Simulation 5 | flight time (s) | 60.952 | 59.680 | -2.1% | 59.680 | -2.1% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.361 | 3.791 | -13.1% | 3.791 | -13.1% |
+| Simulation 5 | flight time (s) | 60.948 | 68.018 | +11.6% | 68.018 | +11.6% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
@@ -533,73 +537,74 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 8.
 | Simulation 1 | time to apogee (s) | 2.804 | 2.774 | -1.1% | 2.797 | -0.3% |
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.080 | 15.205 | +0.8% | 15.205 | +0.8% |
 | Simulation 1 | stability off rail (cal) | 2.627 | 2.581 | -1.7% | 2.443 | -7.0% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.293 | 4.838 | +12.7% | 4.838 | +12.7% |
-| Simulation 1 | flight time (s) | 10.242 | 9.950 | -2.8% | 10.154 | -0.9% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.294 | 4.328 | +0.8% | 4.328 | +0.8% |
+| Simulation 1 | flight time (s) | 10.242 | 10.953 | +6.9% | 11.174 | +9.1% |
 | Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 8.299 | 0.000 | -100.0% | 8.363 | +0.8% |
-| Simulation 1 | landing distance from the pad (m) | 12.422 | 8.580 | -30.9% | 11.948 | -3.8% |
+| Simulation 1 | landing distance from the pad (m) | 12.423 | 11.030 | -11.2% | 14.398 | +15.9% |
 | Simulation 2 | apogee (m) | 89.595 | 88.286 | -1.5% | 88.892 | -0.8% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 89.595 | 87.848 | -1.9% | 88.451 | -1.3% |
-| Simulation 2 | max velocity (m/s) | 45.563 | 45.983 | +0.9% | 45.951 | +0.9% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 45.563 | 45.789 | +0.5% | 45.758 | +0.4% |
+| Simulation 2 | max velocity (m/s) | 45.562 | 45.983 | +0.9% | 45.951 | +0.9% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 45.562 | 45.789 | +0.5% | 45.758 | +0.4% |
 | Simulation 2 | max Mach | 0.135 | 0.136 | +1.1% | 0.136 | +0.9% |
-| Simulation 2 | time to apogee (s) | 4.320 | 4.246 | -1.7% | 4.292 | -0.6% |
+| Simulation 2 | time to apogee (s) | 4.321 | 4.246 | -1.7% | 4.292 | -0.7% |
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.008 | 17.095 | +0.5% | 17.095 | +0.5% |
 | Simulation 2 | stability off rail (cal) | 2.340 | 2.263 | -3.3% | 2.138 | -8.6% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.365 | 4.909 | +12.5% | 4.909 | +12.5% |
-| Simulation 2 | flight time (s) | 24.869 | 24.348 | -2.1% | 24.617 | -1.0% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.362 | 4.388 | +0.6% | 4.388 | +0.6% |
+| Simulation 2 | flight time (s) | 24.870 | 27.393 | +10.1% | 27.692 | +11.3% |
 | Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 7.362 | 0.000 | -100.0% | 7.449 | +1.2% |
-| Simulation 2 | landing distance from the pad (m) | 35.132 | 27.335 | -22.2% | 34.805 | -0.9% |
-| Simulation 3 | apogee (m) | 197.087 | 193.327 | -1.9% | 195.004 | -1.1% |
-| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 197.087 | 191.377 | -2.9% | 193.045 | -2.1% |
-| Simulation 3 | max velocity (m/s) | 71.863 | 72.452 | +0.8% | 72.449 | +0.8% |
-| Simulation 3 | max velocity (m/s), BS without the credit | 71.863 | 71.599 | -0.4% | 71.598 | -0.4% |
-| Simulation 3 | max Mach | 0.212 | 0.214 | +0.9% | 0.214 | +0.8% |
-| Simulation 3 | time to apogee (s) | 6.207 | 6.048 | -2.6% | 6.122 | -1.4% |
+| Simulation 2 | landing distance from the pad (m) | 35.133 | 34.444 | -2.0% | 41.898 | +19.3% |
+| Simulation 3 | apogee (m) | 197.088 | 193.327 | -1.9% | 195.004 | -1.1% |
+| Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 197.088 | 191.377 | -2.9% | 193.045 | -2.1% |
+| Simulation 3 | max velocity (m/s) | 71.858 | 72.452 | +0.8% | 72.449 | +0.8% |
+| Simulation 3 | max velocity (m/s), BS without the credit | 71.858 | 71.599 | -0.4% | 71.598 | -0.4% |
+| Simulation 3 | max Mach | 0.212 | 0.214 | +1.0% | 0.214 | +0.8% |
+| Simulation 3 | time to apogee (s) | 6.206 | 6.048 | -2.5% | 6.122 | -1.4% |
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 17.423 | 17.540 | +0.7% | 17.540 | +0.7% |
 | Simulation 3 | stability off rail (cal) | 2.060 | 1.977 | -4.0% | 1.856 | -9.9% |
-| Simulation 3 | ground-hit velocity (m/s) | 4.382 | 4.900 | +11.8% | 4.900 | +11.8% |
-| Simulation 3 | flight time (s) | 50.904 | 49.951 | -1.9% | 50.487 | -0.8% |
+| Simulation 3 | ground-hit velocity (m/s) | 4.389 | 4.380 | -0.2% | 4.380 | -0.2% |
+| Simulation 3 | flight time (s) | 50.903 | 56.731 | +11.4% | 57.346 | +12.7% |
 | Simulation 3 | peak AoA in the 2 s after rail exit (deg) | 7.265 | 0.000 | -100.0% | 7.262 | -0.0% |
-| Simulation 3 | landing distance from the pad (m) | 70.130 | 57.150 | -18.5% | 71.451 | +1.9% |
-| Simulation 4 | apogee (m) | 206.083 | 199.585 | -3.2% | 201.416 | -2.3% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 206.083 | 198.335 | -3.8% | 200.158 | -2.9% |
-| Simulation 4 | max velocity (m/s) | 102.566 | 103.294 | +0.7% | 103.302 | +0.7% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 102.566 | 102.672 | +0.1% | 102.680 | +0.1% |
+| Simulation 3 | landing distance from the pad (m) | 70.129 | 72.671 | +3.6% | 87.027 | +24.1% |
+| Simulation 4 | apogee (m) | 206.092 | 199.585 | -3.2% | 201.416 | -2.3% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 206.092 | 198.335 | -3.8% | 200.158 | -2.9% |
+| Simulation 4 | max velocity (m/s) | 102.602 | 103.294 | +0.7% | 103.302 | +0.7% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 102.602 | 102.672 | +0.1% | 102.680 | +0.1% |
 | Simulation 4 | max Mach | 0.302 | 0.305 | +0.8% | 0.304 | +0.7% |
-| Simulation 4 | time to apogee (s) | 5.744 | 5.568 | -3.1% | 5.630 | -2.0% |
+| Simulation 4 | time to apogee (s) | 5.728 | 5.568 | -2.8% | 5.630 | -1.7% |
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 16.928 | 17.056 | +0.8% | 17.056 | +0.8% |
 | Simulation 4 | stability off rail (cal) | 2.054 | 1.961 | -4.5% | 1.836 | -10.6% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.497 | 4.928 | +9.6% | 4.928 | +9.6% |
-| Simulation 4 | flight time (s) | 51.698 | 49.697 | -3.9% | 50.475 | -2.4% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.479 | 4.403 | -1.7% | 4.403 | -1.7% |
+| Simulation 4 | flight time (s) | 51.703 | 56.473 | +9.2% | 57.366 | +11.0% |
 | Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 7.147 | 0.000 | -100.0% | 7.466 | +4.5% |
-| Simulation 4 | landing distance from the pad (m) | 81.459 | 60.463 | -25.8% | 80.679 | -1.0% |
-| Simulation 5 | apogee (m) | 244.488 | 237.574 | -2.8% | 239.098 | -2.2% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 244.488 | 235.969 | -3.5% | 237.487 | -2.9% |
-| Simulation 5 | max velocity (m/s) | 126.933 | 127.921 | +0.8% | 127.934 | +0.8% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 126.933 | 127.032 | +0.1% | 127.045 | +0.1% |
+| Simulation 4 | landing distance from the pad (m) | 81.475 | 75.883 | -6.9% | 96.207 | +18.1% |
+| Simulation 5 | apogee (m) | 244.494 | 237.574 | -2.8% | 239.098 | -2.2% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 244.494 | 235.969 | -3.5% | 237.487 | -2.9% |
+| Simulation 5 | max velocity (m/s) | 126.905 | 127.921 | +0.8% | 127.934 | +0.8% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 126.905 | 127.032 | +0.1% | 127.045 | +0.1% |
 | Simulation 5 | max Mach | 0.374 | 0.377 | +0.9% | 0.377 | +0.8% |
-| Simulation 5 | time to apogee (s) | 5.969 | 5.792 | -3.0% | 5.840 | -2.2% |
+| Simulation 5 | time to apogee (s) | 5.957 | 5.792 | -2.8% | 5.840 | -2.0% |
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 19.457 | 19.631 | +0.9% | 19.631 | +0.9% |
 | Simulation 5 | stability off rail (cal) | 1.975 | 1.865 | -5.6% | 1.755 | -11.2% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.448 | 4.925 | +10.7% | 4.925 | +10.7% |
-| Simulation 5 | flight time (s) | 60.825 | 59.033 | -2.9% | 59.662 | -1.9% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.503 | 4.401 | -2.3% | 4.401 | -2.3% |
+| Simulation 5 | flight time (s) | 60.829 | 67.269 | +10.6% | 67.986 | +11.8% |
 | Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 6.450 | 0.000 | -100.0% | 6.496 | +0.7% |
-| Simulation 5 | landing distance from the pad (m) | 102.557 | 84.157 | -17.9% | 102.277 | -0.3% |
+| Simulation 5 | landing distance from the pad (m) | 102.571 | 102.832 | +0.3% | 121.006 | +18.0% |
 
 # simple_conical_nose
 
-OpenRocket 23.09 — 1 stage(s); import warnings: 0.
+OpenRocket 23.09 — 1 stage(s); import warnings: 1.
 
+- import: Parachute: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 
 ## Mass and CG at liftoff
 
 | configuration | OR mass (kg) | BS mass | Δ | OR CG (m) | BS CG | Δ (cal) | OR burnout mass | BS | OR burnout CG | BS |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [A8-3] | 0.062 | 0.062 | -0.3% | 0.2568 | 0.2564 | -0.014 | 0.058 | 0.058 | 0.2502 | 0.2498 |
-| [B4-4] | 0.064 | 0.064 | -0.3% | 0.2614 | 0.2611 | -0.013 | 0.058 | 0.058 | 0.2499 | 0.2495 |
-| [C6-3] | 0.069 | 0.068 | -0.3% | 0.2682 | 0.2679 | -0.011 | 0.058 | 0.058 | 0.2486 | 0.2482 |
-| [C6-5] | 0.069 | 0.068 | -0.3% | 0.2682 | 0.2679 | -0.011 | 0.058 | 0.058 | 0.2486 | 0.2482 |
-| [C6-7] | 0.069 | 0.068 | -0.3% | 0.2682 | 0.2679 | -0.011 | 0.058 | 0.058 | 0.2486 | 0.2482 |
+| [A8-3] | 0.062 | 0.061 | -1.2% | 0.2568 | 0.2557 | -0.042 | 0.058 | 0.058 | 0.2502 | 0.2490 |
+| [B4-4] | 0.064 | 0.064 | -1.1% | 0.2614 | 0.2604 | -0.038 | 0.058 | 0.058 | 0.2499 | 0.2487 |
+| [C6-3] | 0.069 | 0.068 | -1.1% | 0.2682 | 0.2674 | -0.033 | 0.058 | 0.057 | 0.2486 | 0.2474 |
+| [C6-5] | 0.069 | 0.068 | -1.1% | 0.2682 | 0.2674 | -0.033 | 0.058 | 0.057 | 0.2486 | 0.2474 |
+| [C6-7] | 0.069 | 0.068 | -1.1% | 0.2682 | 0.2674 | -0.033 | 0.058 | 0.057 | 0.2486 | 0.2474 |
 
 ## Static aerodynamics, α = 0° (configuration [A8-3], ISA sea level)
 
@@ -655,136 +660,137 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 0.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 55.273 | 55.441 | +0.3% | 55.441 | +0.3% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 55.273 | 55.304 | +0.1% | 55.304 | +0.1% |
-| Simulation 1 | max velocity (m/s) | 30.819 | 31.071 | +0.8% | 31.071 | +0.8% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 30.819 | 31.019 | +0.6% | 31.019 | +0.6% |
-| Simulation 1 | max Mach | 0.091 | 0.091 | +0.8% | 0.091 | +0.8% |
-| Simulation 1 | time to apogee (s) | 3.569 | 3.590 | +0.6% | 3.590 | +0.6% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.679 | 15.747 | +0.4% | 15.747 | +0.4% |
-| Simulation 1 | stability off rail (cal) | 2.769 | 2.996 | +8.2% | 2.996 | +8.2% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.056 | 4.045 | -0.3% | 4.045 | -0.3% |
-| Simulation 1 | flight time (s) | 17.426 | 16.810 | -3.5% | 16.810 | -3.5% |
-| Simulation 2 | apogee (m) | 143.814 | 144.410 | +0.4% | 144.410 | +0.4% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 143.814 | 143.698 | -0.1% | 143.698 | -0.1% |
-| Simulation 2 | max velocity (m/s) | 55.671 | 56.240 | +1.0% | 56.240 | +1.0% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 55.671 | 56.013 | +0.6% | 56.013 | +0.6% |
-| Simulation 2 | max Mach | 0.164 | 0.165 | +1.0% | 0.165 | +1.0% |
-| Simulation 2 | time to apogee (s) | 5.331 | 5.473 | +2.7% | 5.473 | +2.7% |
-| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.989 | 18.124 | +0.7% | 18.124 | +0.7% |
-| Simulation 2 | stability off rail (cal) | 2.588 | 2.816 | +8.8% | 2.816 | +8.8% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.134 | 4.040 | -2.3% | 4.040 | -2.3% |
-| Simulation 2 | flight time (s) | 40.891 | 41.384 | +1.2% | 41.384 | +1.2% |
-| Simulation 3 - too short delay | apogee (m) | 288.033 | 294.169 | +2.1% | 294.169 | +2.1% |
-| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 288.033 | 291.823 | +1.3% | 291.823 | +1.3% |
-| Simulation 3 - too short delay | max velocity (m/s) | 98.510 | 100.415 | +1.9% | 100.415 | +1.9% |
-| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 98.510 | 99.377 | +0.9% | 99.377 | +0.9% |
-| Simulation 3 - too short delay | max Mach | 0.290 | 0.295 | +2.0% | 0.295 | +2.0% |
-| Simulation 3 - too short delay | time to apogee (s) | 5.492 | 5.590 | +1.8% | 5.590 | +1.8% |
-| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.808 | +0.2% | 17.808 | +0.2% |
-| Simulation 3 - too short delay | stability off rail (cal) | 2.292 | 2.517 | +9.8% | 2.517 | +9.8% |
-| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.063 | 4.019 | -1.1% | 4.019 | -1.1% |
-| Simulation 3 - too short delay | flight time (s) | 76.460 | 78.562 | +2.7% | 78.562 | +2.7% |
-| Simulation 4 | apogee (m) | 327.388 | 330.957 | +1.1% | 330.957 | +1.1% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 327.388 | 328.033 | +0.2% | 328.033 | +0.2% |
-| Simulation 4 | max velocity (m/s) | 98.510 | 100.415 | +1.9% | 100.415 | +1.9% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 98.510 | 99.377 | +0.9% | 99.377 | +0.9% |
-| Simulation 4 | max Mach | 0.290 | 0.295 | +2.0% | 0.295 | +2.0% |
-| Simulation 4 | time to apogee (s) | 7.336 | 7.484 | +2.0% | 7.484 | +2.0% |
-| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.808 | +0.2% | 17.808 | +0.2% |
-| Simulation 4 | stability off rail (cal) | 2.292 | 2.517 | +9.8% | 2.517 | +9.8% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.018 | 4.019 | +0.0% | 4.019 | +0.0% |
-| Simulation 4 | flight time (s) | 87.990 | 89.473 | +1.7% | 89.473 | +1.7% |
-| Simulation 5 | apogee (m) | 330.640 | 332.982 | +0.7% | 332.982 | +0.7% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 330.640 | 329.872 | -0.2% | 329.872 | -0.2% |
-| Simulation 5 | max velocity (m/s) | 98.510 | 100.415 | +1.9% | 100.415 | +1.9% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 98.510 | 99.377 | +0.9% | 99.377 | +0.9% |
-| Simulation 5 | max Mach | 0.290 | 0.295 | +2.0% | 0.295 | +2.0% |
-| Simulation 5 | time to apogee (s) | 7.860 | 7.846 | -0.2% | 7.846 | -0.2% |
-| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.808 | +0.2% | 17.808 | +0.2% |
-| Simulation 5 | stability off rail (cal) | 2.292 | 2.517 | +9.8% | 2.517 | +9.8% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.052 | 4.019 | -0.8% | 4.019 | -0.8% |
-| Simulation 5 | flight time (s) | 88.651 | 89.313 | +0.7% | 89.313 | +0.7% |
+| Simulation 1 | apogee (m) | 55.273 | 56.307 | +1.9% | 56.307 | +1.9% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 55.273 | 56.166 | +1.6% | 56.166 | +1.6% |
+| Simulation 1 | max velocity (m/s) | 30.819 | 31.397 | +1.9% | 31.397 | +1.9% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 30.819 | 31.344 | +1.7% | 31.344 | +1.7% |
+| Simulation 1 | max Mach | 0.091 | 0.092 | +1.9% | 0.092 | +1.9% |
+| Simulation 1 | time to apogee (s) | 3.569 | 3.613 | +1.2% | 3.613 | +1.2% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.679 | 15.785 | +0.7% | 15.785 | +0.7% |
+| Simulation 1 | stability off rail (cal) | 2.769 | 3.025 | +9.2% | 3.025 | +9.2% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.056 | 3.689 | -9.0% | 3.689 | -9.0% |
+| Simulation 1 | flight time (s) | 17.426 | 18.331 | +5.2% | 18.331 | +5.2% |
+| Simulation 2 | apogee (m) | 143.814 | 145.861 | +1.4% | 145.861 | +1.4% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 143.814 | 145.136 | +0.9% | 145.136 | +0.9% |
+| Simulation 2 | max velocity (m/s) | 55.671 | 56.758 | +2.0% | 56.758 | +2.0% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 55.671 | 56.525 | +1.5% | 56.525 | +1.5% |
+| Simulation 2 | max Mach | 0.164 | 0.167 | +2.0% | 0.167 | +2.0% |
+| Simulation 2 | time to apogee (s) | 5.331 | 5.485 | +2.9% | 5.485 | +2.9% |
+| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.989 | 18.148 | +0.9% | 18.148 | +0.9% |
+| Simulation 2 | stability off rail (cal) | 2.588 | 2.842 | +9.8% | 2.842 | +9.8% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.134 | 3.684 | -10.9% | 3.684 | -10.9% |
+| Simulation 2 | flight time (s) | 40.891 | 45.202 | +10.5% | 45.202 | +10.5% |
+| Simulation 3 - too short delay | apogee (m) | 288.033 | 295.115 | +2.5% | 295.115 | +2.5% |
+| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 288.033 | 292.738 | +1.6% | 292.738 | +1.6% |
+| Simulation 3 - too short delay | max velocity (m/s) | 98.510 | 101.101 | +2.6% | 101.101 | +2.6% |
+| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 98.510 | 100.041 | +1.6% | 100.041 | +1.6% |
+| Simulation 3 - too short delay | max Mach | 0.290 | 0.297 | +2.7% | 0.297 | +2.7% |
+| Simulation 3 - too short delay | time to apogee (s) | 5.492 | 5.542 | +0.9% | 5.542 | +0.9% |
+| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.968 | +1.1% | 17.968 | +1.1% |
+| Simulation 3 - too short delay | stability off rail (cal) | 2.292 | 2.540 | +10.8% | 2.540 | +10.8% |
+| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.063 | 3.665 | -9.8% | 3.665 | -9.8% |
+| Simulation 3 - too short delay | flight time (s) | 76.460 | 85.765 | +12.2% | 85.765 | +12.2% |
+| Simulation 4 | apogee (m) | 327.388 | 332.271 | +1.5% | 332.271 | +1.5% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 327.388 | 329.316 | +0.6% | 329.316 | +0.6% |
+| Simulation 4 | max velocity (m/s) | 98.510 | 101.101 | +2.6% | 101.101 | +2.6% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 98.510 | 100.041 | +1.6% | 100.041 | +1.6% |
+| Simulation 4 | max Mach | 0.290 | 0.297 | +2.7% | 0.297 | +2.7% |
+| Simulation 4 | time to apogee (s) | 7.336 | 7.457 | +1.7% | 7.457 | +1.7% |
+| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.968 | +1.1% | 17.968 | +1.1% |
+| Simulation 4 | stability off rail (cal) | 2.292 | 2.540 | +10.8% | 2.540 | +10.8% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.018 | 3.665 | -8.8% | 3.665 | -8.8% |
+| Simulation 4 | flight time (s) | 87.990 | 97.668 | +11.0% | 97.668 | +11.0% |
+| Simulation 5 | apogee (m) | 330.640 | 334.420 | +1.1% | 334.420 | +1.1% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 330.640 | 331.272 | +0.2% | 331.272 | +0.2% |
+| Simulation 5 | max velocity (m/s) | 98.510 | 101.101 | +2.6% | 101.101 | +2.6% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 98.510 | 100.041 | +1.6% | 100.041 | +1.6% |
+| Simulation 5 | max Mach | 0.290 | 0.297 | +2.7% | 0.297 | +2.7% |
+| Simulation 5 | time to apogee (s) | 7.860 | 7.844 | -0.2% | 7.844 | -0.2% |
+| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.968 | +1.1% | 17.968 | +1.1% |
+| Simulation 5 | stability off rail (cal) | 2.292 | 2.540 | +10.8% | 2.540 | +10.8% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.035 | 3.665 | -9.2% | 3.665 | -9.2% |
+| Simulation 5 | flight time (s) | 88.651 | 97.480 | +10.0% | 97.480 | +10.0% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 54.722 | 54.797 | +0.1% | 55.072 | +0.6% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 54.722 | 54.661 | -0.1% | 54.933 | +0.4% |
-| Simulation 1 | max velocity (m/s) | 30.794 | 30.991 | +0.6% | 30.976 | +0.6% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 30.794 | 30.939 | +0.5% | 30.924 | +0.4% |
-| Simulation 1 | max Mach | 0.091 | 0.092 | +0.9% | 0.092 | +0.6% |
-| Simulation 1 | time to apogee (s) | 3.595 | 3.567 | -0.8% | 3.589 | -0.2% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.679 | 15.746 | +0.4% | 15.746 | +0.4% |
-| Simulation 1 | stability off rail (cal) | 2.140 | 2.996 | +40.0% | 2.542 | +18.7% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.002 | 4.512 | +12.8% | 4.512 | +12.8% |
-| Simulation 1 | flight time (s) | 17.311 | 17.268 | -0.2% | 17.233 | -0.4% |
-| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 7.023 | 0.000 | -100.0% | 7.239 | +3.1% |
-| Simulation 1 | landing distance from the pad (m) | 22.134 | 16.571 | -25.1% | 21.063 | -4.8% |
-| Simulation 2 | apogee (m) | 142.581 | 142.608 | +0.0% | 143.405 | +0.6% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 142.581 | 141.907 | -0.5% | 142.699 | +0.1% |
-| Simulation 2 | max velocity (m/s) | 55.678 | 56.148 | +0.8% | 56.131 | +0.8% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 55.678 | 55.920 | +0.4% | 55.903 | +0.4% |
-| Simulation 2 | max Mach | 0.164 | 0.166 | +1.0% | 0.166 | +0.8% |
-| Simulation 2 | time to apogee (s) | 5.306 | 5.405 | +1.9% | 5.437 | +2.5% |
-| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.989 | 18.123 | +0.7% | 18.123 | +0.7% |
-| Simulation 2 | stability off rail (cal) | 2.020 | 2.816 | +39.4% | 2.414 | +19.5% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.043 | 4.508 | +11.5% | 4.508 | +11.5% |
-| Simulation 2 | flight time (s) | 40.596 | 40.916 | +0.8% | 41.134 | +1.3% |
-| Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 6.318 | 0.000 | -100.0% | 6.298 | -0.3% |
-| Simulation 2 | landing distance from the pad (m) | 57.352 | 48.916 | -14.7% | 57.574 | +0.4% |
-| Simulation 3 - too short delay | apogee (m) | 286.370 | 290.865 | +1.6% | 292.567 | +2.2% |
-| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 286.370 | 288.529 | +0.8% | 290.225 | +1.3% |
-| Simulation 3 - too short delay | max velocity (m/s) | 98.171 | 100.295 | +2.2% | 100.293 | +2.2% |
-| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 98.171 | 99.253 | +1.1% | 99.253 | +1.1% |
-| Simulation 3 - too short delay | max Mach | 0.289 | 0.296 | +2.3% | 0.296 | +2.2% |
-| Simulation 3 - too short delay | time to apogee (s) | 5.456 | 5.571 | +2.1% | 5.581 | +2.3% |
-| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.807 | +0.2% | 17.807 | +0.2% |
-| Simulation 3 - too short delay | stability off rail (cal) | 1.729 | 2.517 | +45.6% | 2.110 | +22.0% |
-| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.008 | 4.489 | +12.0% | 4.489 | +12.0% |
-| Simulation 3 - too short delay | flight time (s) | 76.092 | 77.738 | +2.2% | 78.162 | +2.7% |
-| Simulation 3 - too short delay | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.408 | +1.2% |
-| Simulation 3 - too short delay | landing distance from the pad (m) | 118.536 | 105.034 | -11.4% | 121.388 | +2.4% |
-| Simulation 4 | apogee (m) | 324.983 | 325.979 | +0.3% | 328.564 | +1.1% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 324.983 | 323.065 | -0.6% | 325.643 | +0.2% |
-| Simulation 4 | max velocity (m/s) | 98.633 | 100.295 | +1.7% | 100.293 | +1.7% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 98.633 | 99.253 | +0.6% | 99.253 | +0.6% |
-| Simulation 4 | max Mach | 0.291 | 0.296 | +1.8% | 0.296 | +1.7% |
-| Simulation 4 | time to apogee (s) | 7.313 | 7.381 | +0.9% | 7.427 | +1.6% |
-| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.807 | +0.2% | 17.807 | +0.2% |
-| Simulation 4 | stability off rail (cal) | 1.729 | 2.517 | +45.6% | 2.110 | +22.0% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.133 | 4.489 | +8.6% | 4.489 | +8.6% |
-| Simulation 4 | flight time (s) | 87.381 | 88.176 | +0.9% | 88.847 | +1.7% |
-| Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.408 | +1.2% |
-| Simulation 4 | landing distance from the pad (m) | 129.712 | 109.455 | -15.6% | 131.307 | +1.2% |
-| Simulation 5 | apogee (m) | 328.181 | 327.973 | -0.1% | 330.697 | +0.8% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 328.181 | 324.894 | -1.0% | 327.599 | -0.2% |
-| Simulation 5 | max velocity (m/s) | 98.175 | 100.295 | +2.2% | 100.293 | +2.2% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 98.175 | 99.253 | +1.1% | 99.253 | +1.1% |
-| Simulation 5 | max Mach | 0.289 | 0.296 | +2.3% | 0.296 | +2.2% |
-| Simulation 5 | time to apogee (s) | 7.854 | 7.776 | -1.0% | 7.839 | -0.2% |
-| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.807 | +0.2% | 17.807 | +0.2% |
-| Simulation 5 | stability off rail (cal) | 1.729 | 2.517 | +45.6% | 2.110 | +22.0% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.063 | 4.489 | +10.5% | 4.489 | +10.5% |
-| Simulation 5 | flight time (s) | 88.234 | 87.994 | -0.3% | 88.856 | +0.7% |
-| Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.408 | +1.2% |
-| Simulation 5 | landing distance from the pad (m) | 122.629 | 96.193 | -21.6% | 123.454 | +0.7% |
+| Simulation 1 | apogee (m) | 54.723 | 55.653 | +1.7% | 55.936 | +2.2% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 54.723 | 55.512 | +1.4% | 55.794 | +2.0% |
+| Simulation 1 | max velocity (m/s) | 30.794 | 31.317 | +1.7% | 31.304 | +1.7% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 30.794 | 31.264 | +1.5% | 31.250 | +1.5% |
+| Simulation 1 | max Mach | 0.091 | 0.093 | +1.9% | 0.092 | +1.6% |
+| Simulation 1 | time to apogee (s) | 3.594 | 3.590 | -0.1% | 3.612 | +0.5% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.679 | 15.784 | +0.7% | 15.784 | +0.7% |
+| Simulation 1 | stability off rail (cal) | 2.140 | 3.025 | +41.3% | 2.571 | +20.1% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.002 | 4.196 | +4.9% | 4.196 | +4.9% |
+| Simulation 1 | flight time (s) | 17.311 | 18.798 | +8.6% | 18.754 | +8.3% |
+| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 7.023 | 0.000 | -100.0% | 7.221 | +2.8% |
+| Simulation 1 | landing distance from the pad (m) | 22.134 | 19.709 | -11.0% | 24.180 | +9.2% |
+| Simulation 2 | apogee (m) | 142.582 | 144.032 | +1.0% | 144.845 | +1.6% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 142.582 | 143.318 | +0.5% | 144.126 | +1.1% |
+| Simulation 2 | max velocity (m/s) | 55.677 | 56.665 | +1.8% | 56.649 | +1.7% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 55.677 | 56.431 | +1.4% | 56.415 | +1.3% |
+| Simulation 2 | max Mach | 0.164 | 0.167 | +1.9% | 0.167 | +1.8% |
+| Simulation 2 | time to apogee (s) | 5.306 | 5.410 | +1.9% | 5.444 | +2.6% |
+| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.989 | 18.147 | +0.9% | 18.147 | +0.9% |
+| Simulation 2 | stability off rail (cal) | 2.020 | 2.842 | +40.7% | 2.441 | +20.9% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.043 | 4.192 | +3.7% | 4.192 | +3.7% |
+| Simulation 2 | flight time (s) | 40.596 | 44.674 | +10.0% | 44.917 | +10.6% |
+| Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 6.318 | 0.000 | -100.0% | 6.289 | -0.5% |
+| Simulation 2 | landing distance from the pad (m) | 57.353 | 56.665 | -1.2% | 65.399 | +14.0% |
+| Simulation 3 - too short delay | apogee (m) | 286.374 | 291.888 | +1.9% | 293.537 | +2.5% |
+| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 286.374 | 289.522 | +1.1% | 291.164 | +1.7% |
+| Simulation 3 - too short delay | max velocity (m/s) | 98.563 | 100.980 | +2.5% | 100.979 | +2.5% |
+| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 98.563 | 99.917 | +1.4% | 99.917 | +1.4% |
+| Simulation 3 - too short delay | max Mach | 0.290 | 0.298 | +2.6% | 0.298 | +2.5% |
+| Simulation 3 - too short delay | time to apogee (s) | 5.456 | 5.524 | +1.3% | 5.533 | +1.4% |
+| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.967 | +1.1% | 17.967 | +1.1% |
+| Simulation 3 - too short delay | stability off rail (cal) | 1.729 | 2.540 | +46.9% | 2.136 | +23.5% |
+| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.060 | 4.175 | +2.8% | 4.175 | +2.8% |
+| Simulation 3 - too short delay | flight time (s) | 76.094 | 84.885 | +11.6% | 85.335 | +12.1% |
+| Simulation 3 - too short delay | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.352 | +0.3% |
+| Simulation 3 - too short delay | landing distance from the pad (m) | 118.542 | 119.972 | +1.2% | 136.060 | +14.8% |
+| Simulation 4 | apogee (m) | 324.983 | 327.408 | +0.7% | 329.916 | +1.5% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 324.983 | 324.461 | -0.2% | 326.964 | +0.6% |
+| Simulation 4 | max velocity (m/s) | 98.631 | 100.980 | +2.4% | 100.979 | +2.4% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 98.631 | 99.917 | +1.3% | 99.917 | +1.3% |
+| Simulation 4 | max Mach | 0.291 | 0.298 | +2.5% | 0.298 | +2.4% |
+| Simulation 4 | time to apogee (s) | 7.313 | 7.358 | +0.6% | 7.403 | +1.2% |
+| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.967 | +1.1% | 17.967 | +1.1% |
+| Simulation 4 | stability off rail (cal) | 1.729 | 2.540 | +46.9% | 2.136 | +23.5% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.138 | 4.175 | +0.9% | 4.175 | +0.9% |
+| Simulation 4 | flight time (s) | 87.381 | 96.286 | +10.2% | 96.996 | +11.0% |
+| Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.352 | +0.3% |
+| Simulation 4 | landing distance from the pad (m) | 129.717 | 126.611 | -2.4% | 148.123 | +14.2% |
+| Simulation 5 | apogee (m) | 328.170 | 329.504 | +0.4% | 332.160 | +1.2% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 328.170 | 326.387 | -0.5% | 329.025 | +0.3% |
+| Simulation 5 | max velocity (m/s) | 98.500 | 100.980 | +2.5% | 100.979 | +2.5% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 98.500 | 99.917 | +1.4% | 99.917 | +1.4% |
+| Simulation 5 | max Mach | 0.290 | 0.298 | +2.6% | 0.298 | +2.5% |
+| Simulation 5 | time to apogee (s) | 7.853 | 7.776 | -1.0% | 7.838 | -0.2% |
+| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.771 | 17.967 | +1.1% | 17.967 | +1.1% |
+| Simulation 5 | stability off rail (cal) | 1.729 | 2.540 | +46.9% | 2.136 | +23.5% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.059 | 4.175 | +2.9% | 4.175 | +2.9% |
+| Simulation 5 | flight time (s) | 88.233 | 96.061 | +8.9% | 96.985 | +9.9% |
+| Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 6.331 | 0.000 | -100.0% | 6.352 | +0.3% |
+| Simulation 5 | landing distance from the pad (m) | 122.635 | 113.296 | -7.6% | 140.172 | +14.3% |
 
 # simple_model_rocket
 
-OpenRocket 23.09 — 1 stage(s); import warnings: 0.
+OpenRocket 23.09 — 1 stage(s); import warnings: 1.
 
+- import: Parachute: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 
 ## Mass and CG at liftoff
 
 | configuration | OR mass (kg) | BS mass | Δ | OR CG (m) | BS CG | Δ (cal) | OR burnout mass | BS | OR burnout CG | BS |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [A8-3] | 0.065 | 0.064 | -0.3% | 0.2480 | 0.2476 | -0.014 | 0.061 | 0.061 | 0.2412 | 0.2409 |
-| [B4-4] | 0.067 | 0.067 | -0.3% | 0.2527 | 0.2524 | -0.013 | 0.061 | 0.061 | 0.2409 | 0.2405 |
-| [C6-3] | 0.071 | 0.071 | -0.2% | 0.2598 | 0.2595 | -0.011 | 0.060 | 0.060 | 0.2396 | 0.2392 |
-| [C6-5] | 0.071 | 0.071 | -0.2% | 0.2598 | 0.2595 | -0.011 | 0.060 | 0.060 | 0.2396 | 0.2392 |
-| [C6-7] | 0.071 | 0.071 | -0.2% | 0.2598 | 0.2595 | -0.011 | 0.060 | 0.060 | 0.2396 | 0.2392 |
+| [A8-3] | 0.065 | 0.064 | -1.1% | 0.2480 | 0.2469 | -0.043 | 0.061 | 0.060 | 0.2412 | 0.2400 |
+| [B4-4] | 0.067 | 0.066 | -1.1% | 0.2527 | 0.2517 | -0.040 | 0.061 | 0.060 | 0.2409 | 0.2397 |
+| [C6-3] | 0.071 | 0.071 | -1.0% | 0.2598 | 0.2590 | -0.034 | 0.060 | 0.060 | 0.2396 | 0.2383 |
+| [C6-5] | 0.071 | 0.071 | -1.0% | 0.2598 | 0.2590 | -0.034 | 0.060 | 0.060 | 0.2396 | 0.2383 |
+| [C6-7] | 0.071 | 0.071 | -1.0% | 0.2598 | 0.2590 | -0.034 | 0.060 | 0.060 | 0.2396 | 0.2383 |
 
 ## Static aerodynamics, α = 0° (configuration [A8-3], ISA sea level)
 
@@ -840,131 +846,134 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 0.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 51.111 | 51.303 | +0.4% | 51.303 | +0.4% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 51.111 | 51.189 | +0.2% | 51.189 | +0.2% |
-| Simulation 1 | max velocity (m/s) | 29.334 | 29.509 | +0.6% | 29.509 | +0.6% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 29.334 | 29.465 | +0.4% | 29.465 | +0.4% |
-| Simulation 1 | max Mach | 0.086 | 0.087 | +0.6% | 0.087 | +0.6% |
-| Simulation 1 | time to apogee (s) | 3.480 | 3.477 | -0.1% | 3.477 | -0.1% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.272 | 15.313 | +0.3% | 15.313 | +0.3% |
-| Simulation 1 | stability off rail (cal) | 2.991 | 3.246 | +8.5% | 3.246 | +8.5% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.127 | 4.139 | +0.3% | 4.139 | +0.3% |
-| Simulation 1 | flight time (s) | 15.999 | 15.656 | -2.1% | 15.656 | -2.1% |
-| Simulation 2 | apogee (m) | 136.516 | 137.119 | +0.4% | 137.119 | +0.4% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 136.516 | 136.494 | -0.0% | 136.494 | -0.0% |
-| Simulation 2 | max velocity (m/s) | 53.307 | 53.740 | +0.8% | 53.740 | +0.8% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 53.307 | 53.545 | +0.4% | 53.545 | +0.4% |
-| Simulation 2 | max Mach | 0.157 | 0.158 | +0.8% | 0.158 | +0.8% |
-| Simulation 2 | time to apogee (s) | 5.317 | 5.388 | +1.3% | 5.388 | +1.3% |
-| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.563 | 17.580 | +0.1% | 17.580 | +0.1% |
-| Simulation 2 | stability off rail (cal) | 2.808 | 3.060 | +8.9% | 3.060 | +8.9% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.099 | 4.134 | +0.9% | 4.134 | +0.9% |
-| Simulation 2 | flight time (s) | 38.325 | 38.731 | +1.1% | 38.731 | +1.1% |
-| Simulation 3 - too short delay | apogee (m) | 280.501 | 286.764 | +2.2% | 286.764 | +2.2% |
-| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 280.501 | 284.640 | +1.5% | 284.640 | +1.5% |
-| Simulation 3 - too short delay | max velocity (m/s) | 95.334 | 97.004 | +1.8% | 97.004 | +1.8% |
-| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 95.334 | 96.088 | +0.8% | 96.088 | +0.8% |
-| Simulation 3 - too short delay | max Mach | 0.280 | 0.285 | +1.8% | 0.285 | +1.8% |
-| Simulation 3 - too short delay | time to apogee (s) | 5.441 | 5.603 | +3.0% | 5.603 | +3.0% |
-| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.8% | 17.530 | +0.8% |
-| Simulation 3 - too short delay | stability off rail (cal) | 2.498 | 2.752 | +10.2% | 2.752 | +10.2% |
-| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.122 | 4.114 | -0.2% | 4.114 | -0.2% |
-| Simulation 3 - too short delay | flight time (s) | 73.099 | 75.129 | +2.8% | 75.129 | +2.8% |
-| Simulation 4 | apogee (m) | 319.372 | 323.277 | +1.2% | 323.277 | +1.2% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 319.372 | 320.600 | +0.4% | 320.600 | +0.4% |
-| Simulation 4 | max velocity (m/s) | 95.334 | 97.004 | +1.8% | 97.004 | +1.8% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 95.334 | 96.088 | +0.8% | 96.088 | +0.8% |
-| Simulation 4 | max Mach | 0.280 | 0.285 | +1.8% | 0.285 | +1.8% |
-| Simulation 4 | time to apogee (s) | 7.346 | 7.491 | +2.0% | 7.491 | +2.0% |
-| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.8% | 17.530 | +0.8% |
-| Simulation 4 | stability off rail (cal) | 2.498 | 2.752 | +10.2% | 2.752 | +10.2% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.231 | 4.114 | -2.8% | 4.114 | -2.8% |
-| Simulation 4 | flight time (s) | 84.253 | 85.764 | +1.8% | 85.764 | +1.8% |
-| Simulation 5 | apogee (m) | 322.470 | 325.238 | +0.9% | 325.238 | +0.9% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 322.470 | 322.385 | -0.0% | 322.386 | -0.0% |
-| Simulation 5 | max velocity (m/s) | 95.334 | 97.004 | +1.8% | 97.004 | +1.8% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 95.334 | 96.088 | +0.8% | 96.088 | +0.8% |
-| Simulation 5 | max Mach | 0.280 | 0.285 | +1.8% | 0.285 | +1.8% |
-| Simulation 5 | time to apogee (s) | 7.859 | 7.842 | -0.2% | 7.842 | -0.2% |
-| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.8% | 17.530 | +0.8% |
-| Simulation 5 | stability off rail (cal) | 2.498 | 2.752 | +10.2% | 2.752 | +10.2% |
-| Simulation 5 | ground-hit velocity (m/s) | 3.999 | 4.114 | +2.9% | 4.114 | +2.9% |
-| Simulation 5 | flight time (s) | 84.843 | 85.590 | +0.9% | 85.590 | +0.9% |
+| Simulation 1 | apogee (m) | 51.111 | 52.095 | +1.9% | 52.095 | +1.9% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 51.111 | 51.978 | +1.7% | 51.978 | +1.7% |
+| Simulation 1 | max velocity (m/s) | 29.334 | 29.809 | +1.6% | 29.809 | +1.6% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 29.334 | 29.764 | +1.5% | 29.764 | +1.5% |
+| Simulation 1 | max Mach | 0.086 | 0.088 | +1.6% | 0.088 | +1.6% |
+| Simulation 1 | time to apogee (s) | 3.480 | 3.499 | +0.5% | 3.499 | +0.5% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.272 | 15.463 | +1.2% | 15.463 | +1.2% |
+| Simulation 1 | stability off rail (cal) | 2.991 | 3.277 | +9.6% | 3.277 | +9.6% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.127 | 3.769 | -8.7% | 3.769 | -8.7% |
+| Simulation 1 | flight time (s) | 15.999 | 16.977 | +6.1% | 16.977 | +6.1% |
+| Simulation 2 | apogee (m) | 136.516 | 138.538 | +1.5% | 138.538 | +1.5% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 136.516 | 137.899 | +1.0% | 137.899 | +1.0% |
+| Simulation 2 | max velocity (m/s) | 53.307 | 54.222 | +1.7% | 54.222 | +1.7% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 53.307 | 54.022 | +1.3% | 54.022 | +1.3% |
+| Simulation 2 | max Mach | 0.157 | 0.159 | +1.7% | 0.159 | +1.7% |
+| Simulation 2 | time to apogee (s) | 5.317 | 5.405 | +1.7% | 5.405 | +1.7% |
+| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.563 | 17.740 | +1.0% | 17.740 | +1.0% |
+| Simulation 2 | stability off rail (cal) | 2.808 | 3.089 | +10.0% | 3.089 | +10.0% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.099 | 3.764 | -8.2% | 3.764 | -8.2% |
+| Simulation 2 | flight time (s) | 38.325 | 42.346 | +10.5% | 42.346 | +10.5% |
+| Simulation 3 - too short delay | apogee (m) | 280.501 | 287.695 | +2.6% | 287.695 | +2.6% |
+| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 280.501 | 285.543 | +1.8% | 285.543 | +1.8% |
+| Simulation 3 - too short delay | max velocity (m/s) | 95.334 | 97.663 | +2.4% | 97.663 | +2.4% |
+| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 95.334 | 96.728 | +1.5% | 96.728 | +1.5% |
+| Simulation 3 - too short delay | max Mach | 0.280 | 0.287 | +2.5% | 0.287 | +2.5% |
+| Simulation 3 - too short delay | time to apogee (s) | 5.441 | 5.553 | +2.1% | 5.553 | +2.1% |
+| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.521 | +0.7% | 17.521 | +0.7% |
+| Simulation 3 - too short delay | stability off rail (cal) | 2.498 | 2.776 | +11.1% | 2.776 | +11.1% |
+| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.122 | 3.746 | -9.1% | 3.746 | -9.1% |
+| Simulation 3 - too short delay | flight time (s) | 73.099 | 82.102 | +12.3% | 82.102 | +12.3% |
+| Simulation 4 | apogee (m) | 319.372 | 324.640 | +1.6% | 324.640 | +1.6% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 319.372 | 321.936 | +0.8% | 321.936 | +0.8% |
+| Simulation 4 | max velocity (m/s) | 95.334 | 97.663 | +2.4% | 97.663 | +2.4% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 95.334 | 96.728 | +1.5% | 96.728 | +1.5% |
+| Simulation 4 | max Mach | 0.280 | 0.287 | +2.5% | 0.287 | +2.5% |
+| Simulation 4 | time to apogee (s) | 7.346 | 7.464 | +1.6% | 7.464 | +1.6% |
+| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.521 | +0.7% | 17.521 | +0.7% |
+| Simulation 4 | stability off rail (cal) | 2.498 | 2.776 | +11.1% | 2.776 | +11.1% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.231 | 3.746 | -11.5% | 3.746 | -11.5% |
+| Simulation 4 | flight time (s) | 84.253 | 93.733 | +11.3% | 93.733 | +11.3% |
+| Simulation 5 | apogee (m) | 322.470 | 326.744 | +1.3% | 326.744 | +1.3% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 322.470 | 323.856 | +0.4% | 323.856 | +0.4% |
+| Simulation 5 | max velocity (m/s) | 95.334 | 97.663 | +2.4% | 97.663 | +2.4% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 95.334 | 96.728 | +1.5% | 96.728 | +1.5% |
+| Simulation 5 | max Mach | 0.280 | 0.287 | +2.5% | 0.287 | +2.5% |
+| Simulation 5 | time to apogee (s) | 7.859 | 7.843 | -0.2% | 7.843 | -0.2% |
+| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.521 | +0.7% | 17.521 | +0.7% |
+| Simulation 5 | stability off rail (cal) | 2.498 | 2.776 | +11.1% | 2.776 | +11.1% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.057 | 3.746 | -7.7% | 3.746 | -7.7% |
+| Simulation 5 | flight time (s) | 84.844 | 93.541 | +10.3% | 93.541 | +10.3% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 50.564 | 50.682 | +0.2% | 50.940 | +0.7% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 50.564 | 50.569 | +0.0% | 50.825 | +0.5% |
-| Simulation 1 | max velocity (m/s) | 29.236 | 29.428 | +0.7% | 29.411 | +0.6% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 29.236 | 29.385 | +0.5% | 29.367 | +0.4% |
-| Simulation 1 | max Mach | 0.086 | 0.087 | +0.9% | 0.087 | +0.6% |
-| Simulation 1 | time to apogee (s) | 3.461 | 3.455 | -0.2% | 3.475 | +0.4% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.272 | 15.313 | +0.3% | 15.313 | +0.3% |
-| Simulation 1 | stability off rail (cal) | 2.284 | 3.246 | +42.1% | 2.736 | +19.8% |
-| Simulation 1 | ground-hit velocity (m/s) | 4.071 | 4.597 | +12.9% | 4.597 | +12.9% |
-| Simulation 1 | flight time (s) | 15.894 | 15.811 | -0.5% | 15.813 | -0.5% |
-| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 7.298 | 0.000 | -100.0% | 7.441 | +2.0% |
-| Simulation 1 | landing distance from the pad (m) | 19.372 | 13.931 | -28.1% | 18.442 | -4.8% |
-| Simulation 2 | apogee (m) | 135.295 | 135.321 | +0.0% | 136.132 | +0.6% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 135.295 | 134.703 | -0.4% | 135.510 | +0.2% |
-| Simulation 2 | max velocity (m/s) | 53.200 | 53.648 | +0.8% | 53.629 | +0.8% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 53.200 | 53.452 | +0.5% | 53.434 | +0.4% |
-| Simulation 2 | max Mach | 0.157 | 0.158 | +1.0% | 0.158 | +0.8% |
-| Simulation 2 | time to apogee (s) | 5.263 | 5.335 | +1.4% | 5.365 | +1.9% |
-| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.563 | 17.579 | +0.1% | 17.579 | +0.1% |
-| Simulation 2 | stability off rail (cal) | 2.188 | 3.060 | +39.8% | 2.608 | +19.2% |
-| Simulation 2 | ground-hit velocity (m/s) | 4.170 | 4.593 | +10.1% | 4.593 | +10.1% |
-| Simulation 2 | flight time (s) | 38.023 | 38.311 | +0.8% | 38.521 | +1.3% |
-| Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 6.265 | 0.000 | -100.0% | 6.491 | +3.6% |
-| Simulation 2 | landing distance from the pad (m) | 52.242 | 43.261 | -17.2% | 52.024 | -0.4% |
-| Simulation 3 - too short delay | apogee (m) | 278.783 | 283.373 | +1.6% | 285.096 | +2.3% |
-| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 278.783 | 281.258 | +0.9% | 282.975 | +1.5% |
-| Simulation 3 - too short delay | max velocity (m/s) | 95.280 | 96.889 | +1.7% | 96.882 | +1.7% |
-| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 95.280 | 95.969 | +0.7% | 95.964 | +0.7% |
-| Simulation 3 - too short delay | max Mach | 0.281 | 0.286 | +1.8% | 0.286 | +1.7% |
-| Simulation 3 - too short delay | time to apogee (s) | 5.415 | 5.581 | +3.1% | 5.592 | +3.3% |
-| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.7% | 17.530 | +0.7% |
-| Simulation 3 - too short delay | stability off rail (cal) | 1.868 | 2.752 | +47.4% | 2.299 | +23.1% |
-| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.189 | 4.574 | +9.2% | 4.574 | +9.2% |
-| Simulation 3 - too short delay | flight time (s) | 72.682 | 74.302 | +2.2% | 74.722 | +2.8% |
-| Simulation 3 - too short delay | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.509 | -0.3% |
-| Simulation 3 - too short delay | landing distance from the pad (m) | 111.108 | 97.820 | -12.0% | 114.015 | +2.6% |
-| Simulation 4 | apogee (m) | 316.858 | 318.133 | +0.4% | 320.768 | +1.2% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 316.858 | 315.466 | -0.4% | 318.095 | +0.4% |
-| Simulation 4 | max velocity (m/s) | 95.296 | 96.889 | +1.7% | 96.882 | +1.7% |
-| Simulation 4 | max velocity (m/s), BS without the credit | 95.296 | 95.969 | +0.7% | 95.964 | +0.7% |
-| Simulation 4 | max Mach | 0.281 | 0.286 | +1.8% | 0.286 | +1.7% |
-| Simulation 4 | time to apogee (s) | 7.289 | 7.381 | +1.3% | 7.430 | +1.9% |
-| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.7% | 17.530 | +0.7% |
-| Simulation 4 | stability off rail (cal) | 1.868 | 2.752 | +47.4% | 2.299 | +23.1% |
-| Simulation 4 | ground-hit velocity (m/s) | 4.123 | 4.574 | +11.0% | 4.574 | +11.0% |
-| Simulation 4 | flight time (s) | 83.627 | 84.451 | +1.0% | 85.121 | +1.8% |
-| Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.509 | -0.3% |
-| Simulation 4 | landing distance from the pad (m) | 121.104 | 101.143 | -16.5% | 122.904 | +1.5% |
-| Simulation 5 | apogee (m) | 319.901 | 320.072 | +0.1% | 322.849 | +0.9% |
-| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 319.901 | 317.251 | -0.8% | 320.010 | +0.0% |
-| Simulation 5 | max velocity (m/s) | 94.938 | 96.889 | +2.1% | 96.882 | +2.0% |
-| Simulation 5 | max velocity (m/s), BS without the credit | 94.938 | 95.969 | +1.1% | 95.964 | +1.1% |
-| Simulation 5 | max Mach | 0.280 | 0.286 | +2.2% | 0.286 | +2.1% |
-| Simulation 5 | time to apogee (s) | 7.825 | 7.769 | -0.7% | 7.834 | +0.1% |
-| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.530 | +0.7% | 17.530 | +0.7% |
-| Simulation 5 | stability off rail (cal) | 1.868 | 2.752 | +47.4% | 2.299 | +23.1% |
-| Simulation 5 | ground-hit velocity (m/s) | 4.132 | 4.574 | +10.7% | 4.574 | +10.7% |
-| Simulation 5 | flight time (s) | 84.353 | 84.256 | -0.1% | 85.111 | +0.9% |
-| Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.509 | -0.3% |
-| Simulation 5 | landing distance from the pad (m) | 113.465 | 87.403 | -23.0% | 114.668 | +1.1% |
+| Simulation 1 | apogee (m) | 50.564 | 51.477 | +1.8% | 51.733 | +2.3% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 50.564 | 51.360 | +1.6% | 51.614 | +2.1% |
+| Simulation 1 | max velocity (m/s) | 29.236 | 29.730 | +1.7% | 29.713 | +1.6% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 29.236 | 29.684 | +1.5% | 29.667 | +1.5% |
+| Simulation 1 | max Mach | 0.086 | 0.088 | +1.9% | 0.088 | +1.6% |
+| Simulation 1 | time to apogee (s) | 3.461 | 3.477 | +0.5% | 3.498 | +1.1% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 15.272 | 15.462 | +1.2% | 15.462 | +1.2% |
+| Simulation 1 | stability off rail (cal) | 2.284 | 3.277 | +43.5% | 2.772 | +21.3% |
+| Simulation 1 | ground-hit velocity (m/s) | 4.071 | 4.267 | +4.8% | 4.267 | +4.8% |
+| Simulation 1 | flight time (s) | 15.894 | 17.204 | +8.2% | 17.196 | +8.2% |
+| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 7.298 | 0.000 | -100.0% | 7.370 | +1.0% |
+| Simulation 1 | landing distance from the pad (m) | 19.372 | 16.920 | -12.7% | 21.301 | +10.0% |
+| Simulation 2 | apogee (m) | 135.297 | 136.749 | +1.1% | 137.547 | +1.7% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 135.297 | 136.119 | +0.6% | 136.913 | +1.2% |
+| Simulation 2 | max velocity (m/s) | 53.202 | 54.130 | +1.7% | 54.112 | +1.7% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 53.202 | 53.929 | +1.4% | 53.911 | +1.3% |
+| Simulation 2 | max Mach | 0.157 | 0.160 | +1.9% | 0.160 | +1.7% |
+| Simulation 2 | time to apogee (s) | 5.263 | 5.348 | +1.6% | 5.379 | +2.2% |
+| Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.563 | 17.739 | +1.0% | 17.739 | +1.0% |
+| Simulation 2 | stability off rail (cal) | 2.188 | 3.089 | +41.1% | 2.640 | +20.6% |
+| Simulation 2 | ground-hit velocity (m/s) | 4.171 | 4.263 | +2.2% | 4.263 | +2.2% |
+| Simulation 2 | flight time (s) | 38.024 | 41.875 | +10.1% | 42.104 | +10.7% |
+| Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 6.265 | 0.000 | -100.0% | 6.433 | +2.7% |
+| Simulation 2 | landing distance from the pad (m) | 52.243 | 50.874 | -2.6% | 59.489 | +13.9% |
+| Simulation 3 - too short delay | apogee (m) | 278.782 | 284.316 | +2.0% | 286.046 | +2.6% |
+| Simulation 3 - too short delay | apogee (m), BS without the exhaust base-drag credit | 278.782 | 282.174 | +1.2% | 283.897 | +1.8% |
+| Simulation 3 - too short delay | max velocity (m/s) | 95.314 | 97.546 | +2.3% | 97.541 | +2.3% |
+| Simulation 3 - too short delay | max velocity (m/s), BS without the credit | 95.314 | 96.608 | +1.4% | 96.604 | +1.4% |
+| Simulation 3 - too short delay | max Mach | 0.281 | 0.288 | +2.5% | 0.288 | +2.4% |
+| Simulation 3 - too short delay | time to apogee (s) | 5.415 | 5.533 | +2.2% | 5.543 | +2.4% |
+| Simulation 3 - too short delay | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.520 | +0.7% | 17.520 | +0.7% |
+| Simulation 3 - too short delay | stability off rail (cal) | 1.868 | 2.776 | +48.6% | 2.323 | +24.4% |
+| Simulation 3 - too short delay | ground-hit velocity (m/s) | 4.193 | 4.246 | +1.3% | 4.246 | +1.3% |
+| Simulation 3 - too short delay | flight time (s) | 72.682 | 81.200 | +11.7% | 81.662 | +12.4% |
+| Simulation 3 - too short delay | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.512 | -0.3% |
+| Simulation 3 - too short delay | landing distance from the pad (m) | 111.106 | 111.789 | +0.6% | 128.147 | +15.3% |
+| Simulation 4 | apogee (m) | 316.860 | 319.515 | +0.8% | 322.160 | +1.7% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 316.860 | 316.820 | -0.0% | 319.459 | +0.8% |
+| Simulation 4 | max velocity (m/s) | 94.916 | 97.546 | +2.8% | 97.541 | +2.8% |
+| Simulation 4 | max velocity (m/s), BS without the credit | 94.916 | 96.608 | +1.8% | 96.604 | +1.8% |
+| Simulation 4 | max Mach | 0.280 | 0.288 | +2.9% | 0.288 | +2.8% |
+| Simulation 4 | time to apogee (s) | 7.288 | 7.357 | +1.0% | 7.404 | +1.6% |
+| Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.520 | +0.7% | 17.520 | +0.7% |
+| Simulation 4 | stability off rail (cal) | 1.868 | 2.776 | +48.6% | 2.323 | +24.4% |
+| Simulation 4 | ground-hit velocity (m/s) | 4.124 | 4.246 | +3.0% | 4.246 | +3.0% |
+| Simulation 4 | flight time (s) | 83.627 | 92.305 | +10.4% | 93.039 | +11.3% |
+| Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.512 | -0.3% |
+| Simulation 4 | landing distance from the pad (m) | 121.100 | 117.168 | -3.2% | 139.160 | +14.9% |
+| Simulation 5 | apogee (m) | 319.898 | 321.569 | +0.5% | 324.369 | +1.4% |
+| Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 319.898 | 318.712 | -0.4% | 321.494 | +0.5% |
+| Simulation 5 | max velocity (m/s) | 95.326 | 97.546 | +2.3% | 97.541 | +2.3% |
+| Simulation 5 | max velocity (m/s), BS without the credit | 95.326 | 96.608 | +1.3% | 96.604 | +1.3% |
+| Simulation 5 | max Mach | 0.281 | 0.288 | +2.5% | 0.288 | +2.3% |
+| Simulation 5 | time to apogee (s) | 7.829 | 7.769 | -0.8% | 7.835 | +0.1% |
+| Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 17.400 | 17.520 | +0.7% | 17.520 | +0.7% |
+| Simulation 5 | stability off rail (cal) | 1.868 | 2.776 | +48.6% | 2.323 | +24.4% |
+| Simulation 5 | ground-hit velocity (m/s) | 4.152 | 4.246 | +2.3% | 4.246 | +2.3% |
+| Simulation 5 | flight time (s) | 84.351 | 92.072 | +9.2% | 93.016 | +10.3% |
+| Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 6.531 | 0.000 | -100.0% | 6.512 | -0.3% |
+| Simulation 5 | landing distance from the pad (m) | 113.472 | 103.237 | -9.0% | 130.802 | +15.3% |
 
 # spaceport_final
 
-OpenRocket 23.09 — 2 stage(s); import warnings: 5.
+OpenRocket 23.09 — 2 stage(s); import warnings: 8.
 
 - import: material "Fiberglass, G10, bulk" (1800 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
+- import: Drogue Parachute: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Kevlar 12-strand (10 mm, 3/8 in)" (0.05952655 kg/m) is not in the model's table: using Tubular nylon (11 mm, 7/16 in) (0.013) and scaling the part masses to match
+- import: Light HP Parachute [Cd 2.2 (7.3 oz) 24.30 in^3]: Cd 2.20 on a 1829 mm diameter is above 1.3; makers quote a coefficient this high on the projected area of the inflated canopy, not on its nominal diameter, so the drag area Cd × π D²/4 imported here may be about twice the canopy's. Check which area the figure belongs to
 - import: material "Ripstop nylon, ultra lightweight, 2 mil" (0.035653924 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Spectra #200 [Round 1.5 mm, 1/16 in]" (0.000656168 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Kevlar 12-strand (11 mm, 7/16 in)" (0.07440819 kg/m) is not in the model's table: using Tubular nylon (11 mm, 7/16 in) (0.013) and scaling the part masses to match
+- import: Main Parachute: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 
 ## Mass and CG at liftoff
 
@@ -1037,7 +1046,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 36.417 | 36.478 | +0.2% | 36.478 | +0.2% |
 | Simulation 1 | stability off rail (cal) | 2.514 | 2.826 | +12.4% | 2.826 | +12.4% |
 | Simulation 1 | ground-hit velocity (m/s) | 7.045 | 7.034 | -0.2% | 7.034 | -0.2% |
-| Simulation 1 | flight time (s) | 371.180 | 393.523 | +6.0% | 393.523 | +6.0% |
+| Simulation 1 | flight time (s) | 371.180 | 486.943 | +31.2% | 486.943 | +31.2% |
 | Simulation 2 | apogee (m) | 10718.493 | 11609.501 | +8.3% | 11609.501 | +8.3% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 10718.493 | 12033.837 | +12.3% | 12033.837 | +12.3% |
 | Simulation 2 | max velocity (m/s) | 409.962 | 420.737 | +2.6% | 420.737 | +2.6% |
@@ -1047,7 +1056,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 14.642 | 14.698 | +0.4% | 14.698 | +0.4% |
 | Simulation 2 | stability off rail (cal) | 2.874 | 3.191 | +11.0% | 3.191 | +11.0% |
 | Simulation 2 | ground-hit velocity (m/s) | 7.313 | 7.301 | -0.2% | 7.301 | -0.2% |
-| Simulation 2 | flight time (s) | 402.540 | 432.540 | +7.5% | 432.540 | +7.5% |
+| Simulation 2 | flight time (s) | 402.540 | 536.603 | +33.3% | 536.603 | +33.3% |
 | Simulation 4 | apogee (m) | 8045.253 | 8513.974 | +5.8% | 8513.974 | +5.8% |
 | Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 8045.253 | 8624.285 | +7.2% | 8624.285 | +7.2% |
 | Simulation 4 | max velocity (m/s) | 430.057 | 440.296 | +2.4% | 440.296 | +2.4% |
@@ -1057,14 +1066,14 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 23.166 | 23.179 | +0.1% | 23.179 | +0.1% |
 | Simulation 4 | stability off rail (cal) | 2.638 | 2.947 | +11.7% | 2.947 | +11.7% |
 | Simulation 4 | ground-hit velocity (m/s) | 7.086 | 7.075 | -0.2% | 7.075 | -0.2% |
-| Simulation 4 | flight time (s) | 338.203 | 359.990 | +6.4% | 359.990 | +6.4% |
+| Simulation 4 | flight time (s) | 338.203 | 444.368 | +31.4% | 444.368 | +31.4% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 9078.986 | 9519.226 | +4.8% | 9576.744 | +5.5% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 9078.986 | 9710.633 | +7.0% | 9769.852 | +7.6% |
+| Simulation 1 | apogee (m) | 9078.980 | 9519.226 | +4.8% | 9576.744 | +5.5% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 9078.980 | 9710.633 | +7.0% | 9769.852 | +7.6% |
 | Simulation 1 | max velocity (m/s) | 441.944 | 450.074 | +1.8% | 450.133 | +1.9% |
 | Simulation 1 | max velocity (m/s), BS without the credit | 441.944 | 460.463 | +4.2% | 460.504 | +4.2% |
 | Simulation 1 | max Mach | 1.370 | 1.398 | +2.1% | 1.398 | +2.1% |
@@ -1072,11 +1081,11 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 36.417 | 36.478 | +0.2% | 36.478 | +0.2% |
 | Simulation 1 | stability off rail (cal) | 1.935 | 2.826 | +46.1% | 2.375 | +22.8% |
 | Simulation 1 | ground-hit velocity (m/s) | 7.044 | 7.312 | +3.8% | 7.312 | +3.8% |
-| Simulation 1 | flight time (s) | 371.748 | 391.935 | +5.4% | 393.371 | +5.8% |
+| Simulation 1 | flight time (s) | 371.748 | 484.851 | +30.4% | 486.692 | +30.9% |
 | Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 3.049 | 0.000 | -100.0% | 3.138 | +2.9% |
-| Simulation 1 | landing distance from the pad (m) | 275.429 | 571.358 | +107.4% | 242.177 | -12.1% |
-| Simulation 2 | apogee (m) | 10702.144 | 10956.644 | +2.4% | 11588.772 | +8.3% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 10702.144 | 11341.979 | +6.0% | 12011.833 | +12.2% |
+| Simulation 1 | landing distance from the pad (m) | 275.268 | 349.724 | +27.0% | 442.330 | +60.7% |
+| Simulation 2 | apogee (m) | 10702.142 | 10956.644 | +2.4% | 11588.772 | +8.3% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 10702.142 | 11341.979 | +6.0% | 12011.833 | +12.2% |
 | Simulation 2 | max velocity (m/s) | 409.874 | 420.434 | +2.6% | 420.655 | +2.6% |
 | Simulation 2 | max velocity (m/s), BS without the credit | 409.874 | 433.355 | +5.7% | 433.439 | +5.7% |
 | Simulation 2 | max Mach | 1.282 | 1.316 | +2.6% | 1.318 | +2.8% |
@@ -1084,11 +1093,11 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 14.642 | 14.698 | +0.4% | 14.698 | +0.4% |
 | Simulation 2 | stability off rail (cal) | 1.668 | 3.191 | +91.4% | 2.197 | +31.7% |
 | Simulation 2 | ground-hit velocity (m/s) | 7.313 | 7.570 | +3.5% | 7.570 | +3.5% |
-| Simulation 2 | flight time (s) | 401.579 | 417.574 | +4.0% | 432.216 | +7.6% |
+| Simulation 2 | flight time (s) | 401.579 | 517.241 | +28.8% | 536.119 | +33.5% |
 | Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 7.443 | 0.000 | -100.0% | 7.749 | +4.1% |
-| Simulation 2 | landing distance from the pad (m) | 116.765 | 3467.873 | +2870.0% | 26.324 | -77.5% |
-| Simulation 4 | apogee (m) | 8036.636 | 8381.008 | +4.3% | 8503.940 | +5.8% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 8036.636 | 8489.070 | +5.6% | 8614.081 | +7.2% |
+| Simulation 2 | landing distance from the pad (m) | 116.732 | 3166.302 | +2612.4% | 257.005 | +120.2% |
+| Simulation 4 | apogee (m) | 8036.635 | 8381.008 | +4.3% | 8503.940 | +5.8% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 8036.635 | 8489.070 | +5.6% | 8614.081 | +7.2% |
 | Simulation 4 | max velocity (m/s) | 429.987 | 440.168 | +2.4% | 440.232 | +2.4% |
 | Simulation 4 | max velocity (m/s), BS without the credit | 429.987 | 447.844 | +4.2% | 447.867 | +4.2% |
 | Simulation 4 | max Mach | 1.323 | 1.356 | +2.5% | 1.356 | +2.5% |
@@ -1096,17 +1105,18 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 5.
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 23.166 | 23.179 | +0.1% | 23.179 | +0.1% |
 | Simulation 4 | stability off rail (cal) | 1.784 | 2.947 | +65.1% | 2.269 | +27.2% |
 | Simulation 4 | ground-hit velocity (m/s) | 7.085 | 7.352 | +3.8% | 7.352 | +3.8% |
-| Simulation 4 | flight time (s) | 338.674 | 356.487 | +5.3% | 359.810 | +6.2% |
+| Simulation 4 | flight time (s) | 338.674 | 439.791 | +29.9% | 444.124 | +31.1% |
 | Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 4.863 | 0.000 | -100.0% | 4.932 | +1.4% |
-| Simulation 4 | landing distance from the pad (m) | 236.798 | 1070.364 | +352.0% | 205.882 | -13.1% |
+| Simulation 4 | landing distance from the pad (m) | 236.785 | 858.631 | +262.6% | 387.092 | +63.5% |
 
 # spaceport_subscale_rev4
 
-OpenRocket 23.09 — 2 stage(s); import warnings: 3.
+OpenRocket 23.09 — 2 stage(s); import warnings: 4.
 
 - import: material "Ripstop nylon, lightweight, 3 mil" (0.035653924 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Spectra #200 [Round 1.5 mm, 1/16 in]" (0.000656168 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Ripstop nylon, ultra lightweight, 2 mil" (0.035653924 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
+- import: Light HP Parachute [Cd 2.2 (1.5 oz) 4.57 in^3]: Cd 2.20 on a 914 mm diameter is above 1.3; makers quote a coefficient this high on the projected area of the inflated canopy, not on its nominal diameter, so the drag area Cd × π D²/4 imported here may be about twice the canopy's. Check which area the figure belongs to
 
 ## Mass and CG at liftoff
 
@@ -1184,7 +1194,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 16.943 | 16.910 | -0.2% | 16.910 | -0.2% |
 | Simulation 1 | stability off rail (cal) | 4.904 | 5.293 | +7.9% | 5.293 | +7.9% |
 | Simulation 1 | ground-hit velocity (m/s) | 7.535 | 7.471 | -0.9% | 7.471 | -0.9% |
-| Simulation 1 | flight time (s) | 176.785 | 184.129 | +4.2% | 184.129 | +4.2% |
+| Simulation 1 | flight time (s) | 176.785 | 199.115 | +12.6% | 199.115 | +12.6% |
 | Simulation 2 | apogee (m) | 1572.458 | 1603.359 | +2.0% | 1603.359 | +2.0% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1572.458 | 1598.812 | +1.7% | 1598.812 | +1.7% |
 | Simulation 2 | max velocity (m/s) | 143.991 | 145.807 | +1.3% | 145.807 | +1.3% |
@@ -1194,7 +1204,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.312 | 17.252 | -0.3% | 17.252 | -0.3% |
 | Simulation 2 | stability off rail (cal) | 4.842 | 5.231 | +8.0% | 5.231 | +8.0% |
 | Simulation 2 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 2 | flight time (s) | 137.680 | 141.024 | +2.4% | 141.024 | +2.4% |
+| Simulation 2 | flight time (s) | 137.680 | 151.020 | +9.7% | 151.020 | +9.7% |
 | Simulation 3 | apogee (m) | 645.574 | 647.401 | +0.3% | 647.401 | +0.3% |
 | Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 645.574 | 646.701 | +0.2% | 646.701 | +0.2% |
 | Simulation 3 | max velocity (m/s) | 89.526 | 89.785 | +0.3% | 89.785 | +0.3% |
@@ -1204,7 +1214,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 14.205 | 14.178 | -0.2% | 14.178 | -0.2% |
 | Simulation 3 | stability off rail (cal) | 5.739 | 6.121 | +6.6% | 6.121 | +6.6% |
 | Simulation 3 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 3 | flight time (s) | 76.471 | 77.533 | +1.4% | 77.533 | +1.4% |
+| Simulation 3 | flight time (s) | 76.471 | 80.167 | +4.8% | 80.167 | +4.8% |
 | Simulation 4 | apogee (m) | 1104.149 | 1106.817 | +0.2% | 1106.817 | +0.2% |
 | Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 1104.149 | 1104.061 | -0.0% | 1104.061 | -0.0% |
 | Simulation 4 | max velocity (m/s) | 137.331 | 137.308 | -0.0% | 137.308 | -0.0% |
@@ -1214,7 +1224,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 16.450 | 16.354 | -0.6% | 16.354 | -0.6% |
 | Simulation 4 | stability off rail (cal) | 5.830 | 6.209 | +6.5% | 6.209 | +6.5% |
 | Simulation 4 | ground-hit velocity (m/s) | 7.589 | 7.526 | -0.8% | 7.526 | -0.8% |
-| Simulation 4 | flight time (s) | 106.814 | 107.920 | +1.0% | 107.920 | +1.0% |
+| Simulation 4 | flight time (s) | 106.814 | 114.005 | +6.7% | 114.005 | +6.7% |
 | Simulation 5 | apogee (m) | 1222.485 | 1240.837 | +1.5% | 1240.837 | +1.5% |
 | Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 1222.485 | 1239.031 | +1.4% | 1239.031 | +1.4% |
 | Simulation 5 | max velocity (m/s) | 133.724 | 134.790 | +0.8% | 134.790 | +0.8% |
@@ -1224,7 +1234,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 32.339 | 32.379 | +0.1% | 32.379 | +0.1% |
 | Simulation 5 | stability off rail (cal) | 5.118 | 5.515 | +7.8% | 5.515 | +7.8% |
 | Simulation 5 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 5 | flight time (s) | 113.645 | 116.278 | +2.3% | 116.278 | +2.3% |
+| Simulation 5 | flight time (s) | 113.645 | 123.531 | +8.7% | 123.531 | +8.7% |
 | Simulation 6 | apogee (m) | 1635.273 | 1670.015 | +2.1% | 1670.015 | +2.1% |
 | Simulation 6 | apogee (m), BS without the exhaust base-drag credit | 1635.273 | 1666.951 | +1.9% | 1666.951 | +1.9% |
 | Simulation 6 | max velocity (m/s) | 160.793 | 162.324 | +1.0% | 162.324 | +1.0% |
@@ -1234,7 +1244,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 6 | rail-exit velocity (m/s, OR at 2 ms step) | 32.638 | 32.636 | -0.0% | 32.636 | -0.0% |
 | Simulation 6 | stability off rail (cal) | 4.883 | 5.285 | +8.2% | 5.285 | +8.2% |
 | Simulation 6 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 6 | flight time (s) | 140.371 | 143.828 | +2.5% | 143.828 | +2.5% |
+| Simulation 6 | flight time (s) | 140.371 | 154.324 | +9.9% | 154.324 | +9.9% |
 | Simulation 7 | apogee (m) | 1413.527 | 1437.923 | +1.7% | 1437.923 | +1.7% |
 | Simulation 7 | apogee (m), BS without the exhaust base-drag credit | 1413.527 | 1434.700 | +1.5% | 1434.700 | +1.5% |
 | Simulation 7 | max velocity (m/s) | 138.612 | 140.085 | +1.1% | 140.085 | +1.1% |
@@ -1244,7 +1254,7 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 7 | rail-exit velocity (m/s, OR at 2 ms step) | 20.099 | 20.073 | -0.1% | 20.073 | -0.1% |
 | Simulation 7 | stability off rail (cal) | 5.066 | 5.445 | +7.5% | 5.445 | +7.5% |
 | Simulation 7 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 7 | flight time (s) | 127.189 | 129.927 | +2.2% | 129.927 | +2.2% |
+| Simulation 7 | flight time (s) | 127.189 | 138.665 | +9.0% | 138.665 | +9.0% |
 | Simulation 8 | apogee (m) | 1639.328 | 1688.138 | +3.0% | 1688.138 | +3.0% |
 | Simulation 8 | apogee (m), BS without the exhaust base-drag credit | 1639.328 | 1684.274 | +2.7% | 1684.274 | +2.7% |
 | Simulation 8 | max velocity (m/s) | 181.315 | 182.972 | +0.9% | 182.972 | +0.9% |
@@ -1254,14 +1264,14 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 8 | rail-exit velocity (m/s, OR at 2 ms step) | 32.638 | 32.636 | -0.0% | 32.636 | -0.0% |
 | Simulation 8 | stability off rail (cal) | 4.883 | 5.285 | +8.2% | 5.285 | +8.2% |
 | Simulation 8 | ground-hit velocity (m/s) | 7.429 | 7.364 | -0.9% | 7.364 | -0.9% |
-| Simulation 8 | flight time (s) | 139.688 | 144.304 | +3.3% | 144.304 | +3.3% |
+| Simulation 8 | flight time (s) | 139.688 | 154.953 | +10.9% | 154.953 | +10.9% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 2206.661 | 2194.623 | -0.5% | 2292.330 | +3.9% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 2206.661 | 2184.547 | -1.0% | 2281.980 | +3.4% |
+| Simulation 1 | apogee (m) | 2206.662 | 2194.623 | -0.5% | 2292.330 | +3.9% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 2206.662 | 2184.547 | -1.0% | 2281.980 | +3.4% |
 | Simulation 1 | max velocity (m/s) | 197.166 | 201.907 | +2.4% | 200.936 | +1.9% |
 | Simulation 1 | max velocity (m/s), BS without the credit | 197.166 | 201.104 | +2.0% | 200.142 | +1.5% |
 | Simulation 1 | max Mach | 0.586 | 0.601 | +2.6% | 0.597 | +1.9% |
@@ -1269,9 +1279,9 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 16.943 | 16.910 | -0.2% | 16.910 | -0.2% |
 | Simulation 1 | stability off rail (cal) | 3.628 | 5.293 | +45.9% | 4.313 | +18.9% |
 | Simulation 1 | ground-hit velocity (m/s) | 7.535 | 7.734 | +2.6% | 7.734 | +2.6% |
-| Simulation 1 | flight time (s) | 176.327 | 177.649 | +0.7% | 183.474 | +4.1% |
+| Simulation 1 | flight time (s) | 176.327 | 191.825 | +8.8% | 198.392 | +12.5% |
 | Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 6.620 | 0.000 | -100.0% | 6.745 | +1.9% |
-| Simulation 1 | landing distance from the pad (m) | 19.063 | 604.937 | +3073.4% | 9.793 | -48.6% |
+| Simulation 1 | landing distance from the pad (m) | 19.071 | 566.877 | +2872.4% | 24.598 | +29.0% |
 | Simulation 2 | apogee (m) | 1566.062 | 1549.658 | -1.0% | 1596.427 | +1.9% |
 | Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1566.062 | 1545.190 | -1.3% | 1591.886 | +1.6% |
 | Simulation 2 | max velocity (m/s) | 143.956 | 146.474 | +1.7% | 145.798 | +1.3% |
@@ -1281,9 +1291,9 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 17.312 | 17.252 | -0.3% | 17.252 | -0.3% |
 | Simulation 2 | stability off rail (cal) | 3.574 | 5.231 | +46.4% | 4.267 | +19.4% |
 | Simulation 2 | ground-hit velocity (m/s) | 7.429 | 7.631 | +2.7% | 7.631 | +2.7% |
-| Simulation 2 | flight time (s) | 137.487 | 137.916 | +0.3% | 140.783 | +2.4% |
+| Simulation 2 | flight time (s) | 137.487 | 147.528 | +7.3% | 150.763 | +9.7% |
 | Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 6.578 | 0.000 | -100.0% | 6.613 | +0.5% |
-| Simulation 2 | landing distance from the pad (m) | 67.333 | 313.376 | +365.4% | 52.379 | -22.2% |
+| Simulation 2 | landing distance from the pad (m) | 67.322 | 286.706 | +325.9% | 75.500 | +12.1% |
 | Simulation 3 | apogee (m) | 635.636 | 564.172 | -11.2% | 635.750 | +0.0% |
 | Simulation 3 | apogee (m), BS without the exhaust base-drag credit | 635.636 | 563.478 | -11.4% | 635.044 | -0.1% |
 | Simulation 3 | max velocity (m/s) | 89.514 | 91.516 | +2.2% | 89.805 | +0.3% |
@@ -1293,11 +1303,11 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 3 | rail-exit velocity (m/s, OR at 2 ms step) | 14.205 | 14.178 | -0.2% | 14.178 | -0.2% |
 | Simulation 3 | stability off rail (cal) | 4.259 | 6.121 | +43.7% | 4.990 | +17.2% |
 | Simulation 3 | ground-hit velocity (m/s) | 7.429 | 7.631 | +2.7% | 7.631 | +2.7% |
-| Simulation 3 | flight time (s) | 75.834 | 71.949 | -5.1% | 77.002 | +1.5% |
+| Simulation 3 | flight time (s) | 75.834 | 73.936 | -2.5% | 79.561 | +4.9% |
 | Simulation 3 | peak AoA in the 2 s after rail exit (deg) | 8.008 | 0.000 | -100.0% | 8.029 | +0.3% |
-| Simulation 3 | landing distance from the pad (m) | 28.764 | 319.795 | +1011.8% | 45.740 | +59.0% |
-| Simulation 4 | apogee (m) | 1083.243 | 919.473 | -15.1% | 1079.757 | -0.3% |
-| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 1083.243 | 916.970 | -15.3% | 1077.024 | -0.6% |
+| Simulation 3 | landing distance from the pad (m) | 28.766 | 307.210 | +968.0% | 36.385 | +26.5% |
+| Simulation 4 | apogee (m) | 1083.240 | 919.473 | -15.1% | 1079.757 | -0.3% |
+| Simulation 4 | apogee (m), BS without the exhaust base-drag credit | 1083.240 | 916.970 | -15.3% | 1077.024 | -0.6% |
 | Simulation 4 | max velocity (m/s) | 137.316 | 139.244 | +1.4% | 137.357 | +0.0% |
 | Simulation 4 | max velocity (m/s), BS without the credit | 137.316 | 138.981 | +1.2% | 137.104 | -0.2% |
 | Simulation 4 | max Mach | 0.406 | 0.414 | +1.9% | 0.406 | +0.1% |
@@ -1305,21 +1315,21 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 4 | rail-exit velocity (m/s, OR at 2 ms step) | 16.450 | 16.354 | -0.6% | 16.354 | -0.6% |
 | Simulation 4 | stability off rail (cal) | 4.518 | 6.209 | +37.4% | 5.202 | +15.1% |
 | Simulation 4 | ground-hit velocity (m/s) | 7.589 | 7.787 | +2.6% | 7.787 | +2.6% |
-| Simulation 4 | flight time (s) | 105.209 | 95.857 | -8.9% | 106.476 | +1.2% |
+| Simulation 4 | flight time (s) | 105.210 | 100.511 | -4.5% | 112.374 | +6.8% |
 | Simulation 4 | peak AoA in the 2 s after rail exit (deg) | 6.853 | 0.000 | -100.0% | 6.972 | +1.7% |
-| Simulation 4 | landing distance from the pad (m) | 104.109 | 643.773 | +518.4% | 151.355 | +45.4% |
+| Simulation 4 | landing distance from the pad (m) | 104.134 | 623.593 | +498.8% | 133.640 | +28.3% |
 | Simulation 5 | apogee (m) | 1221.423 | 1233.308 | +1.0% | 1239.868 | +1.5% |
 | Simulation 5 | apogee (m), BS without the exhaust base-drag credit | 1221.423 | 1231.512 | +0.8% | 1238.062 | +1.4% |
 | Simulation 5 | max velocity (m/s) | 133.585 | 134.793 | +0.9% | 134.760 | +0.9% |
 | Simulation 5 | max velocity (m/s), BS without the credit | 133.585 | 134.624 | +0.8% | 134.591 | +0.8% |
 | Simulation 5 | max Mach | 0.395 | 0.399 | +1.0% | 0.398 | +0.9% |
-| Simulation 5 | time to apogee (s) | 17.077 | 17.173 | +0.6% | 17.230 | +0.9% |
+| Simulation 5 | time to apogee (s) | 17.076 | 17.173 | +0.6% | 17.230 | +0.9% |
 | Simulation 5 | rail-exit velocity (m/s, OR at 2 ms step) | 32.339 | 32.379 | +0.1% | 32.379 | +0.1% |
 | Simulation 5 | stability off rail (cal) | 4.387 | 5.515 | +25.7% | 4.959 | +13.0% |
 | Simulation 5 | ground-hit velocity (m/s) | 7.429 | 7.631 | +2.7% | 7.631 | +2.7% |
-| Simulation 5 | flight time (s) | 113.644 | 115.993 | +2.1% | 116.270 | +2.3% |
+| Simulation 5 | flight time (s) | 113.644 | 123.203 | +8.4% | 123.526 | +8.7% |
 | Simulation 5 | peak AoA in the 2 s after rail exit (deg) | 3.472 | 0.000 | -100.0% | 3.535 | +1.8% |
-| Simulation 5 | landing distance from the pad (m) | 154.299 | 15.798 | -89.8% | 146.816 | -4.8% |
+| Simulation 5 | landing distance from the pad (m) | 154.299 | 33.587 | -78.2% | 162.538 | +5.3% |
 | Simulation 6 | apogee (m) | 1622.009 | 1580.869 | -2.5% | 1656.600 | +2.1% |
 | Simulation 6 | apogee (m), BS without the exhaust base-drag credit | 1622.009 | 1577.943 | -2.7% | 1653.545 | +1.9% |
 | Simulation 6 | max velocity (m/s) | 160.181 | 162.327 | +1.3% | 161.988 | +1.1% |
@@ -1329,9 +1339,9 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 6 | rail-exit velocity (m/s, OR at 2 ms step) | 32.638 | 32.635 | -0.0% | 32.635 | -0.0% |
 | Simulation 6 | stability off rail (cal) | 3.022 | 5.285 | +74.9% | 3.701 | +22.5% |
 | Simulation 6 | ground-hit velocity (m/s) | 7.429 | 9.960 | +34.1% | 9.960 | +34.1% |
-| Simulation 6 | flight time (s) | 139.685 | 138.479 | -0.9% | 143.246 | +2.5% |
+| Simulation 6 | flight time (s) | 139.685 | 148.329 | +6.2% | 153.669 | +10.0% |
 | Simulation 6 | peak AoA in the 2 s after rail exit (deg) | 11.494 | 0.000 | -100.0% | 11.611 | +1.0% |
-| Simulation 6 | landing distance from the pad (m) | 636.585 | 154.226 | -75.8% | 629.334 | -1.1% |
+| Simulation 6 | landing distance from the pad (m) | 636.589 | 229.032 | -64.0% | 703.616 | +10.5% |
 | Simulation 7 | apogee (m) | 1409.425 | 1407.438 | -0.1% | 1433.583 | +1.7% |
 | Simulation 7 | apogee (m), BS without the exhaust base-drag credit | 1409.425 | 1404.254 | -0.4% | 1430.363 | +1.5% |
 | Simulation 7 | max velocity (m/s) | 138.564 | 140.393 | +1.3% | 140.056 | +1.1% |
@@ -1341,27 +1351,28 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 3.
 | Simulation 7 | rail-exit velocity (m/s, OR at 2 ms step) | 20.099 | 20.072 | -0.1% | 20.072 | -0.1% |
 | Simulation 7 | stability off rail (cal) | 3.973 | 5.445 | +37.1% | 4.596 | +15.7% |
 | Simulation 7 | ground-hit velocity (m/s) | 7.429 | 7.631 | +2.7% | 7.631 | +2.7% |
-| Simulation 7 | flight time (s) | 127.069 | 128.267 | +0.9% | 129.827 | +2.2% |
+| Simulation 7 | flight time (s) | 127.069 | 136.799 | +7.7% | 138.562 | +9.0% |
 | Simulation 7 | peak AoA in the 2 s after rail exit (deg) | 5.486 | 0.000 | -100.0% | 5.690 | +3.7% |
-| Simulation 7 | landing distance from the pad (m) | 92.887 | 178.366 | +92.0% | 82.533 | -11.1% |
-| Simulation 8 | apogee (m) | 1637.691 | 1680.821 | +2.6% | 1687.086 | +3.0% |
-| Simulation 8 | apogee (m), BS without the exhaust base-drag credit | 1637.691 | 1676.971 | +2.4% | 1683.223 | +2.8% |
-| Simulation 8 | max velocity (m/s) | 181.097 | 182.947 | +1.0% | 182.944 | +1.0% |
-| Simulation 8 | max velocity (m/s), BS without the credit | 181.097 | 182.601 | +0.8% | 182.598 | +0.8% |
+| Simulation 7 | landing distance from the pad (m) | 92.888 | 155.222 | +67.1% | 102.523 | +10.4% |
+| Simulation 8 | apogee (m) | 1637.692 | 1680.821 | +2.6% | 1687.086 | +3.0% |
+| Simulation 8 | apogee (m), BS without the exhaust base-drag credit | 1637.692 | 1676.971 | +2.4% | 1683.223 | +2.8% |
+| Simulation 8 | max velocity (m/s) | 181.085 | 182.947 | +1.0% | 182.944 | +1.0% |
+| Simulation 8 | max velocity (m/s), BS without the credit | 181.085 | 182.601 | +0.8% | 182.598 | +0.8% |
 | Simulation 8 | max Mach | 0.535 | 0.541 | +1.1% | 0.541 | +1.0% |
-| Simulation 8 | time to apogee (s) | 18.296 | 18.555 | +1.4% | 18.601 | +1.7% |
+| Simulation 8 | time to apogee (s) | 18.273 | 18.555 | +1.5% | 18.601 | +1.8% |
 | Simulation 8 | rail-exit velocity (m/s, OR at 2 ms step) | 32.638 | 32.636 | -0.0% | 32.636 | -0.0% |
 | Simulation 8 | stability off rail (cal) | 4.153 | 5.285 | +27.2% | 4.732 | +13.9% |
 | Simulation 8 | ground-hit velocity (m/s) | 7.429 | 7.631 | +2.7% | 7.631 | +2.7% |
-| Simulation 8 | flight time (s) | 139.575 | 144.048 | +3.2% | 144.291 | +3.4% |
+| Simulation 8 | flight time (s) | 139.571 | 154.635 | +10.8% | 154.915 | +11.0% |
 | Simulation 8 | peak AoA in the 2 s after rail exit (deg) | 3.470 | 0.000 | -100.0% | 3.507 | +1.1% |
-| Simulation 8 | landing distance from the pad (m) | 194.889 | 51.009 | -73.8% | 191.889 | -1.5% |
+| Simulation 8 | landing distance from the pad (m) | 194.843 | 75.351 | -61.3% | 214.310 | +10.0% |
 
 # tube_fin_rocket
 
-OpenRocket 23.09 — 1 stage(s); import warnings: 5.
+OpenRocket 23.09 — 1 stage(s); import warnings: 6.
 
 - import: material "Paper, spiral kraft glassine, Estes avg, bulk" (894.4 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
+- import: Parachute kit, plastic, 12 in., PN 85564: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Polyethylene film, HDPE, 1.0 mil, bare" (0.0235 kg/m²) is not in the model's table: using Mylar (0.021) and scaling the part masses to match
 - import: material "Carpet Thread" (0.00033 kg/m) is not in the model's table: using Braided nylon (2 mm, 1/16 in) (0.001) and scaling the part masses to match
 - import: material "Paper" (1121.2924380000002 kg/m³) is not in the model's table: using Cardboard (680) and scaling the part masses to match
@@ -1427,47 +1438,50 @@ OpenRocket 23.09 — 1 stage(s); import warnings: 5.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 282.877 | 292.230 | +3.3% | 292.230 | +3.3% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 282.877 | 290.770 | +2.8% | 290.770 | +2.8% |
-| Simulation 1 | max velocity (m/s) | 119.423 | 123.251 | +3.2% | 123.251 | +3.2% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 119.423 | 122.351 | +2.5% | 122.351 | +2.5% |
-| Simulation 1 | max Mach | 0.351 | 0.363 | +3.2% | 0.363 | +3.2% |
-| Simulation 1 | time to apogee (s) | 5.909 | 6.016 | +1.8% | 6.016 | +1.8% |
+| Simulation 1 | apogee (m) | 282.874 | 292.230 | +3.3% | 292.230 | +3.3% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 282.874 | 290.770 | +2.8% | 290.770 | +2.8% |
+| Simulation 1 | max velocity (m/s) | 119.382 | 123.251 | +3.2% | 123.251 | +3.2% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 119.382 | 122.351 | +2.5% | 122.351 | +2.5% |
+| Simulation 1 | max Mach | 0.351 | 0.363 | +3.3% | 0.363 | +3.3% |
+| Simulation 1 | time to apogee (s) | 5.935 | 6.016 | +1.4% | 6.016 | +1.4% |
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 18.539 | 18.583 | +0.2% | 18.583 | +0.2% |
 | Simulation 1 | stability off rail (cal) | 1.883 | 1.827 | -3.0% | 1.827 | -3.0% |
-| Simulation 1 | ground-hit velocity (m/s) | 3.921 | 3.883 | -1.0% | 3.883 | -1.0% |
-| Simulation 1 | flight time (s) | 75.540 | 74.505 | -1.4% | 74.505 | -1.4% |
+| Simulation 1 | ground-hit velocity (m/s) | 3.871 | 3.671 | -5.2% | 3.671 | -5.2% |
+| Simulation 1 | flight time (s) | 75.505 | 78.333 | +3.7% | 78.333 | +3.7% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 282.282 | 289.434 | +2.5% | 291.740 | +3.4% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 282.282 | 287.983 | +2.0% | 290.282 | +2.8% |
-| Simulation 1 | max velocity (m/s) | 119.282 | 123.053 | +3.2% | 123.163 | +3.3% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 119.282 | 122.153 | +2.4% | 122.264 | +2.5% |
-| Simulation 1 | max Mach | 0.351 | 0.363 | +3.3% | 0.363 | +3.3% |
-| Simulation 1 | time to apogee (s) | 5.902 | 5.980 | +1.3% | 6.017 | +2.0% |
+| Simulation 1 | apogee (m) | 282.266 | 289.434 | +2.5% | 291.740 | +3.4% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 282.266 | 287.983 | +2.0% | 290.282 | +2.8% |
+| Simulation 1 | max velocity (m/s) | 119.322 | 123.053 | +3.1% | 123.163 | +3.2% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 119.322 | 122.153 | +2.4% | 122.264 | +2.5% |
+| Simulation 1 | max Mach | 0.351 | 0.363 | +3.3% | 0.363 | +3.2% |
+| Simulation 1 | time to apogee (s) | 5.948 | 5.980 | +0.5% | 6.017 | +1.2% |
 | Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 18.539 | 18.581 | +0.2% | 18.581 | +0.2% |
 | Simulation 1 | stability off rail (cal) | 1.386 | 1.827 | +31.8% | 1.371 | -1.0% |
-| Simulation 1 | ground-hit velocity (m/s) | 3.903 | 4.368 | +11.9% | 4.368 | +11.9% |
-| Simulation 1 | flight time (s) | 75.536 | 73.629 | -2.5% | 78.441 | +3.8% |
+| Simulation 1 | ground-hit velocity (m/s) | 3.889 | 4.181 | +7.5% | 4.181 | +7.5% |
+| Simulation 1 | flight time (s) | 75.504 | 77.407 | +2.5% | 82.456 | +9.2% |
 | Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 6.057 | 0.000 | -100.0% | 6.143 | +1.4% |
-| Simulation 1 | landing distance from the pad (m) | 129.533 | 92.853 | -28.3% | 147.666 | +14.0% |
+| Simulation 1 | landing distance from the pad (m) | 129.759 | 100.453 | -22.6% | 155.541 | +19.9% |
 
 # two_stage
 
-OpenRocket 23.09 — 2 stage(s); import warnings: 10.
+OpenRocket 23.09 — 2 stage(s); import warnings: 13.
 
 - import: material "Paper, kraft glassine, LOC tube avg" (855.2 kg/m³) is not in the model's table: using Fiberglass (1850) and scaling the part masses to match
 - import: material "Paper, kraft, LOC coupler avg" (789.6 kg/m³) is not in the model's table: using Cardboard (680) and scaling the part masses to match
 - import: material "Birch" (680.8 kg/m³) is not in the model's table: using Birch plywood (630) and scaling the part masses to match
+- import: Sustainer Main: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Nylon fabric, ripstop, 1.9 oz actual" (0.0589 kg/m²) is not in the model's table: using Ripstop nylon (0.067) and scaling the part masses to match
 - import: material "Paper, kraft, LOC coupler stiffener avg" (603.3 kg/m³) is not in the model's table: using Cardboard (680) and scaling the part masses to match
 - import: material "Delrin" (1420 kg/m³) is not in the model's table: using Blue tube (1300) and scaling the part masses to match
+- import: Sustainer Drogue: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: material "Nylon Paracord, 110 lb, 1/16 in. dia." (0.0016 kg/m) is not in the model's table: using Nylon elastic cord (2 mm, 1/16 in) (0.0018) and scaling the part masses to match
 - import: material "[material:Aircraft plywood (LOC)]" (724.9956534840001 kg/m³) is not in the model's table: using Aircraft plywood (630) and scaling the part masses to match
 - import: material "Plywood, Baltic birch, bulk" (680 kg/m³) is not in the model's table: using Birch plywood (630) and scaling the part masses to match
+- import: Booster Chute: the drag coefficient is OpenRocket's "auto"; imported as 0.80, a default and not a figure for this canopy. Flown canopies differ from their stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows
 - import: stage 1 separation at the ignition of the upper stage is approximated by burnout
 
 ## Mass and CG at liftoff
@@ -1531,65 +1545,65 @@ OpenRocket 23.09 — 2 stage(s); import warnings: 10.
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 678.599 | 678.466 | -0.0% | 678.466 | -0.0% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 678.599 | 668.937 | -1.4% | 668.937 | -1.4% |
-| Simulation 1 | max velocity (m/s) | 158.938 | 160.952 | +1.3% | 160.952 | +1.3% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 158.938 | 158.305 | -0.4% | 158.305 | -0.4% |
-| Simulation 1 | max Mach | 0.468 | 0.474 | +1.3% | 0.474 | +1.3% |
-| Simulation 1 | time to apogee (s) | 11.116 | 11.002 | -1.0% | 11.002 | -1.0% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 19.886 | 19.784 | -0.5% | 19.784 | -0.5% |
-| Simulation 1 | stability off rail (cal) | 2.185 | 2.282 | +4.4% | 2.282 | +4.4% |
+| Simulation 1 | apogee (m) | 666.709 | 678.466 | +1.8% | 678.466 | +1.8% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 666.709 | 668.937 | +0.3% | 668.937 | +0.3% |
+| Simulation 1 | max velocity (m/s) | 157.142 | 160.952 | +2.4% | 160.952 | +2.4% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 157.142 | 158.305 | +0.7% | 158.305 | +0.7% |
+| Simulation 1 | max Mach | 0.463 | 0.474 | +2.5% | 0.474 | +2.5% |
+| Simulation 1 | time to apogee (s) | 11.086 | 11.002 | -0.8% | 11.002 | -0.8% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 19.644 | 19.784 | +0.7% | 19.784 | +0.7% |
+| Simulation 1 | stability off rail (cal) | 2.067 | 2.282 | +10.4% | 2.282 | +10.4% |
 | Simulation 1 | ground-hit velocity (m/s) | 5.940 | 5.919 | -0.3% | 5.919 | -0.3% |
-| Simulation 1 | flight time (s) | 63.390 | 65.302 | +3.0% | 65.282 | +3.0% |
-| Simulation 2 | apogee (m) | 1383.024 | 1467.879 | +6.1% | 1467.879 | +6.1% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1383.024 | 1416.631 | +2.4% | 1416.631 | +2.4% |
-| Simulation 2 | max velocity (m/s) | 175.762 | 179.953 | +2.4% | 179.953 | +2.4% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 175.762 | 176.459 | +0.4% | 176.459 | +0.4% |
+| Simulation 1 | flight time (s) | 62.502 | 87.916 | +40.7% | 87.927 | +40.7% |
+| Simulation 2 | apogee (m) | 1383.146 | 1467.879 | +6.1% | 1467.879 | +6.1% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1383.146 | 1416.631 | +2.4% | 1416.631 | +2.4% |
+| Simulation 2 | max velocity (m/s) | 175.794 | 179.953 | +2.4% | 179.953 | +2.4% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 175.794 | 176.459 | +0.4% | 176.459 | +0.4% |
 | Simulation 2 | max Mach | 0.518 | 0.531 | +2.4% | 0.531 | +2.4% |
-| Simulation 2 | time to apogee (s) | 16.199 | 16.592 | +2.4% | 16.592 | +2.4% |
+| Simulation 2 | time to apogee (s) | 16.315 | 16.592 | +1.7% | 16.592 | +1.7% |
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 15.262 | 15.311 | +0.3% | 15.311 | +0.3% |
 | Simulation 2 | stability off rail (cal) | 2.128 | 2.234 | +5.0% | 2.234 | +5.0% |
 | Simulation 2 | ground-hit velocity (m/s) | 6.062 | 6.042 | -0.3% | 6.042 | -0.3% |
-| Simulation 2 | flight time (s) | 102.233 | 110.290 | +7.9% | 110.290 | +7.9% |
+| Simulation 2 | flight time (s) | 102.154 | 165.262 | +61.8% | 165.262 | +61.8% |
 
 ## Flights with the wind stored in the file (mean wind, no gusts in either program)
 
 | simulation | metric | OpenRocket | Bowshock point mass | Δ | Bowshock rigid body | Δ |
 |---|---|---|---|---|---|---|
-| Simulation 1 | apogee (m) | 675.241 | 668.777 | -1.0% | 675.670 | +0.1% |
-| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 675.241 | 659.348 | -2.4% | 666.171 | -1.3% |
-| Simulation 1 | max velocity (m/s) | 158.846 | 160.833 | +1.3% | 160.848 | +1.3% |
-| Simulation 1 | max velocity (m/s), BS without the credit | 158.846 | 158.181 | -0.4% | 158.199 | -0.4% |
-| Simulation 1 | max Mach | 0.468 | 0.475 | +1.3% | 0.474 | +1.3% |
-| Simulation 1 | time to apogee (s) | 11.038 | 10.910 | -1.2% | 11.014 | -0.2% |
-| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 19.886 | 19.783 | -0.5% | 19.783 | -0.5% |
-| Simulation 1 | stability off rail (cal) | 1.845 | 2.282 | +23.7% | 2.010 | +8.9% |
+| Simulation 1 | apogee (m) | 663.534 | 668.777 | +0.8% | 675.670 | +1.8% |
+| Simulation 1 | apogee (m), BS without the exhaust base-drag credit | 663.534 | 659.348 | -0.6% | 666.171 | +0.4% |
+| Simulation 1 | max velocity (m/s) | 157.003 | 160.833 | +2.4% | 160.848 | +2.4% |
+| Simulation 1 | max velocity (m/s), BS without the credit | 157.003 | 158.181 | +0.8% | 158.199 | +0.8% |
+| Simulation 1 | max Mach | 0.463 | 0.475 | +2.5% | 0.474 | +2.5% |
+| Simulation 1 | time to apogee (s) | 11.018 | 10.910 | -1.0% | 11.014 | -0.0% |
+| Simulation 1 | rail-exit velocity (m/s, OR at 2 ms step) | 19.644 | 19.783 | +0.7% | 19.783 | +0.7% |
+| Simulation 1 | stability off rail (cal) | 1.722 | 2.282 | +32.5% | 2.010 | +16.7% |
 | Simulation 1 | ground-hit velocity (m/s) | 5.940 | 6.248 | +5.2% | 6.248 | +5.2% |
-| Simulation 1 | flight time (s) | 62.932 | 64.870 | +3.1% | 65.267 | +3.7% |
-| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 5.513 | 0.000 | -100.0% | 5.768 | +4.6% |
-| Simulation 1 | landing distance from the pad (m) | 35.239 | 26.393 | -25.1% | 43.349 | +23.0% |
-| Simulation 2 | apogee (m) | 1375.644 | 1422.684 | +3.4% | 1461.287 | +6.2% |
-| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1375.644 | 1372.294 | -0.2% | 1410.177 | +2.5% |
-| Simulation 2 | max velocity (m/s) | 175.559 | 179.832 | +2.4% | 179.858 | +2.4% |
-| Simulation 2 | max velocity (m/s), BS without the credit | 175.559 | 176.329 | +0.4% | 176.363 | +0.5% |
+| Simulation 1 | flight time (s) | 62.083 | 87.195 | +40.5% | 87.866 | +41.5% |
+| Simulation 1 | peak AoA in the 2 s after rail exit (deg) | 5.589 | 0.000 | -100.0% | 5.768 | +3.2% |
+| Simulation 1 | landing distance from the pad (m) | 32.679 | 30.020 | -8.1% | 93.986 | +187.6% |
+| Simulation 2 | apogee (m) | 1375.810 | 1422.684 | +3.4% | 1461.287 | +6.2% |
+| Simulation 2 | apogee (m), BS without the exhaust base-drag credit | 1375.810 | 1372.294 | -0.3% | 1410.177 | +2.5% |
+| Simulation 2 | max velocity (m/s) | 175.507 | 179.832 | +2.5% | 179.858 | +2.5% |
+| Simulation 2 | max velocity (m/s), BS without the credit | 175.507 | 176.329 | +0.5% | 176.363 | +0.5% |
 | Simulation 2 | max Mach | 0.518 | 0.532 | +2.6% | 0.531 | +2.5% |
-| Simulation 2 | time to apogee (s) | 16.238 | 16.282 | +0.3% | 16.606 | +2.3% |
+| Simulation 2 | time to apogee (s) | 16.280 | 16.282 | +0.0% | 16.606 | +2.0% |
 | Simulation 2 | rail-exit velocity (m/s, OR at 2 ms step) | 15.262 | 15.311 | +0.3% | 15.311 | +0.3% |
 | Simulation 2 | stability off rail (cal) | 1.700 | 2.234 | +31.4% | 1.890 | +11.2% |
 | Simulation 2 | ground-hit velocity (m/s) | 6.062 | 6.364 | +5.0% | 6.364 | +5.0% |
-| Simulation 2 | flight time (s) | 102.386 | 107.965 | +5.4% | 110.055 | +7.5% |
+| Simulation 2 | flight time (s) | 102.334 | 161.212 | +57.5% | 164.902 | +61.1% |
 | Simulation 2 | peak AoA in the 2 s after rail exit (deg) | 7.199 | 0.000 | -100.0% | 7.436 | +3.3% |
-| Simulation 2 | landing distance from the pad (m) | 32.975 | 208.591 | +532.6% | 48.900 | +48.3% |
+| Simulation 2 | landing distance from the pad (m) | 34.836 | 80.090 | +129.9% | 166.507 | +378.0% |
 
 ## Summary
 
 | rocket | worst CP Δ (cal) | worst CNα Δ | worst Cd Δ (M≤2) | apogee Δ | max v Δ |
 |---|---|---|---|---|---|
 | dual_parachute | +1.361 | +93.1% | +26.0% | -1.9% | -1.1% |
-| pods_powered | +40.248 | +120.5% | +23.6% | +196.3% | +42.9% |
+| pods_powered | +40.248 | +120.5% | +23.6% | +140.9% | +42.9% |
 | pods_winglets | +1.323 | +123.7% | -19.4% | -2.3% | +0.9% |
-| simple_conical_nose | +0.731 | +85.7% | -28.9% | +2.1% | +1.9% |
-| simple_model_rocket | +0.877 | +85.7% | -27.1% | +2.2% | +1.8% |
+| simple_conical_nose | +0.731 | +85.7% | -28.9% | +2.5% | +2.6% |
+| simple_model_rocket | +0.877 | +85.7% | -27.1% | +2.6% | +2.4% |
 | spaceport_final | +1.484 | +109.4% | -23.0% | +8.3% | +2.6% |
 | spaceport_subscale_rev4 | +1.510 | +108.8% | -38.8% | +3.9% | +1.9% |
 | tube_fin_rocket | +4.033 | +4.5% | -34.0% | +3.3% | +3.2% |
@@ -1602,11 +1616,11 @@ Worst over alpha 0 and 2 degrees and the whole sweep, by Mach band (≤ 0.9 / 1.
 | rocket | worst CP Δ (cal) | worst CNα Δ | worst Cd Δ | apogee Δ | max v Δ |
 |---|---|---|---|---|---|
 | dual_parachute | +0.54 / +0.77 / +1.36 | +27.1% / +56.1% / +93.1% | +6.8% / +26.0% / +24.8% | -1.9% .. -0.5% | -1.1% .. +0.2% |
-| pods_powered | +6.16 / +38.88 / +39.07 | +30.2% / +45.7% / +120.5% | +12.4% / +23.6% / +21.7% | +0.5% .. +196.3% | -3.2% .. +42.9% |
+| pods_powered | +6.16 / +38.88 / +39.07 | +30.2% / +45.7% / +120.5% | +12.4% / +23.6% / +21.7% | +0.5% .. +140.9% | -3.2% .. +42.9% |
 | pods_winglets | -0.48 / +0.79 / +1.32 | +21.8% / -29.3% / +123.7% | -19.4% / +14.5% / +12.4% | -2.3% .. +0.3% | +0.7% .. +0.9% |
-| simple_conical_nose | +0.30 / -0.27 / +0.73 | +25.9% / +45.5% / +85.7% | -28.9% / -11.8% / +6.3% | +0.3% .. +2.1% | +0.8% .. +1.9% |
-| simple_model_rocket | +0.33 / -0.25 / +0.88 | +25.9% / +45.5% / +85.7% | -27.1% / +17.3% / +16.8% | +0.4% .. +2.2% | +0.6% .. +1.8% |
+| simple_conical_nose | +0.30 / -0.27 / +0.73 | +25.9% / +45.5% / +85.7% | -28.9% / -11.8% / +6.3% | +1.1% .. +2.5% | +1.9% .. +2.6% |
+| simple_model_rocket | +0.33 / -0.25 / +0.88 | +25.9% / +45.5% / +85.7% | -27.1% / +17.3% / +16.8% | +1.3% .. +2.6% | +1.6% .. +2.4% |
 | spaceport_final | +0.45 / +0.87 / +1.48 | +33.8% / +57.5% / +109.4% | -23.0% / +10.4% / -21.3% | +5.5% .. +8.3% | +1.9% .. +2.6% |
 | spaceport_subscale_rev4 | +0.59 / +0.93 / +1.51 | +34.6% / +82.6% / +108.8% | -35.1% / -4.7% / -38.8% | +0.2% .. +3.9% | -0.0% .. +1.9% |
 | tube_fin_rocket | +0.70 / +0.62 / +4.03 | +1.4% / +1.7% / +4.5% | -7.8% / -34.0% / +32.7% | +3.3% .. +3.3% | +3.2% .. +3.2% |
-| two_stage | +0.17 / +0.27 / +0.98 | +24.3% / +71.1% / +105.7% | +9.1% / +29.7% / +27.9% | -0.0% .. +6.1% | +1.3% .. +2.4% |
+| two_stage | +0.17 / +0.27 / +0.98 | +24.3% / +71.1% / +105.7% | +9.1% / +29.7% / +27.9% | +1.8% .. +6.1% | +2.4% .. +2.4% |

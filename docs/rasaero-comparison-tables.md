@@ -8,7 +8,7 @@ Bowshock is run on RASAero II's Reynolds number and the same roughness.
 
 # dual_parachute
 
-Bowshock import warnings: 6. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 7. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 1.0323e7, ISA sea level on the 58.15 in the rocket measures here 1.0323e7 (+0.00 %); Bowshock is run on RASAero II's.
 
@@ -59,7 +59,7 @@ Bowshock's drag of the bare body by source:
 
 # simple_conical_nose
 
-Bowshock import warnings: 0. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: this tube has 1 launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 1. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: this tube has 1 launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 2.7956e6, ISA sea level on the 15.75 in the rocket measures here 2.7956e6 (+0.00 %); Bowshock is run on RASAero II's.
 
@@ -92,7 +92,7 @@ Static aerodynamics (ISA sea level, RASAero II's Reynolds number; CP in inches f
 
 # simple_model_rocket
 
-Bowshock import warnings: 0. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: this tube has 1 launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 1. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 1 stage(s). Not carried over to RASAero II: this tube has 1 launch lug(s); RASAero II always models two, so the diameter written is that of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 2.7956e6, ISA sea level on the 15.75 in the rocket measures here 2.7956e6 (+0.00 %); Bowshock is run on RASAero II's.
 
@@ -143,7 +143,7 @@ Bowshock's drag of the bare body by source:
 
 # spaceport_final
 
-Bowshock import warnings: 5. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: this tube has 1 rail guide(s); RASAero II always models two, so the dimensions written are those of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 8. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: this tube has 1 rail guide(s); RASAero II always models two, so the dimensions written are those of a pair with the same total frontal area; the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 3.4971e7, ISA sea level on the 197.00 in the rocket measures here 3.4971e7 (+0.00 %); Bowshock is run on RASAero II's.
 
@@ -176,7 +176,7 @@ Static aerodynamics (ISA sea level, RASAero II's Reynolds number; CP in inches f
 
 # spaceport_subscale_rev4
 
-Bowshock import warnings: 3. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 4. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 1.6864e7, ISA sea level on the 95.00 in the rocket measures here 1.6864e7 (+0.00 %); Bowshock is run on RASAero II's.
 
@@ -209,7 +209,7 @@ Static aerodynamics (ISA sea level, RASAero II's Reynolds number; CP in inches f
 
 # two_stage
 
-Bowshock import warnings: 10. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
+Bowshock import warnings: 13. Written to the `.CDX1` as: surface **Rough Camouflage Paint** (30.5 µm), 2 stage(s). Not carried over to RASAero II: the Custom (60 µm) finish (60 um) is written as RASAero II's Rough Camouflage Paint (30.5 um), the nearest roughness it offers.
 
 Reynolds number at Mach 0.3: RASAero II 1.4335e7, ISA sea level on the 80.75 in the rocket measures here 1.4335e7 (+0.00 %); Bowshock is run on RASAero II's.
 
