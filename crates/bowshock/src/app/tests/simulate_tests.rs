@@ -1647,14 +1647,20 @@ fn a_finished_run_gets_its_uncertainty_band_and_the_example_stays_inside_the_env
     // The study the app starts after the result lands: flown here the way the worker does.
     let (input, _) = bowshock_app_core::flight::prepare(app.ctx(), &state.flight(id).unwrap().spec).unwrap();
     let band = bowshock_app_core::uncertainty::band(&input, 30);
-    let done = |ticket| Message::Band(BandDone { flight: id, ticket, band: Some(band) });
+    let done = |ticket| Message::Band(BandDone { flight: id, ticket, band: Some(band.clone()) });
     state.update(done(ticket + 1), app.ctx_mut());
     assert!(state.flight(id).unwrap().run.as_ref().unwrap().band.is_none(), "a study of another launch is ignored");
     state.update(done(ticket), app.ctx_mut());
     let run = state.flight(id).unwrap().run.as_ref().unwrap();
-    let got = run.band.expect("stored");
+    let got = run.band.as_ref().expect("stored");
     assert!(got.apogee.low < apogee && apogee < got.apogee.high, "{got:?} against {apogee}");
     assert_eq!(got.runs, 30);
+    // Each canopy of the flight has the range of its own rate, around the nominal one.
+    let rates = &run.result.summary.descent_rates;
+    assert!(!rates.is_empty() && got.descent.len() == rates.len(), "{:?} against {rates:?}", got.descent);
+    for ((name, i), (n, rate)) in got.descent.iter().zip(rates) {
+        assert!(name == n && i.low < *rate && *rate < i.high, "{name}: {i:?} against {rate}");
+    }
 
     // Edit the document: the result is stale, and so is the band (faint with the numbers; nothing recomputes it).
     app.ctx_mut().doc.edit("Rename", |r| r.name = "Other".into());

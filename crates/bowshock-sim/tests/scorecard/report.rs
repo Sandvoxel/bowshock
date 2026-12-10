@@ -95,7 +95,7 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
                 "extras": f.extras.iter().map(|(n, u, m, p)| json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
                 "reference": f.reference.iter().map(|(n, u, m, p, why)| json!({ "name": n, "unit": u, "logged": m, "predicted": p, "reason": why })).collect::<Vec<_>>(),
                 "descent": f.descent.as_ref().map(|d| json!({
-                    "devices": d.devices.iter().map(|x| json!({ "role": x.role, "measured_ft_s": x.measured_ft_s, "predicted_ft_s": x.predicted_ft_s, "error_pct": x.error_pct(), "unscored": x.unscored, "deploy_flown_ft": x.deploy_flown_ft, "predicted_broadside_ft_s": x.predicted_tumble_ft_s, "broadside_error_pct": x.tumble_error_pct() })).collect::<Vec<_>>(),
+                    "devices": d.devices.iter().map(|x| json!({ "role": x.role, "measured_ft_s": x.measured_ft_s, "predicted_ft_s": x.predicted_ft_s, "error_pct": x.error_pct(), "unscored": x.unscored, "deploy_flown_ft": x.deploy_flown_ft, "band_previous": x.band_previous.map(|b| json!([b.p05, b.p16, b.p84, b.p95])), "band": x.band.map(|b| json!([b.p05, b.p16, b.p84, b.p95])), "predicted_broadside_ft_s": x.predicted_tumble_ft_s, "broadside_error_pct": x.tumble_error_pct() })).collect::<Vec<_>>(),
                     "time_measured_s": d.time_measured_s, "time_predicted_s": d.time_predicted_s, "time_error_pct": d.time_error_pct(), "time_unscored": d.time_unscored,
                     "time_predicted_broadside_s": d.time_predicted_tumble_s, "time_broadside_error_pct": d.time_tumble_error_pct(),
                 })),
@@ -440,6 +440,7 @@ fn descent_section(run: &Run) -> String {
             let _ = writeln!(s, "| {label} | - | 0 | - | - | - |");
         }
     }
+    s.push_str(&descent_coverage(&rows));
     s.push_str(
         "\nThe two diagnostic rows are **not scores of the shipped model**: they fly the same recovery with the airframe's broadside drag area (`0.56 A_profile + 1.42 A_fin`, the values the model already uses for a \
          tumbling body: OpenRocket's measured drop-test constants, Niskanen 2013) added to the drogue, because a rocket hangs under a small drogue broadside and the model counts only its end-on \
@@ -729,4 +730,33 @@ pub fn compare(old: &Value, new: &Value) -> String {
         let _ = writeln!(out, "  mean |time to apogee error| {split:<16} {}", delta(t(old), t(new)));
     }
     out
+}
+
+/// How often the logged steady descent rate falls inside the model's own band of it (`descent::RateBand`): the calibration check of the canopy drag-area spread. **Not a fit**: the spread
+/// ([`bowshock_sim::CANOPY_CDA_SIGMA`]) is sized from published data (its doc comment); this counts what lands inside, once, and the previous value of the app's spread is shown for
+/// comparison. An ideal band holds 68 % and 90 %.
+fn descent_coverage(rows: &[&descent::DescentRow]) -> String {
+    let rows: Vec<descent::DescentRow> = rows.iter().map(|r| (*r).clone()).collect();
+    let mut s = String::from(
+        "\nCoverage of the descent-rate band (a calibration check, not a fit). For every scored rate the model's own band is flown: 200 flights of the same recovery with each canopy's drag area drawn \
+         with a normal spread (`bowshock_sim::canopy_scale`, the draw of `monte_carlo`; everything else nominal), the rate read at the same altitude window as the log's. The table counts the measured rates that lie inside the central 68 % and \
+         90 % intervals. The shipped spread is `bowshock_sim::CANOPY_CDA_SIGMA`, 20 %, sized from Firth's 15 flights of one canopy (-15 % to +19 % in descent speed) and Knacke's `Cd0` range (derivation in \
+         its doc comment and in `docs/aero-calibration.md`); the earlier app value was 10 %. The spread was **not tuned on these flights**. What it leaves out is what the fixtures leave unknown: \
+         the flown mass (design-file masses are unweighed, which moves a descent rate by the square root of the mass error), the wind's vertical component and the canopy's true size.\n\n\
+         | rate | split | n | spread 10 % (earlier): inside 68 % | inside 90 % | spread 20 % (shipped): inside 68 % | inside 90 % |\n|---|---|---|---|---|---|---|\n",
+    );
+    for (label, role) in [("main", "main"), ("drogue (airframe drag not modelled: see above)", "drogue")] {
+        for (name, split) in [("holdout", Some(Split::Holdout)), ("training", Some(Split::Training)), ("**all**", None)] {
+            let cell = |previous: bool| {
+                descent::coverage(&rows, split, role, previous).map_or(("-".to_string(), "-".to_string(), 0), |(n, a, b)| {
+                    (format!("{a} of {n} ({:.0} %)", 100.0 * a as f64 / n as f64), format!("{b} of {n} ({:.0} %)", 100.0 * b as f64 / n as f64), n)
+                })
+            };
+            let (before, after) = (cell(true), cell(false));
+            if after.2 > 0 {
+                let _ = writeln!(s, "| {label} | {name} | {} | {} | {} | {} | {} |", after.2, before.0, before.1, after.0, after.1);
+            }
+        }
+    }
+    s
 }

@@ -41,7 +41,8 @@ pub mod vehicle;
 
 pub use aero::{Aero, AeroDraw, AeroUncertainty, ComponentAero, DragBreakdown, Exhaust, NormalForce, RollAero, Stability};
 pub use analysis::{
-    mach_point, monte_carlo, vs_alpha, vs_mach, vs_machs, AlphaPoint, Dispersion, MachPoint, MonteCarlo, MonteCarloRun, MonteCarloStats, DELIVERED_IMPULSE_BIAS,
+    canopy_scale, mach_point, monte_carlo, vs_alpha, vs_mach, vs_machs, AlphaPoint, Dispersion, MachPoint, MonteCarlo, MonteCarloRun, MonteCarloStats,
+    CANOPY_CDA_SIGMA, DELIVERED_IMPULSE_BIAS,
 };
 pub use atmosphere::{AirState, Atmosphere};
 pub use drag_table::{DragTable, DragTablePoint, PowerRatio};

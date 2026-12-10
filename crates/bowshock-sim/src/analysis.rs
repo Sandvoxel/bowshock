@@ -120,6 +120,37 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
 /// fixtures (72 % without it), `scorecard --level3`.
 pub const DELIVERED_IMPULSE_BIAS: f64 = -0.027;
 
+/// The one-sigma fractional spread of a parachute's drag area `Cd A` as flown, against the area and `Cd` the designer entered: 20 %. The default of
+/// [`Dispersion::canopy_cda`] in the app (`bowshock_app_core::aero::dispersion`). **Sized from published descent data, not fitted to any flight of the
+/// scorecard**; `docs/aero-calibration.md` ("Parachute drag") and `docs/research/descent.md` carry the same derivation, and the scorecard's descent section
+/// checks the resulting band against the logged descents (`docs/validation.md`).
+///
+/// In a steady descent the rate goes as `(Cd A)^-1/2`, so a fractional spread of the descent speed is half the spread of `Cd A`: a speed `e` above the
+/// prediction is a drag area `(1 + e)^-2` of the entered one.
+///
+/// * Firth, "Drag Coefficient of a Model Rocket Recovery Parachute", *Peak of Flight* 662 (Apogee Components, 2025): 15 logged flights of one rocket under one 24 in
+///   flat hexagon, whose descent speed lay between -15 % and +19 % of the maker's 0.75 prediction. `ln(1.19 / 0.85) = 0.336`. Read as the extremes of 15
+///   draws (the expected range of 15 normal samples is 3.47 sigma) that is a speed sigma of 0.097; read as the 90 % edges (3.29 sigma) 0.102. Either way
+///   the drag area has a sigma of about **0.20**, twice that.
+/// * Knacke, *Parachute Recovery Systems Design Manual*, NWC TP 6575 (1991), Figures 5-18 and 5-24, as read by the third-party compilation
+///   `hobby-parachute-cd.md` (github.com/nrdptel/fusionspace-eridanus; the figures were not re-read here): a solid flat canopy has `Cd0` 0.85 to 1.05 at the 15 to
+///   20 ft/s of a hobby main, where 0.75 to 0.80 is what is usually entered, because an unstable canopy's drag rises as it slows from oscillation to glide
+///   (p. 5-17). If the flown `Cd` lies anywhere in that range and 0.78 was entered, the root-mean-square deviation is
+///   `sqrt((0.2 / sqrt 12)^2 + (0.95 - 0.78)^2) = 0.18`, or 23 % of the entered value. That is a bias of the entered number, not a spread of flights, so it
+///   does not move the centre (the scorecard's mains are fast in 7 flights and slow in 3: no sign to correct); it says the 20 % above is not generous.
+/// * Other spreads of one canopy against its maker's number (same compilation, section 4): two rooftop drops 13 % and 23 % slower than the 0.75 prediction,
+///   29 balloon descents of a 7 ft Rocketman 10 to 25 % faster than its table, the Iris Ultra maker's own 16-row log -17 % to +3 % (median -7 %) of its rating.
+///
+/// The spread covers `Cd`, the area basis (a nominal against a projected diameter), the canopy's own variation and the speed dependence of `Cd`; what it
+/// does not cover is the flown mass (the dry mass has its own 2 %), a wind's vertical component, or a drogue's airframe drag (`docs/research/descent.md`).
+pub const CANOPY_CDA_SIGMA: f64 = 0.20;
+
+/// The factor on a canopy's drag area for the normal draw `z` at fractional spread `sigma`: `1 + sigma z`, never below 0.3 (a canopy does not lose
+/// 70 % of its drag; the floor is 3.5 sigma at [`CANOPY_CDA_SIGMA`]).
+pub fn canopy_scale(sigma: f64, z: f64) -> f64 {
+    (1.0 + sigma * z).max(0.3)
+}
+
 /// One-sigma dispersions applied by [`monte_carlo`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Dispersion {
@@ -139,8 +170,8 @@ pub struct Dispersion {
     pub cd_scale: f64,
     /// Fractional dry-mass standard deviation.
     pub mass: f64,
-    /// Fractional standard deviation of each canopy's drag area `Cd A`, drawn independently per device (Box, Bishop & Hunt 2011
-    /// use 0.1 on the parachute `Cd`; vendors quote up to 20 % depending on conditions).
+    /// Fractional standard deviation of each canopy's drag area `Cd A`, drawn independently per device ([`CANOPY_CDA_SIGMA`] is the app's value and how it
+    /// was sized; Box, Bishop & Hunt 2011 use 0.1 on the parachute `Cd`).
     pub canopy_cda: f64,
     /// Standard deviation (m) of the altitude at which an altitude-triggered device deploys, drawn independently per device
     /// (a barometric altimeter is good to about 10-15 m).
@@ -173,6 +204,8 @@ pub struct MonteCarloRun {
     /// Where every other piece landed, by its name: each dropped stage ([`crate::flight::BranchKind::Stage`]) and each body
     /// released under recovery ([`crate::flight::BranchKind::Body`]), `[east, north]` (m).
     pub bodies: Vec<(String, [f64; 2])>,
+    /// `(device name, descent rate m/s)` of the flight, as [`crate::Summary::descent_rates`]: the dispersed canopies' rates.
+    pub descent_rates: Vec<(String, f64)>,
 }
 
 /// Aggregate statistics.
@@ -251,7 +284,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                 .map(|d| {
                     let mut d = d.clone();
                     if d.cd_area > 0.0 && sigma.canopy_cda > 0.0 {
-                        d.cd_area *= (1.0 + sigma.canopy_cda * rng.normal()).max(0.3);
+                        d.cd_area *= canopy_scale(sigma.canopy_cda, rng.normal());
                     }
                     if let (Deploy::Altitude(h), true) = (d.deploy, sigma.deploy_altitude > 0.0) {
                         d.deploy = Deploy::Altitude((h + sigma.deploy_altitude * rng.normal()).max(1.0));
@@ -289,6 +322,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                                 peak_angle_of_attack: r.summary.peak_angle_of_attack,
                                 flight_time: r.summary.flight_time,
                                 ground_hit_velocity: r.summary.ground_hit_velocity,
+                                descent_rates: r.summary.descent_rates.clone(),
                             },
                         ));
                     }
@@ -437,6 +471,7 @@ mod tests {
                 flight_time: 0.0,
                 ground_hit_velocity: 0.0,
                 bodies: Vec::new(),
+                descent_rates: Vec::new(),
             })
             .collect();
         let s = statistics(&runs);

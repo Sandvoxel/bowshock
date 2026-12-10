@@ -8,6 +8,10 @@ use crate::internal::{DeployEvent, Deployment, InternalKind, InternalPart, MassR
 use crate::material::{MaterialId, MaterialKind};
 use crate::PartId;
 
+/// The largest drag coefficient a canopy has on its nominal (cloth) diameter: a flat circular canopy is 0.75-0.80 and 1.0 is a good round one (Knacke, NWC TP 6575,
+/// Table 5-1). A parachute that states more has it on its projected area (see `canopy_cd_warnings`).
+const MAX_NOMINAL_CD: f64 = 1.3;
+
 /// The hole of an imported ring: the file's inner diameter, automatic when it gives none, solid when it is zero.
 fn hole_of(inner: Option<f64>) -> Hole {
     match inner {
@@ -227,7 +231,9 @@ impl<'w> Builder<'w> {
         let len = num(n, "packedlength").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
         let diameter = num(n, "diameter").unwrap_or(0.3);
-        let cd = dim(n, "cd").and_then(Dim::explicit).unwrap_or(0.8);
+        let stated = dim(n, "cd");
+        let cd = stated.and_then(Dim::explicit).unwrap_or(0.8);
+        self.canopy_cd_warnings(&label, stated, cd, diameter);
         let lines = num(n, "linecount").map_or(6, |v| v.max(0.0) as u32);
         let line_length = num(n, "linelength").unwrap_or(0.3);
         let (material, _) = self.material(n, "material", MaterialKind::Surface, MaterialId::RIPSTOP_NYLON);
@@ -250,6 +256,28 @@ impl<'w> Builder<'w> {
         self.settle_mass(id, n, 1.0, Some(expected));
         self.recovery_rec(id, &label, n);
         top + len
+    }
+
+    /// Two things a canopy's drag coefficient can be that the model cannot take at face value: OpenRocket's `auto` (its default 0.8, a figure of no canopy), and a
+    /// coefficient above [`MAX_NOMINAL_CD`], which a flat or round canopy of the nominal (cloth) diameter does not reach: makers quote such a figure on the
+    /// projected area of the inflated canopy (Knacke, NWC TP 6575, p. 5-2: a flat circular canopy inflates to 0.67-0.70 of its nominal diameter, so the same drag is
+    /// about twice the coefficient on the projected area), while the model takes `Cd π D² / 4` of the diameter the file gives.
+    fn canopy_cd_warnings(&mut self, label: &str, stated: Option<Dim>, cd: f64, diameter: f64) {
+        match stated {
+            Some(Dim::Auto(_)) => self.warn(format!(
+                "{label}: the drag coefficient is OpenRocket's \"auto\"; imported as {cd:.2}, a default and not a figure for this canopy. Flown canopies differ from their \
+                 stated Cd by about 20 % in drag area (Firth 2025, Knacke 1991), which the Simulate descent range shows"
+            )),
+            None => self.warn(format!("{label}: the file gives no drag coefficient; imported as {cd:.2}, a default and not a figure for this canopy")),
+            Some(Dim::Val(_)) => {}
+        }
+        if matches!(stated, Some(Dim::Val(_))) && cd > MAX_NOMINAL_CD {
+            self.warn(format!(
+                "{label}: Cd {cd:.2} on a {:.0} mm diameter is above {MAX_NOMINAL_CD}; makers quote a coefficient this high on the projected area of the inflated canopy, not on its nominal \
+                 diameter, so the drag area Cd \u{00D7} \u{03C0} D\u{00B2}/4 imported here may be about twice the canopy's. Check which area the figure belongs to",
+                diameter * 1e3
+            ));
+        }
     }
 
     pub(in crate::ork) fn streamer(&mut self, n: Node, p: &Parent, after: f64) -> f64 {

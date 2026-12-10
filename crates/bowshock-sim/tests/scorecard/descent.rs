@@ -24,15 +24,111 @@
 //! main deployment, which is a setting of the altimeter and not a result (`deploy_alt_flown_ft`, written next to the logged and the designed ones). Everything before
 //! the apogee is the headline flight's, and the apogee of this flight is asserted equal to the headline's.
 
-use bowshock_sim::{simulate, Deploy, EventKind, RecoveryDevice, SimInput};
+use bowshock_sim::rng::Rng;
+use bowshock_sim::{canopy_scale, simulate, Deploy, EventKind, FlightResult, RecoveryDevice, SimInput, CANOPY_CDA_SIGMA};
 use serde_json::Value;
 
+use super::flights::indicated_above_pad;
 use super::registry::Split;
 
 const FT: f64 = 0.3048;
 
+/// The spread of a canopy's drag area the app's dispersion applied before it was sized from published data ([`CANOPY_CDA_SIGMA`], `docs/research/descent.md`): 10 %, from
+/// Box, Bishop & Hunt 2011. Kept only to report how the band looked before; the shipped value is [`CANOPY_CDA_SIGMA`].
+pub const PREVIOUS_CANOPY_SIGMA: f64 = 0.10;
+
+/// Dispersed flights per rate band in the scorecard report.
+pub const BAND_RUNS: usize = 200;
+
+/// The central 68 % and 90 % intervals of a device's steady descent rate (ft/s) over flights whose canopies' drag areas are drawn with a spread ([`rate_bands`], canopies only):
+/// the model's own band of the number the log measures.
+#[derive(Clone, Copy, Debug)]
+pub struct RateBand {
+    pub p05: f64,
+    pub p16: f64,
+    pub p84: f64,
+    pub p95: f64,
+}
+
+impl RateBand {
+    pub fn inside68(&self, measured: f64) -> bool {
+        (self.p16..=self.p84).contains(&measured)
+    }
+
+    pub fn inside90(&self, measured: f64) -> bool {
+        (self.p05..=self.p95).contains(&measured)
+    }
+}
+
+/// The `p` quantile of the sorted `v` (type 7, linear between the two it falls between).
+fn quantile(v: &[f64], p: f64) -> f64 {
+    let at = p * (v.len() - 1) as f64;
+    let (i, f) = (at.floor() as usize, at.fract());
+    v[i] + (v[(i + 1).min(v.len() - 1)] - v[i]) * f
+}
+
+/// The steady rate (ft/s, positive down) of `r` over the altitude window `(high, low)` (heights above the landing level): the least-squares slope of the altitude as the instrument
+/// reads it, against time, after the apogee. The log's rate and the model's are the same quantity.
+fn window_rate(r: &FlightResult, window: Option<(f64, f64)>, read: &(dyn Fn(f64) -> f64 + Sync)) -> Option<f64> {
+    let t0 = r.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).map_or(r.summary.time_to_apogee, |e| e.t);
+    window.and_then(|(hi, lo)| {
+        let pts: Vec<(f64, f64)> =
+            r.trajectory.samples.iter().filter(|s| s.t > t0).map(|s| (s.t, read(s.altitude) / FT)).filter(|&(_, z)| z <= hi && z >= lo).collect();
+        rate_of(&pts)
+    })
+}
+
+/// The bands of the window rates of the drogue and the main (the order of [`ROLES`]; `windows` are their altitude windows) when every canopy's drag area is drawn with fractional spread `sigma`
+/// ([`bowshock_sim::canopy_scale`], the draw of `monte_carlo`): `runs` full flights of `flown`, each read as the log is. Canopies only: the thrust, mass, wind and the aerodynamic
+/// draws of the app's dispersion are not applied, so the band is the canopy spread's alone.
+fn rate_bands(flown: &SimInput, windows: [Option<(f64, f64)>; 2], read: &(dyn Fn(f64) -> f64 + Sync), sigma: f64, runs: usize) -> [Option<RateBand>; 2] {
+    let mut rng = Rng::new(0x0DE5_CE47_0000_0001 ^ flown.launch.seed);
+    let draws: Vec<Vec<f64>> =
+        (0..runs).map(|_| flown.recovery.iter().map(|d| if d.cd_area > 0.0 { canopy_scale(sigma, rng.normal()) } else { 1.0 }).collect()).collect();
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(runs);
+    let rates: Vec<[Option<f64>; 2]> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| {
+                let draws = &draws;
+                s.spawn(move || {
+                    let mut input = flown.clone();
+                    (t..runs)
+                        .step_by(threads)
+                        .map(|i| {
+                            for ((d, base), k) in input.recovery.iter_mut().zip(&flown.recovery).zip(&draws[i]) {
+                                d.cd_area = base.cd_area * k;
+                            }
+                            let r = simulate(&input);
+                            (i, [window_rate(&r, windows[0], read), window_rate(&r, windows[1], read)])
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut all: Vec<(usize, [Option<f64>; 2])> = handles.into_iter().flat_map(|h| h.join().expect("band worker panicked")).collect();
+        all.sort_by_key(|(i, _)| *i);
+        all.into_iter().map(|(_, r)| r).collect()
+    });
+    [0, 1].map(|k| {
+        let mut v: Vec<f64> = rates.iter().filter_map(|r| r[k]).collect();
+        if v.len() < runs / 2 {
+            return None;
+        }
+        v.sort_by(f64::total_cmp);
+        Some(RateBand { p05: quantile(&v, 0.05), p16: quantile(&v, 0.16), p84: quantile(&v, 0.84), p95: quantile(&v, 0.95) })
+    })
+}
+
 /// The recovery devices of a flight, by what they are: the one that deploys at apogee is the drogue, the one at an altitude the main.
 pub const ROLES: [&str; 2] = ["drogue", "main"];
+
+/// What [`DescentRow::fill_bands`] needs to fly the dispersed descents of a flight: the recovery as flown, the altitude window of each role's rate, and how the log's altitude is read.
+#[derive(Clone, Debug)]
+pub struct BandJob {
+    flown: SimInput,
+    windows: [Option<(f64, f64)>; 2],
+    barometric: bool,
+}
 
 /// One device of one flight.
 #[derive(Clone, Debug)]
@@ -45,6 +141,10 @@ pub struct DescentDevice {
     pub predicted_ft_s: Option<f64>,
     /// Diagnostic, never scored: the drogue's rate when the airframe's broadside (tumble) drag area, [`tumble_cda`], is added to it. `None` for the main.
     pub predicted_tumble_ft_s: Option<f64>,
+    /// The model's band of the rate with the canopy drag-area spread the app used before ([`PREVIOUS_CANOPY_SIGMA`]) and with the shipped one ([`CANOPY_CDA_SIGMA`]); `None` for
+    /// a device that is not scored.
+    pub band_previous: Option<RateBand>,
+    pub band: Option<RateBand>,
     pub uncertainty_ft_s: f64,
     pub window_ft: Option<(f64, f64)>,
     /// The main's deployment altitude (ft above the pad): as logged, as designed, as flown by the model.
@@ -99,12 +199,30 @@ pub struct DescentRow {
     pub time_predicted_tumble_s: Option<f64>,
     pub time_uncertainty_s: f64,
     pub time_unscored: Option<String>,
+    /// The inputs of the rate bands, filled by [`DescentRow::fill_bands`] (the report does; the checks of the harness do not pay for 800 flights a fixture).
+    pub band_job: Option<BandJob>,
     /// The logged landing point (reference only).
     pub landing: Option<LandingRef>,
     pub confidence: String,
 }
 
 impl DescentRow {
+    /// Flies the dispersed descents of this flight (`runs` of each, with the earlier and with the shipped canopy spread) and stores the band of every scored rate.
+    pub fn fill_bands(&mut self, runs: usize) {
+        let Some(job) = self.band_job.take() else { return };
+        let launch = job.flown.launch.clone();
+        let read = move |z: f64| if job.barometric { indicated_above_pad(&launch, z) } else { z };
+        let (previous, now) =
+            (rate_bands(&job.flown, job.windows, &read, PREVIOUS_CANOPY_SIGMA, runs), rate_bands(&job.flown, job.windows, &read, CANOPY_CDA_SIGMA, runs));
+        for (k, role) in ROLES.into_iter().enumerate() {
+            if let Some(d) = self.devices.iter_mut().find(|d| d.role == role) {
+                if d.unscored.is_none() && d.predicted_ft_s.is_some() && d.measured_ft_s.is_some() {
+                    (d.band_previous, d.band) = (previous[k], now[k]);
+                }
+            }
+        }
+    }
+
     pub fn time_error_pct(&self) -> Option<f64> {
         (self.time_unscored.is_none() && self.time_measured_s > 0.0).then_some(100.0 * (self.time_predicted_s / self.time_measured_s - 1.0))
     }
@@ -160,7 +278,7 @@ fn rate_of(pts: &[(f64, f64)]) -> Option<f64> {
 /// Flies the descent of fixture `f` and compares it with `measured.descent`. `input` is the headline flight's input (not changed), `apogee` its geometric apogee (m),
 /// `read` converts a geometric height above the pad to what the log's instrument reads. `None` when the fixture has no `measured.descent`; `Err` when the block is
 /// inconsistent with the design it describes.
-pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64, read: &dyn Fn(f64) -> f64) -> Result<Option<DescentRow>, String> {
+pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64, read: &(dyn Fn(f64) -> f64 + Sync)) -> Result<Option<DescentRow>, String> {
     let d = &f["measured"]["descent"];
     if !d.is_object() {
         return Ok(None);
@@ -246,20 +364,17 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
         d.cd_area += tumble;
     }
     let broadside = (all_known && tumble > 0.0).then(|| simulate(&broadside));
+    let windows = ROLES.map(|role| {
+        let w = d["devices"][role]["window_ft"].as_array();
+        w.and_then(|w| Some((w.first()?.as_f64()?, w.get(1)?.as_f64()?)))
+    });
     let mut devices = Vec::new();
     for role in ROLES {
         let Some(c) = canopy(role) else { continue };
         let m = &d["devices"][role];
         let window = m["window_ft"].as_array().and_then(|w| Some((w.first()?.as_f64()?, w.get(1)?.as_f64()?)));
         let measured = num(m, "rate_ft_s");
-        let model_rate = |r: &bowshock_sim::FlightResult| {
-            let t0 = r.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).map_or(r.summary.time_to_apogee, |e| e.t);
-            window.and_then(|(hi, lo)| {
-                let pts: Vec<(f64, f64)> =
-                    r.trajectory.samples.iter().filter(|s| s.t > t0).map(|s| (s.t, read(s.altitude) / FT)).filter(|&(_, z)| z <= hi && z >= lo).collect();
-                rate_of(&pts)
-            })
-        };
+        let model_rate = |r: &FlightResult| window_rate(r, window, read);
         let predicted = model_rate(&result);
         let predicted_tumble = if role == "drogue" { broadside.as_ref().and_then(model_rate) } else { None };
         let unscored = text(m, "unscored")
@@ -277,6 +392,8 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
             measured_ft_s: measured,
             predicted_ft_s: if all_known { predicted } else { None },
             predicted_tumble_ft_s: predicted_tumble,
+            band_previous: None,
+            band: None,
             uncertainty_ft_s: num(m, "rate_uncertainty_ft_s").unwrap_or(0.0),
             window_ft: window,
             deploy_logged_ft: num(m, "deploy_alt_logged_ft"),
@@ -307,6 +424,7 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
         }),
         time_uncertainty_s: num(d, "descent_time_uncertainty_s").unwrap_or(0.0),
         time_unscored: text(d, "unscored_time").or_else(|| (!all_known).then(|| incomplete.join("; "))),
+        band_job: all_known.then(|| BandJob { flown: flown.clone(), windows, barometric }),
         landing,
         confidence: f["confidence"].as_str().unwrap_or("").to_string(),
     }))
@@ -333,4 +451,15 @@ pub fn stats(rows: &[DescentRow], split: Option<Split>, what: &str) -> Option<(u
     }
     let n = e.len() as f64;
     Some((e.len(), e.iter().map(|x| x.abs()).sum::<f64>() / n, e.iter().sum::<f64>() / n, e.iter().map(|x| x.abs()).fold(0.0, f64::max)))
+}
+
+/// `(n, inside the 68 % band, inside the 90 % band)` of the scored `role` devices of the rows of `split` (all when `None`), the band being the shipped one (`previous` false) or the
+/// earlier one; `None` when no device of the role has a band.
+pub fn coverage(rows: &[DescentRow], split: Option<Split>, role: &str, previous: bool) -> Option<(usize, usize, usize)> {
+    let mut n = (0, 0, 0);
+    for d in rows.iter().filter(|r| split.is_none_or(|s| r.split == s)).filter_map(|r| r.device(role)) {
+        let (Some(m), Some(band)) = (d.measured_ft_s, if previous { d.band_previous } else { d.band }) else { continue };
+        n = (n.0 + 1, n.1 + usize::from(band.inside68(m)), n.2 + usize::from(band.inside90(m)));
+    }
+    (n.0 > 0).then_some(n)
 }

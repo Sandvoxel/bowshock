@@ -32,6 +32,14 @@ impl Run {
         Ok(Run { configs, card, flights, skipped })
     }
 
+    /// Flies the dispersed descents of every flight that has a logged one and stores the rate bands ([`descent::DescentRow::fill_bands`]): the report's coverage table needs them, the
+    /// harness's own checks do not.
+    pub fn add_descent_bands(&mut self) {
+        for row in self.flights.iter_mut().filter_map(|f| f.descent.as_mut()) {
+            row.fill_bands(descent::BAND_RUNS);
+        }
+    }
+
     /// The SEALED configurations and flights only, for `scorecard --sealed` (`sealed::evaluate`). Nothing else may call this.
     pub fn new_sealed_in(root: &std::path::Path, with_flights: bool) -> Result<Run, String> {
         let configs = registry::load_sealed_in(root)?;

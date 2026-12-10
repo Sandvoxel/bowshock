@@ -210,7 +210,8 @@ impl Default for Conditions {
 
 /// The one-sigma dispersions of the Monte Carlo: wind speed 1 m/s, wind direction 10°, rail tilt 1°, thrust 3 % about a delivered
 /// impulse 2.7 % below the certified one ([`bowshock_sim::DELIVERED_IMPULSE_BIAS`], published repeat tests), dry mass 2 %,
-/// each canopy's drag area 10 % and the altitude of an altitude deployment 10 m, plus the aerodynamic model-form uncertainty
+/// each canopy's drag area 20 % ([`bowshock_sim::CANOPY_CDA_SIGMA`]: the published spread of flown canopies against their stated Cd, derived
+/// there and in `docs/aero-calibration.md`) and the altitude of an altitude deployment 10 m, plus the aerodynamic model-form uncertainty
 /// (drag, normal force and centre of pressure per Mach band, `docs/aero-calibration.md`), which replaces a scalar drag spread.
 pub fn dispersion() -> Dispersion {
     Dispersion {
@@ -221,7 +222,7 @@ pub fn dispersion() -> Dispersion {
         thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS,
         cd_scale: 0.0,
         mass: 0.02,
-        canopy_cda: 0.10,
+        canopy_cda: bowshock_sim::CANOPY_CDA_SIGMA,
         deploy_altitude: 10.0,
         aero_model_form: 1.0,
     }

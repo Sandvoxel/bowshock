@@ -260,18 +260,39 @@ fn band_value(i: Interval, shown: Shown, sys: units::UnitSystem) -> String {
 /// The 90 % band under a headline number, in smaller muted type: `90 % range  2,870–3,230 ft`, `computing…` while the study
 /// runs and nothing when there is none. Hover says what it varies and what it leaves out.
 fn band_line<'a>(run: &Run, pick: fn(&Band) -> Interval, shown: Shown, sys: units::UnitSystem, stale: bool, landing: bool) -> Option<Element<'a, Message>> {
-    let value = match (&run.band, run.band_running) {
-        (Some(band), _) => band_value(pick(band), shown, sys),
-        (None, true) => "computing\u{2026}".to_string(),
-        (None, false) => return None,
-    };
-    let runs = run.band.map_or(uncertainty::RUNS, |b| b.runs);
+    let runs = run.band.as_ref().map_or(uncertainty::RUNS, |b| b.runs);
     let mut tip = Tip::new(format!("90 % range \u{00B7} {runs} dispersed flights")).body(uncertainty::INCLUDES).line(uncertainty::LEAVES_OUT);
     if landing {
         tip = tip.line(uncertainty::LANDING_NOTE);
     }
     let tip = tip.line(uncertainty::HOLDS).line(uncertainty::MORE);
-    let faded = stale || run.band.is_none();
+    band_row(run, run.band.as_ref().map(pick), shown, sys, stale, tip)
+}
+
+/// The 90 % band under a descent row: the rate under the canopy at position `index` of the flight's descent phases, named `name`. Nothing when
+/// the study that finished has no canopy there (the dispersed flights flew another recovery).
+fn descent_band_line<'a>(run: &Run, index: usize, name: &str, sys: units::UnitSystem, stale: bool) -> Option<Element<'a, Message>> {
+    let interval = match &run.band {
+        Some(b) => Some(b.descent.get(index).filter(|(n, _)| n == name)?.1),
+        None => None,
+    };
+    let runs = run.band.as_ref().map_or(uncertainty::RUNS, |b| b.runs);
+    let tip = Tip::new(format!("90 % range \u{00B7} {runs} dispersed flights"))
+        .body(uncertainty::DESCENT_VARIES)
+        .line(uncertainty::DESCENT_LEAVES_OUT)
+        .line(uncertainty::DESCENT_HOLDS)
+        .line(uncertainty::DESCENT_MORE);
+    band_row(run, interval, Shown::In(Quantity::Velocity, 1), sys, stale, tip)
+}
+
+/// A band's row: `90 % range` and the interval, `computing\u{2026}` while the study runs without one, nothing when there is none.
+fn band_row<'a>(run: &Run, interval: Option<Interval>, shown: Shown, sys: units::UnitSystem, stale: bool, tip: Tip) -> Option<Element<'a, Message>> {
+    let value = match (interval, run.band_running) {
+        (Some(i), _) => band_value(i, shown, sys),
+        (None, true) => "computing\u{2026}".to_string(),
+        (None, false) => return None,
+    };
+    let faded = stale || interval.is_none();
     let cells = row![
         text("90 % range").size(TEXT_LABEL).style(theme::faint).width(Fill).wrapping(text::Wrapping::None),
         text(value).font(MONO).size(TEXT_LABEL).style(if faded { theme::faint } else { theme::muted }).wrapping(text::Wrapping::None),
@@ -287,7 +308,7 @@ fn band_line<'a>(run: &Run, pick: fn(&Band) -> Interval, shown: Shown, sys: unit
 /// flights). Nothing for a flight and a band that stayed stable.
 fn lost_stability<'a>(run: &Run, stale: bool) -> Option<Element<'a, Message>> {
     let nominal = run.result.summary.peak_angle_of_attack > uncertainty::LOST_STABILITY_ANGLE;
-    let some = run.band.filter(|b| b.unstable > 0);
+    let some = run.band.as_ref().filter(|b| b.unstable > 0);
     if !nominal && some.is_none() {
         return None;
     }
@@ -457,7 +478,7 @@ fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, 
         format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
-        let mut rows = descent_rows(&s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks);
+        let mut rows = descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks);
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
         let lands = checks
             .on(Id::OutsideField)
@@ -481,8 +502,10 @@ fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, 
 
 /// How a body came down: a row per descent phase and the ground hit against the safe speed. A body with one phase whose rate is
 /// the speed it hits the ground at has one row (`Parachute descent`, with the chip), not two that read the same number.
-/// `fallback` is the rate of a body with no recovery device, which falls at one speed.
+/// `fallback` is the rate of a body with no recovery device, which falls at one speed. `band_of` is the run whose 90 % range goes under each
+/// canopy's row ([`descent_band_line`]): the flight's own, not a dropped stage's, which the study does not fly.
 fn descent_rows<'a>(
+    band_of: Option<&Run>,
     rates: &'a [(String, f64)],
     fallback: Option<f64>,
     hit: f64,
@@ -507,9 +530,10 @@ fn descent_rows<'a>(
             rows.push(line("Descent rate", None, n, u, stale, Some(landing)));
         }
     }
-    for (name, rate) in rates {
+    for (i, (name, rate)) in rates.iter().enumerate() {
         let (n, u) = vel(*rate);
         rows.push(line(descent_label(name), if merged { hit_chip() } else { None }, n, u, stale, deploy));
+        rows.extend(band_of.and_then(|run| descent_band_line(run, i, name, sys, stale)));
     }
     if !merged {
         let (n, u) = vel(hit);
@@ -684,6 +708,7 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
                 let (max_v, v_unit) = vel(s.max_velocity, 0);
                 rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
                 rows.extend(descent_rows(
+                    None,
                     &s.descent_rates,
                     Some(s.descent_rate),
                     s.ground_hit_velocity,
@@ -961,6 +986,27 @@ mod tests {
     }
 
     #[test]
+    fn each_canopy_row_carries_the_range_of_its_own_rate() {
+        let sys = units::UnitSystem::MM_G_S;
+        let mut run = run_with(0);
+        let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
+        let rows = |run: &Run| descent_rows(Some(run), &two, None, 5.3, None, 100.0, sys, false, &Checks::default()).len();
+        // No study: a row for the drogue, one for the main and the ground hit.
+        assert_eq!(rows(&run), 3);
+        run.band_running = true;
+        assert_eq!(rows(&run), 5, "computing: a line under each canopy");
+        run.band_running = false;
+        let at = |name: &str, low: f64, high: f64| (name.to_string(), Interval { low, high });
+        run.band = Some(Band { runs: 100, descent: vec![at("Drogue", 22.0, 30.0), at("Main", 4.6, 6.4)], ..Band::default() });
+        assert_eq!(rows(&run), 5);
+        assert!(descent_band_line(&run, 1, "Main", sys, false).is_some());
+        // A study of another recovery (another device at that position): no line, not a wrong one.
+        assert!(descent_band_line(&run, 1, "Drogue", sys, false).is_none() && descent_band_line(&run, 2, "Main", sys, false).is_none());
+        // A dropped stage's rows have none.
+        assert_eq!(descent_rows(None, &two, None, 5.3, None, 100.0, sys, false, &Checks::default()).len(), 3);
+    }
+
+    #[test]
     fn a_row_says_when_the_flight_or_some_dispersed_flights_lost_stability() {
         let mut run = run_with(0);
         assert!(lost_stability(&run, false).is_none());
@@ -1009,13 +1055,13 @@ mod tests {
     fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
         let rates = [("Parachute".to_string(), 5.3)];
         // Descent and ground hit are one number: one row; a drogue then main, or a different hit, keep the ground hit apart.
-        assert_eq!(descent_rows(&rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
-        assert_eq!(descent_rows(&rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
+        assert_eq!(descent_rows(None, &rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
+        assert_eq!(descent_rows(None, &rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
         let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
-        assert_eq!(descent_rows(&two, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 3);
+        assert_eq!(descent_rows(None, &two, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 3);
         // Nothing to descend under: the ground hit alone, or with the fallback rate of a tumbling stage.
-        assert_eq!(descent_rows(&[], None, 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
-        assert_eq!(descent_rows(&[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
+        assert_eq!(descent_rows(None, &[], None, 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
+        assert_eq!(descent_rows(None, &[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
     }
 }
 

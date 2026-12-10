@@ -97,6 +97,40 @@ fn the_logged_descents_are_consistent_with_their_fixtures() {
     }
 }
 
+/// The band of a scored rate (`DescentRow::fill_bands`, which the report fills and `Run::new` does not): ordered, around the model's own rate, and wider with the larger canopy spread. Flown
+/// with 40 dispersed descents of one flight, so the test is cheap; the report uses 200.
+#[test]
+fn a_scored_descent_rate_has_a_band_around_the_models_rate_that_widens_with_the_canopy_spread() {
+    let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
+    let mut row = run
+        .flights
+        .iter()
+        .filter_map(|f| f.descent.as_ref())
+        .find(|r| r.id == "hmc-adventurer-2022-j570w")
+        .expect("a fixture with a scored drogue and main")
+        .clone();
+    assert!(row.devices.iter().all(|d| d.band.is_none() && d.band_previous.is_none()), "Run::new does not fly the bands");
+    row.fill_bands(40);
+    let mut scored = 0;
+    for d in &row.devices {
+        let (Some(p), Some(prev), Some(now)) = (d.predicted_ft_s, d.band_previous, d.band) else {
+            assert!(d.unscored.is_some(), "{}: scored without a rate band", d.role);
+            continue;
+        };
+        scored += 1;
+        for b in [prev, now] {
+            assert!(b.p05 < b.p16 && b.p16 < b.p84 && b.p84 < b.p95, "{}: {b:?}", d.role);
+            assert!(b.p16 < p * 1.05 && p * 0.95 < b.p84, "{}: the 68 % band {b:?} does not hold the model's rate {p}", d.role);
+        }
+        // sigma 0.20 against 0.10: the interval of a rate that goes as the drag area to the power -1/2 is about twice as wide
+        let (before, after) = (prev.p95 - prev.p05, now.p95 - now.p05);
+        assert!(after > 1.5 * before && after < 2.6 * before, "{}: {prev:?} against {now:?}", d.role);
+        // and the shipped 90 % interval is -13 % to +22 % of the rate, within the sampling of 40 flights
+        assert!((now.p05 / p - 0.87).abs() < 0.07 && (now.p95 / p - 1.22).abs() < 0.14, "{}: {now:?} against {p}", d.role);
+    }
+    assert_eq!(scored, 2, "the drogue and the main");
+}
+
 /// A fixture that lacks a canopy's size or Cd is unscored, never flown on a guess: blank the main's diameter of a fixture and every score of the flight disappears.
 #[test]
 fn a_canopy_without_a_stated_size_is_unscored() {
