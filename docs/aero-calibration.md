@@ -151,6 +151,13 @@ each flight draws once from a stream of its own (seed `launch.seed ^ 0xAE20F0F00
 build-up drag (point-mass and rigid-body flight, dropped stages and descent bodies) and perturbs the normal force of the rigid body (slope, centre of pressure, and with them the damping sums and
 the pitch stiffness: `NormalForce::perturbed`).
 
+**The node at Mach 0.** The inflation of the node at Mach 0 is that of the node at 0.2: the distance to the training set uses the Reynolds number of sea-level air at the Mach number,
+which is 0 at rest (log 0 against 14 in the data), so Mach 0 was read as the farthest point of the domain and the centre-of-pressure scale there was 2.0 calibres against 1.0 at Mach 0.2 for
+a long sounding rocket (`wildhorn-euroc22`), interpolated into every pad and rail-exit state. A 2.5 cal pad margin then went negative in about 4 % of the draws (rail-exit tumbles of 250 to 1300 m).
+
+**Lost stability.** `Summary::peak_angle_of_attack` (largest angle of attack between rail exit and apogee at 30 m/s or more); a dispersed run above 45 degrees counts as having lost stability
+(`bowshock_app_core::uncertainty::LOST_STABILITY_ANGLE`) and the Simulate screen reports the count next to the apogee band.
+
 **Interaction with `cd_scale`.** The aerodynamic draw *replaces* the `cd_scale` draw: `cd_scale` (5 % in the app) is a scalar, mach-independent stand-in for exactly the uncertainty the draw
 resolves, so with `aero_model_form > 0` the drag scalar stays at its nominal 1 (the normal sample is still consumed so no other draw moves) and a non-zero `cd_scale` has no effect. To keep a
 drag dispersion for something the model-form draw does not contain (a CFD table's own scatter, say), set `aero_model_form` to 0 and use `cd_scale`. The CN and CP draws have no scalar

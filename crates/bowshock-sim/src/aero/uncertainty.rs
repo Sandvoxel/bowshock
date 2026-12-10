@@ -53,7 +53,10 @@ impl AeroUncertainty {
     /// `tau_q(M) = scale jackknife_q tau(q, M) inflation(vehicle, M)` at each node, the inflation taken in sea-level air.
     pub fn new(cal: &Calibration, vehicle: &Vehicle, scale: f64) -> AeroUncertainty {
         let n = GRID.len();
-        let inflation: Vec<f64> = GRID.iter().map(|&m| cal.inflation(vehicle, m, 0.0)).collect();
+        // The node at Mach 0 takes the inflation of the next one: the distance to the training set uses the Reynolds number of sea-level air
+        // at the Mach number, which is zero at rest (its logarithm is 0 against 14 for the data), so Mach 0 would read as the farthest point of
+        // the domain and double the scale of a rocket on the pad and at rail exit, where the draw is interpolated between the first two nodes.
+        let inflation: Vec<f64> = GRID.iter().map(|&m| cal.inflation(vehicle, m.max(GRID[1]), 0.0)).collect();
         let ell: Vec<f64> = GRID.iter().map(|&m| cal.length_scale(m)).collect();
         let tau = KEYS.map(|k| (0..n).map(|i| scale * cal.quantity(k).jackknife * cal.tau(k, GRID[i]) * inflation[i]).collect::<Vec<f64>>());
         let unit = KEYS.map(|k| {
@@ -399,5 +402,15 @@ mod tests {
         assert!(freq(&nf.perturbed(1.2, 0.0)) > base);
         assert!(freq(&nf.perturbed(1.0, 0.3 * v.reference_diameter)) > base);
         assert!(freq(&nf.perturbed(1.0, -0.3 * v.reference_diameter)) < base);
+    }
+
+    #[test]
+    fn a_rocket_at_rest_has_the_scale_of_the_first_flying_node() {
+        // Mach 0 has no Reynolds number, so it would read as far from the data and double the scale on the pad (see `AeroUncertainty::new`).
+        let u = AeroUncertainty::new(Calibration::shipped(), &typical(), 1.0);
+        assert_eq!(&u.nodes()[..2], &[0.0, 0.2]);
+        for key in KEYS {
+            assert_eq!(u.node_scale(key, 0), u.node_scale(key, 1), "{key}");
+        }
     }
 }

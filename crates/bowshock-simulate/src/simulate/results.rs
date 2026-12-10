@@ -282,6 +282,31 @@ fn band_line<'a>(run: &Run, pick: fn(&Band) -> Interval, shown: Shown, sys: unit
     Some(tip.over(cells.boxed(), iced::widget::tooltip::Position::Left))
 }
 
+/// The row that says plainly when the rocket lost stability: in this flight (its centre of pressure crossed its centre of gravity and it
+/// tumbled, so the apogee is the tumble's) or in some of the dispersed ones (`9 of 100`: the low end of the apogee range is those
+/// flights). Nothing for a flight and a band that stayed stable.
+fn lost_stability<'a>(run: &Run, stale: bool) -> Option<Element<'a, Message>> {
+    let nominal = run.result.summary.peak_angle_of_attack > uncertainty::LOST_STABILITY_ANGLE;
+    let some = run.band.filter(|b| b.unstable > 0);
+    if !nominal && some.is_none() {
+        return None;
+    }
+    let (value, chip) = match (nominal, some) {
+        (true, _) => ("this flight".to_string(), badge(Severity::Err, "tumbled")),
+        (false, Some(b)) => (format!("{} of {} runs", b.unstable, b.runs), badge(Severity::Warn, "unstable")),
+        (false, None) => return None,
+    };
+    let why = if nominal {
+        "The rocket turned over in flight: its centre of pressure went aft of the centre of gravity (usually at the highest Mach numbers, where \
+         the centre of pressure moves forward), so the apogee is a tumble's. See Stability in the Inspector and the margin plot."
+    } else {
+        "Some dispersed flights turned over: within the aerodynamic model's own measured error of the centre of pressure, the rocket's margin \
+         at its highest Mach number can be negative. Their low apogees are the low end of the 90 % range. A larger margin at that speed, or \
+         a lower top speed, removes them."
+    };
+    Some(tip::hover(line("Lost stability", Some(chip), value, "", stale, None), why))
+}
+
 /// One Info chip per way this flight leaves what the model has data for, each with its reason on hover, under a small label;
 /// nothing for a flight inside it. Notices, never errors: they do not touch the flight's severity or the run report.
 fn notices<'a>(run: &Run) -> Option<Element<'a, Message>> {
@@ -351,6 +376,7 @@ fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Me
         };
         let mut rows = vec![headline(alt, alt_unit, stale, t.apogee)];
         rows.extend(band_line(run, |b| b.apogee, Shown::In(Quantity::Altitude, 0), sys, stale, false));
+        rows.extend(lost_stability(run, stale));
         rows.push(line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)));
         // Read-only: the ejection delay is edited in the mount's Inspector, which the row opens.
         rows.push(tip::hover(
@@ -932,6 +958,19 @@ mod tests {
         run.band_running = false;
         run.band = Some(Band { runs: 100, apogee: Interval { low: 1.0, high: 2.0 }, ..Band::default() });
         assert!(line(&run));
+    }
+
+    #[test]
+    fn a_row_says_when_the_flight_or_some_dispersed_flights_lost_stability() {
+        let mut run = run_with(0);
+        assert!(lost_stability(&run, false).is_none());
+        run.band = Some(Band { runs: 100, ..Band::default() });
+        assert!(lost_stability(&run, false).is_none());
+        run.band = Some(Band { runs: 100, unstable: 9, ..Band::default() });
+        assert!(lost_stability(&run, false).is_some());
+        run.band = None;
+        std::sync::Arc::make_mut(&mut run.result).summary.peak_angle_of_attack = 2.0;
+        assert!(lost_stability(&run, false).is_some());
     }
 
     #[test]
