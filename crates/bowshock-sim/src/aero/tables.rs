@@ -389,6 +389,11 @@ impl SkinMach {
         Self { perfect, turbulent_factor, laminar_factor }
     }
 
+    /// The compressibility factor of the turbulent friction coefficient at this Mach number.
+    pub(super) fn turbulent(&self) -> f64 {
+        self.turbulent_factor
+    }
+
     /// [`skin_cf`] at Reynolds number `re`.
     pub(super) fn cf(&self, re: f64) -> f64 {
         if !self.perfect {

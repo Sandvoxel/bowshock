@@ -1,6 +1,6 @@
 # Like-for-like flight comparison: measured, Bowshock, OpenRocket, RASAero II
 
-State: commit `bcc65da` plus uncommitted changes; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
+State: commit `959d094` plus uncommitted changes; the numbers below are from that tree. Every table is the output of the script named under it, copied unchanged;
 the sentences around the tables cite the table they read. `docs/accuracy.md` is the plain-language summary. Regeneration is in §7.
 
 **What is compared.**
@@ -588,26 +588,26 @@ Not carried to OpenRocket (it has no such input): the nose tip radius, the nozzl
 
 | fixture | peak Mach BS \| OR | measured ft | RASAero II ft | OpenRocket ft | Bowshock ft | RASAero II error | OpenRocket error | Bowshock error | OR − RASAero | BS − RASAero |
 |---|---|---|---|---|---|---|---|---|---|---|
-| blister | 0.85 \| 0.83 | 9026 | 8347 | 8618 | 8919 | -7.5 % | -9.0 % | -5.8 % | +3.3 % | +6.9 % |
-| byrum | 0.72 \| 0.71 | 5732 | 5280 | 5860 | 6063 | -7.9 % | -6.2 % | -3.0 % | +11.0 % | +14.8 % |
-| caliber-isp-04-team-1 | 0.67 \| 0.66 | 3837 | 3943 | 3889 | 4025 | +2.8 % | -3.4 % | -0.1 % | -1.4 % | +2.1 % |
-| caliber-isp-04-team-2 | 0.65 \| 0.63 | 3710 | 3871 | 3820 | 3942 | +4.3 % | -1.6 % | +1.6 % | -1.3 % | +1.8 % |
-| caliber-isp-04-team-3 | 0.64 \| 0.63 | 3964 | 3871 | 3820 | 3940 | -2.3 % | -8.1 % | -5.2 % | -1.3 % | +1.8 % |
-| caliber-isp-05-columbia | 0.88 \| 0.84 | 5085 | 4842 | 4779 | 5104 | -4.8 % | -8.2 % | -1.9 % | -1.3 % | +5.4 % |
-| caliber-isp-05-discovery | 0.84 \| 0.81 | 4930 | 4831 | 4770 | 5062 | -2.0 % | -5.8 % | -0.0 % | -1.3 % | +4.8 % |
-| cancer-descending | 0.58 \| 0.57 | 6188 | 6328 | 6507 | 6741 | +2.3 % | -3.5 % | +0.0 % | +2.8 % | +6.5 % |
+| blister | 0.85 \| 0.83 | 9026 | 8347 | 8618 | 8933 | -7.5 % | -9.0 % | -5.7 % | +3.3 % | +7.0 % |
+| byrum | 0.72 \| 0.71 | 5732 | 5280 | 5860 | 6079 | -7.9 % | -6.2 % | -2.7 % | +11.0 % | +15.1 % |
+| caliber-isp-04-team-1 | 0.67 \| 0.66 | 3837 | 3943 | 3890 | 4034 | +2.8 % | -3.4 % | +0.2 % | -1.4 % | +2.3 % |
+| caliber-isp-04-team-2 | 0.65 \| 0.63 | 3710 | 3871 | 3820 | 3951 | +4.3 % | -1.6 % | +1.8 % | -1.3 % | +2.1 % |
+| caliber-isp-04-team-3 | 0.64 \| 0.63 | 3964 | 3871 | 3819 | 3949 | -2.3 % | -8.1 % | -4.9 % | -1.4 % | +2.0 % |
+| caliber-isp-05-columbia | 0.88 \| 0.84 | 5085 | 4842 | 4779 | 5115 | -4.8 % | -8.2 % | -1.7 % | -1.3 % | +5.6 % |
+| caliber-isp-05-discovery | 0.84 \| 0.81 | 4930 | 4831 | 4770 | 5074 | -2.0 % | -5.8 % | +0.2 % | -1.3 % | +5.0 % |
+| cancer-descending | 0.58 \| 0.57 | 6188 | 6328 | 6507 | 6746 | +2.3 % | -3.5 % | +0.1 % | +2.8 % | +6.6 % |
 | dont-debate-this | 3.12 \| 3.04 | 56573 | 62308 | 58661 | 61558 | +10.1 % | +2.3 % | +7.5 % | -5.9 % | -1.2 % |
 | gibb | 0.56 \| 0.55 | 3913 | 4310 | 4413 | 4615 | +10.1 % | +3.2 % | +8.0 % | +2.4 % | +7.1 % |
-| ion-drive | 0.76 \| 0.74 | 8027 | 8642 | 7212 | 7427 | +7.7 % | -17.4 % | -14.9 % | -16.5 % | -14.1 % |
-| rabia-short-fin-can | 0.90 \| 0.87 | 10584 | 10376 | 10499 | 11236 | -2.0 % | -6.6 % | +0.0 % | +1.2 % | +8.3 % |
-| raven | 1.08 \| 1.07 | 8815 | 9288 | 10751 | 10854 | +5.4 % | +12.7 % | +13.8 % | +15.8 % | +16.9 % |
-| thunder-and-lightning | 0.56 \| 0.55 | 3577 | 3989 | 4307 | 4378 | +11.5 % | +10.2 % | +12.0 % | +8.0 % | +9.8 % |
-| torrent | 1.27 \| 1.25 | 12807 | 13852 | 14011 | 14849 | +8.2 % | +4.7 % | +11.1 % | +1.1 % | +7.2 % |
+| ion-drive | 0.76 \| 0.74 | 8027 | 8642 | 7212 | 7439 | +7.7 % | -17.4 % | -14.8 % | -16.5 % | -13.9 % |
+| rabia-short-fin-can | 0.90 \| 0.87 | 10584 | 10376 | 10499 | 11245 | -2.0 % | -6.6 % | +0.1 % | +1.2 % | +8.4 % |
+| raven | 1.08 \| 1.07 | 8815 | 9288 | 10751 | 10848 | +5.4 % | +12.7 % | +13.7 % | +15.8 % | +16.8 % |
+| thunder-and-lightning | 0.56 \| 0.55 | 3577 | 3989 | 4307 | 4386 | +11.5 % | +10.2 % | +12.2 % | +8.0 % | +9.9 % |
+| torrent | 1.27 \| 1.25 | 12807 | 13852 | 14011 | 14847 | +8.2 % | +4.7 % | +11.1 % | +1.1 % | +7.2 % |
 | fmj-balls-005 | 2.30 \| 2.32 | 37981 | 38820 | 42217 | 36898 | +2.2 % | +11.2 % | -2.9 % | +8.8 % | -5.0 % |
 | fmj-black-rock-6 | 2.46 \| 2.47 | 30038 | 32646 | 31205 | 30552 | +8.7 % | +3.9 % | +1.7 % | -4.4 % | -6.4 % |
-| kinsel-a601 | 2.15 \| 2.35 | 42771 | 41086 | 61082 | 46194 | -3.9 % | +42.8 % | +8.0 % | +48.7 % | +12.4 % |
-| kline-rogers-l500 | 1.90 \| 1.99 | 24771 | 26485 | 24265 | 22724 | +6.9 % | -2.0 % | -8.3 % | -8.4 % | -14.2 % |
-| proteus-6 (tumbled) | 2.99 \| 2.69 | 85067 | 86799 | 12251 | 101673 | +2.0 % | -85.6 % | +19.5 % | -85.9 % | +17.1 % |
+| kinsel-a601 | 2.15 \| 2.35 | 42771 | 41086 | 61082 | 46264 | -3.9 % | +42.8 % | +8.2 % | +48.7 % | +12.6 % |
+| kline-rogers-l500 | 1.90 \| 1.99 | 24771 | 26485 | 24266 | 22724 | +6.9 % | -2.0 % | -8.3 % | -8.4 % | -14.2 % |
+| proteus-6 (tumbled) | 2.99 \| 2.69 | 85067 | 86799 | 12375 | 102307 | +2.0 % | -85.5 % | +20.3 % | -85.7 % | +17.9 % |
 | qu8k | 3.05 \| 2.78 | 121478 | 116254 | 92287 | 112690 | -4.3 % | -24.0 % | -7.2 % | -20.6 % | -3.1 % |
 
 (errors against the measured apogee: Bowshock and OpenRocket as the altimeter reads it, RASAero II as published; "OR − RASAero" and "BS − RASAero" compare geometric apogees. Source: `tools/flight-comparison/openrocket-on-rasaero.csv`.)
@@ -619,17 +619,17 @@ Mean |error| / bias, percent (computed from the CSV):
 
 | set | n | RASAero II vs measured | OpenRocket vs measured | Bowshock vs measured | OpenRocket vs RASAero II | Bowshock vs RASAero II |
 |---|---|---|---|---|---|---|
-| 20 flights (Proteus 6 excluded) | 20 | 5.7 / +2.3 | 9.3 / -0.2 | 5.7 / +0.7 | 8.3 / +2.0 | 7.5 / +3.1 |
-| 13 flights, peak Mach < 1.2 | 13 | 5.4 / +1.4 | 7.4 / -3.4 | 5.1 / +0.3 | 5.2 / +1.6 | 7.7 / +5.5 |
-| 7 flights, peak Mach ≥ 1.2 (Proteus 6 excluded) | 7 | 6.3 / +4.0 | 13.0 / +5.6 | 6.7 / +1.4 | 14.0 / +2.8 | 7.1 / -1.5 |
+| 20 flights (Proteus 6 excluded) | 20 | 5.7 / +2.3 | 9.3 / -0.2 | 5.7 / +0.8 | 8.3 / +2.0 | 7.6 / +3.2 |
+| 13 flights, peak Mach < 1.2 | 13 | 5.4 / +1.4 | 7.4 / -3.4 | 5.1 / +0.5 | 5.2 / +1.6 | 7.8 / +5.7 |
+| 7 flights, peak Mach ≥ 1.2 (Proteus 6 excluded) | 7 | 6.3 / +4.0 | 13.0 / +5.6 | 6.7 / +1.4 | 14.0 / +2.8 | 7.1 / -1.4 |
 | 6 of those without Kinsel A-601 | 6 | 6.7 / +5.3 | 8.0 / -0.7 | 6.5 / +0.3 | 8.2 / -4.9 | 6.2 / -3.8 |
 
 Reading it, plainly:
 
-* **Against the measurements RASAero II and Bowshock are level on mean error** (20 flights: 5.7 % / +2.3 % and 5.7 % / +0.7 %), OpenRocket last (9.3 % / −0.2 %).
-* **Below Mach 1.2 (13 flights, all with a recorded launch weight) Bowshock and RASAero II are about level on mean error** (5.2 % and 5.4 %); OpenRocket is 7.6 % and 4.0 % *low* on average. RASAero II's published apogees are geometric; put on the altimeter's datum with Bowshock's own conversion factor per flight it is 5.7 % / −5.5 % [INFERENCE: the conversion is Bowshock's, not RASAero II's]. So where the launch weight is known OpenRocket and RASAero II both read 4-5.5 % low and Bowshock is unbiased (5.2 % / +0.2 % here; `docs/research/base-drag.md` §6.5 has 5.1 % / +0.2 % with the datum computed there). On those flights OpenRocket and RASAero II are close to each other (mean difference 5.2 %, OpenRocket +1.6 % above), and Bowshock is above both (mean +6.1 % above RASAero II).
-* **Supersonic is where the programs part**: on six supersonic flights without Kinsel Bowshock (6.5 % / +0.3 %) is level with RASAero II (6.7 % / +5.3 %) and nearer than OpenRocket (8.0 % / −0.7 %); with Kinsel OpenRocket is 13.0 % because it reads +42.8 % on that flight (peak Mach 2.35 against Bowshock's 2.15), Bowshock 6.7 % / +1.4 % (Kinsel +8.0 % since changelog 27's swept-fin wave-drag relief, +1.9 % before) and RASAero II 6.3 % / +4.0 %. Qu8k: OpenRocket −24.0 %, RASAero II −4.3 %, Bowshock −7.2 %.
-* Excluding Proteus 6, against RASAero II OpenRocket is **+2.0 % / 8.3 %** and Bowshock **+3.1 % / 7.5 %**.
+* **Against the measurements RASAero II and Bowshock are level on mean error** (20 flights: 5.7 % / +2.3 % and 5.7 % / +0.8 %), OpenRocket last (9.3 % / −0.2 %).
+* **Below Mach 1.2 (13 flights, all with a recorded launch weight) Bowshock and RASAero II are about level on mean error** (5.1 % and 5.4 %); OpenRocket is 7.6 % and 4.0 % *low* on average. RASAero II's published apogees are geometric; put on the altimeter's datum with Bowshock's own conversion factor per flight it is 5.7 % / −5.5 % [INFERENCE: the conversion is Bowshock's, not RASAero II's]. So where the launch weight is known OpenRocket and RASAero II both read 4-5.5 % low and Bowshock is unbiased (5.1 % / +0.5 % here; `docs/research/base-drag.md` §6.5 has 5.1 % / +0.2 % with the datum computed there). On those flights OpenRocket and RASAero II are close to each other (mean difference 5.2 %, OpenRocket +1.6 % above), and Bowshock is above both (mean +6.1 % above RASAero II).
+* **Supersonic is where the programs part**: on six supersonic flights without Kinsel Bowshock (6.5 % / +0.3 %) is level with RASAero II (6.7 % / +5.3 %) and nearer than OpenRocket (8.0 % / −0.7 %); with Kinsel OpenRocket is 13.0 % because it reads +42.8 % on that flight (peak Mach 2.35 against Bowshock's 2.15), Bowshock 6.7 % / +1.4 % (Kinsel +8.2 %: +8.0 % since changelog 27's swept-fin wave-drag relief, +1.9 % before it) and RASAero II 6.3 % / +4.0 %. Qu8k: OpenRocket −24.0 %, RASAero II −4.3 %, Bowshock −7.2 %.
+* Excluding Proteus 6, against RASAero II OpenRocket is **+2.0 % / 8.3 %** and Bowshock **+3.2 % / 7.6 %**.
 
 ### RASAero II fixtures: measured, RASAero II, Bowshock
 
@@ -637,29 +637,29 @@ Geometric apogee above the pad (ft; RASAero II's prediction is read as a geometr
 
 | fixture | peak Mach (BS) | measured | RASAero II | BS geometric | BS as read | BS − RASAero (%) | RASAero error vs measured | BS error vs measured | RASAero peak ft/s | BS peak ft/s | Δ | fin edges / A_ref |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| blister | 0.85 | 9026 | 8347 | 8919 | 8499 | +6.9 | -7.5 | -5.8 | 950 | 959 | +1.0 | 0.352 |
-| byrum | 0.72 | 5732 | 5280 | 6063 | 5562 | +14.8 | -7.9 | -3.0 | – | 834 | – | 0.338 |
-| caliber-isp-04-team-1 | 0.67 | 3837 | 3943 | 4025 | 3835 | +2.1 | +2.8 | -0.1 | 755 | 762 | +1.0 | 0.232 |
-| caliber-isp-04-team-2 | 0.65 | 3710 | 3871 | 3942 | 3768 | +1.8 | +4.3 | +1.6 | 725 | 731 | +0.8 | 0.232 |
-| caliber-isp-04-team-3 | 0.64 | 3964 | 3871 | 3940 | 3760 | +1.8 | -2.3 | -5.2 | 723 | 729 | +0.8 | 0.232 |
-| caliber-isp-05-columbia | 0.88 | 5085 | 4842 | 5104 | 4987 | +5.4 | -4.8 | -1.9 | 952 | 981 | +3.1 | 0.232 |
-| caliber-isp-05-discovery | 0.84 | 4930 | 4831 | 5062 | 4929 | +4.8 | -2.0 | -0.0 | 913 | 937 | +2.6 | 0.232 |
-| cancer-descending | 0.58 | 6188 | 6328 | 6741 | 6190 | +6.5 | +2.3 | +0.0 | – | 667 | – | 0.358 |
+| blister | 0.85 | 9026 | 8347 | 8933 | 8512 | +7.0 | -7.5 | -5.7 | 950 | 960 | +1.1 | 0.352 |
+| byrum | 0.72 | 5732 | 5280 | 6079 | 5577 | +15.1 | -7.9 | -2.7 | – | 834 | – | 0.338 |
+| caliber-isp-04-team-1 | 0.67 | 3837 | 3943 | 4034 | 3844 | +2.3 | +2.8 | +0.2 | 755 | 763 | +1.1 | 0.232 |
+| caliber-isp-04-team-2 | 0.65 | 3710 | 3871 | 3951 | 3777 | +2.1 | +4.3 | +1.8 | 725 | 731 | +0.9 | 0.232 |
+| caliber-isp-04-team-3 | 0.64 | 3964 | 3871 | 3949 | 3768 | +2.0 | -2.3 | -4.9 | 723 | 729 | +0.9 | 0.232 |
+| caliber-isp-05-columbia | 0.88 | 5085 | 4842 | 5115 | 4999 | +5.6 | -4.8 | -1.7 | 952 | 982 | +3.1 | 0.232 |
+| caliber-isp-05-discovery | 0.84 | 4930 | 4831 | 5074 | 4941 | +5.0 | -2.0 | +0.2 | 913 | 937 | +2.7 | 0.232 |
+| cancer-descending | 0.58 | 6188 | 6328 | 6746 | 6195 | +6.6 | +2.3 | +0.1 | – | 667 | – | 0.358 |
 | dont-debate-this | 3.12 | 56573 | 62308 | 61558 | 60789 | -1.2 | +10.1 | +7.5 | – | 3458 | – | 0.168 |
 | gibb | 0.56 | 3913 | 4310 | 4615 | 4225 | +7.1 | +10.1 | +8.0 | 638 | 651 | +2.0 | 0.197 |
-| ion-drive | 0.76 | 8027 | 8642 | 7427 | 6827 | -14.1 | +7.7 | -14.9 | – | 872 | – | 0.097 |
-| rabia-short-fin-can | 0.90 | 10584 | 10376 | 11236 | 10589 | +8.3 | -2.0 | +0.0 | – | 1020 | – | 0.299 |
-| raven | 1.08 | 8815 | 9288 | 10854 | 10028 | +16.9 | +5.4 | +13.8 | 1243 | 1248 | +0.4 | 0.370 |
-| thunder-and-lightning | 0.56 | 3577 | 3989 | 4378 | 4007 | +9.8 | +11.5 | +12.0 | 632 | 644 | +1.9 | 0.099 |
-| torrent | 1.27 | 12807 | 13852 | 14849 | 14226 | +7.2 | +8.2 | +11.1 | – | 1432 | – | 0.149 |
+| ion-drive | 0.76 | 8027 | 8642 | 7439 | 6839 | -13.9 | +7.7 | -14.8 | – | 872 | – | 0.097 |
+| rabia-short-fin-can | 0.90 | 10584 | 10376 | 11245 | 10598 | +8.4 | -2.0 | +0.1 | – | 1020 | – | 0.299 |
+| raven | 1.08 | 8815 | 9288 | 10848 | 10023 | +16.8 | +5.4 | +13.7 | 1243 | 1247 | +0.3 | 0.370 |
+| thunder-and-lightning | 0.56 | 3577 | 3989 | 4386 | 4014 | +9.9 | +11.5 | +12.2 | 632 | 644 | +1.9 | 0.099 |
+| torrent | 1.27 | 12807 | 13852 | 14847 | 14225 | +7.2 | +8.2 | +11.1 | – | 1432 | – | 0.149 |
 | fmj-balls-005 | 2.30 | 37981 | 38820 | 36898 | 36898 | -5.0 | +2.2 | -2.9 | 2566 | 2589 | +0.9 | 0.116 |
 | fmj-black-rock-6 | 2.46 | 30038 | 32646 | 30552 | 30552 | -6.4 | +8.7 | +1.7 | 2744 | 2769 | +0.9 | 0.116 |
-| kinsel-a601 | 2.15 | 42771 | 41086 | 46194 | 46194 | +12.4 | -3.9 | +8.0 | 2089 | 2284 | +9.3 | 0.211 |
+| kinsel-a601 | 2.15 | 42771 | 41086 | 46264 | 46264 | +12.6 | -3.9 | +8.2 | 2089 | 2284 | +9.4 | 0.211 |
 | kline-rogers-l500 | 1.90 | 24771 | 26485 | 22724 | 22724 | -14.2 | +6.9 | -8.3 | 2229 | 2103 | -5.7 | 0.467 |
-| proteus-6 | 2.99 | 85067 | 86799 | 101673 | 101673 | +17.1 | +2.0 | +19.5 | 3063 | 3202 | +4.5 | 0.179 |
+| proteus-6 | 2.99 | 85067 | 86799 | 102307 | 102307 | +17.9 | +2.0 | +20.3 | 3063 | 3203 | +4.6 | 0.179 |
 | qu8k | 3.05 | 121478 | 116254 | 112690 | 112690 | -3.1 | -4.3 | -7.2 | 3753 | 3202 | -14.7 | 0.136 |
 
-21 flights: Bowshock − RASAero II (geometric) mean +3.8 %, mean |difference| 7.9 %, 14 of them beyond ±5 %. Against the measurement: RASAero II mean |error| 5.6 % (bias +2.3 %), Bowshock 6.3 % (bias +1.6 %).
+21 flights: Bowshock − RASAero II (geometric) mean +3.9 %, mean |difference| 8.1 %, 15 of them beyond ±5 %. Against the measurement: RASAero II mean |error| 5.6 % (bias +2.3 %), Bowshock 6.3 % (bias +1.8 %).
 
 On the 11 flights with a peak Mach below 0.9 the correlation of the Bowshock − RASAero II gap with the fin-edge area over the reference area is r = +0.53.
 
@@ -671,20 +671,21 @@ Bowshock's own drag terms are scaled on a drag table (all Mach numbers); the apo
 
 | fixture | peak Mach | BS − RASAero | no credit | friction −10 % | pressure −10 % | base −10 % | fins −10 % | lugs −10 % | all −10 % | k friction | k pressure | k base | k fins | k all | k all to the measured (as read) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| blister | 0.85 | +6.9 | -0.3 | +2.3 | +0.0 | +0.4 | +1.2 | +0.3 | +4.3 | 1.31 | – | – | 1.61 | 1.17 | 0.86 |
-| byrum | 0.72 | +14.8 | -0.7 | +2.7 | -0.0 | +0.5 | +1.6 | +0.2 | +5.3 | 1.58 | – | – | – | 1.31 | 0.94 |
-| caliber-isp-05-columbia | 0.88 | +5.4 | -1.4 | +3.5 | +0.0 | +1.0 | +1.3 | +0.4 | +6.6 | 1.16 | – | 1.54 | 1.42 | 1.09 | 0.97 |
-| cancer-descending | 0.58 | +6.5 | -1.0 | +1.3 | -0.0 | +0.5 | +0.9 | +0.1 | +2.8 | 1.52 | – | – | – | 1.24 | 1.00 |
+| blister | 0.85 | +7.0 | -0.3 | +2.3 | +0.0 | +0.4 | +1.2 | +0.3 | +4.3 | 1.32 | – | – | 1.62 | 1.17 | 0.86 |
+| byrum | 0.72 | +15.1 | -0.7 | +2.8 | -0.0 | +0.5 | +1.7 | +0.2 | +5.3 | 1.59 | – | – | – | 1.32 | 0.95 |
+| caliber-isp-05-columbia | 0.88 | +5.6 | -1.3 | +3.5 | -0.0 | +1.0 | +1.3 | +0.4 | +6.5 | 1.17 | – | 1.57 | 1.44 | 1.09 | 0.97 |
+| caliber-isp-05-discovery | 0.84 | +5.0 | -1.3 | +3.4 | -0.0 | +1.0 | +1.3 | +0.3 | +6.4 | 1.15 | – | 1.52 | 1.40 | 1.09 | 1.00 |
+| cancer-descending | 0.58 | +6.6 | -1.0 | +1.3 | -0.0 | +0.5 | +0.9 | +0.1 | +2.8 | 1.53 | – | – | – | 1.25 | 1.00 |
 | gibb | 0.56 | +7.1 | -0.8 | +2.5 | -0.0 | +0.5 | +1.0 | -0.0 | +4.1 | 1.30 | – | – | – | 1.18 | 1.21 |
-| ion-drive | 0.76 | -14.1 | -0.4 | +2.5 | +1.2 | +0.2 | +0.7 | +0.2 | +5.0 | 0.44 | – | – | – | 0.71 | 0.70 |
-| rabia-short-fin-can | 0.90 | +8.3 | -0.8 | +2.6 | +0.1 | +0.5 | +0.9 | +0.3 | +4.5 | 1.33 | – | – | – | 1.20 | 1.00 |
-| raven | 1.08 | +16.9 | -0.5 | +3.3 | -0.0 | +0.5 | +1.0 | +0.6 | +5.8 | 1.53 | – | – | – | 1.32 | 1.25 |
-| thunder-and-lightning | 0.56 | +9.8 | -0.8 | +2.5 | -0.0 | +0.5 | +0.8 | +0.4 | +4.3 | 1.42 | – | – | – | 1.24 | 1.30 |
+| ion-drive | 0.76 | -13.9 | -0.4 | +2.5 | +1.2 | +0.2 | +0.7 | +0.2 | +5.0 | 0.44 | – | – | – | 0.72 | 0.70 |
+| rabia-short-fin-can | 0.90 | +8.4 | -0.8 | +2.6 | +0.1 | +0.4 | +0.9 | +0.3 | +4.5 | 1.34 | – | – | – | 1.20 | 1.00 |
+| raven | 1.08 | +16.8 | -0.5 | +3.3 | -0.0 | +0.5 | +1.0 | +0.6 | +5.8 | 1.53 | – | – | – | 1.32 | 1.25 |
+| thunder-and-lightning | 0.56 | +9.9 | -0.8 | +2.5 | -0.0 | +0.5 | +0.8 | +0.4 | +4.3 | 1.43 | – | – | – | 1.25 | 1.31 |
 | torrent | 1.27 | +7.2 | +0.2 | +2.5 | +0.2 | +1.2 | +1.0 | +0.2 | +5.5 | 1.29 | – | 1.63 | – | 1.14 | 1.22 |
 | fmj-black-rock-6 | 2.46 | -6.4 | -1.5 | +2.0 | +2.9 | +1.1 | +0.8 | -0.1 | +7.7 | 0.68 | 0.79 | 0.47 | – | 0.91 | 1.02 |
-| kinsel-a601 | 2.15 | +12.4 | +0.7 | +1.9 | +0.7 | +1.8 | +3.1 | +0.4 | +8.7 | 1.66 | – | – | 1.46 | 1.17 | 1.11 |
+| kinsel-a601 | 2.15 | +12.6 | +0.7 | +1.9 | +0.7 | +1.8 | +3.1 | +0.4 | +8.7 | 1.66 | – | – | 1.47 | 1.17 | 1.11 |
 | kline-rogers-l500 | 1.90 | -14.2 | +1.6 | +3.3 | +0.5 | +2.0 | +2.7 | -0.0 | +9.2 | 0.56 | – | – | 0.48 | 0.83 | 0.90 |
-| proteus-6 | 2.99 | +17.1 | -5.4 | +3.0 | +1.5 | +0.8 | +1.1 | +1.3 | +8.2 | 1.54 | – | – | – | 1.21 | 1.23 |
+| proteus-6 | 2.99 | +17.9 | -5.4 | +3.0 | +1.5 | +0.8 | +1.1 | +1.3 | +8.2 | 1.56 | – | – | – | 1.21 | 1.24 |
 
 ### The same flights: where Bowshock's drag energy goes, and the boost
 
@@ -692,20 +693,21 @@ Energy the flight spends against drag over the ascent (`cd_term q A_ref v dt`) b
 
 | fixture | burn | friction | pressure | base | fins | lugs | BS peak | BS peak at k apogee | RASAero II peak | k peak |
 |---|---|---|---|---|---|---|---|---|---|---|
-| blister | 16 % | 9 \| 45 | 0 \| 0 | 1 \| 9 | 5 \| 23 | 1 \| 5 | 959 | 952 | 950 | 1.24 |
-| byrum | 33 % | 18 \| 36 | 0 \| 0 | 2 \| 7 | 11 \| 22 | 2 \| 3 | 834 | 811 | – | – |
-| caliber-isp-05-columbia | 35 % | 20 \| 35 | 0 \| 0 | 4 \| 12 | 8 \| 14 | 3 \| 4 | 981 | 969 | 952 | 1.22 |
+| blister | 16 % | 9 \| 45 | 0 \| 0 | 1 \| 9 | 5 \| 23 | 1 \| 5 | 960 | 952 | 950 | 1.25 |
+| byrum | 32 % | 18 \| 36 | 0 \| 0 | 2 \| 7 | 11 \| 22 | 1 \| 2 | 834 | 811 | – | – |
+| caliber-isp-05-columbia | 35 % | 20 \| 36 | 0 \| 0 | 4 \| 12 | 8 \| 14 | 3 \| 4 | 982 | 969 | 952 | 1.23 |
+| caliber-isp-05-discovery | 32 % | 19 \| 37 | 0 \| 0 | 3 \| 13 | 7 \| 14 | 2 \| 4 | 937 | 927 | 913 | 1.21 |
 | cancer-descending | 37 % | 18 \| 29 | 0 \| 0 | 4 \| 12 | 13 \| 21 | 1 \| 2 | 667 | 658 | – | – |
 | gibb | 30 % | 19 \| 42 | 0 \| 0 | 3 \| 11 | 8 \| 18 | 0 \| 0 | 651 | 643 | 638 | 1.31 |
 | ion-drive | 44 % | 22 \| 29 | 12 \| 14 | 1 \| 3 | 7 \| 9 | 2 \| 2 | 872 | 900 | – | – |
-| rabia-short-fin-can | 33 % | 20 \| 39 | 1 \| 1 | 2 \| 8 | 7 \| 14 | 3 \| 5 | 1020 | 1003 | – | – |
-| raven | 33 % | 17 \| 39 | 0 \| 0 | 5 \| 7 | 7 \| 13 | 4 \| 7 | 1248 | 1214 | 1243 | 1.04 |
-| thunder-and-lightning | 32 % | 19 \| 39 | 0 \| 0 | 2 \| 10 | 7 \| 13 | 3 \| 7 | 644 | 633 | 632 | 1.27 |
-| torrent | 31 % | 12 \| 31 | 2 \| 4 | 10 \| 17 | 6 \| 13 | 2 \| 3 | 1432 | 1413 | – | – |
+| rabia-short-fin-can | 33 % | 20 \| 39 | 1 \| 1 | 2 \| 8 | 7 \| 14 | 3 \| 4 | 1020 | 1003 | – | – |
+| raven | 33 % | 17 \| 39 | 0 \| 0 | 5 \| 7 | 7 \| 13 | 4 \| 8 | 1247 | 1212 | 1243 | 1.03 |
+| thunder-and-lightning | 32 % | 19 \| 39 | 0 \| 0 | 2 \| 10 | 7 \| 13 | 3 \| 6 | 644 | 633 | 632 | 1.27 |
+| torrent | 31 % | 12 \| 31 | 2 \| 4 | 10 \| 17 | 6 \| 13 | 1 \| 3 | 1432 | 1413 | – | – |
 | fmj-black-rock-6 | 13 % | 4 \| 22 | 7 \| 37 | 0 \| 16 | 2 \| 11 | 0 \| 0 | 2769 | 2783 | 2744 | 1.12 |
 | kinsel-a601 | 58 % | 13 \| 10 | 5 \| 4 | 14 \| 10 | 23 \| 16 | 3 \| 2 | 2284 | 2161 | 2089 | 1.28 |
 | kline-rogers-l500 | 74 % | 25 \| 10 | 5 \| 1 | 20 \| 6 | 23 \| 9 | 0 \| 0 | 2103 | 2239 | 2229 | 0.84 |
-| proteus-6 | 40 % | 17 \| 23 | 9 \| 11 | 1 \| 9 | 6 \| 8 | 8 \| 9 | 3202 | 3118 | 3063 | 1.35 |
+| proteus-6 | 40 % | 17 \| 23 | 9 \| 11 | 1 \| 10 | 6 \| 8 | 8 \| 9 | 3203 | 3116 | 3063 | 1.35 |
 
 Where a peak speed is stored for RASAero II (12 of the flights above), the factor on every Bowshock drag term that reproduces its apogee reproduces its peak speed to −2.5 … +1.8 % (`BS peak at k apogee` against `RASAero II peak`), but the whole-Cd factor that gives RASAero II's *peak speed* (`k peak`) differs from `k all` by −0.30 … +0.19 (Raven 1.05 against 1.35; the two FMJ flights 1.11 and 1.07 against 0.92): the peak speed is insensitive to the factor, so this is **not** evidence that RASAero II's drag is a uniform multiple of Bowshock's.
 

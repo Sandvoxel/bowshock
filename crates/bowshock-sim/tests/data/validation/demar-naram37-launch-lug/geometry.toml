@@ -1,0 +1,15 @@
+# DeMar 1995 (NAR R&D report, NARAM-37): a BT-20 model rocket in a teaching wind tunnel with and without a launch lug. Inches. See source.md.
+# Vehicle: the report's "standard body", a BT-20 tube (0.736 in) and a 2:1 elliptical nose, 10 in overall, with the lug of the report ("1/8th inch inside diameter lug (2 inches long)").
+#   The lug's diameters are not printed: 0.15 in bore and 0.17 in outside (the lug of Estes TR-11, 1970) assumed. The fins (count and thickness not stated) are left out: the data
+#   quantity is `CD_prot`, the lug's drag on the disc of its outer diameter, and the model's lug term does not see the body or the fins.
+name = "demar-naram37-launch-lug"
+split = "training"
+units = "in"
+description = "DeMar 1995 (NARAM-37 R&D): the drag a 1/8 in x 2 in launch lug adds to a BT-20 model rocket, low-speed teaching tunnel (reference only)"
+body = [
+  { kind = "nose", shape = "elliptical", length = 1.472, diameter = 0.736 },
+  { kind = "tube", length = 8.528, diameter = 0.736 },
+]
+protuberances = [
+  { kind = "launch_lug", station = 5.0, length = 2.0, outer_diameter = 0.17, inner_diameter = 0.15 },
+]

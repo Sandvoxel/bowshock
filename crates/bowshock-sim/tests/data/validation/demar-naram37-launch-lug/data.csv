@@ -1,0 +1,5 @@
+# demar-naram37-launch-lug: the drag a launch lug adds to a model rocket, on the disc of the lug's outer diameter (0.17 in assumed) and the free stream's dynamic pressure; DeMar 1995 section 2.5; see source.md. Reference only.
+quantity,mach,alpha_deg,value,uncertainty,reynolds,notes
+CD_prot,0.064,0,6.90,1.38,1.42e+06,use=reference; kind=wind_tunnel; 80 km/h: drag with the lug less drag without 3.0 g (model 8 less model 2), CdA 1.01 cm^2 on a disc of 0.1464 cm^2; u = 0.6 g
+CD_prot,0.080,0,2.94,0.88,1.78e+06,use=reference; kind=wind_tunnel; 100 km/h: drag with the lug less drag without 2.0 g (model 8 less model 2), CdA 0.43 cm^2 on a disc of 0.1464 cm^2; u = 0.6 g
+CD_prot,0.096,0,3.06,0.61,2.14e+06,use=reference; kind=wind_tunnel; 120 km/h: drag with the lug less drag without 3.0 g (model 8 less model 2), CdA 0.45 cm^2 on a disc of 0.1464 cm^2; u = 0.6 g

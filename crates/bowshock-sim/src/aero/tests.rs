@@ -1244,34 +1244,46 @@ fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
     assert_eq!(plain.drag(2.0, 2e6, burning), plain.drag(2.0, 2e6, None));
 }
 
-/// A rail button stands in the turbulent layer: its 1/7 power-law profile gives a button half the layer thick 64 % of the free stream's dynamic pressure (the old linear profile
-/// 6 %), and the cylinder's transonic drag rise follows the Mach number inside the layer (at 80 % of the free stream's, so it comes at Mach 1.25).
+/// A rail button is the cylinder of Gaudet & Winter (RAE TM Aero 1538) standing on a wall under a turbulent boundary layer: their fig. 18 at Mach 1.4 from a tenth of the layer to
+/// twice its thickness, the infinite cylinder far above it, and less drag the deeper the button stands in the layer.
 #[test]
-fn a_rail_button_in_the_turbulent_layer_sees_most_of_the_dynamic_pressure() {
+fn a_rail_button_has_the_measured_drag_of_a_cylinder_in_a_turbulent_layer() {
     use super::drag::button_drag;
-    // a 4 in rocket at 250 m/s near the aft button: the layer is about 15 mm thick, the button 8.7 mm high
-    let (station, re_per_m, height, diameter, a_ref): (f64, f64, f64, f64, f64) = (1.2, 1.3e7, 0.0087, 0.0095, 0.0081);
-    let unshielded = |mach: f64| {
-        let (d, r) = ([0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.6], [1.2, 1.22, 1.25, 1.3, 1.4, 1.5, 1.6, 2.1, 1.5]);
-        let i = d.partition_point(|&x| x <= mach).clamp(1, d.len() - 1);
-        0.85 * (r[i - 1] + (r[i] - r[i - 1]) * (mach - d[i - 1]) / (d[i] - d[i - 1])) * height * diameter / a_ref
+    use super::tables::SkinMach;
+    let cd = |mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64| {
+        button_drag(mach, re_per_m, station, height, diameter, SkinMach::new(mach, false).turbulent(), 1.0) / (height * diameter)
     };
+    // fig. 18: 12.7 mm cylinders at 3.33e6 per metre (Re_d 4.23e4) in a layer of 137 mm, which the build-up's layer has 12.4 m from the tip
+    let (re_per_m, d) = (3.33e6_f64, 0.0127);
+    let station = (0.137 * re_per_m.powf(0.2) / 0.37_f64).powf(1.25);
+    for (lengths, measured) in [(1.0, 0.230), (1.5, 0.343), (2.0, 0.440), (4.0, 0.739), (6.0, 0.897), (10.0, 1.092), (20.0, 1.276)] {
+        let model = cd(1.4, re_per_m, station, lengths * d, d);
+        assert!((model - measured).abs() < 0.07, "{lengths} diameters long: {model} against {measured}");
+    }
+    // far above the layer: the infinite cylinder, 0.94 and 0.88 + 0.08 log10(Re_d) at Mach 2 and 2.8 (fig. 20)
+    for (mach, g) in [(2.0, 0.94), (2.8, 0.88)] {
+        let tall = cd(mach, re_per_m, station, 100.0, d);
+        assert!((tall - (g + 0.08 * (re_per_m * d).log10())).abs() < 0.01, "Mach {mach}: {tall}");
+    }
+    // a 4 in rocket at 250 m/s near the aft button (a layer of 15 mm, a button of 8.7 mm): between a third and the whole of the button that is as tall as the layer, and
+    // more the taller it is, at every Mach number
+    let (station, re_per_m, d): (f64, f64, f64) = (1.2, 1.3e7, 0.0095);
     let del = 0.37 * station / (re_per_m * station).powf(0.2);
-    let q = 7.0 / 9.0 * (height / del).powf(2.0 / 7.0);
-    assert!((0.4..1.0).contains(&q), "the layer is {del} m thick: q {q}");
-    let low = button_drag(0.1, re_per_m, station, height, diameter, a_ref);
-    assert!((low / unshielded(0.1) - q).abs() < 0.02, "at low Mach the button sees the layer's dynamic pressure: {} against {q}", low / unshielded(0.1));
-    // the rise: the button's drag rises with the Mach number inside the layer (the old linear profile held it at a quarter of the free stream's: flat to Mach 2)
-    let (m5, m9) = (button_drag(0.5, re_per_m, station, height, diameter, a_ref), button_drag(0.9, re_per_m, station, height, diameter, a_ref));
-    assert!(m9 > 1.2 * m5, "{m5} -> {m9}");
-    // a button taller than the layer sees the free stream above it
-    let tall = button_drag(0.3, re_per_m, station, 4.0 * del, diameter, a_ref) / (unshielded(0.3) * 4.0 * del / height);
-    assert!((0.8..1.0).contains(&tall), "{tall}");
-    // no second compressibility factor: well above the layer, the button's drag at Mach 2 and 3 is the cylinder curve of Gowen & Perkins (1.45 and about 1.4) times the finite-length
-    // 0.85 on h d, not times the stagnation-pressure ratio (1.41 and 1.49 at those Mach numbers)
-    let tall_at = |m: f64, cd: f64| button_drag(m, re_per_m, station, 40.0 * del, diameter, a_ref) / (cd * 0.85 * 40.0 * del * diameter / a_ref);
-    assert!((tall_at(2.0, 1.45) - 1.0).abs() < 0.02, "{}", tall_at(2.0, 1.45));
-    assert!((tall_at(2.8, 1.33) - 1.0).abs() < 0.02, "{}", tall_at(2.8, 1.33));
+    for mach in [0.1, 0.3, 0.6, 0.9, 1.2, 2.0, 3.0, 5.0] {
+        let (deep, half, layer, tall) = (
+            cd(mach, re_per_m, station, 0.2 * del, d),
+            cd(mach, re_per_m, station, 0.58 * del, d),
+            cd(mach, re_per_m, station, del, d),
+            cd(mach, re_per_m, station, 3.0 * del, d),
+        );
+        assert!(deep > 0.0 && deep < half && half < layer && layer < tall, "Mach {mach}: {deep} {half} {layer} {tall}");
+        assert!((0.33..1.0).contains(&(half / layer)), "Mach {mach}: {half} of {layer}");
+    }
+    // the transonic rise of the cylinder (Welsh's flight test in fig. 20): half as much again at Mach 0.94 as at Mach 0.6
+    let rise = cd(0.94, re_per_m, station, 3.0 * del, d) / cd(0.6, re_per_m, station, 3.0 * del, d);
+    assert!((1.3..1.7).contains(&rise), "{rise}");
+    // still air: finite
+    assert!(button_drag(0.0, 0.0, station, 0.0087, d, 1.0, 1.0) > 0.0);
 }
 
 #[test]

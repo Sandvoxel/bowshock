@@ -40,36 +40,74 @@ pub(crate) fn lug_drag(re_per_m: f64, d_in: f64, inner_area: f64, frontal: f64, 
     (tube_cd * inner_area + 0.7 * (stag + base) * frontal) / a_ref
 }
 
-/// Reduction of the drag of a short cylinder (a rail button) below that of the infinite cylinder of Gowen & Perkins: 0.85 (own estimate; Hoerner, *Fluid-Dynamic Drag* ch. III, gives
-/// about 0.8 for a cylindrical pin against 1.2 for the infinite cylinder, and 0.85 is Hoerner's factor of a flat face used throughout this build-up; Gowen & Perkins find the length
-/// effect negligible only above a fineness of about 6, and Stallings, Lamb & Howell, NASA TN D-7369, 0.2-0.9 on the frontal area for cylinders of one to four boundary-layer
-/// thicknesses at Mach 2.3-4.6). It replaces the stagnation-pressure factor `stagnation_cd(M)` the drag was multiplied by before the 2026-12 fix: the cylinder curve already contains the
-/// compressibility rise (2.1 at Mach 1), so the Mach-dependent factor counted it twice (1.41-1.52 times the curve at Mach 2-4, 0.87 at Mach 0.3).
-const BUTTON_FINITE_LENGTH: f64 = 0.85;
-
-/// Rail button drag: cylinder drag (Gowen & Perkins, NACA TN 2960 fig. 7) at the Mach number of the air inside the boundary layer at the button's station.
-///
-/// The layer is the turbulent one of the rest of the build-up: thickness `delta = 0.37 x / Re_x^0.2` (Schlichting) and its 1/7 power-law velocity profile `u/U = (y/delta)^(1/7)`.
-/// The button stands in it from the wall to its height `h`, so it sees the mean dynamic pressure `q/q_inf = (1/h) integral (u/U)^2 dy` (`7/9 (h/delta)^(2/7)` for a button inside the
-/// layer) and the Mach number `M sqrt(q/q_inf)`. (The formula had a linear profile, a laminar-like shape inside the turbulent thickness: a button half the layer thick then saw 6 % of
-/// the free-stream dynamic pressure instead of 64 %, and the transonic rise of the cylinder drag came at Mach 3-4. RASAero II models its rail guides as cylinders in the flow: its drag plot rises from Mach 0.8.)
-pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, a_ref: f64) -> f64 {
-    const DOMAIN: [f64; 12] = [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.6, 2.0, 2.8, 100.0];
-    const RANGE: [f64; 12] = [1.2, 1.22, 1.25, 1.3, 1.4, 1.5, 1.6, 2.1, 1.5, 1.45, 1.33, 1.33];
-    let ref_area = height * diameter;
-    let mul = if mach > 1e-9 && re_per_m > 0.0 && station > 0.0 && height > 0.0 {
-        let rex = re_per_m * station;
-        let del = 0.37 * station / rex.powf(0.2);
-        let q_ratio = if height > del { (7.0 / 9.0 * del + (height - del)) / height } else { 7.0 / 9.0 * (height / del).powf(2.0 / 7.0) };
-        let m_eff = mach * q_ratio.sqrt();
-        let i = DOMAIN.partition_point(|&d| d <= m_eff).clamp(1, DOMAIN.len() - 1);
-        let t = ((m_eff - DOMAIN[i - 1]) / (DOMAIN[i] - DOMAIN[i - 1])).clamp(0.0, 1.0);
-        (RANGE[i - 1] + (RANGE[i] - RANGE[i - 1]) * t) * q_ratio
-    } else {
-        // no flow to measure the layer by: the cylinder in still air
-        RANGE[0]
+/// Drag coefficient of a circular cylinder of infinite length across the flow, on `d` times its length: Gaudet & Winter, RAE Technical Memorandum Aero 1538 (1973), figs. 19 and 20,
+/// `C_D = g(M) + 0.08 log10(Re_d)` from Mach 0.6 up (their own cylinders at Mach 0.8, 1.4, 2.2 and 2.8 and Reynolds numbers of 1.3e4 to 1.6e5 on the diameter; Welsh's flight test
+/// between them through Mach 1; Gowen & Perkins, Stanton, Walter & Lange to Mach 4.9), read off fig. 20 to 0.02 (0.05 and 0.02 in Mach number on the transonic peak). At Mach 0.2
+/// their cylinder is 1.2 up to `Re_d` 5e4 and falls to 0.97 at 1.6e5 (the critical Reynolds number); the fall is not modelled (it moves with roughness and stream turbulence, and
+/// is gone at Mach 0.8), so the low-speed value is the subcritical 1.2, joined linearly in Mach number to the Mach 0.6 curve.
+fn cylinder_cd(mach: f64, re_d: f64) -> f64 {
+    const MACH: [f64; 17] = [0.6, 0.7, 0.8, 0.86, 0.94, 1.0, 1.06, 1.2, 1.26, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2];
+    const G: [f64; 17] = [0.98, 1.10, 0.95, 1.03, 1.69, 1.52, 1.40, 1.28, 1.15, 1.08, 1.02, 0.97, 0.94, 0.92, 0.90, 0.88, 0.89];
+    let compressible = |m: f64| {
+        let i = MACH.partition_point(|&x| x <= m).clamp(1, MACH.len() - 1);
+        let t = ((m - MACH[i - 1]) / (MACH[i] - MACH[i - 1])).clamp(0.0, 1.0);
+        G[i - 1] + (G[i] - G[i - 1]) * t + 0.08 * re_d.clamp(1e4, 1e6).log10()
     };
-    mul * BUTTON_FINITE_LENGTH * ref_area / a_ref
+    if mach >= 0.6 {
+        compressible(mach)
+    } else {
+        let t = ((mach - 0.2) / 0.4).clamp(0.0, 1.0);
+        1.2 + (compressible(0.6) - 1.2) * t
+    }
+}
+
+/// Rail button drag: the measured drag of a circular cylinder standing on a wall under a turbulent boundary layer (Gaudet & Winter, RAE Technical Memorandum Aero 1538, 1973: cylinders
+/// of 12.7 mm, 0.1 to 2 boundary-layer thicknesses long, on a balance in the wall of the RAE 8 ft tunnel at Mach 0.2, 0.8, 1.4, 2.2 and 2.8; registry
+/// `gaudet-winter-rae-tm1538-cylinders`, training). Their method, on the frontal area `h d` and the free stream's dynamic pressure:
+///
+/// * a button as tall as the layer has the fraction `C_D,delta / C_D,inf` of the infinite cylinder's coefficient [`cylinder_cd`]: 0.65 at Mach 0.2, 0.77 at 0.8 and 1.4, 0.72 at 2.2
+///   and 0.675 at 2.8 (fig. 21; held beyond Mach 2.8, where the line of the figure would go on falling);
+/// * a shorter one has less by a drag-defect function times the local skin-friction coefficient, `C_D = C_D,delta - F(M, h/delta) cf` (eq. 6): fig. 22, one curve at Mach 0.2 and
+///   four within 15 % of each other, in no order of Mach number, at Mach 0.8 to 2.8 (their mean here). Drawn down to `h = 0.05 delta` (held below) and measured at `cf` of 0.0012
+///   to 0.0022: `cf` is held at 0.0022 above that (Wieghardt's low-speed protuberances at `cf` 0.0027, Hoerner's `(h/delta)^(1/3)`, are 9 % above the held value at half the layer
+///   and 23 % above the unheld one);
+/// * a taller one has the layer's part and the infinite cylinder's coefficient on the rest, `C_D = (delta/h) C_D,delta + (1 - delta/h) C_D,inf` (eq. 7).
+///
+/// The layer is the turbulent one of the rest of the build-up: thickness `0.37 x / Re_x^0.2` and the local friction coefficient `(2 log10 Re_x - 0.65)^-2.3` (both Schlichting)
+/// times the turbulent compressibility factor `turbulent` of [`super::tables::SkinMach`], which together give the tunnel wall's measured `cf` within 5 % at the measured thickness.
+/// (Before 2026-12 the drag was the cylinder curve of Gowen & Perkins times 0.85 at the mean dynamic pressure and Mach number of a 1/7-power profile over the button's height: 2 to
+/// 12 % above these measurements for a button as tall as the layer or taller, 6 to 40 % above at 0.4 to 0.6 of it, 45 to 110 % above at 0.2.)
+pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, turbulent: f64, a_ref: f64) -> f64 {
+    const MACH: [f64; 7] = [0.2, 0.5, 0.8, 1.05, 1.4, 2.2, 2.8];
+    const AT_LAYER: [f64; 7] = [0.65, 0.69, 0.77, 0.79, 0.77, 0.72, 0.675];
+    const CF_MEASURED: f64 = 0.0022;
+    const DEPTH: [f64; 8] = [0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0];
+    const DEFECT_LOW_SPEED: [f64; 8] = [365.0, 300.0, 219.0, 165.0, 122.0, 69.0, 28.0, 0.0];
+    const DEFECT_COMPRESSIBLE: [f64; 8] = [510.0, 480.0, 360.0, 283.0, 223.0, 125.0, 54.0, 0.0];
+    let ref_area = height * diameter;
+    if !(mach > 1e-9 && re_per_m > 0.0 && station > 0.0 && height > 0.0 && diameter > 0.0) {
+        // no flow to measure the layer by: a button as tall as the layer in still air
+        return 1.2 * AT_LAYER[0] * ref_area / a_ref;
+    }
+    let infinite = cylinder_cd(mach, re_per_m * diameter);
+    let i = MACH.partition_point(|&m| m <= mach).clamp(1, MACH.len() - 1);
+    let t = ((mach - MACH[i - 1]) / (MACH[i] - MACH[i - 1])).clamp(0.0, 1.0);
+    let at_layer = infinite * (AT_LAYER[i - 1] + (AT_LAYER[i] - AT_LAYER[i - 1]) * t);
+    let rex = re_per_m * station;
+    let del = 0.37 * station / rex.powf(0.2);
+    let cd = if height >= del {
+        (del * at_layer + (height - del) * infinite) / height
+    } else {
+        let cf = ((2.0 * rex.max(1e5).log10() - 0.65).powf(-2.3) * turbulent).min(CF_MEASURED);
+        let depth = height / del;
+        let k = DEPTH.partition_point(|&x| x <= depth).clamp(1, DEPTH.len() - 1);
+        let u = ((depth - DEPTH[k - 1]) / (DEPTH[k] - DEPTH[k - 1])).clamp(0.0, 1.0);
+        let at = |f: &[f64; 8]| f[k - 1] + (f[k] - f[k - 1]) * u;
+        let (low, high) = (at(&DEFECT_LOW_SPEED), at(&DEFECT_COMPRESSIBLE));
+        let defect = low + (high - low) * ((mach - 0.2) / 0.6).clamp(0.0, 1.0);
+        (at_layer - defect * cf).max(0.0)
+    };
+    cd * ref_area / a_ref
 }
 
 /// Largest afterbody slope of Stoney's equation: "less than about 15 deg; at or above this degree of convergence large discrepancies may be expected" (TR R-100 p. 14). Steeper

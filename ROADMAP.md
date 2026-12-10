@@ -55,6 +55,7 @@ now.
   length and bore should enter it).
   *Checked 2026-12-08* (`docs/aero-changelog.md` steps 5 and 8): the rail-button drag was multiplying the Gowen-Perkins curve by the stagnation factor a second time (fixed); scaling the whole lug-and-button term of the scorecard flights by 0.5-2 moves holdout apogee error from 9.5 to 7.5 % without a
   published method behind a larger value, 4x is worse: magnitude left as is.
+  *Rail buttons and guides decided 2026-12-10* (`docs/aero-changelog.md` entry 28, `docs/research/rail-guides.md`): cylinders standing on a wall under a turbulent boundary layer were measured on a balance at Mach 0.2-2.8 (Gaudet & Winter, RAE TM Aero 1538): 0.8-1.1 on the frontal area when as tall as the layer, 1.2-1.5 in the free stream, a third to a half of RASAero II's charge; the rail button is now that correlation. **Still open: the launch lug** (the one measurement found, a teaching-tunnel report, reads 3 frontal discs against Bowshock's 0.7 and RASAero II's 5.7 and is too coarse to act on) and the button through Mach 1.
 
 ---
 
