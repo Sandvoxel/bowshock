@@ -47,6 +47,10 @@ fn disc_pieces(rocket: &Rocket, id: PartId) -> Vec<Flat> {
         .map(|(part, disc)| {
             let (od, r) = (disc.diameter * 1000.0, disc.diameter * 500.0);
             let mut shape = ring(od, disc.inner * 1000.0);
+            // Where a clustered tube passes through, a hole at each tube's centre in place of the one at the middle.
+            if disc.holes > 1 && !bay {
+                shape.circles = rocket.ring_holes(id).into_iter().map(|(x, y)| ((r + x * 1000.0, r + y * 1000.0), disc.inner * 500.0)).collect();
+            }
             let mut hole = |dx: f64, dy: f64, d: f64| shape.circles.push(((r + dx * 1000.0, r + dy * 1000.0), d * 500.0));
             for rod in solids.iter().filter(|p| p.kind == PieceKind::Rod) {
                 hole(rod.axis_offset * rod.angle.cos(), rod.axis_offset * rod.angle.sin(), rod.diameter);
@@ -112,6 +116,24 @@ mod tests {
         assert_eq!(s.circles, vec![((38.0, 38.0), 27.0)]);
         let (x0, y0, x1, y1) = s.bounds().expect("bounds");
         assert!((x1 - x0 - 76.0).abs() < 1.0 && (y1 - y0 - 76.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_ring_on_a_clustered_tube_is_cut_with_a_hole_at_each_tube() {
+        use bowshock_model::{Bulkhead, ClusterLayout, MotorCluster, PartKind};
+        let mut rocket = Rocket::default();
+        let tube = rocket.insert(0, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
+        let mount = rocket
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.0185, thickness: 0.001, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let id = rocket.attach_internal(tube, 0.4, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
+        assert_eq!(shapes(&rocket, id)[0].circles.len(), 1);
+        assert!(rocket.set_cluster(mount, Some(MotorCluster::new(ClusterLayout::Ring, 3))));
+        let shape = &shapes(&rocket, id)[0];
+        assert_eq!(shape.circles.len(), 3);
+        let r = rocket.resolved(id).unwrap().outer_diameter * 500.0;
+        let centroid = shape.circles.iter().fold((0.0, 0.0), |a, c| (a.0 + c.0 .0 / 3.0, a.1 + c.0 .1 / 3.0));
+        assert!((centroid.0 - r).abs() < 1e-9 && (centroid.1 - r).abs() < 1e-9 && shape.circles.iter().all(|c| (c.1 - 9.25).abs() < 1e-9));
     }
 
     #[test]

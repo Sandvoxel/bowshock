@@ -271,7 +271,7 @@ pub fn parts_rows(rocket: &Rocket, u: UnitSystem) -> Vec<Vec<String>> {
         };
         let material = if i.kind.material_kind().is_some() { i.material.name().to_string() } else { "—".to_string() };
         let (name, kind) = (rocket.internal_label(i.id).unwrap_or_default(), rocket.internal_kind_label(i.id).unwrap_or_else(|| i.kind.name()));
-        rows.push(vec![name, kind.to_string(), material, size, mass_of(i.id), "1".to_string()]);
+        rows.push(vec![name, kind.to_string(), material, size, mass_of(i.id), i.tube_count().to_string()]);
         rows.extend(piece_rows(rocket, i.id, u));
     }
     rows.push(vec!["Total (no motors)".to_string(), String::new(), String::new(), String::new(), mass(rocket.dry_mass().mass, u), String::new()]);
@@ -294,6 +294,7 @@ fn piece_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
         }
         let size = |what: &str| format!("{what}{} × {} {unit}", ui::len(p.diameter, u), ui::len(piece_length(p), u));
         let (kind, size, n) = match p.kind {
+            PieceKind::Disc | PieceKind::Cap if p.holes > 1 => ("Centering ring", format!("{}, {} tube holes", size("Ø"), p.holes), 1),
             PieceKind::Disc | PieceKind::Cap if p.inner > 0.0 => ("Centering ring", size("Ø"), 1),
             PieceKind::Disc | PieceKind::Cap => ("Bulkhead", size("Ø"), 1),
             PieceKind::Wall => ("Cup", format!("Ø{} / Ø{} × {} {unit}", ui::len(p.diameter, u), ui::len(p.inner, u), ui::len(piece_length(p), u)), 1),

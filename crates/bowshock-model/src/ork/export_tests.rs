@@ -358,3 +358,35 @@ fn a_cluster_is_written_with_its_pattern_scale_and_rotation_and_read_back() {
     assert!(out.xml.contains("<clusterconfiguration>single</clusterconfiguration>"));
     assert!(out.warnings.iter().any(|w| w.contains("ring of 7") && w.contains("single tube")), "{:?}", out.warnings);
 }
+
+#[test]
+fn a_stage_ignition_event_and_delay_survive_and_an_air_start_of_the_flight_is_reported_not_written() {
+    use crate::{EventKind, FlightDef, StageEvent, StageTrigger};
+    let first = import(MINI).unwrap();
+    let mut r = first.rocket;
+    let config = r.active_config_id();
+    assert!(r.stages().len() >= 2, "a two-stage rocket");
+    // The upper stage's air start in each way OpenRocket names one.
+    for (trigger, delay, written) in [
+        (StageTrigger::Burnout, 1.5, "<ignitionevent>burnout</ignitionevent>"),
+        (StageTrigger::TimeFromLaunch, 4.0, "<ignitionevent>launch</ignitionevent>"),
+        (StageTrigger::Separation, 0.5, "<ignitionevent>automatic</ignitionevent>"),
+    ] {
+        r.set_stage_event(config, StageEvent { stage: 2, kind: EventKind::Ignition, trigger, delay, tilt_lockout: None }).unwrap();
+        let out = export(&r, &ExportOptions::default());
+        assert!(out.xml.contains(written) && out.xml.contains(&format!("<ignitiondelay>{delay}</ignitiondelay>")), "{trigger:?}");
+        let back = import(&out.bytes).unwrap();
+        let got = back.rocket.active_configuration().event(2, EventKind::Ignition);
+        assert_eq!((got.trigger, got.delay), (trigger, delay), "{trigger:?}");
+    }
+    // An ignition at an altitude, a tilt lockout and a start in the air have no place in OpenRocket's file: each is said so.
+    r.set_stage_event(config, StageEvent { stage: 2, kind: EventKind::Ignition, trigger: StageTrigger::Altitude(900.0), delay: 0.0, tilt_lockout: Some(0.3) })
+        .unwrap();
+    let mut flight = FlightDef::nominal(1);
+    flight.conditions.air_start = Some(crate::AirStart { altitude: 1500.0, speed: 120.0 });
+    r.set_flights(vec![flight]);
+    let out = export(&r, &ExportOptions::default());
+    for want in ["at an altitude", "tilt lockout", "start in the air"] {
+        assert!(out.warnings.iter().any(|w| w.contains(want)), "{want}: {:?}", out.warnings);
+    }
+}

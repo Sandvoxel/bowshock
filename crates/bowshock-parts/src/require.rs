@@ -47,6 +47,8 @@ pub enum NeedKind {
         wall: f64,
         length: f64,
         motor_mm: Option<u32>,
+        /// How many tubes this is: the tubes of a motor cluster, each one piece to buy or cut (1 for a lone tube).
+        count: u32,
     },
     Coupler {
         od: f64,
@@ -56,6 +58,9 @@ pub enum NeedKind {
     Ring {
         od: f64,
         id: f64,
+        /// How many holes of diameter `id` the ring has: one per tube where a motor cluster passes through it (1 for a single hole).
+        /// More than one is a ring to make, never a catalogue one.
+        holes: u32,
         thickness: f64,
         /// The [`bowshock_model::MaterialId`] key of the part (what sheet it is cut from).
         material: String,
@@ -197,9 +202,13 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
                 continue;
             };
             let kind = match &internal.kind {
-                InternalKind::InnerTube { outer_diameter, thickness, length, .. } => {
-                    Some(NeedKind::InnerTube { od: *outer_diameter, wall: *thickness, length: *length, motor_mm: motor_mm(res.inner_diameter) })
-                }
+                InternalKind::InnerTube { outer_diameter, thickness, length, .. } => Some(NeedKind::InnerTube {
+                    od: *outer_diameter,
+                    wall: *thickness,
+                    length: *length,
+                    motor_mm: motor_mm(res.inner_diameter),
+                    count: internal.tube_count(),
+                }),
                 InternalKind::Coupler { thickness, length, .. } => Some(NeedKind::Coupler { od: res.outer_diameter, wall: *thickness, length: *length }),
                 InternalKind::Bulkhead(b) => Some(match rocket.bulkhead_cup(internal.id) {
                     Some(cup) => NeedKind::Cup {
@@ -209,7 +218,13 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
                         depth: cup.depth,
                         material: internal.material.key().to_string(),
                     },
-                    None => disc_need(res.outer_diameter, res.inner_diameter, b.disc.thickness, internal.material.key()),
+                    None => disc_need(
+                        res.outer_diameter,
+                        res.inner_diameter,
+                        rocket.ring_holes(internal.id).len() as u32,
+                        b.disc.thickness,
+                        internal.material.key(),
+                    ),
                 }),
                 InternalKind::Parachute { diameter, cd, packed_length, deploy, .. } => {
                     let mine = deploy_order(deploy);
@@ -249,9 +264,9 @@ pub fn needs(rocket: &Rocket) -> Vec<Need> {
 
 /// The need of a flat disc of outer diameter `od` with a hole of `id` (0: none), `thickness` thick, of material `material`: a ring
 /// when it has a hole, else a bulkhead. Lengths in m.
-fn disc_need(od: f64, id: f64, thickness: f64, material: &str) -> NeedKind {
+fn disc_need(od: f64, id: f64, holes: u32, thickness: f64, material: &str) -> NeedKind {
     if id > 0.0 {
-        NeedKind::Ring { od, id, thickness, material: material.to_string() }
+        NeedKind::Ring { od, id, holes: holes.max(1), thickness, material: material.to_string() }
     } else {
         NeedKind::Bulkhead { od, thickness, material: material.to_string() }
     }
@@ -287,7 +302,7 @@ pub fn closures(rocket: &Rocket, owner: PartId) -> Vec<(PartId, String, NeedKind
         .into_iter()
         .map(|(id, p)| {
             // To the micrometre: the faces of an end's disc are stations that differ by rounding noise.
-            let kind = disc_need(p.diameter, p.inner, (p.length() * 1e6).round() / 1e6, p.material.key());
+            let kind = disc_need(p.diameter, p.inner, u32::from(p.holes), (p.length() * 1e6).round() / 1e6, p.material.key());
             (id, closure_label(rocket, id), kind)
         })
         .collect()

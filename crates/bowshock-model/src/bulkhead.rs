@@ -288,6 +288,11 @@ pub struct Piece {
     pub axis_offset: f64,
     /// Angle around the axis of its centre, radians (0 for the rest).
     pub angle: f64,
+    /// How many holes of diameter `inner` a disc or cap has: one at the middle for a ring, one per tube where a clustered tube passes
+    /// through it ([`Rocket::ring_holes`]), 0 for a solid disc and for the rest.
+    pub holes: u8,
+    /// The mean squared distance of the holes' centres from the axis, m^2 (0 for one hole at the middle).
+    pub hole_r2: f64,
     /// Mass, kg.
     pub mass: f64,
     /// What it is made of.
@@ -337,6 +342,9 @@ pub(crate) struct DiscBuild {
     pub name_body: bool,
     pub density: f64,
     pub material: MaterialId,
+    /// A clustered tube passes through: how many holes and their mean squared distance from the axis (see [`Piece::holes`]); `None` for a
+    /// single hole at the middle.
+    pub cluster: Option<(u8, f64)>,
     /// For a cup, how deep its sides are and the outer diameter of the mount they fill in to; its hardware stands on the fore face,
     /// on the axis.
     pub cup: Option<(f64, f64)>,
@@ -347,7 +355,11 @@ impl DiscBuild {
     pub(crate) fn pieces(&self) -> Vec<Piece> {
         let (fore, aft) = self.body;
         let (outer, inner) = (self.outer.max(0.0), self.inner.clamp(0.0, self.outer.max(0.0)));
-        let ring = |od: f64, t: f64| self.density * PI / 4.0 * (od * od - inner * inner) * t;
+        let (holes, hole_r2) = match self.cluster {
+            Some((n, r2)) if inner > 0.0 => (n.max(1), r2),
+            _ => (u8::from(inner > 0.0), 0.0),
+        };
+        let ring = |od: f64, t: f64| self.density * PI / 4.0 * (od * od - f64::from(holes) * inner * inner) * t;
         let offset = if inner > 0.0 && self.cup.is_none() { (outer + inner) / 4.0 } else { 0.0 };
         let cap = self.cap.filter(|_| self.disc.cap > 0.0);
         let mut out = vec![Piece {
@@ -359,6 +371,8 @@ impl DiscBuild {
             inner,
             axis_offset: 0.0,
             angle: 0.0,
+            holes,
+            hole_r2,
             mass: ring(outer, aft - fore),
             material: self.material,
         }];
@@ -373,6 +387,8 @@ impl DiscBuild {
                 inner: mount,
                 axis_offset: 0.0,
                 angle: 0.0,
+                holes: 0,
+                hole_r2: 0.0,
                 mass: self.density * PI / 4.0 * (outer * outer - mount * mount) * depth,
                 material: self.material,
             });
@@ -389,6 +405,8 @@ impl DiscBuild {
                 inner,
                 axis_offset: 0.0,
                 angle: 0.0,
+                holes,
+                hole_r2,
                 mass: ring(od, t),
                 material: self.material,
             });
@@ -430,6 +448,8 @@ impl DiscBuild {
                 inner: 0.0,
                 axis_offset: offset,
                 angle: 0.0,
+                holes: 0,
+                hole_r2: 0.0,
                 mass,
                 material: MaterialId::STEEL,
             });
@@ -594,8 +614,38 @@ impl Rocket {
             density: p.material.density_as(MaterialKind::Bulk, p.kind.default_material()),
             material: p.material,
             cup: cup.map(|c| (c.depth, c.mount_diameter)),
+            cluster: self.ring_cluster(id).map(|(c, od)| (c.count, c.mean_radius_squared(od))),
         }
         .pieces()
+    }
+
+    /// The cluster whose tubes pass through bulkhead `id` and the outer diameter of one of them: a disc with a hole (not solid, not a cup's
+    /// top) wider than a clustered inner tube, at a station inside it, is drilled once per tube. `None` for a lone tube, a solid disc and a part that is not a
+    /// bulkhead.
+    pub fn ring_cluster(&self, id: PartId) -> Option<(crate::MotorCluster, f64)> {
+        let (p, b) = (self.internal(id)?, self.bulkhead(id)?);
+        if matches!(b.hole, Hole::Solid) || self.bulkhead_cup(id).is_some() {
+            return None;
+        }
+        let tube = self.inner_tube_at(p.parent, p.offset + p.kind.extent() / 2.0, id)?;
+        let InternalKind::InnerTube { outer_diameter, .. } = tube.kind else { return None };
+        // Only a disc that surrounds the tubes is drilled for them: one that fits inside a tube (an engine block) is one of the tube's own parts.
+        if self.resolved(id)?.outer_diameter <= outer_diameter {
+            return None;
+        }
+        tube.cluster_of().map(|c| (c, outer_diameter))
+    }
+
+    /// Where the holes of bulkhead `id` stand across the axis, `(x, y)` in metres (the axes of [`MotorCluster::offsets`](crate::MotorCluster::offsets)):
+    /// one at the middle for a ring, one per tube where a clustered tube passes through it, none for a solid disc or a part that is not a bulkhead.
+    pub fn ring_holes(&self, id: PartId) -> Vec<(f64, f64)> {
+        if self.bulkhead(id).is_none() || self.resolved(id).is_none_or(|r| r.inner_diameter <= 0.0) {
+            return Vec::new();
+        }
+        match self.ring_cluster(id) {
+            Some((c, od)) => c.offsets(od),
+            None => vec![(0.0, 0.0)],
+        }
     }
 
     /// The stations of the outer faces of bulkhead `id`, caps included, hardware not. `None` if `id` is not a bulkhead.
@@ -988,5 +1038,46 @@ mod tests {
         // They go with the part.
         r.remove_internal(id);
         assert!(r.sourcing().is_empty(), "{:?}", r.sourcing());
+    }
+
+    #[test]
+    fn a_ring_on_a_clustered_tube_has_a_hole_for_each_tube() {
+        use crate::cluster::{ClusterLayout, MotorCluster};
+        let (mut r, tube) = tube_rocket();
+        let mount = r
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.0185, thickness: 0.001, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        let ring = r.attach_internal(tube, 0.4, Bulkhead::new(0.006).into()).unwrap();
+        let solid = r.attach_internal(tube, 0.45, Bulkhead::new(0.006).with_hole(Hole::Solid).into()).unwrap();
+        let lone = r.bulkhead_pieces(ring)[0];
+        assert_eq!((r.ring_holes(ring), lone.holes), (vec![(0.0, 0.0)], 1));
+        assert!(r.ring_holes(solid).is_empty() && r.ring_cluster(ring).is_none());
+
+        assert!(r.set_cluster(mount, Some(MotorCluster::new(ClusterLayout::Ring, 3))));
+        let three = r.bulkhead_pieces(ring)[0];
+        let holes = r.ring_holes(ring);
+        assert_eq!((holes.len(), three.holes), (3, 3));
+        assert!(close(three.inner, 0.0185), "each hole is a tube's diameter");
+        // mass: the disc less three holes instead of one
+        let od = lone.diameter;
+        assert!(close(three.mass / lone.mass, (od * od - 3.0 * 0.0185 * 0.0185) / (od * od - 0.0185 * 0.0185)));
+        // the centres are the cluster's, so the mean square matches and the disc's CG stays on the axis
+        let c = r.cluster(mount).unwrap();
+        assert!(close(three.hole_r2, c.mean_radius_squared(0.0185)) && holes.iter().map(|h| h.0).sum::<f64>().abs() < 1e-12);
+        let props = r.component_mass(ring).unwrap();
+        assert!(close(props.mass, three.mass));
+        // spin inertia: the full disc less each hole's plug, moved off the axis by the parallel-axis theorem
+        let (ro, ri) = (od / 2.0, 0.0185 / 2.0);
+        let k = three.mass / (ro * ro - 3.0 * ri * ri);
+        assert!(close(props.i_rot, k * ro.powi(4) / 2.0 - 3.0 * k * ri * ri * (ri * ri / 2.0 + three.hole_r2)));
+        // a disc that fits inside the tube (an engine block) belongs to one tube and is not drilled
+        let block =
+            r.attach_internal(tube, 0.35, Bulkhead { outer_diameter: Some(0.0165), ..Bulkhead::new(0.005) }.with_hole(Hole::Custom(0.01)).into()).unwrap();
+        assert_eq!(r.ring_holes(block), vec![(0.0, 0.0)]);
+        // a solid disc stays solid
+        assert!(r.ring_holes(solid).is_empty() && r.bulkhead_pieces(solid)[0].holes == 0);
+        // the cluster unmade, the ring is single-holed again
+        r.set_cluster(mount, None);
+        assert_eq!(r.ring_holes(ring).len(), 1);
     }
 }

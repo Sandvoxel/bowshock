@@ -741,7 +741,7 @@ impl Rocket {
     }
 
     /// The inner tube of `parent` that contains `z` (a position from the parent's fore face), other than `except`.
-    fn inner_tube_at(&self, parent: PartId, z: f64, except: PartId) -> Option<&InternalPart> {
+    pub(crate) fn inner_tube_at(&self, parent: PartId, z: f64, except: PartId) -> Option<&InternalPart> {
         self.internals_of(parent)
             .find(|p| p.id != except && matches!(p.kind, InternalKind::InnerTube { length, .. } if (p.offset..=p.offset + length).contains(&z)))
     }

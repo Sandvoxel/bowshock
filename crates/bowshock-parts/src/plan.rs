@@ -340,8 +340,12 @@ fn push_line(lines: &mut Vec<OrderLine>, row: &CatalogPart, qty: u32, parts: &[P
         }
         return;
     }
-    let mut for_parts = parts.to_vec();
-    for_parts.dedup();
+    let mut for_parts: Vec<PartId> = Vec::new();
+    for p in parts {
+        if !for_parts.contains(p) {
+            for_parts.push(*p);
+        }
+    }
     lines.push(OrderLine {
         vendor: row.vendor.clone(),
         title: row.title.clone(),
@@ -425,12 +429,16 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
                 match need.kind {
                     NeedKind::Tube { length, .. } | NeedKind::InnerTube { length, .. } if row.dims.length_m.is_some() => {
                         let entry = tubes.entry(row.product_key().to_string()).or_default();
-                        entry.0.push((need.part, length));
+                        // Every tube of a motor cluster is a piece of its own.
+                        let count = if let NeedKind::InnerTube { count, .. } = need.kind { count.max(1) } else { 1 };
+                        for _ in 0..count {
+                            entry.0.push((need.part, length));
+                        }
                         entry.1.insert(row.id.as_str());
                     }
                     _ => {
                         let entry = buys.entry(row.id.clone()).or_insert((row, 0, Vec::new()));
-                        entry.1 += 1;
+                        entry.1 += if let NeedKind::InnerTube { count, .. } = need.kind { count.max(1) } else { 1 };
                         entry.2.push(need.part);
                     }
                 }

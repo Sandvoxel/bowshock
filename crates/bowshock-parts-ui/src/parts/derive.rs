@@ -419,13 +419,15 @@ pub fn requirement(kind: &NeedKind, u: UnitSystem) -> String {
         NeedKind::Tube { od, length, material, .. } => format!("\u{d8}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*length, u), material_name(material)),
         NeedKind::Nose { od, length, shape } => format!("\u{d8}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*length, u), shape.name().to_lowercase()),
         NeedKind::Transition { fore, aft, length } => format!("\u{d8}{} \u{2192} \u{d8}{} \u{d7} {} {unit}", len(*fore, u), len(*aft, u), len(*length, u)),
-        NeedKind::InnerTube { od, length, motor_mm, .. } => {
+        NeedKind::InnerTube { od, length, motor_mm, count, .. } => {
             let motor = motor_mm.map_or_else(String::new, |mm| format!(" \u{b7} {mm} mm motor"));
-            format!("\u{d8}{} \u{d7} {} {unit}{motor}", len(*od, u), len(*length, u))
+            let each = if *count > 1 { format!("{count} \u{d7} ") } else { String::new() };
+            format!("{each}\u{d8}{} \u{d7} {} {unit}{motor}", len(*od, u), len(*length, u))
         }
         NeedKind::Coupler { od, length, .. } => format!("\u{d8}{} \u{d7} {} {unit}", len(*od, u), len(*length, u)),
-        NeedKind::Ring { od, id, thickness, material } => {
-            format!("\u{d8}{} / \u{d8}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*id, u), len(*thickness, u), material_name(material).to_lowercase())
+        NeedKind::Ring { od, id, holes, thickness, material } => {
+            let drilled = if *holes > 1 { format!("{holes} \u{d7} \u{d8}") } else { "\u{d8}".to_string() };
+            format!("\u{d8}{} / {drilled}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*id, u), len(*thickness, u), material_name(material).to_lowercase())
         }
         NeedKind::Bulkhead { od, thickness, material } => {
             format!("\u{d8}{} \u{d7} {} {unit} \u{b7} {}", len(*od, u), len(*thickness, u), material_name(material).to_lowercase())

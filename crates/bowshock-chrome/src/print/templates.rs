@@ -329,15 +329,24 @@ fn disc_drawings(rocket: &Rocket, part: &InternalPart, units: UnitSystem) -> Vec
                 len(piece_length(wall), units)
             ));
         }
+        // Where a clustered tube passes through, one hole per tube at the cluster's centres (top of the page is +Y of the rocket's axes).
+        let tubes = if bay || disc.holes < 2 { Vec::new() } else { rocket.ring_holes(part.id) };
+        if !tubes.is_empty() {
+            holes.extend(tubes.iter().map(|&(x, y)| Hole { at: (x * 1000.0, -y * 1000.0), d: disc.inner * 1000.0 }));
+            let pitch = rocket.ring_cluster(part.id).map_or(String::new(), |(c, _)| format!(" ({})", c.label()));
+            notes.insert(0, format!("{} tube holes Ø {}{}", tubes.len(), len(disc.inner, units), pitch));
+        }
         let title = if disc.kind == PieceKind::Disc && !bay { name.clone() } else { format!("{name} · {}", piece_name(disc)) };
-        let size = if disc.inner > 0.0 {
+        let size = if !tubes.is_empty() {
+            format!("OD {} · Thickness {}", len(disc.diameter, units), len(piece_length(disc), units))
+        } else if disc.inner > 0.0 {
             format!("OD {} · ID {} · Thickness {}", len(disc.diameter, units), len(disc.inner, units), len(piece_length(disc), units))
         } else {
             format!("Ø {} · Thickness {}", len(disc.diameter, units), len(piece_length(disc), units))
         };
         let mut lines = vec![title, size, disc.material.name().to_string()];
         lines.extend(notes);
-        out.push(disc_drawing(&lines, disc.diameter * 1000.0, disc.inner * 1000.0, &holes));
+        out.push(disc_drawing(&lines, disc.diameter * 1000.0, if tubes.is_empty() { disc.inner * 1000.0 } else { 0.0 }, &holes));
     }
     out
 }
@@ -777,6 +786,36 @@ mod tests {
         let c = circles(&drawings[0]);
         assert_eq!(c.len(), 2);
         assert!((c[1].1 .0 - c[0].1 .0).abs() < 1e-6, "on the centre");
+    }
+
+    #[test]
+    fn a_ring_on_a_clustered_tube_has_a_hole_at_each_tube_centre() {
+        use bowshock_model::{Bulkhead, ClusterLayout, Hole, MotorCluster};
+        let (mut rocket, coupler) = rocket_with_bay();
+        let tube = rocket.parent_of(coupler).unwrap();
+        rocket.remove_internal(coupler);
+        let mount = rocket
+            .attach_internal(tube, 0.3, InternalKind::InnerTube { outer_diameter: 0.0185, thickness: 0.001, length: 0.2, motor_mount: true, overhang: 0.0 })
+            .unwrap();
+        rocket.attach_internal(tube, 0.4, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Auto))).unwrap();
+        let single = circles(&ring_drawings(&rocket, UnitSystem::MM_G_S)[0]);
+        assert_eq!(single.len(), 2, "the outer circle and one hole");
+        assert!(rocket.set_cluster(mount, Some(MotorCluster::new(ClusterLayout::Ring, 3))));
+        let drawing = &ring_drawings(&rocket, UnitSystem::MM_G_S)[0];
+        let c = circles(drawing);
+        assert_eq!(c.len(), 4, "the outer circle and a hole per tube: {c:?}");
+        let centre = c[0].1;
+        let offsets = rocket.cluster(mount).unwrap().offsets(0.0185);
+        for (x, y) in offsets {
+            assert!(
+                c[1..]
+                    .iter()
+                    .any(|&(r, at)| (r - 9.25).abs() < 1e-6 && (at.0 - centre.0 - x * 1000.0).abs() < 1e-6 && (at.1 - centre.1 + y * 1000.0).abs() < 1e-6),
+                "a hole of 18.5 mm at ({x}, {y}) m: {c:?}"
+            );
+        }
+        let texts: Vec<&str> = drawing.items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.as_str()) } else { None }).collect();
+        assert!(texts.iter().any(|t| t.contains("3 tube holes")), "{texts:?}");
     }
 
     #[test]
