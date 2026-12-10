@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-09c769a6.js";
+            window.path_to_searchindex_js = "searchindex-65d83f9f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c7dc1d9c.js"></script>
@@ -251,6 +251,24 @@ stages are flown on their own and drawn dashed from the separation; the <em>Sepa
 has an <em>Eject</em> row for each joint that opened: its charge, and a chip saying whether the pins hold the load the flight put on the
 joint and the charge breaks them (see <a href="recovery.html#ejection-charge-and-shear-pins">Recovery</a>); in the 3D replay the charge parts the
 two sides.</p>
+<h3 id="uncertainty-bands"><a class="header" href="#uncertainty-bands">Uncertainty bands</a></h3>
+<p>Under each headline number (apogee, maximum velocity, maximum Mach, and where it lands) a muted line reads <code>90 % range</code>, for example
+<code>874–985 m</code>. It comes from 100 dispersed flights of the same flight, flown in the background right after the result appears, so it
+shows <code>computing…</code> for a moment and never delays the result or blocks editing. Hover the line for what it varies: motor thrust (3 %),
+dry mass (2 %), the aerodynamic model’s own error (drag, lift and centre of pressure at each Mach, <code>docs/aero-calibration.md</code>), the
+ground wind (1 m/s and 10° around the flight’s own, so even a calm flight varies a little), rail tilt, each parachute’s drag area and
+the altitude of an altitude deployment. It does not vary the mass the rocket really flew at (a design file’s mass is often low) or
+anything the model has no data for.</p>
+<p>How far to trust the band: against the measured flights of the validation registry the same draw held 94 % of apogees inside its 90 %
+range and 81 % inside its 68 % range (<code>docs/accuracy.md</code>, section 3). The landing band is only the model’s spread: no measured landing
+checks the descent. A result that has gone stale (the rocket or the conditions changed) shows its band faint with the rest.</p>
+<h3 id="outside-the-validated-range"><a class="header" href="#outside-the-validated-range">Outside the validated range</a></h3>
+<p>When a flight goes where the model has little or no measured data, an <em>Outside the validated range</em> block under the results says so,
+one chip per reason (hover for why), and the Rocket inspector’s Health section lists the same for the default launch. These are
+notices, not errors: the flight still flies and counts nothing against the rocket. The reasons are a peak Mach above 2.5, airfoil fins
+above Mach 1.9, the motor’s exhaust modelled at a thrust coefficient below the 5.5 its data start at (above Mach 1.2), and tube fins,
+fins on pods or strap-ons, or a boattail behind fins, which no measurement covers. The limits and their sources are in one place,
+<code>crates/bowshock-app-core/src/envelope.rs</code>.</p>
 <p>The Map’s <em>Run dispersion</em> button runs the <a href="analyzing.html#dispersion">Monte Carlo</a> for the flight the map shows (the reference when
 several are ticked) and draws where its landings scatter, with a 95 % ellipse for it and for each body it releases. A spinner turns
 while it runs. If that flight’s result is stale, it is flown again with the study, since a study is drawn only around the run it

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["biconvex_slope_integral","double_wedge_slope_integral","hexagonal_slope_integral","round_nosed_slope_integral","transonic_ramp","transonic_ramp_start","transonic_wave_drag_coefficient","wave_drag_coefficient"]};
+window.SIDEBAR_ITEMS = {"fn":["biconvex_slope_integral","double_wedge_slope_integral","exact_wedge_wave_drag","hexagonal_slope_integral","le_wedge_slope_integral","round_nosed_slope_integral","transonic_ramp","transonic_ramp_start","transonic_wave_drag_coefficient","wave_drag_coefficient","wedge_compression_cp","wedge_expansion_cp"]};
