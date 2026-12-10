@@ -151,6 +151,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
         omega,
         burns: super::Burn::of_stages(&input.vehicle),
         cross: std::cell::Cell::new(None),
+        tumble_cda: super::airframe_tumble_cda(&input.vehicle),
     };
 
     let rigid_model = input.model == FlightModel::RigidBody;
@@ -330,7 +331,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
                     fresh.push((j, chutes.iter().any(|c| c.cd_area > 0.0)));
                     let wind = ctx.wind_at(pos[2].max(0.0));
                     let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
-                    chutes.push(Chute::new(d.cd_area, t, rel_speed));
+                    chutes.push(Chute::new(d.cd_area, t, rel_speed, d.deploy.drogue_class()));
                     chute_device.push(j);
                     // Under a canopy the descent is a point mass: the attitude follows the relative wind from here on.
                     spin = [0.0; 3];

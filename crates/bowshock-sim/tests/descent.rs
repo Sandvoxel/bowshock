@@ -140,7 +140,7 @@ fn a_tethered_dual_deploy_stays_one_body_and_an_untethered_nose_lands_on_its_own
 }
 
 #[test]
-fn the_drogue_phase_falls_between_the_tumble_and_the_canopy_alone_and_at_the_steady_rate() {
+fn the_drogue_phase_falls_slower_than_the_tumble_or_the_canopy_alone_at_the_steady_rate_of_both() {
     let (r, _) = dual_deploy(true);
     let input = windy(input_of(&r));
     let desc = input.descent.as_ref().unwrap();
@@ -151,11 +151,11 @@ fn the_drogue_phase_falls_between_the_tumble_and_the_canopy_alone_and_at_the_ste
     // Sample just before the main: the drogue has been open for a minute, the fall is steady.
     let s = before(&f, t_main - 0.02);
     let tumble_only: f64 = desc.sections.iter().map(|x| x.tumble_cda).sum();
-    let hang: f64 = desc.sections.iter().map(|x| bowshock_sim::HANGING_CD * x.frontal_area).sum();
     let (slow, fast) = (terminal(s.mass, s.air_density, tumble_only), terminal(s.mass, s.air_density, drogue.cd_area));
     let rate = -s.vertical_velocity;
-    assert!(slow < rate && rate < fast, "{slow} < {rate} < {fast}");
-    let steady = terminal(s.mass, s.air_density, drogue.cd_area + hang);
+    assert!(rate < slow && rate < fast, "{rate} < {slow}, {fast}");
+    // H1 (`docs/research/descent-preregistration.md`): under the drogue alone the airframe hangs broadside, not end-on.
+    let steady = terminal(s.mass, s.air_density, drogue.cd_area + tumble_only);
     assert!((rate / steady - 1.0).abs() < 0.03, "{rate} vs {steady}");
     // The recorded descent rate of the phase is that fall.
     let (name, phase) = &f.summary.descent_rates[0];
@@ -164,36 +164,42 @@ fn the_drogue_phase_falls_between_the_tumble_and_the_canopy_alone_and_at_the_ste
 }
 
 #[test]
-fn under_the_main_the_rocket_falls_at_the_steady_rate_of_the_canopy_and_the_hanging_airframe() {
+fn under_a_drogue_class_canopy_alone_the_rocket_falls_at_the_steady_rate_of_the_canopy_and_the_broadside_airframe() {
     let r = Rocket::from_bytes(EXAMPLE).unwrap();
     let input = input_of(&r);
     let desc = input.descent.as_ref().unwrap();
     let f = simulate(&input);
-    let hang: f64 = desc.sections.iter().map(|x| bowshock_sim::HANGING_CD * x.frontal_area).sum();
+    assert!(input.recovery[0].deploy.drogue_class(), "the example's only canopy opens at apogee or ejection");
+    let tumble: f64 = desc.sections.iter().map(|x| x.tumble_cda).sum();
     let s = f.trajectory.samples[f.trajectory.samples.len() - 3];
-    let want = terminal(s.mass, s.air_density, input.recovery[0].cd_area + hang);
+    let want = terminal(s.mass, s.air_density, input.recovery[0].cd_area + tumble);
     assert!((f.summary.ground_hit_velocity / want - 1.0).abs() < 0.02, "{} vs {want}", f.summary.ground_hit_velocity);
 }
 
 #[test]
 fn a_flight_with_no_hanging_airframe_is_the_flight_of_before() {
-    // With no end-on area the descent is exactly the old model: the fade of the airframe drag, the whole mass.
+    // With no end-on or broadside area the descent is exactly the old model: the fade of the airframe drag, the whole mass. (The
+    // canopy opens by a speed trigger: a main-class one, so that no drogue-class broadside area, H1, enters the flight with no plan.)
     let r = Rocket::from_bytes(EXAMPLE).unwrap();
     let input = windy(input_of(&r));
-    let mut bare = input.clone();
+    let mut main_class = input.clone();
+    main_class.recovery.iter_mut().for_each(|d| d.deploy = bowshock_sim::Deploy::SpeedBelow(1e9));
+    let mut bare = main_class.clone();
     for s in &mut bare.descent.as_mut().unwrap().sections {
         s.frontal_area = 0.0;
+        s.tumble_cda = 0.0;
     }
-    let (old, same) = (simulate(&SimInput { descent: None, ..input.clone() }), simulate(&bare));
+    let (old, same) = (simulate(&SimInput { descent: None, ..main_class }), simulate(&bare));
     assert_eq!(old.summary.landing_position, same.summary.landing_position);
     assert_eq!(old.summary.ground_hit_velocity, same.summary.ground_hit_velocity);
     assert_eq!(old.summary.flight_time, same.summary.flight_time);
     assert!(same.branches.is_empty());
-    // The deliberate change, the hanging airframe, is small for a chute of this size.
-    let new = simulate(&input);
-    assert!(new.summary.ground_hit_velocity < old.summary.ground_hit_velocity);
-    assert!((new.summary.ground_hit_velocity / old.summary.ground_hit_velocity - 1.0).abs() < 0.02);
-    assert!((new.summary.flight_time / old.summary.flight_time - 1.0).abs() < 0.02);
+    // Under a drogue-class canopy (H1) the flight with the sections' plan and the one with none are both broadside, and both take the
+    // airframe's drag area from one formula (`bowshock_model::tumble_drag_area`) on the same outlines (`outline_area`) with the same
+    // fade as the canopy fills, so they agree to the integration's noise.
+    let (planned, plain) = (simulate(&input), simulate(&SimInput { descent: None, ..input.clone() }));
+    assert!((planned.summary.ground_hit_velocity / plain.summary.ground_hit_velocity - 1.0).abs() < 0.001);
+    assert!((planned.summary.flight_time / plain.summary.flight_time - 1.0).abs() < 0.001, "{} vs {}", planned.summary.flight_time, plain.summary.flight_time);
 }
 
 #[test]

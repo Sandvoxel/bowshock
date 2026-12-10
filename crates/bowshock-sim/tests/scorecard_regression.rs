@@ -110,7 +110,12 @@ fn a_scored_descent_rate_has_a_band_around_the_models_rate_that_widens_with_the_
         .expect("a fixture with a scored drogue and main")
         .clone();
     assert!(row.devices.iter().all(|d| d.band.is_none() && d.band_previous.is_none()), "Run::new does not fly the bands");
+    let share = row.band_job.as_ref().and_then(|j| j.drogue_canopy_share()).expect("a drogue");
     row.fill_bands(40);
+    // The canopy spread disperses the canopy's drag area only. Under the drogue the airframe adds a drag area of its own that it does not disperse (H1), so the drogue's
+    // rate moves with the canopy's share `s` of the total: a drag-area factor `f` of the canopy is `1 + s (f - 1)` of the total, and the rate goes as its power -1/2.
+    // The main's end-on airframe is a share too small to matter here, as before.
+    let rate_at = |canopy_factor: f64| (1.0 + share * (canopy_factor - 1.0)).powf(-0.5);
     let mut scored = 0;
     for d in &row.devices {
         let (Some(p), Some(prev), Some(now)) = (d.predicted_ft_s, d.band_previous, d.band) else {
@@ -126,7 +131,8 @@ fn a_scored_descent_rate_has_a_band_around_the_models_rate_that_widens_with_the_
         let (before, after) = (prev.p95 - prev.p05, now.p95 - now.p05);
         assert!(after > 1.5 * before && after < 2.6 * before, "{}: {prev:?} against {now:?}", d.role);
         // and the shipped 90 % interval is -13 % to +22 % of the rate, within the sampling of 40 flights
-        assert!((now.p05 / p - 0.87).abs() < 0.07 && (now.p95 / p - 1.22).abs() < 0.14, "{}: {now:?} against {p}", d.role);
+        let (lo, hi) = if d.role == "drogue" { (rate_at(0.87f64.powi(-2)), rate_at(1.22f64.powi(-2))) } else { (0.87, 1.22) };
+        assert!((now.p05 / p - lo).abs() < 0.07 && (now.p95 / p - hi).abs() < 0.14, "{}: {now:?} against {p} (expected {lo:.3} to {hi:.3})", d.role);
     }
     assert_eq!(scored, 2, "the drogue and the main");
 }

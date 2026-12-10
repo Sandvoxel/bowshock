@@ -95,9 +95,8 @@ pub fn to_json_for(run: &Run, splits: &[Split]) -> Value {
                 "extras": f.extras.iter().map(|(n, u, m, p)| json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
                 "reference": f.reference.iter().map(|(n, u, m, p, why)| json!({ "name": n, "unit": u, "logged": m, "predicted": p, "reason": why })).collect::<Vec<_>>(),
                 "descent": f.descent.as_ref().map(|d| json!({
-                    "devices": d.devices.iter().map(|x| json!({ "role": x.role, "measured_ft_s": x.measured_ft_s, "predicted_ft_s": x.predicted_ft_s, "error_pct": x.error_pct(), "unscored": x.unscored, "deploy_flown_ft": x.deploy_flown_ft, "band_previous": x.band_previous.map(|b| json!([b.p05, b.p16, b.p84, b.p95])), "band": x.band.map(|b| json!([b.p05, b.p16, b.p84, b.p95])), "predicted_broadside_ft_s": x.predicted_tumble_ft_s, "broadside_error_pct": x.tumble_error_pct() })).collect::<Vec<_>>(),
+                    "devices": d.devices.iter().map(|x| json!({ "role": x.role, "measured_ft_s": x.measured_ft_s, "predicted_ft_s": x.predicted_ft_s, "error_pct": x.error_pct(), "unscored": x.unscored, "deploy_flown_ft": x.deploy_flown_ft, "band_previous": x.band_previous.map(|b| json!([b.p05, b.p16, b.p84, b.p95])), "band": x.band.map(|b| json!([b.p05, b.p16, b.p84, b.p95])) })).collect::<Vec<_>>(),
                     "time_measured_s": d.time_measured_s, "time_predicted_s": d.time_predicted_s, "time_error_pct": d.time_error_pct(), "time_unscored": d.time_unscored,
-                    "time_predicted_broadside_s": d.time_predicted_tumble_s, "time_broadside_error_pct": d.time_tumble_error_pct(),
                 })),
             })
         })
@@ -378,7 +377,7 @@ fn descent_section(run: &Run) -> String {
         rows.len(),
         flown - rows.len()
     );
-    s.push_str("\n| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | diagnostic: with the airframe's broadside drag on the drogue ft/s (error) | status |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    s.push_str("\n| rocket | split | device | canopy (diameter, Cd) | main opened (ft above the pad: logged / flown / design) | measured ft/s | Bowshock ft/s | error | status |\n|---|---|---|---|---|---|---|---|---|\n");
     for r in &rows {
         for d in &r.devices {
             let opened = if d.role == "main" {
@@ -389,7 +388,7 @@ fn descent_section(run: &Run) -> String {
             };
             let _ = writeln!(
                 s,
-                "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
                 r.name,
                 r.split.name(),
                 d.role,
@@ -398,11 +397,6 @@ fn descent_section(run: &Run) -> String {
                 d.measured_ft_s.map_or("-".to_string(), |m| format!("{m:.1} +- {:.1}", d.uncertainty_ft_s)),
                 d.predicted_ft_s.map_or("-".to_string(), |p| format!("{p:.1}")),
                 d.error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
-                match (d.predicted_tumble_ft_s, d.tumble_error_pct()) {
-                    (Some(p), Some(e)) => format!("{p:.1} ({e:+.1} %)"),
-                    (Some(p), None) => format!("{p:.1}"),
-                    _ => "-".to_string(),
-                },
                 if d.unscored.is_some() { "unscored (see below)" } else { "scored" }
             );
         }
@@ -422,13 +416,7 @@ fn descent_section(run: &Run) -> String {
         );
     }
     s.push_str("\nDescent error by device type (percent of the measured value; the scored devices only):\n\n| quantity | split | n | mean \\|e\\| % | bias % | worst \\|e\\| % |\n|---|---|---|---|---|---|\n");
-    for (label, what) in [
-        ("drogue rate", "drogue"),
-        ("main rate", "main"),
-        ("descent time", "time"),
-        ("drogue rate, diagnostic: airframe's broadside drag added (not the shipped model)", "drogue+tumble"),
-        ("descent time, same diagnostic", "time+tumble"),
-    ] {
+    for (label, what) in [("drogue rate", "drogue"), ("main rate", "main"), ("descent time", "time")] {
         let mut any = false;
         for (name, split) in [("holdout", Some(Split::Holdout)), ("training", Some(Split::Training)), ("**all**", None)] {
             if let Some((n, mean, bias, worst)) = descent::stats(&rows.iter().map(|r| (*r).clone()).collect::<Vec<_>>(), split, what) {
@@ -441,11 +429,6 @@ fn descent_section(run: &Run) -> String {
         }
     }
     s.push_str(&descent_coverage(&rows));
-    s.push_str(
-        "\nThe two diagnostic rows are **not scores of the shipped model**: they fly the same recovery with the airframe's broadside drag area (`0.56 A_profile + 1.42 A_fin`, the values the model already uses for a \
-         tumbling body: OpenRocket's measured drop-test constants, Niskanen 2013) added to the drogue, because a rocket hangs under a small drogue broadside and the model counts only its end-on \
-         cross-section there. They exist to test one explanation of the drogue error, `docs/research/descent.md`; whoever changes the model on them needs a fresh holdout (the holdout rows above have been looked at).\n",
-    );
     let landings: Vec<_> = rows.iter().filter_map(|r| r.landing.as_ref().map(|l| (r, l))).collect();
     if !landings.is_empty() {
         s.push_str(

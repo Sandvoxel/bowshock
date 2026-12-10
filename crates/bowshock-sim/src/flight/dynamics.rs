@@ -178,7 +178,13 @@ impl Ctx<'_> {
             } else {
                 b.tumble
             };
-            extra = tumble + if full > 0.0 { frac * b.hang } else { 0.0 };
+            // Under drogue-class canopies alone the airframe hangs broadside (H1, see `Deploy::drogue_class`); a main makes it end-on.
+            let under = if chutes.iter().filter(|c| c.cd_area > 0.0).all(|c| c.drogue) { b.tumble } else { b.hang };
+            extra = tumble + if full > 0.0 { frac * under } else { 0.0 };
+        }
+        if body.is_none() && full > 0.0 && chutes.iter().filter(|c| c.cd_area > 0.0).all(|c| c.drogue) {
+            // No descent plan (H1, see `Deploy::drogue_class`): the whole airframe broadside under drogue-class canopies alone.
+            extra = frac * self.tumble_cda;
         }
         if use_build_up && frac < 1.0 {
             let b = self.aeros[nsep.min(self.aeros.len() - 1)].drag(f.mach, f.re_per_m, p.exhaust(f.air.pressure));

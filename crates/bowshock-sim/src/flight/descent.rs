@@ -13,7 +13,9 @@
 //!     sections (OpenRocket's measured values for a tumbling body, Niskanen 2013 / `BasicTumbleStepper`: drop tests of tubes
 //!     and fins, predicted terminal velocities 3-14 % from measured); with a canopy open the sections hang in line below it
 //!     and present `HANGING_CD = 0.5` on their end-on cross-section instead (the tumbling drag fades into it as the canopy
-//!     fills). A body that is still the whole rocket keeps the old fading of the zero-lift build-up, which the hanging drag
+//!     fills), except under drogue-class canopies alone (at apogee or ejection, before any main opens), where they keep the
+//!     tumbling drag area (H1, `docs/research/descent-preregistration.md`; see `Deploy::drogue_class`). Each body is decided by
+//!     the canopies open on it. A body that is still the whole rocket keeps the old fading of the zero-lift build-up, which the hanging drag
 //!     replaces as the canopy fills.
 
 use super::branch::push;
@@ -349,7 +351,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
             let any_canopy = chutes.iter().any(|c| c.cd_area > 0.0);
             let wind = ctx.wind_at(pos[2].max(0.0));
             let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
-            chutes.push(Chute::new(d.cd_area, t, rel_speed));
+            chutes.push(Chute::new(d.cd_area, t, rel_speed, d.deploy.drogue_class()));
             chute_device.push(i);
             if d.cd_area > 0.0 || !any_canopy {
                 if let Some(l) = label.take() {

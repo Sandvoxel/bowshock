@@ -130,6 +130,14 @@ pub struct BandJob {
     barometric: bool,
 }
 
+impl BandJob {
+    /// The share of the drogue's drag area in the drag area under it (the canopy's and the airframe's, H1), whose rate the canopy spread disperses only by that share.
+    pub fn drogue_canopy_share(&self) -> Option<f64> {
+        let cd = self.flown.recovery.iter().find(|d| role_of(&d.deploy) == Some("drogue"))?.cd_area;
+        Some(cd / (cd + bowshock_sim::airframe_tumble_cda(&self.flown.vehicle)))
+    }
+}
+
 /// One device of one flight.
 #[derive(Clone, Debug)]
 pub struct DescentDevice {
@@ -139,8 +147,6 @@ pub struct DescentDevice {
     /// Steady descent rate (ft/s, positive down) of the log and of the model over the same altitude window, `None` where the log has no steady phase for the device.
     pub measured_ft_s: Option<f64>,
     pub predicted_ft_s: Option<f64>,
-    /// Diagnostic, never scored: the drogue's rate when the airframe's broadside (tumble) drag area, [`tumble_cda`], is added to it. `None` for the main.
-    pub predicted_tumble_ft_s: Option<f64>,
     /// The model's band of the rate with the canopy drag-area spread the app used before ([`PREVIOUS_CANOPY_SIGMA`]) and with the shipped one ([`CANOPY_CDA_SIGMA`]); `None` for
     /// a device that is not scored.
     pub band_previous: Option<RateBand>,
@@ -159,16 +165,6 @@ impl DescentDevice {
     /// Model against measured, percent; `None` when the rate is not scored.
     pub fn error_pct(&self) -> Option<f64> {
         match (&self.unscored, self.measured_ft_s, self.predicted_ft_s) {
-            (None, Some(m), Some(p)) if m > 0.0 => Some(100.0 * (p / m - 1.0)),
-            _ => None,
-        }
-    }
-}
-
-impl DescentDevice {
-    /// [`DescentDevice::error_pct`] of the diagnostic rate with the airframe's tumble drag area added to the drogue.
-    pub fn tumble_error_pct(&self) -> Option<f64> {
-        match (&self.unscored, self.measured_ft_s, self.predicted_tumble_ft_s) {
             (None, Some(m), Some(p)) if m > 0.0 => Some(100.0 * (p / m - 1.0)),
             _ => None,
         }
@@ -195,8 +191,6 @@ pub struct DescentRow {
     /// Apogee to landing (s): logged and the model's, and the reason the pair is not scored.
     pub time_measured_s: f64,
     pub time_predicted_s: f64,
-    /// Diagnostic, never scored: the descent time with the airframe's broadside drag area added to the drogue (see [`tumble_cda`]).
-    pub time_predicted_tumble_s: Option<f64>,
     pub time_uncertainty_s: f64,
     pub time_unscored: Option<String>,
     /// The inputs of the rate bands, filled by [`DescentRow::fill_bands`] (the report does; the checks of the harness do not pay for 800 flights a fixture).
@@ -227,24 +221,9 @@ impl DescentRow {
         (self.time_unscored.is_none() && self.time_measured_s > 0.0).then_some(100.0 * (self.time_predicted_s / self.time_measured_s - 1.0))
     }
 
-    /// [`DescentRow::time_error_pct`] of the diagnostic descent time.
-    pub fn time_tumble_error_pct(&self) -> Option<f64> {
-        let p = self.time_predicted_tumble_s?;
-        (self.time_unscored.is_none() && self.time_measured_s > 0.0).then_some(100.0 * (p / self.time_measured_s - 1.0))
-    }
-
     pub fn device(&self, role: &str) -> Option<&DescentDevice> {
         self.devices.iter().find(|d| d.role == role)
     }
-}
-
-/// The drag area of the airframe lying broadside, `Cd A = 0.56 A_profile + 1.42 A_fin`: OpenRocket's measured values for a tumbling body (Niskanen 2013, drop tests of
-/// tubes and fins), `bowshock_model::TUMBLE_CD_BODY` and `TUMBLE_CD_FIN`, on the profile area of the body (length times mean diameter) and the planform of every fin. Used only
-/// by the diagnostic of the drogue (a rocket hangs under a small drogue broadside, not end-on).
-pub fn tumble_cda(v: &bowshock_sim::Vehicle) -> f64 {
-    let profile: f64 = v.body.iter().map(|b| b.length * (b.fore_radius + b.aft_radius)).sum();
-    let fins: f64 = v.fin_sets.iter().map(|f| f64::from(f.count) * 0.5 * (f.root_chord + f.tip_chord) * f.span).sum();
-    bowshock_model::TUMBLE_CD_BODY * profile + bowshock_model::TUMBLE_CD_FIN * fins
 }
 
 fn num(v: &Value, key: &str) -> Option<f64> {
@@ -357,13 +336,6 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
     let apogee_t = result.trajectory.events.iter().find(|e| e.kind == EventKind::Apogee).map_or(result.summary.time_to_apogee, |e| e.t);
     let landing_t = result.trajectory.events.iter().rev().find(|e| e.kind == EventKind::Landing).map_or(f64::NAN, |e| e.t);
 
-    // the diagnostic flight: the same, with the airframe's broadside drag area on the drogue
-    let tumble = tumble_cda(&flown.vehicle);
-    let mut broadside = flown.clone();
-    if let Some(d) = broadside.recovery.iter_mut().find(|d| role_of(&d.deploy) == Some("drogue")) {
-        d.cd_area += tumble;
-    }
-    let broadside = (all_known && tumble > 0.0).then(|| simulate(&broadside));
     let windows = ROLES.map(|role| {
         let w = d["devices"][role]["window_ft"].as_array();
         w.and_then(|w| Some((w.first()?.as_f64()?, w.get(1)?.as_f64()?)))
@@ -376,7 +348,6 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
         let measured = num(m, "rate_ft_s");
         let model_rate = |r: &FlightResult| window_rate(r, window, read);
         let predicted = model_rate(&result);
-        let predicted_tumble = if role == "drogue" { broadside.as_ref().and_then(model_rate) } else { None };
         let unscored = text(m, "unscored")
             .or_else(|| incomplete.iter().find(|s| s.starts_with(role)).cloned())
             .or_else(|| (!all_known).then(|| "the other canopy of this flight is not described fully, so the model's descent is not the flight's".to_string()))
@@ -391,7 +362,6 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
             canopy: desc,
             measured_ft_s: measured,
             predicted_ft_s: if all_known { predicted } else { None },
-            predicted_tumble_ft_s: predicted_tumble,
             band_previous: None,
             band: None,
             uncertainty_ft_s: num(m, "rate_uncertainty_ft_s").unwrap_or(0.0),
@@ -418,10 +388,6 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
         devices,
         time_measured_s: need(d, "descent_time_s")?,
         time_predicted_s: landing_t - apogee_t,
-        time_predicted_tumble_s: broadside.as_ref().map(|r| {
-            let ev = |k: EventKind| r.trajectory.events.iter().find(|e| e.kind == k).map_or(f64::NAN, |e| e.t);
-            r.trajectory.events.iter().rev().find(|e| e.kind == EventKind::Landing).map_or(f64::NAN, |e| e.t) - ev(EventKind::Apogee)
-        }),
         time_uncertainty_s: num(d, "descent_time_uncertainty_s").unwrap_or(0.0),
         time_unscored: text(d, "unscored_time").or_else(|| (!all_known).then(|| incomplete.join("; "))),
         band_job: all_known.then(|| BandJob { flown: flown.clone(), windows, barometric }),
@@ -434,15 +400,13 @@ fn need(v: &Value, key: &str) -> Result<f64, String> {
     num(v, key).ok_or_else(|| format!("measured.descent: missing number `{key}`"))
 }
 
-/// `(n, mean |e| %, bias %, worst |e| %)` of the scored errors of `what` (`"drogue"`, `"main"`, `"time"`, or `"drogue+tumble"` and `"time+tumble"` for the diagnostics) over the rows of `split` (all splits when `None`).
+/// `(n, mean |e| %, bias %, worst |e| %)` of the scored errors of `what` (`"drogue"`, `"main"`, `"time"`) over the rows of `split` (all splits when `None`).
 pub fn stats(rows: &[DescentRow], split: Option<Split>, what: &str) -> Option<(usize, f64, f64, f64)> {
     let e: Vec<f64> = rows
         .iter()
         .filter(|r| split.is_none_or(|s| r.split == s))
         .filter_map(|r| match what {
             "time" => r.time_error_pct(),
-            "drogue+tumble" => r.device("drogue").and_then(DescentDevice::tumble_error_pct),
-            "time+tumble" => r.time_tumble_error_pct(),
             _ => r.device(what).and_then(DescentDevice::error_pct),
         })
         .collect();
