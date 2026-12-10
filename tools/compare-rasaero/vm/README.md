@@ -39,3 +39,19 @@ ssh rasaero-vm 'C:\ras\irun.ps1 C:\ras\drive.py C:\ras\gap --aero'
 scp 'rasaero-vm:C:/ras/gap/out/aero/*.csv' /tmp/gap/aero/
 python3 tools/flight-comparison/rasaero_aero.py collect /tmp/gap/aero > tools/flight-comparison/rasaero-aero.csv
 ```
+
+`--resume` skips a label whose table (or, for flights, whose row of `results.tsv`) is already there: a list of a hundred files takes over an hour (25 to 45 s each) and
+can be stopped and started again. To run some labels first, move the other `.CDX1` files out of `<workdir>\cdx1`, start, and move them back for a second `--resume` run.
+
+### Supersonic fixtures (docs/research/supersonic-gap.md)
+The eight RASAero II flight fixtures that pass Mach 1.2 are run from RASAero II's own example files (never copied into the repository: they are read from a local
+install), each with the variants that isolate one term (all turbulent, no rail guides, thin fins, no fins, full nozzle, no boat-tail, sharp nose, leading-edge radius,
+other fin sections, other roughness, a thin fin can): 139 files.
+
+```sh
+python3 tools/flight-comparison/rasaero_aero.py supersonic "$HOME/Documents/RASAero II/Examples" /tmp/ss/cdx1
+ssh rasaero-vm 'mkdir C:\ras\ss\cdx1'; scp /tmp/ss/cdx1/*.CDX1 rasaero-vm:C:/ras/ss/cdx1/
+ssh rasaero-vm 'C:\ras\irun.ps1 C:\ras\drive.py C:\ras\ss --aero --resume'
+scp 'rasaero-vm:C:/ras/ss/out/aero/*.csv' /tmp/ss/aero/
+python3 tools/supersonic-gap/terms.py collect /tmp/ss/aero        # -> tools/supersonic-gap/rasaero-aero-supersonic.csv (Mach 0.3 to 5, alpha 0)
+```

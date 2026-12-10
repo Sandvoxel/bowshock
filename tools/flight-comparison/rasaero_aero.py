@@ -11,6 +11,9 @@ RASAero II prints no drag by component, so variants of a file are run and differ
                                                   #   reg-hart-* (NACA RM L52E06), reg-arcas-* (NASA TN D-4013), reg-va-* (Violent Agreement I216),
                                                   #   adv-* (the weighed HMC Adventurer at five of RASAero II's finishes); dimensions from the registry's
                                                   #   geometry.toml and the fixture hmc-adventurer-2022-j530-a.json
+  rasaero_aero.py supersonic <examples-dir> <out-dir>  # the supersonic RASAero II fixtures (`SUPERSONIC`: fixture id and the example file it was transcribed from, read from
+                                                  #   a local RASAero II install, never copied into the repository) as <id>.CDX1 and variants that isolate one term each
+                                                  #   (`supersonic()` below lists them); docs/research/supersonic-gap.md
   rasaero_aero.py collect <aero-dir> ...          # RASAero II's exported tables (tools/compare-rasaero/vm/drive.py --aero: <workdir>/out/aero/<label>.csv) to
                                                   #   stdout as one table: label, Mach, Cd power-off, Cd power-on at alpha 0 (Mach 0.05 to 2; every 0.01 from 0.85 to 1.10)
 
@@ -59,6 +62,77 @@ def variants(src, dst):
         boattail = re.search(r"<BoattailRearDiameter>([1-9][^<]*)</BoattailRearDiameter>", xml)
         base = boattail.group(1) if boattail else re.search(r"<BodyTube>.*?<Diameter>([^<]*)</Diameter>", xml, re.S).group(1)
         write("barefullnozzle", nozzle(bare, base))
+
+
+# Fixture id -> the example file of RASAero II 1.0.2.0 it was transcribed from (`Documents/RASAero II/Examples`).
+SUPERSONIC = {
+    "proteus-6": "Proteus6.CDX1",
+    "qu8k": "Qu8k.CDX1",
+    "kinsel-a601": "Kinsel_P4935_A-601_Rocket.CDX1",
+    "fmj-balls-005": "Full Metal Jacket1.CDX1",
+    "fmj-black-rock-6": "Full Metal Jacket2.CDX1",
+    "kline-rogers-l500": "L500Roc.CDX1",
+    "dont-debate-this": "DontDebateThisN5800MinDia.CDX1",
+    "torrent": "Torrent.CDX1",
+}
+
+
+def tag(xml, name, value):
+    return re.sub(rf"<{name}>[^<]*</{name}>", f"<{name}>{value}</{name}>", xml)
+
+
+def surface(xml, name):
+    return re.sub(r"<Surface>[^<]*</Surface>", f"<Surface>{name}</Surface>", xml)
+
+
+def supersonic(src, dst):
+    """Each example file as it is (`<id>`), and variants of it that differ in one thing, so that a difference of two Aero Plots tables is one term of RASAero II's drag:
+
+    `-t` all turbulent (the rest derive from it); `-t-noprot` no rail guides; then, all without rail guides: `-t-thin` fins 0.004 in thick, `-t-bare` no fins,
+    `-t-barefullnozzle` no fins and a nozzle exit as wide as the base (power-off less power-on = base drag), `-t-nobt` no boat-tail, `-t-sharp` no nose bluntness,
+    `-t-le0` / `-t-ler` leading-edge radius zero / 0.02 in, `-t-dw` `-t-sq` `-t-rounded` `-t-biconvex` the fin section, `-t-fx2` both hexagonal bevels twice as long,
+    `-t-smooth` `-t-rough` and `-t-bare-smooth` `-t-bare-rough` zero roughness and Rough Camouflage Paint, `-t-nocan` the fin can as thin as the file allows.
+    """
+    os.makedirs(dst, exist_ok=True)
+    for stem, name in SUPERSONIC.items():
+        xml = open(os.path.join(src, name), encoding="utf-8", errors="replace").read()
+        write = lambda suffix, text: open(os.path.join(dst, f"{stem}{suffix}.CDX1"), "w", encoding="utf-8").write(text)
+        write("", xml)
+        t = tag(xml, "Turbulence", "True")
+        write("-t", t)
+        noprot = t
+        for name in ("LaunchLugDiameter", "LaunchLugLength", "RailGuideDiameter", "RailGuideHeight", "LaunchShoeArea"):
+            noprot = zero(noprot, name)
+        write("-t-noprot", noprot)
+        write("-t-thin", tag(noprot, "Thickness", "0.004"))
+        bare = re.sub(r"\s*<Fin>.*?</Fin>", "", noprot, flags=re.S)
+        write("-t-bare", bare)
+        boattail = re.search(r"<BoattailRearDiameter>([1-9][^<]*)</BoattailRearDiameter>", xml) or re.search(r"<RearDiameter>([1-9][^<]*)</RearDiameter>", xml)
+        can = re.search(r"<FinCan>.*?<Diameter>([^<]*)</Diameter><InsideDiameter>([^<]*)</InsideDiameter>", re.sub(r">\s+<", "><", xml), re.S)
+        base = boattail.group(1) if boattail else can.group(1) if can else re.search(r"<BodyTube>.*?<Diameter>([^<]*)</Diameter>", xml, re.S).group(1)
+        write("-t-barefullnozzle", nozzle(bare, base))
+        if boattail:
+            nobt = re.sub(r"\s*<BoatTail>.*?</BoatTail>", "", zero(zero(noprot, "BoattailLength"), "BoattailRearDiameter"), flags=re.S)
+            write("-t-nobt", nobt)
+        if float(re.search(r"<BluntRadius>([^<]*)</BluntRadius>", xml).group(1)) > 0:
+            write("-t-sharp", zero(noprot, "BluntRadius"))
+        if float(re.search(r"<LERadius>([^<]*)</LERadius>", xml).group(1)) > 0:
+            write("-t-le0", zero(noprot, "LERadius"))
+        else:
+            write("-t-ler", tag(noprot, "LERadius", "0.02"))
+        for suffix, section in (("dw", "Double Wedge"), ("sq", "Square"), ("rounded", "Rounded"), ("biconvex", "Biconvex")):
+            if f"<AirfoilSection>{section}<" not in xml:
+                write(f"-t-{suffix}", tag(noprot, "AirfoilSection", section))
+        if "<AirfoilSection>Hexagonal<" in xml:
+            fx = [float(re.search(rf"<{k}>([^<]*)</{k}>", xml).group(1)) for k in ("FX1", "FX3")]
+            write("-t-fx2", tag(tag(noprot, "FX1", 2 * fx[0]), "FX3", 2 * fx[1]))
+        write("-t-smooth", surface(noprot, "Smooth (Zero Roughness)"))
+        write("-t-rough", surface(noprot, "Rough Camouflage Paint"))
+        write("-t-bare-smooth", surface(bare, "Smooth (Zero Roughness)"))
+        write("-t-bare-rough", surface(bare, "Rough Camouflage Paint"))
+        if can:
+            thin_can = re.sub(r"(<FinCan>.*?<Diameter>)[^<]*(</Diameter>)", rf"\g<1>{float(can.group(2)) + 0.002:g}\g<2>", noprot, count=1, flags=re.S)
+            write("-t-nocan", thin_can)
 
 
 def data(template, dst):
@@ -143,6 +217,8 @@ if __name__ == "__main__":
         variants(args[1], args[2])
     elif len(args) == 3 and args[0] == "data":
         data(args[1], args[2])
+    elif len(args) == 3 and args[0] == "supersonic":
+        supersonic(args[1], args[2])
     elif len(args) >= 2 and args[0] == "collect":
         collect(args[1:])
     else:

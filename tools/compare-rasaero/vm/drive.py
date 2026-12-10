@@ -1,6 +1,7 @@
 """Drive RASAero II (WinForms, UIA) over a set of CDX1 files and record the Flight Simulation results, or export the Aero Plots table.
 
-Runs in the interactive desktop session (see irun.ps1). Usage: drive.py <workdir> [--aero] [label...]  (no labels: every CDX1 in <workdir>\\cdx1)
+Runs in the interactive desktop session (see irun.ps1). Usage: drive.py <workdir> [--aero] [--resume] [label...]  (no labels: every CDX1 in <workdir>\\cdx1)
+With --resume a label whose result exists (its Aero Plots CSV, or its row in results.tsv) is skipped, so a long list that was interrupted can be run again.
 For each label: <workdir>\\cdx1\\<label>.CDX1 is opened by command line, screenshots of the design (motor, loaded weight)
 and the Launch Site dialog are taken, the simulation is rerun, the Flight grid (Max Alt, Max Vel, Time to Apogee) is read
 and a screenshot of the results is taken. One TSV row per label goes to
@@ -91,6 +92,8 @@ def run_aero(label):
     csv = os.path.join(out, "aero", label + ".csv")
     os.makedirs(os.path.dirname(csv), exist_ok=True)
     if os.path.exists(csv):
+        if resume and os.path.getsize(csv) > 0:
+            return None
         os.remove(csv)
     subprocess.run(["taskkill", "/IM", "RASAero II.exe", "/F"], capture_output=True)
     time.sleep(1)
@@ -133,18 +136,27 @@ def run_aero(label):
 
 args = sys.argv[2:]
 aero = "--aero" in args
-args = [a for a in args if a != "--aero"]
+resume = "--resume" in args
+args = [a for a in args if a not in ("--aero", "--resume")]
+tsv = os.path.join(out, "aero.tsv" if aero else "results.tsv")
+done = set()
+if resume and not aero and os.path.exists(tsv):
+    done = {line.split("\t")[0][len("label=") :] for line in open(tsv) if "\terror=" not in line}
 if aero:
     run_one = run_aero
 labels = args or sorted(f[:-5] for f in os.listdir(os.path.join(work, "cdx1")) if f.endswith(".CDX1"))
 for label in labels:
+    if label in done:
+        continue
     try:
         row = run_one(label)
+        if row is None:
+            continue
     except Exception:
         row = {"label": label, "error": traceback.format_exc().splitlines()[-1]}
         shot(label + "_error")
         subprocess.run(["taskkill", "/IM", "RASAero II.exe", "/F"], capture_output=True)
         open(os.path.join(out, label + ".trace"), "w").write(traceback.format_exc())
-    with open(os.path.join(out, "aero.tsv" if aero else "results.tsv"), "a") as f:
+    with open(tsv, "a") as f:
         f.write("\t".join(f"{k}={v}" for k, v in row.items()) + "\n")
     print(row, flush=True)
