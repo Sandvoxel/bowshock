@@ -6,7 +6,7 @@ use bowshock_sim::flutter::FlutterWarning;
 use bowshock_sim::MachPoint;
 
 use super::overlay::{Field, Overlay};
-use bowshock_app_core::aero::{alpha_at, mach_at, Analysis, Data, Output, Run};
+use bowshock_app_core::aero::{alpha_at, altitude_label, mach_at, AltitudeCurve, Analysis, Data, Output, Run};
 use bowshock_app_core::flutter::FlutterAnalysis;
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -245,6 +245,11 @@ pub fn default_cursor(out: &Output, active: ConfigId) -> f64 {
             let (lo, hi) = (p.first().map_or(0.0, |p| p.mach), p.last().map_or(0.0, |p| p.mach));
             run.max_mach.unwrap_or(bowshock_app_core::aero::BALANCE_MACH).clamp(lo, hi.max(lo))
         }
+        Data::Altitude(c) => {
+            let p = c.first().map(|c| c.points.as_slice()).unwrap_or_default();
+            let (lo, hi) = (p.first().map_or(0.0, |p| p.mach), p.last().map_or(0.0, |p| p.mach));
+            run.max_mach.unwrap_or(bowshock_app_core::aero::BALANCE_MACH).clamp(lo, hi.max(lo))
+        }
         Data::Alpha(_) => 0.0,
         Data::Flutter(f) => f.as_ref().map_or(0.0, |f| f.trace.worst().t),
         Data::Dispersion(_) => 0.0,
@@ -272,6 +277,7 @@ pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSys
     let x = x_si.unwrap_or_else(|| default_cursor(out, active));
     match &run.data {
         Data::Mach(points) => mach(out, run, points, x, units, overlays),
+        Data::Altitude(curves) => altitude(out, run, curves, x, units),
         Data::Alpha(_) => alpha(out, run, x, units, overlays),
         Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min),
         Data::Dispersion(_) => dispersion(out, units),
@@ -506,6 +512,48 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
         worst = worst.tone(tone_of(severity(out.bands, p.margin_cal)));
     }
     Readout { heading: "At cursor", cursor: format!("M {x:.2}"), sections: vec![stability, drag, worst] }
+}
+
+/// The right panel of the Altitude analysis: a section per quantity, a row per altitude (coloured like its curve), the values at Mach `x`.
+fn altitude(out: &Output, run: &Run, curves: &[AltitudeCurve], x: f64, units: UnitSystem) -> Readout {
+    let n = curves.len() as u8;
+    let at: Vec<Option<MachPoint>> = curves.iter().map(|c| mach_at(&c.points, x)).collect();
+    if at.iter().all(Option::is_none) {
+        return Readout::none();
+    }
+    // One section: a row per altitude from `value`, the closed summary the lowest altitude's value to the highest's.
+    let section = |id: &'static str, title: &str, value: &dyn Fn(usize, &AltitudeCurve, &MachPoint) -> Option<(String, String)>| {
+        let rows: Vec<Row> = curves
+            .iter()
+            .zip(&at)
+            .enumerate()
+            .filter_map(|(k, (c, p))| {
+                let (v, u) = value(k, c, p.as_ref()?)?;
+                Some(Row::new(altitude_label(c, units), v, u).swatch(SeriesColor::Ramp(k as u8, n)))
+            })
+            .collect();
+        let summary = match (rows.first(), rows.last()) {
+            (Some(a), Some(b)) if rows.len() > 1 => format!("{} → {}", a.value, b.value),
+            (Some(a), _) => a.value.clone(),
+            _ => String::new(),
+        };
+        Section::new(id, named(title, out, run), summary, rows)
+    };
+    let mut sections = vec![section("cd", "Cd power-off", &|_, _, p| Some((format!("{:.4}", p.drag.total), String::new())))];
+    if curves.iter().any(|c| c.cd_power_on.is_some()) {
+        let power_on = |c: &AltitudeCurve| {
+            c.cd_power_on.as_ref().and_then(|v| {
+                let i = c.points.partition_point(|p| p.mach <= x).clamp(1, c.points.len().saturating_sub(1).max(1)) - 1;
+                let next = c.points.get(i + 1)?;
+                let t = ((x - c.points[i].mach) / (next.mach - c.points[i].mach)).clamp(0.0, 1.0);
+                Some(v[i] + (v[i + 1] - v[i]) * t)
+            })
+        };
+        sections.push(section("cd_on", "Cd power-on", &|_, c, _| Some((format!("{:.4}", power_on(c)?), String::new()))));
+    }
+    sections.push(section("cna", "CNα", &|_, _, p| Some((format!("{:.2}", p.cn_alpha), "/rad".to_string()))));
+    sections.push(section("xcp", "CP", &|_, _, p| Some(length(p.cp, units))));
+    Readout { heading: "At cursor", cursor: format!("M {x:.2}"), sections }
 }
 
 fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: bool) -> Readout {
@@ -826,6 +874,24 @@ mod tests {
         assert!(worst.rows[1..].iter().all(|row| matches!(&row.tag, Some(Tag::Plain(t)) if t.starts_with("M "))));
         let (lo, hi): (f64, f64) = (worst.rows[1].value.parse().unwrap(), worst.rows[2].value.parse().unwrap());
         assert!(lo <= hi, "{lo} vs {hi}");
+    }
+
+    #[test]
+    fn the_altitude_panel_has_a_row_per_altitude_in_each_quantity() {
+        let (o, id) = out(Analysis::Altitude);
+        let r = readout(&o, Some(0.5), id, UnitSystem::M_KG_S, false, None);
+        assert_eq!(r.cursor, "M 0.50");
+        let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, ["Cd power-off", "Cd power-on", "CNα", "CP"]);
+        for section in &r.sections {
+            let labels: Vec<&str> = section.rows.iter().map(|r| r.label.as_str()).collect();
+            assert_eq!(labels, ["0 m", "3000 m", "6000 m", "9000 m", "12000 m"], "{}", section.title);
+            assert!(section.rows.iter().all(|r| r.swatch.is_some()));
+        }
+        assert!(r.sections[0].summary.contains('→'));
+        // At the end of the sweep the power-on value is still there (the last segment, not a gap).
+        let end = readout(&o, Some(3.0), id, UnitSystem::M_KG_S, false, None);
+        assert_eq!(end.sections[1].rows.len(), 5);
     }
 
     #[test]

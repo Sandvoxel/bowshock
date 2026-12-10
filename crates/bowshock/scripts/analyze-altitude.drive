@@ -1,0 +1,41 @@
+# Analyze > Altitude: Cd power-off and power-on, CNα and the CP against Mach at 0, 3, 6, 9 and 12 km, the At cursor panel with a row per altitude, the
+# `i` text, the table view and the CSV export (BOWSHOCK_EXPORT_FILE answers the file dialog, so the Mach × altitude table is written at once).
+#   BOWSHOCK_EXPORT_FILE=/tmp/altitude.csv ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-altitude.drive out/analyze-altitude
+# env: BOWSHOCK_EXPORT_FILE=target/drive-all/analyze-altitude/altitude.csv
+viewport 1300x800
+click "Analyze"
+click "Mach × alt."
+move (100, 700)
+move (102, 702)
+screenshot altitude.png
+
+move (700, 300)
+move (702, 302)
+screenshot altitude-hover.png
+
+click (441, 60)
+screenshot altitude-about.png
+click (441, 60)
+
+click "Table"
+screenshot altitude-table.png
+click "Plots"
+
+click #export-menu
+screenshot altitude-export-menu.png
+click "CSV"
+screenshot altitude-exported.png
+
+# A polished finish is not roughness-limited, so the Reynolds number shows: Cd rises with altitude.
+click "As built"
+click "Polished · 0 µm"
+move (700, 300)
+move (702, 302)
+screenshot altitude-polished.png
+
+click "Prefs"
+click "Light"
+click "Done"
+move (100, 700)
+move (102, 702)
+screenshot altitude-light.png

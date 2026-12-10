@@ -68,6 +68,8 @@ const NO_PARTS: &str = "the rocket has no parts";
 
 /// What the Flutter analysis is, said once behind its `i`.
 const FLUTTER_ABOUT: &str = "Martin (NACA TN 4197) bending–torsion estimate, preliminary-design accuracy. The flutter speed of each fin set comes from its planform, thickness and the shear modulus of its stock, in the air at every moment of the flight up to apogee, and is set against the rocket's speed; the lowest ratio decides. The fin root is taken as clamped, as for a glued or through-the-wall fin; a tab earns no credit.";
+/// What the Altitude analysis is, said once behind its `i`.
+const ALTITUDE_ABOUT: &str = "The same rocket at 0, 3, 6, 9 and 12 km above sea level in the standard atmosphere, and at the launch site of the selected flight when its air differs (dashed). Only the Reynolds number changes between the curves: thinner air has a lower Reynolds number at the same Mach number, so on a smooth finish skin friction, and with it Cd, is higher aloft (a rough finish is limited by its roughness, not by the Reynolds number, and stays nearly flat), while the wave drag, the normal force slope and the centre of pressure are Mach effects and barely move. Power-on Cd has the first stage's motor burning at its average thrust (Moore and Hymer's jet base-drag correlation) and is drawn when that motor is known. Export > CSV writes the Mach × altitude table: Cd power-off and power-on, CNα and the CP station, a column per altitude.";
 /// What the Monte Carlo varies, said once behind its `i`.
 const DISPERSION_ABOUT: &str =
     "Each run flies the rocket with its inputs varied at random by one-sigma spreads: wind 1 m/s and 10°, rail tilt 1°, thrust 3 %, dry mass 2 %, plus the aerodynamic model-form uncertainty (drag, normal force and centre of pressure, measured against wind-tunnel and flight data). The thrust is varied about 2.7 % less than the certified impulse, what repeat tests of production motors delivered, so the runs centre a little below the single flight, which flies the certified impulse.";
@@ -414,6 +416,19 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.push(burnout);
             rows.extend(finish);
         }
+        Analysis::Altitude => {
+            rows.push(row_of(
+                "Mach range",
+                row![mach_input(state, MachField::Low), muted("–", TEXT_BODY), mach_input(state, MachField::High)]
+                    .spacing(SPACE_2)
+                    .align_y(iced::Center)
+                    .boxed(),
+            ));
+            rows.push(
+                unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha).into(),
+            );
+            rows.extend(finish);
+        }
         Analysis::Dispersion => {
             rows.push(row_of("Runs", bowshock_ui::widgets::segmented::segmented(&[(50, "50"), (100, "100"), (200, "200")], c.runs, Message::Runs)));
             rows.push(input("Mean wind", c.wind, Quantity::Velocity, Message::Wind));
@@ -505,6 +520,7 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
     let about = match out.analysis {
         Analysis::Flutter => Some(("how this is estimated", "flutter_about", FLUTTER_ABOUT)),
         Analysis::Dispersion => Some(("what varies", "dispersion_about", DISPERSION_ABOUT)),
+        Analysis::Altitude => Some(("what changes with altitude", "altitude_about", ALTITUDE_ABOUT)),
         _ => None,
     };
     if let Some((label, key, paragraph)) = about {
