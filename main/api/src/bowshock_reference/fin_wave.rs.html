@@ -190,157 +190,255 @@
 <a href=#190 id=190 data-nosnippet>190</a>    transonic_ramp(tau, mach, cos_sweep) * wave_drag_coefficient(slope_integral, tau, mach.max(<span class="number">1.0</span>))
 <a href=#191 id=191 data-nosnippet>191</a>}
 <a href=#192 id=192 data-nosnippet>192</a>
-<a href=#193 id=193 data-nosnippet>193</a><span class="attr">#[cfg(test)]
-<a href=#194 id=194 data-nosnippet>194</a></span><span class="kw">mod </span>tests {
-<a href=#195 id=195 data-nosnippet>195</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#196 id=196 data-nosnippet>196</a>
-<a href=#197 id=197 data-nosnippet>197</a>    <span class="doccomment">/// Midpoint-rule integral of the squared slope of the half-thickness `zeta` (peak 1), by a central difference.
-<a href=#198 id=198 data-nosnippet>198</a>    </span><span class="kw">fn </span>numeric_slope_integral(zeta: <span class="kw">impl </span>Fn(f64) -&gt; f64) -&gt; f64 {
-<a href=#199 id=199 data-nosnippet>199</a>        <span class="kw">let </span>n = <span class="number">200_000</span>;
-<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span>h = <span class="number">1.0 </span>/ n <span class="kw">as </span>f64;
-<a href=#201 id=201 data-nosnippet>201</a>        (<span class="number">0</span>..n)
-<a href=#202 id=202 data-nosnippet>202</a>            .map(|i| {
-<a href=#203 id=203 data-nosnippet>203</a>                <span class="kw">let </span>x = (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h;
-<a href=#204 id=204 data-nosnippet>204</a>                <span class="kw">let </span>d = (zeta(x + <span class="number">0.25 </span>* h) - zeta(x - <span class="number">0.25 </span>* h)) / (<span class="number">0.5 </span>* h);
-<a href=#205 id=205 data-nosnippet>205</a>                d * d * h
-<a href=#206 id=206 data-nosnippet>206</a>            })
-<a href=#207 id=207 data-nosnippet>207</a>            .sum()
-<a href=#208 id=208 data-nosnippet>208</a>    }
-<a href=#209 id=209 data-nosnippet>209</a>
-<a href=#210 id=210 data-nosnippet>210</a>    <span class="attr">#[test]
-<a href=#211 id=211 data-nosnippet>211</a>    </span><span class="kw">fn </span>closed_forms_match_numerical_integration_at_mach_two() {
-<a href=#212 id=212 data-nosnippet>212</a>        <span class="kw">let </span>(tau, mach) = (<span class="number">0.05</span>, <span class="number">2.0</span>);
-<a href=#213 id=213 data-nosnippet>213</a>        <span class="kw">let </span>beta = (mach * mach - <span class="number">1.0f64</span>).sqrt();
-<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">let </span>hex = |f: f64| <span class="kw">move </span>|x: f64| (x / f).min(<span class="number">1.0</span>).min((<span class="number">1.0 </span>- x) / f);
-<a href=#215 id=215 data-nosnippet>215</a>        <span class="kw">let </span>cases: [(<span class="kw-2">&amp;</span>str, f64, Box&lt;<span class="kw">dyn </span>Fn(f64) -&gt; f64&gt;, f64); <span class="number">5</span>] = [
-<a href=#216 id=216 data-nosnippet>216</a>            (<span class="string">"single wedge"</span>, le_wedge_slope_integral(<span class="number">1.0</span>), Box::new(|x: f64| x), tau * tau / beta),
-<a href=#217 id=217 data-nosnippet>217</a>            (<span class="string">"double wedge"</span>, double_wedge_slope_integral(), Box::new(|x: f64| <span class="number">2.0 </span>* x.min(<span class="number">1.0 </span>- x)), <span class="number">4.0 </span>* tau * tau / beta),
-<a href=#218 id=218 data-nosnippet>218</a>            (<span class="string">"hexagonal 0.25"</span>, hexagonal_slope_integral(<span class="number">0.25</span>), Box::new(hex(<span class="number">0.25</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.25 </span>* beta)),
-<a href=#219 id=219 data-nosnippet>219</a>            (<span class="string">"hexagonal 0.1"</span>, hexagonal_slope_integral(<span class="number">0.1</span>), Box::new(hex(<span class="number">0.1</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.1 </span>* beta)),
-<a href=#220 id=220 data-nosnippet>220</a>            (<span class="string">"biconvex"</span>, biconvex_slope_integral(), Box::new(|x: f64| <span class="number">4.0 </span>* x * (<span class="number">1.0 </span>- x)), <span class="number">16.0 </span>/ <span class="number">3.0 </span>* tau * tau / beta),
-<a href=#221 id=221 data-nosnippet>221</a>        ];
-<a href=#222 id=222 data-nosnippet>222</a>        <span class="kw">for </span>(name, s, zeta, closed) <span class="kw">in </span>cases {
-<a href=#223 id=223 data-nosnippet>223</a>            <span class="kw">let </span>direct = <span class="number">2.0 </span>/ beta * <span class="number">2.0 </span>* (tau / <span class="number">2.0</span>).powi(<span class="number">2</span>) * numeric_slope_integral(zeta);
-<a href=#224 id=224 data-nosnippet>224</a>            <span class="kw">let </span>got = wave_drag_coefficient(s, tau, mach);
-<a href=#225 id=225 data-nosnippet>225</a>            <span class="macro">assert!</span>((got - closed).abs() &lt;= <span class="number">1e-12 </span>* closed, <span class="string">"{name}: {got} vs closed form {closed}"</span>);
-<a href=#226 id=226 data-nosnippet>226</a>            <span class="macro">assert!</span>((got - direct).abs() &lt;= <span class="number">1e-6 </span>* direct, <span class="string">"{name}: {got} vs numerical {direct}"</span>);
-<a href=#227 id=227 data-nosnippet>227</a>        }
-<a href=#228 id=228 data-nosnippet>228</a>    }
-<a href=#229 id=229 data-nosnippet>229</a>
-<a href=#230 id=230 data-nosnippet>230</a>    <span class="attr">#[test]
-<a href=#231 id=231 data-nosnippet>231</a>    </span><span class="kw">fn </span>round_nosed_factor_is_the_naca_four_digit_slope_integral_without_the_nose() {
-<a href=#232 id=232 data-nosnippet>232</a>        <span class="comment">// normalised half thickness of the NACA four-digit family (peak 1.0001 at 30 %): its squared slope integrated aft of xi = 0.0071
-<a href=#233 id=233 data-nosnippet>233</a>        </span><span class="kw">let </span>slope = |x: f64| <span class="number">10.0 </span>* (<span class="number">0.2969 </span>* <span class="number">0.5 </span>/ x.sqrt() - <span class="number">0.1260 </span>- <span class="number">2.0 </span>* <span class="number">0.3516 </span>* x + <span class="number">3.0 </span>* <span class="number">0.2843 </span>* x * x - <span class="number">4.0 </span>* <span class="number">0.1036 </span>* x.powi(<span class="number">3</span>)) / <span class="number">1.000_118_5</span>;
-<a href=#234 id=234 data-nosnippet>234</a>        <span class="kw">let </span>(x0, n) = (<span class="number">0.0071</span>, <span class="number">400_000</span>);
-<a href=#235 id=235 data-nosnippet>235</a>        <span class="kw">let </span>h = (<span class="number">1.0 </span>- x0) / n <span class="kw">as </span>f64;
-<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">let </span>s: f64 = (<span class="number">0</span>..n).map(|i| slope(x0 + (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h).powi(<span class="number">2</span>) * h).sum();
-<a href=#237 id=237 data-nosnippet>237</a>        <span class="macro">assert!</span>((s - round_nosed_slope_integral()).abs() &lt; <span class="number">0.02</span>, <span class="string">"{s}"</span>);
-<a href=#238 id=238 data-nosnippet>238</a>        <span class="macro">assert!</span>(round_nosed_slope_integral() &gt; biconvex_slope_integral());
-<a href=#239 id=239 data-nosnippet>239</a>    }
-<a href=#240 id=240 data-nosnippet>240</a>
-<a href=#241 id=241 data-nosnippet>241</a>    <span class="attr">#[test]
-<a href=#242 id=242 data-nosnippet>242</a>    </span><span class="kw">fn </span>hexagonal_at_half_chord_is_the_double_wedge() {
-<a href=#243 id=243 data-nosnippet>243</a>        <span class="macro">assert_eq!</span>(hexagonal_slope_integral(<span class="number">0.5</span>), double_wedge_slope_integral());
-<a href=#244 id=244 data-nosnippet>244</a>    }
-<a href=#245 id=245 data-nosnippet>245</a>
-<a href=#246 id=246 data-nosnippet>246</a>    <span class="attr">#[test]
-<a href=#247 id=247 data-nosnippet>247</a>    </span><span class="kw">fn </span>the_transonic_ramp_follows_the_measured_rise_of_the_four_percent_wings() {
-<a href=#248 id=248 data-nosnippet>248</a>        <span class="comment">// NACA TN 3501 fig. 15(a), aspect ratio 2, t/c 4 %: 14, 48, 81, 100 % of the increment at Mach 0.90, 0.95, 1.00, 1.05; the ramp of a 4 % section: 4, 37, 79, 100 %
-<a href=#249 id=249 data-nosnippet>249</a>        </span><span class="kw">let </span>tau = <span class="number">0.04</span>;
-<a href=#250 id=250 data-nosnippet>250</a>        <span class="macro">assert!</span>((transonic_ramp_start(tau) - <span class="number">0.88</span>).abs() &lt; <span class="number">1e-12</span>);
-<a href=#251 id=251 data-nosnippet>251</a>        <span class="kw">for </span>(m, want) <span class="kw">in </span>[(<span class="number">0.88</span>, <span class="number">0.0</span>), (<span class="number">0.90</span>, <span class="number">0.04</span>), (<span class="number">0.95</span>, <span class="number">0.37</span>), (<span class="number">1.0</span>, <span class="number">0.79</span>), (<span class="number">1.05</span>, <span class="number">1.0</span>), (<span class="number">1.3</span>, <span class="number">1.0</span>), (<span class="number">0.5</span>, <span class="number">0.0</span>)] {
-<a href=#252 id=252 data-nosnippet>252</a>            <span class="macro">assert!</span>((transonic_ramp(tau, m, <span class="number">1.0</span>) - want).abs() &lt; <span class="number">0.01</span>, <span class="string">"Mach {m}: {}"</span>, transonic_ramp(tau, m, <span class="number">1.0</span>));
-<a href=#253 id=253 data-nosnippet>253</a>        }
-<a href=#254 id=254 data-nosnippet>254</a>        <span class="comment">// continuous and monotone, equal to the Ackeret plateau (beta floor) from Mach 1.05 and to the supersonic formula above Mach 1.15
-<a href=#255 id=255 data-nosnippet>255</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
-<a href=#256 id=256 data-nosnippet>256</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=<span class="number">70 </span>{
-<a href=#257 id=257 data-nosnippet>257</a>            <span class="kw">let </span>c = transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">0.8 </span>+ <span class="number">0.005 </span>* i <span class="kw">as </span>f64, <span class="number">1.0</span>);
-<a href=#258 id=258 data-nosnippet>258</a>            <span class="macro">assert!</span>(c &gt;= last - <span class="number">1e-15</span>, <span class="string">"monotone below Mach 1.15"</span>);
-<a href=#259 id=259 data-nosnippet>259</a>            last = c;
-<a href=#260 id=260 data-nosnippet>260</a>        }
-<a href=#261 id=261 data-nosnippet>261</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.05</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.0</span>));
-<a href=#262 id=262 data-nosnippet>262</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>));
-<a href=#263 id=263 data-nosnippet>263</a>        <span class="comment">// thicker sections start earlier (Korn's thickness slope), within the clamp
-<a href=#264 id=264 data-nosnippet>264</a>        </span><span class="macro">assert!</span>(transonic_ramp_start(<span class="number">0.06</span>) &lt; transonic_ramp_start(<span class="number">0.02</span>));
-<a href=#265 id=265 data-nosnippet>265</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.5</span>), <span class="number">0.80</span>);
-<a href=#266 id=266 data-nosnippet>266</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.0</span>), <span class="number">0.92</span>);
-<a href=#267 id=267 data-nosnippet>267</a>        <span class="comment">// sweep delays the rise by 1/cos(sweep): a 45 degree fin is at 79 % of the plateau at Mach 1.0 / 0.707 and none at Mach 1.2 / 0.707 * 0.88 / 1.0
-<a href=#268 id=268 data-nosnippet>268</a>        </span><span class="kw">let </span>c = <span class="number">45f64</span>.to_radians().cos();
-<a href=#269 id=269 data-nosnippet>269</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.0 </span>/ c, c) - <span class="number">0.79</span>).abs() &lt; <span class="number">0.01</span>);
-<a href=#270 id=270 data-nosnippet>270</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">0.88 </span>/ c, c) &lt; <span class="number">1e-12</span>);
-<a href=#271 id=271 data-nosnippet>271</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.05 </span>/ c, c) - <span class="number">1.0</span>).abs() &lt; <span class="number">1e-12</span>);
-<a href=#272 id=272 data-nosnippet>272</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">1.2</span>, c) &lt; <span class="number">0.01</span>, <span class="string">"a 45 degree fin has no wave drag yet at Mach 1.2"</span>);
+<a href=#193 id=193 data-nosnippet>193</a><span class="doccomment">/// Scale of `x = tan(eps) / tan(mu)` in [`swept_wave_fraction`]: the relief has reached `1 - 1/e` of the unswept wave drag there.
+<a href=#194 id=194 data-nosnippet>194</a></span><span class="kw">const </span>RELIEF_X0: f64 = <span class="number">0.95</span>;
+<a href=#195 id=195 data-nosnippet>195</a><span class="doccomment">/// Exponent of `x` in [`swept_wave_fraction`].
+<a href=#196 id=196 data-nosnippet>196</a></span><span class="kw">const </span>RELIEF_P: f64 = <span class="number">1.5</span>;
+<a href=#197 id=197 data-nosnippet>197</a><span class="doccomment">/// Mach number from which the sweep relief begins to replace the transonic ramp, and the one from which it has replaced it (the data begin at Mach 1.62).
+<a href=#198 id=198 data-nosnippet>198</a></span><span class="kw">const </span>RELIEF_FROM: f64 = <span class="number">1.3</span>;
+<a href=#199 id=199 data-nosnippet>199</a><span class="kw">const </span>RELIEF_FULL: f64 = <span class="number">1.6</span>;
+<a href=#200 id=200 data-nosnippet>200</a>
+<a href=#201 id=201 data-nosnippet>201</a><span class="doccomment">/// Fraction of the two-dimensional (unswept) wave drag of a fin at `mach`, given the transonic ramp `ramp` of its mid-chord sweep ([`transonic_ramp`]) and the cosines of the
+<a href=#202 id=202 data-nosnippet>202</a>/// sweep of its leading edge and of its mid-chord line.
+<a href=#203 id=203 data-nosnippet>203</a>///
+<a href=#204 id=204 data-nosnippet>204</a>/// Up to Mach 1.3 it is the ramp, as before. From Mach 1.6 a fin whose trailing edge is unswept (a triangle, a trapezoid with a square tail: the planforms of the data below) carries
+<a href=#205 id=205 data-nosnippet>205</a>/// the **sweep relief** `1 - exp(-(x / 0.95)^1.5)` of its leading edge, which replaces the ramp (a wing swept far behind the Mach line has drag from its thickness whatever its mid-chord
+<a href=#206 id=206 data-nosnippet>206</a>/// sweep); a cubic smoothstep in Mach number between the two. `x = tan(eps) / tan(mu) = sqrt(M^2 - 1) / tan(sweep_leading)` is the tangent of the half-angle between the leading edge and
+<a href=#207 id=207 data-nosnippet>207</a>/// the flow over the tangent of the Mach angle (`x = 1` is the sonic leading edge, `M cos(sweep) = 1`). A fin whose trailing edge is swept as far as its leading edge (a parallelogram)
+<a href=#208 id=208 data-nosnippet>208</a>/// has no data in the training registry and keeps the ramp: the weight of the relief is `1 - tan(sweep_trailing) / tan(sweep_leading)`, the tangent of the trailing edge being twice that
+<a href=#209 id=209 data-nosnippet>209</a>/// of the mid-chord line less that of the leading edge (the mid-chord tangent is the mean of the two), clamped to 0..1. **The weight is the author's interpolation.**
+<a href=#210 id=210 data-nosnippet>210</a>///
+<a href=#211 id=211 data-nosnippet>211</a>/// The relief is fitted to the minimum drag of the 11 wedge-leading-edge triangular wings of NACA Report 1238 (Love 1955, 8 % thick, apex half-angle 10 to 45 degrees, Mach 1.62, 1.92 and
+<a href=#212 id=212 data-nosnippet>212</a>/// 2.40; registry `love-naca-rep1238-triangular-wings`): the measured wave drag over the exact wedge plateau of the section is one smooth curve of `x` (0.13 at 0.22, 0.40 at 0.6,
+<a href=#213 id=213 data-nosnippet>213</a>/// 0.66 at 1.0, 0.79 at 1.3, 0.92 at 1.65, 1.0 at 2.2; rms 0.03) with no peak at the sonic leading edge, where linear theory has one (Puckett 1946: 1.7 times the plateau). One for an
+<a href=#214 id=214 data-nosnippet>214</a>/// unswept fin.
+<a href=#215 id=215 data-nosnippet>215</a></span><span class="kw">pub fn </span>swept_wave_fraction(ramp: f64, mach: f64, cos_lead: f64, cos_mid: f64) -&gt; f64 {
+<a href=#216 id=216 data-nosnippet>216</a>    <span class="kw">if </span>mach &lt;= RELIEF_FROM {
+<a href=#217 id=217 data-nosnippet>217</a>        <span class="kw">return </span>ramp;
+<a href=#218 id=218 data-nosnippet>218</a>    }
+<a href=#219 id=219 data-nosnippet>219</a>    <span class="kw">let </span>tan_of = |c: f64| {
+<a href=#220 id=220 data-nosnippet>220</a>        <span class="kw">let </span>c = c.clamp(<span class="number">1e-3</span>, <span class="number">1.0</span>);
+<a href=#221 id=221 data-nosnippet>221</a>        (<span class="number">1.0 </span>- c * c).sqrt() / c
+<a href=#222 id=222 data-nosnippet>222</a>    };
+<a href=#223 id=223 data-nosnippet>223</a>    <span class="kw">let </span>(tan_lead, tan_mid) = (tan_of(cos_lead), tan_of(cos_mid));
+<a href=#224 id=224 data-nosnippet>224</a>    <span class="comment">// an unswept leading edge has nothing to be relieved of; a straight mid-chord line (the elliptical fin) is not a trapezoid
+<a href=#225 id=225 data-nosnippet>225</a>    </span><span class="kw">if </span>tan_lead &lt; <span class="number">1e-9 </span>|| tan_mid &lt; <span class="number">1e-9 </span>{
+<a href=#226 id=226 data-nosnippet>226</a>        <span class="kw">return </span>ramp;
+<a href=#227 id=227 data-nosnippet>227</a>    }
+<a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">let </span>tan_trail = (<span class="number">2.0 </span>* tan_mid - tan_lead).max(<span class="number">0.0</span>);
+<a href=#229 id=229 data-nosnippet>229</a>    <span class="kw">let </span>weight = (<span class="number">1.0 </span>- tan_trail / tan_lead).clamp(<span class="number">0.0</span>, <span class="number">1.0</span>);
+<a href=#230 id=230 data-nosnippet>230</a>    <span class="kw">let </span>x = (mach * mach - <span class="number">1.0</span>).sqrt() / tan_lead;
+<a href=#231 id=231 data-nosnippet>231</a>    <span class="kw">let </span>relief = <span class="number">1.0 </span>- (-(x / RELIEF_X0).powf(RELIEF_P)).exp();
+<a href=#232 id=232 data-nosnippet>232</a>    <span class="kw">let </span>target = weight * relief + (<span class="number">1.0 </span>- weight) * ramp;
+<a href=#233 id=233 data-nosnippet>233</a>    <span class="kw">let </span>w = ((mach - RELIEF_FROM) / (RELIEF_FULL - RELIEF_FROM)).clamp(<span class="number">0.0</span>, <span class="number">1.0</span>);
+<a href=#234 id=234 data-nosnippet>234</a>    <span class="kw">let </span>w = w * w * (<span class="number">3.0 </span>- <span class="number">2.0 </span>* w);
+<a href=#235 id=235 data-nosnippet>235</a>    (<span class="number">1.0 </span>- w) * ramp + w * target
+<a href=#236 id=236 data-nosnippet>236</a>}
+<a href=#237 id=237 data-nosnippet>237</a>
+<a href=#238 id=238 data-nosnippet>238</a><span class="attr">#[cfg(test)]
+<a href=#239 id=239 data-nosnippet>239</a></span><span class="kw">mod </span>tests {
+<a href=#240 id=240 data-nosnippet>240</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#241 id=241 data-nosnippet>241</a>
+<a href=#242 id=242 data-nosnippet>242</a>    <span class="doccomment">/// Midpoint-rule integral of the squared slope of the half-thickness `zeta` (peak 1), by a central difference.
+<a href=#243 id=243 data-nosnippet>243</a>    </span><span class="kw">fn </span>numeric_slope_integral(zeta: <span class="kw">impl </span>Fn(f64) -&gt; f64) -&gt; f64 {
+<a href=#244 id=244 data-nosnippet>244</a>        <span class="kw">let </span>n = <span class="number">200_000</span>;
+<a href=#245 id=245 data-nosnippet>245</a>        <span class="kw">let </span>h = <span class="number">1.0 </span>/ n <span class="kw">as </span>f64;
+<a href=#246 id=246 data-nosnippet>246</a>        (<span class="number">0</span>..n)
+<a href=#247 id=247 data-nosnippet>247</a>            .map(|i| {
+<a href=#248 id=248 data-nosnippet>248</a>                <span class="kw">let </span>x = (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h;
+<a href=#249 id=249 data-nosnippet>249</a>                <span class="kw">let </span>d = (zeta(x + <span class="number">0.25 </span>* h) - zeta(x - <span class="number">0.25 </span>* h)) / (<span class="number">0.5 </span>* h);
+<a href=#250 id=250 data-nosnippet>250</a>                d * d * h
+<a href=#251 id=251 data-nosnippet>251</a>            })
+<a href=#252 id=252 data-nosnippet>252</a>            .sum()
+<a href=#253 id=253 data-nosnippet>253</a>    }
+<a href=#254 id=254 data-nosnippet>254</a>
+<a href=#255 id=255 data-nosnippet>255</a>    <span class="attr">#[test]
+<a href=#256 id=256 data-nosnippet>256</a>    </span><span class="kw">fn </span>closed_forms_match_numerical_integration_at_mach_two() {
+<a href=#257 id=257 data-nosnippet>257</a>        <span class="kw">let </span>(tau, mach) = (<span class="number">0.05</span>, <span class="number">2.0</span>);
+<a href=#258 id=258 data-nosnippet>258</a>        <span class="kw">let </span>beta = (mach * mach - <span class="number">1.0f64</span>).sqrt();
+<a href=#259 id=259 data-nosnippet>259</a>        <span class="kw">let </span>hex = |f: f64| <span class="kw">move </span>|x: f64| (x / f).min(<span class="number">1.0</span>).min((<span class="number">1.0 </span>- x) / f);
+<a href=#260 id=260 data-nosnippet>260</a>        <span class="kw">let </span>cases: [(<span class="kw-2">&amp;</span>str, f64, Box&lt;<span class="kw">dyn </span>Fn(f64) -&gt; f64&gt;, f64); <span class="number">5</span>] = [
+<a href=#261 id=261 data-nosnippet>261</a>            (<span class="string">"single wedge"</span>, le_wedge_slope_integral(<span class="number">1.0</span>), Box::new(|x: f64| x), tau * tau / beta),
+<a href=#262 id=262 data-nosnippet>262</a>            (<span class="string">"double wedge"</span>, double_wedge_slope_integral(), Box::new(|x: f64| <span class="number">2.0 </span>* x.min(<span class="number">1.0 </span>- x)), <span class="number">4.0 </span>* tau * tau / beta),
+<a href=#263 id=263 data-nosnippet>263</a>            (<span class="string">"hexagonal 0.25"</span>, hexagonal_slope_integral(<span class="number">0.25</span>), Box::new(hex(<span class="number">0.25</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.25 </span>* beta)),
+<a href=#264 id=264 data-nosnippet>264</a>            (<span class="string">"hexagonal 0.1"</span>, hexagonal_slope_integral(<span class="number">0.1</span>), Box::new(hex(<span class="number">0.1</span>)), <span class="number">2.0 </span>* tau * tau / (<span class="number">0.1 </span>* beta)),
+<a href=#265 id=265 data-nosnippet>265</a>            (<span class="string">"biconvex"</span>, biconvex_slope_integral(), Box::new(|x: f64| <span class="number">4.0 </span>* x * (<span class="number">1.0 </span>- x)), <span class="number">16.0 </span>/ <span class="number">3.0 </span>* tau * tau / beta),
+<a href=#266 id=266 data-nosnippet>266</a>        ];
+<a href=#267 id=267 data-nosnippet>267</a>        <span class="kw">for </span>(name, s, zeta, closed) <span class="kw">in </span>cases {
+<a href=#268 id=268 data-nosnippet>268</a>            <span class="kw">let </span>direct = <span class="number">2.0 </span>/ beta * <span class="number">2.0 </span>* (tau / <span class="number">2.0</span>).powi(<span class="number">2</span>) * numeric_slope_integral(zeta);
+<a href=#269 id=269 data-nosnippet>269</a>            <span class="kw">let </span>got = wave_drag_coefficient(s, tau, mach);
+<a href=#270 id=270 data-nosnippet>270</a>            <span class="macro">assert!</span>((got - closed).abs() &lt;= <span class="number">1e-12 </span>* closed, <span class="string">"{name}: {got} vs closed form {closed}"</span>);
+<a href=#271 id=271 data-nosnippet>271</a>            <span class="macro">assert!</span>((got - direct).abs() &lt;= <span class="number">1e-6 </span>* direct, <span class="string">"{name}: {got} vs numerical {direct}"</span>);
+<a href=#272 id=272 data-nosnippet>272</a>        }
 <a href=#273 id=273 data-nosnippet>273</a>    }
 <a href=#274 id=274 data-nosnippet>274</a>
 <a href=#275 id=275 data-nosnippet>275</a>    <span class="attr">#[test]
-<a href=#276 id=276 data-nosnippet>276</a>    </span><span class="kw">fn </span>no_wave_drag_below_mach_one() {
-<a href=#277 id=277 data-nosnippet>277</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">0.0</span>, <span class="number">0.5</span>, <span class="number">0.99</span>] {
-<a href=#278 id=278 data-nosnippet>278</a>            <span class="macro">assert_eq!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, m), <span class="number">0.0</span>);
-<a href=#279 id=279 data-nosnippet>279</a>        }
-<a href=#280 id=280 data-nosnippet>280</a>        <span class="macro">assert!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, <span class="number">1.0</span>).is_finite());
-<a href=#281 id=281 data-nosnippet>281</a>    }
-<a href=#282 id=282 data-nosnippet>282</a>
-<a href=#283 id=283 data-nosnippet>283</a>    <span class="attr">#[test]
-<a href=#284 id=284 data-nosnippet>284</a>    </span><span class="kw">fn </span>the_wedge_pressures_are_the_oblique_shock_and_prandtl_meyer_values() {
-<a href=#285 id=285 data-nosnippet>285</a>        <span class="comment">// Mach 2 over a 10 degree wedge: wave angle 39.31 degrees, p2/p1 = 1.7066 (NACA Rep. 1135 tables)
-<a href=#286 id=286 data-nosnippet>286</a>        </span><span class="kw">let </span>cp = wedge_compression_cp(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians());
-<a href=#287 id=287 data-nosnippet>287</a>        <span class="macro">assert!</span>((cp - <span class="number">2.0 </span>* <span class="number">0.7066 </span>/ (GAMMA * <span class="number">4.0</span>)).abs() &lt; <span class="number">1e-4</span>, <span class="string">"{cp}"</span>);
-<a href=#288 id=288 data-nosnippet>288</a>        <span class="comment">// the same flow turned away by 10 degrees: Prandtl-Meyer angle 26.38 -&gt; 36.38 degrees, Mach 2.385, p2/p1 = 0.5480
-<a href=#289 id=289 data-nosnippet>289</a>        </span><span class="kw">let </span>cp = wedge_expansion_cp(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians());
-<a href=#290 id=290 data-nosnippet>290</a>        <span class="macro">assert!</span>((cp - <span class="number">2.0 </span>* (<span class="number">0.5480 </span>- <span class="number">1.0</span>) / (GAMMA * <span class="number">4.0</span>)).abs() &lt; <span class="number">2e-4</span>, <span class="string">"{cp}"</span>);
-<a href=#291 id=291 data-nosnippet>291</a>        <span class="comment">// nothing at or below Mach 1, none without a wedge
-<a href=#292 id=292 data-nosnippet>292</a>        </span><span class="macro">assert_eq!</span>((wedge_compression_cp(<span class="number">1.0</span>, <span class="number">0.1</span>), wedge_expansion_cp(<span class="number">0.9</span>, <span class="number">0.1</span>), wedge_compression_cp(<span class="number">2.0</span>, <span class="number">0.0</span>)), (<span class="number">0.0</span>, <span class="number">0.0</span>, <span class="number">0.0</span>));
-<a href=#293 id=293 data-nosnippet>293</a>    }
-<a href=#294 id=294 data-nosnippet>294</a>
-<a href=#295 id=295 data-nosnippet>295</a>    <span class="attr">#[test]
-<a href=#296 id=296 data-nosnippet>296</a>    </span><span class="kw">fn </span>thin_wedges_have_ackerets_wave_drag_and_the_difference_is_third_order() {
-<a href=#297 id=297 data-nosnippet>297</a>        <span class="comment">// equal wedges at the two edges: tau (Cp_f - Cp_r) against S tau^2 / beta, S = 2/f, theta = atan(tau / (2 f))
-<a href=#298 id=298 data-nosnippet>298</a>        </span><span class="kw">for </span>(m, theta_deg, bound) <span class="kw">in </span>[(<span class="number">1.5</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">2.0</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">3.0</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">3.0</span>, <span class="number">5.0</span>, <span class="number">0.012</span>), (<span class="number">3.0</span>, <span class="number">10.0</span>, <span class="number">0.05</span>), (<span class="number">1.5</span>, <span class="number">5.4</span>, <span class="number">0.03</span>)] {
-<a href=#299 id=299 data-nosnippet>299</a>            <span class="kw">let </span>theta = f64::to_radians(theta_deg);
-<a href=#300 id=300 data-nosnippet>300</a>            <span class="kw">let </span>tau = <span class="number">0.02</span>;
-<a href=#301 id=301 data-nosnippet>301</a>            <span class="kw">let </span>f = tau / (<span class="number">2.0 </span>* theta.tan());
-<a href=#302 id=302 data-nosnippet>302</a>            <span class="kw">let </span>linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, m);
-<a href=#303 id=303 data-nosnippet>303</a>            <span class="kw">let </span>exact = exact_wedge_wave_drag(theta, theta, tau, m);
-<a href=#304 id=304 data-nosnippet>304</a>            <span class="macro">assert!</span>((exact / linear - <span class="number">1.0</span>).abs() &lt; bound, <span class="string">"Mach {m}, {theta_deg} degrees: exact {exact} against linear {linear}"</span>);
+<a href=#276 id=276 data-nosnippet>276</a>    </span><span class="kw">fn </span>round_nosed_factor_is_the_naca_four_digit_slope_integral_without_the_nose() {
+<a href=#277 id=277 data-nosnippet>277</a>        <span class="comment">// normalised half thickness of the NACA four-digit family (peak 1.0001 at 30 %): its squared slope integrated aft of xi = 0.0071
+<a href=#278 id=278 data-nosnippet>278</a>        </span><span class="kw">let </span>slope = |x: f64| <span class="number">10.0 </span>* (<span class="number">0.2969 </span>* <span class="number">0.5 </span>/ x.sqrt() - <span class="number">0.1260 </span>- <span class="number">2.0 </span>* <span class="number">0.3516 </span>* x + <span class="number">3.0 </span>* <span class="number">0.2843 </span>* x * x - <span class="number">4.0 </span>* <span class="number">0.1036 </span>* x.powi(<span class="number">3</span>)) / <span class="number">1.000_118_5</span>;
+<a href=#279 id=279 data-nosnippet>279</a>        <span class="kw">let </span>(x0, n) = (<span class="number">0.0071</span>, <span class="number">400_000</span>);
+<a href=#280 id=280 data-nosnippet>280</a>        <span class="kw">let </span>h = (<span class="number">1.0 </span>- x0) / n <span class="kw">as </span>f64;
+<a href=#281 id=281 data-nosnippet>281</a>        <span class="kw">let </span>s: f64 = (<span class="number">0</span>..n).map(|i| slope(x0 + (i <span class="kw">as </span>f64 + <span class="number">0.5</span>) * h).powi(<span class="number">2</span>) * h).sum();
+<a href=#282 id=282 data-nosnippet>282</a>        <span class="macro">assert!</span>((s - round_nosed_slope_integral()).abs() &lt; <span class="number">0.02</span>, <span class="string">"{s}"</span>);
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="macro">assert!</span>(round_nosed_slope_integral() &gt; biconvex_slope_integral());
+<a href=#284 id=284 data-nosnippet>284</a>    }
+<a href=#285 id=285 data-nosnippet>285</a>
+<a href=#286 id=286 data-nosnippet>286</a>    <span class="attr">#[test]
+<a href=#287 id=287 data-nosnippet>287</a>    </span><span class="kw">fn </span>hexagonal_at_half_chord_is_the_double_wedge() {
+<a href=#288 id=288 data-nosnippet>288</a>        <span class="macro">assert_eq!</span>(hexagonal_slope_integral(<span class="number">0.5</span>), double_wedge_slope_integral());
+<a href=#289 id=289 data-nosnippet>289</a>    }
+<a href=#290 id=290 data-nosnippet>290</a>
+<a href=#291 id=291 data-nosnippet>291</a>    <span class="attr">#[test]
+<a href=#292 id=292 data-nosnippet>292</a>    </span><span class="kw">fn </span>the_transonic_ramp_follows_the_measured_rise_of_the_four_percent_wings() {
+<a href=#293 id=293 data-nosnippet>293</a>        <span class="comment">// NACA TN 3501 fig. 15(a), aspect ratio 2, t/c 4 %: 14, 48, 81, 100 % of the increment at Mach 0.90, 0.95, 1.00, 1.05; the ramp of a 4 % section: 4, 37, 79, 100 %
+<a href=#294 id=294 data-nosnippet>294</a>        </span><span class="kw">let </span>tau = <span class="number">0.04</span>;
+<a href=#295 id=295 data-nosnippet>295</a>        <span class="macro">assert!</span>((transonic_ramp_start(tau) - <span class="number">0.88</span>).abs() &lt; <span class="number">1e-12</span>);
+<a href=#296 id=296 data-nosnippet>296</a>        <span class="kw">for </span>(m, want) <span class="kw">in </span>[(<span class="number">0.88</span>, <span class="number">0.0</span>), (<span class="number">0.90</span>, <span class="number">0.04</span>), (<span class="number">0.95</span>, <span class="number">0.37</span>), (<span class="number">1.0</span>, <span class="number">0.79</span>), (<span class="number">1.05</span>, <span class="number">1.0</span>), (<span class="number">1.3</span>, <span class="number">1.0</span>), (<span class="number">0.5</span>, <span class="number">0.0</span>)] {
+<a href=#297 id=297 data-nosnippet>297</a>            <span class="macro">assert!</span>((transonic_ramp(tau, m, <span class="number">1.0</span>) - want).abs() &lt; <span class="number">0.01</span>, <span class="string">"Mach {m}: {}"</span>, transonic_ramp(tau, m, <span class="number">1.0</span>));
+<a href=#298 id=298 data-nosnippet>298</a>        }
+<a href=#299 id=299 data-nosnippet>299</a>        <span class="comment">// continuous and monotone, equal to the Ackeret plateau (beta floor) from Mach 1.05 and to the supersonic formula above Mach 1.15
+<a href=#300 id=300 data-nosnippet>300</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
+<a href=#301 id=301 data-nosnippet>301</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=<span class="number">70 </span>{
+<a href=#302 id=302 data-nosnippet>302</a>            <span class="kw">let </span>c = transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">0.8 </span>+ <span class="number">0.005 </span>* i <span class="kw">as </span>f64, <span class="number">1.0</span>);
+<a href=#303 id=303 data-nosnippet>303</a>            <span class="macro">assert!</span>(c &gt;= last - <span class="number">1e-15</span>, <span class="string">"monotone below Mach 1.15"</span>);
+<a href=#304 id=304 data-nosnippet>304</a>            last = c;
 <a href=#305 id=305 data-nosnippet>305</a>        }
-<a href=#306 id=306 data-nosnippet>306</a>    }
-<a href=#307 id=307 data-nosnippet>307</a>
-<a href=#308 id=308 data-nosnippet>308</a>    <span class="attr">#[test]
-<a href=#309 id=309 data-nosnippet>309</a>    </span><span class="kw">fn </span>a_steep_wedge_is_bounded_by_the_stagnation_pressure_and_the_vacuum() {
-<a href=#310 id=310 data-nosnippet>310</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">1.2</span>, <span class="number">1.5</span>, <span class="number">2.0</span>, <span class="number">3.0</span>, <span class="number">5.0</span>] {
-<a href=#311 id=311 data-nosnippet>311</a>            <span class="kw">let </span>stagnation = <span class="number">2.0 </span>* (pitot_ratio(m) - <span class="number">1.0</span>) / (GAMMA * m * m);
-<a href=#312 id=312 data-nosnippet>312</a>            <span class="kw">let </span>vacuum = <span class="number">2.0 </span>/ (GAMMA * m * m);
-<a href=#313 id=313 data-nosnippet>313</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
-<a href=#314 id=314 data-nosnippet>314</a>            <span class="kw">for </span>deg <span class="kw">in </span><span class="number">1</span>..=<span class="number">89 </span>{
-<a href=#315 id=315 data-nosnippet>315</a>                <span class="kw">let </span>theta = f64::from(deg).to_radians();
-<a href=#316 id=316 data-nosnippet>316</a>                <span class="kw">let </span>(c, e) = (wedge_compression_cp(m, theta), wedge_expansion_cp(m, theta));
-<a href=#317 id=317 data-nosnippet>317</a>                <span class="macro">assert!</span>(c &gt;= last - <span class="number">1e-12 </span>&amp;&amp; c &lt;= stagnation + <span class="number">1e-12</span>, <span class="string">"Mach {m}, {deg} degrees: compression {c} (stagnation {stagnation})"</span>);
-<a href=#318 id=318 data-nosnippet>318</a>                <span class="macro">assert!</span>(e &lt; <span class="number">0.0 </span>&amp;&amp; e &gt;= -vacuum - <span class="number">1e-12</span>, <span class="string">"Mach {m}, {deg} degrees: expansion {e} (vacuum {vacuum})"</span>);
-<a href=#319 id=319 data-nosnippet>319</a>                last = c;
-<a href=#320 id=320 data-nosnippet>320</a>            }
-<a href=#321 id=321 data-nosnippet>321</a>            <span class="macro">assert!</span>((wedge_compression_cp(m, std::f64::consts::FRAC_PI_2) - stagnation).abs() &lt; <span class="number">1e-12</span>);
-<a href=#322 id=322 data-nosnippet>322</a>        }
-<a href=#323 id=323 data-nosnippet>323</a>        <span class="comment">// the linear theory's pressure on a 45 degree wedge at Mach 1.5 is 2 theta / beta = 1.41 (and -1.41 behind), beyond the vacuum's 0.63 on the one side; the exact drag is less
-<a href=#324 id=324 data-nosnippet>324</a>        // than half of Ackeret's for the fin it was found on (Kinsel A-601: tau 0.0202, f 0.01)
-<a href=#325 id=325 data-nosnippet>325</a>        </span><span class="kw">let </span>(tau, f): (f64, f64) = (<span class="number">0.0202</span>, <span class="number">0.01</span>);
-<a href=#326 id=326 data-nosnippet>326</a>        <span class="kw">let </span>theta = (tau / (<span class="number">2.0 </span>* f)).atan();
-<a href=#327 id=327 data-nosnippet>327</a>        <span class="kw">let </span>exact = exact_wedge_wave_drag(theta, theta, tau, <span class="number">1.5</span>);
-<a href=#328 id=328 data-nosnippet>328</a>        <span class="kw">let </span>linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, <span class="number">1.5</span>);
-<a href=#329 id=329 data-nosnippet>329</a>        <span class="macro">assert!</span>(exact &lt; <span class="number">0.5 </span>* linear, <span class="string">"{exact} against {linear}"</span>);
-<a href=#330 id=330 data-nosnippet>330</a>    }
-<a href=#331 id=331 data-nosnippet>331</a>
-<a href=#332 id=332 data-nosnippet>332</a>    <span class="attr">#[test]
-<a href=#333 id=333 data-nosnippet>333</a>    </span><span class="kw">fn </span>the_wedge_pressure_is_continuous_across_detachment() {
-<a href=#334 id=334 data-nosnippet>334</a>        <span class="comment">// the slope is steep where the weak shock reaches its largest deflection (the wave angle has a square-root singularity there), but there is no jump: a jump would be the
-<a href=#335 id=335 data-nosnippet>335</a>        // difference of the two ends, 0.3 and more
-<a href=#336 id=336 data-nosnippet>336</a>        </span><span class="kw">for </span>m <span class="kw">in </span>[<span class="number">1.3</span>, <span class="number">2.0</span>, <span class="number">3.0</span>] {
-<a href=#337 id=337 data-nosnippet>337</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = wedge_compression_cp(m, <span class="number">0.001</span>);
-<a href=#338 id=338 data-nosnippet>338</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">2</span>..=<span class="number">1500 </span>{
-<a href=#339 id=339 data-nosnippet>339</a>                <span class="kw">let </span>c = wedge_compression_cp(m, f64::from(i) * <span class="number">0.001</span>);
-<a href=#340 id=340 data-nosnippet>340</a>                <span class="macro">assert!</span>((c - last).abs() &lt; <span class="number">0.1</span>, <span class="string">"Mach {m}: jumps {last} -&gt; {c} at {} rad"</span>, f64::from(i) * <span class="number">0.001</span>);
-<a href=#341 id=341 data-nosnippet>341</a>                last = c;
-<a href=#342 id=342 data-nosnippet>342</a>            }
-<a href=#343 id=343 data-nosnippet>343</a>        }
-<a href=#344 id=344 data-nosnippet>344</a>    }
-<a href=#345 id=345 data-nosnippet>345</a>}
+<a href=#306 id=306 data-nosnippet>306</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.05</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">1.0</span>));
+<a href=#307 id=307 data-nosnippet>307</a>        <span class="macro">assert_eq!</span>(transonic_wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>, <span class="number">1.0</span>), wave_drag_coefficient(<span class="number">4.0</span>, tau, <span class="number">2.0</span>));
+<a href=#308 id=308 data-nosnippet>308</a>        <span class="comment">// thicker sections start earlier (Korn's thickness slope), within the clamp
+<a href=#309 id=309 data-nosnippet>309</a>        </span><span class="macro">assert!</span>(transonic_ramp_start(<span class="number">0.06</span>) &lt; transonic_ramp_start(<span class="number">0.02</span>));
+<a href=#310 id=310 data-nosnippet>310</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.5</span>), <span class="number">0.80</span>);
+<a href=#311 id=311 data-nosnippet>311</a>        <span class="macro">assert_eq!</span>(transonic_ramp_start(<span class="number">0.0</span>), <span class="number">0.92</span>);
+<a href=#312 id=312 data-nosnippet>312</a>        <span class="comment">// sweep delays the rise by 1/cos(sweep): a 45 degree fin is at 79 % of the plateau at Mach 1.0 / 0.707 and none at Mach 1.2 / 0.707 * 0.88 / 1.0
+<a href=#313 id=313 data-nosnippet>313</a>        </span><span class="kw">let </span>c = <span class="number">45f64</span>.to_radians().cos();
+<a href=#314 id=314 data-nosnippet>314</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.0 </span>/ c, c) - <span class="number">0.79</span>).abs() &lt; <span class="number">0.01</span>);
+<a href=#315 id=315 data-nosnippet>315</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">0.88 </span>/ c, c) &lt; <span class="number">1e-12</span>);
+<a href=#316 id=316 data-nosnippet>316</a>        <span class="macro">assert!</span>((transonic_ramp(tau, <span class="number">1.05 </span>/ c, c) - <span class="number">1.0</span>).abs() &lt; <span class="number">1e-12</span>);
+<a href=#317 id=317 data-nosnippet>317</a>        <span class="macro">assert!</span>(transonic_ramp(tau, <span class="number">1.2</span>, c) &lt; <span class="number">0.01</span>, <span class="string">"a 45 degree fin has no wave drag yet at Mach 1.2"</span>);
+<a href=#318 id=318 data-nosnippet>318</a>    }
+<a href=#319 id=319 data-nosnippet>319</a>
+<a href=#320 id=320 data-nosnippet>320</a>    <span class="attr">#[test]
+<a href=#321 id=321 data-nosnippet>321</a>    </span><span class="kw">fn </span>no_wave_drag_below_mach_one() {
+<a href=#322 id=322 data-nosnippet>322</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">0.0</span>, <span class="number">0.5</span>, <span class="number">0.99</span>] {
+<a href=#323 id=323 data-nosnippet>323</a>            <span class="macro">assert_eq!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, m), <span class="number">0.0</span>);
+<a href=#324 id=324 data-nosnippet>324</a>        }
+<a href=#325 id=325 data-nosnippet>325</a>        <span class="macro">assert!</span>(wave_drag_coefficient(<span class="number">4.0</span>, <span class="number">0.05</span>, <span class="number">1.0</span>).is_finite());
+<a href=#326 id=326 data-nosnippet>326</a>    }
+<a href=#327 id=327 data-nosnippet>327</a>
+<a href=#328 id=328 data-nosnippet>328</a>    <span class="attr">#[test]
+<a href=#329 id=329 data-nosnippet>329</a>    </span><span class="kw">fn </span>the_wedge_pressures_are_the_oblique_shock_and_prandtl_meyer_values() {
+<a href=#330 id=330 data-nosnippet>330</a>        <span class="comment">// Mach 2 over a 10 degree wedge: wave angle 39.31 degrees, p2/p1 = 1.7066 (NACA Rep. 1135 tables)
+<a href=#331 id=331 data-nosnippet>331</a>        </span><span class="kw">let </span>cp = wedge_compression_cp(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians());
+<a href=#332 id=332 data-nosnippet>332</a>        <span class="macro">assert!</span>((cp - <span class="number">2.0 </span>* <span class="number">0.7066 </span>/ (GAMMA * <span class="number">4.0</span>)).abs() &lt; <span class="number">1e-4</span>, <span class="string">"{cp}"</span>);
+<a href=#333 id=333 data-nosnippet>333</a>        <span class="comment">// the same flow turned away by 10 degrees: Prandtl-Meyer angle 26.38 -&gt; 36.38 degrees, Mach 2.385, p2/p1 = 0.5480
+<a href=#334 id=334 data-nosnippet>334</a>        </span><span class="kw">let </span>cp = wedge_expansion_cp(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians());
+<a href=#335 id=335 data-nosnippet>335</a>        <span class="macro">assert!</span>((cp - <span class="number">2.0 </span>* (<span class="number">0.5480 </span>- <span class="number">1.0</span>) / (GAMMA * <span class="number">4.0</span>)).abs() &lt; <span class="number">2e-4</span>, <span class="string">"{cp}"</span>);
+<a href=#336 id=336 data-nosnippet>336</a>        <span class="comment">// nothing at or below Mach 1, none without a wedge
+<a href=#337 id=337 data-nosnippet>337</a>        </span><span class="macro">assert_eq!</span>((wedge_compression_cp(<span class="number">1.0</span>, <span class="number">0.1</span>), wedge_expansion_cp(<span class="number">0.9</span>, <span class="number">0.1</span>), wedge_compression_cp(<span class="number">2.0</span>, <span class="number">0.0</span>)), (<span class="number">0.0</span>, <span class="number">0.0</span>, <span class="number">0.0</span>));
+<a href=#338 id=338 data-nosnippet>338</a>    }
+<a href=#339 id=339 data-nosnippet>339</a>
+<a href=#340 id=340 data-nosnippet>340</a>    <span class="attr">#[test]
+<a href=#341 id=341 data-nosnippet>341</a>    </span><span class="kw">fn </span>thin_wedges_have_ackerets_wave_drag_and_the_difference_is_third_order() {
+<a href=#342 id=342 data-nosnippet>342</a>        <span class="comment">// equal wedges at the two edges: tau (Cp_f - Cp_r) against S tau^2 / beta, S = 2/f, theta = atan(tau / (2 f))
+<a href=#343 id=343 data-nosnippet>343</a>        </span><span class="kw">for </span>(m, theta_deg, bound) <span class="kw">in </span>[(<span class="number">1.5</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">2.0</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">3.0</span>, <span class="number">2.3</span>, <span class="number">0.005</span>), (<span class="number">3.0</span>, <span class="number">5.0</span>, <span class="number">0.012</span>), (<span class="number">3.0</span>, <span class="number">10.0</span>, <span class="number">0.05</span>), (<span class="number">1.5</span>, <span class="number">5.4</span>, <span class="number">0.03</span>)] {
+<a href=#344 id=344 data-nosnippet>344</a>            <span class="kw">let </span>theta = f64::to_radians(theta_deg);
+<a href=#345 id=345 data-nosnippet>345</a>            <span class="kw">let </span>tau = <span class="number">0.02</span>;
+<a href=#346 id=346 data-nosnippet>346</a>            <span class="kw">let </span>f = tau / (<span class="number">2.0 </span>* theta.tan());
+<a href=#347 id=347 data-nosnippet>347</a>            <span class="kw">let </span>linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, m);
+<a href=#348 id=348 data-nosnippet>348</a>            <span class="kw">let </span>exact = exact_wedge_wave_drag(theta, theta, tau, m);
+<a href=#349 id=349 data-nosnippet>349</a>            <span class="macro">assert!</span>((exact / linear - <span class="number">1.0</span>).abs() &lt; bound, <span class="string">"Mach {m}, {theta_deg} degrees: exact {exact} against linear {linear}"</span>);
+<a href=#350 id=350 data-nosnippet>350</a>        }
+<a href=#351 id=351 data-nosnippet>351</a>    }
+<a href=#352 id=352 data-nosnippet>352</a>
+<a href=#353 id=353 data-nosnippet>353</a>    <span class="attr">#[test]
+<a href=#354 id=354 data-nosnippet>354</a>    </span><span class="kw">fn </span>a_steep_wedge_is_bounded_by_the_stagnation_pressure_and_the_vacuum() {
+<a href=#355 id=355 data-nosnippet>355</a>        <span class="kw">for </span>m <span class="kw">in </span>[<span class="number">1.2</span>, <span class="number">1.5</span>, <span class="number">2.0</span>, <span class="number">3.0</span>, <span class="number">5.0</span>] {
+<a href=#356 id=356 data-nosnippet>356</a>            <span class="kw">let </span>stagnation = <span class="number">2.0 </span>* (pitot_ratio(m) - <span class="number">1.0</span>) / (GAMMA * m * m);
+<a href=#357 id=357 data-nosnippet>357</a>            <span class="kw">let </span>vacuum = <span class="number">2.0 </span>/ (GAMMA * m * m);
+<a href=#358 id=358 data-nosnippet>358</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
+<a href=#359 id=359 data-nosnippet>359</a>            <span class="kw">for </span>deg <span class="kw">in </span><span class="number">1</span>..=<span class="number">89 </span>{
+<a href=#360 id=360 data-nosnippet>360</a>                <span class="kw">let </span>theta = f64::from(deg).to_radians();
+<a href=#361 id=361 data-nosnippet>361</a>                <span class="kw">let </span>(c, e) = (wedge_compression_cp(m, theta), wedge_expansion_cp(m, theta));
+<a href=#362 id=362 data-nosnippet>362</a>                <span class="macro">assert!</span>(c &gt;= last - <span class="number">1e-12 </span>&amp;&amp; c &lt;= stagnation + <span class="number">1e-12</span>, <span class="string">"Mach {m}, {deg} degrees: compression {c} (stagnation {stagnation})"</span>);
+<a href=#363 id=363 data-nosnippet>363</a>                <span class="macro">assert!</span>(e &lt; <span class="number">0.0 </span>&amp;&amp; e &gt;= -vacuum - <span class="number">1e-12</span>, <span class="string">"Mach {m}, {deg} degrees: expansion {e} (vacuum {vacuum})"</span>);
+<a href=#364 id=364 data-nosnippet>364</a>                last = c;
+<a href=#365 id=365 data-nosnippet>365</a>            }
+<a href=#366 id=366 data-nosnippet>366</a>            <span class="macro">assert!</span>((wedge_compression_cp(m, std::f64::consts::FRAC_PI_2) - stagnation).abs() &lt; <span class="number">1e-12</span>);
+<a href=#367 id=367 data-nosnippet>367</a>        }
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="comment">// the linear theory's pressure on a 45 degree wedge at Mach 1.5 is 2 theta / beta = 1.41 (and -1.41 behind), beyond the vacuum's 0.63 on the one side; the exact drag is less
+<a href=#369 id=369 data-nosnippet>369</a>        // than half of Ackeret's for the fin it was found on (Kinsel A-601: tau 0.0202, f 0.01)
+<a href=#370 id=370 data-nosnippet>370</a>        </span><span class="kw">let </span>(tau, f): (f64, f64) = (<span class="number">0.0202</span>, <span class="number">0.01</span>);
+<a href=#371 id=371 data-nosnippet>371</a>        <span class="kw">let </span>theta = (tau / (<span class="number">2.0 </span>* f)).atan();
+<a href=#372 id=372 data-nosnippet>372</a>        <span class="kw">let </span>exact = exact_wedge_wave_drag(theta, theta, tau, <span class="number">1.5</span>);
+<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">let </span>linear = wave_drag_coefficient(hexagonal_slope_integral(f), tau, <span class="number">1.5</span>);
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="macro">assert!</span>(exact &lt; <span class="number">0.5 </span>* linear, <span class="string">"{exact} against {linear}"</span>);
+<a href=#375 id=375 data-nosnippet>375</a>    }
+<a href=#376 id=376 data-nosnippet>376</a>
+<a href=#377 id=377 data-nosnippet>377</a>    <span class="attr">#[test]
+<a href=#378 id=378 data-nosnippet>378</a>    </span><span class="kw">fn </span>the_wedge_pressure_is_continuous_across_detachment() {
+<a href=#379 id=379 data-nosnippet>379</a>        <span class="comment">// the slope is steep where the weak shock reaches its largest deflection (the wave angle has a square-root singularity there), but there is no jump: a jump would be the
+<a href=#380 id=380 data-nosnippet>380</a>        // difference of the two ends, 0.3 and more
+<a href=#381 id=381 data-nosnippet>381</a>        </span><span class="kw">for </span>m <span class="kw">in </span>[<span class="number">1.3</span>, <span class="number">2.0</span>, <span class="number">3.0</span>] {
+<a href=#382 id=382 data-nosnippet>382</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = wedge_compression_cp(m, <span class="number">0.001</span>);
+<a href=#383 id=383 data-nosnippet>383</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">2</span>..=<span class="number">1500 </span>{
+<a href=#384 id=384 data-nosnippet>384</a>                <span class="kw">let </span>c = wedge_compression_cp(m, f64::from(i) * <span class="number">0.001</span>);
+<a href=#385 id=385 data-nosnippet>385</a>                <span class="macro">assert!</span>((c - last).abs() &lt; <span class="number">0.1</span>, <span class="string">"Mach {m}: jumps {last} -&gt; {c} at {} rad"</span>, f64::from(i) * <span class="number">0.001</span>);
+<a href=#386 id=386 data-nosnippet>386</a>                last = c;
+<a href=#387 id=387 data-nosnippet>387</a>            }
+<a href=#388 id=388 data-nosnippet>388</a>        }
+<a href=#389 id=389 data-nosnippet>389</a>    }
+<a href=#390 id=390 data-nosnippet>390</a>
+<a href=#391 id=391 data-nosnippet>391</a>    <span class="attr">#[test]
+<a href=#392 id=392 data-nosnippet>392</a>    </span><span class="kw">fn </span>the_sweep_relief_follows_the_triangular_wings_of_naca_report_1238() {
+<a href=#393 id=393 data-nosnippet>393</a>        <span class="comment">// Love 1955, wedge-leading-edge triangular wings: (Mach number, tan(eps) / tan(mu), measured wave drag over the exact wedge plateau of the section), read off the registry
+<a href=#394 id=394 data-nosnippet>394</a>        // folder `love-naca-rep1238-triangular-wings` with the model's own friction taken off; the relief is fitted to them (rms 0.03), so the tolerance is the scatter
+<a href=#395 id=395 data-nosnippet>395</a>        // a triangle whose leading edge has this x at this Mach number: tan(sweep) = beta / x, its mid-chord line has half that tangent
+<a href=#396 id=396 data-nosnippet>396</a>        </span><span class="kw">let </span>triangle = |mach: f64, x: f64| {
+<a href=#397 id=397 data-nosnippet>397</a>            <span class="kw">let </span>t = (mach * mach - <span class="number">1.0</span>).sqrt() / x;
+<a href=#398 id=398 data-nosnippet>398</a>            (<span class="number">1.0 </span>/ (<span class="number">1.0 </span>+ t * t).sqrt(), <span class="number">1.0 </span>/ (<span class="number">1.0 </span>+ <span class="number">0.25 </span>* t * t).sqrt())
+<a href=#399 id=399 data-nosnippet>399</a>        };
+<a href=#400 id=400 data-nosnippet>400</a>        <span class="kw">for </span>(mach, x, measured) <span class="kw">in
+<a href=#401 id=401 data-nosnippet>401</a>            </span>[(<span class="number">1.62</span>, <span class="number">0.22</span>, <span class="number">0.13</span>), (<span class="number">1.62</span>, <span class="number">0.51</span>, <span class="number">0.32</span>), (<span class="number">1.92</span>, <span class="number">0.76</span>, <span class="number">0.53</span>), (<span class="number">1.62</span>, <span class="number">1.00</span>, <span class="number">0.66</span>), (<span class="number">2.40</span>, <span class="number">1.16</span>, <span class="number">0.74</span>), (<span class="number">1.92</span>, <span class="number">1.65</span>, <span class="number">0.92</span>), (<span class="number">2.40</span>, <span class="number">2.19</span>, <span class="number">1.06</span>)]
+<a href=#402 id=402 data-nosnippet>402</a>        {
+<a href=#403 id=403 data-nosnippet>403</a>            <span class="kw">let </span>(lead, mid) = triangle(mach, x);
+<a href=#404 id=404 data-nosnippet>404</a>            <span class="kw">let </span>got = swept_wave_fraction(<span class="number">1.0</span>, mach, lead, mid);
+<a href=#405 id=405 data-nosnippet>405</a>            <span class="macro">assert!</span>((got - measured).abs() &lt; <span class="number">0.10</span>, <span class="string">"Mach {mach}, x {x}: {got} against {measured}"</span>);
+<a href=#406 id=406 data-nosnippet>406</a>        }
+<a href=#407 id=407 data-nosnippet>407</a>        <span class="comment">// an unswept fin keeps all of it, a triangle with a sonic leading edge carries two thirds, a slender one a tenth
+<a href=#408 id=408 data-nosnippet>408</a>        </span><span class="macro">assert_eq!</span>(swept_wave_fraction(<span class="number">1.0</span>, <span class="number">2.0</span>, <span class="number">1.0</span>, <span class="number">1.0</span>), <span class="number">1.0</span>);
+<a href=#409 id=409 data-nosnippet>409</a>        <span class="kw">let </span>(lead, mid) = triangle(<span class="number">2.0</span>, <span class="number">1.0</span>);
+<a href=#410 id=410 data-nosnippet>410</a>        <span class="macro">assert!</span>((swept_wave_fraction(<span class="number">1.0</span>, <span class="number">2.0</span>, lead, mid) - <span class="number">0.66</span>).abs() &lt; <span class="number">0.02</span>);
+<a href=#411 id=411 data-nosnippet>411</a>        <span class="kw">let </span>(lead, mid) = triangle(<span class="number">2.0</span>, <span class="number">0.17</span>);
+<a href=#412 id=412 data-nosnippet>412</a>        <span class="macro">assert!</span>(swept_wave_fraction(<span class="number">0.0</span>, <span class="number">2.0</span>, lead, mid) &lt; <span class="number">0.12</span>);
+<a href=#413 id=413 data-nosnippet>413</a>        <span class="comment">// a trapezoid whose trailing edge is swept the other way (a square-tailed fin) is a triangle; one whose edges are parallel keeps the ramp
+<a href=#414 id=414 data-nosnippet>414</a>        </span><span class="kw">let </span>(lead, mid) = triangle(<span class="number">2.0</span>, <span class="number">0.5</span>);
+<a href=#415 id=415 data-nosnippet>415</a>        <span class="kw">let </span>tan_lead = (<span class="number">1.0 </span>/ (lead * lead) - <span class="number">1.0</span>).sqrt();
+<a href=#416 id=416 data-nosnippet>416</a>        <span class="kw">let </span>forward_tail = <span class="number">1.0 </span>/ (<span class="number">1.0 </span>+ (<span class="number">0.3 </span>* tan_lead).powi(<span class="number">2</span>)).sqrt();
+<a href=#417 id=417 data-nosnippet>417</a>        <span class="macro">assert_eq!</span>(swept_wave_fraction(<span class="number">1.0</span>, <span class="number">2.0</span>, lead, mid), swept_wave_fraction(<span class="number">1.0</span>, <span class="number">2.0</span>, lead, forward_tail));
+<a href=#418 id=418 data-nosnippet>418</a>        <span class="macro">assert_eq!</span>(swept_wave_fraction(<span class="number">0.7</span>, <span class="number">2.0</span>, <span class="number">0.5</span>, <span class="number">0.5</span>), <span class="number">0.7</span>);
+<a href=#419 id=419 data-nosnippet>419</a>        <span class="comment">// the ramp rules up to Mach 1.3 and the relief replaces it from 1.6 (a delta wing swept 80 degrees has the drag of its thickness whatever its mid-chord ramp)
+<a href=#420 id=420 data-nosnippet>420</a>        </span><span class="kw">let </span>(lead, mid) = triangle(<span class="number">1.6</span>, <span class="number">0.5</span>);
+<a href=#421 id=421 data-nosnippet>421</a>        <span class="kw">for </span>ramp <span class="kw">in </span>[<span class="number">0.0</span>, <span class="number">0.4</span>, <span class="number">1.0</span>] {
+<a href=#422 id=422 data-nosnippet>422</a>            <span class="macro">assert_eq!</span>(swept_wave_fraction(ramp, <span class="number">1.3</span>, lead, mid), ramp);
+<a href=#423 id=423 data-nosnippet>423</a>            <span class="macro">assert_eq!</span>(swept_wave_fraction(ramp, <span class="number">1.0</span>, lead, mid), ramp);
+<a href=#424 id=424 data-nosnippet>424</a>            <span class="macro">assert_eq!</span>(swept_wave_fraction(ramp, <span class="number">1.6</span>, lead, mid), swept_wave_fraction(<span class="number">0.0</span>, <span class="number">1.6</span>, lead, mid));
+<a href=#425 id=425 data-nosnippet>425</a>        }
+<a href=#426 id=426 data-nosnippet>426</a>        <span class="comment">// monotone in the sweep at fixed Mach number (triangles), and in Mach number at fixed planform once the relief has replaced the ramp
+<a href=#427 id=427 data-nosnippet>427</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">1.0 </span>+ <span class="number">1e-12</span>;
+<a href=#428 id=428 data-nosnippet>428</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=<span class="number">19 </span>{
+<a href=#429 id=429 data-nosnippet>429</a>            <span class="kw">let </span>lead = <span class="number">1.0 </span>- <span class="number">0.05 </span>* i <span class="kw">as </span>f64;
+<a href=#430 id=430 data-nosnippet>430</a>            <span class="kw">let </span>mid = <span class="number">1.0 </span>/ (<span class="number">1.0 </span>+ <span class="number">0.25 </span>* (<span class="number">1.0 </span>/ (lead * lead) - <span class="number">1.0</span>)).sqrt();
+<a href=#431 id=431 data-nosnippet>431</a>            <span class="kw">let </span>f = swept_wave_fraction(<span class="number">1.0</span>, <span class="number">2.0</span>, lead, mid);
+<a href=#432 id=432 data-nosnippet>432</a>            <span class="macro">assert!</span>((<span class="number">0.0</span>..=<span class="number">1.0</span>).contains(<span class="kw-2">&amp;</span>f));
+<a href=#433 id=433 data-nosnippet>433</a>            <span class="macro">assert!</span>(f &lt;= last, <span class="string">"less relief at less sweep: {f} after {last}"</span>);
+<a href=#434 id=434 data-nosnippet>434</a>            last = f;
+<a href=#435 id=435 data-nosnippet>435</a>        }
+<a href=#436 id=436 data-nosnippet>436</a>        <span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">0.0</span>;
+<a href=#437 id=437 data-nosnippet>437</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=<span class="number">40 </span>{
+<a href=#438 id=438 data-nosnippet>438</a>            <span class="kw">let </span>f = swept_wave_fraction(<span class="number">1.0</span>, <span class="number">1.6 </span>+ <span class="number">0.05 </span>* i <span class="kw">as </span>f64, <span class="number">0.45</span>, <span class="number">0.7</span>);
+<a href=#439 id=439 data-nosnippet>439</a>            <span class="macro">assert!</span>(f &gt;= last - <span class="number">1e-12</span>, <span class="string">"more of the wave drag at more Mach number"</span>);
+<a href=#440 id=440 data-nosnippet>440</a>            last = f;
+<a href=#441 id=441 data-nosnippet>441</a>        }
+<a href=#442 id=442 data-nosnippet>442</a>    }
+<a href=#443 id=443 data-nosnippet>443</a>}
 </code></pre></div></section></main></body></html>
