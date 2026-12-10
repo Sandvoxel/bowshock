@@ -17,7 +17,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flight_outside_the_validated_range_is_a_note_in_health_and_not_an_issue() {
+    fn a_flight_outside_the_tested_data_is_a_note_in_health_and_not_an_issue() {
         use bowshock_app_core::envelope::Kind;
         let app = app();
         let ctx = app.ctx();

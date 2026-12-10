@@ -334,7 +334,7 @@ fn notices<'a>(run: &Run) -> Option<Element<'a, Message>> {
     if run.notices.is_empty() {
         return None;
     }
-    let mut cells: Vec<Element<'a, Message>> = vec![text("OUTSIDE THE VALIDATED RANGE").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()];
+    let mut cells: Vec<Element<'a, Message>> = vec![text("OUTSIDE THE TESTED DATA").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()];
     cells.extend(run.notices.iter().map(|n| tip::hover(badge(Severity::Info, n.label.clone()), n.detail.clone())));
     Some(container(column(cells).spacing(SPACE_1)).padding([SPACE_2, SPACE_3]).boxed())
 }

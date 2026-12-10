@@ -5,16 +5,17 @@ The 14 flights stay **holdout**: no model change was decided by them and no fixt
 
 ## 1. Answer
 
-1. **The excess is all in the boost.** For the four flights with a GPS track fed back through the model's own coast (section 4), the coast from the GPS state at burnout lands within -1.2 to +2.0 % of the GPS apogee on three of them (-7 % on the fourth, whose burnout height is ambiguous in the track). The model's burnout speed is 5-16 % above the measured one (GPS peak speed: +4.8, +10.6, +11.4, +15.1 %; Angelfire 2006 M1419W +18.4 %). Lean and weathercocking take 0.1-4.9 % of the apogee (section 5); they do not explain it.
-2. **The excess is impulse per unit mass, as `boost-speed.md` found for Hyperion, and the evidence cannot say whether it is impulse or mass.** The fixed-mass thrust factor that reproduces the measured apogee is 0.82-0.93 of the catalogue curve on the nine Knowles flights (0.85 Goblin 10, 0.89 ARCAS); the launch weight that does it, with the curve as it is, is +6 to +26 % above the recorded one (Goblin 10 +31 %, ARCAS +29 %). Published delivered-versus-certified impulse is 0 to -4 % (`boost-speed.md` 5.1), so 4-10 points on the weighed flights and up to 14 on the others are not explained by the motor files' known behaviour.
-3. **No fixture was found to disagree with its source.** Every item of step 1 was re-checked (section 3); the one candidate error, the Angelfire fin, is the equal-area trapezoid of the dimensioned drawing and is right to 0.2 %.
-4. **The three Student Launch flights (+2.2, +4.7, -2.6 %) are fine**, which locates the problem in the flights that share *no* property except an old-reload motor and a recorded-by-hand mass: nine Knowles flights, Garbee's two.
-5. **Verdict per flight (section 6):** unknown, flagged, with its consequence; the model's coast is not the cause on the evidence here, and no model change is made.
+1. **Mostly boost, with a coast part the data cannot separate from the mass.** The model's burnout speed is 5-16 % above the GPS speed (peak speed +4.8, +10.6, +11.4, +15.1 % on four flights; Angelfire 2006 M1419W +18.4 %, from a track with gaps). Flying the model's own coast from the measured GPS state at burnout (`knowles_coast.md`, section 4) reproduces the GPS apogee within **-1.2 to +2.0 % on three of four tracks of one airframe at the recorded mass, and ends -7.2 % on the fourth** (2008 M2500GG, the cleanest flight: weighed, 5 Hz to the end, near vertical). A coast that ends 7 % low from a measured state means that state's speed is about 4 % low or the model's drag is too high (apogee gain goes as speed squared) `[INFERENCE]`; the track's burnout is ambiguous there (the GPS speed maximum is 50 m higher than the model's burnout), and starting at that maximum gives -4.8 %. So on the one flight that would test it best, the coast is not shown to be right.
+2. **The wider record of the same test is mixed** (`coast_from_state.md`, `supersonic-gap.md`): Angelfire +2.0, +0.8, -1.2, -7.2 %; Prometheus +0.1 % (a log the base constant was checked against, changelog 20); Hyperion-II +2.1 to +6.4 % (recorded mass, and 21 % more mass); Proteus 6 +13 %. With the mass above the recorded one the coast share grows: every 10 % of mass moves the Angelfire results by about +1 point on the three that are near zero and +2 on the 2008 flight (column (d), (e)), Hyperion's by about 2 points per 10 %.
+3. **Impulse or mass cannot be separated, and the two readings put different shares in the coast.** The fixed-mass thrust factor that reproduces the measured apogee is 0.82-0.93 of the catalogue curve on the nine Knowles flights (0.85 Goblin 10, 0.89 ARCAS); the launch weight that does it, with the curve as it is, is +6 to +26 % above the recorded one (Goblin 10 +31 %, ARCAS +29 %). Published delivered-versus-certified impulse is 0 to -4 % (`boost-speed.md` 5.1), so 4-10 points on the weighed flights and up to 14 on the others are not explained by the motor files' known behaviour. If the cause is impulse the whole excess is boost; if it is mass, part of it is in the coast (a heavier rocket decelerates less in the coast, and the model's coast drag would then be too high by the same share).
+4. **No fixture was found to disagree with its source** (section 3); the one candidate error, the Angelfire fin, is the equal-area trapezoid of the dimensioned drawing, right to 0.2 %.
+5. **The three Student Launch flights (+2.2, +4.7, -2.6 %) are fine**; the problem is in the flights that share an old-reload motor and a hand-recorded mass: nine Knowles flights and Garbee's two.
+6. **Verdict per flight (section 6):** unknown, flagged, with its consequence; no model change is made.
 
 ## 2. What was looked at (disclosure)
 
 * The 14 fixtures and their scorecard rows (`target/scorecard.json` of a `--no-docs` run at `261ceb9`: the 14 flights read 15.26 / +14.88, as changelog 23).
-* The five published Knowles GPS tracks (KML, `/tmp/nf-work/vernk/k{5,6,10,11,14}.kml`: 2006 M1419W, 2006 L952W, 2007 M1419W a and b, 2008 M2500GG); the Angelfire flight-data page text (peak accelerations and speeds of the ARTS altimeter); the CAD drawing; the log book; Garbee's Goblin 10 page; the TMT certification letters of the M1419W and M1315W; ThrustCurve's pages of both; the compilation `hpr-lot-impulse.md`.
+* The five published Knowles GPS tracks (KML: 2006 M1419W, 2006 L952W, 2007 M1419W a and b, 2008 M2500GG; `fetch-knowles.sh` downloads them, the files are not in the repository); the Angelfire flight-data page text (peak accelerations and speeds of the ARTS altimeter); the CAD drawing; the log book; Garbee's Goblin 10 page; the TMT certification letters of the M1419W and M1315W; ThrustCurve's pages of both; the compilation `hpr-lot-impulse.md`.
 * Model runs of these 14 flights with `supersonic_gap fly`: as fixtured; at other launch weights (bisection to the measured apogee); with the motor's thrust column scaled (bisection to the measured apogee). Scaled files were in `/tmp`, never in the repository. None of this is a tuned change; the numbers below are diagnostic.
 * The RASAero II `rasp.eng` is not on this machine: `BOWSHOCK_RASP_ENG` could not be set, so the local supersonic rows of `flights-local.json` were not re-flown (no input of theirs changed).
 
@@ -35,22 +36,28 @@ The 14 flights stay **holdout**: no model change was decided by them and no fixt
 
 ## 4. Boost against coast
 
-Heights are above the pad, speeds are GPS positions differenced over 0.8 s (5 fixes per second, the flyer's statement; height-matched so a dropped fix does not move the pairs), the model's speed is taken at the same height.
+**Reproduce:** `tools/flight-comparison/coast-logs/fetch-knowles.sh <dir>`, then `KNOWLES_KML=<dir> python3 tools/flight-comparison/coast-logs/knowles_coast.py > knowles_coast.md` (numpy; it flies each fixture with `cargo run --release -p bowshock-sim --example supersonic_gap -- fly <id> --traj`, an existing example). The committed output is `tools/flight-comparison/coast-logs/knowles_coast.md`, made at `320c7ea` plus the working tree of 10 Dec 2026 (the atmosphere of changelog 23 is in; the first version of this note was made before and its numbers did not move). The tracks are Vern Knowles' and are read from his site, not copied.
 
-| flight | model / GPS speed at 100 / 250 / 500 / 1 000 / 1 500 m | burnout height, model m | coast of the model from the **GPS** state at that height, apogee m | GPS apogee m |
+Heights are above the pad; speeds are GPS positions differenced over 0.8 s (5 fixes per second, the flyer's statement); a height-matched pair of model and GPS speed does not depend on the time base. The model's coast is a point mass going straight up with the model's own Cd(Mach), density and sound speed taken from its coast samples; started from the model's own burnout state it ends 0.0-1.0 % from the model's own apogee (the check of the method, column "method check"). Excerpt (all columns, and the mass +10 / +20 % variants, in the committed file):
+
+| flight | model / GPS speed at 100 / 250 / 500 / 1 000 / 1 500 m | coast from the GPS state at the model's burnout, against the GPS apogee | the same, mass +20 % | from the GPS speed maximum (lower bound) |
 |---|---|---|---|---|
-| 2006 L952W | 1.04 / 1.05 / 1.04 / 1.13 / 1.39 | 773 | 1 659 | 1 627 |
-| 2007 M1419W a | 1.01 / 1.03 / 1.06 / 1.12 / 1.18 | 1 395 | 3 171 | 3 148 |
-| 2007 M1419W b | - / 0.98 / 1.04 / 1.12 / 1.18 | 1 382 | 3 111 | 3 148 |
-| 2008 M2500GG | 1.16 / 1.19 / 1.16 / 1.14 / 1.15 | 487 | 2 950 | 3 180 |
+| 2006 L952W | 1.04 / 1.05 / 1.04 / 1.13 / 1.39 | +2.0 % | +3.2 % | -1.2 % |
+| 2007 M1419W a | 1.00 / 1.03 / 1.06 / 1.12 / 1.18 | +0.8 % | +3.0 % | -3.3 % |
+| 2007 M1419W b | 0.49* / 0.98 / 1.04 / 1.12 / 1.18 | -1.2 % | +1.0 % | -7.8 % |
+| 2008 M2500GG | 1.16 / 1.19 / 1.16 / 1.13 / 1.15 | -7.2 % | -2.7 % | -4.8 % |
 
-Reading: three of four reproduce the GPS apogee within 2 % when the flight is started from the *measured* state at burnout and flown with the model's own drag. The same model started from its own burnout state is 10-15 % higher. The coast-drag check of `ork-gap.md` and `base-drag.md` therefore carries over to this airframe (the measured deceleration over 1 500-2 400 m is 0-18 % *below* the model's at the same speed, noisy at +-1 m/s^2). The 2006 M1419W track is too broken in the boost (fixtures note: gaps) to be used here.
+\* a spike of the track at the start. The 2006 M1419W track has gaps in the boost and is not used (the script prints it, flagged).
 
-The 2008 flight is the cleanest (weighed, near vertical, 5 Hz to the end) and the most telling: the model is 16-19 % fast at 100-250 m, **before drag can matter** (4 % of the thrust at 125 m/s), so that flight's discrepancy is in thrust per mass from the first second `[INFERENCE: GPS lag in the first 100 m is a pure delay and cancels in height-matched pairs]`. The 2007 flights are within 3 % at 100-250 m and drift to +12 % at 1 000 m: a deficit that grows through the burn.
+Reading, with the limits of this test: (a) three of four tracks reproduce the apogee from the measured state at the recorded mass, one is 7 % low: the coast of the model is not shown to be wrong on this airframe, nor shown right on its cleanest flight; (b) the state is a GPS state (a receiver position filter lags the true position by a fraction of a second, which shifts a height-matched pair along the flight's own curve and, taken at burnout, drops the thrust still to come; the 'speed maximum' column is the corresponding lower bound); (c) a vertical point mass against flights that lean 0.1-4.9 % of the apogee (section 5); (d) the mass is the recorded one, and 10-20 % more adds 1 to 2 points per 10 % to the coast result, which is the same quantity that the boost reading needs (section 7); (e) the coast drag of the earlier checks (`ork-gap.md`, `base-drag.md`) was for flights of known mass, which these are not.
 
-Peak acceleration of the ARTS accelerometer (the flyer's sheet; whether it is net of gravity is not stated): 6.9 g (2005 M1939W), 5.29 g (2006 M1419W), 4.0 g (L952W), 5.8 g (2007 M1419W b), against the model's net a/g of 9.3, 6.6, 4.3, 6.0: 0.74, 0.81, 0.93, 0.96 of it. Read as proper acceleration they are 0.67-0.83. Either way the heaviest motor of the set (M1939W) falls shortest.
+The 2008 flight, near vertical, is 16-19 % fast at 100-250 m, before drag can matter (4 % of the thrust at 125 m/s), so that flight's speed excess is there from the first second `[INFERENCE: a lag in the receiver's position is a delay and cancels in height-matched pairs]`; the 2007 flights are within 3 % at 100-250 m and drift to +12 % at 1 000 m: a deficit that grows through the burn.
+
+Peak acceleration of the ARTS accelerometer (the flyer's sheet; whether it is net of gravity is not stated): 6.9 g (2005 M1939W), 5.29 g (2006 M1419W), 4.0 g (L952W), 5.8 g (2007 M1419W b), against the model's net a/g of 9.3, 6.6, 4.3, 6.0: 0.74, 0.81, 0.93, 0.96 of it. Read as proper acceleration they are 0.67-0.83. Either way the heaviest motor of the set (M1939W) falls shortest. (From the model's flight, `supersonic_gap fly --traj`; the sheet figures are the flyer's page text.)
 
 ## 5. Trajectory
+
+(The last table of `knowles_coast.md`.)
 
 | flight | GPS apogee downrange | horizontal speed at apogee | v^2/2g as % of apogee height |
 |---|---|---|---|
@@ -68,9 +75,9 @@ The energy left in the sideways speed is at most 4.9 % of the apogee, on the one
 
 | flight | error now, % | recorded lb | weight to apogee lb (%) | impulse factor | evidence | decision |
 |---|---|---|---|---|---|---|
-| vk-angelfire-2008-m2500gg | +10.6 | 52.5 weighed | 57.4 (+9) | 0.93 | GPS; model 16 % fast at 100 m; coast right | unknown (impulse per mass 7 % low); AMW curve is a 2005 certification, delivered impulse not measured |
-| vk-angelfire-2007-m1419w-b | +13.9 | 51.9 | 57.3 (+10) | 0.93 | GPS; coast right (-1 %) | unknown, as above (the weight equals the 16 Jun figure: possibly carried over) |
-| vk-angelfire-2007-m1419w-a | +16.5 | 51.9 weighed (51#14oz) | 58.1 (+12) | 0.91 | GPS; coast right (+1 %); 1.7 % of apogee is lean | unknown |
+| vk-angelfire-2008-m2500gg | +10.6 | 52.5 weighed | 57.4 (+9) | 0.93 | GPS; model 16 % fast at 100 m; coast from the GPS state -7.2 % (-4.8 % from the speed maximum) | unknown (impulse per mass 7 % low); AMW curve is a 2005 certification, delivered impulse not measured |
+| vk-angelfire-2007-m1419w-b | +13.9 | 51.9 | 57.3 (+10) | 0.93 | GPS; coast from the GPS state -1.2 % | unknown, as above (the weight equals the 16 Jun figure: possibly carried over) |
+| vk-angelfire-2007-m1419w-a | +16.5 | 51.9 weighed (51#14oz) | 58.1 (+12) | 0.91 | GPS; coast from the GPS state +0.8 %; 1.7 % of apogee is lean | unknown |
 | vk-angelfire-2006-l952w | +11.6 | 47 (sheet) | 50.0 (+6) | 0.87 | GPS; coast +2 %; 2.9 % lean; 13 deg off the rail | unknown; lean is a quarter of it |
 | vk-angelfire-2006-m1419w | +24.9 | 48 (sheet) | 57.5 (+20) | 0.86 | GPS apogee only; track broken in boost; 4.9 % lean | unknown; mass entry is the RockSim-era "LO weight" |
 | vk-angelfire-2005-m1939w | +8.9 | 53 (log book; sheet 52) | 63.0 (+19) | 0.89 | ARTS barometer; peak accel 0.7-0.75 of model | unknown |

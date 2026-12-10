@@ -1,4 +1,5 @@
-//! The validated envelope: where a flight goes that the model has little or no measured data for, said as a notice (never an
+//! The envelope of the measured data: where a flight goes that the model has little or no measured data for (it says nothing is
+//! "validated" inside it: the held-out apogee error there is 11 % mean, `docs/accuracy.md`), said as a notice (never an
 //! error: the flight still flies and the number is still the model's best).
 //!
 //! **Every limit of the app is in this file.** Each is a constant whose doc comment names the measurement or document it rests
@@ -68,10 +69,10 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
     if peak > HIGH_MACH {
         out.push(Notice {
             kind: Kind::HighMach,
-            label: format!("Mach {peak:.1} · above validated range"),
+            label: format!("Mach {peak:.1} · above the measured data"),
             detail: format!(
-                "This flight reaches Mach {peak:.1}. Above Mach {HIGH_MACH} the model has few measured flights and predicted the held-out ones well \
-                 above what was measured (docs/accuracy.md, section 3); the uncertainty band there rests on a literature prior, not on data."
+                "This flight reaches Mach {peak:.1}. Above Mach {HIGH_MACH} the model has few measured flights: the two held-out ones above it \
+                 read 18.5 % high on average (Proteus 6 +19.4 %, an ARCAS +17.6 %; docs/accuracy.md, section 3); the uncertainty band there rests on a literature prior, not on data."
             ),
         });
     }
@@ -101,7 +102,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
         let list = parts.join(", ");
         out.push(Notice {
             kind: Kind::Unvalidated,
-            label: format!("Unvalidated: {list}"),
+            label: format!("No measured data: {list}"),
             detail: format!(
                 "No measurement in the validation registry covers {list}. The uncertainty band is widened for it, but the band is an estimate \
                  and nothing checks it here (docs/aero-calibration.md, \"Extrapolation inflation\")."
