@@ -248,6 +248,10 @@ struct BodyCalc {
     strips: Vec<(f64, f64)>,
     /// Normal force induced on a cylinder behind a nose (supersonic), see [`CarryOver`].
     carry: Option<CarryOver>,
+    /// Blunted nose: `(share of the base area the tip sphere covers seen along the axis, station of the middle of the sphere)`; supersonically the
+    /// sphere carries no normal force (its pressure acts through its centre: Newtonian), so the slender-body nose lift of that share is removed,
+    /// blended in with the carry-over's weight from Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
+    cap: Option<(f64, f64)>,
 }
 
 /// The lift that the flow over the nose induces on the cylindrical segment behind it (NACA Rep. 1328 Appendix C, [`nose::carry_over_table`]).

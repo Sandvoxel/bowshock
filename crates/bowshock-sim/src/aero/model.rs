@@ -122,6 +122,12 @@ impl Aero {
             if r <= 0.0 || s.fore_radius != 0.0 {
                 continue;
             }
+            if let Some(bn) = s.blunt_nose() {
+                // the spherical cap ahead of the tangent point, as seen along the axis
+                let x_t = bn.x_t - bn.apex();
+                let r_t = s.radius_at(x_t);
+                bodies[i].cap = Some(((r_t / r) * (r_t / r), s.station + 0.5 * x_t));
+            }
             let mut j = i + 1;
             while j < v.body.len() {
                 let t = &v.body[j];
@@ -316,6 +322,12 @@ impl Aero {
             // `sum CN_i x_i^2` over the terms of the body, each at its own station: `moment^2/cna` is unbounded where a boat-tail's negative slender term
             // and its positive crossflow term cancel (`cna` through zero with the moment not)
             let mut second = cna * b.cp * b.cp;
+            if let Some((share, at)) = b.cap {
+                let loss = super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * share * b.cna * sinc;
+                cna -= loss;
+                moment -= loss * at;
+                second -= loss * at * at;
+            }
             if alpha.abs() > 1e-9 {
                 // viscous crossflow lift: CN = eta Cd_n A_plan / A_ref sin^2(alpha), at the planform centroid.
                 let extra = crossflow_cd * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();

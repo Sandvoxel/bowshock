@@ -147,6 +147,38 @@ fn nose_cna_is_two_and_cp_matches_barrowman() {
     }
 }
 
+/// A blunted cone keeps the slender-body nose lift subsonically; supersonically its tip sphere carries none (Newtonian), so the nose lifts the
+/// share of the base the sphere covers less, and its centre of pressure moves aft. NASA TM X-653's 14 degree cone blunted to half its radius
+/// (training registry) is the measurement this follows.
+#[test]
+fn a_blunt_tip_loses_its_share_of_the_nose_lift_supersonically() {
+    let r = 0.03;
+    let nose = |tip_radius: f64| Vehicle {
+        reference_diameter: 2.0 * r,
+        body: vec![BodySegment {
+            station: 0.0,
+            length: 0.12,
+            fore_radius: 0.0,
+            aft_radius: r,
+            kind: BodyKind::Nose(NoseShape::Conical),
+            tip_radius,
+            roughness: 0.0,
+            aft_bore_radius: 0.0,
+        }],
+        tube_fins: vec![],
+        fin_sets: vec![],
+        protuberances: vec![],
+        stages: vec![],
+        labels: Labels::default(),
+    };
+    let blunt = Aero::new(&nose(0.5 * r));
+    let (sub, sup) = (blunt.stability(0.5, re(0.5), 0.0), blunt.stability(3.0, re(3.0), 0.0));
+    assert!((sub.cn_alpha - 2.0).abs() < 1e-9, "{}", sub.cn_alpha);
+    // the tangent point of a 14 degree cone's half-radius sphere stands at r_n cos(14 deg): the cap covers about 0.235 of the base
+    assert!((sup.cn_alpha - 2.0 * (1.0 - 0.25 * 14f64.to_radians().cos().powi(2))).abs() < 0.03, "{}", sup.cn_alpha);
+    assert!(sup.cp > sub.cp);
+}
+
 #[test]
 fn transition_cp_matches_barrowman_formula() {
     // Frustum with R_f/R_a = 0.5: x_cp = L/3 (1 + (1 - 0.5)/(1 - 0.25)) from the fore face.
