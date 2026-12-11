@@ -118,12 +118,11 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | D11 | modified Brazzel power on | AP02 power-on report (ADA390967) | same | keep |
 | D12-D13 | Niskanen LE, Hoerner/Love TE | MNT on blunt edges; empirical trailing-edge separation drag (AP93 T7) | differs | read; compare |
 | D14-D15 | shock-expansion wedges, Ackeret | linear theory + MNT 1.2-2.4; shock expansion + MNT along strips > 2.4 (AP93 T7) | same family | keep |
-| D16 | **fitted** sweep relief | linear theory of the swept wing (AP93 T7) | fitted vs published | replace with the linear-theory swept-wing wave drag |
+| D16 | **fitted** sweep relief | linear theory of the swept wing (AP93 T7) | fitted vs published | **keep**: linear conical-flow theory for the same wings (Puckett 1946) was compared with Love's measured wings (NACA Rep. 1238) when the fit was made and peaks between `x` 0.7 and 1.5 where the measurements do not (`fin_wave::swept_wave_fraction`); the published theory is the worse match to the data |
 | D17 | own transonic ramp | empirical transonic wave drag (AP93 T7) | own vs published | read; replace |
 | D20 | own axial at angle of attack | AP09 2.7; ADA322850 | own vs published | replace |
 | R1 | strip-theory pitch damping | body empirical; wings lifting surface / thin wing (AP93 T8); AP09 2.3, 2.5, 2.8 | partly same | read AP09 |
 | R2 | Jorgensen crossflow damping | body empirical (AP93 T8) | differs | read |
 | R4 | strip / Mach-box roll | lifting surface / thin wing (AP93 T8); AP09 2.9 | same | keep |
 
-**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); ~~the missing fin base-pressure term~~ (checked, not adopted); D9-D10; D16 swept-wing wave
-drag; D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
+**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); ~~the missing fin base-pressure term~~ (checked, not adopted); D9-D10; ~~D16~~ (kept: the theory is worse on the data); D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
