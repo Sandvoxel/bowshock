@@ -1417,7 +1417,7 @@ fn physics_only_stays_available_and_a_factor_fades_out_above_its_bands() {
     assert_eq!(Aero::new(&v).calibrated().factors().is_some(), !calibration::Calibration::shipped().factors_in_use().is_zero());
 }
 
-/// Where the shock-expansion afterbody method does not apply, a converging frustum has Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2: the Arcas
+/// Where the characteristics solution of the afterbody does not apply, a converging frustum has Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2: the Arcas
 /// boat-tail (2.25 -> 1.47 in over 1.81 in, 12.2 degrees) at Mach 2 is `(0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^4)` on the maximum section, Niskanen's rule below
 /// Mach 0.8, and the two meet through a smootherstep.
 #[test]
@@ -1434,11 +1434,10 @@ fn a_boat_tail_without_the_shock_expansion_table_has_stoneys_afterbody_pressure_
     assert!((cd(4.0, 0.0) - (0.001 * theta + 0.00071 * theta * theta) / 4.0 * (1.0 - ratio.powi(3))).abs() < 1e-12);
 }
 
-/// The second-order shock-expansion afterbody (Moore's boat-tail form of NACA Rep. 1328): a conical boat-tail has the same drag however it is cut into frusta (the pressure and its
-/// gradient run on through a joint of zero turning), lies between nothing and the first-order (Prandtl-Meyer) pressure held over the whole annulus, and the method does not run
-/// below Mach 1.15.
+/// The afterbody by the method of characteristics: a conical boat-tail has the same drag however it is cut into frusta (the wall is the same), lies between nothing and the
+/// plane Prandtl-Meyer pressure held over the whole annulus (the axisymmetric flow recovers towards the free stream), and the method does not run below Mach 1.15.
 #[test]
-fn the_shock_expansion_afterbody_is_cut_independent_and_bounded_by_first_order_theory() {
+fn the_characteristics_afterbody_is_cut_independent_and_bounded_by_plane_expansion() {
     use super::nose::afterbody_pressure_cd;
     let (r0, r1, len) = (1.0, 0.6, 2.4);
     let mid = 0.5 * (r0 + r1);

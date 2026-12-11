@@ -194,7 +194,7 @@ enum Pressure {
         area: f64,
         scale: f64,
     },
-    /// A converging frustum of at most 15 degrees: from Mach 1.2 its own pressure drag by second-order shock expansion over the afterbody (`supersonic`,
+    /// A converging frustum of at most 15 degrees: from Mach 1.2 its own pressure drag from the method-of-characteristics solution of the afterbody (`supersonic`,
     /// [`nose::afterbody_pressure_cd`]; Stoney's afterbody equation, TR R-100 eq. 1, where that does not apply), Niskanen's rule (`fallback`, a
     /// [`Pressure::Base`] without its Mach dependence) below Mach 0.8, a smootherstep between (see [`drag::boat_tail_cd`]).
     BoatTail {

@@ -120,9 +120,8 @@ const BOAT_TAIL_MAX_ANGLE: f64 = 15.0;
 /// (free flight, 16 afterbodies, +-0.01) and valid for M >= 1.5 theory. Below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`, the Fleeman base coefficient times the
 /// annulus area and a fineness scale: a subsonic interpolation) and between the two a smootherstep (own estimate; Missile DATCOM fairs the same range with a cubic).
 ///
-/// From Mach 1.2 the frustum's own pressure drag by second-order shock expansion over the whole afterbody (`supersonic`, [`super::nose::afterbody_pressure_cd`], the
-/// Aeroprediction code's boat-tail method above Mach 2.4; on Stoney's own parabolic afterbodies it is the closer of the two from Mach 1.2, changelog 34), held at its
-/// Mach 1.2 value into the blend; Stoney's equation (`share` of the run's) where it does not apply. The result is this frustum's, on `a_ref`.
+/// From Mach 1.2 the frustum's own pressure drag from the method-of-characteristics solution of the whole afterbody (`supersonic`, [`super::nose::afterbody_pressure_cd`];
+/// changelogs 34-35), held at its Mach 1.2 value into the blend; Stoney's equation (`share` of the run's) where it does not apply. The result is this frustum's, on `a_ref`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn boat_tail_cd(
     mach: f64,
@@ -277,10 +276,9 @@ pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
         }
         {
             let (r0, r1) = (body[i].fore_radius, body[j - 1].aft_radius);
-            // each frustum's own supersonic pressure drag from the shock-expansion chain over the whole run
+            // each frustum's own supersonic pressure drag from the method of characteristics over the whole run
             let run: Vec<(f64, f64, f64)> = body[i..j].iter().map(|s| (s.fore_radius, s.aft_radius, s.length)).collect();
-            let rows: Vec<(f64, Vec<f64>)> =
-                super::nose::AFTERBODY_MACH.iter().filter_map(|&m| super::nose::afterbody_pressure_cd(&run, m).map(|c| (m, c))).collect();
+            let rows = super::nose::afterbody_tables(&run);
             let supersonic: Vec<Option<super::tables::Table>> =
                 (0..j - i).map(|k| (!rows.is_empty()).then(|| super::tables::Table::new(rows.iter().map(|(m, c)| (*m, c[k])).collect()))).collect();
             let length = body[j - 1].aft_station() - body[i].station;
