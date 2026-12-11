@@ -5,8 +5,8 @@
   proteus6_reduce.py digitise <fc-Proteus6_5.jpg>      # the two traces again from the plot (needs numpy and Pillow); writes data/proteus6-velocity-accel{1,2}.csv
 
 The traces are the yellow and cyan curves of the velocity plot of https://www.rasaero.com/comp-flight-Proteus6.htm (velocity "based on accel data", one curve per ARTS
-package, 0 to 50 s), digitised into data/proteus6-velocity-accel{1,2}.csv. <workdir> holds Bowshock's side from run.sh (proteus-6-grid.csv, proteus-6-grid-noprot.csv,
-proteus-6-traj.csv). Facts used (RASAero II's example file and motor entry, transcribed in the fixture): launch weight 186.7 lb, 34.641 kg of propellant, 6 in body,
+package, 0 to 50 s), digitised into data/proteus6-velocity-accel{1,2}.csv. <workdir> holds Bowshock's side (proteus-6-grid.csv, proteus-6-grid-noprot.csv,
+proteus-6-traj.csv). Facts used (the example file and motor entry of the flight's published page, transcribed in the fixture): launch weight 186.7 lb, 34.641 kg of propellant, 6 in body,
 site 3933 ft and 80 F. The day's air is not published: the model's atmosphere at the fixture's site is used and the Reno radiosondes of another Black Rock day shown beside it.
 """
 import os
@@ -82,7 +82,6 @@ def slope(s, t0, t1):
 def report(write):
     s1, s2 = trace("accel1"), trace("accel2")
     g, gn = Grid(os.path.join(WORK, "proteus-6-grid.csv")), Grid(os.path.join(WORK, "proteus-6-grid-noprot.csv"))
-    ras = Ras("proteus-6") if "proteus-6" in ras_labels() else None
     model = HydroAtm(SITE, TG, top=11000.0)
     print("## The boost\n")
     p1, p2 = max(s1, key=lambda x: x[1]), max(s2, key=lambda x: x[1])
@@ -90,7 +89,7 @@ def report(write):
     print("(published: 3201 ft/s, the mean of the two).", end=" ")
     traj = [r for r in csv.DictReader(open(os.path.join(WORK, "proteus-6-traj.csv")))]
     pk = max(traj, key=lambda r: float(r["air_speed"]))
-    print(f"Bowshock, on RASAero II's motor entry: {float(pk['air_speed']) / FT:.0f} ft/s at {float(pk['t']):.2f} s and {float(pk['altitude_m']) / FT:.0f} ft.\n")
+    print(f"Bowshock, on the published motor entry: {float(pk['air_speed']) / FT:.0f} ft/s at {float(pk['t']):.2f} s and {float(pk['altitude_m']) / FT:.0f} ft.\n")
     print("| s | accelerometer 1 ft/s | accelerometer 2 | Bowshock |\n|---|---|---|---|")
     at = lambda s, t: [x for x in s if x[0] >= t][0][1] / FT
     for t in (0.5, 1, 2, 3, 4, 5, 6, 6.5, 7, 8, 10):
@@ -101,7 +100,7 @@ def report(write):
     rows = []
     for an, atm in (("atmosphere.rs now (hydrostatic), the fixture's site", model), ("the Reno radiosondes of 30 Sep 2011 (another Black Rock day)", SoundingAtm()), ("atmosphere.rs before", BowshockAtm(SITE, TG))):
         print(f"\nAir: {an}.\n")
-        print("| s | Mach | Re/m | Cd accelerometer 1 | 2 | mean | Bowshock 20 um | Bowshock, no guides | RASAero II (sea-level table) | measured / Bowshock | / RASAero II |\n|---|---|---|---|---|---|---|---|---|---|---|")
+        print("| s | Mach | Re/m | Cd accelerometer 1 | 2 | mean | Bowshock 20 um | Bowshock, no guides | measured / Bowshock |\n|---|---|---|---|---|---|---|---|---|")
         for t0, t1 in WINDOWS:
             cds, ms = [], []
             for s in (s1, s2):
@@ -111,8 +110,7 @@ def report(write):
                 ms.append((v / math.sqrt(1.4 * R * Tk), rho * v / visc(Tk)))
             mach, re, cd = (ms[0][0] + ms[1][0]) / 2, (ms[0][1] + ms[1][1]) / 2, (cds[0] + cds[1]) / 2
             b = g.at(mach, re)
-            rr = ras.at(mach) if ras else float("nan")
-            print(f"| {t0}-{t1} | {mach:.2f} | {re:.2e} | {cds[0]:.3f} | {cds[1]:.3f} | {cd:.3f} | {b:.3f} | {gn.at(mach, re):.3f} | {rr:.3f} | {cd / b:.2f} | {cd / rr:.2f} |")
+            print(f"| {t0}-{t1} | {mach:.2f} | {re:.2e} | {cds[0]:.3f} | {cds[1]:.3f} | {cd:.3f} | {b:.3f} | {gn.at(mach, re):.3f} | {cd / b:.2f} |")
             if atm is model and t0 in (8.0, 9, 10, 12, 14, 17, 21, 27):
                 # uncertainty: 3 % mass, 4 % density (the day's air is not published), 4 % slope of a digitised curve, and half the difference of the two instruments
                 rows.append((mach, cd, math.hypot(cd * 0.064, 0.5 * abs(cds[0] - cds[1])), re, t0, t1))
@@ -125,16 +123,16 @@ def report(write):
         print(f"\nwrote {write}")
     print("\n### Coast from the traces' state at 8.0 s, straight up\n")
     print("Apogee ft above the pad. Published: 85 067 ft, the mean of the two accelerometers (about 88 000 and 82 000 on the page's altitude plot).\n")
-    print("| air | trace | ft/s, ft at 8 s | Bowshock 20 um | Bowshock, no guides | Bowshock x 1.3 | RASAero II table |\n|---|---|---|---|---|---|---|")
+    print("| air | trace | ft/s, ft at 8 s | Bowshock 20 um | Bowshock, no guides | Bowshock x 1.3 |\n|---|---|---|---|---|---|")
     for an, atm in (("atmosphere.rs now", model), ("Reno, 30 Sep 2011", SoundingAtm()), ("atmosphere.rs before", BowshockAtm(SITE, TG))):
         for name, s in (("accelerometer 1", s1), ("accelerometer 2", s2)):
             t, v, h = [x for x in s if x[0] >= 8.0][0]
-            fs = [lambda m, re: g.at(m, re), lambda m, re: gn.at(m, re), lambda m, re: 1.3 * g.at(m, re)] + ([lambda m, re: ras.at(m)] if ras else [])
+            fs = [lambda m, re: g.at(m, re), lambda m, re: gn.at(m, re), lambda m, re: 1.3 * g.at(m, re)]
             print(f"| {an} | {name} | {v / FT:.0f}, {h / FT:.0f} | " + " | ".join(f"{coast(h, v, MASS, AREF, SITE, atm, f)[0] / FT:.0f}" for f in fs) + " |")
-    print("\nSpeed ft/s along the coast from accelerometer 1's state at 8 s (atmosphere.rs now):\n\n| s | trace | Bowshock | Bowshock x 1.3 | RASAero II |\n|---|---|---|---|---|")
+    print("\nSpeed ft/s along the coast from accelerometer 1's state at 8 s (atmosphere.rs now):\n\n| s | trace | Bowshock | Bowshock x 1.3 |\n|---|---|---|---|")
     t, v, h = [x for x in s1 if x[0] >= 8.0][0]
     tr = []
-    for f in (lambda m, re: g.at(m, re), lambda m, re: 1.3 * g.at(m, re), (lambda m, re: ras.at(m)) if ras else (lambda m, re: float("nan"))):
+    for f in (lambda m, re: g.at(m, re), lambda m, re: 1.3 * g.at(m, re)):
         tr.append([])
         coast(h, v, MASS, AREF, SITE, model, f, trace=tr[-1], t0=t)
     for tt in (10, 12, 15, 20, 25, 30, 40, 49):

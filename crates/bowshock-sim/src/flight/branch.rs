@@ -1,6 +1,6 @@
 //! The dropped stages. At each separation the stage that is let go (stage `k`: everything between the joint and its own aft end,
 //! see [`Vehicle::dropped_stage`]) is flown on its own from the state of the rocket at that instant to the ground, after the upper
-//! stack's flight is done; OpenRocket likewise makes each separated stage a branch of the simulation that starts from the state at
+//! stack's flight is done, as a branch of the simulation that starts from the state at
 //! the separation. The upper stack's flight never depends on a branch.
 //!
 //! * **Start.** Time, attitude (body to inertial), body rate and the gust state are the upper stack's at the separation, so the

@@ -82,11 +82,6 @@
    "notes": "No descent rate, flight time or altimeter profile is published for this flight (the two RRC2s report a peak only; the GPS figure is a tabulated peak). The flyer's RockSim run for the design has 366 s to landing and 19.3 mph at landing (a simulation, not a measurement)."
   }
  },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 0,
-  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
- },
  "confidence": "medium",
  "confidence_reason": "Weight logged for the flight, GPS and two barometric altimeters within 1.3 %, calm day with a recorded temperature. But: the fin edge treatment is not stated (0.125 in G10 plate flown as 'square'; rounded edges would give less drag), the nose is a commercial plastic ogive whose exact profile is not given, the airframe has an open camera hole in its side near the nose (no external mirror on this flight), the rail buttons are not in the fixture, the CG is RockSim's, and the logged 44.8 lb equals the flyer's RockSim liftoff weight (44.85 lb), so it may be the simulation's figure rather than a separate weighing.",
  "mass_provenance": "launch_weight",

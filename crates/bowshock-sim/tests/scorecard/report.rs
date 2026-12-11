@@ -243,7 +243,7 @@ fn headline_table(run: &Run) -> String {
     let default_flights = |split| design_setting_stats(&run.flights, split, None, true);
     let _ = writeln!(
         s,
-        "Same flights at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes): holdout {}; training {}.",
+        "Same flights at the design file's own setting (`roughness_in`, an `.ork`'s own finishes): holdout {}; training {}.",
         fcell(default_flights(Split::Holdout)),
         fcell(default_flights(Split::Training))
     );
@@ -474,11 +474,11 @@ fn flights_section(run: &Run) -> String {
     if run.flights.is_empty() {
         s.push_str("No flight fixture could be flown.\n");
     } else {
-        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design program's setting ft | error at the design program's setting | peak speed error | peak Mach | band | RASAero II ft | mass | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        s.push_str("| rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design file's setting ft | error at the design file's setting | peak speed error | peak Mach | band | mass | fixture confidence |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for f in &run.flights {
             let _ = writeln!(
                 s,
-                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {} | {:.2} | {} | {} | {} | {} |",
+                "| {} | {} | {} | {:.0} | {} | {:.0} | {:.0} | {:+.1} % | {} | {} | {} | {:.2} | {} | {} | {} |",
                 if f.local { format!("{} (local)", f.name) } else { f.name.clone() },
                 f.split.name(),
                 f.motor,
@@ -492,13 +492,12 @@ fn flights_section(run: &Run) -> String {
                 f.peak_speed_error_pct().map_or("-".to_string(), |e| format!("{e:+.1} %")),
                 f.peak_mach,
                 f.band().name(),
-                f.rasaero_ft.map_or("-".to_string(), |r| format!("{r:.0}")),
                 if f.mass_provenance.is_empty() { "-".to_string() } else { f.mass_provenance.replace('_', " ") },
                 if f.confidence.is_empty() { "-" } else { &f.confidence }
             );
         }
         if run.flights.iter().any(|f| f.local) {
-            s.push_str("\n(local): the motor curve of this flight exists only in RASAero II's own `rasp.eng`, which is not redistributed. These rows are the numbers of the last local run (`BOWSHOCK_RASP_ENG=<path to rasp.eng>` with the scorecard example, stored in `tests/data/validation/flights-local.json`); reproducing them needs a local RASAero II install, CI skips the flights and the regression baseline leaves them out.\n");
+            s.push_str("\n(local): the motor curve of this flight exists only in a local motor file that is not redistributed. These rows are the numbers of the last local run (`BOWSHOCK_RASP_ENG=<path to a RASP .eng file>` with the scorecard example, stored in `tests/data/validation/flights-local.json`); reproducing them needs that file, CI skips the flights and the regression baseline leaves them out.\n");
         }
         s.push_str("\nApogee error by split and peak-Mach band (percent of the measured apogee):\n\n| split | band | n | mean \\|e\\| % | bias % | worst \\|e\\| % |\n|---|---|---|---|---|---|\n");
         for split in [Split::Holdout, Split::Training] {
@@ -508,7 +507,7 @@ fn flights_section(run: &Run) -> String {
                 }
                 if band.is_none() {
                     if let Some((n, mean, bias, worst)) = design_setting_stats(&run.flights, split, None, true) {
-                        let _ = writeln!(s, "| {} | **all, at the design program's setting** | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name());
+                        let _ = writeln!(s, "| {} | **all, at the design file's setting** | {n} | {mean:.1} | {bias:+.1} | {worst:.1} |", split.name());
                     }
                 }
             }
@@ -707,7 +706,7 @@ pub fn compare(old: &Value, new: &Value) -> String {
         let r = |v: &Value| v["flight_summary"][split]["recorded_launch_weight"]["all"]["mean_abs_pct"].as_f64();
         let _ = writeln!(out, "  mean |error|, recorded launch weight {split:<8} {}", delta(r(old), r(new)));
         let d = |v: &Value| v["flight_summary"][split]["design_setting"]["mean_abs_pct"].as_f64();
-        let _ = writeln!(out, "  mean |error| at the design program's setting {split:<2} {}", delta(d(old), d(new)));
+        let _ = writeln!(out, "  mean |error| at the design file's setting {split:<2} {}", delta(d(old), d(new)));
         let p = |v: &Value| v["flight_summary"][split]["peak_speed"]["all"]["mean_abs_pct"].as_f64();
         let _ = writeln!(out, "  mean |peak speed error| {split:<20} {}", delta(p(old), p(new)));
         let t = |v: &Value| v["flight_summary"][split]["time_to_apogee"]["mean_abs_pct"].as_f64();

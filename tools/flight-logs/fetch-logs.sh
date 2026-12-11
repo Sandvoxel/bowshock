@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Downloads the raw flight logs the coast-drag scripts read into one directory (the names the scripts and the tables use).
+# Downloads the raw flight logs the scripts of this directory read into one directory (the names the scripts and the tables use).
 #
-#   tools/flight-comparison/coast-logs/fetch-logs.sh <log-dir>
+#   tools/flight-logs/fetch-logs.sh <log-dir>
 #
-# Then run the scripts from this directory with LFL_LOGS=<log-dir> and LFL_REF=<workdir>/ref (README.md). The logs belong to their teams and are not copied into
+# Then run the scripts from this directory with LFL_LOGS=<log-dir> (README.md). The logs belong to their teams and are not copied into
 # the repository; each URL is pinned to the commit the tables were made from.
 set -euo pipefail
 DIR="${1:?usage: fetch-logs.sh <log-dir>}"

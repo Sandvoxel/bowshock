@@ -84,7 +84,7 @@
      "diameter_m": 0.6096,
      "cd": null,
      "cd_basis": "auto",
-     "cd_note": "the design file says `auto` (OpenRocket's default, not a value for this canopy): null",
+     "cd_note": "the design file says `auto` (the design file's default, not a value for this canopy): null",
      "deploy_event": "apogee",
      "source": "same file; the page: 'a 2' Giant Leap TAC drogue'"
     }
@@ -92,11 +92,6 @@
    "notes": "No log, no descent time, no drogue rate. The one number is the stated landing speed, 'about 47.5 ft/sec' ('appears to have been': its source is not given).",
    "stated_landing_speed_ft_s": 47.5
   }
- },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 0,
-  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
  },
  "confidence": "low",
  "confidence_reason": "The pad mass is a weighing ('49 lb 13 oz on the rail') and the geometry is transcribed from the flyer's own OpenRocket file, but: (1) the apogee is one stated figure with no log and no named sensor (barometric assumed; a GPS figure would move the comparison by about 7 % on this hot day); (2) the motor is a commercial reload rebuilt after a bonding failure with 303 g of propellant lost (2.8 % of 10.919 kg; the page's '98.1 %' is 303 g of the 16.5 kg loaded motor), so its thrust curve is an estimate; (3) temperature, wind, hour, rail and its angle are not recorded; (4) the CG is computed by hand from the file's component masses, and the file's default configuration and its only stored simulation are for a different motor (N3300R), so the file may not be the as-flown state in other details (mass overrides: nose 0.879 kg, forward tube 0.737 kg, fin can 3.225 kg); (5) the peak Mach is a rounded lower bound. Supersonic (Mach 2.2+), which is why it is listed at all.",

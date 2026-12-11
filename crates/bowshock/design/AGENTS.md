@@ -1,6 +1,6 @@
 # Bowshock UI kit: read me first
 
-This folder is the UI design system for **Bowshock**, an open-source rocket design and simulation app (an OpenRocket / RASAero alternative) built in Rust with **iced**.
+This folder is the UI design system for **Bowshock**, an open-source rocket design and simulation app built in Rust with **iced**.
 
 ## What's here
 | Path | What it is |

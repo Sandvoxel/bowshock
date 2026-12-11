@@ -74,7 +74,7 @@
   "descent": {
    "datum": "gps",
    "source": "EPFL Rocket Team Wildhorn, EuRoC 2022: M0WW0M/European-FlightData (GPL-3.0; numbers only), EPFL/Wildhorn - 2022/SRAD_Telemetry_Logging_Data/Wildhorn_Telemetry_CLEAN.csv (Time (ms), Alt (m ASL), Lat, Lon); parachutes from Simulation_Data/Simulations_OpenRocket-Beta_EPFL_ROCKET_TEAM_12.ork",
-   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "dual deploy: a drogue at apogee and the main at about 1,300 ft (design 1,312 ft)",
    "apogee_s": 19.2,
    "landing_s": 436.8,
@@ -87,7 +87,7 @@
      "diameter_m": 0.75,
      "cd": 0.8,
      "cd_basis": "auto",
-     "cd_note": "`auto` in the design file: OpenRocket's own default of 0.8, not a value stated for this canopy",
+     "cd_note": "`auto` in the design file: the design file's own default of 0.8, not a value stated for this canopy",
      "deploy_event": "apogee",
      "deploy_delay_s": 0.0,
      "source": "Simulations_OpenRocket-Beta_EPFL_ROCKET_TEAM_12.ork <parachute> (the two parachutes of the file; both are named `Booster`)"
@@ -138,13 +138,6 @@
    },
    "notes": "GPS altitude of the SRAD telemetry (the radio link, one packet every 7-10 s in the descent; no ascent packets were received between the pad and 7.9 km), above the pad packet's altitude; geometric, so the model is not converted. The telemetry's apogee is 9,917 m AGL, 3.9 % above the AltiMAX's (see `other_instruments_ft`). Time resolution of the descent is the packet spacing (the descent time is good to about +-8 s). The recovery is read from the team's OpenRocket file, which names both of its parachutes `Booster` although the rocket is a single stage: that they are the canopies flown is an assumption. The main's logged opening is 1,335 ft against the file's 400 m (1,312 ft)."
   }
- },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 31159.9,
-  "max_velocity_ft_s": 1668.6,
-  "peak_mach_approx": 1.47,
-  "none": "no entry in Rogers' comparison table; file_ft is the team's own RASAero II run stored in its .CDX1 (file chosen by the team as the one closest to the actual apogee, so not a pre-flight prediction); table_ft is a placeholder the older harness's struct requires"
  },
  "confidence": "medium",
  "mass_provenance": "design_file",

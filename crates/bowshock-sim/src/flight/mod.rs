@@ -27,8 +27,8 @@
 //!   motor mount of the aft-most stage still flying is the primary track; every other body is flown to the ground as a
 //!   [`Branch`] of kind [`BranchKind::Body`]. A dropped stage comes apart the same way under its own devices (`branch.rs`). A
 //!   body's airframe drag area, besides its canopies':
-//!   * no canopy open: it tumbles, `0.56 A_profile + 1.42 A_fin` summed over its sections (OpenRocket's tumble stepper,
-//!     Niskanen 2013: drop-tested values, terminal velocities within 3-14 % of measured);
+//!   * no canopy open: it tumbles, `0.56 A_profile + 1.42 A_fin` summed over its sections (Niskanen 2013:
+//!     drop-tested values, terminal velocities within 3-14 % of measured);
 //!   * a canopy open: the sections hang in line, `HANGING_CD = 0.5` on each section's end-on cross-section: an own estimate,
 //!     close to the 0.55 that this crate's zero-lift build-up gives the bundled example (nose first, 10-40 m/s, skin friction,
 //!     base and fins), a little under it as the sections sit in the canopy's wake; no measurement of a hanging airframe was
@@ -57,7 +57,7 @@
 //! * Everything that comes down lands where its altitude above the pad first reaches the ground's height under it: 0 on flat
 //!   ground, [`SimInput::terrain`]'s height over terrain. The touchdown is interpolated within the step on the height above the
 //!   ground at both ends, and the landing sample stands on the ground. Altitudes stay measured from the pad: the wind profile,
-//!   altitude deployments (OpenRocket's are above the launch site too; it has no terrain) and apogee.
+//!   altitude deployments (also above the launch site; there is no terrain) and apogee.
 
 mod branch;
 mod descent;

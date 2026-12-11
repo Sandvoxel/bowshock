@@ -55,12 +55,6 @@
   "apogee_ft": 12745,
   "data": "barometric altimeter"
  },
- "rasaero": {
-  "table_ft": 12777,
-  "file_ft": 12197.1,
-  "max_velocity_ft_s": 1321.3,
-  "peak_mach_approx": 1.16
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "the fin root starts 13.75 in ahead of the base but the file's 14 in fin can has only 13.25 in of straight wall behind its 0.75 in shoulder cone, so the cone is moved 0.5 in forward (the can's straight wall is 13.75 in, the tube 82.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; the file's launch shoe area 0.15 in^2 is not in the fixture; the can is the last 14 in of the 111.75 in airframe (RASAero manual Fig. 38); motor: AMW L1080BB (BB-75-3500), the same curve as RASAero II's L1080BB (3681 Ns, 3.39 s)",

@@ -9,8 +9,8 @@ alone. **Fin-body interference drag is neglected**.
 ## FinSpec
 
 One set of identical trapezoidal fins, equally spaced around the body. `roughness` is the equivalent sand-grain roughness of the fin
-surface in metres (0 = smooth; `60e-6` is OpenRocket's regular paint): the skin friction is floored at OpenRocket's roughness-limited
-value `0.032 (roughness / L)^0.2`, with `L` the length of the body.
+surface in metres (0 = smooth; `60e-6` is a typical regular paint): the skin friction is floored at the roughness-limited
+value `0.032 (roughness / L)^0.2` (Barrowman 1967), with `L` the length of the body.
 
 ```rust
 use bowshock_core::{FinProfile, FinSpec};

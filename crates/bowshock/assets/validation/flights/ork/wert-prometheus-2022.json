@@ -69,7 +69,7 @@
   "descent": {
    "datum": "barometric",
    "source": "RocketPy-Team/RocketPy@d703905: data/rockets/prometheus/2022-06-24-serial-5115-flight-0001-TeleMetrum.csv and 2022-06-24-serial-6583-flight-0003-TeleMega.csv, columns time, height (barometric, metres above the pad), state; 100 Hz; both read in full, the descent numbers are their mean",
-   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "dual deploy as designed: drogue at apogee, main (logged Altus state 7) at 158 s, about 1,480 ft above the pad (design 1,500 ft)",
    "apogee_s": 28.59,
    "landing_s": 223.12,

@@ -87,7 +87,7 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
 }
 
 /// Mean absolute, signed and worst percent apogee error of the flights of `split` (restricted to a band when given).
-/// `local` includes the flights of the owner's RASP file (flown now or stored); the regression baseline excludes them.
+/// `local` includes the flights of the owner's local RASP motor file (flown now or stored); the regression baseline excludes them.
 pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
     stats_of(rows, split, band, local, |r| Some(r.error_pct()))
 }
@@ -103,7 +103,7 @@ pub fn provenance_stats(rows: &[flights::FlightRow], split: Split, provenance: &
     stats_of(rows, split, None, true, |r| (r.mass_provenance == provenance).then(|| r.error_pct()))
 }
 
-/// [`flight_stats`] of the flights flown at the design program's own setting (RASAero II's `roughness_in`, an `.ork`'s own finishes; the rows that carry one).
+/// [`flight_stats`] of the flights flown at the design file's own setting (`roughness_in`, an `.ork`'s own finishes; the rows that carry one).
 pub fn design_setting_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {
     stats_of(rows, split, band, local, flights::FlightRow::design_setting_error_pct)
 }

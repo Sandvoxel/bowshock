@@ -1,6 +1,6 @@
-"""Shared pieces of the supersonic-gap tools: the atmospheres compared, Bowshock's drag on a (Mach, Reynolds number) grid, RASAero II's Aero Plots tables, a point-mass coast.
+"""Shared pieces of the supersonic-gap tools: the atmospheres compared, Bowshock's drag on a (Mach, Reynolds number) grid, a point-mass coast.
 
-Used by qu8k_reduce.py, proteus6_reduce.py, atmosphere_soundings.py and terms.py; docs/research/supersonic-gap.md has what they found.
+Used by qu8k_reduce.py, proteus6_reduce.py and atmosphere_soundings.py.
 """
 import csv, math, json, bisect, os
 R=287.05287; G0=9.80665; RE=6356766.0
@@ -55,7 +55,7 @@ class SoundingAtm:
         T=sum(s._i(pr,z,2) for pr in s.pr)/len(s.pr); p=math.exp(sum(math.log(s._i(pr,z,1)) for pr in s.pr)/len(s.pr))*100.0
         return T,p,p/(R*T)
 class Grid:
-    """Bowshock's Cd on (Mach, log10 Re/m) from `supersonic_gap grid`"""
+    """Bowshock's Cd on (Mach, log10 Re/m) from a grid CSV (columns mach, re_per_m, then one per term and `total`)"""
     def __init__(s,path):
         rows=list(csv.DictReader(open(path)))
         s.machs=sorted({float(r['mach']) for r in rows}); s.res=sorted({round(math.log10(float(r['re_per_m'])),3) for r in rows})
@@ -67,24 +67,6 @@ class Grid:
         wm=(m-s.machs[i])/(s.machs[i+1]-s.machs[i]); wl=(l-s.res[j])/(s.res[j+1]-s.res[j])
         g=lambda a,b:s.d[(s.machs[a],s.res[b])][col]
         return (1-wm)*((1-wl)*g(i,j)+wl*g(i,j+1))+wm*((1-wl)*g(i+1,j)+wl*g(i+1,j+1))
-RAS_TABLES=os.path.join(os.path.dirname(os.path.abspath(__file__)),'rasaero-aero-supersonic.csv')
-_ras=None
-def ras_labels():
-    global _ras
-    if _ras is None:
-        _ras={}
-        for r in csv.DictReader(open(RAS_TABLES)):
-            _ras.setdefault(r['label'],[]).append((float(r['mach']),float(r['cd_power_off']),float(r['cd_power_on'])))
-    return _ras
-class Ras:
-    """RASAero II's Aero Plots table of one file (alpha 0, sea-level Reynolds numbers): Cd power-off and power-on against Mach, from rasaero-aero-supersonic.csv"""
-    def __init__(s,label):
-        rows=ras_labels()[label]
-        s.m=[r[0] for r in rows]; s.off=[r[1] for r in rows]; s.on=[r[2] for r in rows]
-    def at(s,mach,on=False):
-        v=s.on if on else s.off
-        i=min(max(bisect.bisect_right(s.m,mach)-1,0),len(s.m)-2); w=(mach-s.m[i])/(s.m[i+1]-s.m[i])
-        return v[i]+w*(v[i+1]-v[i])
 
 def coast(h0,v0,mass,aref,site,atm,cd,dt=0.01,tmax=300,trace=None,t0=0.0):
     """A point mass straight up from h0 (m above the site) at v0 (m/s): (apogee m above the site, time s). cd(mach, reynolds per metre)."""

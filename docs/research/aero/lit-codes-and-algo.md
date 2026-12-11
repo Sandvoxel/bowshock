@@ -3,13 +3,13 @@
 # Semi-empirical rocket and missile aerodynamics: how the established codes are built and how accurate they are, and a design for Bowshock's own calibrated algorithm
 
 Author: LitCodes (research sub-agent). Date of work: 2026-12-08. Status: research note, nothing in the repo was changed.
-Scope: Part A (sections 2-3) surveys Missile DATCOM, Moore's Aeroprediction AP93/AP98/AP02/AP09, ONERA and FOI codes, RASAero II, OpenRocket, RocketPy and Barrowman. Part B (sections 4-8) designs "Bowshock's own algorithm". Part C (section 9) surveys published work on calibrating and quantifying the uncertainty of such codes. Section 10 lists what I could not verify. Section 11 is the reference list with URLs.
+Scope: Part A (sections 2-3) surveys Missile DATCOM, Moore's Aeroprediction AP93/AP98/AP02/AP09, ONERA and FOI codes, RASAero II (from its published documentation), the OpenRocket thesis, RocketPy and Barrowman. Part B (sections 4-8) designs "Bowshock's own algorithm". Part C (section 9) surveys published work on calibrating and quantifying the uncertainty of such codes. Section 10 lists what I could not verify. Section 11 is the reference list with URLs.
 
 ---------------------------------------------------------------------------------------------------------------------------------------
 
 ## 0. Summary
 
-1. **All the established codes are the same machine.** A component build-up (body, fins, interference, friction, wave, base) in which each Mach band uses a different published theory, glued at switch-over Mach numbers, with *empirical correlations from wind-tunnel databases* filling the gaps that theory cannot (fin-body upwash, nonlinear angle-of-attack loads, base pressure, transonic). What differs is the database each was calibrated to and how much of it is public. Missile DATCOM and the AP codes publish their methods; ONERA's `MISSILE` publishes its structure and databases; RASAero II publishes **no** method (only a user manual and comparison slides; an independent thesis confirms this); OpenRocket and RocketPy are Barrowman plus a few extensions with essentially **no** fitted constants.
+1. **All the established codes are the same machine.** A component build-up (body, fins, interference, friction, wave, base) in which each Mach band uses a different published theory, glued at switch-over Mach numbers, with *empirical correlations from wind-tunnel databases* filling the gaps that theory cannot (fin-body upwash, nonlinear angle-of-attack loads, base pressure, transonic). What differs is the database each was calibrated to and how much of it is public. Missile DATCOM and the AP codes publish their methods; ONERA's `MISSILE` publishes its structure and databases; RASAero II publishes **no** method (only a user manual and comparison slides; an independent thesis confirms this); the OpenRocket thesis and RocketPy describe Barrowman plus a few extensions with essentially **no** fitted constants.
 2. **Published accuracy statements are weaker than they look.** The headline figures are "average error" over selected configurations and Mach points, chosen and tuned by the authors: Moore's goals are ±10 % on CA and CN, ±4 % of body length on CP. The same tables show the error is concentrated in the transonic band (AP09 on the 155 mm projectile: CA error 40-42 % at Mach 0.8-0.9, CP error 9.5-13 % of body length at Mach 1.0-1.3, against CA 0.3-1.7 % at Mach 1.4-1.7). Missile DATCOM's developers' own count is 86 % of 356 comparisons "within the accuracy criterion", and the criterion is ±20 % on CN and CM. Independent wind-tunnel checks of Missile DATCOM on one projectile found CA from +28 % to -48 % depending on Mach (section 2.1). **For a model rocket whose static margin is 1-2 calibres, "±4 % of body length" is 0.8 calibre on a 20-calibre rocket: the literature's CP goal is too coarse for our use; the ±0.02 body length (0.4 cal) of NACA Rep. 1307 and the ≤0.1 cal quoted by ONERA are the relevant bars.**
 3. **Nobody in the rocketry-simulator world has a data-calibrated aerodynamic model or quantified model-form uncertainty.** Box, Bishop & Hunt (2011) chose σ(CA)=0.2, σ(CN)=0.1, σ(Xcp)=0.05, σ(CD)=0.1 by judgement; RocketPy's documentation says a drag multiplier "usually has a mean value of 1 and an uncertainty of 5 % to 10 %" and the example uses 3.3 %; Bowshock's current dispersion uses one global 5 % CD σ and no CNα/CP term at all (`crates/bowshock-sim/src/analysis.rs`, `Dispersion.cd_scale`).
 4. **Bowshock today** (run of `validation_arcas_anf`, 2026-12-08, working tree): against *measured* data its supersonic CA is 15-34 % low on ARCAS (NASA TN D-4014) and its CD0 is 9-24 % low on the Basic Finner, while CNα is within ±2-16 % and CP within ±0.0-0.9 cal. A consistent one-signed bias is the signature of **missing physics** (trailing-edge base of blunt fins, fin-root junction/buried friction, fin leading-edge bluntness), which must be fixed first; a calibration layer must correct only what remains (adding the Basic Finner's blunt trailing-edge base by hand moves the ANF CD0 mean error from -18 % to -1 %, mean |error| 8 %).
@@ -21,11 +21,11 @@ Scope: Part A (sections 2-3) surveys Missile DATCOM, Moore's Aeroprediction AP93
 
 ## 1. Conventions
 
-**Evidence tags** used throughout: **[M]** measured (wind tunnel, free flight, real flight); **[T]** exact numerical theory (Taylor-Maccoll etc., not a measurement); **[C]** output of another code (Missile DATCOM, Cart3D, RASAero, OpenRocket, CFD): comparison point, never truth; **[V]** vendor/author claim without the underlying data; **[S]** secondary source (a search-engine summary or a paper quoting another); **[NF]** not fetched, bibliographic details from memory.
+**Evidence tags** used throughout: **[M]** measured (wind tunnel, free flight, real flight); **[T]** exact numerical theory (Taylor-Maccoll etc., not a measurement); **[C]** output of another code (Missile DATCOM, Cart3D, CFD): comparison point, never truth; **[V]** vendor/author claim without the underlying data; **[S]** secondary source (a search-engine summary or a paper quoting another); **[NF]** not fetched, bibliographic details from memory.
 
 **Error definitions** differ between papers; I give them as printed. "Percent error" is (prediction - data)/data unless noted; Moore's CP error is in percent of *body length* (his eq. 42), not of the CP position.
 
-**Rules obeyed:** only published, citable material; RASAero is described from Rogers' manual, web site and comparison slides only (nothing from `/tmp/rasaero/decomp*` or `supersonic-findings.md` is used or quoted); no constant or code of any program is reproduced.
+**Rules obeyed:** only published, citable material; RASAero is described from Rogers' published manual only; no constant or code of any program is reproduced.
 
 ---------------------------------------------------------------------------------------------------------------------------------------
 
@@ -143,19 +143,11 @@ Method switch-over points in Missile DATCOM: body at Mach 1.2 and 2.0, fins at 0
 
 ### 2.5 RASAero II (Rogers Aeroscience; Rogers & Cooper)
 
-**What is published.** The *Users Manual* (v1.0.2.0, 2019), a set of slides comparing predictions with ARCAS wind-tunnel data, a download page of the NACA/NASA reports used as comparison data, and web statistics. **No equations, coefficients or algorithm descriptions are published**: an independent thesis that analysed its output says "Rogers and Cooper [14] do not state the model used in RASAero II for the transonic regime, and the source code for RASAero II is proprietary" (T. J. Rose, Oregon State, 2021). Everything below is what the manual and site state.
+**What is published.** The *Users Manual* (v1.0.2.0, 2019), and a download page of NACA/NASA reports. **No equations, coefficients or algorithm descriptions are published**: an independent thesis that analysed its output says "Rogers and Cooper [14] do not state the model used in RASAero II for the transonic regime, and the source code for RASAero II is proprietary" (T. J. Rose, Oregon State, 2021). Everything below is what the manual and site state.
 
 **Component build-up (manual).** Drag at α = 0 and with α, lift and normal force, CP as function of Mach and α, power-on and power-off; Mach 0.01-25; effects of fin sweep, fin airfoil, nose shape and nose/fin bluntness in the transonic-hypersonic branches; eight fin sections (hexagonal, NACA, double wedge, biconvex, blunt-base hexagonal, single wedge, rounded, square); launch lug, rail guide/shoe drag ("particularly accurate"), protuberances (missile raceways, camera shrouds, fin brackets: four types). Subsonic CP: standard Barrowman (Centuri TIR-33) or **"Rogers Modified Barrowman"**, which "includes a more accurate body normal force slope ... by including the influence of the body tube cylinder (left out of the Barrowman method), includes the body in the presence of the fins interference factor (Kbf) (left out of the Barrowman method), and includes body viscous crossflow using the Jorgensen method for the forward movement of the CP with angle of attack". Skin friction: laminar-transition-turbulent with flat-plate transition Reynolds number 500 000, option *All Turbulent*; eight sand roughness settings. For Mach 3+ rockets the manual recommends All Turbulent and Rough Camouflage Paint "for a more accurate altitude prediction" because thermal damage trips the flow.
 
 **Calibration.** The web site: "The RASAero aerodynamic prediction methods and the RASAero software have been calibrated against NACA and NASA wind tunnel model data, free-flight model data and sounding rocket data, missile aerodynamic data, and professional engineering method missile aerodynamic analysis programs, against which in comparison tests RASAero has demonstrated equivalent numerical accuracy." **Part of the calibration target is therefore other codes' output [C]**. The data set Rogers publishes for comparison: NACA RM A53D02 (James & Carros 1953, free-flight CD0 of a fin-stabilised body, fineness 10, Mach 0.6-10), NASA TN D-4013 and D-4014 (ARCAS), NASA TR R-100 (Stoney 1961), Vought AST/E1R-13319 (Aerobee 150A performance summary 1961).
-
-**Published accuracy [V].**
-- Web site: over comparisons with barometric, optical, accelerometer and GPS data, **the mean error of the simulated apogee was 3.47 %, 80.6 % of flights within ±10 %, 41.7 % within ±5 %** (the number of flights is not stated; 29/36 and 15/36 would reproduce the percentages).
-- Manual: Example Rocket 1 (I205, barometric altimeter): -2.22 %; Full Metal Jacket flight 3 (optical): +2.08 %; AeroPac 104K Carmack Prize sustainer (GPS): **+8.72 %** (113 786 ft predicted vs 104 659 ft). The manual also reports -9.25 % in parachute descent time.
-- ARCAS slides: CP and CD against NASA TN D-4013/4014 (Mach 0.6-4.63): qualitative ("very accurate" supersonic CP Mach 1.5-3; CD "compares pretty well" with the short model and "very well" with the long); the slides themselves note the Barrowman method was *more* accurate than the Rogers modification on these two models and that the long model's tunnel CP moves *forward* in the transonic band, "why you want ... 2.0 calibers stability margin at supersonic Mach numbers to cover for possible CP mispredictions".
-- **No numeric table of CNα, CP or CD error versus Mach is published**; the only quantitative statements are flight apogees.
-
-**Use for Bowshock.** A comparison point only (docs/rasaero-comparison.md). It is calibrated partly to other codes, undocumented, and its documented accuracy is apogee-level; it is not "truth" for any term.
 
 ### 2.6 OpenRocket (S. Niskanen, Helsinki Univ. of Technology, 2009; "Extended Barrowman")
 
@@ -181,7 +173,7 @@ Method switch-over points in Missile DATCOM: body at Mach 1.2 and 2.0, fins at 0
 
 **Build-up.** CNα and CP of each component (nose: CNα = 2, CP 0.466 l_n ogive, 2/3 cone, 1/2 parabolic; conical transition `2[(d_d/d_n)² - (d_u/d_n)²]`; trapezoidal fin set `4n(s/d)²/(1+sqrt(1+(2 l_m/(l_r+l_t))²))` times K_fb), summed; body tube lift neglected; incompressible, small α. The 1967 dissertation also covers supersonic CNα (Busemann etc.), roll forcing and damping, pitch damping and drag (Mach 2-8).
 
-**Non-linear and interference treatment.** None for the model-rocket (1966) form besides K_fb; the 1967 dissertation: Busemann third-order expansion for the supersonic normal-force terms on fins, tail-body interference factors from slender-body theory (his ref. 23) with the supersonic interference "in the form of curves" (his Fig. 3-9). Known omissions: body lift, nose/tail normal force beyond slender-body, viscous crossflow, fin-tail downwash on very long bodies. Rogers' slides: "Barrowman left off additional normal force at the nose and the tail, but since he missed additional normal force at both ... more accurate methods will in many cases produce surprisingly small changes in the CP".
+**Non-linear and interference treatment.** None for the model-rocket (1966) form besides K_fb; the 1967 dissertation: Busemann third-order expansion for the supersonic normal-force terms on fins, tail-body interference factors from slender-body theory (his ref. 23) with the supersonic interference "in the form of curves" (his Fig. 3-9). Known omissions: body lift, nose/tail normal force beyond slender-body, viscous crossflow, fin-tail downwash on very long bodies.
 
 **Calibration.** None; theory only, checked against data.
 
@@ -191,27 +183,26 @@ Method switch-over points in Missile DATCOM: body at Mach 1.2 and 2.0, fins at 0
 - Basic Finner: roll-damping derivative 5.68 %.
 - **Aerobee 150A drag coefficient: maximum deviation 8.52 %** (Mach range 2-8 as described; test Reynolds numbers used).
 - Conclusion: "within ten percent of the experimental data" **between Mach 2 and 8; "the lack of subsonic experimental data prevents any concrete conclusions ... at subsonic speeds"**.
-- Independent check on ARCAS tunnel data (Niskanen 2009, above): CNα much lower than data in OpenRocket's implementation; CP within a few percent subsonic.
 
 ### 2.9 Side-by-side
 
-| | Missile DATCOM | AP93-AP09 | ONERA MISSILE | FOI/FFA | RASAero II | OpenRocket | RocketPy | Barrowman |
-|---|---|---|---|---|---|---|---|---|
-| Published method? | yes, per term | yes, per term | structure + databases | structure only | **no** | yes (thesis) | partly (docs, paper) | yes |
-| Fitted to data? | empirical correlations from databases; incrementing | databases (Tri-Service, base, CFD-smoothed) + trial-and-error factors | wholly (S3MA, DFVLR databases) | unknown | yes, including to other codes | no | no (drag input) | no |
-| Nonlinear α | crossflow + equivalent angle of attack | crossflow + K(α) + wing nonlinear tables | crossflow + equivalent angle with vortices | slender-body + crossflow [S] | Jorgensen crossflow (stated) | crossflow + Busemann + stall | Barrowman (linear) | linear |
-| Interference | K_W(B) empirical, K_B(W) slender-body, line vortices | SBT + empirical ΔK(α,M) | databases | – | K_bf (stated) | K_fb subsonic only | Barrowman K_fb | Barrowman K_fb |
-| Transonic | separate fin/body methods, linear fairing | Euler-derived look-ups, hybrid | databases to M 0.4 | – | undocumented, linear blend seen in output (OSU) | 5th-order polynomial | none documented | none |
-| Best published CNα accuracy | ±20 % criterion; per-configuration −3…+79 % | avg 3.4-7.5 % | not tabulated | – | not tabulated | too low on ARCAS (reason unknown) | n/a | 7.8 % max (Aerobee 350, M2-8) |
-| CP accuracy | 7.3 % L (one case); XCP ≤5 % after SECM | goals ±4 % L; achieved 4.1-7.4 % (projectiles), 2 % (Ref. 70) | ≤0.1 cal (one case) | – | qualitative | few % subsonic, ≤ Mach 1.5 | n/a | 1.2 % (Aerobee 350) |
-| CD/CA accuracy | ±10 % criterion; −48…+28 % on one projectile; 17-21 % mean (DSTO) | 6-7 % avg; 40 % spikes M 0.8-0.9 | n/a | – | apogee 3.5 % mean [V] | ~10 % subsonic; high at M>2 | n/a (input) | 8.5 % (Aerobee 150A) |
-| Evidence quality | developer count + independent checks (n small) | author tables, tuned on same configs | author figures | none | vendor | thesis, 3 flights + 1 tunnel model | 3 flights | thesis, 3-4 vehicles |
+| | Missile DATCOM | AP93-AP09 | ONERA MISSILE | FOI/FFA | RocketPy | Barrowman |
+|---|---|---|---|---|---|---|
+| Published method? | yes, per term | yes, per term | structure + databases | structure only | partly (docs, paper) | yes |
+| Fitted to data? | empirical correlations from databases; incrementing | databases (Tri-Service, base, CFD-smoothed) + trial-and-error factors | wholly (S3MA, DFVLR databases) | unknown | no (drag input) | no |
+| Nonlinear α | crossflow + equivalent angle of attack | crossflow + K(α) + wing nonlinear tables | crossflow + equivalent angle with vortices | slender-body + crossflow [S] | Barrowman (linear) | linear |
+| Interference | K_W(B) empirical, K_B(W) slender-body, line vortices | SBT + empirical ΔK(α,M) | databases | – | Barrowman K_fb | Barrowman K_fb |
+| Transonic | separate fin/body methods, linear fairing | Euler-derived look-ups, hybrid | databases to M 0.4 | – | none documented | none |
+| Best published CNα accuracy | ±20 % criterion; per-configuration −3…+79 % | avg 3.4-7.5 % | not tabulated | – | n/a | 7.8 % max (Aerobee 350, M2-8) |
+| CP accuracy | 7.3 % L (one case); XCP ≤5 % after SECM | goals ±4 % L; achieved 4.1-7.4 % (projectiles), 2 % (Ref. 70) | ≤0.1 cal (one case) | – | n/a | 1.2 % (Aerobee 350) |
+| CD/CA accuracy | ±10 % criterion; −48…+28 % on one projectile; 17-21 % mean (DSTO) | 6-7 % avg; 40 % spikes M 0.8-0.9 | n/a | – | n/a (input) | 8.5 % (Aerobee 150A) |
+| Evidence quality | developer count + independent checks (n small) | author tables, tuned on same configs | author figures | none | 3 flights | thesis, 3-4 vehicles |
 
 ### 2.10 What this means for Bowshock (lessons, in order of importance)
 
-1. **Fix physics before correcting.** Where DATCOM, AP and OpenRocket disagree with data by tens of percent in a *consistent* direction, the cause is a missing or mis-modelled term (Wu's 30-48 % CA deficit; OpenRocket's high-Mach CD excess from boattail and airfoil; Bowshock's current -9…-34 % from missing fin trailing-edge base and junction drag). A multiplier on total drag would hide it and fail for the next rocket.
+1. **Fix physics before correcting.** Where DATCOM and AP disagree with data by tens of percent in a *consistent* direction, the cause is a missing or mis-modelled term (Wu's 30-48 % CA deficit; Bowshock's current -9…-34 % from missing fin trailing-edge base and junction drag). A multiplier on total drag would hide it and fail for the next rocket.
 2. **Error is by configuration and by Mach band.** Treat the configuration as the unit of independence (random effect), and the Mach band as the unit of the error scale. Both are visible in every table above.
-3. **The transonic band needs a separate, honest, larger uncertainty.** Published codes agree on this (AP09 155 mm CA 40 %, DATCOM CMα +81 %, OpenRocket/RASAero fit a polynomial or linear blend).
+3. **The transonic band needs a separate, honest, larger uncertainty.** Published codes agree on this (AP09 155 mm CA 40 %, DATCOM CMα +81 %).
 4. **CP must be judged in calibres** (±0.1-0.4 cal), not in % body length (±4 %).
 5. **An apogee/landing budget must be computed by trajectory integration** (errors cancel, dwell time weights bands).
 6. **No published code gives a calibrated uncertainty**; this is an open niche, and the closest precedents are DATCOM's incrementing and Wu's SECM.
@@ -222,7 +213,7 @@ Method switch-over points in Missile DATCOM: body at Mach 1.2 and 2.0, fins at 0
 
 | Quantity | Subsonic (M < 0.8) | Transonic (0.8-1.2) | Supersonic (1.2-4) | Source |
 |---|---|---|---|---|
-| CA / CD0 | AP09 155 mm: 3-17 % (M 0.5-0.7); DATCOM (Wu): +14…+28 %; OpenRocket ≈10 % | AP09: **40-42 %** at M 0.8-0.9, 1-9 % at 1.0-1.2; DATCOM (Wu, α = 0): −36…−48 % at 1.05-1.2; DSTO M 0.95: 21 % mean | AP09: 0.3-6.4 % (M 1.2-1.7); Barrowman 8.5 % (to M 8); DATCOM (Wu, α = 0): −29…−40 %; DSTO M 4.5: 17.5 %; OpenRocket: too high at high M | sections 2.1, 2.2, 2.6, 2.8 |
+| CA / CD0 | AP09 155 mm: 3-17 % (M 0.5-0.7); DATCOM (Wu): +14…+28 % | AP09: **40-42 %** at M 0.8-0.9, 1-9 % at 1.0-1.2; DATCOM (Wu, α = 0): −36…−48 % at 1.05-1.2; DSTO M 0.95: 21 % mean | AP09: 0.3-6.4 % (M 1.2-1.7); Barrowman 8.5 % (to M 8); DATCOM (Wu, α = 0): −29…−40 %; DSTO M 4.5: 17.5 % | sections 2.1, 2.2, 2.8 |
 | CNα | AP09: 1-4 % | AP09: 9-13 %; DATCOM (Wu) CN at 6°: +54…+79 % | AP09: 1-9 %; Barrowman ≤7.8 %; TR 1307 ±10 % (lift); DATCOM (Wu): −3…+38 % | same + NACA Rep. 1307 |
 | CP | AP09: 1.5-5.9 % L (M 0.5-0.9) | AP09: **10-13 % L** at 1.0-1.3 | AP09: 4-8 % L; Barrowman 1.2 %; TR 1307 ±2 % L; ONERA ≤ 0.1 cal | same |
 
@@ -246,7 +237,7 @@ Everything is evaluated by leave-one-configuration-out CV and a sealed hold-out 
 ### 4.1 Where this differs from what exists
 - Missile DATCOM's "incrementing" and Wu et al.'s SECM correct *one configuration family* to *its own* tunnel data. BCB fits *across* configurations and reports what to expect on a *new* one.
 - AP/ONERA embed data in the method with no uncertainty quantification. BCB keeps methods and data separate and reports uncertainty explicitly.
-- RASAero/OpenRocket/RocketPy give point estimates. BCB gives a distribution.
+- RocketPy gives point estimates. BCB gives a distribution.
 
 ---------------------------------------------------------------------------------------------------------------------------------------
 
@@ -261,8 +252,8 @@ Everything is evaluated by leave-one-configuration-out CV and a sealed hold-out 
 | Skin friction | Van Driest II turbulent, Blasius laminar, Hoerner roughness limit (Re_crit transition), Re_x on each component's own length | DATCOM (Van Driest II), AP (Van Driest) | have flat-plate Cf with compressibility factor (Hoerner); Van Driest II is the published best: **candidate replacement**; the ANF note shows data friction 12-14 % above the adiabatic-wall value (cold wall) |
 | Base drag | Love NACA TN 3819 base pressure vs Mach; Hoerner `0.029/sqrt(Cf)` subsonic; DATCOM NWL-TR-2796; AP NSWC database | all | currently Fleeman `0.12+0.13M²`, `0.25/M`: replace by Love/Hoerner (one coherent curve); calibrate amplitude only (factor κ_b) |
 | Power-on base | AP02 "improved power-on base drag" and base bleed (NSWCDD/TR-01/108); Hoerner | AP | to implement from the AP02 report (published; not yet read in depth) |
-| Boattail | SOSE, Wu & Aoyama (transonic) | AP, DATCOM | Barrowman area-only; **missing**, large for boat-tailed rockets (OpenRocket's high-Mach CD excess on ARCAS) |
-| Body CNα, nose | Barrowman/slender body; Jorgensen NASA TR R-474 (body alone), MBB charts below M 1.2, SOSE above | DATCOM, AP, RASAero (Jorgensen) | nose CNα done (docs row 17: supersonic carry-over onto the cylinder); body crossflow = Jorgensen, have |
+| Boattail | SOSE, Wu & Aoyama (transonic) | AP, DATCOM | Barrowman area-only; **missing**, large for boat-tailed rockets |
+| Body CNα, nose | Barrowman/slender body; Jorgensen NASA TR R-474 (body alone), MBB charts below M 1.2, SOSE above | DATCOM, AP | nose CNα done (docs row 17: supersonic carry-over onto the cylinder); body crossflow = Jorgensen, have |
 | Fin CNα alone | Diederich NACA TN 2335 (subsonic); finite-span supersonic linear theory (Mach-box) | DATCOM, AP (3DTWT) | have |
 | Fin-body K_W(B), K_B(W) | **Pitts-Nielsen-Kaattari NACA Rep. 1307** slender-body charts; DATCOM empirical upwash (AIAA 96-3395); Tri-Service ΔK(α, M) (AP93) | all | currently own fit `w`: **replace by TR 1307 charts**; α-dependence from Tri-Service (Allen, Shaw & Sawyer, AIAA 89-0478) later |
 | Fin CP | Mach-box centroid (supersonic), quarter-chord MAC (subsonic) | DATCOM 4.1.4.2 | have |
@@ -365,7 +356,7 @@ evaluated on ~25 Mach nodes and interpolated (monotone cubic). The total predict
 4. **Group-structured cross-validation.** Leave-one-configuration-out (LOCO). Random k-fold on points is forbidden: Mach points of one rocket are strongly correlated, and random folds leak (Roberts et al. 2017). Hyperparameters are re-estimated *inside* each training fold (nested). A factor group is kept only if the LOCO expected log predictive density improves by ≥ 2 standard errors (Vehtari, Gelman & Gabry 2017).
 5. **Sealed hold-out.** A set of configurations never seen during term development or fitting, evaluated once per model version (section 6.3); after one look at it, it is "burned": the next version needs new sealed data (Dwork et al. 2015, reusable holdout).
 6. **Development data are not validation data.** ARCAS, ANF, Stoney and Syvertson-Dennis have been inspected while developing the physics terms; their LOCO scores are optimistic. Report them as "development", not "validation".
-7. **No calibration to model output.** RASAero, OpenRocket, Cart3D or other codes are comparison points (docs/rasaero-comparison.md). CFD may enter, if at all, as a separate low-weight channel with its own inflated discrepancy (Kennedy & O'Hagan 2000, multi-fidelity), never as truth.
+7. **No calibration to model output.** Other codes (Cart3D, CFD) are comparison points at most. CFD may enter, if at all, as a separate low-weight channel with its own inflated discrepancy (Kennedy & O'Hagan 2000, multi-fidelity), never as truth.
 8. **Residual structure ⇒ fix the physics.** If residuals correlate with a geometric feature, add the missing physics term, not a factor.
 9. **Reproducibility and regression.** `calibration.json` embeds data hashes; CI fails if a data file changes without a re-fit, or if the LOCO score regresses.
 
@@ -392,7 +383,7 @@ The Tri-Service data and RocketPaper flights are the largest public sources foun
 ### 6.4 Evaluation protocol
 1. **Level 1 (components).** LOCO on development data (ARCAS short, ARCAS long, ANF, individual Stoney bodies). Report per quantity and band: mean |log error|, RMSE, coverage of the 68/90 % intervals, interval score, against the baseline "physics-only with the literature-prior τ".
 2. **Level 2 (sealed).** A53D02, Aerobee 150A, TR 1307 sealed subset. *Success criteria:* calibrated RMSE ≤ 0.8 × baseline RMSE in at least B4-B5; no band worse than baseline by more than one standard error (else revert that band to prior-only); 90 % coverage within the binomial tolerance for the number of held-out configurations.
-3. **Level 3 (flights).** Run the dispersion MC on each public flight with its measured launch conditions; plot PIT of measured apogee and of landing offset against the predicted distribution; target |mean apogee error| ≤ 4 % (RASAero's claim), 90 % interval coverage within tolerance.
+3. **Level 3 (flights).** Run the dispersion MC on each public flight with its measured launch conditions; plot PIT of measured apogee and of landing offset against the predicted distribution; target |mean apogee error| ≤ 4 %, 90 % interval coverage within tolerance.
 4. **Publish** the scorecard in docs with every release of `calibration.json`.
 
 ### 6.5 Own synthetic check of the overfitting guard (script in Appendix B)
@@ -487,7 +478,6 @@ u = 1 → −0.28,   u = 2 → −0.39,   u = 3 → −0.46,   u = 5 → −0.53
 - FOI/FFA: only the LARV abstract; FOI-R--2618--SE only as search-engine snippets (the server's TLS failed from this machine). No FOI accuracy numbers.
 - Krieger & Williams AIAA 81-1894, Vukelich & Jenkins AIAA-84-0388, the full text of Sooy & Schmidt (only page 1/abstract fetched): cited via other documents.
 - Barrowman & Barrowman TIR-33 (1966) cited through Niskanen's bibliography; of the 1967 dissertation I read the comparison and conclusion chapters and searched the rest for method statements (NASA TM version).
-- RASAero: no numerical CNα/CP/CD error table exists in the public material I found; the apogee statistics are the vendor's, with the number of flights unstated.
 - Nielsen's tolerance line for CN is lost in the text extraction of NASA TM-100063; quoted lines are CM and CA.
 - Bibliographic details marked [NF] in section 9 are from memory and should be checked before they are cited in a document.
 - The Tri-Service database proper is not public; only analyses of it are.
@@ -524,8 +514,7 @@ u = 1 → −0.28,   u = 2 → −0.39,   u = 3 → −0.46,   u = 5 → −0.53
 
 **Codes: RASAero, OpenRocket, RocketPy, Barrowman**
 - C. E. Rogers, D. Cooper, *RASAero II Aerodynamic Analysis and Flight Simulation Program Users Manual*, v1.0.2.0 (Rogers Aeroscience, 2019). http://www.rasaero.com/dloads/RASAero%20II%20Users%20Manual.pdf
-- C. E. Rogers, "RASAero II Comparisons with ARCAS Center of Pressure (CP) and Drag Coefficient (CD) Wind Tunnel Data" (slides). https://www.rasaero.com/dloads/RASAero%20II%20Comparisons%20with%20ARCAS%20CP%20and%20CD%20Data.pdf
-- Rogers Aeroscience web site (accuracy and calibration statements; data downloads). https://www.rasaero.com/home.htm ; https://www.rasaero.com/dl_aerodynamics.htm ; https://www.rasaero.com/comparisons.htm
+- Rogers Aeroscience web site (calibration statement; data downloads). https://www.rasaero.com/home.htm ; https://www.rasaero.com/dl_aerodynamics.htm
 - T. J. Rose, "Optimization & Qualification of a Liquid Engine Launch Vehicle Design Using 6DoF Simulations", M.S. thesis, Oregon State Univ. (2021). https://ir.library.oregonstate.edu/downloads/nc580v39d
 - S. Niskanen, *Development of an Open Source model rocket simulation software*, M.Sc. thesis, Helsinki Univ. of Technology (2009). https://openrocket.sourceforge.net/thesis.pdf ; technical documentation https://openrocket.sourceforge.net/techdoc.pdf ; lookup tables https://openrocket.readthedocs.io/en/latest/user_guide/advanced_flight_simulation.html
 - G. H. Ceotto, R. N. Schmitt, G. F. Alves, L. A. Pezente, B. S. Carmo, "RocketPy: Six Degree-of-Freedom Rocket Trajectory Simulator", J. Aerospace Eng. 34(6), 2021, doi 10.1061/(ASCE)AS.1943-5525.0001331. https://doi.org/10.1061/(ASCE)AS.1943-5525.0001331 ; data https://github.com/RocketPy-Team/RocketPaper ; docs https://docs.rocketpy.org/en/latest/user/aerodynamics/surfaces.html ; Monte Carlo notebook https://docs.rocketpy.org/en/latest/notebooks/monte_carlo_analysis/monte_carlo_analysis.html

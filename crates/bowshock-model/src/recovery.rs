@@ -37,8 +37,8 @@
 //!
 //! # Tumble drag
 //!
-//! OpenRocket's tumble stepper (`BasicTumbleStepper`, read 2026-11-28) uses `Cd = 0.56` on the body profile area and
-//! `Cd = 1.42` on the fin planform area, summed over the sections; the areas here are those quantities, see
+//! A tumbling airframe is given the empirical `Cd = 0.56` on its body profile area and `Cd = 1.42` on its fin planform area,
+//! summed over the sections; the areas here are those quantities, see
 //! [`TUMBLE_CD_BODY`] and [`TUMBLE_CD_FIN`]. They are the airframe's alone: a coupler shoulder out of its tube is a narrower
 //! cylinder that sits inside the neighbouring tube for as long as the two hang tied together (and the sections of one body
 //! are summed), so counting it would add drag where there is none more often than it would add it where there is.
@@ -55,10 +55,10 @@ use crate::PartId;
 /// Stations closer than this (1 µm) are the same station.
 const TOL: f64 = 1e-6;
 
-/// Drag coefficient of a tumbling airframe on its body profile area (OpenRocket's measured value).
+/// Drag coefficient of a tumbling airframe on its body profile area (empirical).
 pub const TUMBLE_CD_BODY: f64 = 0.56;
 
-/// Drag coefficient of a tumbling airframe on its fin planform area (OpenRocket's measured value).
+/// Drag coefficient of a tumbling airframe on its fin planform area (empirical).
 pub const TUMBLE_CD_FIN: f64 = 1.42;
 
 /// The user's recovery choices, stored with the document. Every map is keyed by what it belongs to; entries that no longer

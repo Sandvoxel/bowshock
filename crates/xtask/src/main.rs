@@ -16,7 +16,8 @@ const USAGE: &str =
     "usage: cargo xtask changelog new [--category C] [--area A] [--slug S] [--entry TEXT]   write changelog.d/<slug>.md (asks for what is missing)
        cargo xtask changelog preview [slug]                                              print the unreleased section (or one fragment) as it will appear
        cargo xtask changelog check                                                       validate every fragment (CI)
-       cargo xtask changelog release <version> [--date YYYY-MM-DD]                       fold the fragments into CHANGELOG.md and delete them";
+       cargo xtask changelog release <version> [--date YYYY-MM-DD]                       fold the fragments into CHANGELOG.md and delete them
+       cargo xtask changelog notes <version>                                             print that release's section of CHANGELOG.md (the GitHub release body)";
 
 /// The changelog's top-level sections, in the order they appear: `(key in the front matter, heading)`.
 const CATEGORIES: &[(&str, &str)] = &[
@@ -335,8 +336,28 @@ fn changelog(mut args: Vec<String>) -> Result<(), String> {
             println!("released v{version} ({date}): {} fragment(s) folded into CHANGELOG.md", ok.len());
             Ok(())
         }
+        "notes" => {
+            let version = args.first().ok_or("notes needs a version, such as 0.1.0")?.trim_start_matches('v').to_string();
+            let path = root().join("CHANGELOG.md");
+            let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let notes = release_notes(&text, &version)
+                .ok_or_else(|| format!("CHANGELOG.md has no `## v{version} ` section: run `cargo xtask changelog release {version}` first"))?;
+            println!("{notes}");
+            Ok(())
+        }
         other => Err(format!("unknown changelog command `{other}`\n{USAGE}")),
     }
+}
+
+/// The body of the `## v<version> (<date>)` section of a changelog: everything after its heading line up to the next `## ` heading, trimmed;
+/// `None` when there is no such section or it is empty.
+fn release_notes<'a>(changelog: &'a str, version: &str) -> Option<&'a str> {
+    let heading = format!("## v{version} ");
+    let at = if changelog.starts_with(&heading) { 0 } else { changelog.find(&format!("\n{heading}"))? + 1 };
+    let body = &changelog[at..];
+    let body = &body[body.find('\n').unwrap_or(body.len())..];
+    let notes = body[..body.find("\n## ").unwrap_or(body.len())].trim();
+    (!notes.is_empty()).then_some(notes)
 }
 
 fn main() -> ExitCode {
@@ -401,5 +422,15 @@ mod tests {
         let d = today();
         assert_eq!(d.len(), 10);
         assert_eq!(&d[4..5], "-");
+    }
+
+    #[test]
+    fn the_release_notes_are_that_versions_section_alone() {
+        let log =
+            "# Change Log\n\n## [Unreleased](changelog.d/)\n\n## v0.2.0 (2027-01-01)\n\n### Added\n\n- Two.\n\n## v0.1.0 (2026-12-11)\n\n### Added\n\n- One.\n";
+        assert_eq!(release_notes(log, "0.2.0"), Some("### Added\n\n- Two."));
+        assert_eq!(release_notes(log, "0.1.0"), Some("### Added\n\n- One."));
+        assert_eq!(release_notes(log, "0.1"), None, "a version is matched whole, not by prefix");
+        assert_eq!(release_notes(log, "0.3.0"), None);
     }
 }

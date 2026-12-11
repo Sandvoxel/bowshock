@@ -4,9 +4,9 @@ Question (review item "hexagonal-fin fixtures over-charge thin-wedge wave drag b
 `FinCrossSection::Hexagonal(f)` against the mean aerodynamic chord (`aero/fin.rs`: `tau = t / MAC`, wedge half-angle `atan(tau / (2 f))`; the `.CDX1` exporter, `bowshock-model/src/cdx1.rs`,
 writes `FX1 = FX3 = f x MAC`). Which is the file's wedge?
 
-## 1. What RASAero II's `FX1` and `FX3` are
+## 1. What the `.CDX1` fields `FX1` and `FX3` are
 
-RASAero II Users Manual v1.0.2.0 (C. E. Rogers and D. Cooper, 2019, <https://www.rasaero.com/dloads/RASAero%20II%20Users%20Manual.pdf>; read 2026-12-09):
+The `.CDX1` file format is documented in the RASAero II Users Manual v1.0.2.0 (C. E. Rogers and D. Cooper, 2019, <https://www.rasaero.com/dloads/RASAero%20II%20Users%20Manual.pdf>; read 2026-12-09):
 
 * p. 14: "The leading edge diamond airfoil length and the trailing edge diamond airfoil length are measured **parallel to the body tube**" (Fig. 14a: "Diamond Airfoil Lengths Measured Parallel to Body Tube";
   the thickness "Measured at Half-Span").
@@ -16,7 +16,7 @@ RASAero II Users Manual v1.0.2.0 (C. E. Rogers and D. Cooper, 2019, <https://www
 
 So the file holds **two lengths in inches, one pair for the whole fin, not fractions of any chord**; a fin whose bevels are really a constant fraction of the local chord is entered at its half-span value.
 The manual gives no formula for its hexagonal-section drag (`[INFERENCE]`: it uses the lengths as stated and the wedge angle `atan(t / (2 l))` they imply; nothing in the manual says otherwise).
-The sources the repository cites do not define a "hexagonal wedge fraction" either: Barrowman's thesis and Niskanen's *OpenRocket Technical Documentation* (`/tmp/aero-research/pdf` copies, grep: no
+The sources the repository cites do not define a "hexagonal wedge fraction" either: Barrowman's thesis and Niskanen's 2009 thesis (`/tmp/aero-research/pdf` copies, grep: no
 hexagonal section in either; Niskanen's example rocket has "double-wedge" fins); Hoerner (*Fluid-Dynamic Drag*, ch. XVII eqs. 31-34, `docs/aero-references.md`) gives the
 two-dimensional `K = (c/x)/(1 - x/c)` for a double wedge with the maximum thickness at `x`, in fractions of the section's own chord, which is the same statement as the repository's `2 tau^2/(f beta)`
 (slope `1/f` over a length `f c` at each end). Chord fractions are the natural variable of a two-dimensional section; for a tapered fin with constant-length bevels (a machined bevel has a constant width,
@@ -26,7 +26,7 @@ two-dimensional `K = (c/x)/(1 - x/c)` for a double wedge with the maximum thickn
 
 `FinCalc::drag` evaluates one wave-drag number per fin set: `cd_w = tau (Cp_leading(theta) + |Cp_trailing(theta)|)` on the planform, `tau = t / MAC`, `theta = atan(t / (2 f MAC))`. The wedge it sees is of length
 `f x MAC` at every spanwise station, i.e. a constant length: the same thing the file stores. **The model's semantics (a fraction of the mean chord, equivalently a fixed length `f MAC`) are the right ones for
-RASAero II's `FX1`/`FX3`; the fixture value was wrong**: it divided by the root chord, so the model saw a wedge `MAC / c_r` = 0.67-0.73 of the file's, a steeper angle and more wave drag.
+the file's `FX1`/`FX3`; the fixture value was wrong**: it divided by the root chord, so the model saw a wedge `MAC / c_r` = 0.67-0.73 of the file's, a steeper angle and more wave drag.
 
 (The 3D engine reads the same number as a fraction of the *local* chord, `grid3.rs` `xi / wedge_fraction`; for it a tapered fin cannot carry a constant length in one number. The fixtures' stored
 `tables/*.3d.json` of `dont-debate-this` and `ion-drive` were solved with the old values.)
@@ -67,7 +67,7 @@ Two corrections show up besides the root-chord error:
   The fixtures now carry the harmonic mean over MAC. (Column "arith" of the scratch run: Kline-Rogers 0.65-0.78 of the file's wave drag against 0.70-0.92 with the harmonic mean.)
 * **The span-integral normalisation** (section 5).
 
-## 4. Effect on the flights (scorecard headline run: default finish, thrust with altitude, nozzles as in the fixtures; `flight_comparison -- rasaero`, geometric apogee above the pad)
+## 4. Effect on the flights (scorecard headline run: default finish, thrust with altitude, nozzles as in the fixtures; geometric apogee above the pad)
 
 | flight | peak Mach | measured | apogee before | after | error before | after |
 |---|---|---|---|---|---|---|
@@ -99,10 +99,3 @@ atmosphere, skin finish).
 * `FinSection::MIN_WEDGE_FRACTION = 0.01` (model and both harnesses' `clamp(0.01, 0.5)`): the exact pressures are bounded, so the reason for the bound (Ackeret's `1/f` growth) is gone; the old Kinsel value
   (0.00735) was silently raised to it. The corrected Kinsel value is 0.0101, just above the bound; a fin with a bevel shorter than 0.8 % of its MAC (0.1 in on Kinsel's) would still be limited.
 * `wildhorn-euroc22`: its `.CDX1` is not in the repository or on disk; `FX = 0.9843` in is taken from the old value (0.083338 x 11.811 in, which is the team's 25 mm to the transcription's rounding).
-
-## 6. Reproduction
-
-The check is a stand-alone cargo project that depends on `bowshock-reference` by path (about 80 lines: the `truth` function integrates `t (wedge_compression_cp(m, atan(t/(2 l1))) - wedge_expansion_cp(m, atan(t/(2 l3)))) / c_avg`
-over 4000 strips and the `model` function is `exact_wedge_wave_drag(theta, theta, t/MAC, m)` with `theta = atan(t/(2 f MAC))`, `f` limited to 0.01-0.5; the fin dimensions are those of the `.CDX1` examples of the RASAero II
-download: `Kinsel_P4935_A-601_Rocket`, `L500Roc`, `Proteus6`, `Qu8k`, `Full Metal Jacket1/2`, `DontDebateThisN5800MinDia`, `IonDrive`, `CalIsp1-5`). The apogees are `cargo run --release -p bowshock-sim --example flight_comparison -- rasaero`
-with `BOWSHOCK_RASP_ENG` set, before and after the edit of the 14 fixture files.

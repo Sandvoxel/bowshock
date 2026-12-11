@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Rewrites the generated tables of docs/accuracy.md, the blocks between `<!-- table:ID -->` and `<!-- /table -->`:
 
-    python3 tools/flight-comparison/update_accuracy_tables.py            # rewrite
-    python3 tools/flight-comparison/update_accuracy_tables.py --check    # exit 1 if a table is out of date
+    python3 tools/accuracy-tables.py            # rewrite
+    python3 tools/accuracy-tables.py --check    # exit 1 if a table is out of date
 
-Sources: docs/validation.md (the scorecard page: `cargo run --release -p bowshock-sim --example scorecard`) for the tables of sections 2 and 3, and
-tools/flight-comparison/openrocket-on-rasaero.csv (`openrocket-on-rasaero.sh`) for the table of section 4. The prose of docs/accuracy.md quotes numbers
-from these tables and from docs/flight-comparison.md and is not rewritten: read it after a regeneration.
+Source: docs/validation.md (the scorecard page: `cargo run --release -p bowshock-sim --example scorecard`). The prose of docs/accuracy.md quotes numbers
+from these tables and is not rewritten: read it after a regeneration.
 """
-import csv,re,statistics as st,sys,pathlib
+import re,statistics as st,sys,pathlib
 from decimal import Decimal,ROUND_HALF_UP
-R=pathlib.Path(__file__).resolve().parents[2]
+R=pathlib.Path(__file__).resolve().parents[1]
 V=(R/'docs/validation.md').read_text()
 neg=lambda s:s.replace('-','−')
 def cells(l): return [c.strip().replace('*','') for c in re.split(r'(?<!\\)\|',l.strip().strip('|'))]
@@ -47,10 +46,11 @@ def bands():
 
 def flights():
     sec=V.split('## Flight validation')[1].split('Apogee error by split')[0]
-    rows=[]
+    rows=[];mass=None
     for l in sec.splitlines():
-        if l.startswith('| ') and '---' not in l and 'rocket |' not in l:
-            c=cells(l); rows.append((c[0],c[1],float(c[7].replace('%','').replace('+','')),c[14]))
+        if l.startswith('| rocket |'): mass=cells(l).index('mass')
+        elif l.startswith('| ') and '---' not in l:
+            c=cells(l); rows.append((c[0],c[1],float(c[7].replace('%','').replace('+','')),c[mass]))
     return rows
 def block(name,header):
     i=V.index(name); t=V[i:].split('\n\n')[1]
@@ -94,25 +94,14 @@ def coverage():
             if c[0]=='+ aero model form': a,b=f'**{a}**',f'**{b}**'
             out.append(f"| {lab} | {a} | {b} | {hold} |")
     return out
-def orr():
-    C=list(csv.DictReader(open(R/'tools/flight-comparison/openrocket-on-rasaero.csv')))
-    f=lambda r,k:float(r[k])
-    ex=[r for r in C if r['openrocket_tumbled']!='true']
-    ms=lambda rs,k:(lambda v:f"{st.mean(abs(x) for x in v):.1f} / {st.mean(v):+.1f}".replace('-','−'))([f(r,k) for r in rs])
-    sup=[r for r in ex if f(r,'peak_mach_bowshock')>=1.2]
-    sets=[('20 flights vs measured',ex),('13 flights, peak Mach < 1.2',[r for r in ex if f(r,'peak_mach_bowshock')<1.2]),('7 flights, peak Mach ≥ 1.2',sup),('6 of those, without Kinsel A-601',[r for r in sup if r['id']!='kinsel-a601'])]
-    out=['| set | RASAero II | OpenRocket | Bowshock | OpenRocket vs RASAero II | Bowshock vs RASAero II |','|---|---|---|---|---|---|']
-    for n,rs in sets:
-        out.append(f"| {n} | {ms(rs,'rasaero_vs_measured_pct')} | {ms(rs,'openrocket_vs_measured_pct')} | {ms(rs,'bowshock_vs_measured_pct')} | {ms(rs,'openrocket_vs_rasaero_pct')} | {ms(rs,'bowshock_vs_rasaero_pct')} |")
-    return out
-TABLES={'bands':bands,'apogee-bands':apogee_bands,'apogee-mass':apogee_mass,'coverage':coverage,'orr':orr}
+TABLES={'bands':bands,'apogee-bands':apogee_bands,'apogee-mass':apogee_mass,'coverage':coverage}
 p=R/'docs/accuracy.md'; s=p.read_text(); new=s
 for k,fn in TABLES.items():
     pat=re.compile(r'(<!-- table:'+k+r' -->\n)(.*?)(\n<!-- /table -->)',re.S)
     assert pat.search(new),f'marker table:{k} missing in docs/accuracy.md'
     new=pat.sub(lambda m:m.group(1)+'\n'.join(fn())+m.group(3),new)
 if '--check' in sys.argv:
-    if new!=s: print('docs/accuracy.md: a generated table is out of date; run tools/flight-comparison/update_accuracy_tables.py'); sys.exit(1)
+    if new!=s: print('docs/accuracy.md: a generated table is out of date; run tools/accuracy-tables.py'); sys.exit(1)
     print('docs/accuracy.md tables are current')
 else:
     p.write_text(new); print('updated' if new!=s else 'unchanged')

@@ -12,18 +12,18 @@ The analysis scripts and the intermediate tables were scratch work and are **not
    * only six rows use unadjusted inertial data (the four 2022 Adventurer flights, Hyperion, Prometheus): there the split is **+8.8 % / −1.4 %**; eight rows use an accelerometer closed with a fitted offset (E190 and the 2021 Adventurer flights, "good to about ±5 % in `I/m`"), four are UND barometer rows (the "least reliable", one of them +46.1 / −18.7), and the rest are two other barometer rows;
    * on 9 of the 18 rows that have both a coast part and a measured coast `CdA/m` the two disagree in sign (a negative coast part with a measured drag above the model: Hyperion and six E190 rows);
    * the split is not reproducible (scratch scripts, not kept).
-2. **Against the headline model** (20 µm, the fixture's mass), the measured coast drag is 1-2 % high on the straight Adventurer flights (1.00, 1.00, 0.95, 0.89 after the second reduction), about 10 % high on Hyperion (`CdA/m` 1.10), 9-34 % high on the E190 (1.09-1.34 here, ±20 % there), 28 % high on Itzamna, and 5-17 % *low* on Prometheus (0.83 at the fixture's mass, 0.95 at its sourced mass). At the same mass and finish Bowshock's coast drag is below RASAero II's and OpenRocket's on all seven `.ork` flights (`docs/flight-comparison.md` §2.2, §3). **A mass error is shared by the three programs and cannot explain the gap between them; whether Bowshock's drag is also low is not decided by these logs.**
+2. **Against the headline model** (20 µm, the fixture's mass), the measured coast drag is 1-2 % high on the straight Adventurer flights (1.00, 1.00, 0.95, 0.89 after the second reduction), about 10 % high on Hyperion (`CdA/m` 1.10), 9-34 % high on the E190 (1.09-1.34 here, ±20 % there), 28 % high on Itzamna, and 5-17 % *low* on Prometheus (0.83 at the fixture's mass, 0.95 at its sourced mass). **Whether Bowshock's drag is also low is not decided by these logs: a mass error is common to every model.**
 3. **What the boost is short of is impulse per unit mass** (mass or delivered impulse). Measured burnout speed is below Bowshock's by 1–5 % on the one airframe whose mass was weighed (HMC Adventurer, the 5 flights on current motor files) and by 8–26 % on the rockets whose flown mass is not recorded or is doubtful (Hyperion, Prometheus, HMC E190, three of the four UND flights). Drag during the burn is 4–17 % of the motor's impulse on these flights (27 % on the long-burn J150), so no plausible boost-only drag error makes an 8–20 % shortfall; only mass or thrust can. Flight data cannot separate the two.
 4. **The bias sits in particular flights** (scorecard errors at `27344c6`):
 
    | group | flights | bias | share of the summed error |
    |---|---|---|---|
    | student and course flights with logs (7 `.ork` holdout, 13 HMC + Wildhorn training) | 21 | +9.6 % | 67 % |
-   | Proteus 6 and Qu8k (the open high-Mach coast item, `docs/research/supersonic-flight-diagnosis.md` §10.4) | 2 | +27.7 % | 18 % |
+   | Proteus 6 and Qu8k (the open high-Mach coast item) | 2 | +27.7 % | 18 % |
    | every other flight (RASAero II collection, launch weights recorded by the flyer) | 19 | +2.4 % | 15 % |
 
 5. **Causes found, in order of the apogee they carry:**
-   - **Flown mass above the fixture's** on the `.ork` flights: sourced for Prometheus (+2.18 kg, +11.8 % of launch mass), unrecorded for Hyperion and UND. *Mass is the same in all three programs of `docs/flight-comparison.md` and so cannot be what separates them.*
+   - **Flown mass above the fixture's** on the `.ork` flights: sourced for Prometheus (+2.18 kg, +11.8 % of launch mass), unrecorded for Hyperion and UND.
    - **One obsolete motor file**: the bundled AeroTech J570W is the 1998 test (1033.8 N·s); the motor was re-certified in 2003 at 973.1 N·s. Four flights use it (+19.2, +20.0, +8.8, +4.1 %). Fixed in entry 19.
    - **Trajectories the scorecard does not fly**: Itzamna's logged tilt at burnout is 38° (Bowshock: 13°); the source says both 2021 Adventurer flights "weathercocked a fair amount"; the 11 Jun 2022 flight arced 1.1 km downrange.
    - **Delivered impulse about 2 % below the certified value** on the weighed airframe (0.978 ± 0.008, 6 flights), inside the published range (0 to −4 %).
@@ -32,12 +32,12 @@ The analysis scripts and the intermediate tables were scratch work and are **not
 7. **Changes made** (data corrections, no fitted number): fly every catalogue curve at its certified impulse; fly Prometheus at its sourced mass. Effect: apogee holdout 10.5 % / +8.5 % → **10.2 % / +8.1 %**, training 7.1 % / +5.8 % → **6.4 % / +4.5 %**; peak speed holdout 9.1 % / +4.9 % → **8.1 % / +3.8 %**, training 4.6 % / +3.1 % → **3.8 % / +2.3 %**.
 8. **A global impulse factor does not pass.** Fitted on the training flights it is 0.975; leaving one airframe out it helps 4 airframes of 9 and makes the airframe-weighted error worse (6.05 % against 5.53 %). It was not made. Evaluated once on the holdout: 10.2 % / +8.1 % → 8.3 % / +4.5 % (section 5.3).
 
-**Reading for the scorecard.** The remaining holdout excess is concentrated in the seven `.ork` flights (12.8 % / +12.7 % after entry 20), where OpenRocket reads 7.5 % / +1.2 % and RASAero II 8.9 % / +5.2 % on the same fixtures and masses: unreliable fixtures do not explain why Bowshock is the furthest of the three. The flights with a recorded launch weight are reported beside the all-flight headline; the weighed Harvey Mudd flights, which are not in that group, are +7.1 % high.
+**Reading for the scorecard.** The remaining holdout excess is concentrated in the seven `.ork` flights (12.8 % / +12.7 % after entry 20). The flights with a recorded launch weight are reported beside the all-flight headline; the weighed Harvey Mudd flights, which are not in that group, are +7.1 % high.
 
 ## 2. Method
 
 For each fixture a scratch example (`phases`, not kept) wrote Bowshock's trajectory as the scorecard flies it (headline finish, catalogue motor,
-fixture site) and the apogee with thrust ×0.95, dry mass ×1.05 and Cd ×1.10. The logs are those of `tools/flight-comparison/coast-logs/fetch-logs.sh` plus the
+fixture site) and the apogee with thrust ×0.95, dry mass ×1.05 and Cd ×1.10. The logs are those of `tools/flight-logs/fetch-logs.sh` plus the
 HMC course logs (Raven, Teensy and AIM XTRA files of <https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html>) and the EPFL AltiMAX file.
 
 - **Handover state.** Where the flight has a usable accelerometer or inertial velocity, the handover is 0.5 s after the measured peak speed: speed and height
@@ -225,7 +225,7 @@ the coast as well; the coast is where they would show, and it shows +0.4 to +2.1
 
 With the fixture mass, measured coast CdA/m over Bowshock's at the 20 µm headline finish is 1.01–1.02 on the straight Adventurer flights, 1.10 on Hyperion,
 0.83 on Prometheus (0.95 at its sourced mass) and 1.09–1.18 on the E190 (offset-closed, ±5 % or worse). A 60 µm default raises friction about 25 % and
-took the scratch bias of `supersonic-flight-diagnosis.md` §10.3 from +6.5 % to −0.7 %; it would do so by adding coast drag the weighed airframe does not have,
+took the bias of a scratch run from +6.5 % to −0.7 %; it would do so by adding coast drag the weighed airframe does not have,
 to cancel a boost error. Measured hobby finishes convert to about 0.1–14 µm (apogee-bias.md §2).
 
 **Verdict.** The 20 µm default is not contradicted by the one airframe with known mass (its coast drag is 1.00, 1.00, 0.95, 0.89 of the model's after the second reduction, `docs/research/base-drag.md`); it is not tested by the `.ork` flights, whose finishes differ (Itzamna's file says 150-500 µm).
@@ -320,12 +320,12 @@ them. The holdout must not be used again for this factor.
 | Hyperion +17 % (+22 % against GPS) | 21 % more mass, or air brakes out, or both; coast drag then 1.1–1.3 × Bowshock's | the team's weighed launch mass and the air-brake log (werocketry) |
 | UND flights +3 to +27 % | mass, wind (17 mph on the 2024 full-scale), revision | the flight readiness reports' as-flown mass tables |
 | E190 boost 8–16 % slow on five motors | 0.15–0.3 kg unrecorded mass, or supersonic power-on drag low, within ±5 % instrument doubt | one weighing of the stored rocket, or the course's launch mass sheet (R. E. Spjut, HMC) |
-| hmc-e190-j150 +19 % | boost part +21 %; a 6.4 s burn at Mach 1; also +17 % in the course's own OpenRocket run | the same, plus a static test of the J150 |
+| hmc-e190-j150 +19 % | boost part +21 %; a 6.4 s burn at Mach 1 | the same, plus a static test of the J150 |
 | delivered impulse −2 % | 0 to −4 % | 2–3 current reloads of one common motor on a stand calibrated across its range with dead weights |
 | the residual +2 to +6 % on the weighed airframe | impulse −2 %, coast drag 1–2 % low | more flights of a weighed rocket with a closing accelerometer: the HMC 2023–24 Vulcanite and Weasel logs on the same page (mass stated "with avionics") are the nearest candidates |
 | Proteus 6, Qu8k +25, +30 % | coast drag above Mach 2 (existing open item) | unchanged |
 
 ## 7. Reproduce
 
-What the repository reproduces: the scorecard before and after the two corrections (section 5: `BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng" cargo run --release -p bowshock-sim --example scorecard`, compared with `-- --compare` against the `target/scorecard.json` of commit `5384615`), the coast logs (`tools/flight-comparison/coast-logs/`, `fetch-logs.sh`) and the per-flight comparison tables (`tools/flight-comparison/run.sh`).
+What the repository reproduces: the scorecard before and after the two corrections (section 5: `BOWSHOCK_RASP_ENG=<path to rasp.eng> cargo run --release -p bowshock-sim --example scorecard`, compared with `-- --compare` against the `target/scorecard.json` of commit `5384615`), the coast logs (`tools/flight-logs/`, `fetch-logs.sh`).
 What it does not: the boost/coast split, `I/m` and the leave-one-airframe-out factor fit of sections 2-5.3 (scratch scripts over the course logs, the HMC Raven, Teensy and AIM XTRA files of <https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html> and the EPFL AltiMAX sheet); they stand as the author's recorded results.

@@ -1,14 +1,13 @@
 # Thin fins: the friction-like drag, decided with measured data
 
-Open item of `docs/research/ork-gap.md` section 5.3 and `docs/research/supersonic-gap.md` ("thin fins": RASAero II charges 1.5-2.0 times Bowshock's fin friction). Prototyped in a scratch worktree at `959d094`, then **adopted as `docs/aero-changelog.md` entry 29** on the tree of `94d5a0e` (the owner's decision: the measured data decide an aero term). Sections 2 to 4 and 6 are from the prototype and unchanged; the gates of section 5 were re-run at `94d5a0e` (entry 28, the rail-button term, is in both columns). `--sealed` and `--calibrate-holdout` were not run; no sealed folder was opened.
+Open item: thin fins. Prototyped in a scratch worktree at `959d094`, then **adopted as `docs/aero-changelog.md` entry 29** on the tree of `94d5a0e` (the owner's decision: the measured data decide an aero term). Sections 2 to 4 and 6 are from the prototype and unchanged; the gates of section 5 were re-run at `94d5a0e` (entry 28, the rail-button term, is in both columns). `--sealed` and `--calibrate-holdout` were not run; no sealed folder was opened.
 
 ## 1. Verdict
 
 1. **Bowshock's friction-like term stands.** Flat-plate friction of the fin's chord, fully turbulent, times `1 + 2 t/c`, is what thin sharp sections measure at a hobby fin's Reynolds number: the five sharp sections of NACA TN 1211 (6 % thick, chord Reynolds number 0.7e6–1.5e6, Mach 0.3–0.7) average **1.00** times Bowshock's term (0.75 to 1.23 by section).
-2. **RASAero II's "about twice flat-plate friction" is not in the section.** Twice flat-plate friction is 0.016–0.019 there; the highest of the seven sections measures 0.0123, the lowest 0.0067. Whatever RASAero II adds, it is not a property of a thin NACA or wedge section.
-3. **One term was wrong, in the other direction, and was changed:** an `airfoil` fin was charged a cylinder's drag rise on its nose circle from Mach 0. Two measurements say a round nose adds nothing below the drag divergence. It is now charged only from the drag divergence up.
-4. **A second change was prototyped and dropped:** an earlier drag rise for wedge sections. The training data like it; the holdout does not.
-5. Not decided by this data: fin–body interference and aspect ratio (the new data are two-dimensional). The existing fin-on less fin-off pairs do not ask for an interference term (section 4).
+2. **One term was wrong, in the other direction, and was changed:** an `airfoil` fin was charged a cylinder's drag rise on its nose circle from Mach 0. Two measurements say a round nose adds nothing below the drag divergence. It is now charged only from the drag divergence up.
+3. **A second change was prototyped and dropped:** an earlier drag rise for wedge sections. The training data like it; the holdout does not.
+4. Not decided by this data: fin–body interference and aspect ratio (the new data are two-dimensional). The existing fin-on less fin-off pairs do not ask for an interference term (section 4).
 
 ## 2. Data found
 
@@ -86,7 +85,7 @@ Before = `94d5a0e` with the new folder in the registry (`scorecard`, `--calibrat
 | the app's band (delivered impulse -2.7 %), inside 68 / 90 % (all 50; holdout 30) | 0.76 / 0.92; 0.67 / 0.87 | same |
 | `scorecard_regression` | | no headline beyond the slack of the old `baseline.json`; `baseline.json` then rewritten |
 
-Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altus ARCAS +18.8 -> +18.9 %. All holdout, the three rockets with airfoil fins, all further from the measurement. This is the same pattern as entries 21 and 27: a too-large drag term comes out, and flights that are already over-predicted go up. The seven `.ork` flights go from 13.9 % / +13.9 % to 14.0 % / +14.0 %; Bowshock above OpenRocket on identical inputs from +7.0 to +7.1 %, above RASAero II from +6.0 to +6.1 % (`docs/flight-comparison.md`).
+Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altus ARCAS +18.8 -> +18.9 %. All holdout, the three rockets with airfoil fins, all further from the measurement. This is the same pattern as entries 21 and 27: a too-large drag term comes out, and flights that are already over-predicted go up. The seven `.ork` flights go from 13.9 % / +13.9 % to 14.0 % / +14.0 %.
 
 ## 6. The change that was dropped (P2)
 
@@ -112,12 +111,12 @@ Every scorecard run prints the holdout. Five full scorecards were run in the pro
 
 * `crates/bowshock-sim/src/aero/fin.rs` (the ramp on the airfoil's leading-edge term) and its tests in `aero/tests.rs`.
 * Registry folder `supersonic-sections-subsonic-tn1211` (training).
-* Regenerated: `data/aero-calibration.json`, `baseline.json`, `level3.json`, `docs/validation.md`, the tables of `docs/accuracy.md`, `docs/flight-comparison.md`, `docs/openrocket-comparison*.md`, `docs/rasaero-comparison*.md`, `tools/flight-comparison/openrocket-on-rasaero.csv`.
+* Regenerated: `data/aero-calibration.json`, `baseline.json`, `level3.json`, `docs/validation.md`, the tables of `docs/accuracy.md`.
 * `bowshock-core/src/fins.rs` (the older facade) is not changed.
 
 ## 9. Still open
 
-* Interference and aspect ratio at chord Reynolds numbers of 1e6–3e6: the measurement named in `ork-gap.md` §5.3 (a second small-fin body, fins on a cylinder) was not found. **Found afterwards:** AEDC-TR-75-125 Test 1 (twelve fin planforms on one body, fins on and off, Mach 0.80-1.30, chord Reynolds number 0.4e6-1.9e6); it decides the interference (none) in `docs/research/fin-interference.md`.
+* Interference and aspect ratio at chord Reynolds numbers of 1e6–3e6: the measurement sought (a second small-fin body, fins on a cylinder) was not found. **Found afterwards:** AEDC-TR-75-125 Test 1 (twelve fin planforms on one body, fins on and off, Mach 0.80-1.30, chord Reynolds number 0.4e6-1.9e6); it decides the interference (none) in `docs/research/fin-interference.md`.
 * Reynolds numbers below 0.7e6 (model-rocket fins): no data obtained.
 * A double wedge's ridge: +10–23 % at 6 % and one ridge angle, and a drag rise from Mach 0.72. A hobby fin's 10–45° bevels are far outside it; no law was fitted.
 * The leading edge of a `Rounded` slab below Mach 1: no data here; unchanged.
@@ -125,7 +124,7 @@ Every scorecard run prints the holdout. Five full scorecards were run in the pro
 ## 10. Reproduce
 
 ```sh
-BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng" cargo run --release -p bowshock-sim --example scorecard -- --no-docs --compare old.json   # the gates; also --calibrate, --level3
+BOWSHOCK_RASP_ENG=<path to rasp.eng> cargo run --release -p bowshock-sim --example scorecard -- --no-docs --compare old.json   # the gates; also --calibrate, --level3
 cargo run --release -p bowshock-sim --example scorecard -- --check-geometry crates/bowshock-sim/tests/data/validation/supersonic-sections-subsonic-tn1211
 ```
 

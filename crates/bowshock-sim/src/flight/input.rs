@@ -133,7 +133,7 @@ impl Launch {
 pub enum Deploy {
     /// At apogee.
     Apogee,
-    /// Descending through this altitude above the pad (m). Like OpenRocket's altitude deployment it is measured from the launch
+    /// Descending through this altitude above the pad (m). It is measured from the launch
     /// site's level, not from the ground under the rocket when it flies over [`SimInput::terrain`].
     Altitude(f64),
     /// At the ejection charge of the motor in the device's stage.
@@ -182,7 +182,7 @@ pub struct DescentSection {
     pub stage: usize,
     /// Dry mass of everything on it and in it, no motors (kg).
     pub mass: f64,
-    /// Drag area of the section tumbling on its own, `Cd A` summed over its body profile and fins (m^2): OpenRocket's
+    /// Drag area of the section tumbling on its own, `Cd A` summed over its body profile and fins (m^2):
     /// `0.56 A_profile + 1.42 A_fin` (`bowshock_model::TUMBLE_CD_BODY`).
     pub tumble_cda: f64,
     /// The largest cross-section of the section, seen end-on (m^2): what it presents hanging in line under a canopy.
@@ -204,8 +204,8 @@ pub struct DescentJoint {
 /// How the airframe comes apart under recovery, from `bowshock_model::Rocket::recovery_plan`: the sections of every stage, the
 /// joints that open when a device deploys and which section each device hangs from. A body of the descent is a set of
 /// sections tied together (a joint that has not opened, or that is tethered, ties its two sides, and so does a stage
-/// separation until the stage is dropped), flown as a point mass of their dry mass whose airframe drag is OpenRocket's tumble
-/// drag (0.56 / 1.42) (no canopy) or a modest end-on drag (hanging under one). The upper stack only has the sections of the
+/// separation until the stage is dropped), flown as a point mass of their dry mass whose airframe drag is the tumble
+/// drag (0.56 / 1.42, Niskanen 2013) (no canopy) or a modest end-on drag (hanging under one). The upper stack only has the sections of the
 /// stages still on it; a dropped stage comes apart under its own devices with its own sections (see `branch.rs`). Without one
 /// ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
 #[derive(Clone, Debug, PartialEq)]

@@ -48,12 +48,6 @@
   "apogee_ft": 3577,
   "data": "barometric altimeter (MissileWorks)"
  },
- "rasaero": {
-  "table_ft": 3989,
-  "file_ft": 3989.3,
-  "max_velocity_ft_s": 632.1,
-  "peak_mach_approx": 0.55
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "the catalogue's I284W (591 Ns, 2.16 s, 0.310 kg propellant) differs from RASAero II's I284W file (585 Ns, 1.80 s, 0.314 kg): 1.1 % more impulse with a longer tail",

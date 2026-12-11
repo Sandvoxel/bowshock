@@ -57,7 +57,7 @@ and P2 are implemented, P3-P6 are not) and does not repeat it; where a source is
 
 Evidence tags as in `descent-and-drift.md`: **[V]** read at the source; **[S]** seen only as a snippet or through a secondary
 source; **[R]** standard-reference recollection not re-read; **[A]** anecdotal; **[own]** arithmetic or judgement of this
-report; plus **[M]** measured here in Bowshock's own simulator. Model output (RASAero, OpenRocket, CFD, RocketPy runs) is never
+report; plus **[M]** measured here in Bowshock's own simulator. Model output (CFD, RocketPy runs) is never
 used as ground truth.
 
 ---
@@ -81,9 +81,8 @@ used as ground truth.
 | Field | A radius (`Conditions.field_radius`, default 300 m); a count outside it. A waiver ceiling `SiteCopy.waiver_ft` exists in the site record. | `bowshock-model/src/flights.rs` |
 | Tracker | `MassRole::Tracker` exists as a part role (an avionics bay holds one); nothing uses it for recovery. | `bowshock-model/src/internal.rs` |
 
-Compared with the other tools (section 2.6): OpenRocket's new Monte Carlo (development documentation) has more
-inputs but independent Gaussians, one drag multiplier for every device and no failure modes [18]; RocketPy samples normals plus
-a uniform choice of ensemble member [5]; neither has a map, terrain, or a tracker mode.
+Compared with the other tools (section 2.6): RocketPy samples normals plus
+a uniform choice of ensemble member [5]; it has no map, terrain, or a tracker mode.
 
 ### 1.2 Gaps, in the order they hurt recovery
 
@@ -282,7 +281,6 @@ the turbulence term grows from a few metres to the right tens of metres; turbule
 | Tool / authority | Method (as published) | Wind | Recovery | Source |
 |---|---|---|---|---|
 | RocketPy `MonteCarlo` | Normal for each parameter, uniform choice for discrete ones; inputs and outputs logged as JSON lines; example of the Valetudo (80 mm, K motor): impulse 2.5 %, rail inclination +-1 deg, heading +-2 deg, drag +-3.8 %, drogue CdS +-15 %, recovery lag 1 +- 0.5 s, sensor lag 0.73 +- 0.16 s, ensemble member uniform over 10 | GEFS / ECMWF ensemble member, nothing else | no failure modes | [V][5] |
-| OpenRocket (development documentation) | Independent normals / uniforms / lognormals per parameter, seeded streams per parameter; R50/R90/R95 empirical radii, 1-3 sigma ellipses with the 39/86/99 % warning; "increase the run count until the decision-relevant quantiles stabilize", bootstrap bounds as future work; cites FAA AC 450.117-1 (500-1,000 trajectories typical) | wind speed shift at every level, direction; no height correlation | deployment timing and one drag multiplier for all devices; per-device inflation and failure modes "future work" | [V][18] |
 | Cambridge stochastic simulator (Box, Bishop, Hunt 2011) | GP wind-error profiles fitted to 5 years of forecast-minus-measured; multiplicative noise on aero coefficients; chute Cd sigma 0.1; one validation flight, 125 m miss inside the 1-sigma ellipse | height-correlated | | (dd 22) |
 | NAR "Launching Safely in the 21st Century" (2005) | RockSim/Splash, **1,500 launches**, winds 0-20 mph from 320 deg with 45 deg sigma, rod 5 deg sigma, **10 % recovery failure**; landing maps with the pad; conclusion: place people and vehicles *crosswind* of the pads, set site- and wind-specific altitude limits so nothing leaves the field | | explicit failure branch | [V][16] |
 | NASA Wallops (GSFC-STD-8009) | Dispersion "in terms of one, two, and three sigma ellipses for all impacting bodies"; effects listed: thrust offset and misalignment, aerodynamic error, **uncompensated wind**, launcher misalignment, weight and impulse error, ignition delay, flight history; "a statistically significant number of runs"; unguided rail vehicles **wind weighted**; the NOTAM area is the 2-sigma nominal impact dispersion | wind weighting, measured winds | | [V][19] §4.5.3.1.9, §4.3.3.4.6, §4.3.3.1.4 |
@@ -513,9 +511,9 @@ end is large; widen the launch-angle sigma by `atan(wind / rail_exit_speed)` [ow
 
 ### 5.1 Probability maps and contours, per body
 
-* Show **R50, R90, R99** (empirical radii about the sample mean, nearest rank, as OpenRocket does [18]) and a probability *map*, not
+* Show **R50, R90, R99** (empirical radii about the sample mean, nearest rank) and a probability *map*, not
   just a 95 % ellipse. Honest labelling matters: the 1, 2, 3-sigma ellipses of a bivariate normal contain **39, 86, 99 %**, not
-  68, 95, 99.7 % [18].
+  68, 95, 99.7 %.
 * **Ellipse or density?** For a unimodal single-body cloud the ellipse is good: for the bundled example's 20,000-run population
   (axes 219 x 156 m) a Gaussian predicts radii of 220 / 410 / 596 m for 50 / 90 / 99 % against 217 / 409 / 623 measured
   (-2 %, 0 %, +4.6 %) [M]. It fails where recovery needs it most: **mixtures** (nominal plus failure branches), truncated tails
@@ -536,8 +534,7 @@ end is large; widen the launch-angle sigma by `atan(wind / rail_exit_speed)` [ow
   | 4,000 | 1.1 % | 1.1 % | 2.2 % |
 
   The theory (6.5 / 10.8 % at n = 100) is slightly optimistic. Show "R90 = 409 m +-2 %" (a bootstrap interval) next to the number and let
-  the run count grow until the interval reaches a target (OpenRocket's own documentation says the same: repeat "until the
-  decision-relevant quantiles stabilize" [18]).
+  the run count grow until the interval reaches a target.
 * **One panel per body**, ordered by what the flier must find: the tracked body, then each untracked body. Never one ellipse for
   the whole flight.
 
@@ -678,12 +675,11 @@ Simulate); L for live serial/APRS input. *Priority:* P1 (after W2 and R5).
 
 ## 6. Validation: published comparisons and how Bowshock can collect its own
 
-**Published predicted-versus-actual landings** (all small; none for OpenRocket or RASAero; dd 2.4):
+**Published predicted-versus-actual landings** (all small; dd 2.4):
 
 | Case | Prediction | Result | Evidence |
 |---|---|---|---|
 | Cambridge rocket simulator, one flight (dd 22) | GP-wind Monte Carlo | 125 m miss inside the 1-sigma ellipse; the authors say one flight "can tell us nothing" about the uncertainty | [V] |
-| Hobby flight, OpenRocket and Featherweight tracker (dd 15) | OpenRocket at two wind settings | simulated and measured lateral distance both 840 ft; one flight | [V] |
 | JAXA RATS capsule (Yamada et al. 2022) | Earth-GRAM Monte Carlo and GFS forecast trajectories | actual landing inside the 1-sigma GRAM ellipse; latest GFS forecast about 1 km away; forecasts 80 h out within 2 km | [V][15] |
 | 11 balloon-payload missions (Fields et al. 2013) | pre-launch GFS prediction; in-flight updating | 36 % -> 3.5 % -> 2.1 % of range | [V][14] |
 | 26-30 stratospheric parachute drops (Sirks et al.; dd 38-39) | GFS-based with an uncertainty model | miss about 3.5 % of drift, sigma about 2 km | [V] |
@@ -720,7 +716,7 @@ A launch-window chart (24 hours x 2,000 runs) is about half a minute. Compute is
 ### 7.2 How many runs; Latin hypercube; quasi-Monte Carlo
 
 * **Counts**: section 5.1's table. Choose `n` by a confidence target rather than a constant: the bootstrap interval of R90 below 2-3 % (about 1,000-2,000 runs for one body), R99 below 4 % (about 4,000-10,000), a single failure branch of weight `w` needs `n w` of at least
-  100 samples to draw its own contour (3 % weight: 3,000 runs). FAA AC 450.117-1 quoted in [18] gives 500-1,000 trajectories as typical for a normal-trajectory case, not as a convergence guarantee; Wallops asks for a "statistically significant number of runs" [19] without a figure.
+  100 samples to draw its own contour (3 % weight: 3,000 runs). FAA AC 450.117-1 [18] gives 500-1,000 trajectories as typical for a normal-trajectory case, not as a convergence guarantee; Wallops asks for a "statistically significant number of runs" [19] without a figure.
 * **Latin hypercube (LHS)** [V theory: Dong and Nakayama 2017 show the LHS quantile estimator is asymptotically unbiased with smaller variance than i.i.d. sampling and give confidence intervals for it [29]; Operations Research 65(6)]. Measured [M, pre-rebuild; a property of the sampler, not of the aero, so not repeated]: five Gaussian dimensions (rail x and y, wind speed, wind direction,
   canopy CdA), 200 runs, 100 replicate studies of each kind on the bundled example: standard deviation of the study's sigma_E 9.6 -> 3.8 m (5.2 % -> 2.1 %), sigma_N 7.9 -> 4.8 m, **R90 17.4 -> 11.8 m (5.1 % -> 3.4 %; a variance ratio of 2.2, so LHS at n = 200 matches plain sampling at about n = 440)**, R50 5.7 % -> 3.5 %. The gain is largest for moments, smaller for tails, free, and keeps the seed reproducible.
 * **Scrambled Sobol'** (Owen-scrambled, Burley 2020 [30]; a small Rust crate `sobol_burley` exists) gives faster-than-1/sqrt(n) convergence for smooth integrands [R] but breaks the "one more run just adds a point" property unless `n` is a power of two; use it for the leading dimensions only.
@@ -825,7 +821,7 @@ Numbers continue `descent-and-drift.md`'s style but restart; its references are 
 15. K. Yamada, Y. Nagata, T. Nakao, "Landing Point Analysis and Forecast Wind Data Validation for Low-Ballistic-Coefficient Flight Vehicles with a Deployable Aeroshell", Trans. JSASS 65(6):244-252, 2022, doi:10.2322/tjsass.65.244. https://www.jstage.jst.go.jp/article/tjsass/65/6/65_T-22-06/_pdf
 16. NAR Special Committee on Range Operation and Procedure, "Launching Safely in the 21st Century", 29 Oct 2005 (analysis of 6,169 MASA flights; Appendix C failure rates; section 5 trajectory analysis with Splash/RockSim). https://assets.zyrosite.com/Yg21M7RM7MSaQpNz/launchsafe-TQxWMfjtrNVQrGeU.pdf
 17. Secondary, unreviewed analyses in a public repository: MASA recovery and structural failure modes by impulse class https://github.com/nrdptel/fusionspace-eridanus/blob/main/docs/research/masa-recovery-modes.md ; wind reconstructed from a GPS-tracked descent, with ERA5 verification figures https://github.com/nrdptel/fusionspace-eridanus/blob/main/docs/research/wind-from-descent.md
-18. OpenRocket documentation, "Monte Carlo flight and landing-dispersion analysis" (development guide). https://openrocket.readthedocs.io/en/latest/dev_guide/landing_dispersion_analysis.html (cites FAA AC 450.117-1 https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_450.117-1.pdf and NASA/TP-2010-216447, https://ntrs.nasa.gov/citations/20100038453)
+18. FAA AC 450.117-1, https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_450.117-1.pdf; NASA/TP-2010-216447, https://ntrs.nasa.gov/citations/20100038453
 19. NASA GSFC-STD-8009, Wallops Flight Facility Range Safety Manual, sections 4.3.3.1.4, 4.3.3.4.6, 4.5.3.1.9. https://www.nasa.gov/wp-content/uploads/2023/09/gsfc-std-8009-range-safety-manual.pdf
 20. Experimental Sounding Rocket Association, IREC Design, Test, & Evaluation Guide, rev. 2025 V1.1.4 (sections 4, 6.2-6.4, 6.7). https://www.soundingrocket.org/uploads/9/0/6/4/9064598/2025-irec_dteg_v1.1.4_02-01-25.pdf ; IREC Rules & Requirements Document v1.6 (section 2.4, GPS rocket tracking). https://www.soundingrocket.org/uploads/9/0/6/4/9064598/irec_rules_and_requirements_document_v_1.6_.pdf
 21. 14 CFR 101.25, Operating limitations for Class 2 and Class 3 high power rockets. https://www.ecfr.gov/current/title-14/chapter-I/subchapter-F/part-101/subpart-C/section-101.25

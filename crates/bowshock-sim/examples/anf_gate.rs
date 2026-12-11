@@ -1,17 +1,15 @@
 //! Stability gate: how far is the Extended (Barrowman build-up) CP and CNα from the Army-Navy Basic Finner data?
 //!
 //! ```text
-//! cargo run --release -p bowshock-sim --example anf_gate [-- <openrocket comparison.md>]
+//! cargo run --release -p bowshock-sim --example anf_gate
 //! ```
 //!
 //! Builds the ANF directly (geometry from [`bowshock_reference::anf`]), evaluates [`bowshock_sim::vs_mach`] at each data Mach
-//! (α = 2°, sea level) and prints/writes `out/gate/anf_gate.md`: one table for the wind tunnel, one for free flight, the
-//! OpenRocket comparison summary (from `tools/compare-openrocket/run.sh`, default `/tmp/bowshock-openrocket/comparison.md`)
+//! (α = 2°, sea level) and prints/writes `out/gate/anf_gate.md`: one table for the wind tunnel, one for free flight,
 //! and the checkpoint decision. Gate: Extended within [`CP_TOL_CAL`] cal of the data x_cp and [`CNA_TOL`] of the data CNα at
 //! every data Mach.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
 
 use bowshock_reference::anf::{self, AnfPoint};
 use bowshock_sim::vehicle::{BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle};
@@ -169,23 +167,6 @@ fn main() {
 
     let mean = |r: &[Row]| r.iter().map(|x| x.dcp.abs()).sum::<f64>() / r.len() as f64;
     writeln!(md, "\nMean |Δ x_cp|: wind tunnel {:.2} cal, free flight {:.2} cal (Extended's baseline for the G2 comparison).", mean(&wt), mean(&ff)).unwrap();
-
-    let or_path = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp/bowshock-openrocket/comparison.md"));
-    writeln!(md, "\n## OpenRocket comparison (Bowshock Extended vs OpenRocket 23.09, `tools/compare-openrocket/run.sh`)\n").unwrap();
-    match std::fs::read_to_string(&or_path) {
-        Ok(text) => match text.find("## Summary") {
-            Some(i) => {
-                writeln!(md, "Source: `{}` (rows are Bowshock minus OpenRocket, worst over the Mach sweep).\n", or_path.display()).unwrap();
-                md.push_str(text[i..].trim_start_matches("## Summary").trim());
-                md.push('\n');
-            }
-            None => writeln!(md, "`{}` has no Summary section.", or_path.display()).unwrap(),
-        },
-        Err(e) => {
-            writeln!(md, "Not available: could not read `{}` ({e}); run `OPENROCKET_JAR=<jar> tools/compare-openrocket/run.sh` first.", or_path.display())
-                .unwrap()
-        }
-    }
 
     let mut misses = miss_ranges("wind tunnel", &wt);
     misses.extend(miss_ranges("free flight", &ff));

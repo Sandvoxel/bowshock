@@ -417,7 +417,7 @@ enum ProtCalc {
     Button { station: f64, height: f64, diameter: f64 },
 }
 
-/// Surface roughness assumed for launch-lug bores, 60 um: an own estimate (Niskanen 2009 takes the regular paint of OpenRocket for the bore; no published roughness of a lug
+/// Surface roughness assumed for launch-lug bores, 60 um: an own estimate (Niskanen 2009 takes regular paint for the bore; no published roughness of a lug
 /// bore exists, and the surface finish of the airframe, [`bowshock_model::Finish`], does not apply inside it).
 const LUG_ROUGHNESS: f64 = 60e-6;
 

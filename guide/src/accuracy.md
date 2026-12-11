@@ -2,8 +2,7 @@
 
 Bowshock's numbers come from engineering methods, not from a wind tunnel. This chapter says how they compare with measurements,
 what that means when you design a rocket, and where they are weakest. The full figures, with sources, are in the repository's
-[docs/accuracy.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md) and
-[docs/rasaero-head-to-head.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-head-to-head.md).
+[docs/accuracy.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md).
 
 ## What the model is
 
@@ -18,14 +17,10 @@ what that means when you design a rocket, and where they are weakest. The full f
 ## How it compares
 
 Bowshock is checked against a registry of published wind-tunnel and free-flight measurements, and against flights with recorded
-apogees. RASAero II, the tool most used for supersonic rockets, was run on the same cases.
-
-| Comparison | Result |
-| --- | --- |
-| Wind-tunnel and free-flight cases (lift slope, centre of pressure, drag; 43 configuration–quantity cases) | Bowshock closer to the measurements in 30, level in 4, RASAero II closer in 9 |
-| Centre of pressure in the cases where RASAero II is closer | Bowshock places the CP too far forward: it reports **less** stability than the rocket has, the safe direction |
-| Flight apogees (21 flights) | Bowshock 6.0 % average error, RASAero II 5.2 % |
-| Supersonic flight apogees (7 flights) | Bowshock 8.0 %, RASAero II 5.3 % |
+apogees. Against the tunnel data its lift slope is within about 9 % and its centre of pressure within about 0.6 calibers on data it
+was not tuned on. Where the centre of pressure is off, it is usually too far forward: Bowshock reports **less** stability than the
+rocket has, the safe direction. Flight apogees read high on average, partly because design files are usually lighter than the rocket
+that flew. [docs/accuracy.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md) has the tables.
 
 ## What this means for you
 

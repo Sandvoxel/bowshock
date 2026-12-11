@@ -59,10 +59,6 @@
     "apogee_ft": 12807,
     "data": "barometric altimeter"
   },
-  "rasaero": {
-    "table_ft": 13852,
-    "file_ft": 13716.9
-  },
   "mass_provenance": "launch_weight",
   "notes": "the file's 7 in fin can (4.125 in, a 0.05 in shoulder: a 1.25 slope step) is flown as the 4 in tube: the fin root starts 2.5 in ahead of the can, and the 3D mesher refuses a fin root across a step; motor: AMW M1850GG, the thrust curve estimated from the TRA graph by John DeMar (ThrustCurve.org simfile 5f4294d20002e9000000010a), which the bundled catalogue does not hold UPDATE 2026-12-10: the fin can is flown as the RASAero II file has it (Torrent.CDX1 FinCan: 7 in at 4.125 in, its 0.0625 in shoulder as a 0.05 in transition), a fixture correction to its source; the 3D mesher limit does not apply to the flight model. Apogee +11.1 % -> about +4.9 %.",
   "source": "RASAero II Comparisons with Altitude Data, https://www.rasaero.com/comparisons-alt.htm (C. E. Rogers); geometry, weights, motor and site from the example file shipped with the free RASAero II download, https://www.rasaero.com/dl_software_ii.htm (RASAero_II_Setup_Version_1.0.2.0.zip, Examples/Torrent.CDX1)"

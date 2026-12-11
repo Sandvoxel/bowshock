@@ -1,6 +1,6 @@
 # OpenRocket-design flights (`kind: "ork"`)
 
-Seven public flights whose rocket is an OpenRocket `.ork` design and whose measured apogee, and mostly peak speed, come from the flight computers' own logs. The files here are **not** read by the RASAero-derived harness in `../*.json` (that one reads only the `*.json` directly in `../`, with another schema); they have their own `kind: "ork"` schema, documented below.
+Seven public flights whose rocket is an OpenRocket `.ork` design and whose measured apogee, and mostly peak speed, come from the flight computers' own logs. The files here are **not** read by the harnesses of `../*.json` (they read only the `*.json` directly in `../`, with another schema); they have their own `kind: "ork"` schema, documented below.
 
 Nothing here is the repository owner's own flight. Raw logs are not copied: each JSON carries the extracted numbers and the path and column of the log they were read from, in the source repository, so every number can be reproduced.
 
@@ -60,7 +60,7 @@ mach_source          "measured" | "source sim" | "estimated"
 notes, source        everything else; the source repository, commit and licence
 ```
 
-All lengths in the JSON are feet, temperatures degrees F, wind mph, as in the RASAero fixtures; pressures are Pa. Metric values in prose (`2854 m`) are given with their conversion.
+All lengths in the JSON are feet, temperatures degrees F, wind mph, as in the other fixtures; pressures are Pa. Metric values in prose (`2854 m`) are given with their conversion.
 
 ## Datum and method
 

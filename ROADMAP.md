@@ -23,8 +23,6 @@ and an Experimental setting ([the guide's CFD chapter](guide/src/cfd.md)).
   record; P7 opening loads. The report also lists ideas it does not recommend and UX ideas.
 - **CFD maturation.** The CFD table path is experimental. Maturing it is waiting on the GPU library
   [Luma](https://github.com/flipnoteman/Luma), which the solver is built on and which is pinned to a git revision.
-- **Comparison with OpenRocket.** Measured differences are in [docs/openrocket-comparison.md](docs/openrocket-comparison.md); drag
-  differs more than stability.
 
 ## Known gaps
 
@@ -39,24 +37,21 @@ Two supersonic and launch-hardware drag choices the owner wants flight or tunnel
 now.
 
 - **High-Mach roughness factor.** Bowshock's roughness-limited skin friction is multiplied by `1/(1+0.18 M²)`, so the roughness effect
-  fades with Mach (rough over smooth 1.50 at Mach 1.2, 1.07 at Mach 4). Body friction is then 5-8 % below RASAero II's at Mach 1.2-2,
-  10 % below at Mach 3 and 20-28 % below at Mach 4-5. RASAero II (cutoff-Reynolds model: the cutoff Reynolds number rises with Mach and is
-  constant above Mach 3) keeps about +40 % over smooth at every Mach, and its manual recommends rough camouflage and fully turbulent flow
-  above Mach 3 to allow for aerodynamic-heating damage. The only flight checks known are Rogers' published AeroPac 104K two-stage (Mach 3+,
-  GPS apogee within +8.72 %) and Full Metal Jacket Flight 3 (+2.21 %). Wanted: own high-Mach flight data with a known surface finish.
+  fades with Mach (rough over smooth 1.50 at Mach 1.2, 1.07 at Mach 4). Whether the effect really fades, or stays near +40 % over smooth
+  at every Mach as a cutoff-Reynolds-number treatment of roughness would give, is not settled by the published data. The only flight
+  checks known are Rogers' published AeroPac 104K two-stage (Mach 3+, GPS apogee within +8.72 %) and Full Metal Jacket Flight 3
+  (+2.21 %). Wanted: own high-Mach flight data with a known surface finish.
   Decision it settles: whether to keep the fading factor, hold the rough/smooth ratio constant above some Mach, or tie it to the
   surface finish and heating.
   *Checked 2026-12-08* (`docs/aero-changelog.md` step 8): holding the ratio constant above Mach 1.1, or dropping the fading, worsens the scorecard flights (training mean |e| 4.9 -> 7.4 / 8.4 %; two high-Mach flights swing from +10-13 % to -5 .. -20 %); left as is.
 - **Launch lug and rail guide drag magnitude.** Bowshock's lug is a Darcy-Weisbach bore plus `0.7 (stagnation + base)` on the ring, and its
-  rail button a Gowen-Perkins cylinder at boundary-layer Mach. RASAero II charges `5.75 A/Sref` for a lug (about 0.45 Cd on the 25 mm
-  example rocket's single 7 mm lug, against Bowshock's 0.033-0.04) and `4.5 ... d h / Sref` for a rail guide (0.197 against Bowshock's
-  0.051 at Mach 0.3): RASAero II's is roughly ten times ours. Both are crude: neither models a lug immersed in the boundary layer or its
-  wake interference, and RASAero II's lug does not depend on lug length or bore. Wanted: flight or tunnel drag of rockets with and without
+  rail button a Gowen-Perkins cylinder at boundary-layer Mach. Both are crude: neither models a lug immersed in the boundary layer or its
+  wake interference. Wanted: flight or tunnel drag of rockets with and without
   rail buttons or lugs at the same Mach. Decision it settles: which magnitude to use for lug and rail-button drag (and whether lug
   length and bore should enter it).
   *Checked 2026-12-08* (`docs/aero-changelog.md` steps 5 and 8): the rail-button drag was multiplying the Gowen-Perkins curve by the stagnation factor a second time (fixed); scaling the whole lug-and-button term of the scorecard flights by 0.5-2 moves holdout apogee error from 9.5 to 7.5 % without a
   published method behind a larger value, 4x is worse: magnitude left as is.
-  *Rail buttons and guides decided 2026-12-10* (`docs/aero-changelog.md` entry 28, `docs/research/rail-guides.md`): cylinders standing on a wall under a turbulent boundary layer were measured on a balance at Mach 0.2-2.8 (Gaudet & Winter, RAE TM Aero 1538): 0.8-1.1 on the frontal area when as tall as the layer, 1.2-1.5 in the free stream, a third to a half of RASAero II's charge; the rail button is now that correlation. **Still open: the launch lug** (the one measurement found, a teaching-tunnel report, reads 3 frontal discs against Bowshock's 0.7 and RASAero II's 5.7 and is too coarse to act on) and the button through Mach 1.
+  *Rail buttons and guides decided 2026-12-10* (`docs/aero-changelog.md` entry 28, `docs/research/rail-guides.md`): cylinders standing on a wall under a turbulent boundary layer were measured on a balance at Mach 0.2-2.8 (Gaudet & Winter, RAE TM Aero 1538): 0.8-1.1 on the frontal area when as tall as the layer, 1.2-1.5 in the free stream, the rail button is now that correlation. **Still open: the launch lug** (the one measurement found, a teaching-tunnel report, reads 3 frontal discs against Bowshock's 0.7 and is too coarse to act on) and the button through Mach 1.
 
 ---
 

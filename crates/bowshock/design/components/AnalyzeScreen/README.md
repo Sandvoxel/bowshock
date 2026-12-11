@@ -1,6 +1,6 @@
 # AnalyzeScreen
 
-Analyze mode: the vehicle's aerodynamics across the speed range. This is where Bowshock's RASAero-style aero and GPU-solved CFD tables live.
+Analyze mode: the vehicle's aerodynamics across the speed range. This is where Bowshock's extended aero and GPU-solved CFD tables live.
 
 **Left: what and how**
 - **Analyses** list: Aerodynamics (vs Mach), Stability (vs angle of attack), Drag breakdown, Fin flutter, Dispersion (Monte Carlo). The selected one has `bg-300` with an `accent` inside edge.

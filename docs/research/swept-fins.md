@@ -1,10 +1,10 @@
-# Wave drag of swept fins behind a subsonic leading edge: data, comparison, and a prototype
+# Wave drag of swept fins behind a subsonic leading edge: data and a prototype
 
-Open item of `docs/research/supersonic-gap.md` ("fin wave drag below the leading edge's sonic Mach number"). Prototyped in a scratch worktree at `320c7ea`, then **adopted as `docs/aero-changelog.md` entry 27** (the owner's decision: the measured data decide an aero term; compensating errors in other terms do not). Numbers in sections 3 and 4 are from the prototype work and unchanged; the gates of section 5 were re-run on the tree at `bcc65da` (Qu8k a training flight), the one place where they differ from the first run is marked.
+Open item: fin wave drag below the leading edge's sonic Mach number. Prototyped in a scratch worktree at `320c7ea`, then **adopted as `docs/aero-changelog.md` entry 27** (the owner's decision: the measured data decide an aero term; compensating errors in other terms do not). Numbers in sections 3 and 4 are from the prototype work and unchanged; the gates of section 5 were re-run on the tree at `bcc65da` (Qu8k a training flight), the one place where they differ from the first run is marked.
 
 ## 1. Decision
 
-1. **The data decide the term, and they say both programs are wrong.** On 11 triangular wings with a wedge leading edge, 8 % thick, swept 45 to 80 degrees, wing alone, measured at Mach 1.62, 1.92 and 2.40, the wave drag behind a subsonic leading edge is a smooth fraction `R(x)` of the section's exact two-dimensional wedge value, a single curve of `x = tan(eps)/tan(mu) = sqrt(M^2-1)/tan(sweep)` (0.13 at x = 0.22, 0.40 at 0.6, 0.66 at the sonic leading edge x = 1, 0.79 at 1.3, 0.92 at 1.65, 1.0 at 2.2; scatter 0.03). Bowshock charges the whole plateau from the mid-chord sonic Mach number (1.0 where the data say 0.3 to 0.8, 1.3 to 3 times too much) and nothing at all for the slenderest wings (0 where the data say 0.13 to 0.23). RASAero II's "none until the leading edge is sonic" is 0.13 to 0.66 of the plateau too low for x < 1. Linear conical-flow theory (Puckett, the report's Appendix A) is right below x = 0.7 and above x = 1.5 and peaks at 1.4 to 1.7 times the plateau between, a peak that is not in the measurements.
+1. **The data decide the term, and they say the old term is wrong.** On 11 triangular wings with a wedge leading edge, 8 % thick, swept 45 to 80 degrees, wing alone, measured at Mach 1.62, 1.92 and 2.40, the wave drag behind a subsonic leading edge is a smooth fraction `R(x)` of the section's exact two-dimensional wedge value, a single curve of `x = tan(eps)/tan(mu) = sqrt(M^2-1)/tan(sweep)` (0.13 at x = 0.22, 0.40 at 0.6, 0.66 at the sonic leading edge x = 1, 0.79 at 1.3, 0.92 at 1.65, 1.0 at 2.2; scatter 0.03). Bowshock charges the whole plateau from the mid-chord sonic Mach number (1.0 where the data say 0.3 to 0.8, 1.3 to 3 times too much) and nothing at all for the slenderest wings (0 where the data say 0.13 to 0.23). Linear conical-flow theory (Puckett, the report's Appendix A) is right below x = 0.7 and above x = 1.5 and peaks at 1.4 to 1.7 times the plateau between, a peak that is not in the measurements.
 2. **Bowshock is therefore not right below the leading edge's sonic Mach number for the delta-like fins of FMJ and Kline-Rogers**, by the factor of section 3. For the three motivating flights the change that follows from the data moves the apogee the right way (section 5).
 3. **The registry gates are neutral to slightly positive, the flights are not**, and the change was adopted anyway: three flights that are already over-predicted (Don't Debate This, Wildhorn, Kinsel) move 3 to 6 points further from the measurement, the training flights' mean error goes from 6.30 % to 6.50 % and the holdout flights' bias from +9.4 % to +9.9 %. The flights that read low because of this term and the flights that read high for other reasons are in one model; the term is real but it is not what limits the apogee error. (The prototype report recommended holding the model change; the owner ruled that measured data decide an aero term.)
 4. The folder cannot land alone: with the model as it was, its 33 scored rows took the training CD headline from 5.53 to 5.73 and `no_headline_is_worse_than_the_baseline` failed. Data and fix landed together.
@@ -31,7 +31,7 @@ Eugene S. Love, *Investigations at Supersonic Speeds of 22 Triangular Wings Repr
 | NACA RM L50D26, RM L50E19a, RM L50F01 | free-flight 60-degree and rectangular wings, Mach 0.6 to 1.75 | RM L50E19a and L50F01 are in the **sealed** set (the two registry folders `wing-body-rm-l50e19a`, `delta-wing-body-rm-l50f01`); not opened. RM L50D26 is 3 % thick and reaches Mach 1.5 only |
 | NASA TR R-100 fin pressure drag (Fig. 5) | fin increments of helium-gun and rocket models | fin drag on the exposed area as a curve of Mach number for a handful of fins, Mach 0.6 to 2.0, not a swept-edge study |
 
-Not found, after about forty searches of NTRS (web search; AGARD and DTIC only through what NTRS and the web search return): a measured fins-on-minus-fins-off drag of a 60 to 70 degree swept **square-edged or bevelled plate** fin on a body at Mach 1.2 to 2.2, the exact thing the supersonic-gap table asks for. Report 1238's wedge series is the nearest: a sharp wedge leading edge on the whole span, thicker than a hobby fin's tau.
+Not found, after about forty searches of NTRS (web search; AGARD and DTIC only through what NTRS and the web search return): a measured fins-on-minus-fins-off drag of a 60 to 70 degree swept **square-edged or bevelled plate** fin on a body at Mach 1.2 to 2.2, the exact thing the open item asks for. Report 1238's wedge series is the nearest: a sharp wedge leading edge on the whole span, thicker than a hobby fin's tau.
 
 ## 3. Bowshock, the theory and the data
 
@@ -79,7 +79,6 @@ Reading it:
 * **Linear theory is right at both ends and wrong in the middle.** Puckett's closed forms (Appendix A of the report, implemented and checked against its Figure 11c: 0.0045 at x = 0.4 as the figure, a peak of 0.035 at x = 1 against the figure's 0.037) agree with the data to 0.07 for x < 0.7, where the flow is the slender-wing (Jones) regime in which only the volume distribution matters, and to 0.2 for x > 1.5. Between 0.75 and 1.4 it gives 0.7 to 1.4 times the plateau against a measured 0.5 to 0.85, the peak the report calls "very doubtful ... much smoother curve appears to be the physical result". The measured curve has no feature at the sonic leading edge.
 * **Leading-edge suction.** A sharp wedge of 12.5 degrees half-angle cannot keep suction, and the elliptical series (more suction) is lower than the wedge series by 0.001 to 0.0055 on the wing area while the leading edge is subsonic and higher beyond x of about 1.6, the pattern the report finds in drag-due-to-lift. The prototype takes none of this (no section dependence): the data below are for a wedge leading edge, which is also what a hobby fin has.
 * **Bowshock before** has the mid-chord ramp: the plateau in full once `M cos(mid-chord sweep)` reaches 1.05, which for a delta wing is a Mach number at which its leading edge is still far behind the Mach line. The rms z of the 33 scored rows is 8.79 before, with the model high on 28 of them (by 0.003 to 0.38 body-area units, i.e. wing area times in^2) and low by 0.03 on the three x < 0.4 rows. The slender wings are the other error: the ramp is zero there (`M cos(mid)` = 0.5 to 0.8), the measurement carries 13 to 23 % of the plateau.
-* **RASAero II's rule**, no wave drag until `M cos(sweep) = 1`, would be R = 0 for x < 1 where the data have 0.13 to 0.66.
 * **FMJ and Kline-Rogers** (63 degrees; sonic leading edge at Mach 2.2) are at x = 0.34 (Mach 1.2), 0.58 (1.5) and 0.90 (2.0) for FMJ, which peaks at Mach 2.3 to 2.45 (x = 1.1 to 1.2), and never above 0.79 for Kline-Rogers (peak Mach 1.84); their fin wave drag is 0.13 and 0.20 in Cd at Mach 1.5 (total Cd 0.74 and 0.85). Their planform is the delta of the data with a square tail (tip chord 0.3 of the root chord for FMJ, 0 for Kline-Rogers), the same sonic Mach number and the same unswept trailing edge.
 
 Caveat on the reduction: it uses the model's friction. If the true friction of these wings (laminar for the first 18 % of the chord) were 0.002 lower on the wing area, every R above would be 0.06 (Mach 1.62) to 0.10 (Mach 2.40) higher. That moves the curve up, not its shape; it is inside the stated `u`.
@@ -95,7 +94,7 @@ Caveat on the reduction: it uses the model's friction. If the true friction of t
 
 Two parameters (0.95 and 1.5) fitted to the 33 training rows (rms 0.026 in R). Docs and tests: `the_sweep_relief_follows_the_triangular_wings_of_naca_report_1238` (reference crate; seven read-off points, an unswept fin, the sonic leading edge, the ramp up to Mach 1.3, monotonicity), `a_swept_fin_behind_the_mach_cone_carries_a_fraction_of_the_wedge_plateau` (sim crate: triangle 0.66 at x = 1, a parallelogram keeps the ramp, a rectangle keeps all), and the existing `the_airfoil_has_hoerners_k_wave_drag...` test now multiplies by the fraction.
 
-What the change does to a motivating fin (`supersonic_gap sea`, fin wave Cd, whole-rocket Cd in brackets), before / after:
+What the change does to a motivating fin (at sea level, fin wave Cd, whole-rocket Cd in brackets), before / after:
 
 | fin | Mach 1.5 | 2.0 | 2.5 | 3.0 |
 |---|---|---|---|---|
@@ -103,8 +102,6 @@ What the change does to a motivating fin (`supersonic_gap sea`, fin wave Cd, who
 | Kline-Rogers (63 deg) | 0.199 / 0.115 (-9.9 %) | 0.124 / 0.083 (-6.4 %) | 0.094 / 0.076 (-3.4 %) | 0.077 / 0.069 (-1.8 %) |
 | Kinsel A-601 (54 deg, 45 deg bevels) | 0.319 / 0.236 (-9.6 %) | 0.299 / 0.259 (-5.4 %) | 0.290 / 0.277 (-2.1 %) | 0.286 / 0.282 (-0.7 %) |
 | Don't Debate This (69 deg) | 0.000 / 0.009 (+1.9 %) | 0.032 / 0.014 (-4.3 %) | 0.024 / 0.014 (-3.1 %) | 0.020 / 0.013 (-2.2 %) |
-
-RASAero II's FMJ wave drag (`supersonic-gap.md`): 0.007 at Mach 1.5, 0.059 at 2, 0.062 at 3. The prototype lands on it from Mach 2 up and differs only where the leading edge is far behind the Mach line, where the data say 20 to 40 % of the plateau.
 
 Variants tried before this one (all run through the full scorecard, all disclosed in section 7): **P2** relief of the leading edge for every planform, replacing the ramp from Mach 1.6; **P3** relief on the mid-chord tangent (`x = sqrt(M^2-1)/(2 tan(mid))`, the delta's limit and a parallelogram relieved twice as far); **P4** the version above. P2 charges a parallelogram a wave drag where the ramp had none (the RM-10 fins, two training rows, got worse: CD0 rms z 4.3 to 11.7); P3 relieves a parallelogram beyond what any training datum supports. P4 leaves both untouched.
 
@@ -179,7 +176,7 @@ The three flights that motivated the item move by 3.4, 2.5 and 4.3 points toward
 ## 10. Reproduce
 
 ```sh
-export BOWSHOCK_RASP_ENG="$HOME/Documents/RASAero II/rasp.eng"
+export BOWSHOCK_RASP_ENG=<path to rasp.eng>
 cargo run --release -p bowshock-sim --example scorecard                  # docs/validation.md, target/scorecard.json
 BOWSHOCK_NEW_CALIBRATION_VERSION=1 cargo run --release -p bowshock-sim --example scorecard -- --calibrate   # training only
 cargo test --release -p bowshock-reference -p bowshock-sim

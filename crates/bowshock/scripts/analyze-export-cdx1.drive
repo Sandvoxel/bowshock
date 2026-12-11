@@ -1,6 +1,5 @@
 # Analyze > Export > RASAero .CDX1 on the example rocket: the menu entry (enabled), then the export. BOWSHOCK_EXPORT_FILE answers the file dialog, so the
-# file is written at once; the status strip then says where and how many things RASAero II cannot hold. The written file is opened in RASAero II by
-# tools/compare-rasaero (screenshots in docs/rasaero-comparison.md).
+# file is written at once; the status strip then says where and how many things a .CDX1 file cannot hold.
 #   BOWSHOCK_EXPORT_FILE=/tmp/example.CDX1 ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-export-cdx1.drive out/analyze-export-cdx1
 # env: BOWSHOCK_EXPORT_FILE=target/drive-all/analyze-export-cdx1/example.CDX1
 viewport 1300x800

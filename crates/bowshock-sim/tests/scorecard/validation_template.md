@@ -140,7 +140,7 @@ Three registry folders and five flights (a sixth is in `pending/`). The assignme
 
 | stratum (kind / regime) | unit | folder or flights | scored rows | split |
 |---|---|---|---|---|
-| drag / transonic | 4. Violent Agreement I216, in-flight coast CD (RASAero II comparison page, no report number) | `violent-agreement-i216-coast` | 25 CD0, Mach 0.55-1.47 (25 reference rows: Mach 0.30-0.50, where a force that does not scale with dynamic pressure is in the curve, and the J530 sustainer) | training |
+| drag / transonic | 4. Violent Agreement I216, in-flight coast CD (a published flight-comparison page, no report number) | `violent-agreement-i216-coast` | 25 CD0, Mach 0.55-1.47 (25 reference rows: Mach 0.30-0.50, where a force that does not scale with dynamic pressure is in the curve, and the J530 sustainer) | training |
 | stability / supersonic | 5. NASA TM X-2774 (19730018268) | `tmx2774-aft-fin-planforms` | 24 (CNa, Xcp_cal), Mach 1.60-2.86 (12 reference rows: CA_nobase, which carries two external fairings the geometry does not have) | sealed |
 | stability / transonic | 2. NASA TM X-653 (19720065133) | `tmx653-flared-bodies` | 64 (CNa, Xcp_cal), Mach 0.60-4.06 (10 reference rows: separated flow ahead of the 20 deg flare at Mach 1.10-1.30, and the runs without trip rings) | training |
 | flights (rule 2) | HMC E190 prototype, 7 Oct 2017 | `hmc-e190-j394` | 1 flight | training |
@@ -187,21 +187,19 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 Real flights with a logged altitude, flown with the build-up (`Extended`) drag (no CFD table) through the point of the flight simulator the app uses
 (`bowshock_sim::simulate`, rigid body). The fixtures are the JSON files of `crates/bowshock/assets/validation/flights/` (read its `README.md`: units, the
 barometric conversion, the rail guide flown as two buttons, where the fixtures differ from the example files); the same files feed the CFD flight harness
-`bowshock-analyze/src/analyze/cfd/tests/flights.rs` and `bowshock-validate/examples/finned_table.rs`. Each rocket's headline flight is at Bowshock's default finish (20 um) unless the fixture states the rocket's real skin (`skin_roughness_in`), and the same flight at the design program's own setting is an extra column (RASAero II's `roughness_in`; for an `.ork`, the design's own per-part finishes), with its
+`bowshock-analyze/src/analyze/cfd/tests/flights.rs` and `bowshock-validate/examples/finned_table.rs`. Each rocket's headline flight is at Bowshock's default finish (20 um) unless the fixture states the rocket's real skin (`skin_roughness_in`), and the same flight at the design file's own setting is an extra column (the `roughness_in` of the team's design file; for an `.ork`, the design's own per-part finishes), with its
 launch weight, centre of gravity, catalogue motor, rod and site (altitude, temperature, mean wind); a barometric apogee is compared with the model's apogee
 read as a barometric altimeter would (the pressure altitude of the site's own temperature profile). The split of a flight is its listing in
 `crates/bowshock-sim/tests/data/validation/flights.toml` (`training`; everything else is holdout). The Mach band is the band of the flight's peak Mach number.
-For a new fixture: ONE rule for every flight, `.ork` ones included: the headline flies Bowshock's default finish (20 um, every body segment, fin and tube-fin set; launch-lug bores keep the model's own 60 um) unless `skin_roughness_in` is stated. `roughness_in` is the Surface setting of RASAero II's file (a program setting:
-"Smooth (Zero Roughness)" in 34 of 38 files, Smooth Paint 6.35 um in four), not the rocket's skin, and an `.ork`'s finishes (e.g. Custom 60 um) are the design program's setting too, so both are flown only as the extra "at the design program's setting" column. State the
-rocket's real skin with `skin_roughness_in` only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. RASAero II's
+For a new fixture: ONE rule for every flight, `.ork` ones included: the headline flies Bowshock's default finish (20 um, every body segment, fin and tube-fin set; launch-lug bores keep the model's own 60 um) unless `skin_roughness_in` is stated. `roughness_in` is the surface setting of the team's design file (a design setting, mostly a zero-roughness run, not the rocket's skin), and an `.ork`'s finishes (e.g. Custom 60 um) are a design setting too, so both are flown only as the extra "at the design file's setting" column. State the
+rocket's real skin with `skin_roughness_in` only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. The
 laminar-to-turbulent transition is not modelled (the skin is fully turbulent). `nozzle_diameter_in`, when present and above 0, is flown as the nozzle exit (jet model,
 altitude thrust); without it the exit is estimated from the motor.
 
 Three kinds of fixture are flown (see the `README.md` files of the folder and of `ork/`):
 
-* the RASAero II rockets (`*.json` of the folder: geometry transcribed from the example `.CDX1` files, catalogue motor);
-* the `pending/` supersonic flights (Mach 1.8 to 3.3), whose motor curves exist only in RASAero II's own `rasp.eng`: flown only when `BOWSHOCK_RASP_ENG` names that file (the owner's
-  copy is `~/Documents/RASAero II/rasp.eng`), their stored numbers (`flights-local.json`) otherwise, marked "(local)"; the curves are never copied into the repository;
+* the published example rockets (`*.json` of the folder: geometry transcribed from the published example design files, catalogue motor);
+* the `pending/` supersonic flights (Mach 1.8 to 3.3), whose motor curves exist only in a local RASP-format motor file that cannot be redistributed: flown only when `BOWSHOCK_RASP_ENG` names that file, their stored numbers (`flights-local.json`) otherwise, marked "(local)"; the curves are never copied into the repository;
 * the OpenRocket flights (`ork/*.json`, `kind: "ork"`): the published `.ork` is imported (`bowshock_model::ork`), the flight's motor configuration selected, the motor from the catalogue or
   the `.eng` the fixture carries, the site from the logs. Their confidence is `low` or `medium` (none records the flown mass), so they are trend checks.
 
@@ -210,7 +208,7 @@ peak speed is not a measurement of the peak says so in `measured.peak_velocity_u
 (the four UND flights: a barometer's time derivative, taken while the barometer lags).
 
 **Two flight headlines.** Every fixture states where the mass it is flown at comes from (`mass_provenance`): `launch_weight` (the launch weight of that flight as its flyer
-recorded it: the RASAero II comparison flights), `dry_weighed` (the source weighed the rocket without its motor; the catalogue motor's loaded mass is added: the Harvey Mudd
+recorded it: the published example flights), `dry_weighed` (the source weighed the rocket without its motor; the catalogue motor's loaded mass is added: the Harvey Mudd
 course rockets) or `design_file` (the mass of a design or simulation file; what the rocket weighed on the pad is not recorded: the `.ork` flights and Wildhorn). The apogee
 error is reported on **all flights** and on **the flights with a recorded launch weight**; the table "by where the flown mass comes from" has the three groups. The flight
 logs put most of the over-prediction of the other two groups in the boost, where a rocket heavier than its file, or a motor below its file, shows

@@ -56,12 +56,6 @@
   "apogee_ft": 37981,
   "data": "optical track"
  },
- "rasaero": {
-  "table_ft": 38820,
-  "file_ft": 38771.6,
-  "max_velocity_ft_s": 2566.5,
-  "peak_mach_approx": 2.25
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "",

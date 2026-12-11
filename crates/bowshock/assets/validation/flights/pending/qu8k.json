@@ -63,12 +63,6 @@
   "peak_velocity_unscored": "the fixture's thrust curve is reduced from the same accelerometer record, so the peak speed is reproduced by construction",
   "apogee_offset_removed_ft": 112115
  },
- "rasaero": {
-  "table_ft": 116254,
-  "file_ft": 119683.9,
-  "max_velocity_ft_s": 3753.0,
-  "peak_mach_approx": 3.3
- },
  "confidence": "medium",
  "mass_provenance": "launch_weight",
  "notes": "geometry from RASAero II's example file except the rail guide: the file has one (1.021 x 1.021 in, on the fin can) but the rocket had none (the builder's report: launched from his own tower because lugs and rail guides 'create lots of drag'); motor: RASAero II's rasp.eng entry Q18000 is a BurnSim export (144.3 kN s in 10.0 s), which the flight did not deliver: the accelerometer record gives 129.7 kN s as flown (123 kN s sea-level equivalent) over 11.1 s and a peak of 3200 ft/s where that entry flies 3890 ft/s, so the fixture flies the thrust reduced from the record (motors/qu8k-flight-accelerometer.eng); measured apogee: the published 121478 ft integrates the record as it is; the record reads +0.08 g through the near-vacuum coast (60 to 90 s, where drag is under 0.01 g) and 1.1 g on the pad, and with that offset removed the same record gives 112115 ft at 85.0 s [INFERENCE: an instrument offset; `apogee_offset_removed_ft`], so the scored apogee is probably 8 % high; the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed 3 miles from the launch site; the 1.1 in boattail is taken to sit behind the fin can (the file gives it the can's Location, 166 in)",

@@ -64,12 +64,6 @@
    "ARTS II integrated accelerometer": 44924
   }
  },
- "rasaero": {
-  "table_ft": 41086,
-  "file_ft": 41097.7,
-  "max_velocity_ft_s": 2088.7,
-  "peak_mach_approx": 1.83
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "the fin root starts 20 in ahead of the base but the file's 20 in fin can has only 19.5 in of straight wall behind its 0.5 in shoulder cone, so the cone is moved 0.5 in forward (the can's straight wall is 20 in, the tube 113.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; the file sets Turbulence True (a boundary-layer trip), which the fixture cannot carry; the rocket landed 2 miles from the launch site (a very vertical flight)",

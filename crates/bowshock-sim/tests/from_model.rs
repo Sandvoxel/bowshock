@@ -79,7 +79,7 @@ fn single_stage_balance_is_stable_and_light() {
 
 #[test]
 fn a_motor_mount_sticking_out_of_the_back_moves_the_mass_and_the_motor_but_not_the_airframe() {
-    // The aerodynamics (like OpenRocket's) are the airframe's: its length, CP and base stay where the body tubes end. What hangs
+    // The aerodynamics are the airframe's: its length, CP and base stay where the body tubes end. What hangs
     // out of the back is mass (the mount, and the motor in it, moved 40 mm aft with it).
     let (flush, mount_id) = single_stage();
     let mut out = flush.clone();

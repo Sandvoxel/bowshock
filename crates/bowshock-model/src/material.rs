@@ -342,11 +342,11 @@ impl<'de> Deserialize<'de> for MaterialId {
 /// optimum paint-sprayed 5, planed wooden boards 15, paint in aircraft mass production 20, bare steel plating 50, smooth cement 50, asphalt coating 100,
 /// dip-galvanized 150, incorrectly sprayed aircraft paint 200, cast iron 250, raw wooden boards 500, concrete 1000. Missile DATCOM's table of the same kind lists
 /// smooth matte paint carefully applied 6.4 µm, standard camouflage paint 10.2 µm and mass-production camouflage spray 30.5 µm, which brackets the 20 µm of ordinary paint.
-/// Until the 2026-12 revision the default was 60 µm (OpenRocket's "regular paint"), a value that is in none of those tables; the old 20 µm "smooth paint", 2 µm "polished" and
+/// Until the 2026-12 revision the default was 60 µm (the "regular paint" value of `.ork` files), a value that is in none of those tables; the old 20 µm "smooth paint", 2 µm "polished" and
 /// 60 µm "regular paint" are now 5, 0.5 and 20 µm. No table has a row for an unsanded body tube: "unfinished" is an own estimate at the nearest row of a coarse surface.
 ///
-/// [`Finish::Custom`] holds any other roughness, in whole nanometres so the type stays `Eq + Hash`: OpenRocket's own 60 µm "regular paint" (the `.ork` importer keeps
-/// OpenRocket's values exactly, see [`Finish::from_roughness`]), a measured surface, a coating a table does not list.
+/// [`Finish::Custom`] holds any other roughness, in whole nanometres so the type stays `Eq + Hash`: the 60 µm "regular paint" of `.ork` files (the `.ork` importer keeps
+/// the file's values exactly, see [`Finish::from_roughness`]), a measured surface, a coating a table does not list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum Finish {
     /// 500 µm: raw wooden boards.
@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn a_custom_finish_is_whole_nanometres_in_range_and_labelled() {
         assert_eq!(Finish::custom(60e-6), Finish::Custom(60_000));
-        assert_eq!(Finish::custom(60e-6).roughness(), 60e-6, "the same double as the literal, so a custom 60 um flies exactly what OpenRocket flies");
+        assert_eq!(Finish::custom(60e-6).roughness(), 60e-6, "the same double as the literal, so a custom 60 um flies exactly the roughness the file says");
         assert_eq!(Finish::custom(-1.0), Finish::Custom(0));
         assert_eq!(Finish::custom(f64::NAN), Finish::Custom(0));
         assert_eq!(Finish::custom(1.0), Finish::Custom(Finish::MAX_CUSTOM_NM));

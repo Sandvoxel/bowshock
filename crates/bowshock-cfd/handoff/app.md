@@ -96,7 +96,7 @@ CN and x_cp are given for the 3D Coarse solve only (the legacy Euler angle value
 ## 9. What is not done
 
 * The flip itself (Engine::DEFAULT), the Jet patch (motors under the 3D engine), deleting the legacy path.
-* Quick with angles, the full-solve screenshot set, a Mach 0.5 point re-run with the controller (and rolled-back points on the lift tier are not flagged), legacy CN/x_cp comparison, OpenRocket comparison (no harness at hand), a restart flag on `CfdLiftPoint`.
+* Quick with angles, the full-solve screenshot set, a Mach 0.5 point re-run with the controller (and rolled-back points on the lift tier are not flagged), legacy CN/x_cp comparison, a restart flag on `CfdLiftPoint`.
 * The numbers in sections 6 were at fixed CFL 10; the product default became the engine's CFL (50/20) WITH the controller on cfd-3d-gpu 6d009f5188, which I did not re-time.
 * y+max of the Draft tier reaches 61-230 at Mach 1.7-3.0 (job `1-20261117-172927-2425`): it is a wall-function tier, but I did not check whether the report counts fin-tip or wall-function faces.
 

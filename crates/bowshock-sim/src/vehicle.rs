@@ -333,7 +333,7 @@ pub struct ThrustCurve {
     pub length: f64,
     /// Motor diameter (m).
     pub diameter: f64,
-    /// Diameter of the nozzle exit (m) where it is known (a rocket file that states it, such as RASAero II's `.CDX1`); `None` for the motor files (RASP, RockSim), which carry no
+    /// Diameter of the nozzle exit (m) where it is known (a rocket file that states it, such as a `.CDX1`); `None` for the motor files (RASP, RockSim), which carry no
     /// nozzle dimensions: [`ThrustCurve::nozzle_exit_diameter`] then estimates it.
     pub nozzle_diameter: Option<f64>,
 }
@@ -443,13 +443,13 @@ impl ThrustCurve {
 /// `(CURVE_PRESSURE - p_amb) A_e` is too large by `(CURVE_PRESSURE - p_site) A_e`, in the thrust at every height, the pad included. The size, for a curve fired uncorrected at the
 /// worst site named (Cedar City, 81.3 kPa, 20 kPa below sea level): a 98 mm P motor (exit area about 0.0085 m^2, average thrust 5000 N) reads 170 N, 3.4 % of its thrust, too high;
 /// on the flight fixtures, setting this constant to 81 300 Pa (one scorecard run each way, the exit areas of `nozzle_exit_diameter`) lowers the predicted apogee by 0.7 to 6.9 % (median
-/// about 2.1 %; the four RASAero supersonic fixtures `fmj-balls-005`, `fmj-black-rock-6`, `kinsel-a601`, `kline-rogers-l500`: 0.9, 0.7, 2.7, 1.9 %; `proteus-6`, `qu8k`: 5.9, 6.9 %).
+/// about 2.1 %; the four supersonic example fixtures `fmj-balls-005`, `fmj-black-rock-6`, `kinsel-a601`, `kline-rogers-l500`: 0.9, 0.7, 2.7, 1.9 %; `proteus-6`, `qu8k`: 5.9, 6.9 %).
 /// That is the most this assumption can add. For an uncorrected NAR curve (site within 500 ft, at most 2.3 kPa below sea level) it is at most about 0.4 % of the thrust of that motor (own arithmetic, same motor).
 pub const CURVE_PRESSURE: f64 = 101_325.0;
 
 /// Mach number of the exhaust at the nozzle exit of a hobby motor: its nozzle expands the exhaust to about 2.5 (expansion ratio 6-8, `gamma` 1.2 in the real gas).
 pub const NOZZLE_EXIT_MACH: f64 = 2.5;
-/// The nozzle exits of the commercial 29-98 mm motor cases are 0.5-0.8 of the case diameter (the nozzle exit diameters RASAero II's example rockets give: 0.55 of a 75 mm case, 0.56 of a
+/// The nozzle exits of the commercial 29-98 mm motor cases are 0.5-0.8 of the case diameter (the nozzle exit diameters of the published example rockets: 0.55 of a 75 mm case, 0.56 of a
 /// 54 mm one, 0.64 of a 98 mm one).
 pub const NOZZLE_EXIT_FRACTION: (f64, f64) = (0.5, 0.8);
 

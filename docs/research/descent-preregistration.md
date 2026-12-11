@@ -4,7 +4,7 @@ Written and committed on 2026-12-10, before any model was run on the flights it 
 
 ## Hypothesis
 
-Under a drogue alone (a device that opens at apogee or ejection, before any main canopy), a rocket's airframe hangs across the flow, not end-on. Its drag area is then `Cd A = 0.56 A_profile + 1.42 A_fin` (Niskanen 2013, OpenRocket's measured drop-test constants: `TUMBLE_CD_BODY`, `TUMBLE_CD_FIN` in `crates/bowshock-model/src/recovery.rs`). That replaces the end-on hanging drag (`HANGING_CD` = 0.5 on the frontal area, an own estimate). Once a main canopy is open the end-on drag is kept.
+Under a drogue alone (a device that opens at apogee or ejection, before any main canopy), a rocket's airframe hangs across the flow, not end-on. Its drag area is then `Cd A = 0.56 A_profile + 1.42 A_fin` (Niskanen 2013, measured drop-test constants: `TUMBLE_CD_BODY`, `TUMBLE_CD_FIN` in `crates/bowshock-model/src/recovery.rs`). That replaces the end-on hanging drag (`HANGING_CD` = 0.5 on the frontal area, an own estimate). Once a main canopy is open the end-on drag is kept.
 
 - **H0**: the model as shipped at commit `1366126`.
 - **H1**: H0 with the drogue-phase airframe drag area replaced as above. This is the diagnostic `tumble_cda` of `crates/bowshock-sim/tests/scorecard/descent.rs`, unchanged.

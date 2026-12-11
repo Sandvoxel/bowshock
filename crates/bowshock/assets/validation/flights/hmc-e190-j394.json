@@ -54,11 +54,6 @@
    "AIM XTRA GPS (max GPS MSL 4237.9 m less the pad's 627.6 m; 1038 fixes, satellites down to 4 in the boost)": 11845
   }
  },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 0,
-  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
- },
  "confidence": "medium",
  "mass_provenance": "dry_weighed",
  "notes": "airframe as the other six `hmc-e190-*` fixtures (the course's OpenRocket file ClassGoDevil38WAvionics.ork: 1.602 in fibreglass, 9.5 in Haack/Von Karman nose, three 0.062 in square-section fins; the file's two small 'thermistor mount' fins and the motor retainer are not modelled; no rail button in the file); dry mass 1081.5 g and CG 35 in from the nose tip are the course table's measured values, the launch weight is that plus the catalogue motor's total mass (970J394-13A: 0.9389 kg; the case question of the other E190 fixtures applies); launch time from the logs' GPS time of week (17:35:37 UTC = 10:35 PDT; the table gives none); pad pressure 94,325 Pa (AIM XTRA); the avionics bay read 90 F (Raven) and 33 C (AIM) on the pad, which is not the air temperature; rod 10 ft vertical as the other E190 fixtures (not stated). This is the seventh flight of the airframe. It was flown at 66 F by the table and about 75 F by the reanalysis at the launch hour, i.e. at the low edge of the four warm flights (75-97 F) and well above the two of 9 Dec 2017 (52 F): if it scores like the warm flights it supports a day- or cold-specific cause for the two December flights, but it is one more warm-side flight, not a flight between the two groups, and it flew from a different site (770 ft lower)",

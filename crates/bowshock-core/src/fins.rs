@@ -42,7 +42,7 @@ fn rounded_leading_edge(mach: f64) -> f64 {
     }
 }
 
-/// OpenRocket's compressibility factor of the roughness-limited skin friction (same as `Aero::drag` in `bowshock-sim`).
+/// Compressibility factor of the roughness-limited skin friction (Barrowman 1967; same as `Aero::drag` in `bowshock-sim`).
 fn roughness_correction(mach: f64) -> f64 {
     if mach < 0.9 {
         1.0 - 0.1 * mach * mach

@@ -1,8 +1,7 @@
 # How accurate is Bowshock?
 
 A short summary. Every number below comes from a generated table (marked) or a linked document; the detail behind each is in
-[validation.md](validation.md) (the scorecard), [flight-comparison.md](flight-comparison.md), [rasaero-head-to-head.md](rasaero-head-to-head.md)
-and [aero-changelog.md](aero-changelog.md) (every model change with its before and after).
+[validation.md](validation.md) (the scorecard) and [aero-changelog.md](aero-changelog.md) (every model change with its before and after).
 
 ## In short
 
@@ -12,8 +11,6 @@ and [aero-changelog.md](aero-changelog.md) (every model change with its before a
 - **Drag:** total drag within about 11 % on training data and 15 % on held-out data; transonic drag (Mach 0.8–1.2) is the weakest.
 - **Apogee:** on flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of
   that is mass: design files are usually lighter than the rocket that flew.
-- **Against RASAero II and OpenRocket:** on the same 20 flights with their published inputs, Bowshock 5.3 % mean error, RASAero II
-  5.7 %, OpenRocket 9.1 %. On the tunnel data, Bowshock is closer than RASAero II in 30 of 43 cases ([head-to-head](rasaero-head-to-head.md)).
 - **Uncertainty bands:** the app's 90 % range held 92 % of measured apogees (87 % of held-out ones).
 
 Bowshock is pre-alpha: check the margin and apogee independently before you fly.
@@ -95,20 +92,6 @@ How often the measured apogee falls inside the app's uncertainty band, as each s
 | + aero model form, thrust centred 2.7 % below the certified impulse (the app) | 0.76 | 0.92 | 0.67 / 0.87 |
 <!-- /table -->
 
-## Against the other programs
-
-Mean % error / bias of each program's apogee against the measurement, and of the programs against each other, on the flights with
-published RASAero II inputs ([flight-comparison.md](flight-comparison.md)):
-
-<!-- table:orr -->
-| set | RASAero II | OpenRocket | Bowshock | OpenRocket vs RASAero II | Bowshock vs RASAero II |
-|---|---|---|---|---|---|
-| 20 flights vs measured | 5.7 / +2.3 | 9.1 / −0.5 | 5.3 / +0.5 | 8.4 / +1.8 | 7.3 / +2.9 |
-| 13 flights, peak Mach < 1.2 | 5.4 / +1.4 | 7.4 / −3.4 | 5.1 / +0.5 | 5.2 / +1.6 | 7.8 / +5.7 |
-| 7 flights, peak Mach ≥ 1.2 | 6.3 / +4.0 | 12.4 / +4.8 | 5.8 / +0.5 | 14.4 / +2.0 | 6.2 / −2.3 |
-| 6 of those, without Kinsel A-601 | 6.7 / +5.3 | 7.3 / −1.6 | 5.4 / −0.7 | 8.7 / −5.8 | 5.2 / −4.8 |
-<!-- /table -->
-
 ## Known weak spots
 
 - **Transonic drag** (Mach 0.8–1.2) and the **transonic centre of pressure** have the largest errors.
@@ -122,6 +105,6 @@ published RASAero II inputs ([flight-comparison.md](flight-comparison.md)):
 
 ```sh
 cargo run --release -p bowshock-sim --example scorecard          # the scorecard: docs/validation.md
-python3 tools/flight-comparison/update_accuracy_tables.py        # the tables of this page
-tools/regenerate.sh                                              # everything, including the RASAero II head-to-head
+python3 tools/accuracy-tables.py                                         # the tables of this page
+tools/regenerate.sh                                              # everything
 ```

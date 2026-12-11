@@ -3,10 +3,10 @@
 
   qu8k_reduce.py <workdir> [--write-eng FILE] [--write-registry DATA.CSV]
 
-<workdir> holds Bowshock's side, made by run.sh (`supersonic_gap grid qu8k --noprot` and `--guides 1.021,1.021` -> qu8k-grid-noprot.csv, qu8k-grid-guides.csv; `supersonic_gap fly qu8k --noprot --traj`
--> qu8k-noprot-traj.csv, whose power-on Cd is the drag of the thrust reduction). The record is data/qu8k-rdas.csv (the builder's R-DAS file, 200 Hz axial acceleration in g,
+<workdir> holds Bowshock's side (qu8k-grid-noprot.csv and qu8k-grid-guides.csv: Bowshock's drag on a Mach and Reynolds grid with and without the 1.021 in guides; qu8k-noprot-traj.csv: its
+flight, whose power-on Cd is the drag of the thrust reduction). The record is data/qu8k-rdas.csv (the builder's R-DAS file, 200 Hz axial acceleration in g,
 1 g on the pad), the air the Reno radiosondes of the day (data/reno-2011-09-30.json). Printed: the offset of the record, the apogee its integration gives, the thrust it
-implies against RASAero II's motor entry, the coast Cd against Bowshock and RASAero II, and the coast from the record's state after burnout.
+implies, the coast Cd against Bowshock, and the coast from the record's state after burnout.
 
 Facts used (the builder's flight report, https://www.ddeville.com/copy-of-black-dragon): launch weight 314.5 lb (RASAero II's file; the report's page says 320 lb), 153 lb of
 propellant, 6 in nozzle exit, launched from a tower without lugs or rail guides, fin can 8.375 in (the reference area here, as in the fixture).
@@ -124,7 +124,7 @@ def thrust_report(write):
     pts = eng_points(o)
     sea = sum((b[0] - a[0]) * (a[1] + b[1]) / 2 for a, b in zip([(0, 0)] + pts, pts))
     print(f"Impulse as flown {tot / 1000:.1f} kN s over {pts[-1][0]:.1f} s (delivered specific impulse {tot / (MP * G0):.0f} s on 153 lb of propellant); sea-level equivalent {sea / 1000:.1f} kN s; ")
-    print(f"the drag of the reduction is {sum(x[7] * 0.005 for x in o) / 1000:.1f} kN s of it (Bowshock's power-on Cd). RASAero II's `Q18000` entry (a BurnSim export): 144.3 kN s in 10.0 s at sea level.\n")
+    print(f"the drag of the reduction is {sum(x[7] * 0.005 for x in o) / 1000:.1f} kN s of it (Bowshock's power-on Cd).\n")
     print("| s | record g | thrust as flown N | mass kg |\n|---|---|---|---|")
     for t0 in (0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10.5, 11):
         w = [x for x in o if t0 - 0.125 < x[0] <= t0 + 0.125]
@@ -157,19 +157,16 @@ def coast_table(offset):
 def coast_report(write):
     print("\n## Coast drag\n")
     g, gn = Grid(os.path.join(WORK, "qu8k-grid-guides.csv")), Grid(os.path.join(WORK, "qu8k-grid-noprot.csv"))
-    labels = ras_labels()
-    ras, rasn = (Ras(l) if l in labels else None for l in ("qu8k", "qu8k-t-noprot"))
     b, lo, hi, raw = coast_table(OFFSET), coast_table(OFFSET - 0.02), coast_table(OFFSET + 0.02), coast_table(0.0)
-    print(f"Cd = -m a / (q A): burnout mass {MASS:.2f} kg, A of the 8.375 in fin can, air of the day's radiosondes. Bowshock at the flight's Reynolds number; RASAero II's table is at sea level.\n")
-    print("| s | Mach | Re/m | measured, 0.08 g removed (0.06 .. 0.10) | as recorded | Bowshock, no guides | Bowshock, the file's guides | RASAero II, its file | RASAero II, no guides | measured / Bowshock no guides |")
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print(f"Cd = -m a / (q A): burnout mass {MASS:.2f} kg, A of the 8.375 in fin can, air of the day's radiosondes. Bowshock at the flight's Reynolds number.\n")
+    print("| s | Mach | Re/m | measured, 0.08 g removed (0.06 .. 0.10) | as recorded | Bowshock, no guides | Bowshock, the file's guides | measured / Bowshock no guides |")
+    print("|---|---|---|---|---|---|---|---|")
     rows = []
     for y, l, h, x in zip(b, lo, hi, raw):
         mach, re = y[1], y[7]
         if mach < 1.5:
             break
-        f = lambda r: f"{r.at(mach):.3f}" if r else "–"
-        print(f"| {y[0]:.1f} | {mach:.2f} | {re:.2e} | {y[6]:.3f} ({l[6]:.3f} .. {h[6]:.3f}) | {x[6]:.3f} | {gn.at(mach, re):.3f} | {g.at(mach, re):.3f} | {f(ras)} | {f(rasn)} | {y[6] / gn.at(mach, re):.2f} |")
+        print(f"| {y[0]:.1f} | {mach:.2f} | {re:.2e} | {y[6]:.3f} ({l[6]:.3f} .. {h[6]:.3f}) | {x[6]:.3f} | {gn.at(mach, re):.3f} | {g.at(mach, re):.3f} | {y[6] / gn.at(mach, re):.2f} |")
         # uncertainty: 3 % mass, 2 % density, 2 % accelerometer scale, 1 % speed twice, and 0.02 g of offset
         unc = y[6] * math.hypot(0.047, 0.02 / abs(y[5]))
         rows.append((mach, y[6], unc, re, y[0], y[5]))
@@ -184,17 +181,14 @@ def coast_report(write):
                 f.write(f"CD0,{mach:.2f},0,{cd:.4f},{unc:.4f},{re:.3g},kind=flight_coast;{use} R-DAS axial accelerometer {t0:.1f} s after launch, mean specific force {fm:+.3f} g after removing the 0.08 g offset; Cd = -m a / (q A) with the burnout mass 73.25 kg, the 8.375 in fin-can area, speed and height by integrating the record, air from the Reno radiosondes of 30 Sep 12Z and 1 Oct 00Z 2011; total drag WITH the base, motor burnt out; uncertainty = 4.7 % (mass 3, density 2, accelerometer scale 2, speed 1 twice) and 0.02 g of offset in quadrature\n")
         print(f"\nwrote {write}")
     print("\n### Coast from the record's state at 13.5 s (thrust over), straight up\n")
-    print("| offset removed g | the record: ft/s and ft at 13.5 s; apogee ft; s | air | Bowshock, no guides | Bowshock, the file's guides | RASAero II, its file |\n|---|---|---|---|---|---|")
+    print("| offset removed g | the record: ft/s and ft at 13.5 s; apogee ft; s | air | Bowshock, no guides | Bowshock, the file's guides |\n|---|---|---|---|---|")
     tg, site_fix = (80 - 32) / 1.8 + 273.15, 3750 * FT
     for off in (OFFSET, 0.0):
         o = integrate(off)
         st, apo = [x for x in o if x[0] >= 13.5][0], max(o, key=lambda r: r[3])
         for an, atm in (("radiosondes of the day", ATM), ("atmosphere.rs now, the fixture's site", HydroAtm(site_fix, tg, top=11000.0)), ("atmosphere.rs before", BowshockAtm(site_fix, tg))):
             cells = []
-            for cd in (lambda m, re: gn.at(m, re), lambda m, re: g.at(m, re), (lambda m, re: ras.at(m)) if ras else None):
-                if cd is None:
-                    cells.append("–")
-                    continue
+            for cd in (lambda m, re: gn.at(m, re), lambda m, re: g.at(m, re)):
                 h, t = coast(st[3], st[2], MASS, AREF, SITE, atm, cd)
                 cells.append(f"{h / FT:.0f} ({100 * (h / apo[3] - 1):+.1f} %), {13.5 + t:.1f} s")
             print(f"| {off:.2f} | {st[2] / FT:.0f}, {st[3] / FT:.0f}; {apo[3] / FT:.0f}; {apo[0]:.1f} | {an} | " + " | ".join(cells) + " |")

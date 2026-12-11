@@ -362,7 +362,7 @@ pub(super) fn blunt_nose_cd(sharp: f64, cap: f64, tip_ratio: f64) -> f64 {
 ///
 /// The factors are Barrowman's (1967, section 4.12-4.13) after Hoerner: laminar, unchanged in subsonic flow and `(1 + 0.045 M^2)^-1/4` in supersonic flow (eq. 4-11);
 /// turbulent, `1 - 0.1 M^2` in subsonic flow (4-9, which prints 0.09) and `(1 + 0.15 M^2)^-0.58` in supersonic flow (4-12, no heat transfer); linear in Mach number between 0.9 and 1.1.
-/// (Before the 2026-12 fix the smooth branch applied the *laminar* supersonic factor to the turbulent coefficient above Re 3e6, as OpenRocket's friction code does: 21, 34 and 44 %
+/// (Before the 2026-12 fix the smooth branch applied the *laminar* supersonic factor to the turbulent coefficient above Re 3e6: 21, 34 and 44 %
 /// too little friction at Mach 2, 3 and 4.)
 #[cfg(test)]
 pub(super) fn skin_cf(re: f64, mach: f64, perfect: bool) -> f64 {

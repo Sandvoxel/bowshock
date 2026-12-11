@@ -45,7 +45,7 @@ cargo run --release -p bowshock
 - **Simulate** flights at real launch sites with wind profiles or a forecast; plots, a map of where every piece lands, a 3D replay,
   90 % ranges on every result, and a Monte Carlo dispersion study.
 - **Analyze** stability and drag against Mach number and angle of attack, a drag breakdown, fin flutter, and the effect of altitude;
-  overlay OpenRocket or RASAero II exports.
+  overlay a CSV from another tool.
 - **Files** that carry their own motors and materials, crash recovery, undo that survives reopening a file, OpenRocket import and
   export, 3D model and image export, and a PDF report with full-size templates for fins, rings and cones.
 
@@ -53,11 +53,9 @@ Eight example rockets ship with the app (**File > Examples**), from a low-power 
 
 ## How accurate is it?
 
-Against published wind-tunnel and free-flight measurements, Bowshock is closer than RASAero II in 30 of 43 configuration and
-quantity cases, level in 4, and further in 9. Where RASAero II places the centre of pressure better, Bowshock errs on the safe side
-(less stability than the rocket has). On flights with recorded apogees Bowshock averages 6 % error (RASAero II 5 %); on supersonic
-flights 8 % (RASAero II 5 %). Details: [the guide's Accuracy chapter](guide/src/accuracy.md), [docs/accuracy.md](docs/accuracy.md)
-and [docs/rasaero-head-to-head.md](docs/rasaero-head-to-head.md).
+Bowshock's drag, lift and centre of pressure are scored against published wind-tunnel and free-flight measurements, and its
+apogees against flights with recorded apogees; where it errs on stability it errs on the safe side (less stability than the rocket
+has). Details: [the guide's Accuracy chapter](guide/src/accuracy.md) and [docs/accuracy.md](docs/accuracy.md).
 
 ## Contributing
 

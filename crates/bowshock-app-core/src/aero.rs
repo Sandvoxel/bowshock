@@ -155,7 +155,7 @@ impl FinishChoice {
         }
     }
 
-    /// What `Custom…` selects: 60 µm, OpenRocket's regular paint, to be edited in the roughness field.
+    /// What `Custom…` selects: 60 µm, the `.ork` regular paint, to be edited in the roughness field.
     pub const CUSTOM_START: FinishChoice = FinishChoice::All(Finish::Custom(60_000));
 }
 

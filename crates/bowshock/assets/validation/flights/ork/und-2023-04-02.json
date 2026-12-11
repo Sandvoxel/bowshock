@@ -62,7 +62,7 @@
   "descent": {
    "datum": "barometric",
    "source": "UND-ARC/RocketModels-2023@922c084: NASA/Flight Data/Full Scale 2; 4-2-2023/Primary.csv and Secondary.csv, columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
-   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "main canopy out at about 4,900 ft instead of the designed 700 ft",
    "apogee_s": 19.62,
    "landing_s": 315.75,
@@ -76,7 +76,7 @@
      "diameter_m": 3.6576,
      "cd": 0.8,
      "cd_basis": "auto",
-     "cd_note": "`auto` in the design file: OpenRocket's own default of 0.8, not a value stated for this canopy",
+     "cd_note": "`auto` in the design file: the design file's own default of 0.8, not a value stated for this canopy",
      "deploy_event": "altitude",
      "deploy_delay_s": 0.0,
      "source": "und2023_V3_2023-03-22.ork <parachute>"
@@ -87,7 +87,7 @@
      "diameter_m": 0.7111999999999999,
      "cd": 0.8,
      "cd_basis": "auto",
-     "cd_note": "`auto` in the design file: OpenRocket's own default of 0.8, not a value stated for this canopy",
+     "cd_note": "`auto` in the design file: the design file's own default of 0.8, not a value stated for this canopy",
      "deploy_event": "apogee",
      "deploy_delay_s": 0.0,
      "source": "und2023_V3_2023-03-22.ork <parachute>"
@@ -121,7 +121,7 @@
      "deploy_alt_flown_ft": 4932
     }
    },
-   "notes": "The main canopy opened at about 4,900 ft, not at the design's 700 ft: the log is 296 s of descent at 17.6 ft/s under the large canopy (a dual-deploy event on the wrong altitude, or both canopies out at once: the log cannot say which). The descent under the drogue lasts about 10 s, so there is no steady drogue rate. The design's Cd is `auto` (OpenRocket's 0.8) on both canopies; the design revision that flew is not recorded (a file of 2023-03-22 is used, see this folder's README)."
+   "notes": "The main canopy opened at about 4,900 ft, not at the design's 700 ft: the log is 296 s of descent at 17.6 ft/s under the large canopy (a dual-deploy event on the wrong altitude, or both canopies out at once: the log cannot say which). The descent under the drogue lasts about 10 s, so there is no steady drogue rate. The design's Cd is `auto` (the design file's default 0.8) on both canopies; the design revision that flew is not recorded (a file of 2023-03-22 is used, see this folder's README)."
   }
  },
  "design_sim": {

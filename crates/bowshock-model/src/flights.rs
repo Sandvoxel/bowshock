@@ -309,7 +309,7 @@ pub fn sanitized_levels(levels: &[WindLevel]) -> Vec<WindLevel> {
 /// Which drag the flight flies on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DragSource {
-    /// The build-up (Barrowman / OpenRocket) drag.
+    /// The build-up (Barrowman) drag.
     #[default]
     Extended,
     /// The stored CFD drag table where one fits the rocket, the build-up elsewhere.

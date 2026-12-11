@@ -215,8 +215,8 @@ pub struct FinSpec {
     pub sweep: f64,
     /// Maximum thickness \[m\].
     pub thickness: f64,
-    /// Equivalent sand-grain roughness of the fin surface \[m\]; 0 is smooth. The skin friction is floored at OpenRocket's
-    /// roughness-limited value (`60e-6` is OpenRocket's regular paint).
+    /// Equivalent sand-grain roughness of the fin surface \[m\]; 0 is smooth. The skin friction is floored at the
+    /// roughness-limited value (Barrowman 1967; `60e-6` is a typical regular paint).
     pub roughness: f64,
     /// Distance the root trailing edge lies ahead of the body base \[m\]; 0 is flush with the base. Used by the 3D mesher
     /// to place the fins; the axisymmetric solver ignores it.

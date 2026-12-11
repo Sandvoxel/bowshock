@@ -1,5 +1,5 @@
 # File > Export OpenRocket (.ork)… on the example rocket: the entry in the File menu, then the export. BOWSHOCK_EXPORT_FILE answers the save dialog, so the file is
-# written at once; the status strip then says where and how many things OpenRocket cannot hold. The file loads in OpenRocket (tools/flight-comparison/ork-roundtrip.sh).
+# written at once; the status strip then says where and how many things OpenRocket cannot hold.
 #   BOWSHOCK_EXPORT_FILE=/tmp/example.ork ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/export-ork.drive out/export-ork
 # env: BOWSHOCK_EXPORT_FILE=target/drive-all/export-ork/example.ork
 viewport 1280x800

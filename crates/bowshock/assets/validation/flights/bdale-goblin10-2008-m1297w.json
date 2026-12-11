@@ -92,11 +92,6 @@
    "stated_rate_source": "chapter 7, from the PerfectFlite MAWD's barometric profile; no altitude window given"
   }
  },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 0,
-  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
- },
  "confidence": "medium",
  "confidence_reason": "The rocket was weighed prepared for launch and the motor was weighed too; the geometry, as-built mass and CG are in the flyer's own 'as built' RockSim file; two altimeters agree within 4 ft; the ascent was straight. But the temperature is a simulation setting (the day's reanalysis spans 34-51 F), the hour, wind and rail are not recorded, the site coordinates were not looked up, and the airframe is a short, fat rocket (10.4 in diameter, length 6.2 diameters, 98 mm mount with a 75 mm motor: a large base and an open annulus around the motor are possible but not documented), unlike the other fixtures.",
  "mass_provenance": "dry_weighed",

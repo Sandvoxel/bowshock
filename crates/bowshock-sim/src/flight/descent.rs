@@ -10,7 +10,7 @@
 //! * **Drag.** A point mass; the drag is `1/2 rho v^2` times the drag area:
 //!   * the canopies' `Cd A` (growing over the inflation time as before), plus
 //!   * the airframe: with no canopy open on the body, it tumbles, `Cd A = 0.56 A_profile + 1.42 A_fin` summed over its
-//!     sections (OpenRocket's measured values for a tumbling body, Niskanen 2013 / `BasicTumbleStepper`: drop tests of tubes
+//!     sections (measured values for a tumbling body, Niskanen 2013: drop tests of tubes
 //!     and fins, predicted terminal velocities 3-14 % from measured); with a canopy open the sections hang in line below it
 //!     and present `HANGING_CD = 0.5` on their end-on cross-section instead (the tumbling drag fades into it as the canopy
 //!     fills), except under drogue-class canopies alone (at apogee or ejection, before any main opens), where they keep the

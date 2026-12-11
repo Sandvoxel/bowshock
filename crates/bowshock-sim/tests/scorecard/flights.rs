@@ -1,7 +1,7 @@
 //! Flight validation: public rockets with a measured apogee, flown through the flight simulator on the build-up (`Extended`) drag, no CFD table.
 //!
 //! The fixtures are the JSON files of `crates/bowshock/assets/validation/flights/` (format and sources: the `README.md` there; inches, pounds, feet, degrees
-//! Fahrenheit and mph as the RASAero II files give them). The CFD harness `bowshock-analyze/.../cfd/tests/flights.rs` reads the same files; the fixture-to-vehicle code
+//! Fahrenheit and mph). The CFD harness `bowshock-analyze/.../cfd/tests/flights.rs` reads the same files; the fixture-to-vehicle code
 //! below follows it line by line (it cannot be shared without making `bowshock-sim` depend on serde derive and the cfd-gated crate depend on a test module).
 //!
 //! Optional `measured` keys, used when a fixture has them: `max_velocity_ft_s`, `max_mach`, `time_to_apogee_s`, each with `<key>_uncertainty`. A barometric
@@ -30,7 +30,7 @@ const LB: f64 = 0.453_592_37;
 const MPH: f64 = 0.447_04;
 
 /// `mass_provenance` of a fixture: where the mass the flight is flown at comes from.
-/// * `launch_weight`: the launch weight of this flight as its flyer gave it (the RASAero II comparison flights);
+/// * `launch_weight`: the launch weight of this flight as its flyer gave it (the published example flights);
 /// * `dry_weighed`: the mass without motor weighed by the source, the launch weight being that plus the catalogue motor's loaded mass (the HMC course rockets);
 /// * `design_file`: the mass of a design or simulation file; what the rocket weighed on the pad is not recorded (the `.ork` flights, Wildhorn).
 pub const MASS_PROVENANCES: [&str; 3] = [LAUNCH_WEIGHT, "dry_weighed", "design_file"];
@@ -56,12 +56,11 @@ pub struct FlightRow {
     /// Measured apogee above the pad (ft) and the model's, as the instrument would read it (`predicted_ft`) and geometric.
     pub measured_ft: f64,
     pub predicted_ft: f64,
-    /// The same flight at the design program's own setting, read like `predicted_ft`: every roughness at RASAero II's `Surface` setting of the fixture (`roughness_in`), or an
+    /// The same flight at the design program's own setting, read like `predicted_ft`: every roughness at the design file's own setting of the fixture (`roughness_in`), or an
     /// `.ork` fixture's own per-part finishes; equal to it when the fixture has none or it equals the headline's. `None` in a stored local row from before this field.
     pub design_setting_ft: Option<f64>,
     pub geometric_ft: f64,
     pub peak_mach: f64,
-    pub rasaero_ft: Option<f64>,
     /// Flown from a motor curve that exists only on the owner's machine (`BOWSHOCK_RASP_ENG`), or read from `flights-local.json`, the numbers of the last such run.
     pub local: bool,
     /// The fixture's own confidence in its geometry and weights (`confidence`), when it states one.
@@ -156,15 +155,15 @@ fn headline_roughness(f: &Value) -> f64 {
     }
 }
 
-/// Which finish a flight flies: the headline rule ([`headline_roughness`]) or the design program's own setting (RASAero II's `Surface` setting `roughness_in`, a
-/// program setting, 0 for "Smooth (Zero Roughness)"; an `ork` fixture's own per-part finishes), which is the extra column only.
+/// Which finish a flight flies: the headline rule ([`headline_roughness`]) or the design file's own setting (`roughness_in`, a
+/// setting of the team's design file, 0 for a zero-roughness run; an `ork` fixture's own per-part finishes), which is the extra column only.
 #[derive(Clone, Copy, PartialEq)]
 enum Setting {
     Headline,
     Design,
 }
 
-/// RASAero II's setting of a fixture, metres; `None` when it has none (an `ork` fixture's setting is its parts' finishes, not one number).
+/// The design file's roughness setting of a fixture, metres; `None` when it has none (an `ork` fixture's setting is its parts' finishes, not one number).
 fn design_roughness(f: &Value) -> Option<f64> {
     if f["kind"] == "ork" {
         return None;
@@ -173,7 +172,7 @@ fn design_roughness(f: &Value) -> Option<f64> {
 }
 
 /// The vehicle of a fixture: nose, sections in order, one fin set, the motor at the base, dry mass and balance from the launch weight and CG, the rail guide as two
-/// buttons at 55 % and 85 % of the length (RASAero II's convention). It flies at the headline finish, or at every roughness RASAero II's setting (when the fixture has one) for [`Setting::Design`].
+/// buttons at 55 % and 85 % of the length. It flies at the headline finish, or at every roughness the design file's setting (when the fixture has one) for [`Setting::Design`].
 fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Setting) -> Result<Vehicle, String> {
     let rough = match setting {
         Setting::Design => design_roughness(f).unwrap_or_else(|| headline_roughness(f)),
@@ -497,8 +496,7 @@ fn input_of(f: &Value, launch: &Launch, db: &MotorDb, rasp: Option<&str>, settin
     }
 }
 
-/// The flight input of a fixture as the scorecard flies it, its launch in `SimInput::launch` (`examples/flight_comparison.rs` flies fixtures with its own
-/// variations of both). `rasp` is the text of the local RASP file for a `pending/` fixture.
+/// The flight input of a fixture as the scorecard flies it, its launch in `SimInput::launch`. `rasp` is the text of the local RASP file for a `pending/` fixture.
 pub fn input_for(f: &Value, db: &MotorDb, rasp: Option<&str>) -> Result<SimInput, String> {
     let launch = launch(f)?;
     input_of(f, &launch, db, rasp, Setting::Headline)
@@ -568,8 +566,6 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
         peak_mach: summary.max_mach,
         local: rasp.is_some(),
         confidence: f["confidence"].as_str().unwrap_or("").to_string(),
-        // `table_ft: 0` is the fixtures' placeholder for "RASAero II made no prediction"
-        rasaero_ft: f.get("rasaero").and_then(|r| num(r, "table_ft")).filter(|&t| t > 0.0),
         extras,
         mass_provenance,
         reference,
@@ -578,7 +574,7 @@ fn fly(f: &Value, db: &MotorDb, rasp: Option<&str>, lists: &SplitLists) -> Resul
     })
 }
 
-/// The text of the local RASP file (`BOWSHOCK_RASP_ENG`, RASAero II's own `rasp.eng`, which must not be redistributed), if the variable names a readable file.
+/// The text of the local RASP file (`BOWSHOCK_RASP_ENG`, a motor file in RASP `.eng` format that must not be redistributed), if the variable names a readable file.
 fn local_rasp() -> Option<String> {
     let path = std::env::var_os("BOWSHOCK_RASP_ENG")?;
     match std::fs::read_to_string(&path) {
@@ -655,7 +651,6 @@ fn stored_local() -> Vec<FlightRow> {
             design_setting_ft: r["design_setting_ft"].as_f64(),
             geometric_ft: r["geometric_ft"].as_f64().unwrap_or(f64::NAN),
             peak_mach: r["peak_mach"].as_f64().unwrap_or(f64::NAN),
-            rasaero_ft: r["rasaero_ft"].as_f64().filter(|&t| t > 0.0),
             local: true,
             confidence: r["confidence"].as_str().unwrap_or("").to_string(),
             extras: r["extras"]
@@ -682,11 +677,11 @@ fn stored_local() -> Vec<FlightRow> {
 /// The JSON of `flights-local.json` for `rows` (the local ones).
 pub fn local_json(rows: &[FlightRow]) -> Value {
     serde_json::json!({
-        "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install.",
+        "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of a local RASP-format motor file that cannot be redistributed (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs that file.",
         "flights": rows.iter().filter(|r| r.local).map(|r| serde_json::json!({
             "id": r.id, "name": r.name, "split": r.split.name(), "motor": r.motor, "instrument": r.instrument, "measured_ft": r.measured_ft, "predicted_ft": r.predicted_ft,
             "design_setting_ft": r.design_setting_ft,
-            "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "rasaero_ft": r.rasaero_ft, "confidence": r.confidence, "mass_provenance": r.mass_provenance,
+            "geometric_ft": r.geometric_ft, "peak_mach": r.peak_mach, "confidence": r.confidence, "mass_provenance": r.mass_provenance,
             "extras": r.extras.iter().map(|(n, u, m, p)| serde_json::json!({ "name": n, "unit": u, "measured": m, "predicted": p })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })

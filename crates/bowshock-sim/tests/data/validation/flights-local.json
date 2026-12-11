@@ -13,7 +13,6 @@
       "name": "Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock",
       "peak_mach": 2.2982538739942626,
       "predicted_ft": 36897.67012114655,
-      "rasaero_ft": 38820.0,
       "split": "holdout"
     },
     {
@@ -29,7 +28,6 @@
       "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
       "peak_mach": 2.460212013784033,
       "predicted_ft": 30551.816067776774,
-      "rasaero_ft": 32646.0,
       "split": "holdout"
     },
     {
@@ -45,7 +43,6 @@
       "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
       "peak_mach": 2.150980857284425,
       "predicted_ft": 46264.151736130494,
-      "rasaero_ft": 41086.0,
       "split": "holdout"
     },
     {
@@ -61,7 +58,6 @@
       "name": "Kline-Rogers L500 rocket, USXRL-89",
       "peak_mach": 1.8954590051803613,
       "predicted_ft": 22723.6716657155,
-      "rasaero_ft": 26485.0,
       "split": "holdout"
     },
     {
@@ -90,9 +86,8 @@
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
       "peak_mach": 2.9924393366683213,
       "predicted_ft": 102307.05476372411,
-      "rasaero_ft": 86799.0,
       "split": "holdout"
     }
   ],
-  "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of RASAero II's rasp.eng (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs a local RASAero II install."
+  "note": "Our numbers of the last local run of the `pending/` flight fixtures with the motors of a local RASP-format motor file that cannot be redistributed (BOWSHOCK_RASP_ENG), written by the scorecard example. The curves are not stored. Reproducing needs that file."
 }

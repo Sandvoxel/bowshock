@@ -48,12 +48,6 @@
   "apogee_ft": 3964,
   "data": "barometric altimeter (AltAcc)"
  },
- "rasaero": {
-  "table_ft": 3871,
-  "file_ft": 3876.0,
-  "max_velocity_ft_s": 723.3,
-  "peak_mach_approx": 0.64
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "one of five flights of the same 3.1 in airframe (the ARO-414 student rockets; only weight, motor, site and temperature differ between them); the catalogue's Cesaroni I205 is the same curve as RASAero II's I205 (374 Ns, 1.88 s)",

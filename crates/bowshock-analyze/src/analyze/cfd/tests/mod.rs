@@ -13,7 +13,6 @@ mod diag13;
 mod diag56;
 mod flights;
 mod interp;
-mod openrocket;
 mod perf;
 mod plan;
 mod power_on;

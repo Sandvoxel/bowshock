@@ -32,7 +32,7 @@
 //! * **Configurations.** Each OpenRocket flight configuration becomes a [`Configuration`](crate::Configuration) (motor
 //!   designation and manufacturer, ejection delay, `none` is a plugged motor, ignition and separation events, per-configuration
 //!   recovery deployment). Thrust curves are not in the design XML; the motors are listed in [`OrkImport::motors`] to be resolved
-//!   against a motor database (e.g. RASP files exported by `tools/openrocket-harness`).
+//!   against a motor database.
 //! * **Simulations.** Each stored simulation becomes a [`FlightDef`] (rail, wind, site, turbulence) and an [`OrkSimulation`] with
 //!   the values the model has no field for, plus OpenRocket's stored result summary.
 //!

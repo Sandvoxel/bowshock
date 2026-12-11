@@ -48,12 +48,6 @@
   "apogee_ft": 3965,
   "data": "barometric altimeter"
  },
- "rasaero": {
-  "table_ft": 4214,
-  "file_ft": 4214.1,
-  "max_velocity_ft_s": 676.0,
-  "peak_mach_approx": 0.6
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "the fin's trailing edge is at the base; motor: AMW J450ST (ST-54-1050), the same curve as RASAero II's J450ST (1069 Ns, 2.33 s)",

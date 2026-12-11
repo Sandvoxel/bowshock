@@ -903,7 +903,7 @@ pub fn finish_options(current: Option<Finish>) -> Vec<(Finish, String)> {
     options
 }
 
-/// Where a `Custom…` finish starts for a selection whose parts disagree: 60 µm, OpenRocket's regular paint.
+/// Where a `Custom…` finish starts for a selection whose parts disagree: 60 µm, the `.ork` regular paint.
 const CUSTOM_START: Finish = Finish::Custom(60_000);
 
 /// `Regular paint · 20 µm`; a roughness under 10 µm keeps its decimal (`Polished · 0.5 µm`); `Custom (60 µm)`.

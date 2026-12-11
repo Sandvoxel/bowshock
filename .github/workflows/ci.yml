@@ -12,8 +12,8 @@ concurrency:
 #     the solver gates run the Luma GPU solver and need a Vulkan/Metal device, which a hosted Linux runner doesn't have. The CPU side of the
 #     `cfd` feature (build, clippy and the feature's unit tests) runs in `lint-features` and `test-cfd` below.
 #   - drive scripts other than the four in `just ui-smoke` (`just ui-all` is the local sweep; several of its scripts need a GPU or a network).
-#   - `BOWSHOCK_RASP_ENG` (RASAero II's `rasp.eng`, a local-only file) is not set, so the validation fixtures that need it skip themselves;
-#     the scorecard regression and the RASAero gate fixtures that ship in the repository run as part of `cargo test -p bowshock-sim`.
+#   - `BOWSHOCK_RASP_ENG` (a local-only RASP motor file) is not set, so the validation fixtures that need it skip themselves;
+#     the scorecard regression and the validation fixtures that ship in the repository run as part of `cargo test -p bowshock-sim`.
 env:
   CARGO_TERM_COLOR: always
 
@@ -57,7 +57,7 @@ jobs:
       - run: cargo clippy -p bowshock --all-targets --features parts -- -D warnings
       - run: cargo clippy -p bowshock-parts --all-targets --features server -- -D warnings
 
-  # Every crate's tests with default features, including the scorecard regression and the RASAero gates in bowshock-sim, plus the doc tests.
+  # Every crate's tests with default features, including the scorecard regression in bowshock-sim, plus the doc tests.
   test:
     runs-on: ubuntu-latest
     steps:

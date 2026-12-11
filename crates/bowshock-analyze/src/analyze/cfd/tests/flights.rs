@@ -1,7 +1,7 @@
 //! Flight-data validation (DESIGN3D item 56): public rockets with full geometry, a motor and a measured apogee, flown through the app's own flight simulator on the drag
 //! of the 3D engine, of the legacy engine and of the build-up (no table).
 //!
-//! The rockets are `assets/validation/flights/*.json` (inches and pounds as the RASAero II files give them; sources and licence notes in the `README.md` there). The
+//! The rockets are `assets/validation/flights/*.json` (inches and pounds; sources and licence notes in the `README.md` there). The
 //! stored drag tables are `assets/validation/flights/tables/<id>.<engine>.json`: the `CfdTable` the app's `solve` made for the rocket, with the whole app path (the plan,
 //! the full Coarse solve with its angle-of-attack points, the build-up for what the solver does not model).
 //!
@@ -32,8 +32,6 @@ use serde::Deserialize;
 use super::*;
 use bowshock_ui::units::UnitSystem;
 
-mod gap;
-
 const IN: f64 = 0.0254;
 const FT: f64 = 0.3048;
 const LB: f64 = 0.453_592_37;
@@ -53,8 +51,6 @@ struct Fixture {
     motor: MotorF,
     site: SiteF,
     measured: MeasuredF,
-    #[serde(default)]
-    rasaero: RasaeroF,
     #[serde(default)]
     notes: String,
     source: String,
@@ -109,22 +105,6 @@ struct MeasuredF {
     apogee_ft: f64,
     data: String,
 }
-/// The RASAero II reference of a fixture; absent, or 0 feet, means the fixture has none.
-#[derive(Deserialize, Default)]
-struct RasaeroF {
-    #[serde(default)]
-    table_ft: f64,
-    #[serde(default)]
-    file_ft: f64,
-}
-
-impl RasaeroF {
-    /// The apogee of the RASAero II run on the table, if the fixture has one.
-    fn table(&self) -> Option<f64> {
-        (self.table_ft > 0.0).then_some(self.table_ft)
-    }
-}
-
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bowshock/assets/validation/flights")
 }
@@ -175,8 +155,8 @@ fn fixtures() -> Vec<Fixture> {
             f.fins.section = s;
         }
     }
-    // The validation flies every rocket at the app's default finish (`Finish::default`, regular paint, 20 um since the 2026-12 finish revision; the stored 3D and legacy tables are solved at 60 um): the files' own `Surface` setting (`roughness_in`, kept for
-    // reference: `Smooth (Zero Roughness)` for five, `Smooth Paint` for Don't Debate This) says what RASAero II was told, not what the rocket was. `FLIGHTVAL_ROUGH_UM=file`
+    // The validation flies every rocket at the app's default finish (`Finish::default`, regular paint, 20 um since the 2026-12 finish revision; the stored 3D and legacy tables are solved at 60 um): the files' own design file's own setting (`roughness_in`, kept for
+    // reference) says what the design run was told, not what the rocket was. `FLIGHTVAL_ROUGH_UM=file`
     // flies the files' setting, a number that roughness (um).
     match std::env::var("FLIGHTVAL_ROUGH_UM").ok().as_deref() {
         Some("file") => {}
@@ -440,7 +420,7 @@ fn flight_fixtures_build_and_fly() {
         assert!((apogee / f.measured.apogee_ft - 1.0).abs() < 0.35, "{}: build-up apogee {apogee:.0} ft against {} ft measured", f.id, f.measured.apogee_ft);
         assert!(mach > 0.3, "{}: Mach {mach}", f.id);
         let _ = vs_mach(&v, 0.0, (0.5, 0.5), 1, 0.0, &atm, 0.0);
-        let _ = (&f.name, &f.source, &f.notes, &f.measured.data, f.rasaero.file_ft, f.rasaero.table_ft);
+        let _ = (&f.name, &f.source, &f.notes, &f.measured.data);
     }
 }
 
@@ -541,12 +521,12 @@ fn load_table(f: &Fixture, db: &MotorDb, engine: &str) -> Option<CfdTable> {
 }
 
 fn print_table(fixtures: &[Fixture], db: &MotorDb) {
-    println!("\n| rocket | motor | measured ft | data | peak Mach | 3D ft | 3D % | legacy ft | legacy % | build-up ft | build-up % | RASAero ft | RASAero % |");
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!("\n| rocket | motor | measured ft | data | peak Mach | 3D ft | 3D % | legacy ft | legacy % | build-up ft | build-up % |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
     // the second table reads every prediction as a barometric altimeter would (all six measured altitudes are barometric: they are the pressure altitude above the pad, not the
-    // geometric height the flight gives), RASAero II's included
+    // geometric height the flight gives)
     let mut baro_rows = Vec::new();
-    let mut errs: [Vec<f64>; 8] = Default::default();
+    let mut errs: [Vec<f64>; 6] = Default::default();
     for f in fixtures {
         let v = vehicle(f, db).unwrap();
         let m = f.measured.apogee_ft;
@@ -556,14 +536,13 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
         let (a3, al) = (flown("3d"), flown("legacy"));
         let show = |a: Option<f64>| a.map_or(("-".into(), "-".into()), |a| (format!("{a:.0}"), format!("{:+.1}", err(a))));
         let ((d3, e3), (dl, el)) = (show(a3), show(al));
-        let (rasaero_ft, rasaero_pc) = show(f.rasaero.table());
-        let geometric = [a3, al, Some(build), f.rasaero.table()];
+        let geometric = [a3, al, Some(build)];
         let read = geometric.map(|a| a.map(|a| indicated_above_pad(f, a * FT) / FT));
         for (k, a) in geometric.iter().chain(&read).enumerate() {
             errs[k].extend(a.map(err));
         }
         println!(
-            "| {} | {} {} | {:.0} | {} | {:.2} | {d3} | {e3} | {dl} | {el} | {build:.0} | {:+.1} | {rasaero_ft} | {rasaero_pc} |",
+            "| {} | {} {} | {:.0} | {} | {:.2} | {d3} | {e3} | {dl} | {el} | {build:.0} | {:+.1} |",
             f.name,
             f.motor.manufacturer,
             f.motor.designation,
@@ -581,11 +560,11 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
             .collect();
         baro_rows.push(format!("| {} | {m:.0} | {} |", f.id, cells.join(" | ")));
     }
-    println!("\nread as a barometric altimeter (the same correction on every column, RASAero II's included):");
-    println!("| rocket | measured ft | 3D ft | 3D % | legacy ft | legacy % | build-up ft | build-up % | RASAero ft | RASAero % |");
-    println!("|---|---|---|---|---|---|---|---|---|---|");
+    println!("\nread as a barometric altimeter (the same correction on every column):");
+    println!("| rocket | measured ft | 3D ft | 3D % | legacy ft | legacy % | build-up ft | build-up % |");
+    println!("|---|---|---|---|---|---|---|");
     baro_rows.iter().for_each(|r| println!("{r}"));
-    let names = ["3D engine", "legacy engine", "build-up", "RASAero II"];
+    let names = ["3D engine", "legacy engine", "build-up"];
     for (name, e) in names.iter().map(|n| n.to_string()).chain(names.iter().map(|n| format!("{n}, barometric reading"))).zip(&errs) {
         if e.is_empty() {
             continue;

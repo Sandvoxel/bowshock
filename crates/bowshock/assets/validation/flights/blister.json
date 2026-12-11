@@ -59,12 +59,6 @@
   "apogee_ft": 9026,
   "data": "barometric altimeter"
  },
- "rasaero": {
-  "table_ft": 8347,
-  "file_ft": 8301.4,
-  "max_velocity_ft_s": 949.5,
-  "peak_mach_approx": 0.83
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "the fin root starts 12.375 in ahead of the base but the file's 13 in fin can has only 12.25 in of straight wall behind its 0.75 in shoulder cone, so the cone is moved 0.125 in forward (the can's straight wall is 12.375 in, the tube 68.5 in) to keep the fin root off the slope step the 3D mesher refuses; the fin keeps the file's station; motor: AMW K1075GG (GG-54-2550), ThrustCurve.org simfile of motor 5f4294d20002310000000165, copied to motors/ because the catalogue's other K1075 (the 2245K1075-P reload) would be picked first by designation; the curve is the same as RASAero II's K1075GG (same masses, 2389 Ns, 2.20 s)",

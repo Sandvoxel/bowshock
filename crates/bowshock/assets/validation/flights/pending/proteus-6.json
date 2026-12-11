@@ -56,12 +56,6 @@
   "max_velocity_ft_s": 3201,
   "max_mach": 2.94
  },
- "rasaero": {
-  "table_ft": 86799,
-  "file_ft": 81498.8,
-  "max_velocity_ft_s": 3062.6,
-  "peak_mach_approx": 2.69
- },
  "confidence": "high",
  "mass_provenance": "launch_weight",
  "notes": "measured maximum velocity 3201 ft/s (Mach 2.94) from the integrated accelerometer data, average of the two accelerometers (the example file's comment); the rocket also carried a barometric altimeter and GPS that stopped above 46000 ft",

@@ -1,14 +1,14 @@
 # Why the boost is flown too fast: thrust rebuilt from the flight accelerometers, candidate by candidate
 
 Made at HEAD `45b9b0d` in a worktree. `[INFERENCE]` marks a conclusion that is not a direct reading of a table or a source. `--sealed` was never run.
-Reproduce sections 2-4: `tools/flight-comparison/coast-logs/boost_thrust.py` (its output is kept as `boost_thrust.md` beside it; inputs in its header). Section 6: `scorecard --level3`.
+Reproduce sections 2-4: `tools/flight-logs/boost_thrust.py` (its output is kept as `boost_thrust.md` beside it; inputs in its header). Section 6: `scorecard --level3`.
 
 ## 1. Answer
 
 1. **Hyperion's +18.6 % is impulse per unit mass, and on the evidence it is mass.** Two independent accelerometers (TeleMega axial; Blue Raven inertial speed) give 0.86-0.88 of the certified impulse at the file's 22.03 kg, the same factor through the whole burn, with a burn of normal length. A certified motor 12-14 % short is outside every published repeat test (section 5.1); a rocket 2.2-3.2 kg (10-15 %) above a design file that carries a "4000 g (subject to change)" ballasted payload is inside the published as-built spread `[INFERENCE]`. No program can be scored on this flight until its launch mass is known. The earlier estimate of +21 % mass (`flight-bias-cause.md`) is too large: it used the Blue Raven's peak speed alone.
 2. **Where the mass is known, the boost is 1-7 % fast, and it splits into two terms of similar size:**
-   * **delivered impulse 2 % below the certified value**: −1.8 % ± 0.6 % on the weighed Adventurer (four flights, three motor types), −2.3 % ± 1.2 % on Prometheus (two loggers, sourced mass), with burns mostly 2-5 % longer than the curve's. This is shared by OpenRocket and RASAero II. It agrees with the published repeat tests: −2.7 % (22 Tripoli pairs), −3.1 % with a burn 3.5 % longer (four static firings of a Cesaroni I470, EUCASS 2025);
-   * **Bowshock's ambient-pressure thrust term**: +0.8 to +1.4 % of impulse at Lucerne (867 m), +2.3 % at Spaceport America (1401 m), +0.7 % on Hyperion. It is published physics (Sutton and Biblarz eq. 2-14) with two own assumptions already on the open list (sea-level curves; an estimated exit area). OpenRocket flies the curve as it is `[INFERENCE: from its documented thrust model, not checked by a run]`, one reason Bowshock's peak speed is the highest of the three on these flights.
+   * **delivered impulse 2 % below the certified value**: −1.8 % ± 0.6 % on the weighed Adventurer (four flights, three motor types), −2.3 % ± 1.2 % on Prometheus (two loggers, sourced mass), with burns mostly 2-5 % longer than the curve's. It agrees with the published repeat tests: −2.7 % (22 Tripoli pairs), −3.1 % with a burn 3.5 % longer (four static firings of a Cesaroni I470, EUCASS 2025);
+   * **Bowshock's ambient-pressure thrust term**: +0.8 to +1.4 % of impulse at Lucerne (867 m), +2.3 % at Spaceport America (1401 m), +0.7 % on Hyperion. It is published physics (Sutton and Biblarz eq. 2-14) with two own assumptions already on the open list (sea-level curves; an estimated exit area).
 3. **Not causes** (each quantified in section 4): propellant temperature (wrong sign on every flight here: all were flown 6-15 K above 20 °C, where a motor burns shorter and delivers slightly more), the motor's mass and burn-off profile (≤ 0.5 %), rail friction (≤ 0.06 m/s; measured rail-exit speeds are 0.95-1.05 of the model's), thrust misalignment and weathercocking (they move the apogee, not the speed along the path), the instruments (two loggers on one rocket differ by 2.8-3.5 % in peak speed; GPS heights agree with the integrated ones to 1-2 %).
 4. **Change made** (patch): the app's Monte Carlo draws thrust about **0.973 of the certified impulse** (`bowshock_sim::DELIVERED_IMPULSE_BIAS` = −0.027, the median of the 22 published repeat tests; one-sigma 3 % as before). The nominal flight is **not** changed. The number was taken from the published tests before any flight was run with it, and one value was run, once.
 5. **Not made:** a factor on the nominal flight (it failed leave-one-airframe-out in `flight-bias-cause.md` §5.3 and its holdout look is spent); a propellant-temperature model (no hobby maker publishes a coefficient, the effect is under 1 % and the logged burn times contradict its sign); any change to the ambient-pressure term (the logs cannot separate it from the delivered impulse).
@@ -47,7 +47,7 @@ A one-dimensional replay of the model's own flight (it reproduces the model's sp
 | hyperion-ii | TeleMega | 311.5 | 272.8 | +0.8 % | +13.8 % | −0.5 % | +14.2 % |
 | hyperion-ii | Blue Raven | 311.5 | 269.0 | +0.9 % | +16.3 % | −1.4 % | +15.8 % |
 
-The 18.6 % and 5.1 % of `ork-gap.md` are Hyperion against the Blue Raven's own speed and Prometheus against the TeleMetrum's filtered speed; the second logger of each flight reads 3.5 % and 2.8 % higher at the peak (282.7 against 273.3 m/s; 327.5 against 318.7 m/s).
+The 18.6 % and 5.1 % are Hyperion against the Blue Raven's own speed and Prometheus against the TeleMetrum's filtered speed; the second logger of each flight reads 3.5 % and 2.8 % higher at the peak (282.7 against 273.3 m/s; 327.5 against 318.7 m/s).
 
 **Holdout peak speed, +6.2 % on four flights**: Hyperion +18.8 % (mass), Prometheus +7.1 % (the two terms above), Itzamna −1.6 %, Proteus 6 +0.4 %. Without Hyperion the three are +2.0 %.
 
@@ -55,14 +55,14 @@ The 18.6 % and 5.1 % of `ork-gap.md` are Hyperion against the Blue Raven's own s
 
 | candidate | size on these flights | evidence | verdict |
 |---|---|---|---|
-| 1a. delivered impulse below certified | −1.8 ± 0.6 %, −2.3 ± 1.2 % of impulse; 0.1-3.9 % of burnout speed | section 2; published −2.7 % and −3.1 % (section 5.1) | **real, about 2-3 %**; shared by the three programs |
+| 1a. delivered impulse below certified | −1.8 ± 0.6 %, −2.3 ± 1.2 % of impulse; 0.1-3.9 % of burnout speed | section 2; published −2.7 % and −3.1 % (section 5.1) | **real, about 2-3 %** |
 | 1b. propellant temperature | pads at 299-308 K, 6-15 K above the 20 °C of a certified curve: burn 1-4.5 % *shorter*, impulse 0.1-1.2 % *higher* by the published coefficients | measured burns are 2-5 % *longer* and the impulse lower | **wrong sign**; not a cause here |
 | 2. motor mass and burn-off | the design sheet's M2505 is 6.205 kg against the catalogue's 6.258 kg (0.2 % of launch mass); propellant burned in proportion to impulse or to time moves the burnout speed by under 0.5 % `[INFERENCE: propellant is 15-20 % of launch mass]` | — | not a cause |
 | 3. rail friction and rail exit | μ 0.3 on the side load of a rail leaning 2-6°: 1-21 N over 3-5 m, **0.01-0.06 m/s** `[own arithmetic]` | measured rail-exit speed 0.95-1.05 of the model's on the six weighed and sourced rows | not a cause |
 | 4. thrust misalignment, weathercocking | gravity loss changes by `g t (cos θ1 − cos θ2)`: 0.07 m/s for Hyperion's 8.6° against the model's 7.6°; induced drag at 8° and 40 m/s is about 3 N against 2500 N of thrust `[own arithmetic]` | the speeds compared are along the path | not a cause of the speed; it is a cause of the *apogee* on Itzamna (38°) and the arced Adventurer flights (`flight-bias-cause.md` §4.3) |
 | 5. instruments | two loggers per flight: peak speed 2.8-3.5 % apart, impulse 2.3 % apart; GPS heights in the coast are 0.98-1.02 of the integrated heights; on the Adventurer the speed after burnout integrated forward through the high-g sensor and backward from the apogee through the low-g sensor alone agree to 0.3-1.6 % | `boost_thrust.md` | **±2 %**: it bounds the answer, it does not make it. Hyperion's loggers read 1-2 % *low* against GPS, so at most 2 of its 14-16 points |
-| 6. flown mass above stated | Hyperion 10-15 % | section 2 | the largest term, on the one flight whose mass is not recorded; shared by the three programs |
-| (found) ambient-pressure thrust | +0.7 to +2.3 % of impulse | `ThrustCurve::pressure_thrust`; `accuracy.md` §7 "Reference pressure" | physics, with an estimated exit area; not in OpenRocket `[INFERENCE]` |
+| 6. flown mass above stated | Hyperion 10-15 % | section 2 | the largest term, on the one flight whose mass is not recorded |
+| (found) ambient-pressure thrust | +0.7 to +2.3 % of impulse | `ThrustCurve::pressure_thrust`; `accuracy.md` §7 "Reference pressure" | physics, with an estimated exit area |
 
 **On the exit area** `[INFERENCE]`: the estimate gives 0.73-0.80 of the case diameter for the 38 mm J motors here (27.6 and 30.4 mm) where the three stated nozzles the code cites are 0.55-0.64 of theirs. At 0.6 the term on the Adventurer would be 0.8 % instead of 1.3 %. Measuring the exit of a Pro38 and an RMS-38 nozzle with calipers would settle half a percent of impulse.
 
@@ -81,7 +81,7 @@ AP/HTPB/Al propellants: chamber-pressure sensitivity 0.15-0.32 %/K (five propell
 
 ### 5.3 As-built mass
 
-Finished rockets are a median 7.4 % heavier than their design files, interquartile −1.4 to +13.1 % (24 pairs; `flight-bias-cause.md` §4.2). Hyperion's design summary: payload "Ballast to reach target mass ... 4000 g (subject to change)" ([DSS.md](https://github.com/werocketry/Hyperion-II/blob/main/DSS.md)); the team's own OpenRocket run of the v3 file predicts 306.7 m/s at 22.02 kg where 273-283 m/s was logged.
+Finished rockets are a median 7.4 % heavier than their design files, interquartile −1.4 to +13.1 % (24 pairs; `flight-bias-cause.md` §4.2). Hyperion's design summary: payload "Ballast to reach target mass ... 4000 g (subject to change)" ([DSS.md](https://github.com/werocketry/Hyperion-II/blob/main/DSS.md)); 273-283 m/s was logged.
 
 ## 6. The change, and the gates
 

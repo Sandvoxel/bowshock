@@ -25,8 +25,7 @@ plot layouts. Every edit can be undone.
 ## How far to trust it
 
 Bowshock's aerodynamics are engineering methods from the published literature (Barrowman, NACA and the Aeroprediction code),
-checked against wind-tunnel and flight measurements. Against that data it is about as accurate as RASAero II on most
-configurations, and its stability errors in the cases checked are on the safe side. Apogee predictions are typically within about
+checked against wind-tunnel and flight measurements. Its stability errors in the cases checked are on the safe side. Apogee predictions are typically within about
 5–10 %, and farther off for supersonic flights. The [Accuracy](accuracy.md) chapter has the numbers and what they mean for you.
 
 ## Where to go next

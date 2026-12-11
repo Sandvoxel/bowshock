@@ -129,11 +129,6 @@
    "notes": "The altitude/time series exist only as plots (Eggtimer Quasar, Fig 3.4-3.5 PDF p.15-16; nose cone Fig 3.6 PDF p.16). The primary RRC3 trace was unusable. The first VDF attempt's RRC3 trace (24 Feb 2024) read 4,204 ft and is not used. No predicted descent rate is recorded here."
   }
  },
- "rasaero": {
-  "table_ft": 0,
-  "file_ft": 0,
-  "none": "no RASAero II run exists for this flight: the zeros are placeholders the older harness's struct requires"
- },
  "confidence": "low",
  "confidence_reason": "Launch weight and apogee are strong (field-measured 52.5 lb; two barometers 0.2 % apart; weather recorded). Low because the loaded CG is NOT stated for this flight (61.5 in is an inference with about +/-1.5 in, flagged), the as-built fin planform is only shown as photographs (design values used) and the nose length of the as-built aluminium-tipped cone is ambiguous by about 1 in; rail angle and length are simulation assumptions.",
  "mass_provenance": "launch_weight",

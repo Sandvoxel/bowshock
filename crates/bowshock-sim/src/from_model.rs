@@ -73,8 +73,8 @@
 //!     what the ambient-pressure term of the thrust acts on, which is exact (it is linear in area).
 //!   - **overhang drag** of motors sticking out of the back of the tube is not modelled (internal parts have no aerodynamics, see below).
 //! * **Internals reaching out of the airframe.** A motor mount (any inner tube) may stick out of the back of its body tube, or run
-//!   up out of the front of it into the section ahead ([`Rocket::internal_offset`](bowshock_model::Rocket::internal_offset)). As in
-//!   OpenRocket, internal components have no aerodynamics: the body, its length and its base (and the base drag, with the exhaust
+//!   up out of the front of it into the section ahead ([`Rocket::internal_offset`](bowshock_model::Rocket::internal_offset)). Internal
+//!   components have no aerodynamics: the body, its length and its base (and the base drag, with the exhaust
 //!   taking its share of it) are the airframe's, so they do not move with a mount, and a mount hanging out of the back is not a
 //!   boat-tail or a longer body. What does follow it is everything built on stations: its mass and the motor's (the dry CG, [`balance`],
 //!   the motor's [`StageMotor::mount_aft_station`]) and the staging (a separation joint lies at or aft of the upper stage's mount
@@ -906,7 +906,7 @@ fn deploy_of(event: DeployEvent) -> Deploy {
 /// separation, so the upper stack flies the sections of the stages still on it and each dropped stage comes apart under its
 /// own devices (see [`Descent`]). The descent is `None` for a rocket with no device.
 ///
-/// A section's drag area is OpenRocket's tumble drag (`0.56` on the body profile, `1.42` on the fin planform, all copies of
+/// A section's drag area is the tumble drag (`0.56` on the body profile, `1.42` on the fin planform, all copies of
 /// a fin set, see [`bowshock_model::TUMBLE_CD_BODY`]) and its end-on area that of its widest cross-section. Each stage's motor
 /// mount's section carries its burnt-out motor; the dry masses of a stage's sections add up to the stage's.
 pub fn descent(rocket: &Rocket, vehicle: &Vehicle, phase: Phase) -> (Vec<RecoveryDevice>, Option<Descent>) {

@@ -57,7 +57,7 @@
   "descent": {
    "datum": "barometric",
    "source": "UND-ARC/RocketModels-2023@922c084: NASA/Flight Data/Full Scale/2023_3_5_FRR/Primary.csv and Secondary.csv, columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
-   "method": "tools/flight-comparison/coast-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "dual deploy as designed: a drogue at apogee, the main at about 500-700 ft",
    "apogee_s": 21.5,
    "landing_s": 139.38,
@@ -115,7 +115,7 @@
      "deploy_alt_flown_ft": 480
     }
    },
-   "notes": "The flown revision of the design is not recorded (the README of this folder: the flight preceded the FRR nose-shift file); that its parachutes are the file's is an assumption. Both parachutes are the file's explicit Cd 0.8 (the V3 file of the next flight writes `auto`, which OpenRocket resolves to 0.8). The model flies the design file's mass, which is not what the rocket weighed."
+   "notes": "The flown revision of the design is not recorded (the README of this folder: the flight preceded the FRR nose-shift file); that its parachutes are the file's is an assumption. Both parachutes are the file's explicit Cd 0.8 (the V3 file of the next flight writes `auto`, which resolves to 0.8). The model flies the design file's mass, which is not what the rocket weighed."
   }
  },
  "design_sim": {

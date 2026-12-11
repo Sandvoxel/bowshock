@@ -1,7 +1,7 @@
 //! Descent validation: the recovery phase of a flight fixture flown with the fixture's own recovery devices and compared with the descent its log recorded.
 //!
-//! A fixture states a log's descent in `measured.descent` (the keys below; the extraction is `tools/flight-comparison/coast-logs/descent.py`, the provenance is in each
-//! fixture). Nothing here flies a canopy the fixture does not describe: a device with no stated size or drag coefficient (a `cd_basis` of `auto`, OpenRocket's
+//! A fixture states a log's descent in `measured.descent` (the keys below; the extraction is `tools/flight-logs/descent.py`, the provenance is in each
+//! fixture). Nothing here flies a canopy the fixture does not describe: a device with no stated size or drag coefficient (a `cd_basis` of `auto`, the design file's
 //! default 0.8, is not a stated one), two sources that disagree about it, or a recovery that visibly did not work, is listed as **unscored** with its reason and
 //! contributes to no statistic.
 //!
@@ -11,7 +11,7 @@
 //!   descent_time_s        apogee to landing, as logged; descent_time_uncertainty_s
 //!   canopies[]            {role "drogue" | "main", diameter_m, cd, cd_basis, source}: the parachutes of the fixture; diameter_m or cd null = not stated.
 //!                         cd_basis: "stated" (a number of the design file or the source's report), "manufacturer" (the maker's published Cd and rated drag area of the
-//!                         named canopy: scored), "auto" (the design file's `auto`, i.e. OpenRocket's default: NOT stated, the canopy counts as not described)
+//!                         named canopy: scored), "auto" (the design file's `auto`, i.e. the design's default: NOT stated, the canopy counts as not described)
 //!   devices.<role>        rate_ft_s (steady descent rate, positive down) and rate_uncertainty_ft_s, window_ft [high, low] (heights above the landing level over which both the
 //!                         log's and the model's rate are the least-squares slope of altitude against time), deploy_alt_logged_ft, deploy_alt_design_ft,
 //!                         deploy_alt_flown_ft (the altitude the model is flown at: see below), unscored (the reason, or absent)
@@ -312,7 +312,7 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
         }
     }
     // a canopy the fixture does not describe fully is not flown on a guess: the flight is not simulated and every rate of it is unscored. A Cd that is the design
-    // program's default (`cd_basis: "auto"`, OpenRocket's 0.8) is not a description of the canopy either
+    // program's default (`cd_basis: "auto"`, the design file's default 0.8) is not a description of the canopy either
     let incomplete: Vec<String> = ROLES
         .iter()
         .filter_map(|r| {
@@ -321,7 +321,7 @@ pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64
             if !missing.is_empty() {
                 Some(format!("{r}: the fixture does not state the canopy's {}", missing.join(" or ")))
             } else if c["cd_basis"].as_str() == Some("auto") {
-                Some(format!("{r}: Cd is OpenRocket's default, not stated"))
+                Some(format!("{r}: Cd is the design file's default, not stated"))
             } else {
                 None
             }
