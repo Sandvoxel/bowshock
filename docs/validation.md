@@ -19,12 +19,12 @@ number on the configurations the model was developed against, for comparison; th
 
 | headline | holdout n | **holdout rms z** | holdout mean \|e\| | holdout bias | training n | training rms z |
 |---|---|---|---|---|---|---|
-| CNa (/rad) | 255 | **2.434** | 0.602 | +0.013 | 286 | 4.265 |
-| Xcp_cal (cal) | 270 | **5.342** | 0.559 | -0.442 | 300 | 9.569 |
+| CNa (/rad) | 255 | **2.434** | 0.602 | +0.013 | 286 | 4.232 |
+| Xcp_cal (cal) | 270 | **5.342** | 0.559 | -0.442 | 300 | 9.558 |
 | CD | 377 | **5.897** | 0.033 | +0.012 | 860 | 4.403 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 210 | 0.489 |
 | CD_prot | - | **-** | - | - | 50 | 0.879 |
-| Cmq (/rad) | - | **-** | - | - | 32 | 3.437 |
+| Cmq (/rad) | - | **-** | - | - | 32 | 3.461 |
 | Clp (/rad) | - | **-** | - | - | 26 | 5.061 |
 
 Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.4 %, bias +9.9 %; training 21 flights, mean |e| 5.9 %, bias +3.6 %.
@@ -278,26 +278,26 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `arcas-long-nofins` | (default) | 23.78 | - | -1.04 | -1.04 | none |
 | `arcas-short-fins` | (default) | 18.20 | 4, 1.50, 0.93 | -0.24 | 13.81 | none |
 | `arcas-short-nofins` | (default) | 18.20 | - | -0.24 | -0.24 | none |
-| `basic-finner` | (default) | 10.00 | 4, 1.00, 1.00 | 3.00 | 7.42 | none |
-| `basic-finner-drev9703-table-ix-high-mach` | (default) | 10.00 | 4, 1.00, 1.00 | 3.00 | 7.42 | none |
-| `basic-finner-drev9703-tables` | (default) | 10.00 | 4, 1.00, 1.00 | 3.00 | 7.42 | none |
-| `bluescout-tn-d1958` | a | 21.15 | - | 4.68 | 4.68 | none |
-| `bluescout-tn-d1958` | b | 21.15 | - | 11.17 | 11.17 | none |
-| `bluescout-tn-d1958` | c | 21.15 | - | 11.99 | 11.99 | none |
-| `bluescout-tn-d1958` | d | 21.15 | 4, 0.90, 0.90 | 4.68 | 13.51 | none |
-| `bluescout-tn-d1958` | e | 21.15 | 4, 0.90, 0.90 | 11.17 | 14.94 | none |
-| `bluescout-tn-d1958` | f | 21.15 | 4, 0.90, 0.90 | 11.99 | 15.25 | none |
-| `bluescout-tn-d1958` | g | 21.15 | 4, 0.90, 0.90 | 11.17 | 14.94 | none |
-| `bluescout-tn-d1958` | i | 21.15 | 4, 0.90, 0.90 | 11.17 | 14.94 | none |
+| `basic-finner` | (default) | 10.00 | 4, 1.00, 1.00 | 3.04 | 7.49 | none |
+| `basic-finner-drev9703-table-ix-high-mach` | (default) | 10.00 | 4, 1.00, 1.00 | 3.04 | 7.49 | none |
+| `basic-finner-drev9703-tables` | (default) | 10.00 | 4, 1.00, 1.00 | 3.04 | 7.49 | none |
+| `bluescout-tn-d1958` | a | 21.15 | - | 4.95 | 4.95 | none |
+| `bluescout-tn-d1958` | b | 21.15 | - | 11.56 | 11.56 | none |
+| `bluescout-tn-d1958` | c | 21.15 | - | 12.37 | 12.37 | none |
+| `bluescout-tn-d1958` | d | 21.15 | 4, 0.90, 0.90 | 4.95 | 13.88 | none |
+| `bluescout-tn-d1958` | e | 21.15 | 4, 0.90, 0.90 | 11.56 | 15.26 | none |
+| `bluescout-tn-d1958` | f | 21.15 | 4, 0.90, 0.90 | 12.37 | 15.56 | none |
+| `bluescout-tn-d1958` | g | 21.15 | 4, 0.90, 0.90 | 11.56 | 15.26 | none |
+| `bluescout-tn-d1958` | i | 21.15 | 4, 0.90, 0.90 | 11.56 | 15.26 | none |
 | `cone-finned-body-rm-l54a27` | model_1 | 13.67 | 3, 1.80, 1.80 | -1.70 | 11.24 | none |
 | `cone-finned-body-rm-l54a27` | model_2 | 13.47 | 3, 1.80, 1.80 | -3.27 | 11.52 | none |
 | `cone-finned-body-rm-l54a27` | model_3 | 13.47 | 3, 1.80, 1.80 | -3.93 | 11.48 | none |
-| `cone-finned-body-rm-l54a27` | model_4 | 14.59 | 3, 1.80, 1.80 | -0.84 | 12.14 | none |
-| `cone-finned-body-rm-l54a27` | model_5 | 14.29 | 3, 1.80, 1.80 | -1.11 | 11.85 | none |
-| `delta4fin-rm-l53j06` | body_alone | 8.45 | - | -1.00 | -1.00 | none |
-| `delta4fin-rm-l53j06` | finned | 8.45 | 4, 1.23, 0.81 | -1.00 | 5.64 | none |
+| `cone-finned-body-rm-l54a27` | model_4 | 14.59 | 3, 1.80, 1.80 | -0.91 | 12.20 | none |
+| `cone-finned-body-rm-l54a27` | model_5 | 14.29 | 3, 1.80, 1.80 | -1.23 | 11.93 | none |
+| `delta4fin-rm-l53j06` | body_alone | 8.45 | - | -1.03 | -1.03 | none |
+| `delta4fin-rm-l53j06` | finned | 8.45 | 4, 1.23, 0.81 | -1.03 | 5.67 | none |
 | `demar-naram37-launch-lug` | (default) | 13.59 | - | 2.21 | 2.21 | none |
-| `franzmann2022-basic-finner-cmq` | (default) | 10.00 | 4, 1.00, 1.00 | 3.00 | 7.42 | none |
+| `franzmann2022-basic-finner-cmq` | (default) | 10.00 | 4, 1.00, 1.00 | 3.04 | 7.49 | none |
 | `gaudet-winter-rae-tm1538-cylinders` | m02_d02 | 40.59 | - | 4.28 | 4.28 | none |
 | `gaudet-winter-rae-tm1538-cylinders` | m02_d04 | 40.59 | - | 4.28 | 4.28 | none |
 | `gaudet-winter-rae-tm1538-cylinders` | m02_d06 | 40.59 | - | 4.28 | 4.28 | none |
@@ -350,7 +350,7 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `gaudet-winter-rae-tm1538-cylinders` | m28_layer | 27.29 | - | 2.95 | 2.95 | none |
 | `hart-rm-l52e06-finned-body` | finless | 11.01 | - | 2.65 | 2.65 | none |
 | `hart-rm-l52e06-finned-body` | finned | 11.01 | 4, 1.68, 1.40 | 2.65 | 8.83 | none |
-| `jenke1976-basic-finner` | (default) | 10.00 | 4, 0.94, 1.00 | 2.99 | 7.29 | none |
+| `jenke1976-basic-finner` | (default) | 10.00 | 4, 0.94, 1.00 | 3.04 | 7.36 | none |
 | `jenke1976-modified-finner` | (default) | 10.00 | 4, 1.33, 0.50 | 2.16 | 6.18 | none |
 | `love-naca-rep1238-triangular-wings` | e01 | 5.88 | 2, 5.18, 0.91 | 1.23 | 3.89 | none |
 | `love-naca-rep1238-triangular-wings` | e02 | 5.88 | 2, 5.24, 1.70 | 1.23 | 3.82 | none |
@@ -374,7 +374,7 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `love-naca-rep1238-triangular-wings` | w09 | 3.54 | 2, 2.94, 2.30 | 0.60 | 2.29 | none |
 | `love-naca-rep1238-triangular-wings` | w10 | 3.39 | 2, 2.79, 2.34 | 0.56 | 2.19 | none |
 | `love-naca-rep1238-triangular-wings` | w11 | 3.02 | 2, 2.42, 2.44 | 0.49 | 1.94 | none |
-| `navord-4516-basic-finner-static` | (default) | 10.00 | 4, 1.00, 1.00 | 3.00 | 7.42 | none |
+| `navord-4516-basic-finner-static` | (default) | 10.00 | 4, 1.00, 1.00 | 3.04 | 7.49 | none |
 | `nose-cones-sims` | cone_10 | 2.84 | - | 1.89 | 1.89 | none |
 | `nose-cones-sims` | cone_12p5 | 2.26 | - | 1.50 | 1.50 | none |
 | `nose-cones-sims` | cone_15 | 1.87 | - | 1.24 | 1.24 | none |
@@ -402,8 +402,8 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_delta | 9.00 | 2, 4.20, 1.13 | 2.35 | 6.60 | none |
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_rect | 9.00 | 2, 2.10, 1.13 | 2.35 | 7.17 | none |
 | `ogive-cyl-f9-f12-naca-l52d15a` | f9_x2 | 9.00 | 2, 2.13, 1.68 | 2.35 | 7.43 | none |
-| `proteus-6-coast` | (default) | 28.50 | 3, 1.68, 1.50 | 2.93 | 21.80 | none |
-| `qu8k-deville-2011-coast` | (default) | 19.95 | 4, 2.63, 0.90 | 3.77 | 15.72 | none |
+| `proteus-6-coast` | (default) | 28.50 | 3, 1.68, 1.50 | 2.93 | 21.94 | none |
+| `qu8k-deville-2011-coast` | (default) | 19.95 | 4, 2.63, 0.90 | 3.78 | 15.81 | none |
 | `rm10-naca-e50d28` | body_alone | 12.21 | - | 0.38 | 0.38 | none |
 | `rm10-naca-e50d28` | four_fins | 12.21 | 4, 1.46, 1.09 | 0.38 | 10.54 | none |
 | `rm10-naca-l52j23a` | (default) | 12.21 | 4, 1.46, 1.08 | 0.46 | 10.65 | none |
@@ -414,7 +414,7 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `stoney-l53i01-fineness` | fineness_10_63 | 10.64 | 3, 1.20, 1.20 | 4.02 | 8.45 | none |
 | `stoney-l53i01-fineness` | fineness_12_13 | 12.13 | 3, 1.20, 1.20 | 4.12 | 9.47 | none |
 | `stoney-l53i01-fineness` | fineness_8_91 | 8.91 | 3, 1.20, 1.20 | 3.85 | 7.24 | none |
-| `stoney-l53k17-nose-shapes` | cone | 12.00 | 3, 1.20, 1.20 | 0.98 | 8.00 | none |
+| `stoney-l53k17-nose-shapes` | cone | 12.00 | 3, 1.20, 1.20 | 0.92 | 8.08 | none |
 | `stoney-l53k17-nose-shapes` | haack_lv | 12.00 | 3, 1.20, 1.20 | -0.18 | 8.06 | none |
 | `stoney-l53k17-nose-shapes` | parab_k05 | 12.00 | 3, 1.20, 1.20 | 0.58 | 8.03 | none |
 | `stoney-l53k17-nose-shapes` | parab_k075 | 12.00 | 3, 1.20, 1.20 | 0.58 | 8.03 | none |
@@ -440,12 +440,12 @@ What each vehicle builds into (Mach 2, alpha 0; the centre of pressure of the bo
 | `supersonic-sections-subsonic-tn1211` | n66_006 | 3.72 | 2, 3.54, 1.77 | 0.95 | 1.66 | none |
 | `supersonic-sections-subsonic-tn1211` | wedge30 | 3.72 | 2, 3.54, 1.77 | 0.95 | 1.66 | none |
 | `supersonic-sections-subsonic-tn1211` | wedge70 | 3.72 | 2, 3.54, 1.77 | 0.95 | 1.66 | none |
-| `tmx653-flared-bodies` | fl0 | 4.59 | - | 1.55 | 1.55 | none |
-| `tmx653-flared-bodies` | fl10 | 4.59 | - | 2.55 | 2.55 | none |
-| `tmx653-flared-bodies` | fl20 | 4.59 | - | 3.15 | 3.15 | none |
-| `trailblazer2-tn-d1786` | fs10_a0985 | 19.83 | 4, 1.64, 1.21 | 8.75 | 15.18 | none |
-| `trailblazer2-tn-d1786` | fs10_a15 | 19.83 | 4, 1.50, 1.50 | 8.75 | 15.33 | none |
-| `trailblazer2-tn-d1786` | fs12_a15 | 19.83 | 4, 1.64, 1.65 | 8.75 | 15.71 | none |
+| `tmx653-flared-bodies` | fl0 | 4.59 | - | 1.59 | 1.59 | none |
+| `tmx653-flared-bodies` | fl10 | 4.59 | - | 2.60 | 2.60 | none |
+| `tmx653-flared-bodies` | fl20 | 4.59 | - | 3.19 | 3.19 | none |
+| `trailblazer2-tn-d1786` | fs10_a0985 | 19.83 | 4, 1.64, 1.21 | 9.05 | 15.26 | none |
+| `trailblazer2-tn-d1786` | fs10_a15 | 19.83 | 4, 1.50, 1.50 | 9.05 | 15.40 | none |
+| `trailblazer2-tn-d1786` | fs12_a15 | 19.83 | 4, 1.64, 1.65 | 9.05 | 15.78 | none |
 | `unswept-wing-nose-shape-rm-a54a04` | round_nose | 9.86 | 2, 2.93, 2.95 | 1.46 | 5.61 | none |
 | `unswept-wing-nose-shape-rm-a54a04` | sharp_nose | 9.86 | 2, 2.93, 2.95 | 1.46 | 5.61 | none |
 | `violent-agreement-i216-coast` | i216 | 16.81 | 3, 2.31, 0.96 | 2.98 | 12.89 | none |
@@ -490,15 +490,15 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | quantity | band (Mach) | n | mean \|e\| | worst \|e\| | bias | mean % | <= 1 sigma | <= 2 sigma | rms z |
 |---|---|---|---|---|---|---|---|---|---|
 | CNa (/rad) | subsonic (< 0.8) | 46 | 0.972 | 2.962 | -0.668 | 16.2 | 9 % | 39 % | 5.813 |
-| CNa (/rad) | transonic (0.8-1.2) | 93 | 0.909 | 3.725 | -0.249 | 13.9 | 32 % | 60 % | 5.082 |
-| CNa (/rad) | supersonic (1.2-2.5) | 94 | 0.547 | 1.853 | +0.357 | 7.7 | 43 % | 72 % | 2.576 |
-| CNa (/rad) | high (2.5-5) | 53 | 0.491 | 1.460 | -0.094 | 7.7 | 40 % | 55 % | 3.429 |
-| **CNa** | all | 286 | 0.723 | 3.725 | -0.088 | 11.1 | 33 % | 60 % | 4.265 |
+| CNa (/rad) | transonic (0.8-1.2) | 93 | 0.908 | 3.725 | -0.251 | 13.9 | 32 % | 60 % | 5.082 |
+| CNa (/rad) | supersonic (1.2-2.5) | 94 | 0.538 | 1.792 | +0.304 | 7.5 | 40 % | 70 % | 2.463 |
+| CNa (/rad) | high (2.5-5) | 53 | 0.506 | 1.309 | -0.145 | 7.7 | 40 % | 49 % | 3.352 |
+| **CNa** | all | 286 | 0.722 | 3.725 | -0.116 | 11.0 | 33 % | 58 % | 4.232 |
 | Xcp_cal (cal) | subsonic (< 0.8) | 51 | 0.737 | 2.733 | -0.621 | 7.9 | 22 % | 47 % | 11.3 |
-| Xcp_cal (cal) | transonic (0.8-1.2) | 98 | 0.852 | 4.089 | -0.618 | 8.8 | 33 % | 49 % | 14.0 |
-| Xcp_cal (cal) | supersonic (1.2-2.5) | 102 | 0.284 | 1.194 | -0.046 | 7.6 | 27 % | 54 % | 3.197 |
-| Xcp_cal (cal) | high (2.5-5) | 49 | 0.200 | 0.598 | -0.014 | 3.4 | 18 % | 45 % | 3.535 |
-| **Xcp_cal** | all | 300 | 0.533 | 4.089 | -0.325 | 7.3 | 27 % | 50 % | 9.569 |
+| Xcp_cal (cal) | transonic (0.8-1.2) | 98 | 0.853 | 4.087 | -0.617 | 8.8 | 33 % | 49 % | 14.0 |
+| Xcp_cal (cal) | supersonic (1.2-2.5) | 102 | 0.275 | 1.194 | -0.025 | 7.6 | 26 % | 63 % | 3.161 |
+| Xcp_cal (cal) | high (2.5-5) | 49 | 0.179 | 0.598 | +0.016 | 3.1 | 22 % | 53 % | 3.424 |
+| **Xcp_cal** | all | 300 | 0.526 | 4.087 | -0.313 | 7.3 | 27 % | 54 % | 9.558 |
 | CD0 | subsonic (< 0.8) | 19 | 0.034 | 0.093 | +0.023 | 12.5 | 37 % | 68 % | 4.991 |
 | CD0 | transonic (0.8-1.2) | 278 | 0.027 | 0.105 | +0.014 | 11.8 | 33 % | 62 % | 2.417 |
 | CD0 | supersonic (1.2-2.5) | 141 | 0.032 | 0.167 | +0.008 | 8.8 | 37 % | 63 % | 2.868 |
@@ -521,10 +521,10 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | CD_prot | high (2.5-5) | 4 | 0.019 | 0.036 | +0.019 | 4.6 | 100 % | 100 % | 0.249 |
 | **CD_prot** | all | 50 | 0.028 | 0.127 | -0.011 | 5.2 | 84 % | 94 % | 0.879 |
 | Cmq (/rad) | subsonic (< 0.8) | 4 | 18.1 | 36.7 | +16.2 | 5.1 | 50 % | 75 % | 1.260 |
-| Cmq (/rad) | transonic (0.8-1.2) | 10 | 72.3 | 190 | -60.3 | 20.3 | 30 % | 40 % | 3.433 |
-| Cmq (/rad) | supersonic (1.2-2.5) | 11 | 81.5 | 180 | -24.9 | 23.1 | 18 % | 36 % | 3.759 |
-| Cmq (/rad) | high (2.5-5) | 7 | 46.4 | 103 | +43.2 | 18.9 | 14 % | 29 % | 3.748 |
-| **Cmq** | all | 32 | 63.0 | 190 | -15.9 | 19.0 | 25 % | 41 % | 3.437 |
+| Cmq (/rad) | transonic (0.8-1.2) | 10 | 72.0 | 190 | -60.0 | 20.2 | 30 % | 40 % | 3.406 |
+| Cmq (/rad) | supersonic (1.2-2.5) | 11 | 81.2 | 178 | -21.1 | 23.0 | 9 % | 36 % | 3.703 |
+| Cmq (/rad) | high (2.5-5) | 7 | 49.0 | 106 | +46.9 | 19.9 | 14 % | 29 % | 3.967 |
+| **Cmq** | all | 32 | 63.4 | 190 | -13.7 | 19.2 | 22 % | 41 % | 3.461 |
 | Clp (/rad) | subsonic (< 0.8) | 2 | 1.722 | 3.036 | -1.313 | 14.3 | 0 % | 50 % | 2.663 |
 | Clp (/rad) | transonic (0.8-1.2) | 4 | 6.595 | 12.7 | -6.595 | 45.7 | 0 % | 25 % | 9.988 |
 | Clp (/rad) | supersonic (1.2-2.5) | 13 | 1.832 | 6.888 | -1.832 | 23.8 | 8 % | 31 % | 3.869 |
@@ -571,34 +571,34 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `arcas-short-fins` | training | CA_nobase | 10 | 0.092 | 0.269 | -0.092 | 17.7 | 10 % | 20 % | 8.451 |
 | `arcas-short-nofins` | training | CNa | 12 | 0.560 | 1.203 | +0.188 | 18.2 | 92 % | 100 % | 0.632 |
 | `arcas-short-nofins` | training | CA_nobase | 10 | 0.021 | 0.101 | -0.019 | 6.1 | 40 % | 80 % | 2.451 |
-| `basic-finner` | training | CNa | 32 | 0.934 | 2.821 | -0.125 | 5.6 | 47 % | 91 % | 1.258 |
-| `basic-finner` | training | Xcp_cal | 32 | 0.198 | 0.619 | -0.016 | 2.5 | 50 % | 53 % | 1.946 |
+| `basic-finner` | training | CNa | 32 | 0.928 | 2.821 | -0.200 | 5.6 | 47 % | 88 % | 1.301 |
+| `basic-finner` | training | Xcp_cal | 32 | 0.178 | 0.621 | +0.019 | 2.2 | 47 % | 78 % | 1.621 |
 | `basic-finner` | training | CD0 | 7 | 0.066 | 0.094 | -0.066 | 12.6 | 0 % | 14 % | 9.031 |
 | `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.046 | 0.051 | -0.046 | 16.0 | 0 % | 0 % | 31.9 |
-| `basic-finner-drev9703-tables` | training | CNa | 17 | 0.463 | 1.573 | -0.097 | 4.4 | 65 % | 88 % | 1.337 |
-| `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.230 | 0.454 | -0.184 | 3.1 | 29 % | 59 % | 1.915 |
-| `basic-finner-drev9703-tables` | training | Cmq | 15 | 77.4 | 190 | -0.425 | 24.4 | 20 % | 33 % | 3.275 |
+| `basic-finner-drev9703-tables` | training | CNa | 17 | 0.538 | 1.439 | -0.218 | 5.3 | 59 % | 71 % | 1.650 |
+| `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.167 | 0.385 | -0.116 | 2.3 | 41 % | 94 % | 1.314 |
+| `basic-finner-drev9703-tables` | training | Cmq | 15 | 79.2 | 190 | +2.674 | 25.1 | 13 % | 33 % | 3.412 |
 | `basic-finner-drev9703-tables` | training | Clp | 13 | 3.507 | 12.7 | -3.504 | 18.9 | 8 % | 62 % | 5.793 |
 | `bluescout-tn-d1958` | training | CNa | 60 | 1.149 | 3.363 | -0.919 | 15.9 | 18 % | 33 % | 6.562 |
-| `bluescout-tn-d1958` | training | Xcp_cal | 60 | 1.520 | 4.089 | -1.459 | 12.1 | 17 % | 33 % | 20.3 |
+| `bluescout-tn-d1958` | training | Xcp_cal | 60 | 1.520 | 4.087 | -1.458 | 12.1 | 17 % | 33 % | 20.3 |
 | `bluescout-tn-d1958` | training | CA_nobase | 30 | 0.064 | 0.153 | -0.027 | 14.2 | 3 % | 10 % | 11.8 |
 | `cone-finned-body-rm-l54a27` | holdout | CD0 | 83 | 0.077 | 0.135 | +0.077 | 19.1 | 4 % | 10 % | 8.613 |
 | `delta4fin-rm-l53j06` | training | CNa | 8 | 0.479 | 0.869 | -0.373 | 30.4 | 25 % | 88 % | 1.506 |
 | `delta4fin-rm-l53j06` | training | Xcp_cal | 12 | 0.352 | 0.646 | -0.352 | 5.7 | 8 % | 25 % | 3.806 |
 | `delta4fin-rm-l53j06` | training | CA_nobase | 8 | 0.019 | 0.034 | +0.017 | 23.1 | 12 % | 75 % | 2.468 |
-| `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 50.3 | 122 | -29.6 | 14.3 | 29 % | 47 % | 3.574 |
+| `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 49.4 | 120 | -28.2 | 14.0 | 29 % | 47 % | 3.504 |
 | `gaudet-winter-rae-tm1538-cylinders` | training | CD_prot | 50 | 0.028 | 0.127 | -0.011 | 5.2 | 84 % | 94 % | 0.879 |
 | `hart-rm-l52e06-finned-body` | training | CD0 | 87 | 0.034 | 0.111 | +0.033 | 8.4 | 26 % | 66 % | 2.742 |
 | `hart-rm-l52e06-finned-body` | training | CA_nobase | 37 | 0.033 | 0.059 | +0.033 | 32.9 | 0 % | 27 % | 3.025 |
-| `jenke1976-basic-finner` | training | CNa | 1 | 0.275 | 0.275 | +0.275 | 2.9 | 100 % | 100 % | 0.275 |
-| `jenke1976-basic-finner` | training | Xcp_cal | 2 | 0.472 | 0.486 | -0.472 | 6.6 | 0 % | 0 % | 3.701 |
+| `jenke1976-basic-finner` | training | CNa | 1 | 0.135 | 0.135 | +0.135 | 1.4 | 100 % | 100 % | 0.135 |
+| `jenke1976-basic-finner` | training | Xcp_cal | 2 | 0.407 | 0.427 | -0.407 | 5.7 | 0 % | 50 % | 3.227 |
 | `jenke1976-basic-finner` | training | Clp | 2 | 1.895 | 3.036 | -1.895 | 10.6 | 50 % | 50 % | 2.474 |
 | `jenke1976-modified-finner` | training | CNa | 9 | 0.584 | 1.295 | +0.365 | 7.5 | 67 % | 100 % | 0.860 |
 | `jenke1976-modified-finner` | training | Xcp_cal | 18 | 0.262 | 0.510 | +0.013 | 4.2 | 39 % | 72 % | 1.779 |
 | `jenke1976-modified-finner` | training | Clp | 11 | 1.101 | 1.683 | -1.027 | 32.1 | 0 % | 18 % | 4.448 |
 | `love-naca-rep1238-triangular-wings` | training | CA_nobase | 33 | 0.006 | 0.016 | +0.002 | 2.3 | 94 % | 100 % | 0.494 |
-| `navord-4516-basic-finner-static` | training | CNa | 6 | 0.347 | 1.081 | -0.315 | 3.4 | 50 % | 67 % | 2.468 |
-| `navord-4516-basic-finner-static` | training | Xcp_cal | 7 | 0.188 | 0.388 | -0.188 | 2.5 | 43 % | 86 % | 1.432 |
+| `navord-4516-basic-finner-static` | training | CNa | 6 | 0.456 | 1.221 | -0.456 | 4.5 | 17 % | 67 % | 2.965 |
+| `navord-4516-basic-finner-static` | training | Xcp_cal | 7 | 0.128 | 0.324 | -0.113 | 1.7 | 71 % | 86 % | 1.039 |
 | `nose-cones-sims` | training | CD_nose | 138 | 0.000 | 0.000 | +0.000 | 0.0 | 100 % | 100 % | 0.146 |
 | `nose-ogive-syvertson-dennis` | holdout | CD_nose | 6 | 0.002 | 0.007 | -0.001 | 4.4 | 67 % | 83 % | 1.084 |
 | `nose-stoney-r100` | training | CD_nose | 72 | 0.002 | 0.009 | -0.000 | 3.1 | 78 % | 97 % | 0.811 |
@@ -622,8 +622,8 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `store-rm-sl56a30` | training | Xcp_cal | 24 | 0.442 | 1.247 | +0.030 | 11.4 | 29 % | 50 % | 2.843 |
 | `store-rm-sl56a30` | training | CA_nobase | 20 | 0.036 | 0.089 | +0.032 | 46.6 | 0 % | 15 % | 5.623 |
 | `supersonic-sections-subsonic-tn1211` | training | CA_nobase | 76 | 0.041 | 0.407 | -0.018 | 19.4 | 28 % | 54 % | 4.046 |
-| `tmx653-flared-bodies` | training | CNa | 33 | 0.838 | 2.562 | +0.825 | 16.1 | 12 % | 39 % | 6.442 |
-| `tmx653-flared-bodies` | training | Xcp_cal | 31 | 0.150 | 0.575 | +0.054 | 10.2 | 48 % | 77 % | 1.973 |
+| `tmx653-flared-bodies` | training | CNa | 33 | 0.788 | 2.562 | +0.751 | 15.0 | 15 % | 36 % | 6.160 |
+| `tmx653-flared-bodies` | training | Xcp_cal | 31 | 0.162 | 0.610 | +0.077 | 11.0 | 42 % | 71 % | 2.148 |
 | `trailblazer2-tn-d1786` | holdout | CNa | 4 | 2.277 | 2.853 | +2.277 | 9.6 | 0 % | 25 % | 2.519 |
 | `trailblazer2-tn-d1786` | holdout | Xcp_cal | 15 | 0.374 | 0.554 | +0.374 | 2.4 | 0 % | 7 % | 3.638 |
 | `unswept-wing-nose-shape-rm-a54a04` | training | CA_nobase | 13 | 0.039 | 0.060 | +0.039 | 15.5 | 8 % | 8 % | 3.556 |
@@ -1060,16 +1060,16 @@ Layer 2 (calibration factors on the published terms) and layer 3 (model-form unc
 | CD0 | 2.5-4 | 0.124 | loco | 60 / 100 (n 35) | - |
 | CD0 | > 4 | 0.200 | prior | 95 / 100 (n 26) | - |
 | CNa | M < 0.6 | 0.304 | loco | 85 / 92 (n 17) | - |
-| CNa | 0.6-0.9 | 0.144 | loco | 84 / 89 (n 71) | - |
-| CNa | 0.9-1.3 | 0.089 | loco | 76 / 87 (n 79) | - |
-| CNa | 1.3-2.5 | 0.046 | loco | 84 / 90 (n 67) | - |
-| CNa | 2.5-4 | 0.052 | loco | 89 / 91 (n 40) | - |
+| CNa | 0.6-0.9 | 0.145 | loco | 84 / 89 (n 71) | - |
+| CNa | 0.9-1.3 | 0.088 | loco | 76 / 87 (n 79) | - |
+| CNa | 1.3-2.5 | 0.046 | loco | 83 / 90 (n 67) | - |
+| CNa | 2.5-4 | 0.052 | loco | 87 / 91 (n 40) | - |
 | CNa | > 4 | 0.182 | prior | 100 / 100 (n 12) | - |
 | Xcp (cal) | M < 0.6 | 0.558 | loco | 94 / 94 (n 21) | - |
 | Xcp (cal) | 0.6-0.9 | 0.535 | loco | 87 / 94 (n 75) | - |
 | Xcp (cal) | 0.9-1.3 | 0.771 | loco | 83 / 90 (n 81) | - |
-| Xcp (cal) | 1.3-2.5 | 0.296 | loco | 78 / 94 (n 76) | - |
-| Xcp (cal) | 2.5-4 | 0.260 | loco | 77 / 93 (n 37) | - |
+| Xcp (cal) | 1.3-2.5 | 0.280 | loco | 80 / 94 (n 76) | - |
+| Xcp (cal) | 2.5-4 | 0.241 | loco | 86 / 93 (n 37) | - |
 | Xcp (cal) | > 4 | 0.600 | prior | 100 / 100 (n 10) | - |
 
 **Apogee intervals against the measured flights** (`scorecard --level3`, 400 Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured apogee lies inside the central 68 % and 90 % interval of the predicted apogee, and the fraction whose measured apogee is below the predicted median (0.5 for a prediction centred on the flights). The last row is the app's Monte Carlo: its thrust draw is centred 2.7 % below the certified impulse (`bowshock_sim::DELIVERED_IMPULSE_BIAS`, published repeat tests of production motors; `docs/research/boost-speed.md`), the nominal flight is not.

@@ -661,7 +661,7 @@ fn carry_over(m: f64, fineness: f64) -> Option<(f64, f64)> {
 
 /// `(dCN/dalpha)|tc` of a cone of half angle `d` (the report's Fig. 4, from Ferri and Kopal's yawing-cone solutions: 2 at a vanishing angle, 1.6 at 24
 /// degrees) taken as the Newtonian `2 cos^2(d)` less 0.08, 0.05 to 0.1 above the figure at Mach 3 (a few per cent of the carry-over).
-fn cone_cna(d: f64) -> f64 {
+pub(super) fn cone_cna(d: f64) -> f64 {
     2.0 * d.cos().powi(2) - 0.08
 }
 

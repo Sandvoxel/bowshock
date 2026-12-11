@@ -122,6 +122,9 @@ impl Aero {
             if r <= 0.0 || s.fore_radius != 0.0 {
                 continue;
             }
+            if profile == super::nose::Profile::Cone && matches!(shape, crate::vehicle::NoseShape::Conical) {
+                bodies[i].cone_lift = super::nose::cone_cna((0.5 * 2.0 * r / s.sharp_length().max(1e-12)).atan()) / 2.0;
+            }
             if let Some(bn) = s.blunt_nose() {
                 // the spherical cap ahead of the tangent point, as seen along the axis
                 let x_t = bn.x_t - bn.apex();
@@ -317,13 +320,14 @@ impl Aero {
         // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
         let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
-            let mut cna = boattail_slope(b.cna, mach) * sinc;
+            let cone = 1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * (1.0 - b.cone_lift);
+            let mut cna = boattail_slope(b.cna, mach) * sinc * cone;
             let mut moment = cna * b.cp;
             // `sum CN_i x_i^2` over the terms of the body, each at its own station: `moment^2/cna` is unbounded where a boat-tail's negative slender term
             // and its positive crossflow term cancel (`cna` through zero with the moment not)
             let mut second = cna * b.cp * b.cp;
             if let Some((share, at)) = b.cap {
-                let loss = super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * share * b.cna * sinc;
+                let loss = super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * share * b.cna * sinc * cone;
                 cna -= loss;
                 moment -= loss * at;
                 second -= loss * at * at;

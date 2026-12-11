@@ -174,9 +174,43 @@ fn a_blunt_tip_loses_its_share_of_the_nose_lift_supersonically() {
     let blunt = Aero::new(&nose(0.5 * r));
     let (sub, sup) = (blunt.stability(0.5, re(0.5), 0.0), blunt.stability(3.0, re(3.0), 0.0));
     assert!((sub.cn_alpha - 2.0).abs() < 1e-9, "{}", sub.cn_alpha);
-    // the tangent point of a 14 degree cone's half-radius sphere stands at r_n cos(14 deg): the cap covers about 0.235 of the base
-    assert!((sup.cn_alpha - 2.0 * (1.0 - 0.25 * 14f64.to_radians().cos().powi(2))).abs() < 0.03, "{}", sup.cn_alpha);
+    // the yawing cone's lift of the sharp cone under the tip, less the share of the base the sphere covers ahead of its tangent point (about 0.24)
+    let seg = &nose(0.5 * r).body[0];
+    let bn = seg.blunt_nose().unwrap();
+    let share = (seg.radius_at(bn.x_t - bn.apex()) / r).powi(2);
+    let cone = super::nose::cone_cna((r / bn.sharp_length).atan());
+    assert!((0.2..0.26).contains(&share), "{share}");
+    assert!((sup.cn_alpha - cone * (1.0 - share)).abs() < 1e-6, "{} vs {}", sup.cn_alpha, cone * (1.0 - share));
     assert!(sup.cp > sub.cp);
+}
+
+/// A conical nose keeps the slender-body 2 subsonically; supersonically it lifts as the yawing cone that the carry-over behind it is built on (NACA Rep. 1328
+/// Fig. 4: 1.82-1.86 for a 10 degree cone at Mach 3), not the slender-body value.
+#[test]
+fn a_cone_nose_lifts_as_the_yawing_cone_supersonically() {
+    let r = 0.03;
+    let v = Vehicle {
+        reference_diameter: 2.0 * r,
+        body: vec![BodySegment {
+            station: 0.0,
+            length: r / 10f64.to_radians().tan(),
+            fore_radius: 0.0,
+            aft_radius: r,
+            kind: BodyKind::Nose(NoseShape::Conical),
+            tip_radius: 0.0,
+            roughness: 0.0,
+            aft_bore_radius: 0.0,
+        }],
+        tube_fins: vec![],
+        fin_sets: vec![],
+        protuberances: vec![],
+        stages: vec![],
+        labels: Labels::default(),
+    };
+    let a = Aero::new(&v);
+    assert!((a.stability(0.5, re(0.5), 0.0).cn_alpha - 2.0).abs() < 1e-9);
+    let sup = a.stability(3.0, re(3.0), 0.0).cn_alpha;
+    assert!((1.82..=1.88).contains(&sup), "{sup}");
 }
 
 #[test]
