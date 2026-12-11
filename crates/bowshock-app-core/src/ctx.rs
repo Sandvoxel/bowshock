@@ -63,6 +63,8 @@ pub enum Pending {
     Open,
     /// Open the built-in example.
     Example,
+    /// Open the example with this id (File > EXAMPLES).
+    OpenExample(&'static str),
     /// Import an OpenRocket design (the file dialog comes after the answer).
     Import,
     /// Open recent file (the path is already known).

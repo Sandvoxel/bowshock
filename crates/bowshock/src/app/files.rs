@@ -16,11 +16,13 @@ use super::document::{AssemblyDoc, EXTENSION};
 use crate::app::{library, Ctx, Message, Mode, Pending};
 use bowshock_build::build::BuildCtx;
 
-/// The built-in example, a 38 mm high-power rocket (the kit's `hpr_l1_cert`). `tests::example_is_current` keeps it loadable and
-/// in step with the model.
-const EXAMPLE: &[u8] = include_bytes!("../../assets/examples/hpr_l1_cert.bowshock");
+use bowshock_app_core::examples;
 
-/// A two-stage example, selected by `BOWSHOCK_EXAMPLE=two_stage` (for screenshots of staging).
+/// The default example's file (tests).
+#[cfg(test)]
+const EXAMPLE: &[u8] = include_bytes!("../../assets/examples/hpr_l1_cert.bowshock");
+/// The two-stage example's file (tests).
+#[cfg(test)]
 const TWO_STAGE: &[u8] = include_bytes!("../../assets/examples/two_stage.bowshock");
 
 /// Whether the command `what` may replace the document now. With unsaved changes it does not: the command is parked in
@@ -39,6 +41,7 @@ pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
         Pending::New => new(ctx),
         Pending::Open => return pick_open(),
         Pending::Example => example(ctx),
+        Pending::OpenExample(id) => open_example(ctx, id),
         Pending::Import => return pick_import(),
         Pending::Recent(path) => open(ctx, &path),
         Pending::Exit => {
@@ -81,10 +84,19 @@ pub(super) fn new(ctx: &mut BuildCtx<'_>) {
     ctx.drag.reload();
 }
 
-/// Loads the built-in example as an unsaved document named after it.
+/// Loads the default example (or the one `BOWSHOCK_EXAMPLE` names) as an unsaved document named after it.
 pub(super) fn example(ctx: &mut BuildCtx<'_>) {
-    let source = if ctx.env.example_two_stage { TWO_STAGE } else { EXAMPLE };
-    match Rocket::from_bytes(source) {
+    let id = ctx.env.example.clone().and_then(|id| examples::get(&id).map(|e| e.id)).unwrap_or(examples::DEFAULT);
+    open_example(ctx, id);
+}
+
+/// Loads the example `id` ([`examples::ALL`]) as an unsaved document named after it.
+pub(super) fn open_example(ctx: &mut BuildCtx<'_>, id: &str) {
+    let Some(example) = examples::get(id) else {
+        ctx.notify(format!("There is no example {id}"));
+        return;
+    };
+    match Rocket::from_bytes(example.bytes) {
         Ok(rocket) => {
             ctx.doc.replace(rocket, None);
             ctx.loaded();
