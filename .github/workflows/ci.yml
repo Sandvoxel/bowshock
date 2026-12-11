@@ -6,7 +6,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs mirror the justfile (`just lint`, `just test`, `just ui-smoke`), split so they run in parallel; keep the commands in step with it.
+# The jobs are the release checks (lint, tests, feature builds, UI smoke drives), split so they run in parallel.
 # Left out on purpose, with the reason:
 #   - `just test-cfd` (`cargo test --release -p bowshock-cfd -p bowshock-reference -p bowshock-cases -p bowshock-core`) and `bowshock-gpu-cases`:
 #     the solver gates run the Luma GPU solver and need a Vulkan/Metal device, which a hosted Linux runner doesn't have. The CPU side of the

@@ -61,7 +61,7 @@ has). Details: [the guide's Accuracy chapter](guide/src/accuracy.md) and [docs/a
 
 Bug reports and pull requests are welcome.
 
-- Checks: `just ci` runs formatting, clippy, the tests and the headless UI smoke tests (`just --list` shows the rest).
+- Checks: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`; CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full set, including the feature builds and UI smoke drives.
 - Every change a user would notice gets a changelog fragment: `cargo xtask changelog new` (see
   [changelog.d/README.md](changelog.d/README.md)). Released changes are in [CHANGELOG.md](CHANGELOG.md).
 - The guide's screenshots are made by scripts: `tools/docs-shots.sh` regenerates them; `tools/readme-banner.py` draws the banner.
