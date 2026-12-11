@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -191,7 +191,7 @@ alone. <strong>Fin-body interference drag is neglected</strong>.</p>
 <p>One set of identical trapezoidal fins, equally spaced around the body. <code>roughness</code> is the equivalent sand-grain roughness of the fin
 surface in metres (0 = smooth; <code>60e-6</code> is a typical regular paint): the skin friction is floored at the roughness-limited
 value <code>0.032 (roughness / L)^0.2</code> (Barrowman 1967), with <code>L</code> the length of the body.</p>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
 
 let fins = FinSpec {
     count: 4,
@@ -252,7 +252,7 @@ fins.validate().unwrap();</code></pre>
 </tbody>
 </table>
 </div>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
 
 let bad = FinSpec {
     count: 2,
@@ -268,11 +268,11 @@ let bad = FinSpec {
 let err = bad.validate().unwrap_err();
 assert!(err.to_string().starts_with("fins.count"));</code></pre>
 <h2 id="using-fins-in-an-analysis"><a class="header" href="#using-fins-in-an-analysis">Using fins in an analysis</a></h2>
-<pre><code class="language-rust no_run">use bowshock_core::{
+<pre><code class="language-rust no_run">use bowshock_cfd::{
     AftSpec, Analysis, Atmosphere, BodySpec, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec,
 };
 
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
     let spec = BodySpec {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
         aft: vec![AftSpec::Tube { length: 0.60 }],
@@ -382,7 +382,7 @@ chord), integrated exactly over the linear segments (a blunt leading-edge step i
 <p>A custom double wedge <code>[[0, 0], [0.5, 1], [1, 0]]</code> reproduces <code>FinProfile::DoubleWedge</code>, and a flat plate <code>[[0, 1], [0.5, 1], [1, 1]]</code>
 reproduces <code>FinProfile::Square</code>. The section only enters through <code>b</code>, <code>e</code>, the leading-edge class and the wave-drag integral: the
 subsonic profile drag of a real airfoil beyond that is outside the empirical method.</p>
-<pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
 
 // NACA 0012 upper surface, generated from the standard thickness formula (any scale of z works)
 let xs = [0.0, 0.0025, 0.005, 0.0125, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];

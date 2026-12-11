@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -202,7 +202,7 @@ sweep.</li>
 have the CPU.</p>
 <h2 id="how-long-does-a-run-take"><a class="header" href="#how-long-does-a-run-take">How long does a run take?</a></h2>
 <p>A robustness matrix of inviscid <code>Coarse</code> sweeps (3 bodies, 10 Mach numbers, GPU) took about 20 s
-in total (<code>crates/bowshock-validate/README.md</code>). A viscous (RANS) point at <code>Medium</code> with fins takes 4 to
+in total (<code>crates/bowshock-cfd examples/README.md</code>). A viscous (RANS) point at <code>Medium</code> with fins takes 4 to
 19 s on an RTX 3090 and 60 to 213 s on the CPU; a 23-point sweep from Mach 0.3 to 2.5 took 178 s on
 the GPU (the table in <a href="performance.html">Performance</a>). Each Mach number is a separate solve, so the cost is proportional
 to the number of points. To iterate on a design: <code>Coarse</code>, a few Mach numbers, <code>max_iterations</code>

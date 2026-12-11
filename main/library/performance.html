@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -228,7 +228,7 @@ for exploring, <code>Medium</code> for results and <code>Fine</code> for confirm
 <p>The sweep is sequential over Mach numbers (cold starts by default, see
 <a href="sweeps.html#warm-start">warm start</a>): cost is proportional to the number of points.</p>
 <h2 id="timed-realistic-sweep"><a class="header" href="#timed-realistic-sweep">Timed realistic sweep</a></h2>
-<p><code>cargo run --release -p bowshock-core --example sweep_timing</code>: the body of the examples (tangent-ogive nose
+<p><code>cargo run --release -p bowshock-cfd --example sweep_timing</code>: the body of the examples (tangent-ogive nose
 0.30 x 0.10 m, 0.60 m tube, 0.10 m boattail to 0.08 m) with four rounded fins, viscous at ISA 0 m,
 <code>Resolution::Medium</code>, <code>Backend::Auto</code> (here: GPU, RTX 3090, double-float), every Mach number run on
 its own (cold start, including the kernel build of each run):</p>

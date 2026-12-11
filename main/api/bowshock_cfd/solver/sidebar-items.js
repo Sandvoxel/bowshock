@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Bc","Scheme"],"struct":["Config","Irs","MgParams","Nozzle","Solver"]};
+window.SIDEBAR_ITEMS = {"mod":["axis3","bc","bc3","flux","flux3","gas","gas3","gpu","grid","grid3","implicit","implicit3","implicit_params","limiter","lowmach5","multigrid","plate3","solver","solver3","sst","timing","transition3","turbulence","turbulence3","viscous","viscous3","walldist3"]};

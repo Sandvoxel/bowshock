@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["ogive_grid","run_ogive","run_ogive_wedge","theory_for","wall_cp_at"],"mod":["perkins_jorgensen"],"struct":["OgiveCase","OgiveGridParams","OgiveResult"]};

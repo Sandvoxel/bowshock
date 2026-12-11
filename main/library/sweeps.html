@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -185,11 +185,11 @@
 <p><code>Analysis</code> is a builder. <code>Analysis::new(&amp;spec)?</code> starts from defaults, each method returns the
 <code>Analysis</code> (so calls chain), and <code>run(&amp;machs)</code> solves one flow per Mach number and returns a
 <a href="results.html"><code>Polar</code></a>. <code>run</code> takes <code>&amp;self</code>; clone an <code>Analysis</code> to run variants.</p>
-<pre><code class="language-rust no_run">use bowshock_core::{
+<pre><code class="language-rust no_run">use bowshock_cfd::{
     AftSpec, Analysis, Atmosphere, Backend, BodySpec, FlightConditions, NoseShape, NoseSpec, Resolution,
 };
 
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
     let spec = BodySpec {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
         aft: vec![AftSpec::Tube { length: 0.60 }],
@@ -298,7 +298,7 @@ analysis returns <code>Error::Cancelled</code>; no point of a cancelled analysis
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use bowshock_core::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
+use bowshock_cfd::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
 
 fn main() -&gt; Result&lt;(), Error&gt; {
     let spec = BodySpec {
@@ -322,7 +322,7 @@ fn main() -&gt; Result&lt;(), Error&gt; {
         }
     }
     // The GPU the solver runs on, if there is one: `Some("Apple M1 Max")`.
-    println!("{:?}", bowshock_core::gpu_name());
+    println!("{:?}", bowshock_cfd::gpu_name());
     Ok(())
 }</code></pre>
 <h3 id="warm-start"><a class="header" href="#warm-start">Warm start</a></h3>

@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>The bowshock-core library - The bowshock Guide</title>
+        <title>The bowshock-cfd library - The bowshock Guide</title>
 
 
         <!-- Custom HTML head -->
@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,11 +181,11 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="the-bowshock-core-library"><a class="header" href="#the-bowshock-core-library">The bowshock-core library</a></h1>
-<p><code>bowshock-core</code> is the CFD drag library underneath the Bowshock app. The app’s <strong>CFD table</strong> method (experimental, behind the
+                        <h1 id="the-bowshock-cfd-library"><a class="header" href="#the-bowshock-cfd-library">The bowshock-cfd library</a></h1>
+<p><code>bowshock-cfd</code> is the CFD drag library underneath the Bowshock app. The app’s <strong>CFD table</strong> method (experimental, behind the
 <code>cfd</code> cargo feature) calls it; you can also call it from your own Rust code, which is what this part of the guide is for. If you
 want to design and fly rockets, read the <a href="../getting-started.html">user guide</a> instead.</p>
-<p><code>bowshock-core</code> computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
+<p><code>bowshock-cfd</code> computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
 from Mach 0.1 to 3. You describe the body in metres, optionally add fins, flight conditions and a
 motor, and get one drag coefficient per Mach number, split into</p>
 <ul>
@@ -201,7 +201,7 @@ available. All of it is reached through a small Rust API: <a href="body.html"><c
 result. The library has no command-line tool and no file format of its own (documents, motors and flights are the
 app’s business: see <a href="https://github.com/Sandvoxel/bowshock/tree/main/crates/bowshock-model"><code>bowshock-model</code></a>); this part of the guide is written for Rust
 programmers who call the crate from their own code. The
-<a href="../api/bowshock_core/index.html">API reference</a> lists every item.</p>
+<a href="../api/bowshock_cfd/index.html">API reference</a> lists every item.</p>
 <h2 id="limits"><a class="header" href="#limits">Limits</a></h2>
 <p>Read these before trusting a number:</p>
 <ul>

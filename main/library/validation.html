@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,9 +183,9 @@
                     <main>
                         <h1 id="validation"><a class="header" href="#validation">Validation</a></h1>
 <p>What has been compared with data and with analytical results, and how far. The numbers below are
-copied from the repository’s READMEs (<code>crates/bowshock-validate/README.md</code>, <code>crates/bowshock-cfd/README.md</code>)
+copied from the repository’s READMEs (<code>crates/bowshock-cfd examples/README.md</code>, <code>crates/bowshock-cfd/README.md</code>)
 as of this writing; they come from the validation programs in
-<code>bowshock-validate</code> and the tests of the workspace. Where bowshock and the data differ, the table
+<code>bowshock-cfd examples</code> and the tests of the workspace. Where bowshock and the data differ, the table
 shows the difference.</p>
 <h2 id="flat-plate-and-body-friction-g1-g3"><a class="header" href="#flat-plate-and-body-friction-g1-g3">Flat plate and body friction (G1-G3)</a></h2>
 <p>Three checks of the viscous terms and the k-omega SST model (names G1-G3 as in <code>bowshock-cfd</code>’s
@@ -196,9 +196,9 @@ tests):</p>
 <tr><th>Check</th><th>Case</th><th>Result</th></tr>
 </thead>
 <tbody>
-<tr><td>G1</td><td>laminar flat plate</td><td>skin friction +0.64 % (x = 0.5) and +1.63 % (x = 0.9) of Blasius (<code>crates/bowshock-validate/README.md</code>, “Checks of the viscous terms”)</td></tr>
-<tr><td>G2</td><td>SST flat plate, Re_x = 4.8e6, first-cell y+ = 0.36</td><td>skin friction -4.25 % against the turbulent correlation <code>0.37 / log10(Re_x)^2.584</code> (<code>crates/bowshock-validate/README.md</code>)</td></tr>
-<tr><td>G3</td><td>tangent ogive 0.30 x 0.10 m + 0.60 m tube, ISA sea level, Mach 0.5, Coarse</td><td>friction drag 0.0900, 0.964 of the flat-plate estimate over the wetted area; base Cp -0.123; total CD 0.213; y+ max 0.65; about 27 s on the CPU (<code>crates/bowshock-validate/README.md</code>, “Known limits”)</td></tr>
+<tr><td>G1</td><td>laminar flat plate</td><td>skin friction +0.64 % (x = 0.5) and +1.63 % (x = 0.9) of Blasius (<code>crates/bowshock-cfd examples/README.md</code>, “Checks of the viscous terms”)</td></tr>
+<tr><td>G2</td><td>SST flat plate, Re_x = 4.8e6, first-cell y+ = 0.36</td><td>skin friction -4.25 % against the turbulent correlation <code>0.37 / log10(Re_x)^2.584</code> (<code>crates/bowshock-cfd examples/README.md</code>)</td></tr>
+<tr><td>G3</td><td>tangent ogive 0.30 x 0.10 m + 0.60 m tube, ISA sea level, Mach 0.5, Coarse</td><td>friction drag 0.0900, 0.964 of the flat-plate estimate over the wetted area; base Cp -0.123; total CD 0.213; y+ max 0.65; about 27 s on the CPU (<code>crates/bowshock-cfd examples/README.md</code>, “Known limits”)</td></tr>
 </tbody>
 </table>
 </div>
@@ -223,16 +223,16 @@ total drag. The Arcas comparison <a href="#arcas-sounding-rocket-d1">below</a> i
 </table>
 </div>
 <p>The Euler base Cp is below the data in all six configurations (by 0.0116 to 0.0458). The viscous
-analysis (RANS) is closer (<code>README.md</code>, “Known limits”; <code>cargo run --release --bin subsonic -- --quick --validate --rans</code>): RANS base Cp +0.049 to +0.072
+analysis (RANS) is closer (<code>README.md</code>, “Known limits”; <code>cargo run --release -p bowshock-cfd --example subsonic -- --quick --validate --rans</code>): RANS base Cp +0.049 to +0.072
 against measured +0.069 to +0.132 (Euler: -0.037 to +0.066). The Reynolds numbers per Mach
 number in this comparison were interpolated from the range quoted in the report and not
 verified.</p>
 <p>The wall Cp over the forebody and cylinder agrees with the data to an RMS of 0.017 to 0.091 (ogive
 0.017 / 0.023 / 0.060 at M 0.404 / 0.608 / 0.831).</p>
-<p>With the RANS equations (<code>cargo run --release --bin subsonic -- --quick --validate --rans</code>, quick grids)
+<p>With the RANS equations (<code>cargo run --release -p bowshock-cfd --example subsonic -- --quick --validate --rans</code>, quick grids)
 the base Cp of the six configurations is +0.049 to +0.072 against measured +0.069 to +0.132 (Euler:
 -0.037 to +0.066); the Reynolds numbers per Mach number are interpolated from the range quoted in the
-report (<code>crates/bowshock-validate/README.md</code>, “Known limits”).</p>
+report (<code>crates/bowshock-cfd examples/README.md</code>, “Known limits”).</p>
 <h2 id="stoney-forebody"><a class="header" href="#stoney-forebody">Stoney forebody</a></h2>
 <p>Stoney, NACA RM L53K17 (1954), Fig. 5: nose pressure drag of fineness-3 noses at Mach 0.8 to
 1.25, free flight. The data were digitised from a poor scan (about +-0.01 in CD) and carry a tare
@@ -302,8 +302,8 @@ thickness; no fin anchors, no sting. <code>Resolution::Medium</code>, viscous at
 2.96 (-9.7 % at M 1.8), but 14 % low at M 1.2 (<code>Resolution::Fine</code> gives 0.3765, -13.6 %: not a grid effect; the
 report attributes part of the short model’s higher axial force at M 1.0-1.2 to fin anchors that
 were not flush). With fins the totals are low because the empirical fin drag is low (see
-<a href="fins.html#accuracy">Fins</a>). The test is <code>crates/bowshock-core/tests/validation.rs::arcas_axial_force</code>
-(<code>cargo test --release -p bowshock-core --test validation arcas -- --ignored --nocapture</code>); it fails
+<a href="fins.html#accuracy">Fins</a>). The test is <code>crates/bowshock-cfd/tests/validation.rs::arcas_axial_force</code>
+(<code>cargo test --release -p bowshock-cfd --test validation arcas -- --ignored --nocapture</code>); it fails
 on these gates.</p>
 <h2 id="motor-on-base-pressure-nasa-tp-2005-d2"><a class="header" href="#motor-on-base-pressure-nasa-tp-2005-d2">Motor-on base pressure, NASA TP-2005 (D2)</a></h2>
 <p>NASA TP-2005 (1982): strut-mounted ogive-cylinder, D = 6.35 cm, base at 82.55 cm (13 D, flat base),
@@ -337,7 +337,7 @@ viscous CFL limit of 50 diverged at 8 of 11 points; the limit is now 20 above Ma
 <p><strong>Every gate fails.</strong> The measured base pressures above p_inf come from plume-induced separation
 of the afterbody boundary layer ahead of the strongly under-expanded plumes; the model’s base
 pressure stays near or below p_inf and falls with exit Mach where the data rise. Open issue:
-<code>crates/bowshock-cfd/ISSUES.md</code> row 13. The test is <code>crates/bowshock-core/tests/validation.rs::tp2005_base_pressure_with_jet</code>.</p>
+<code>crates/bowshock-cfd/ISSUES.md</code> row 13. The test is <code>crates/bowshock-cfd/tests/validation.rs::tp2005_base_pressure_with_jet</code>.</p>
 <p>The Arcas table above was re-run with the same change: every value is unchanged to the printed digits
 (largest change 0.0001).</p>
 

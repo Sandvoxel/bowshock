@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["axis3","bc","bc3","flux","flux3","gas","gas3","gpu","grid","grid3","implicit","implicit3","implicit_params","limiter","lowmach5","multigrid","plate3","solver","solver3","sst","timing","transition3","turbulence","turbulence3","viscous","viscous3","walldist3"]};
+window.SIDEBAR_ITEMS = {"enum":["StopReason","Wake"],"fn":["gpu_name"],"mod":["analysis","atmosphere","cases","error","field","field3","gpu_cases","progress","solver","spec","uncertainty"]};

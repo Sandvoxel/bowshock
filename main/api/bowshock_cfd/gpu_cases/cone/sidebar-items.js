@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["compare","postprocess","residual_on_state","run_cpu","run_gpu"],"struct":["Compare","Post","RunResult"]};

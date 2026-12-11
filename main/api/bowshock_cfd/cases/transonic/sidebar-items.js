@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["named_body","tangent_cone_cd","transonic_case","transonic_wedge_case"],"mod":["czarnecki_monta","stoney"]};

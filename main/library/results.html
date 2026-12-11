@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
+            window.path_to_searchindex_js = "../searchindex-1e81e176.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-6a45c741.js"></script>
+        <script src="../toc-291bd33f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -184,9 +184,9 @@
                         <h1 id="results"><a class="header" href="#results">Results</a></h1>
 <p><code>Analysis::run</code> returns a <code>Polar</code>. All drag coefficients are dimensionless and referenced to the
 area of the <a href="body.html#reference-diameter-and-reference-area">reference diameter</a>.</p>
-<pre><code class="language-rust no_run">use bowshock_core::{AftSpec, Analysis, BodySpec, NoseShape, NoseSpec, Quality, Resolution};
+<pre><code class="language-rust no_run">use bowshock_cfd::{AftSpec, Analysis, BodySpec, NoseShape, NoseSpec, Quality, Resolution};
 
-fn main() -&gt; Result&lt;(), bowshock_core::Error&gt; {
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
     let spec = BodySpec {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
         aft: vec![AftSpec::Tube { length: 0.60 }],
@@ -377,7 +377,7 @@ rule the point’s own <code>detail.wall</code> uses, and <code>surface()</code>
 <code>StopReason</code>) implement <code>Serialize</code> and <code>Deserialize</code>.</p>
 <pre><code class="language-rust"><span class="boring">#[cfg(feature = "serde")]
 </span><span class="boring">fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
-</span>use bowshock_core::{AftSpec, BodySpec, NoseShape, NoseSpec};
+</span>use bowshock_cfd::{AftSpec, BodySpec, NoseShape, NoseSpec};
 
 let spec = BodySpec {
     nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
