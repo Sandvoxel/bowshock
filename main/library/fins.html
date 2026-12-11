@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1c16d4d1.js";
+            window.path_to_searchindex_js = "../searchindex-5d568d4a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-6a45c741.js"></script>
@@ -189,8 +189,8 @@ Mach 1. The fins are not in the grid, so the body’s pressure and base drag are
 alone. <strong>Fin-body interference drag is neglected</strong>.</p>
 <h2 id="finspec"><a class="header" href="#finspec">FinSpec</a></h2>
 <p>One set of identical trapezoidal fins, equally spaced around the body. <code>roughness</code> is the equivalent sand-grain roughness of the fin
-surface in metres (0 = smooth; <code>60e-6</code> is OpenRocket’s regular paint): the skin friction is floored at OpenRocket’s roughness-limited
-value <code>0.032 (roughness / L)^0.2</code>, with <code>L</code> the length of the body.</p>
+surface in metres (0 = smooth; <code>60e-6</code> is a typical regular paint): the skin friction is floored at the roughness-limited
+value <code>0.032 (roughness / L)^0.2</code> (Barrowman 1967), with <code>L</code> the length of the body.</p>
 <pre><code class="language-rust">use bowshock_core::{FinProfile, FinSpec};
 
 let fins = FinSpec {

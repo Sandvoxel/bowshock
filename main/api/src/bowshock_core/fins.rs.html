@@ -42,7 +42,7 @@
 <a href=#42 id=42 data-nosnippet>42</a>    }
 <a href=#43 id=43 data-nosnippet>43</a>}
 <a href=#44 id=44 data-nosnippet>44</a>
-<a href=#45 id=45 data-nosnippet>45</a><span class="doccomment">/// OpenRocket's compressibility factor of the roughness-limited skin friction (same as `Aero::drag` in `bowshock-sim`).
+<a href=#45 id=45 data-nosnippet>45</a><span class="doccomment">/// Compressibility factor of the roughness-limited skin friction (Barrowman 1967; same as `Aero::drag` in `bowshock-sim`).
 <a href=#46 id=46 data-nosnippet>46</a></span><span class="kw">fn </span>roughness_correction(mach: f64) -&gt; f64 {
 <a href=#47 id=47 data-nosnippet>47</a>    <span class="kw">if </span>mach &lt; <span class="number">0.9 </span>{
 <a href=#48 id=48 data-nosnippet>48</a>        <span class="number">1.0 </span>- <span class="number">0.1 </span>* mach * mach
